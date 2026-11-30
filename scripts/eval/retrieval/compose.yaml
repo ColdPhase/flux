@@ -20,7 +20,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U bench -d bench"], interval: 2s, retries: 60 }
   embed:
     <<: *limits
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.0
     command: ["--model-id", "${BENCH_EMBED_MODEL:-intfloat/multilingual-e5-small}", "--max-batch-tokens", "${BENCH_EMBED_BATCH_TOKENS:-8192}", "--auto-truncate"]
     environment: { HF_HUB_DISABLE_TELEMETRY: "1" }
     volumes:
@@ -30,7 +30,7 @@ services:
     ports: ["127.0.0.1:${BENCH_EMBED_PORT:-25911}:80"]
   meili:
     <<: *limits
-    image: getmeili/meilisearch:v1.56.2
+    image: getmeili/meilisearch:v1.58.0
     environment: { MEILI_MASTER_KEY: bench-master-key-0123456789, MEILI_NO_ANALYTICS: "true", MEILI_ENV: development }
     mem_limit: 1g
     memswap_limit: 1g
