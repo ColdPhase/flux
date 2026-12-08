@@ -226,6 +226,9 @@ and anyone who may edit the page resolve and reopen them. Someone who cannot rea
 - **Rows** (migration 0120): `doc_comments` (the thread: page, author, `quote`, `started_version`, the place, resolved) and
   `doc_comment_messages` (author, `via` for a local client, `body`). Both cascade with the page; a deleted person empties the author, and the
   thread names a former member. In an encrypted space `quote` and `body` are sealed like a message's words.
+- **Locks.** Starting, answering or resolving a thread takes what a save of the page takes, in the same order: the space's access rows, the
+  page's row (`FOR KEY SHARE`, where a save has `FOR UPDATE`), for a start the shared text's head (`FOR SHARE`), the thread's rows, and the
+  event last (its sequence lock). A thread that took the head before the page's row waited on a save the other way round (SQLSTATE 40P01).
 - **Events:** `project.doc_comment_posted.v1` (`{ docId, commentId, messageId }`) and `project.doc_comment_resolved.v1`
   (`{ docId, commentId }`), object the space. The open page reads its threads again on them. A posted message makes the notices: the people
   it names (`question` or `mention`), the thread's earlier writers and the page's author (`reply`); never its writer.

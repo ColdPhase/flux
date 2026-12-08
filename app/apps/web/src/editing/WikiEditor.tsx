@@ -732,10 +732,12 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     const slash = picker?.slash;
     setPicker(null);
     if (!view) return;
-    if (slash && !('address' in ref)) { replaceSlash(view, slash, `[${(ref.title || 'link').replace(/([[\]\\])/g, '\\$1')}](${docRef(ref.type, ref.id)})`); view.focus(); return; }
+    const escape = (text: string) => text.replace(/([[\]\\])/g, '\\$1');
+    const href = 'address' in ref ? ref.address.replace(/[()\s]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`) : docRef(ref.type, ref.id);
+    // From the "/" menu the typed "/…" is what the link replaces, a web address typed in the picker too.
+    if (slash) { replaceSlash(view, slash, `[${escape(('address' in ref ? ref.address : ref.title) || 'link')}](${href})`); view.focus(); return; }
     const range = view.state.selection.main;
-    const label = (view.state.sliceDoc(range.from, range.to).trim() || ('address' in ref ? ref.address : ref.title) || 'link').replace(/([[\]\\])/g, '\\$1');
-    const link = `[${label}](${'address' in ref ? ref.address.replace(/[()\s]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`) : docRef(ref.type, ref.id)})`;
+    const link = `[${escape(view.state.sliceDoc(range.from, range.to).trim() || ('address' in ref ? ref.address : ref.title) || 'link')}](${href})`;
     view.dispatch({ changes: { from: range.from, to: range.to, insert: link }, selection: { anchor: range.from + link.length }, userEvent: 'input' });
     view.focus();
   };

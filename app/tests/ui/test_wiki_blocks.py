@@ -248,6 +248,15 @@ class WikiBlocks(unittest.TestCase):
         doc_is(page, INTRO + f"[Seed list](flux:doc/{target})")
         page.keyboard.press("Enter")
         expect(text.locator("a.doc-ref")).to_have_count(1)
+        # A web address typed in the picker (the format bar's Link, #1710) replaces the typed "/link" too, and leaves nothing of it in the page.
+        page.keyboard.type("/link")
+        page.keyboard.press("Enter")
+        expect(search).to_be_focused()
+        page.keyboard.type("https://example.org/a")
+        page.keyboard.press("Enter")
+        page.wait_for_function("([node, want]) => node.cmTile?.root?.view?.state.doc.toString().includes(want)",
+                               arg=[text.element_handle(), "[https://example.org/a](https://example.org/a)"], timeout=10000)
+        self.assertNotIn("/link", text_of(text))
 
     # ---------------------------------------------------------------- the phone's Insert sheet (#1709)
 
