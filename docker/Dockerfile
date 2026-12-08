@@ -161,7 +161,7 @@ COPY --from=production-dependencies /app/apps/runtime/node_modules ./apps/runtim
 # refuses another shell and Codex looks for bash first. python-docx is not packaged by Alpine: pip installs exactly that wheel, by its
 # SHA-256, with no dependencies (lxml and typing_extensions come from apk), and pip goes again. A version Alpine drops makes the build
 # fail: bump the pins together (docs/operations/agent-runtime.md "The toolbox"). Operators who need more build their own image FROM this one.
-RUN apk add --no-cache bash=5.3.9-r1 python3=3.14.10-r1 py3-numpy=2.4.6-r0 py3-pandas=3.0.3-r0 py3-openpyxl=3.1.5-r1 \
+RUN apk add --no-cache bash=5.3.9-r1 python3=3.14.10-r2 py3-numpy=2.4.6-r0 py3-pandas=3.0.3-r0 py3-openpyxl=3.1.5-r1 \
     py3-matplotlib=3.10.6-r2 py3-lxml=6.1.1-r0 py3-typing-extensions=4.15.0-r1 pandoc-cli=3.10-r0 typst=0.14.2-r0 jq=1.8.2-r0 \
     ripgrep=15.1.0-r0 vips-tools=8.18.2-r0 \
   && apk add --no-cache --virtual .flux-pip py3-pip=26.1.2-r1 \
