@@ -260,8 +260,9 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
   the presenter's previous place on the server, so a long call keeps one row per page shown. Followers move with it
   within about a second (a follower reads the Show every 0.7 s, everyone else every 2.5 s); a move within the page
   replaces their history entry, so Back leaves the page rather than stepping through its headings.
-- **Following ends on the follower's own move:** another address (a space's tab, a link, Back, whether the router
-  pushes or replaces it, #1667), a click, a key, a scroll wheel or a drag in the work, and Stop following. It goes on
+- **Following ends on the follower's own move:** another address (a space's tab, a link, whether the router pushes or
+  replaces it, #1667), Back or Forward (also onto a place following opened before), a click, a key, a scroll wheel or a
+  drag in the work or in the Details panel beside it (a task's discussion), and Stop following. It goes on
   while the follower is where it took them, also when that view tidies its own address there (an earlier version that
   is now the page itself, a page's `#section`). It never pulls anyone back.
 - The map was removed (#1688), so its selection and view are not part of this rule.

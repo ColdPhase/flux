@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import type { LivePresentation, LivePresentationRef, LiveSession, ProjectPerson } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
 import { streamLive, useStreamEvents } from '../api/stream';
@@ -516,32 +516,46 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   // Following ends as soon as you go somewhere yourself (§3, C-79). It goes on while you are where it took you: the place a follow or View
   // navigation opened (it carries `liveFollow`), also when that view tidies its own address there. Any other address is your own move,
   // whether the router pushed or replaced it (#1667): a space's tabs replace their entry (#1597), and the Wiki tab arrives by a redirect.
+  // Back and Forward are always your own move (a view tidies its address by replacing it), also onto an entry that following opened a
+  // moment before: that entry still carries `liveFollow`, so they are told apart by the navigation, and by the address with its query
+  // (one task's `?open=` after another's is the same path).
+  const navigationType = useNavigationType();
   const followedAt = useRef<string | null>(null);
   const lastPath = useRef(location.pathname);
+  const lastAddress = useRef(location.pathname + location.search);
   useEffect(() => {
     const place = placeOf(location.pathname);
-    if ((location.state as { liveFollow?: boolean } | null)?.liveFollow) { followedAt.current = place; lastPath.current = location.pathname; return; }
-    if (location.pathname === lastPath.current) return;
-    lastPath.current = location.pathname;
-    if (!followingRef.current || place === followedAt.current) return;
+    const address = location.pathname + location.search;
+    const moved = address !== lastAddress.current;
+    lastAddress.current = address;
+    if (navigationType === 'POP') {
+      lastPath.current = location.pathname;
+      if (!moved || !followingRef.current) return;
+    } else {
+      if ((location.state as { liveFollow?: boolean } | null)?.liveFollow) { followedAt.current = place; lastPath.current = location.pathname; return; }
+      if (location.pathname === lastPath.current) return;
+      lastPath.current = location.pathname;
+      if (!followingRef.current || place === followedAt.current) return;
+    }
     toast({ message: `Stopped following ${names.get(followingRef.current) ?? 'them'}: you moved on your own.` });
     setFollowing(null);
-  }, [location.pathname, location.state, names, toast]);
+  }, [location.pathname, location.search, location.state, navigationType, names, toast]);
 
-  // Deliberate work in the content (typing, clicking, scrolling, dragging, panning) also ends following; Flux's own scroll to the shown
-  // heading is none of these.
+  // Deliberate work also ends following: typing, clicking, scrolling, dragging or panning in the view or in the Details panel beside it
+  // (a task's discussion is outside the view). Flux's own scroll to the shown heading is none of these; Tab, Shift and Escape are not work.
   useEffect(() => {
     if (!following) return;
-    const pane = document.getElementById('content');
-    if (!pane) return;
+    let over = false;
     const stop = (event: Event) => {
+      if (over || !(event.target instanceof Element) || !event.target.closest('#content, .ui-panel')) return;
       if (event instanceof KeyboardEvent && ['Tab', 'Shift', 'Escape'].includes(event.key)) return;
+      over = true;
       setFollowing(null);
       toast({ message: `Stopped following ${names.get(following) ?? 'them'}.` });
     };
     const events = ['pointerdown', 'keydown', 'wheel'] as const;
-    for (const name of events) pane.addEventListener(name, stop, { once: true, passive: true });
-    return () => { for (const name of events) pane.removeEventListener(name, stop); };
+    for (const name of events) document.addEventListener(name, stop, { capture: true, passive: true });
+    return () => { for (const name of events) document.removeEventListener(name, stop, { capture: true }); };
   }, [following, names, toast]);
 
   // An invitation link lands on the anchor with a quiet card: join, later or reply in text.
