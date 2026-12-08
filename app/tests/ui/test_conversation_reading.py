@@ -19,6 +19,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
 
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder
 
@@ -136,11 +137,28 @@ class ConversationReading(unittest.TestCase):
 
     @staticmethod
     def flick_up(page: Page, feed: str) -> None:
-        """The reader's own scroll to the top (a wheel, which the feeds treat as the reader's: a programmatic scrollTop is not)."""
+        """The reader's own scroll to the top (a wheel, which the feeds treat as the reader's: a programmatic scrollTop is not).
+
+        Playwright's mobile WebKit has no wheel: there the feed hears the reader's input the same way (a wheel event on it) and is scrolled to its top."""
         box = page.locator(feed).bounding_box()
         assert box
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 300))
-        page.mouse.wheel(0, -100000)
+        try:
+            page.mouse.wheel(0, -100000)
+        except PlaywrightError as error:
+            if "not supported" not in str(error):
+                raise
+            page.locator(feed).evaluate("el => { el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100000, bubbles: true })); el.scrollTop = 0; }")
+
+    @staticmethod
+    def settle(page: Page, feed: str) -> None:
+        """Until the feed holds still for a few frames: WebKit animates a wheel's scroll, so the view is read where the reader's flicks brought it."""
+        page.wait_for_function("""(feed) => new Promise((done) => {
+          const el = document.querySelector(feed);
+          let top = el.scrollTop, still = 0;
+          const tick = () => { if (el.scrollTop === top) still += 1; else { still = 0; top = el.scrollTop; } if (still >= 6) done(true); else requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+        })""", arg=feed)
 
     def read_back(self, page: Page, *, feed: str, items: str, ids: str, request: re.Pattern, pages: list[int], label: str) -> None:
         """Scrolls to the top again and again, with no tap: each time one older page is asked for, once, and the message that was at the top keeps its place.
@@ -163,14 +181,16 @@ class ConversationReading(unittest.TestCase):
                     break
                 page.wait_for_timeout(50)
             self.assertEqual(len(held), 1, f"{label}: one older page is asked for by itself, with no tap (had {before})")
-            anchor = page.evaluate(FIRST_IN_VIEW, [feed, ids])
-            self.assertIsNotNone(anchor, f"{label}: a message is in view")
             # A fast flick while that page is on its way asks for nothing more.
             for _ in range(5):
                 self.flick_up(page, feed)
                 page.wait_for_timeout(60)
             self.assertEqual(len(started), len(set(started)), f"{label}: the same page is never asked for twice: {started}")
             self.assertEqual(len(held), 1, f"{label}: one page in flight at a time")
+            # What the reader sees once their flicks are over is what the page must not move.
+            self.settle(page, feed)
+            anchor = page.evaluate(FIRST_IN_VIEW, [feed, ids])
+            self.assertIsNotNone(anchor, f"{label}: a message is in view")
             held.pop().continue_()
             expect(page.locator(items)).to_have_count(expected)
             page.wait_for_timeout(350)
