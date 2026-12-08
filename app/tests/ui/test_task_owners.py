@@ -132,6 +132,10 @@ class TaskOwners(unittest.TestCase):
         menu = page.get_by_role("menu", name="Add an owner")
         expect(menu).to_be_visible()
         expect(menu.get_by_role("menuitem", name="Kai Tanaka")).to_have_count(0)
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            shot(page, f"1669-add-owner-computer-1440-{scheme}")
+        page.emulate_media(color_scheme="light")
         menu.get_by_role("menuitem", name="Jonas Berg").click()
         expect(owners.get_by_role("listitem")).to_have_count(2)
         expect(owners.get_by_role("listitem").nth(1)).to_contain_text("Jonas")  # added last
@@ -179,6 +183,10 @@ class TaskOwners(unittest.TestCase):
         add.tap()
         sheet = page.get_by_role("menu", name="Add an owner")
         expect(sheet).to_be_visible()
+        for scheme in ("light", "dark"):
+            page.emulate_media(color_scheme=scheme)
+            shot(page, f"1669-add-owner-phone-390-{scheme}")
+        page.emulate_media(color_scheme="light")
         sheet.get_by_role("menuitem", name="Kai Tanaka").tap()
         expect(panel.get_by_role("list", name="Owners", exact=True).get_by_role("listitem")).to_have_count(2)
         self.assertEqual(self.stored(self.pair), [self.ids["jonas"], self.ids["kai"]])
