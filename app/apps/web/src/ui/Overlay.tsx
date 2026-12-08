@@ -252,16 +252,16 @@ export function Overlay({ open, onClose, placement, label, labelledBy, initialFo
     returnRef.current = document.activeElement as HTMLElement | null;
     const surface = surfaceRef.current;
     const scrim = scrimRef.current;
+    // The focus moves in at once, so the first key after the press is the surface's (Esc closes it), and before the page turns inert (#1689):
+    // a focus asks for the page's style to be worked out, and once the whole page is inert that is every element of it, in the press itself.
+    // Before, it is the surface's own. A field the surface's content focuses once it mounts (the Create window's title) takes it after.
+    (initialFocus?.current ?? surface)?.focus({ preventScroll: true });
     setAppInert(true, !!keepLiveStrip);
     // A reopen during the exit continues from where the exit had got to (settle), never from a start pose.
     const { enter } = timing();
     void settle(scrim, { opacity: 1 }, enter, '--ease-out', { from: { opacity: 0 } });
     void settle(surface, { opacity: 1, transform: 'none' }, enter, '--ease-out', { from: offstage(placement) });
-    // The focus moves in with the surface's first frame (#1689): a focus asks for the page's style and layout to be worked out, and in the
-    // press itself that was the whole page's, made inert just now, and the surface's, before the press could end and the surface move.
-    const focusing = requestAnimationFrame(() => { if (surface?.isConnected) (initialFocus?.current ?? surface).focus({ preventScroll: true }); });
     return () => {
-      cancelAnimationFrame(focusing);
       setAppInert(false, !!keepLiveStrip);
       // Focus returns first and at once: the exit below never delays it, the next action or the next open.
       // Closed to go somewhere: the destination puts the focus (the message a Search result names, the composer of a place), never the

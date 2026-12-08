@@ -233,9 +233,11 @@ class SheetsAndPanels(unittest.TestCase):
     def test_07_phone_a_tapped_notification_shows_no_actions_on_the_way(self) -> None:
         page = self.page()
         page.goto("/inbox")
-        cards = page.locator(".nyc--compact")
-        expect(cards.first).to_be_visible()
-        target = cards.filter(has_text=QUESTIONS[1])
+        # The mentions reach the Inbox through the worker: all three, then one shown compact (the open one is expanded).
+        for question in QUESTIONS:
+            expect(page.locator(".nyq__list .nyc", has_text=question)).to_have_count(1)
+        target = page.locator(".nyc--compact").filter(has_text=re.compile("|".join(re.escape(question) for question in QUESTIONS))).first
+        expect(target).to_be_visible()
         key = target.get_attribute("data-key")
         self.assertTrue(key)
         page.evaluate(FRAMES)

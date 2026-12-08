@@ -460,8 +460,10 @@ function AppLayoutContent() {
   // so its loading panel shows the real title in its own place and nothing moves when the task arrives (#863 rule 6). Kept in memory for
   // that one opening, never in the entry's state: a reload or a Back reads the task afresh.
   const addressedTitle = useRef<{ open: string; title: string } | null>(null);
-  // The object `addressFor` gave its address to, until that address arrives: its panel opened at once (#1689).
+  // The object `addressFor` gave its address to, until that address arrives: its panel opened at once (#1689). That address is the panel's
+  // own entry, so the phone's sheet takes no back layer entry (#1545) in the frames before it arrives: Back would have had a second step.
   const addressing = useRef<string | null>(null);
+  const [addressed, setAddressed] = useState<string | null>(null);
   const shell = useMemo(() => ({
     openDetails(view: DetailsView = 'place', options?: { back?: 'push' | 'keep' }) {
       if (detailsScope.current !== detailsOwner) return;
@@ -472,7 +474,8 @@ function AppLayoutContent() {
       // The address is given, and the panel opens at once all the same (#1689): the navigation reaches the page as a transition, a frame or
       // more later, and the sheet waited for it before it started to move. The `?open=` effect then finds it shown.
       if (afresh && typeof next === 'object' && 'id' in next && (next.kind === 'work' || next.kind === 'decision')) {
-        addressFor.current(next.kind, next.id, (next as { projectId?: string }).projectId, (next as { title?: string }).title);
+        const given = addressFor.current(next.kind, next.id, (next as { projectId?: string }).projectId, (next as { title?: string }).title);
+        setAddressed(given ? `${next.kind}:${next.id}` : null);
       }
       // Opened from the panel, an object replaces the one shown and keeps the way back; so does anything that takes the place of a
       // thread or an agent a view owns, which has no other way back. Any other opening starts afresh.
@@ -538,6 +541,8 @@ function AppLayoutContent() {
   if (shownKey !== location.key) {
     setShownKey(location.key);
     setShownSearch(location.search);
+    // The address given to an object opened at once has arrived, or the person has gone elsewhere first (see `addressing`).
+    if (addressed) setAddressed(null);
     // Back (or Forward) off the entry of the object the panel shows (`?open=`): it steps back to what it covered (a thread), or closes.
     const leftOpen = new URLSearchParams(shownSearch).get('open');
     const shownId = typeof detailsView === 'object' && 'id' in detailsView ? `${detailsView.kind}:${detailsView.id}` : null;
@@ -556,11 +561,17 @@ function AppLayoutContent() {
     // Only the Back that closing took ends the panel; a newer step taken before it (opening something) keeps what it opened.
     if (closingBack) { setClosingBack(false); if (navType === 'POP') setDetailsOpen(false); }
   }
+  // The object shown is the one whose address is on its way (`addressed`): that address is its entry (see `addressing`).
+  const addressPending = !!addressed && typeof detailsView === 'object' && 'id' in detailsView && `${detailsView.kind}:${detailsView.id}` === addressed
+    && new URLSearchParams(location.search).get('open') !== addressed;
   const trailNow = useRef(trail);
   useEffect(() => { trailNow.current = trail; });
   useEffect(() => {
+    // An object opened at once, before its address arrives, belongs to the entry that address makes, not to the one being left: Back to that
+    // one finds it as it was (#1689).
+    if (addressPending) return;
     keepPlace('details', placeOfDetails(detailsOpen, detailsView, trail));
-  }, [location.key, detailsOpen, detailsView, trail]);
+  }, [location.key, detailsOpen, detailsView, trail, addressPending]);
   // The panel's own reading position is kept as it scrolls, and put back with the object it belongs to.
   useEffect(() => {
     const write = () => keepPlace('details', placeOfDetails(now.current.detailsOpen, now.current.detailsView, trailNow.current));
@@ -1213,7 +1224,7 @@ function AppLayoutContent() {
               <DeferredLiveStage />
             </ViewFade>
           </main>
-          <SidePanel open={detailsOpen || !!threadOpening} onClose={opening ? cancelThread : closePanel} title={opening ? 'Replies' : ownedShown ? ownedShown.label : heading.title} closeLabel={opening ? 'Cancel opening the thread' : ownedShown ? ownedShown.closeLabel : heading.close} chip={opening ? 'Thread' : objectChip} id="details" backLayer={!opening && !ownedShown && !new URLSearchParams(location.search).has('open')} back={opening ? undefined : back} startFull={opening ? typeof threadSheet === 'boolean' ? threadSheet : sheetStart ?? false : sheetStart ?? ownedShown?.startFull} onHeight={(full) => keepPlace('sheet', full)}
+          <SidePanel open={detailsOpen || !!threadOpening} onClose={opening ? cancelThread : closePanel} title={opening ? 'Replies' : ownedShown ? ownedShown.label : heading.title} closeLabel={opening ? 'Cancel opening the thread' : ownedShown ? ownedShown.closeLabel : heading.close} chip={opening ? 'Thread' : objectChip} id="details" backLayer={!opening && !ownedShown && !new URLSearchParams(location.search).has('open') && !addressPending} back={opening ? undefined : back} startFull={opening ? typeof threadSheet === 'boolean' ? threadSheet : sheetStart ?? false : sheetStart ?? ownedShown?.startFull} onHeight={(full) => keepPlace('sheet', full)}
             contentKey={opening ? `owned:thread:${opening}` : ownedShown ? `owned:${ownedShown.key}` : typeof detailsView === 'object' ? JSON.stringify(detailsView) : detailsView}
             context={opening ? undefined : phone && typeof detailsView === 'object' && detailsView.kind === 'overview' ? <OverviewContext /> : undefined}
             focusBack={() => objectControl(now.current.detailsView)}>
