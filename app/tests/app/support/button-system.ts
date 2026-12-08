@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 /**
  * The button system's guard (#1233). Every action in the product is a `Button` of the shared system (`ui-btn`), an
  * `IconButton` (`ui-icon-btn`), or a control of a named kind that is not an action button: a menu row, a whole-row target,
- * a shell or composer control, an inline text link, a chip, a dismiss cross or a map tool. A raw `<button>` carries one of
+ * a shell or composer control, an inline text link, a chip or a dismiss cross. A raw `<button>` carries one of
  * those classes, listed in tests/app/button-classes.json with its kind, or has a role that is not an action (menuitem,
  * tab, radio, switch...). A new screen that draws its own button class fails here, so buttons cannot drift again.
  */

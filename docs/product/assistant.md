@@ -55,7 +55,7 @@ own.
 - **Ask me first.** The agent's one permission switch (AG-3). It replaced the three-way "What it
   may do" row (founder decision, Hubert, 2026-11-13, [#1419](https://github.com/ColdPhase/flux/issues/1419)).
 - **Yours and other people's.** Yours: a task you are responsible for, or one you or your agents
-  created while nobody else is responsible for it; a Wiki page, map, thought or link you or your
+  created while nobody else is responsible for it; a Wiki page or link you or your
   agents created and nobody else has edited. Everything else is other people's.
 - **A task's people.** The task's creator, its owner and anyone who wrote in its thread
   ([coordinator default C-10](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override)). When an
@@ -244,7 +244,7 @@ was deleted, or a task it says it affects does not exist), it applies nothing an
 - Approve and Skip reach the owner's other screens at once: a Skip is a live event to the owner alone, so a task panel open on the
   computer drops the card the phone skipped (round 15 ai P2-2).
 - A local client's change carries the same line where it was made: on its message, and on the task,
-  Wiki page or map it changed, "Ada · via Claude Code" (LC-2, #868).
+  Wiki page it changed, "Ada · via Claude Code" (LC-2, #868).
 
 **Attribution and conflicts.** The agent is the author of every change, which records its owner
 and the run and is an ordinary versioned write. A write whose version check fails is not
@@ -412,7 +412,7 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
   run's changes and the Done its agent marked, so the task is back with its owner in Doing, as the task's
   own Done Undo leaves it, while it is still Done and still the agent's (v0.2.1 release gate); the line then says so,
   "Undid 1 change. #4 is back with you". A Done the agent marked itself with its tool is one of the run's changes: its Undo
-  puts the status back, and the task is back with its owner the same way, never left with the agent and no run (pre-review P2-5). Every change a run made counts, a new page, decision or map too; only the
+  puts the status back, and the task is back with its owner the same way, never left with the agent and no run (pre-review P2-5). Every change a run made counts, a new page or decision too; only the
   agent's own line in the task's thread does not (it is deleted at the line). An agent that marks its task Done itself
   reports the same way: its words in the task and "Done: #4 …" in its chat (v0.2.1 real-model gate). The report's
   words in the task and in the chat drop the bare `[1]` numbers of sources they cannot list, as Show everyone does.
@@ -432,7 +432,6 @@ Server agents act only inside Flux, with their owner's rights:
 | Tasks | Create tasks for the owner, the owner's agents or another person of the space, given by name (C-56) and made at once (#1656, AG-3); change status and the due day; write in the task discussion |
 | Conversations | Read; write only in task discussions and the private conversation. A conversation with other people (a space's or a DM) only through the owner's Show everyone |
 | Wiki | Create and edit pages, with Undo. Undo of a page the agent started deletes it, while only that agent has written it and nothing uses it (no link to it, no message that cited it, no call on it, no one typing in it). Deleting a page always waits for the owner's OK |
-| Map | Add thoughts and link them to tasks |
 | Decisions | Propose; never accept |
 | Search | Everything the owner can see, in spaces with AI on, ranked by BM25 ([AG-12](#ag-12--finding-older-messages-f-042)); a DM, and the text of the files sent in it, only in a run in that DM, or the owner's DMs with AI on from the private chat (C-73) |
 | GitHub | Read the connected repository (issues, pull requests, checks); never write |
@@ -685,7 +684,7 @@ searching ([F-042](decisions.md#f-042--agents-find-what-they-need-with-bm25-sear
   is checked against its owner's access again: one they no longer read keeps its number, says only what kind of thing it was and opens nothing. Show everyone keeps the
   words and drops the marks, as before. The access rules of the tools are unchanged.
 - **Marks in what an agent writes** (v0.2.1 real-model gate rows 28 and 37). A mark is for the answer only. When an agent's change (a decision's
-  title and reasons, a task, a page, a thought, a local client's line in a task) carries one, Flux writes it, before the change is made or held for
+  title and reasons, a task, a page, a local client's line in a task) carries one, Flux writes it, before the change is made or held for
   the owner's OK, the way a person names that object in the change's space: a task of the space as `#12`, a Wiki page as `[[Title]]`, a decision as
   its title in quotes; a message, an object of another space (the change's readers may not read it) and a mark that names nothing leave only the
   words around them. A decision's reasons are drawn by the message renderer (lists, `#12`, `[[Page]]`); plain one-line places (the Inbox, a card's

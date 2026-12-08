@@ -398,7 +398,7 @@ grey-text "Import a Markdown file" at another height and weight, and a sign-in t
 - **A dialog's Cancel is `secondary`**, beside its one primary.
 - **Not an action button.** Some controls are not buttons of the system and draw themselves: a menu row, a whole row or card that
   opens something, the shell's own controls (the sidebar, the phone's bar), the composer's and a message's controls, an inline text
-  link, a chip, a dismiss cross, a map tool. Each kind and its classes are listed in `app/tests/app/button-classes.json`.
+  link, a chip, a dismiss cross. Each kind and its classes are listed in `app/tests/app/button-classes.json`.
 - **A guard keeps it so.** `app/tests/app/button-system-core.test.ts` (a portable core test: it runs in `./scripts/check_application.sh` and in the pull-request check, with the other
   architecture rules) fails on a `<button>` that is neither a `ui-btn` or `ui-icon-btn`, nor of a role that is not an action (menu
   item, tab, radio, switch), nor one of the listed classes. It fails on `role="button"` on any other element and on a listed class
