@@ -212,11 +212,63 @@ export const LINK_URL_MAX_LENGTH = 2048;
 function comparedAddress(address: string): string {
   try { const url = new URL(address); url.hash = ''; return url.href; } catch { return address; }
 }
-export function messageLinkUrls(body: string): string[] {
+/** The server an http(s) address reaches: its host (a final dot dropped) and its port, `http` and `https` on their own ports being one. */
+function served(url: URL): string | null {
+  return url.protocol === 'http:' || url.protocol === 'https:' ? `${url.hostname.replace(/\.$/, '').toLowerCase()}:${url.port}` : null;
+}
+/**
+ * An address of this Flux itself (#1647): `origin` is the instance's own (the page's `location.origin`, the server's public origin). Such an
+ * address is never a web page to preview: it is shown as the chip of what it opens, and the server never fetches its own pages, also not
+ * over the other of http and https.
+ */
+export function isOwnAddress(address: string, origin: string | null | undefined): boolean {
+  if (!origin) return false;
+  try { const own = served(new URL(origin)); return own !== null && served(new URL(address)) === own; } catch { return false; }
+}
+
+/** What an address of this Flux opens, read from its path alone: a Wiki page, a task, a decision, a message, a space, a direct conversation. */
+export type OwnLink = { kind: 'doc'; projectId: string; docId: string } | { kind: 'task'; projectId: string; taskId: string }
+  | { kind: 'decision'; projectId: string; decisionId: string } | { kind: 'message'; projectId: string } | { kind: 'space'; projectId: string }
+  | { kind: 'dm'; dmId: string; message: boolean } | { kind: 'page' };
+const OWN_ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
+const OWN_DOC = new RegExp(`^/projects/${OWN_ID}/docs/${OWN_ID}(?:/versions/\\d+|/history)?/?$`, 'i');
+const OWN_MESSAGE = new RegExp(`^/projects/${OWN_ID}/messages/${OWN_ID}/?$`, 'i');
+const OWN_CONVERSATION = new RegExp(`^/projects/${OWN_ID}/conversations/${OWN_ID}/?$`, 'i');
+const OWN_DM = new RegExp(`^/dm/${OWN_ID}/?$`, 'i');
+const OWN_SPACE = new RegExp(`^/projects/${OWN_ID}(?:/tasks)?/?$`, 'i');
+const OWN_OPEN = /^(work|decision):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+function readOwn(url: URL): OwnLink {
+  const path = url.pathname;
+  let match: RegExpExecArray | null;
+  if ((match = OWN_DOC.exec(path))) return { kind: 'doc', projectId: match[1]!.toLowerCase(), docId: match[2]!.toLowerCase() };
+  if ((match = OWN_MESSAGE.exec(path))) return { kind: 'message', projectId: match[1]!.toLowerCase() };
+  if ((match = OWN_CONVERSATION.exec(path))) return /^#message-/.test(url.hash) ? { kind: 'message', projectId: match[1]!.toLowerCase() } : { kind: 'space', projectId: match[1]!.toLowerCase() };
+  if ((match = OWN_DM.exec(path))) return { kind: 'dm', dmId: match[1]!.toLowerCase(), message: /^#(thread-)?message-/.test(url.hash) };
+  if ((match = OWN_SPACE.exec(path))) {
+    const projectId = match[1]!.toLowerCase();
+    const open = OWN_OPEN.exec(url.searchParams.get('open') ?? '');
+    if (!open) return { kind: 'space', projectId };
+    return open[1]!.toLowerCase() === 'work' ? { kind: 'task', projectId, taskId: open[2]!.toLowerCase() } : { kind: 'decision', projectId, decisionId: open[2]!.toLowerCase() };
+  }
+  return { kind: 'page' };
+}
+/** What one of this Flux's own addresses opens, with its in-app path; null for an address of another site. */
+export function ownLink(address: string, origin: string | null | undefined): (OwnLink & { path: string }) | null {
+  if (!isOwnAddress(address, origin)) return null;
+  const url = new URL(address);
+  // `https://flux.example//evil.example/x` (or `/\evil.example`) has the path `//evil.example/x`, which a link opens as another site's
+  // address: it stays the plain address it is, on this server, never an in-app link (review of #1715).
+  if (url.pathname.startsWith('//')) return null;
+  return { ...readOwn(url), path: `${url.pathname}${url.search}${url.hash}` };
+}
+
+/** `own`: this Flux's origin, whose addresses get no card (#1647): they are chips of what they open, and the server never fetches them. */
+export function messageLinkUrls(body: string, own?: string | null): string[] {
   const at = webSourcesStart(body);
   const listed = new Set(at < body.length ? [...body.slice(at).matchAll(new RegExp(LINK_URL_SOURCE, 'g'))].map((match) => comparedAddress(match[0])) : []);
   const found = new Set<string>();
   for (const match of body.slice(0, at).matchAll(new RegExp(LINK_URL_SOURCE, 'g'))) {
+    if (isOwnAddress(match[0], own)) continue;
     if (match[0].length <= LINK_URL_MAX_LENGTH && !listed.has(comparedAddress(match[0]))) found.add(match[0]);
     if (found.size === LINK_CARD_LIMIT) break;
   }

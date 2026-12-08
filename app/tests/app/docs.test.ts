@@ -291,9 +291,11 @@ describe('project docs with immutable versions, links and backlinks', () => {
       assert.deepEqual((html.match(/<a\b[^>]*>/g) ?? []).map((tag) => /href="([^"]*)"/.exec(tag)?.[1]), ['https://evil.example'], 'no hostile link became a link');
       assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/, 'raw HTML is shown as text');
     }
-    const safe = json<DocPreview>(await post(owner, `/api/v1/projects/${lamp.id}/docs/preview`, { body: '[site](https://example.com) and **bold**\n\n| a | b |\n|---|--:|\n| 1 | 2 |' }), 200);
+    const safe = json<DocPreview>(await post(owner, `/api/v1/projects/${lamp.id}/docs/preview`, { body: '[site](https://example.com) and **bold**\n\n| a | b |\n|---|--:|\n| **far east** | 2 |' }), 200);
     assert.match(safe.html, /<a href="https:\/\/example.com" target="_blank" rel="noopener noreferrer nofollow">site<\/a>/);
     assert.match(safe.html, /<td style="text-align:right">2<\/td>/);
+    // Bold inside a cell is bold in the read view (#1646): the stored Markdown keeps its marks, the reader never shows them.
+    assert.match(safe.html, /<td><strong>far east<\/strong><\/td>/);
     assert.equal(doc.body, payloads, 'the source is stored as written');
   });
 

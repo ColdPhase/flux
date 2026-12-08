@@ -7,7 +7,7 @@ import type { LinkPreviewsConfig } from './config.js';
 import { linkPreviews, type LinkPreviews } from './service.js';
 import { CLOSED_WORLD_RULES, type FetchRules } from './safe-fetch.js';
 
-interface Options { db: Database; sessions: SessionResolver; config: LinkPreviewsConfig; service?: LinkPreviews; rules?: FetchRules }
+interface Options { db: Database; sessions: SessionResolver; config: LinkPreviewsConfig; publicOrigin: string; service?: LinkPreviews; rules?: FetchRules }
 
 /**
  * Link cards (#469, F-026 §6). The server reads the addresses from the stored message, for a reader who may read its project, and
@@ -15,7 +15,7 @@ interface Options { db: Database; sessions: SessionResolver; config: LinkPreview
  * workspace never gets a fetch (its links would leave the server in the clear, which sealing exists to prevent), and neither does an
  * install whose operator has not turned previews on, nor a message an agent that runs on the server wrote (#1136).
  */
-export async function linkPreviewRoutes(app: FastifyInstance, { db, sessions, config, service, rules }: Options) {
+export async function linkPreviewRoutes(app: FastifyInstance, { db, sessions, config, publicOrigin, service, rules }: Options) {
   const cards = service ?? linkPreviews({ rules: rules ?? (config.testHosts.size ? CLOSED_WORLD_RULES : undefined), connectTo: config.testHosts.size ? (host) => config.testHosts.get(host) ?? null : undefined });
   app.get<{ Params: { projectId: string; messageId: string } }>('/api/v1/projects/:projectId/messages/:messageId/link-previews', async (request): Promise<MessageLinkPreviews> => {
     const { principal } = await sessions.requirePrincipal(request);
@@ -34,7 +34,8 @@ export async function linkPreviewRoutes(app: FastifyInstance, { db, sessions, co
     // An agent that runs on the server wrote it (#1136, C-30): no page is fetched, so an address it wrote cannot carry what it read past the
     // check of its own web reads. A person's message, an answer they posted with Show everyone and their local client's post are theirs.
     if (message.author.kind === 'agent' && await messageReferenceRows(db).writtenOnServer(message.author.id)) return { status: 'agent', cards: [] };
-    const addresses = messageLinkUrls(message.body);
+    // This Flux's own addresses are chips of what they open (#1647): the server never fetches its own pages.
+    const addresses = messageLinkUrls(message.body, publicOrigin);
     if (!addresses.length) return { status: 'ready', cards: [] };
     const result = await cards.cards(principal.id, addresses);
     return { status: result.busy ? 'busy' : 'ready', cards: result.cards };

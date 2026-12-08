@@ -27,7 +27,7 @@ function parse(doc: Text, fragments: readonly TreeFragment[] = []): Parsed {
   return { tree, fragments: TreeFragment.addTree(tree) };
 }
 /** The Markdown tree of the text, parsed again only around a change. */
-const syntax = StateField.define<Parsed>({
+export const syntax = StateField.define<Parsed>({
   create: (state) => parse(state.doc),
   update(value, transaction) {
     if (!transaction.docChanged) return value;
@@ -38,7 +38,7 @@ const syntax = StateField.define<Parsed>({
 });
 export const markdownTree = (state: EditorState) => state.field(syntax).tree;
 
-const setFocus = StateEffect.define<boolean>();
+export const setFocus = StateEffect.define<boolean>();
 /** Marks show only while the person is writing here: an editor without focus is the page as it reads. */
 const focused = StateField.define<boolean>({
   create: () => false,
@@ -48,13 +48,16 @@ const focused = StateField.define<boolean>({
 /** What the references in the text lead to: tasks and decisions as the reader sees them now, and the server's mentions. */
 export interface RefData { rows: ReadonlyMap<string, NativeWorkRow>; read: boolean; mentions: ReadonlyMap<string, DocMention> }
 export const setRefData = StateEffect.define<RefData>();
-const refData = StateField.define<RefData>({
+export const refData = StateField.define<RefData>({
   create: () => ({ rows: new Map(), read: false, mentions: new Map() }),
   update: (value, transaction) => transaction.effects.reduce((current, effect) => (effect.is(setRefData) ? effect.value : current), value),
 });
 
+/** What a table's ⋯ does (C-78): it is drawn by React too, in the place its table gives it. */
+export interface TableControls { addRow(): void; addColumn(): void; writeAsMarkdown(): void }
 /** A reference's chip or card is drawn by React (the reader's own marks); the widget gives it a place. */
-export type RefMarkSpec = { kind: 'glyph' | 'word'; row: NativeWorkRow } | { kind: 'decision'; row: NativeWorkRow } | { kind: 'page' };
+export type RefMarkSpec = { kind: 'glyph' | 'word'; row: NativeWorkRow } | { kind: 'decision'; row: NativeWorkRow } | { kind: 'page' }
+  | { kind: 'table'; controls: TableControls };
 export class RefHosts {
   private hosts = new Map<HTMLElement, { key: string; mark: RefMarkSpec }>();
   private listeners = new Set<() => void>();
@@ -70,7 +73,7 @@ export class RefHosts {
   }
 }
 
-const REF = /^flux:(doc|work|decision|result|message|thought|sketch)\/([0-9a-f-]{36})$/i;
+export const REF = /^flux:(doc|work|decision|result|message|thought|sketch)\/([0-9a-f-]{36})$/i;
 const KIND_WORD: Record<string, string> = { decision: 'Decision', work: 'Task', doc: 'Wiki page', message: 'Message', thought: 'Thought', sketch: 'Map' };
 
 /** The reference's target while its line is written: the label stays text, the target reads as its kind (CW-4). */
@@ -81,9 +84,9 @@ class KindWord extends WidgetType {
   ignoreEvent() { return false; }
 }
 
-interface RefTarget { type: string; id: string; label: string; card: boolean }
+export interface RefTarget { type: string; id: string; label: string; card: boolean }
 /** A reference as the page shows it: a task chip, a page chip, a decision card, or the plain link the server would write. */
-class RefChip extends WidgetType {
+export class RefChip extends WidgetType {
   constructor(readonly target: RefTarget, readonly row: NativeWorkRow | undefined, readonly mention: DocMention | undefined, readonly missing: boolean, readonly hosts: RefHosts) { super(); }
   eq(other: RefChip) {
     return other.target.type === this.target.type && other.target.id === this.target.id && other.target.label === this.target.label && other.target.card === this.target.card
@@ -146,46 +149,6 @@ class Rule extends WidgetType {
   toDOM() { const span = document.createElement('span'); span.className = 'cm-md-rule'; span.setAttribute('role', 'separator'); return span; }
 }
 
-/** A table outside the caret reads as the reader's table card; a click puts the caret into its text. */
-class TableCard extends WidgetType {
-  constructor(readonly rows: string[][], readonly align: string[], readonly from: number) { super(); }
-  eq(other: TableCard) { return JSON.stringify(other.rows) === JSON.stringify(this.rows) && other.align.join() === this.align.join(); }
-  toDOM(view: EditorView) {
-    const region = document.createElement('div');
-    region.className = 'doc-table cm-md-table-card';
-    region.setAttribute('role', 'region');
-    region.setAttribute('aria-label', 'Table');
-    region.tabIndex = 0;
-    const table = document.createElement('table');
-    this.rows.forEach((cells, index) => {
-      const row = document.createElement('tr');
-      cells.forEach((text, column) => {
-        const cell = document.createElement(index === 0 ? 'th' : 'td');
-        cell.textContent = text;
-        if (this.align[column]) cell.style.textAlign = this.align[column]!;
-        row.append(cell);
-      });
-      if (index === 0) table.createTHead().append(row);
-      else (table.tBodies[0] ?? table.createTBody()).append(row);
-    });
-    region.append(table);
-    const edit = (event: Event) => {
-      if (!view.state.facet(EditorView.editable)) return;
-      event.preventDefault();
-      view.focus();
-      view.dispatch({ selection: { anchor: Math.min(this.from, view.state.doc.length) } });
-    };
-    region.addEventListener('mousedown', edit);
-    region.addEventListener('keydown', (event) => { if (event.key === 'Enter') edit(event); });
-    return region;
-  }
-  ignoreEvent() { return true; }
-}
-
-function cellText(state: EditorState, cell: SyntaxNode) {
-  return state.doc.sliceString(cell.from, cell.to).replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, '$1').trim();
-}
-
 /** Whether a selection range touches [from, to] while the person writes here. */
 function touches(state: EditorState, from: number, to: number) {
   if (!state.field(focused)) return false;
@@ -196,48 +159,12 @@ function lineTouched(state: EditorState, position: number) {
   return touches(state, line.from, line.to);
 }
 
-/** Tables are blocks across lines, so they come from the state (CodeMirror draws block replacements only from a field). */
-const tables = StateField.define<DecorationSet>({
-  create: (state) => tableCards(state),
-  update(value, transaction) {
-    if (transaction.docChanged || transaction.selection || transaction.effects.some((effect) => effect.is(setFocus))) return tableCards(transaction.state);
-    return value;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
-function tableCards(state: EditorState): DecorationSet {
-  const found: Range<Decoration>[] = [];
-  const tree = state.field(syntax).tree;
-  tree.iterate({
-    enter(node) {
-      if (node.name !== 'Table') return node.name === 'Document' || node.name === 'Blockquote' || node.name === 'ListItem' || node.name.endsWith('List');
-      if (touches(state, node.from, node.to)) return false;
-      const rows: string[][] = [];
-      let align: string[] = [];
-      for (let child = node.node.firstChild; child; child = child.nextSibling) {
-        if (child.name === 'TableHeader' || child.name === 'TableRow') {
-          const cells: string[] = [];
-          for (let cell = child.firstChild; cell; cell = cell.nextSibling) if (cell.name === 'TableCell') cells.push(cellText(state, cell));
-          rows.push(cells);
-        } else if (child.name === 'TableDelimiter' && state.doc.lineAt(child.from).from === child.from) {
-          align = state.doc.sliceString(child.from, child.to).split('|').map((part) => part.trim()).filter(Boolean)
-            .map((part) => (part.startsWith(':') && part.endsWith(':') ? 'center' : part.endsWith(':') ? 'right' : part.startsWith(':') ? 'left' : ''));
-        }
-      }
-      const from = state.doc.lineAt(node.from).from, to = state.doc.lineAt(node.to).to;
-      found.push(Decoration.replace({ widget: new TableCard(rows, align, from), block: true }).range(from, to));
-      return false;
-    },
-  });
-  return Decoration.set(found, true);
-}
-
 const HEADINGS: Record<string, number> = { ATXHeading1: 1, ATXHeading2: 2, ATXHeading3: 3, ATXHeading4: 4, ATXHeading5: 4, ATXHeading6: 4, SetextHeading1: 1, SetextHeading2: 2 };
 const INLINE: Record<string, string> = { Emphasis: 'cm-md-em', StrongEmphasis: 'cm-md-strong', Strikethrough: 'cm-md-s', InlineCode: 'cm-md-code' };
 const MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark']);
 
-function build(view: EditorView, hosts: RefHosts): { all: DecorationSet; atomic: DecorationSet } {
-  const { state } = view;
+/** The page's drawing of the text in `ranges` (the view's visible part). */
+function build(state: EditorState, ranges: readonly { from: number; to: number }[], hosts: RefHosts): { all: DecorationSet; atomic: DecorationSet } {
   const tree = state.field(syntax).tree;
   const refs = state.field(refData);
   const all: Range<Decoration>[] = [];
@@ -247,7 +174,7 @@ function build(view: EditorView, hosts: RefHosts): { all: DecorationSet; atomic:
   };
   const hide = (from: number, to: number) => { if (to > from) all.push(Decoration.replace({}).range(from, to)); };
   const spaceAfter = (to: number) => (/[ \t]/.test(state.doc.sliceString(to, to + 1)) ? to + 1 : to);
-  for (const { from, to } of view.visibleRanges) {
+  for (const { from, to } of ranges) {
     tree.iterate({
       from, to,
       enter(node) {
@@ -304,8 +231,12 @@ function build(view: EditorView, hosts: RefHosts): { all: DecorationSet; atomic:
           const line = state.doc.lineAt(node.from);
           const ordered = item?.parent?.name === 'OrderedList';
           lineClass(line.from, 'cm-md-li', `--md-depth:${depth}`);
-          if (!lineTouched(state, node.from) && /^\s*$/.test(state.doc.sliceString(line.from, node.from))) {
-            all.push(Decoration.replace({ widget: new Bullet(ordered ? state.doc.sliceString(node.from, node.to) : null) }).range(line.from, spaceAfter(node.to)));
+          // A list inside a quote (#1664) starts after the quote's `> ` marks, which hide on their own: its "•" or number takes the place
+          // of the marker and the indent after those marks, so it hangs at the quote's text edge like any list at its column's.
+          const before = state.doc.sliceString(line.from, node.from);
+          const quoted = /^(?:[ \t]*>[ \t]?)*/.exec(before)![0].length;
+          if (!lineTouched(state, node.from) && /^\s*$/.test(before.slice(quoted))) {
+            all.push(Decoration.replace({ widget: new Bullet(ordered ? state.doc.sliceString(node.from, node.to) : null) }).range(line.from + quoted, spaceAfter(node.to)));
           }
           return false;
         }
@@ -326,16 +257,8 @@ function build(view: EditorView, hosts: RefHosts): { all: DecorationSet; atomic:
           if (!lineTouched(state, node.from)) all.push(Decoration.replace({ widget: new Rule() }).range(node.from, node.to));
           return false;
         }
-        if (name === 'Table') {
-          // Drawn as a card by the field above while the caret is outside; written, it is its monospace text.
-          if (touches(state, node.from, node.to)) {
-            for (let line = state.doc.lineAt(node.from); ; line = state.doc.line(line.number + 1)) {
-              lineClass(line.from, 'cm-md-table');
-              if (line.to >= node.to || line.number >= state.doc.lines) break;
-            }
-          }
-          return false;
-        }
+        // A table is drawn and edited cell by cell by its own extension (tables.ts, C-78).
+        if (name === 'Table') return false;
         if (name === 'HTMLBlock' || name === 'HTMLTag' || name === 'Image' || name === 'Comment' || name === 'CommentBlock') return false;
         return true;
       },
@@ -389,11 +312,11 @@ function preview(hosts: RefHosts) {
   return ViewPlugin.fromClass(class {
     decorations: DecorationSet;
     atomic: DecorationSet;
-    constructor(view: EditorView) { ({ all: this.decorations, atomic: this.atomic } = build(view, hosts)); }
+    constructor(view: EditorView) { ({ all: this.decorations, atomic: this.atomic } = build(view.state, view.visibleRanges, hosts)); }
     update(update: ViewUpdate) {
       if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged
         || update.startState.field(refData) !== update.state.field(refData) || update.startState.field(focused) !== update.state.field(focused)) {
-        ({ all: this.decorations, atomic: this.atomic } = build(update.view, hosts));
+        ({ all: this.decorations, atomic: this.atomic } = build(update.state, update.view.visibleRanges, hosts));
       }
     }
   }, {
@@ -408,9 +331,18 @@ function preview(hosts: RefHosts) {
  */
 export function livePreview(hosts: RefHosts): Extension {
   return [
-    syntax, focused, refData, tables, preview(hosts),
+    syntax, focused, refData, preview(hosts),
     EditorView.focusChangeEffect.of((_state, focusing) => setFocus.of(focusing)),
   ];
+}
+
+/** The fields the drawing reads, and the drawing of a whole text: what the tables and the tests build on. */
+export const previewFields: Extension = [syntax, focused, refData];
+/** For tests: every drawing of the whole text, in order. */
+export function previewDecorations(state: EditorState, hosts: RefHosts): { from: number; to: number; value: Decoration }[] {
+  const found: { from: number; to: number; value: Decoration }[] = [];
+  for (let cursor = build(state, [{ from: 0, to: state.doc.length }], hosts).all.iter(); cursor.value; cursor.next()) found.push({ from: cursor.from, to: cursor.to, value: cursor.value });
+  return found;
 }
 
 export interface Heading { id: string; text: string; level: number; at: number }

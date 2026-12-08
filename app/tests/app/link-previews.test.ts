@@ -12,7 +12,7 @@ import { buildApp } from '../../apps/server/src/app.js';
 import { loadServerConfig } from '../../apps/server/src/config.js';
 import { FETCHES_PER_MINUTE } from '../../apps/server/src/link-previews/service.js';
 import { createSealed, lock, passphrase, unlock } from './support/encryption.js';
-import { Browser } from './support/http.js';
+import { Browser, publicOrigin } from './support/http.js';
 import { addMember, expectStatus, grant, person, project, workspace, type Person } from './support/people.js';
 
 // Link cards (#469, F-026 §6) through the real API container, which fetches pages only from the Compose `linkmock`
@@ -94,6 +94,18 @@ describe('the card data', () => {
     const result = await cardsFor(body);
     assert.deepEqual(result.cards.map((card) => card.url), [site('/page/1'), site('/page/2'), site('/page/3')]);
     assert.equal((await hitsOf('/page/4')).length, 0);
+  });
+
+  test('an address of this Flux is never fetched and takes none of the three places (#1647): another site\'s after it keeps its card', async () => {
+    await reset();
+    assert.ok(publicOrigin, 'the suite knows the instance\'s public origin');
+    const own = (path: string) => `${publicOrigin}${path}`;
+    const body = `Read ${own(`/projects/${current.project.id}/docs/${randomUUID()}`)} and ${own(`/projects/${current.project.id}/messages/${randomUUID()}`)}, `
+      + `${own(`/projects/${current.project.id}`)} then ${site('/page/after-own')}`;
+    const result = await cardsFor(body);
+    assert.deepEqual(result.cards.map((card) => card.url), [site('/page/after-own')]);
+    assert.equal((await hitsOf('/page/after-own')).length, 1);
+    assert.deepEqual(await cardsFor(own(`/projects/${current.project.id}/docs/${randomUUID()}`)), { status: 'ready', cards: [] });
   });
 
   test('a message without an address, and a plain-looking one, need no fetch', async () => {

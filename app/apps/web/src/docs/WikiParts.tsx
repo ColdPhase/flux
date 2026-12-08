@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { DocSummary } from '@flux/contracts';
+import type { TableControls } from '../editing/livePreview';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
 import { useStreamEvents } from '../api/stream';
@@ -329,6 +330,40 @@ function Contents({ headings, onHeading }: { headings: ContentsHeading[]; onHead
               <span className="wiki-menu__t">{heading.text}</span>
             </button>
           )) : <p className="wiki-menu__empty">No headings yet</p>}
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * A Wiki table's ⋯ (C-78, #1666): Add row and Add column at its end, and Edit as Markdown, which shows the table's text until the caret
+ * leaves the table. It is the one control a table has; its cells are written where they are.
+ */
+export function TableMenu({ controls }: { controls: TableControls }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const pop = usePop(open);
+  const id = useId();
+  const close = useCallback((restore = true) => { setOpen(false); if (restore) button.current?.focus(); }, []);
+  useBackLayer(open, () => close(false));
+  useAway(open, () => close(false), surface, button);
+  useFitInWindow(open, surface, button);
+  useEffect(() => { if (open) surface.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(); }, [open]);
+  const run = (action: () => void) => () => { close(false); action(); };
+  return (
+    <span className="wiki-pop-anchor">
+      <button ref={button} type="button" className="ui-icon-btn cm-md-table__more" aria-label="Table actions" data-tip={open ? undefined : 'Table actions'}
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))}>
+        <Icon name="more" size={16} />
+      </button>
+      {pop.mounted ? (
+        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end" role="menu" aria-label="Table actions"
+          onKeyDown={(event) => menuKeys(event, surface.current, close)}>
+          <MenuRow icon="plus" label="Add row" run={run(controls.addRow)} />
+          <MenuRow icon="plus" label="Add column" run={run(controls.addColumn)} />
+          <MenuRow icon="edit" label="Edit as Markdown" run={run(controls.writeAsMarkdown)} />
         </div>
       ) : null}
     </span>

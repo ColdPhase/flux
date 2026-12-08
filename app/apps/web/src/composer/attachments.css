@@ -152,7 +152,8 @@ span.photo-grid__open { cursor: default; }
 .file-viewer__note .ui-btn--link { display: inline; height: auto; min-height: 0; padding: 0 0 2px; vertical-align: baseline; color: #f4f4f5; font-size: inherit; line-height: inherit; }
 .file-viewer__sheet--text, .file-viewer__sheet--json, .file-viewer__sheet--markdown { width: min(100% - 32px, var(--col)); }
 .file-viewer__markdown { padding: 20px 28px; }
-.file-viewer__chunk { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-base); line-height: var(--lh); }
+/* A Markdown file reads as a Wiki page (#1663): the Wiki's prose, its blocks spaced as the page spaces them across the drawn chunks. */
+.file-viewer__chunk + .file-viewer__chunk { margin-top: 18px; }
 .file-viewer__state--column { flex-direction: column; }
 .file-viewer__state--column p { margin: 0; }
 .file-viewer__split { display: flex; flex-direction: column; flex: 1; min-height: 0; }
@@ -230,6 +231,14 @@ button.ref-chip--open:hover { background: var(--hov); }
 button.ref-chip--open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 button.ref-chip--open[aria-busy] { cursor: progress; }
 .ref-chip--thought.is-unavailable { color: var(--t2); font-weight: 400; }
+/* An address of this Flux (#1647): the chip of what it opens, its title ending in "…" at the text's width; one the reader may not open is
+   its kind alone ("Wiki page"), quiet and not a link. */
+a.ref-chip--own { max-width: 100%; text-decoration: none; cursor: pointer; }
+a.ref-chip--own:hover { background: var(--hov); }
+a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ref-chip--own .ref-chip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ref-chip--own.is-unavailable { color: var(--t2); font-weight: 400; }
+.is-mine > .message-bubble a.ref-chip--own:hover { background: var(--hov); }
 .ref-chip__face { position: relative; align-self: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--el); font-size: var(--fs-face); font-weight: 600; }
 /* As the 16 px Avatar: the initials are --fs-face (px, #1370) scaled to the circle, so "AK" never runs wider than the face (#1373). */
 .ref-chip__face::before { content: attr(data-initials); position: absolute; left: 50%; top: 50%; line-height: 1; white-space: nowrap; transform: translate(-50%, -50%) scale(.72); }

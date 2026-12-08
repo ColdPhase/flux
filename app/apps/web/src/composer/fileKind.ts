@@ -44,7 +44,7 @@ export const fileSize = (size: number) => size < 1024 ? `${size} B` : size < 102
 
 /**
  * How a file is previewed in the viewer (C-60, #1252), by its name; null for a file that only downloads. HTML and PDF are framed from
- * the sandboxed preview route; Markdown is drawn by the message renderer (#1247); text, source (an SVG too: as its text), JSON and
+ * the sandboxed preview route; Markdown is drawn as a document, as the Wiki page reads (#1663); text, source (an SVG too: as its text), JSON and
  * CSV/TSV are drawn as text. Nothing is ever drawn as
  * HTML on Flux's page.
  */

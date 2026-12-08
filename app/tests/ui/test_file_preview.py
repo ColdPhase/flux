@@ -289,10 +289,34 @@ MARKDOWN = b"""# Sensor notes
 
 Mount **sensor 3** on the *post*, not the fence. See https://example.org/garden-guide for the bracket.
 
+## Readings
+
+| Bed | Signal | Note |
+| --- | ---: | --- |
+| **far east** | -112 dBm | behind the hedge |
+| north | -98 dBm | [the guide](https://example.org/north) |
+
+### Checks
+
+- [x] bracket fitted
+- [ ] battery swapped
+
 - far east: -112 dBm
 - north: -98 dBm
 
+> Keep the gateway **above** the hedge.
+
+---
+
+```py
+def rssi(beds):
+    return -112
+```
+
 <script>parent.postMessage('markdown', '*')</script>
+
+<img src="x" onerror="parent.postMessage('img', '*')">
+
 ![pixel](https://leak.invalid/md.png)
 """
 SOURCE = b"def rssi(beds):\n    return {b: -112 for b in beds}\n"
@@ -952,29 +976,50 @@ class FilePreview(unittest.TestCase):
                 print(f"{name}: ready in {time.time() - started:.2f} s, long tasks {long}")
                 self.assertTrue(all(duration <= 200 for duration in long), f"{name}: long tasks {long}")
 
-    def test_12_markdown_is_drawn_by_the_message_renderer_and_loads_nothing(self) -> None:
+    def test_12_markdown_reads_as_a_wiki_page_and_loads_nothing(self) -> None:
+        """#1663: headings, a table with bold in a cell, links, a rule, a task list, code and a quote are drawn; HTML stays text (C-60)."""
         for phone in (False, True):
             for dark in (False, True):
                 with self.subTest(phone=phone, dark=dark):
                     page, outside, _ = self.open("markdown", phone=phone, dark=dark)
                     _, dialog = self.viewer(page, "markdown", "notes.md")
                     doc = self.contents(dialog, "notes.md")
-                    expect(doc.locator("strong")).to_have_text("sensor 3")
+                    expect(doc.locator("h1")).to_have_text("Sensor notes")
+                    expect(doc.locator("h2")).to_have_text("Readings")
+                    expect(doc.locator("h3")).to_have_text("Checks")
+                    expect(doc.locator("p strong").first).to_have_text("sensor 3")
                     expect(doc.locator("em")).to_have_text("post")
-                    expect(doc.get_by_role("listitem")).to_have_text(["far east: -112 dBm", "north: -98 dBm"])
-                    link = doc.get_by_role("link", name="https://example.org/garden-guide")
-                    expect(link).to_have_attribute("target", "_blank")
-                    expect(link).to_have_attribute("rel", re.compile(r"\bnoopener\b"))
-                    # HTML and an image stay as typed: nothing runs and nothing loads.
+                    table = doc.get_by_role("region", name="Table")
+                    expect(table.locator("th")).to_have_text(["Bed", "Signal", "Note"])
+                    expect(table.locator("td strong")).to_have_text("far east")
+                    self.assertEqual(table.locator("td").nth(1).evaluate("e => getComputedStyle(e).textAlign"), "right")
+                    expect(doc.get_by_role("checkbox")).to_have_count(2)
+                    expect(doc.get_by_role("checkbox").first).to_be_checked()
+                    expect(doc.get_by_role("checkbox").first).to_be_disabled()
+                    expect(doc.get_by_role("listitem").filter(has_text="dBm")).to_have_text(["far east: -112 dBm", "north: -98 dBm"])
+                    expect(doc.locator("blockquote strong")).to_have_text("above")
+                    expect(doc.locator("hr")).to_have_count(1)
+                    expect(doc.locator("pre code")).to_have_text("def rssi(beds):\n    return -112")
+                    for name, href in (("https://example.org/garden-guide", "https://example.org/garden-guide"), ("the guide", "https://example.org/north"),
+                                       ("pixel", "https://leak.invalid/md.png")):
+                        link = doc.get_by_role("link", name=name, exact=True)
+                        expect(link).to_have_attribute("href", href)
+                        expect(link).to_have_attribute("target", "_blank")
+                        expect(link).to_have_attribute("rel", re.compile(r"\bnoopener\b"))
+                    # HTML stays as typed and an image is only a link to it: nothing runs and nothing loads.
                     expect(doc).to_contain_text("<script>parent.postMessage('markdown', '*')</script>")
-                    expect(doc).to_contain_text("![pixel](https://leak.invalid/md.png)")
-                    expect(doc.locator("img, script, iframe")).to_have_count(0)
+                    expect(doc).to_contain_text("""<img src="x" onerror="parent.postMessage('img', '*')">""")
+                    expect(doc.locator("img, script, iframe, [onerror]")).to_have_count(0)
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), page.viewport_size["width"])
                     self.shot(page, f"file-preview-markdown-{'390' if phone else '1440'}-{'dark' if dark else 'light'}")
+                    # View source is the file's exact text.
                     dialog.get_by_role("button", name="View source").click()
-                    expect(self.contents(dialog, "notes.md")).to_contain_text("Mount **sensor 3** on the *post*")
-                    expect(self.contents(dialog, "notes.md").locator("strong")).to_have_count(0)
+                    source = self.contents(dialog, "notes.md")
+                    for line in ("Mount **sensor 3** on the *post*", "| **far east** | -112 dBm | behind the hedge |", "- [ ] battery swapped", "![pixel](https://leak.invalid/md.png)"):
+                        expect(source).to_contain_text(line)
+                    expect(source.locator("strong, table, h1")).to_have_count(0)
                     dialog.get_by_role("button", name="Preview", exact=True).click()
-                    expect(self.contents(dialog, "notes.md").locator("strong")).to_have_text("sensor 3")
+                    expect(self.contents(dialog, "notes.md").locator("h1")).to_have_text("Sensor notes")
                     page.wait_for_timeout(300)
                     self.assertEqual(page.evaluate("window.__messages"), [])
                     self.assertEqual(outside, [])

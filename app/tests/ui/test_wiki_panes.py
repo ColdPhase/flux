@@ -269,7 +269,7 @@ class WikiPanesJourney(unittest.TestCase):
             expect(page.get_by_role("button", name=gone, exact=True)).to_have_count(0)
         expect(page.get_by_label("Reason for this version")).to_have_count(0)
         expect(page.get_by_label("Text (Markdown)")).to_have_count(0)
-        expect(page.locator(".doc-table")).to_have_count(1)  # the table reads as a table until the caret is in it
+        expect(page.locator(".doc-table")).to_have_count(1)  # the table reads as a table, also while it is written (C-78)
         before = self.doc(page, self.ids["parts"])
         type_at_end(page, text, "\nThe spare sensor stays in the drawer.")
         doc = saved_version(page, self.ids["parts"], "The spare sensor stays in the drawer.")

@@ -22,6 +22,7 @@ PEOPLE = {
     "lee": ("Lee Files", f"lee.files+{STAMP}@example.test"),
 }
 NOTES = b"lux,gestures\n5,38%\n"
+PLAN = b"# Launch plan\n\n| Step | Owner |\n| --- | --- |\n| **Print** | Kai |\n\n- [ ] book the hall\n\nSee [the venue](https://example.org/hall).\n"
 # A real 1x1 PNG: a photo the browser can draw.
 PHOTO = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 
@@ -168,6 +169,41 @@ class DirectMessageFiles(unittest.TestCase):
         expect(ada.get_by_role("button", name=re.compile("Attach files \\(not available here\\)"))).to_be_visible()
         field.fill("")
         expect(ada.get_by_role("button", name="Attach files")).to_be_visible()
+
+    def test_05_a_markdown_file_opens_formatted_in_the_conversation_and_in_its_thread(self) -> None:
+        """#1663: a .md file in a direct message, and one in its thread, reads as a Wiki page on the computer and the phone."""
+        ada = self.page("ada")
+        ada.goto(f"/dm/{self.dm}")
+        self.attach(ada, [{"name": "launch-plan.md", "mimeType": "text/markdown", "buffer": PLAN}])
+        ada.get_by_role("button", name="Send message").click()
+        expect(ada.get_by_role("link", name="Download launch-plan.md")).to_be_visible()
+        for phone in (False, True):
+            with self.subTest(phone=phone):
+                kai = self.page("kai", phone=phone)
+                kai.goto(f"/dm/{self.dm}")
+                message = kai.locator(".dm-msg", has=kai.get_by_role("link", name="Download launch-plan.md")).last
+                message.get_by_role("button", name="Preview launch-plan.md").click()
+                dialog = kai.get_by_role("dialog", name="launch-plan.md")
+                doc = dialog.get_by_role("region", name="Contents of launch-plan.md")
+                expect(doc.locator("h1")).to_have_text("Launch plan")
+                expect(doc.locator("table td strong")).to_have_text("Print")
+                expect(doc.get_by_role("checkbox")).to_have_count(1)
+                expect(doc.get_by_role("link", name="the venue")).to_have_attribute("href", "https://example.org/hall")
+                shot(kai, f"dm-markdown-file-{'390' if phone else '1440'}")
+                kai.keyboard.press("Escape")
+                expect(dialog).to_have_count(0)
+                if not phone:
+                    message.hover()
+                    message.get_by_role("button", name=re.compile("Reply in thread")).first.click()
+                    thread = kai.locator("#thread")
+                    expect(thread).to_be_visible()
+                    self.attach(kai, [{"name": "answer.md", "mimeType": "text/markdown", "buffer": b"## Answer\n\n- [x] **booked**\n"}], within=thread)
+                    thread.get_by_role("button", name="Send reply").click()
+                    thread.get_by_role("button", name="Preview answer.md").click()
+                    answer = kai.get_by_role("dialog", name="answer.md").get_by_role("region", name="Contents of answer.md")
+                    expect(answer.locator("h2")).to_have_text("Answer")
+                    expect(answer.locator("li strong")).to_have_text("booked")
+                    expect(answer.get_by_role("checkbox")).to_be_checked()
 
 
 if __name__ == "__main__":

@@ -12,12 +12,13 @@ import { LinkPicker, type PickedRef } from '../docs/LinkPicker';
 import { docUrl, getVersion } from '../docs/api';
 import { ago } from '../docs/format';
 import type { PageMode } from '../docs/DocViews';
-import { Faces, PageFrame, hereToo, scrollPage, useNow, useReferenceClicks } from '../docs/WikiParts';
+import { Faces, PageFrame, TableMenu, hereToo, scrollPage, useNow, useReferenceClicks } from '../docs/WikiParts';
 import { RefMark, readReferences } from '../docs/WikiRead';
 import { PageGone, usePageGone } from '../docs/page-gone';
 import { takeHeldTyping } from '../docs/typeAhead';
 import { COLLABORATION_INK, shapeOfSlot, type PeerShape } from './color';
 import { RefHosts, headingsOf, livePreview, setRefData, workRefs } from './livePreview';
+import { tableEditing, writingInCell } from './tables';
 import { LocalWiki, needsSavedLook, settleKeptCopy } from './local-wiki';
 import { SharedWiki } from './wiki';
 import { decode64 } from './wire';
@@ -286,7 +287,7 @@ function binding(source: Source): Extension {
       marked, remoteCarets, remoteCaretLayer,
       // Only a person writing here has a caret others see: a page that is open but not in use publishes none.
       EditorView.updateListener.of((update) => {
-        if (update.view.hasFocus && (update.selectionSet || update.docChanged || update.focusChanged)) { const selection = update.state.selection.main; shared.setCursor(selection.anchor, selection.head); }
+        if ((update.view.hasFocus || writingInCell(update.view)) && (update.selectionSet || update.docChanged || update.focusChanged)) { const selection = update.state.selection.main; shared.setCursor(selection.anchor, selection.head); }
       }),
       EditorView.domEventHandlers({ blur: () => { shared.blur(); return false; } }),
     ] : [],
@@ -384,7 +385,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       state: EditorState.create({
         doc: initial,
         extensions: [
-          livePreview(hosts), EditorView.lineWrapping, drawSelection(), placeholder('Write something…'), stateMovement,
+          livePreview(hosts), tableEditing(hosts), EditorView.lineWrapping, drawSelection(), placeholder('Write something…'), stateMovement,
           keymap.of([{ key: 'Enter', run: (target) => continueBlock(target) || newLine(target), shift: newLine }, { key: 'Mod-b', run: wrap('**') }, { key: 'Mod-i', run: wrap('*') }, { key: 'Mod-k', run: openPicker }]),
           EditorView.contentAttributes.of({ 'aria-label': 'Page text', role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' }),
           EditorView.updateListener.of((update) => {
@@ -677,7 +678,8 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
         data-live-generation={shared?.head?.generation} data-live-sequence={shared?.head?.sequence} data-live-command={shared?.lastLocalCommand ?? undefined}
         data-live-input-revision={shared?.inputRevision} data-live-command-revision={shared?.sealedRevision}
         data-live-command-batches={shared ? JSON.stringify(shared.sealedBatches) : undefined} />
-      {placed.map(({ key, host, mark }) => createPortal(<RefMark mark={mark.kind === 'decision' ? { ...mark, source: sources.get(mark.row.id) } : mark} owners={owners} />, host, key))}
+      {placed.map(({ key, host, mark }) => createPortal(mark.kind === 'table' ? <TableMenu controls={mark.controls} />
+        : <RefMark mark={mark.kind === 'decision' ? { ...mark, source: sources.get(mark.row.id) } : mark} owners={owners} />, host, key))}
       {picker ? (
         <div className="wiki-picker" style={{ top: picker.top, left: picker.left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}>
           <LinkPicker projectId={project.id} workspaceId={project.workspaceId} selfId={doc.id} onPick={insert} onClose={() => { setPicker(null); view?.focus(); }} />
