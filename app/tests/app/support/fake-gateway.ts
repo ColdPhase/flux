@@ -13,7 +13,9 @@ import type { AddressInfo } from 'node:net';
 export type GatewayStep =
   | { tool: string; args: Record<string, unknown>; note?: string; notePauseMs?: number }
   | { text: string }
-  | { status: number; body: unknown };
+  | { status: number; body: unknown }
+  /** The connection to the gateway is lost from this request on: it and every later one are closed without an answer (a gateway that went away). */
+  | { drop: true };
 
 export interface GatewayRequest {
   path: string;
@@ -64,6 +66,7 @@ export async function startFakeGateway(): Promise<FakeGateway> {
   let steps: GatewayStep[] = [];
   const requests: GatewayRequest[] = [];
   let n = 0;
+  let dropping = false;
   const server: Server = createServer((request, response) => {
     void (async () => {
       const path = (request.url ?? '').split('?')[0]!;
@@ -81,6 +84,7 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       requests.push({ path, authorization: request.headers.authorization ?? null, apiKey: (request.headers['x-api-key'] as string | undefined) ?? null,
         model: String(body.model ?? ''), tools, results, images, system, prompt: textOf(messages.find((message) => message.role === 'user')?.content) });
       const step = steps.shift() ?? { text: 'Done.' };
+      if ('drop' in step || dropping) { dropping = true; request.socket.destroy(); return; }
       if ('status' in step) {
         response.writeHead(step.status, { 'content-type': 'application/json' });
         response.end(JSON.stringify(step.body));
@@ -130,7 +134,7 @@ export async function startFakeGateway(): Promise<FakeGateway> {
   return {
     url: `http://127.0.0.1:${port}`,
     requests,
-    script(next) { steps = [...next]; requests.length = 0; },
+    script(next) { steps = [...next]; requests.length = 0; dropping = false; },
     close: () => new Promise<void>((done) => server.close(() => done())),
   };
 }

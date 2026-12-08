@@ -8,7 +8,7 @@ import * as schema from '../schema.js';
 import { openRows } from '../sealing.js';
 import type { DbExecutor } from './push.js';
 import { personalRunWebReadRows } from './personal-run-web-reads.js';
-import { dmAiRows } from './dm-ai.js';
+import { dmAiRows, readAiOffSql } from './dm-ai.js';
 import { apiKeySpendToday } from './api-key-spend.js';
 import { lockAssistantOwner } from './assistant-lock.js';
 import { companyGuestSql, isCompanyGuest } from './access.js';
@@ -441,11 +441,14 @@ export function personalRunRows(db: DbExecutor) {
         authorName: dmAuthorName(authorName, removed, authorId) }));
     },
 
-    /** The last `limit` exchanges of an agent's private chat before this run: what was asked and what it answered. */
+    /**
+     * The last `limit` exchanges of an agent's private chat before this run: what was asked and what it answered. Not one whose run read a
+     * direct message that has AI off now (C-73 (4)): its answer may quote the conversation, and nothing of it goes into a model request.
+     */
     async chatTurns(agentId: string, beforeRunId: string, limit: number) {
       const rows = await db.select({ id: r.id, prompt: r.prompt, answer: r.answerBody, files: r.attachmentCount }).from(r)
         .where(and(eq(r.agentId, agentId), isNull(r.projectId), isNull(r.dmId), eq(r.kind, 'ask'), isNotNull(r.committedAt), sql`${r.id} <> ${beforeRunId}`,
-          sql`${r.createdAt} < (SELECT created_at FROM personal_runs WHERE id = ${beforeRunId})`)).orderBy(desc(r.createdAt), desc(r.id)).limit(limit);
+          sql`${r.createdAt} < (SELECT created_at FROM personal_runs WHERE id = ${beforeRunId})`, sql`NOT ${readAiOffSql(r.id, r.ownerUserId)}`)).orderBy(desc(r.createdAt), desc(r.id)).limit(limit);
       // The files the owner sent with each (#1438, C-64), so the agent may look at an earlier one again; a retry's are its first run's.
       const files = await fileRows(db).runFiles(rows.filter((row) => row.files > 0).map((row) => row.id));
       return rows.reverse().map((row) => ({ prompt: row.prompt, answer: row.answer ?? '', ...(files.get(row.id)?.length ? { files: files.get(row.id)! } : {}) }));

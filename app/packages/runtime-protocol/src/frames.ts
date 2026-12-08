@@ -88,7 +88,8 @@ export const PLAN_MODEL_LIMITS = { name: 80, note: 200 } as const;
  * `budget` and `credits` (#1441, pi only): Flux's model gateway refused a request because the key's daily budget is used (CA-3, #854), or
  *   the provider said the key's API credits ran out. Nothing falls back to another connection.
  * `gateway_unreachable` (#1556, pi only): pi could not connect to Flux's model gateway (refused, timed out, no such host); the provider was
- *   never asked, so it is no provider failure.
+ *   never asked, so it is no provider failure. Only before the run's first tool call (#1619): after one the gateway had answered, and a lost
+ *   connection ends the run as `crashed`.
  */
 export const RUN_OUTCOMES = [
   'completed', 'stopped', 'local_tool', 'sign_in_again', 'plan_limit', 'max_turns', 'wall_clock', 'no_event', 'crashed', 'answer_too_large', 'unknown', 'refused',

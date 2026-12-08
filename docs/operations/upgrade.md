@@ -234,6 +234,19 @@ image, pinned by digest (`ghcr.io/sigstore/cosign/cosign:v3.0.6@sha256:de9c65609
 capabilities and no other file of the server, and it reaches the network for Sigstore's trust root. The upgrade is refused, with
 nothing changed, when the signature is missing, does not verify, or cannot be checked.
 
+**The images, before you pull them.** `release.json` (a release asset) names the three images by digest: `image`, `runtime_image` and
+`database_image`. Each is signed by the same workflow, and its build provenance is attested. With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3
+and the [GitHub CLI](https://cli.github.com/) on your machine, run both for each image (`IMAGE` is the whole `ghcr.io/coldphase/…@sha256:…` reference, never a tag):
+
+```sh
+IMAGE=ghcr.io/coldphase/flux@sha256:<digest from release.json>    # then flux-agent-runtime and flux-database
+cosign verify --certificate-identity https://github.com/ColdPhase/flux/.github/workflows/final-release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com "$IMAGE"      # the signature
+gh attestation verify "oci://$IMAGE" --repo ColdPhase/flux                              # the build provenance
+```
+
+Do not pull an image either command refuses.
+
 **Offline (`./flux upgrade --file`).** Keep `SHA256SUMS.sigstore.json` beside `flux.tar.gz` and `SHA256SUMS`. A server without
 internet access needs the cosign image loaded once: `docker pull ghcr.io/sigstore/cosign/cosign:v3.0.6@sha256:de9c65609e6bde17e6b48de485ee788407c9502fa08b8f4459f595b21f56cd00` on a connected machine, `docker save` it into a file,
 carry it over and `docker load` it. The check also needs Sigstore's trust root, so on a fully offline server it fails, and the

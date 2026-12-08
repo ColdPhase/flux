@@ -206,8 +206,9 @@ async function runtimeContext(ports: PersonalRunPorts, run: RunRecord): Promise<
   // The files its owner sent with this request in the chat (#1438, C-64): named with their ids, read with the run's tools.
   const files = isAsked(run) ? await chatFilesOf(ports, run) : [];
   const previous = run.continuesRunId ? await ports.runs.findRun(run.continuesRunId) : null;
+  // Not one that read a direct message whose AI is off now (C-73 (4)): its words may be in that answer, and none of them reaches a model.
   const earlier = previous && previous.ownerUserId === run.ownerUserId && previous.projectId === run.projectId && previous.conversationId === run.conversationId
-    && previous.dmId === run.dmId && previous.dmThreadRootId === run.dmThreadRootId ? previous.answerBody : null;
+    && previous.dmId === run.dmId && previous.dmThreadRootId === run.dmThreadRootId && !(await ports.runs.readsDmWithAiOff(previous)) ? previous.answerBody : null;
   return {
     brief, facts: await readBriefFacts(ports, run, brief), leftOut: dm.leftOut, turns, earlier, ...(files.length ? { files } : {}),
     messages: dm.messages,

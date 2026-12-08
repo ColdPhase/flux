@@ -41,7 +41,8 @@ cd flux
 The `docker run` line is the check `./flux upgrade` makes on every later release ([signatures](upgrade.md#signatures)): it gives
 the cosign container only the two files, read-only. Do not go on if it does not print `Verified OK`. On macOS, check the
 checksum with `shasum -a 256 --ignore-missing -c SHA256SUMS`. A different version is under `releases/download/<version>/`
-instead of `releases/latest/download/`.
+instead of `releases/latest/download/`. To check the three images themselves before they are pulled (`cosign verify` for the signature,
+`gh attestation verify` for the build provenance), see [signatures](upgrade.md#signatures).
 
 The first `./flux up` creates `docker/.env` with new random secrets and push keys, downloads the images of this release (a
 few minutes the first time; `docker/release.env` names them), runs the migrations, starts the services and prints

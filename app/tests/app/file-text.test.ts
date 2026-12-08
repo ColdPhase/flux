@@ -98,6 +98,23 @@ describe('the text inside files, found by people and agents (C-63)', () => {
     assert.deepEqual((await search(reader, textWord, '&type=doc')).items, [], 'and no other kind');
   });
 
+  test('a file over the text bound is found by its name and its bytes are never read: the worker holds a file whole beside its child (#1619)', async () => {
+    const bounded = word('bounded');
+    const sent = await send(owner, spaceId, [{ name: 'huge-report.txt', bytes: Buffer.from(`Report text with ${bounded}.`) }]);
+    await settled(sent.fileIds);
+    const fileId = sent.fileIds[0]!;
+    assert.ok((await rowsOf(fileId)).some((row) => row.version >= 1), 'control: a file within the bound has its text read');
+    // The same file, now recorded as one byte over the bound (the test stack's own file cap is 8 MiB, so a real one cannot be sent), queued again.
+    await pool.query(`DELETE FROM search_documents WHERE kind = 'file' AND object_id = $1 AND version >= 1`, [fileId]);
+    await pool.query('UPDATE project_files SET size = $2 WHERE id = $1', [fileId, FILE_TEXT_LIMITS.fileBytes + 1]);
+    await pool.query('INSERT INTO file_text_jobs (file_id) VALUES ($1)', [fileId]);
+    await pool.query(`SELECT pg_notify('flux_file_text', '')`);
+    await settled([fileId]);
+    assert.deepEqual((await rowsOf(fileId)).filter((row) => row.version >= 1), [], 'no text of it was read');
+    assert.deepEqual(files(await search(reader, bounded)), [], 'its words are not found');
+    assert.deepEqual(files(await search(reader, 'huge report')).map(titleOf), ['huge-report.txt'], 'its name is');
+  });
+
   test('a file counts once however many of its parts match, and the part that matches best is the one shown', async () => {
     const common = word('common'); const rare = word('rare');
     const filler = (index: number) => `${'Lorem ipsum dolor sit amet consectetur. '.repeat(40)}${index}\n`;

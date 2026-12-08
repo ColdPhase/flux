@@ -6,8 +6,9 @@ ARG CODEX_TAG=rust-v0.160.1
 # Every Node stage uses one base, pinned by digest alone: node:24.22.3-alpine3.24 (Alpine 3.24.4, the Node security release of 2026-11-11), the node:24-alpine index read
 # 2026-11-20 (#1179). Dependabot cannot follow a pin without a tag; bump it by hand in every `FROM node@sha256:` line here and in
 # live-editing-calibration.Dockerfile (docs/agents/ci-and-releases.md#security-scanning). Time-zone data (#1338): Node's own is 2026e and
-# PostgreSQL's 2026f (Cuba keeps -04 until 2027-11-07). Re-checked 2026-11-20: 24.22.3 is still 2026e (`node -p process.versions.tz`), and
-# nodejs.org lists no newer 24.x. When a Node 24 has 2026f or later, bump the pin below.
+# PostgreSQL's 2026f (Cuba keeps -04 until 2027-11-07). Re-checked 2026-12-08: `node:24-alpine` is 24.23.0 (2026-11-30, Alpine 3.25) and still
+# 2026e (`node -p process.versions.tz`); 2026f landed on Node's `main` (nodejs/node#67704, 2026-11-24) but is on neither `v24.x` nor
+# `v24.x-staging`, and `node:26-alpine` (26.14.0) is also 2026e. When a Node 24 has 2026f or later, bump the pin below.
 # Flux's own native code, each built from its one C file in /native, never beneath a directory of the build context: on a host with
 # SELinux (Fedora, RHEL), `COPY . .` carries the checkout's labels into the image (a checkout in a home directory: user_home_t), a file
 # made in such a directory takes that label, and a container may read and map it but not mprotect it: musl's loader then cannot make the

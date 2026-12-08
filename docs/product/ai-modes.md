@@ -217,8 +217,10 @@ the token as its API key; it adds the provider's usual paths:
   when the worker's shared bound on request bodies in memory is full instead, the same code comes with `x-should-retry: true` and
   `retry-after: 2`, and the harness sends it again). After a 402 or 403 the
   harness gets no further answer and stops; Flux ends the run calmly, as on a server run ("budget" for the day's money).
-- **An unreachable gateway** (#1556): when pi cannot connect to the gateway at all (refused, a connect timeout, no such host), the
-  provider was never asked, so the run ends `gateway_unreachable` (status unavailable), never as a provider failure. The asker reads
+- **An unreachable gateway** (#1556): when pi cannot connect to the gateway at all (refused, a connect timeout, no such host, a bare
+  "Connection error."), the provider was never asked, so the run ends `gateway_unreachable` (status unavailable), never as a provider
+  failure. Only while the run has made no tool call (#1619): after one the gateway had answered and the run may have changed
+  something, so a lost connection then ends it as any other failure of the provider's side, saying how many changes were made. The asker reads
   "Flux couldn't reach its model gateway, so the AI provider wasn't asked. Tell whoever runs Flux. Nothing was posted." and can try
   again. Every run of pi that ends without an answer names its cause in runtime-manager's log line (`error`: the class of pi's
   error such as `connection_refused` or `http_502`, or how pi ended; `lastEvent`: the type of the last event pi printed), never its

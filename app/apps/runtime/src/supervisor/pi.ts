@@ -98,13 +98,15 @@ export function piMcp(mcpUrl: string) {
  * `errorMessage` is the HTTP status and the body (observed with pi 1.5.2 against a mock gateway, 2026-11-13:
  * `402 {"type":"error","error":{"type":"flux_budget",…}}`).
  */
-export function classifyPiError(text: string): RunOutcome {
+export function classifyPiError(text: string, run: { toolCalled?: boolean } = {}): RunOutcome {
   if (/\bflux_budget/.test(text)) return 'budget';
   if (/\bflux_credits\b|credit balance is too low|insufficient_quota|insufficient credits|exceeded your current quota/i.test(text)) return 'credits';
   if (/prompt is too long|context_length_exceeded|maximum context length|context window|too many tokens/i.test(text)) return 'input_too_large';
   if (MODEL_NOT_ACCEPTED.test(text) || /\bnot_found_error\b.*\bmodel\b/i.test(text)) return 'model_unavailable';
-  // pi never reached the gateway (#1556): the provider was not asked, so this is no provider failure (and `ECONNREFUSED` is no refusal).
-  if (GATEWAY_UNREACHABLE.has(piErrorClass(text))) return 'gateway_unreachable';
+  // pi never reached the gateway (#1556): the provider was not asked, so this is no provider failure (and `ECONNREFUSED` is no refusal). Only
+  // while the run has made no tool call (#1619): after one, the gateway did answer and the run may have changed something, so "never asked"
+  // and a Try again that repeats those changes would be false; it ends as any other run without an answer, which says how many changes it made.
+  if (GATEWAY_UNREACHABLE.has(piErrorClass(text)) && !run.toolCalled) return 'gateway_unreachable';
   if (/usage policy|content policy|\brefus/i.test(text)) return 'refused';
   return 'crashed';
 }
@@ -273,6 +275,8 @@ export async function runPi(config: SupervisorConfig, request: PiRequest, dir: s
     later(request.caps.wallClockSeconds * 1000, () => terminate('wall_clock'));
 
     let assistantMessages = 0;
+    /** Whether the model has asked for any tool yet: from then on a request the run got through (#1619). */
+    let toolCalled = false;
     let lastAssistant: Record<string, unknown> | null = null;
     /** For the operator's line of a run without an answer (#1556): the last event type pi printed and the class of its error. */
     let lastEvent: string | null = null;
@@ -309,6 +313,7 @@ export async function runPi(config: SupervisorConfig, request: PiRequest, dir: s
         return;
       }
       if (type === 'tool_execution_start') {
+        toolCalled = true;
         const name = typeof event.toolName === 'string' ? event.toolName : '';
         if (!allowed.has(name)) { terminate('local_tool'); return; }
         if (allowedFlux.has(name)) {
@@ -334,7 +339,7 @@ export async function runPi(config: SupervisorConfig, request: PiRequest, dir: s
         if (last.stopReason === 'error') {
           const words = typeof last.errorMessage === 'string' ? last.errorMessage : '';
           errorClass = piErrorClass(words);
-          outcome = classifyPiError(words);
+          outcome = classifyPiError(words, { toolCalled });
           return;
         }
         const text = textOf(last);

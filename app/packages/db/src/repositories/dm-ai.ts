@@ -17,6 +17,14 @@ const users = schema.authUsers;
 /** AI is off in the conversation `dmId` names: the condition an agent's search and reads of a direct message leave out. */
 export const dmAiOffSql = (dmId: SQLWrapper) => sql`EXISTS (SELECT 1 FROM dm_ai_off ai_off WHERE ai_off.dm_id = ${dmId})`;
 
+/**
+ * The run named by `runId` (owned by `ownerId`) was given words of a conversation that has AI off now: its private chat read it (the AG-4 line
+ * keyed by the run). What such a run answered quoted the conversation, so a later request of the same chat is given none of it (C-73 (4)): its
+ * earlier exchange drops out of the chat's history and a Continue does not go on from it.
+ */
+export const readAiOffSql = (runId: SQLWrapper, ownerId: SQLWrapper) => sql`EXISTS (SELECT 1 FROM dm_ai_off ai_off JOIN dm_messages m ON m.dm_id = ai_off.dm_id
+  WHERE m.author_id = ${ownerId} AND m.client_message_id = ${runId} AND m.kind = 'ai_used')`;
+
 /** One run a turn-off stopped or ended, for its owner's progress event. */
 export interface DmAiSweptRun { id: string; workspaceId: string; ownerUserId: string; status: string }
 

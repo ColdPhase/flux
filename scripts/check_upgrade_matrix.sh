@@ -75,8 +75,9 @@ cleanup() {
   done
   docker ps -aq --filter "name=$run_id-" | xargs -r docker rm -fv >/dev/null 2>&1 || true
   # Every project of this run that still has a container, a volume or a network (a project whose containers are gone can keep the others).
+  # Each is named "$run_id-<part>": the dash keeps the run `fluxupg12` from taking the projects of a concurrent run `fluxupg123` (#1638).
   for project in $( { docker ps -a --format '{{.Label "com.docker.compose.project"}}'; docker volume ls --format '{{.Label "com.docker.compose.project"}}'
-      docker network ls --format '{{.Label "com.docker.compose.project"}}'; } | grep "^$run_id" | sort -u); do
+      docker network ls --format '{{.Label "com.docker.compose.project"}}'; } | grep "^$run_id-" | sort -u); do
     docker ps -aq --filter "label=com.docker.compose.project=$project" | xargs -r docker rm -fv >/dev/null 2>&1 || true
     docker volume ls -q --filter "label=com.docker.compose.project=$project" | xargs -r docker volume rm -f >/dev/null 2>&1 || true
     docker network ls -q --filter "label=com.docker.compose.project=$project" | xargs -r docker network rm >/dev/null 2>&1 || true

@@ -6,10 +6,12 @@ import { EMBED_TEXT_LIMIT } from '../search/embeddings.js';
  */
 export const FILE_TEXT_LIMITS = {
   /**
-   * The largest file whose text is read (#1549): the child holds the file whole, within its memory below. A larger file (an operator may allow
-   * files up to 1 GiB) is found by its name, as a file that cannot be read is.
+   * The largest file whose text is read (#1549, #1619): the worker holds the file whole while its child holds it again, within its memory below, and
+   * both are in the worker's container, which has 512 MiB unless the operator raises it (the worker's own peak is about 111 MiB, the child's bound 320 MiB:
+   * 111 + 32 + 320 leaves about 49 MiB; 64 MiB of file did not fit). A larger file (an operator may allow files up to 1 GiB) is found by its name,
+   * as a file that cannot be read is. The default `FLUX_FILE_MAX_MIB` (25) is below it.
    */
-  fileBytes: 64 * 1024 * 1024,
+  fileBytes: 32 * 1024 * 1024,
   /** A PDF's pages read, from the first. */
   pages: 100,
   /** The text kept of one file, in characters; what lies beyond is not searched (the preview shows all of it). */

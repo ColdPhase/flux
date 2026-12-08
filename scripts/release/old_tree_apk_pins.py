@@ -8,9 +8,10 @@ The upgrade matrix's source-checkout leg (scripts/check_upgrade_matrix.sh, step 
 revision of each package per branch, so an old `apk add name=version-rN` stops resolving once Alpine rebuilds or updates that package
 (v0.2.1's `py3-pip=26.1.2-r0`, replaced by -r1 on 2026-11-21, #1626).
 
-One rule: every `name=version` pin in an `apk add` of the tree's Dockerfiles is checked against the APKINDEX of the Alpine image its stage
-is built on; a pin that index no longer has is rewritten in the tree to the version the index has now, and each rewrite is printed on a line
-of its own. A pinned package the index does not have at all fails. Nothing else in the tree changes.
+One rule: every `name=version` pin in an `apk add` of the Dockerfiles `./flux up` builds (`BUILT_BY_UP`; the test-only images are not built by it)
+is checked against the APKINDEX of the Alpine image its stage is built on; a pin that index no longer has is rewritten in the tree to the version the index has now, and each rewrite is printed on a line
+of its own. A pinned package the index does not have at all fails. Nothing else in the tree changes: a rewrite touches only the pins
+inside an `apk add` of a `RUN`, never the same words in an `echo`, an `ARG` or another command.
 
     old_tree_apk_pins.py <tree>         rewrites in place; prints every change, or that none was needed; exit 1 on a package that is gone
 """
@@ -28,6 +29,17 @@ PIN = re.compile(r"(?<![\w.+=~<>-])([a-z0-9][a-z0-9_.+-]*)=(\d[\w.+~]*-r\d+)(?=$
 FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?\s*$", re.IGNORECASE)
 COPY_FROM = re.compile(r"^COPY\s+(?:--\S+\s+)*?--from=(\S+)", re.IGNORECASE)
 ARG = re.compile(r"^ARG\s+([A-Za-z_][A-Za-z0-9_]*)=(\S+)\s*$", re.IGNORECASE)
+
+
+# The Dockerfiles `./flux up` builds in a source checkout (docker/compose.source.yaml: the application image with its targets, and the database
+# image). The others under docker/ (the UI and live test images, the editing calibration, the public simulation) are test-only: `./flux up` never
+# builds them, so an Alpine pin there cannot stop an old tree from starting (#1638).
+BUILT_BY_UP = ("docker/Dockerfile", "docker/database/Dockerfile")
+
+
+def dockerfiles(tree: Path) -> list[Path]:
+    """The Dockerfiles of `tree` that `./flux up` builds (an old tree may have fewer)."""
+    return [tree / name for name in BUILT_BY_UP if (tree / name).is_file()]
 
 
 @dataclass(frozen=True)
@@ -98,12 +110,47 @@ def pins(text: str, arch: str) -> list[Pin]:
     return found
 
 
+# The words that open or close an `apk add` inside a RUN: the arguments between them are the packages (as `pins` reads them).
+APK_EDGES = re.compile(r"apk add|&&|;|\|\|")
+
+
 def rewrite(text: str, changes: dict[tuple[str, str], str]) -> str:
-    """`name=old` becomes `name=new` for each change, only where it is a whole pin."""
+    """`name=old` becomes `name=new` for each change, only where it is a whole pin inside an `apk add` of a RUN instruction: the same words in
+    an `echo`, an `ARG`, a `pip install` or another instruction stay as they are. Everything else of the text, comments and line breaks included,
+    is kept byte for byte."""
     def repl(m: re.Match[str]) -> str:
         new = changes.get((m.group(1), m.group(2)))
         return m.group(0) if new is None else f"{m.group(1)}={new}"
-    return PIN.sub(repl, text)
+
+    out: list[str] = []
+    continuing = False  # the previous line ended with a backslash: this line goes on with the same instruction
+    in_run = False
+    in_add = False
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if continuing and stripped.startswith("#"):  # a comment inside an instruction is no part of it (Docker skips it)
+            out.append(line)
+            continue
+        if not continuing:
+            if not stripped or stripped.startswith("#"):  # between instructions
+                out.append(line)
+                continue
+            in_run = stripped[:4].upper() == "RUN "
+            in_add = False
+        continuing = stripped.endswith("\\")
+        if not in_run:
+            out.append(line)
+            continue
+        pieces: list[str] = []
+        position = 0
+        for edge in APK_EDGES.finditer(line):
+            pieces.append(PIN.sub(repl, line[position:edge.start()]) if in_add else line[position:edge.start()])
+            pieces.append(edge.group(0))
+            in_add = edge.group(0) == "apk add"
+            position = edge.end()
+        pieces.append(PIN.sub(repl, line[position:]) if in_add else line[position:])
+        out.append("".join(pieces))
+    return "".join(out)
 
 
 def served(image: str, names: list[str]) -> dict[str, tuple[set[str], str | None]]:
@@ -134,7 +181,7 @@ def main(argv: list[str]) -> int:
         return 2
     tree = Path(argv[1])
     arch = subprocess.run(["docker", "version", "--format", "{{.Server.Arch}}"], capture_output=True, text=True, check=True).stdout.strip()
-    files = sorted(p for p in (tree / "docker").rglob("*") if p.is_file() and (p.name == "Dockerfile" or p.name.endswith(".Dockerfile")))
+    files = dockerfiles(tree)
     by_file = {f: pins(f.read_text(encoding="utf-8"), arch) for f in files}
     by_image: dict[str, set[str]] = {}
     for found in by_file.values():
