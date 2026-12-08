@@ -249,12 +249,14 @@ export function LiveBar() {
       {shown && (shown.fresh || live.following) ? (
         <ShownLine live={live} />
       ) : null}
-      {/* The followed person's Show has its own line with Stop following (C-79): no second line says the same. */}
-      {followingName && !(shown && (shown.fresh || shown.presentation.createdBy === live.following)) ? (
+      {followingName ? (
         <div className="lv-line" role="status">
           <Icon name="follow" size={14} />
           <span className="lv-line__text">Following {followingName}: you move with what they show. Moving on your own stops it.</span>
-          <Button variant="quiet" onClick={() => live.follow(null)}>Stop following</Button>
+          {/* The followed person's Show line above carries Stop following (C-79; the calls mockup's row 7): this line only says what
+              following does, so there is one Stop following. */}
+          {shown && shown.presentation.createdBy === live.following && shown.fragment.path ? null
+            : <Button variant="quiet" onClick={() => live.follow(null)}>Stop following</Button>}
         </div>
       ) : null}
 

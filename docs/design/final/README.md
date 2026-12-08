@@ -1796,6 +1796,15 @@ A person's sound (a popover under their face in the strip; the same two rows und
 │ Mute for me             ( ○ )│
 │ Only you hear this change.   │
 └──────────────────────────────┘
+
+While they share a screen with sound (#1665, the calls mockup of 2026-12-08): its own slider under Volume
+┌──────────────────────────────┐
+│ Nia Okafor                   │
+│ Volume       ───●────   80%  │
+│ Nia’s screen ──────●─  100%  │
+│ Mute for me             ( ○ )│
+│ Only you hear this change.   │
+└──────────────────────────────┘
 ```
 
 - **Where it opens.** On a computer the microphone button has a small arrow (`chevron-down`, 20 × 32 px, 28 × 44 px on a touch
@@ -1932,7 +1941,7 @@ Live strip (the starter, alone)
 Conversation, an event line like a task line (reading column)
    ── (H) Hubert Lis started a call · (H)(M) 2 people · 4 min · [Join]                10:42
    ── Call · 12 min · Hubert, Maurycy                                                 10:54
-   ── Hubert called · nobody joined                                                   11:20
+   ── Hubert Lis called · nobody joined                                               11:20
 
 Live strip, someone shares a screen (the stage closed: the screen's small live picture opens it, #1665)
 │ ● Live   Call in Gesture lamp      (N🖥)(J)     …                                              │
@@ -2024,9 +2033,10 @@ Live strip, a Show (C-79): the presenter, then everyone else
     screen" when it does not say), then a quiet "· with sound" only when the screen's sound goes too. There is no line
     about a share without sound. It starts with a 96 px still of the sent picture, taken again each second (a live
     picture would show itself inside a whole screen, again and again). How the screen is sent (**Sharp text | Smooth
-    motion**) is chosen in ⋯ under "Share a window or screen", remembered for the next share. The screen's sound is heard
-    at the sharer's own volume, set from their face in the strip as their voice is (#1244); the viewer's line does not
-    mention sound. The stage shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
+    motion**) is chosen in ⋯ under "Share a window or screen", remembered for the next share. The screen's sound has its
+    own slider, "Nia's screen", under Volume in the sharer's sound popover on their face in the strip and on their row in
+    ⋯ › Here now (#1244; drawn under "Call audio"), there only while that sound plays; Mute for me silences both. The
+    viewer's line and the stage's title do not mention sound. The stage shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
   - **A screen the system will not let the browser record** (macOS's Screen & System Audio Recording) is an `lv-line`
     with the `screen` icon and the way to allow it: "macOS does not let this browser record the screen. Turn the browser
     on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it." The screen
@@ -2036,10 +2046,11 @@ Live strip, a Show (C-79): the presenter, then everyone else
   ends: "You are showing **“Low-light test protocol”** · Wiki page" with a quiet **Stop
   showing**, the same button as Stop following; no toast besides it. Everyone else's: "**Nia Okafor** is showing
   **“Low-light test protocol”** · Wiki page", with a secondary **View** and a quiet **Follow Nia** (**Stop following**
-  while following). Stop showing removes the line for everyone. While following, the same line's Follow Nia is Stop following, and no
-  second line repeats it (before C-79 a "Following Nia Okafor" line stood under it with a second Stop following); the
-  line "Following Nia Okafor: you move with what they show. Moving on your own stops it." is there only while the Show
-  on screen is someone else's. The Show moving within a page does not make the line arrive again (no fade).
+  while following). Stop showing removes the line for everyone. While following, the same line's Follow Nia is Stop
+  following, and under it the line "Following Nia Okafor: you move with what they show. Moving on your own stops it."
+  says what following does, with no second Stop following (the calls mockup's row 7); it has its own Stop following only
+  while the Show on screen is someone else's or cannot be opened. The Show moving within a page does not make the line
+  arrive again (no fade).
 
 ### Create
 

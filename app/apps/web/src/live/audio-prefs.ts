@@ -108,6 +108,18 @@ export function voiceLevel(prefs: AudioPrefs, userId: string, limit = 2): number
   return Math.min(limit, (prefs.masterVolume / 100) * (person.volume / 100));
 }
 
+/**
+ * A person's shared screen has a sound volume of its own (#1665; the founder's accepted calls mockup, 2026-12-08: a second slider,
+ * "Jonas's screen", beside his voice). It is kept as one more entry of `people`, under this key.
+ */
+export const screenSoundKey = (userId: string) => `${userId}:screen`;
+
+/** How loud a person's shared screen plays: the master volume times the screen's own volume; their Mute for me silences it too. */
+export function screenLevel(prefs: AudioPrefs, userId: string, limit = 2): number {
+  if (personSound(prefs, userId).muted) return 0;
+  return Math.min(limit, (prefs.masterVolume / 100) * (personSound(prefs, screenSoundKey(userId)).volume / 100));
+}
+
 export interface DeviceChoice { id: string; label: string }
 
 /**

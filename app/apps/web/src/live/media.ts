@@ -88,6 +88,8 @@ export interface MediaPerson {
   mic: boolean;
   camera: VideoRef | null;
   screen: VideoRef | null;
+  /** Their shared screen's sound is playing here (#1665): its own volume sits beside their voice's. */
+  screenSound: boolean;
   joinedAt: number;
 }
 
@@ -677,8 +679,9 @@ export class LiveMediaConnection {
     }
     if (track.kind === Track.Kind.Audio) {
       const element = track.attach() as HTMLAudioElement;
-      // This voice's volume and Mute for me, and Quiet (#1244): how it plays is this person's own setting.
-      this.audio.playback.attach(element, userIdOf(participant.identity) ?? '');
+      // This voice's volume and Mute for me, and Quiet (#1244): how it plays is this person's own setting. Their screen's sound has a
+      // volume of its own (#1665).
+      this.audio.playback.attach(element, userIdOf(participant.identity) ?? '', publication.source === Track.Source.ScreenShareAudio);
       this.audioHost.append(element);
       if (!this.hearing) publication.setEnabled(false);
     }
@@ -719,6 +722,7 @@ export class LiveMediaConnection {
     const userId = userIdOf(participant.identity);
     if (!userId) return null;
     const mic = participant.getTrackPublication(Track.Source.Microphone);
+    const sound = participant.getTrackPublication(Track.Source.ScreenShareAudio);
     return {
       userId, local,
       speaking: participant.isSpeaking,
@@ -726,6 +730,7 @@ export class LiveMediaConnection {
       mic: !!mic?.track && !mic.isMuted,
       camera: this.video(participant, participant.getTrackPublication(Track.Source.Camera), 'camera', local),
       screen: this.video(participant, participant.getTrackPublication(Track.Source.ScreenShare), 'screen', local),
+      screenSound: !local && !!sound?.track && !sound.isMuted,
       joinedAt: participant.joinedAt?.getTime() ?? 0,
     };
   }
@@ -759,6 +764,7 @@ export class LiveMediaConnection {
         same.mic ||= person.mic;
         same.camera ??= person.camera;
         same.screen ??= person.screen;
+        same.screenSound ||= person.screenSound;
       }
     }
     return {

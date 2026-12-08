@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AUDIO_KEY, DEFAULT_PREFS, clampVolume, meterLevel, meterWord, missingDeviceNote, normalizePrefs, personSound, readPrefs, resolveDevice,
-  voiceLevel, withPerson, writePrefs, type AudioPrefs, type PrefsStorage,
+  screenLevel, screenSoundKey, voiceLevel, withPerson, writePrefs, type AudioPrefs, type PrefsStorage,
 } from '../../apps/web/src/live/audio-prefs.js';
 
 function store(initial?: string): PrefsStorage & { value: string | null } {
@@ -78,6 +78,22 @@ test('a voice plays at the master volume times the person volume, silent when mu
   const loud: AudioPrefs = { ...prefs, masterVolume: 100 };
   assert.equal(voiceLevel(loud, 'nia'), 1.6);
   assert.equal(voiceLevel(loud, 'nia', 1), 1);
+});
+
+// #1665 (the founder's calls mockup, 2026-12-08): a shared screen's sound has its own slider beside the voice's.
+test('a shared screen’s sound plays at its own volume, apart from the voice, and Mute for me silences both', () => {
+  const user = '0b0c1f9e-5f1e-4c51-9b33-6a1b2a2c9d01';
+  let prefs = withPerson({ ...DEFAULT_PREFS, masterVolume: 50 }, user, { volume: 40 });
+  assert.equal(screenLevel(prefs, user), 0.5, 'the screen starts at 100 % whatever the voice is set to');
+  prefs = withPerson(prefs, screenSoundKey(user), { volume: 150 });
+  assert.equal(voiceLevel(prefs, user), 0.2);
+  assert.equal(screenLevel(prefs, user), 0.75);
+  assert.equal(screenLevel({ ...prefs, masterVolume: 100 }, user, 1), 1);
+  // The screen's entry is kept on this device like a person's.
+  assert.deepEqual(normalizePrefs(JSON.parse(JSON.stringify(prefs))).people[screenSoundKey(user)], { volume: 150, muted: false });
+  prefs = withPerson(prefs, user, { muted: true });
+  assert.equal(voiceLevel(prefs, user), 0);
+  assert.equal(screenLevel(prefs, user), 0);
 });
 
 test('a remembered device that is gone falls back to the default and says so; before the list is known the choice is kept', () => {

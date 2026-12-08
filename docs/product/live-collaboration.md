@@ -241,8 +241,9 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
 - **One Show at a time.** Show this (computer) makes what the person is looking at the call's Show. Everyone else gets
   one line, "Nia Okafor is showing “Low-light test protocol” · Wiki page", with **View** and **Follow Nia**; nobody is
   moved. A newer Show, the same person's or another's, replaces it: there is one line.
-- **The presenter's line says what happened:** "You are showing “Low-light test protocol” · everyone here can open it or
-  follow you", with a quiet **Stop showing**. There is no toast besides it.
+- **The presenter's line says what happened:** "You are showing “Low-light test protocol” · Wiki page" (what the Show is,
+  as the others' line names it; the founder's accepted calls mockup, 2026-12-08), with a quiet **Stop showing**. There is
+  no toast besides it.
 - **Stop showing** ends the Show for everyone: the line goes, and whoever followed it stays where they are, told once
   ("Nia Okafor stopped showing. You stay where you are."). Leaving the call stops the leaver's Show too. The server
   keeps no ended Show: Stop showing removes the call's presentations of its current generation, so the next read finds
@@ -285,8 +286,10 @@ direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trz
   is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the stage.
 - **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
   (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
-  captured back). It is published with the screen and stops with it, and each listener hears it at that person's own
-  volume ([#1244](#call-audio-devices-and-volumes-1244)) and through Quiet. It is never played back to the sharer (who is in a call from one window: joining from another stops the first, and a
+  captured back). It is published with the screen and stops with it. Each listener sets it apart from that person's
+  voice: a second slider, "Nia's screen", beside their Volume on their face in the strip and on their row in ⋯ › Here now
+  ([#1244](#call-audio-devices-and-volumes-1244); the founder's accepted calls mockup, 2026-12-08); their Mute for me and
+  Quiet silence it too. It is never played back to the sharer (who is in a call from one window: joining from another stops the first, and a
   screen sound of the sharer's own that still arrives is not played). When the sound cannot start, Chrome refuses the whole capture
   (`NotReadableError` "Could not start audio source"; observed on 2026-12-08 by the screen check, Chromium 158 on Linux
   with no sound server and the automatic picker of `--use-fake-ui-for-media-stream`; with a person's picker Chrome offers

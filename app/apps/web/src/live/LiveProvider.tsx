@@ -593,6 +593,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const send = useCallback(async (item: Presentable, quietly: boolean) => {
     const current = sessionRef.current;
     if (!current || phaseRef.current !== 'in') return false;
+    // A move of a Show that was stopped meanwhile is not sent: it would bring the Show back after Stop showing.
+    if (quietly && shownRef.current?.presentation.createdBy !== meId) return false;
     const step = (async () => {
       await presentInSession(current.id, item.ref, crypto.randomUUID());
       await catchUp(current.id, current.projectId, false).catch(() => undefined);
@@ -606,16 +608,17 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       if (!quietly) toast({ message: error instanceof ApiError && error.status === 404 ? 'This can’t be shown here: it is not part of this session’s space or changed meanwhile.' : readable(error), tone: 'danger' });
       return false;
     }
-  }, [catchUp, toast]);
+  }, [catchUp, meId, toast]);
   // The line says what happened (C-79): no toast besides it.
   const present = useCallback((item: Presentable) => send(item, false), [send]);
 
   const stopShowing = useCallback(async () => {
     const current = sessionRef.current;
     if (!current || shownRef.current?.presentation.createdBy !== meId) return;
-    await sending.current;
+    // The line goes at once, and from now on no move of yours is sent (`send`); a move already on its way is written first.
     setShown(null);
     shownRef.current = null;
+    await sending.current;
     try { await stopShowingInSession(current.id); }
     catch (error) { toast({ message: readable(error), tone: 'danger' }); }
     await catchUp(current.id, current.projectId, false).catch(() => undefined);
