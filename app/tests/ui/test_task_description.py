@@ -423,6 +423,8 @@ class TaskDescription(unittest.TestCase):
         row = panel.locator(".wd-row").filter(has_text="Part of")
         expect(row).to_be_visible()
         expect(row).to_contain_text("Build the weather station")
+        # The parent is said once, in its row: "Also linked" does not repeat it as a "part of" line.
+        expect(panel.locator('section[aria-label="Also linked"]').filter(has_text="Build the weather station")).to_have_count(0)
         expect(panel.get_by_role("button", name="Add a subtask")).to_have_count(0)
         shot(page, "part-of-1440-light")
         # It sets another task as its parent ...
@@ -515,6 +517,22 @@ class TaskDescription(unittest.TestCase):
                     expect(window(page).locator(".create__chip--link").filter(has_text="Build the weather station")).to_be_visible()
                     shot(page, f"create-part-of-{look}")
                     page.keyboard.press("Escape")
+
+
+    def test_14_a_description_nested_thousands_deep_still_opens(self) -> None:
+        """20,000 characters of `>` or `- ` nest thousands of levels deep: the panel still opens, with the first levels drawn and the rest as typed."""
+        page = self.page()
+        self.make(page, "quoted", {"title": "Quoted all the way down", "outcome": ">" * 19_990 + " the bottom"})
+        self.make(page, "listed", {"title": "Listed all the way down", "outcome": "- " * 9_990 + "the bottom"})
+        for key in ("quoted", "listed"):
+            with self.subTest(key=key):
+                self.open_task(page, key)
+                text = self.panel(page).locator(".wd-desc__text .md-doc")
+                expect(text).to_be_visible()
+                expect(text).to_contain_text("the bottom")
+                depth = text.evaluate("(el) => { let d = 0; for (let n = el; n.firstElementChild; n = n.firstElementChild) d++; return d; }")
+                self.assertLess(depth, 60, "a few levels are drawn as elements, the rest is the text as typed")
+                expect(self.panel(page).get_by_role("button", name="Edit description")).to_be_visible()
 
 
 if __name__ == "__main__":

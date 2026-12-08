@@ -20,6 +20,12 @@ const HEADING = /^(?:ATX|Setext)Heading([1-6])$/;
 /** A link goes only where a person can reasonably follow it. */
 const SAFE_LINK = /^(?:https?:\/\/|mailto:)/i;
 const entity = (text: string) => { const probe = document.createElement('textarea'); probe.innerHTML = text; return probe.value; };
+/**
+ * How deep quotes, lists, emphasis and brackets are drawn as elements; deeper, the rest is the text as typed. Real text nests a few levels,
+ * but 20,000 characters of `>`, `- ` or `*` nest thousands deep, and drawing each level would run the page out of stack: the panel would
+ * not open for anyone, so nobody could fix the description there.
+ */
+const MAX_DEPTH = 16;
 
 interface Draw {
   src: string;
@@ -27,7 +33,11 @@ interface Draw {
   words(text: string, key: string): ReactNode[];
   /** Whether the nearest block above is a quote, whose lines begin with `>` marks that are not the words. */
   quoted: boolean;
+  /** How many quotes, lists and inline marks this is inside. */
+  depth: number;
 }
+
+const deeper = (draw: Draw, quoted = draw.quoted): Draw => ({ ...draw, quoted, depth: draw.depth + 1 });
 
 /** Text with its line breaks kept: each newline is a break, and the references in it are chips. */
 function lines(text: string, key: string, draw: Draw): ReactNode[] {
@@ -46,7 +56,7 @@ function inline(node: SyntaxNode, key: string, draw: Draw, from = node.from, to 
   const out: ReactNode[] = [];
   let pending = '';
   const flush = () => { if (pending) { out.push(...lines(pending, `${key}t${out.length}`, draw)); pending = ''; } };
-  const walk = (parent: SyntaxNode, start: number, end: number, keepMarks: boolean) => {
+  const walk = (parent: SyntaxNode, start: number, end: number, keepMarks: boolean, level: number) => {
     let at = start;
     for (let child = parent.firstChild; child; child = child.nextSibling) {
       if (child.to <= start || child.from >= end) continue;
@@ -56,14 +66,18 @@ function inline(node: SyntaxNode, key: string, draw: Draw, from = node.from, to 
       if (child.name === 'Escape') pending += draw.src.slice(child.from + 1, child.to);
       else if (child.name === 'Entity') pending += entity(draw.src.slice(child.from, child.to));
       else if (child.name === 'HardBreak') pending += '\n';
-      else if ((child.name === 'Link' || child.name === 'Image') && !child.getChild('URL')) walk(child, child.from, child.to, true);
-      else if (!ELEMENTS.has(child.name)) pending += draw.src.slice(child.from, child.to);
+      else if ((child.name === 'Link' || child.name === 'Image') && !child.getChild('URL')) {
+        if (draw.depth + level >= MAX_DEPTH) pending += draw.src.slice(child.from, child.to);
+        else walk(child, child.from, child.to, true, level + 1);
+      }
+      // Too deep to draw as an element, or no element at all: the text as typed.
+      else if (!ELEMENTS.has(child.name) || draw.depth >= MAX_DEPTH) pending += draw.src.slice(child.from, child.to);
       else { flush(); out.push(part(child, `${key}n${child.from}`, draw)); }
       at = Math.max(at, child.to);
     }
     if (end > at) pending += draw.src.slice(at, end);
   };
-  walk(node, from, to, false);
+  walk(node, from, to, false, 0);
   // A heading's underline and a paragraph's last line end the text; the newline before them is not a break.
   pending = pending.replace(/\n+$/, '');
   flush();
@@ -72,9 +86,9 @@ function inline(node: SyntaxNode, key: string, draw: Draw, from = node.from, to 
 
 function part(node: SyntaxNode, key: string, draw: Draw): ReactNode {
   switch (node.name) {
-    case 'Emphasis': return <em key={key} className="msg-em">{inline(node, key, draw)}</em>;
-    case 'StrongEmphasis': return <strong key={key} className="msg-strong">{inline(node, key, draw)}</strong>;
-    case 'Strikethrough': return <s key={key}>{inline(node, key, draw)}</s>;
+    case 'Emphasis': return <em key={key} className="msg-em">{inline(node, key, deeper(draw))}</em>;
+    case 'StrongEmphasis': return <strong key={key} className="msg-strong">{inline(node, key, deeper(draw))}</strong>;
+    case 'Strikethrough': return <s key={key}>{inline(node, key, deeper(draw))}</s>;
     case 'InlineCode': {
       const marks = node.getChildren('CodeMark');
       const raw = draw.src.slice(marks[0]?.to ?? node.from, marks[marks.length - 1]?.from ?? node.to);
@@ -83,7 +97,7 @@ function part(node: SyntaxNode, key: string, draw: Draw): ReactNode {
     }
     case 'Link': case 'Image': {
       const marks = node.getChildren('LinkMark');
-      const label = marks[1] ? inline(node, `${key}l`, draw, marks[0]!.to, marks[1].from) : [];
+      const label = marks[1] ? inline(node, `${key}l`, deeper(draw), marks[0]!.to, marks[1].from) : [];
       const target = node.getChild('URL');
       const url = target ? draw.src.slice(target.from, target.to).replace(/^<|>$/g, '') : '';
       // An image is drawn as the link to it (nothing is fetched); a link to anything but a web or mail address is only its words.
@@ -101,6 +115,8 @@ function part(node: SyntaxNode, key: string, draw: Draw): ReactNode {
 const CHECK = /^\[([ xX])\][ \t]+/;
 
 function block(node: SyntaxNode, key: string, draw: Draw): ReactNode {
+  // Nested deeper than any real text: the rest is the text as typed, with its lines.
+  if (draw.depth >= MAX_DEPTH) return <p key={key} className="md-p md-raw">{lines(draw.src.slice(node.from, node.to), key, { ...draw, quoted: false })}</p>;
   const heading = HEADING.exec(node.name);
   if (heading) {
     const level = Number(heading[1]);
@@ -109,13 +125,13 @@ function block(node: SyntaxNode, key: string, draw: Draw): ReactNode {
   }
   switch (node.name) {
     case 'Paragraph': return <p key={key} className="md-p">{inline(node, key, draw)}</p>;
-    case 'Blockquote': return <blockquote key={key} className="md-quote">{blocks(node, key, { ...draw, quoted: true })}</blockquote>;
+    case 'Blockquote': return <blockquote key={key} className="md-quote">{blocks(node, key, deeper(draw, true))}</blockquote>;
     case 'BulletList': case 'OrderedList': {
       const ordered = node.name === 'OrderedList';
       const items = node.getChildren('ListItem');
       const start = ordered ? Number.parseInt(draw.src.slice(items[0]?.from ?? node.from, items[0]?.to ?? node.to), 10) || 1 : 1;
       const checks = items.some((item) => CHECK.test(firstWords(item, draw.src)));
-      const children = items.map((item, index) => listItem(item, `${key}i${index}`, draw));
+      const children = items.map((item, index) => listItem(item, `${key}i${index}`, deeper(draw)));
       return ordered ? <ol key={key} className="msg-list md-list" start={start}>{children}</ol>
         : <ul key={key} className={`msg-list md-list${checks ? ' md-list--checks' : ''}`}>{children}</ul>;
     }
@@ -172,6 +188,6 @@ export function MarkdownBlocks({ markdown: text, people = null, linked = true }:
   const source = useMemo(() => text.replace(/\r\n?/g, '\n'), [text]);
   const tree = useMemo(() => markdown.parse(source), [source]);
   const chips = useReferenceChips({ people, linked });
-  const draw: Draw = { src: source, words: chips, quoted: false };
+  const draw: Draw = { src: source, words: chips, quoted: false, depth: 0 };
   return <div className="md-doc">{blocks(tree.topNode, 'd', draw)}</div>;
 }

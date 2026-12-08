@@ -211,8 +211,8 @@ function OtherRelationships({ object, relations, project }: { object: WorkDetail
     const title = outgoing ? link.toTitle : link.fromTitle;
     if (!outgoing && other.type === 'doc') return [];
     if (outgoing && link.role === 'source' && ['message', 'material', 'thought'].includes(other.type)) return [];
-    // A subtask is listed in its parent's Subtasks (#841); the other way round it is one line, "Part of".
-    if (link.role === 'part_of' && !outgoing) return [];
+    // A subtask is listed in its parent's Subtasks (#841); the other way round it is the "Part of" row (C-81), not a second line here.
+    if (link.role === 'part_of' && (!outgoing || (object.kind === 'work' && object.parent?.id === other.id))) return [];
     if (object.kind === 'work' && other.type === 'decision') return [];
     // Thoughts a task is linked to are listed in its own "Linked thoughts" section.
     if (object.kind === 'work' && other.type === 'thought') return [];
