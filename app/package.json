@@ -14,11 +14,11 @@
     "@flux/core": "workspace:*",
     "@flux/db": "workspace:*",
     "@flux/runtime-protocol": "workspace:*",
-    "pg-boss": "12.38.2"
+    "pg-boss": "12.41.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@fastify/websocket": "11.3.7",
+    "@fastify/websocket": "11.3.8",
     "@types/node": "24.19.4",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
@@ -32,7 +32,7 @@
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
-    "ws": "8.23.0",
+    "ws": "8.23.1",
     "yjs": "13.6.33"
   }
 }
