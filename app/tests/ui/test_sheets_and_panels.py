@@ -32,14 +32,14 @@ PASSWORD = "sheets open once and close once"
 LADDER = "Are you at the garden this afternoon? I have the ladder."
 REPLY = "Thursday works"
 
-# Reads of the conversation under a thread take this long once `window.__slowConversation` is set: a phone on a slow network (#1651).
-SLOW_CONVERSATION = """
+# Once `window.__slowBack` is set, the app hears of a step back 1.5 s after the browser took it: a busy phone that has not caught up with
+# its Back yet (#1651).
+SLOW_BACK = """
 (() => {
-  const original = window.fetch.bind(window);
-  window.fetch = (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
-    const reply = original(input, init);
-    return window.__slowConversation && url.includes('/conversation-view') ? reply.then((r) => new Promise((done) => setTimeout(() => done(r), 1500))) : reply;
+  const listen = window.addEventListener;
+  window.addEventListener = function (type, listener, options) {
+    if (type !== 'popstate' || typeof listener !== 'function') return listen.call(this, type, listener, options);
+    return listen.call(this, type, (event) => window.__slowBack ? void setTimeout(() => listener(event), 1500) : listener(event), options);
   };
 })();
 """
@@ -115,7 +115,7 @@ class SheetsAndPanels(unittest.TestCase):
     def page(self, *, computer: bool = False) -> Page:
         width, height = (1440, 900) if computer else (390, 844)
         context = window(self.pw, self.browser, UI_BROWSER, ORIGIN, self.world["states"]["ada"], width, height, kind="computer" if computer else "phone")
-        context.add_init_script(SLOW_CONVERSATION)
+        context.add_init_script(SLOW_BACK)
         self.addCleanup(context.close)
         return context.new_page()
 
@@ -208,7 +208,7 @@ class SheetsAndPanels(unittest.TestCase):
 
     # ---------------------------------------------------------------- #1651
 
-    def test_06_phone_a_thread_opened_again_while_its_close_is_loading_stays_open(self) -> None:
+    def test_06_phone_a_thread_opened_again_before_its_close_lands_stays_open(self) -> None:
         page = self.page()
         page.goto(f"/projects/{self.project}")
         replies = page.locator(".convo-replies__open").first
@@ -217,14 +217,14 @@ class SheetsAndPanels(unittest.TestCase):
         composer = page.locator("#thread-composer")
         replies.tap()
         expect(composer).to_be_visible()
-        page.evaluate("window.__slowConversation = true")
+        page.evaluate("window.__slowBack = true")
         for attempt in range(2):
             sheet.get_by_role("button", name="Close replies").tap()
             expect(composer).to_have_count(0)
-            # The conversation under it is still being read when Replies is tapped again.
+            # The close has not arrived when Replies is tapped again.
             replies.tap()
-            page.wait_for_timeout(1000)
-            page.wait_for_timeout(1500)
+            # Until after the late Back has arrived too.
+            page.wait_for_timeout(2500)
             expect(composer, f"try {attempt + 1}").to_be_visible()
             expect(sheet.get_by_text(REPLY)).to_be_visible()
 

@@ -84,7 +84,9 @@
 /* #763 FT-4, #1357: a visible, quiet "⋯" on each message opens the same menu as a long press, so the actions can be found by tapping.
    It is a 44 px target (README §4 Targets and text) in the lane beside the bubble, at its top, on the side away from the author like
    the computer's pill, and the layout keeps that lane free (--dots-room), so it never covers a word, a card or a button of the message.
-   The 44 px box may reach into the pane's own side padding. Its label is for screen readers and shows beside the icon when focused. */
+   The 44 px box may reach into the pane's own side padding. Its label is for screen readers and shows beside the icon when focused.
+   A stream message on a touch screen is drawn only 48 px around its box (project-conversation.css, #1689): the ⋯ and the swipe's icon
+   stay inside that. */
 .msg-touch { --dots-room: 32px; }
 .msg-touch button.msg-touch__sr { position: absolute; top: -3px; left: 100%; right: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   width: 44px; min-width: 44px; max-width: none; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--t3); white-space: nowrap; z-index: 1; }

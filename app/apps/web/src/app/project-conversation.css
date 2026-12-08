@@ -18,10 +18,11 @@
 .project-convo__messages { min-width: 0; }
 .project-convo__message-list { list-style: none; padding: 0; margin: 0; }
 /* A long conversation on a touch screen (#1689): a message far from the screen is not styled, laid out or painted until it comes near, so a
-   sheet opened over 500 messages works out the few in view, not every one. It keeps the size it was last drawn at (`auto`); 12 px of paint
-   around it stay drawn, for the replies chip that reaches past a message's edge. */
+   sheet opened over 500 messages works out the few in view, not every one. It keeps the size it was last drawn at (`auto`). A message is
+   drawn only inside its own box and 48 px around it: the lane beside it holds its "⋯" (44 px) and a swipe's reply icon (48 px,
+   message-actions.css), which stay drawn and tappable. Find in page still finds a message that is not drawn. */
 @media (hover: none) {
-  .project-convo__feed.is-stream .project-convo__message-list > .project-convo__message { content-visibility: auto; contain-intrinsic-size: auto 280px auto 96px; overflow-clip-margin: 12px; }
+  .project-convo__feed.is-stream .project-convo__message-list > .project-convo__message { content-visibility: auto; contain-intrinsic-size: auto 280px auto 96px; overflow-clip-margin: 48px; }
 }
 .project-convo__day { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--t3); }
 .project-convo__day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
