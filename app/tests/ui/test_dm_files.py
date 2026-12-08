@@ -177,6 +177,7 @@ class DirectMessageFiles(unittest.TestCase):
         self.attach(ada, [{"name": "launch-plan.md", "mimeType": "text/markdown", "buffer": PLAN}])
         ada.get_by_role("button", name="Send message").click()
         expect(ada.get_by_role("link", name="Download launch-plan.md")).to_be_visible()
+        root = ""
         for phone in (False, True):
             with self.subTest(phone=phone):
                 kai = self.page("kai", phone=phone)
@@ -204,6 +205,19 @@ class DirectMessageFiles(unittest.TestCase):
                     expect(answer.locator("h2")).to_have_text("Answer")
                     expect(answer.locator("li strong")).to_have_text("booked")
                     expect(answer.get_by_role("checkbox")).to_be_checked()
+                    root = thread.locator("[data-dm-thread]").get_attribute("data-dm-thread") or ""
+                    self.assertTrue(root, "the open thread names its root message")
+                else:
+                    # The thread's own address opens it as the phone's sheet; its file reads formatted there too (#1663).
+                    kai.goto(f"/dm/{self.dm}?thread={root}")
+                    thread = kai.locator("#thread")
+                    expect(thread).to_be_visible()
+                    thread.get_by_role("button", name="Preview answer.md").click()
+                    answer = kai.get_by_role("dialog", name="answer.md").get_by_role("region", name="Contents of answer.md")
+                    expect(answer.locator("h2")).to_have_text("Answer")
+                    expect(answer.locator("li strong")).to_have_text("booked")
+                    expect(answer.get_by_role("checkbox")).to_be_checked()
+                    shot(kai, "dm-thread-markdown-file-390")
 
 
 if __name__ == "__main__":

@@ -139,15 +139,40 @@
 .doc-prose ul > li::before { content: "•"; display: inline-block; width: 1.5em; margin-left: -1.5em; color: var(--t1); }
 .doc-prose ol > li::marker { color: var(--t1); }
 .doc-prose li { margin: 0; }
-/* A task list in a Markdown file (#1663): its box stands where the bullet would, read only. */
+/* A checklist (C-85): an 18 px box in the bullet's place (20 px on a touch screen), the words 28 px in; a done item's words are --t3, never
+   struck through. Read here (a file, History, an old version), never ticked; the live page ticks its own (editing.css). */
+.doc-prose ul.doc-checks { padding-left: 28px; }
+.doc-prose ul > li.doc-check { position: relative; }
+.doc-prose ul > li.doc-check + li.doc-check { margin-top: 4px; }
 .doc-prose ul > li.doc-check::before { display: none; }
-.doc-prose li.doc-check > .doc-check__box { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
-  margin: 0 calc(1.5em - 14px) 0 -1.5em; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--oninv); vertical-align: -2px; }
-.doc-prose li.doc-check > .doc-check__box[aria-checked="true"] { background: var(--inv); box-shadow: none; }
+.doc-prose ul > li.doc-check[data-done] { color: var(--t3); }
+.doc-check__box, .cm-md-check { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border-radius: 5px;
+  background: var(--el); box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--oninv); }
+.doc-check__box[aria-checked="true"], .cm-md-check[aria-checked="true"] { background: var(--inv); box-shadow: none; }
+.doc-prose li.doc-check > .doc-check__box { position: absolute; left: -28px; top: calc((1lh - 18px) / 2); line-height: inherit; }
+@media (pointer: coarse) {
+  .doc-check__box, .cm-md-check { width: 20px; height: 20px; }
+  .doc-prose li.doc-check > .doc-check__box { top: calc((1lh - 20px) / 2); }
+}
 .doc-prose blockquote { margin-left: 0; margin-right: 0; padding: 8px 14px; border-left: 2px solid var(--line2); border-radius: 0 5px 5px 0; background: var(--sub); color: var(--t2); }
+/* A Note and a Warning (C-85): no colour; the icon, the word and the surface tell them apart. */
+.doc-callout { display: flex; gap: 10px; max-width: 62ch; box-sizing: border-box; padding: 12px 16px; border-radius: var(--r); background: var(--sub); color: var(--t2); }
+.doc-callout--warning { background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); }
+.doc-callout__ic { flex: none; margin-top: 3px; color: var(--t2); }
+.doc-callout--warning .doc-callout__ic { color: var(--t1); }
+.doc-callout__b { min-width: 0; }
+.doc-callout__b > * { margin: 0; }
+.doc-callout__b > * + * { margin-top: 8px; }
+.doc-callout__b > .doc-callout__w + * { margin-top: 0; }
+.doc-callout__w { font-size: var(--fs-md); font-weight: 600; line-height: 24px; color: var(--t1); }
+@media (pointer: coarse) { .doc-callout { padding: 12px 14px; } }
 .doc-prose code { padding: 1px 5px; border-radius: 4px; background: var(--sub); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); font-size: 0.86em; }
-.doc-prose pre { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sub); overflow-x: auto; line-height: 1.65; }
-.doc-prose pre code { padding: 0; background: none; box-shadow: none; font-size: var(--fs-xs); }
+/* A code block is a message's (C-85, CodeBlock): its own surface, bar and Copy; its code is not inline code. */
+.doc-prose .msg-codeblock { margin: 0; overflow: hidden; }
+/* A page's code block as drawn (board 3): the bar 34 px over a hairline, the code 12 px under it and 14 px in. */
+.doc-prose .msg-codeblock__bar { height: 34px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); }
+.doc-prose .msg-codeblock__pre { padding: 12px 14px 13px; }
+.doc-prose .msg-codeblock code { padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: inherit; }
 .doc-prose hr { border: 0; border-top: 1px solid var(--line); margin: 29px 0; }
 /* A table is a card in its own scrolling region: a quiet header row, then rows under hairlines; a wide table scrolls inside the card. */
 .doc-table { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--r-card); background: var(--el); box-shadow: var(--sh-card); }
