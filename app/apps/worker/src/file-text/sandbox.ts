@@ -18,7 +18,13 @@ import { FILE_TEXT_LIMITS, type FileTextFormat, type TextSegment } from '@flux/c
  */
 export type ExtractFailure = 'not-text' | 'empty' | 'encrypted' | 'unreadable' | 'too-large' | 'timeout' | 'memory' | 'output' | 'crashed' | 'unconfined';
 export type ExtractResult = { ok: true; segments: TextSegment[]; pages: number | null }
-  | { ok: false; reason: ExtractFailure; detail?: string; pictures?: PagePicture[] };
+  | { ok: false; reason: ExtractFailure; detail?: string; pictures?: PagePicture[];
+    /** A PDF without text (#1658): how many pages it has, the last page this batch read, and whether a picture that did not fit in its bytes ended it. */
+    pages?: number; reached?: number; full?: boolean };
+/** The pages of a PDF without text one child reads (C-69, #1658): `from` to `to`, their pictures at most `bytes` in all. */
+export interface PageBatch { from: number; to: number; bytes: number }
+/** The first batch, the one a PDF is first read with. */
+export const FIRST_PAGES: PageBatch = { from: 1, to: FILE_TEXT_LIMITS.pictures.batch, bytes: FILE_TEXT_LIMITS.pictures.batchBytes };
 /** A page's picture of a PDF without text, checked as it leaves the child (C-69): its page, its size within the bounds, and a PNG. */
 export interface PagePicture { page: number; width: number; height: number; png: Buffer;
   /** With OCR on (C-70): the page grey and larger, for OCR alone; never stored. */
@@ -29,7 +35,8 @@ export type OcrResult = { ok: true; text: string } | { ok: false; reason: Extrac
 export interface FileTextSandbox {
   /** Why nothing can be read here, or null when the sandbox is in place. */
   unavailable: string | null;
-  extract(bytes: Uint8Array, format: FileTextFormat): Promise<ExtractResult>;
+  /** A PDF without text answers the pictures of `pages` (the first batch unless given). */
+  extract(bytes: Uint8Array, format: FileTextFormat, pages?: PageBatch): Promise<ExtractResult>;
   /** Whether this sandbox reads pictures by OCR (C-70: the operator's switch, and Tesseract and its data installed). */
   ocr: boolean;
   /** OCR of one picture (PNG, JPEG, WebP or GIF within the pixel bounds), in a child of its own with OCR's bounds. */
@@ -86,12 +93,15 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
   const reads = unavailable ? [] : [dirname(entry!), pdfjs!, join(workerRoot, 'node_modules', 'pdfjs-dist'), addon, join(workerRoot, 'package.json'),
     ...(tess ? [tess.core, tess.pol, tess.eng, ...OCR_PACKAGES.map((name) => join(workerRoot, 'node_modules', name))] : [])];
   // `reads` binds the child in the kernel too, where it has Landlock (sandbox.c).
-  const limits = JSON.stringify({ pages: FILE_TEXT_LIMITS.pages, chars: FILE_TEXT_LIMITS.chars, fileBytes: FILE_TEXT_LIMITS.fileBytes, zipEntries: FILE_TEXT_LIMITS.zipEntries,
-    zipDirectoryBytes: FILE_TEXT_LIMITS.zipDirectoryBytes, xmlBytes: FILE_TEXT_LIMITS.xmlBytes, extraBytes: FILE_TEXT_LIMITS.extraBytes, cpuSeconds: FILE_TEXT_LIMITS.cpuSeconds, pdfjs, reads,
-    pictures: { ...FILE_TEXT_LIMITS.pictures, ...(tess ? { ocrSide: FILE_TEXT_LIMITS.ocr.side, ocrPageBytes: FILE_TEXT_LIMITS.ocr.pageBytes } : {}) } });
+  const { side, pixels, pictureBytes, untilMs } = FILE_TEXT_LIMITS.pictures;
+  const base = { pages: FILE_TEXT_LIMITS.pages, chars: FILE_TEXT_LIMITS.chars, fileBytes: FILE_TEXT_LIMITS.fileBytes, zipEntries: FILE_TEXT_LIMITS.zipEntries,
+    zipDirectoryBytes: FILE_TEXT_LIMITS.zipDirectoryBytes, xmlBytes: FILE_TEXT_LIMITS.xmlBytes, extraBytes: FILE_TEXT_LIMITS.extraBytes, cpuSeconds: FILE_TEXT_LIMITS.cpuSeconds, pdfjs, reads };
+  // A PDF without text: the pictures of one batch of its pages (C-69, #1658), and with OCR on the pages OCR reads (C-70).
+  const limitsFor = (batch: PageBatch) => JSON.stringify({ ...base, pictures: { from: batch.from, pages: batch.to, side, pixels, pictureBytes, totalBytes: batch.bytes, untilMs,
+    ...(tess ? { ocrSide: FILE_TEXT_LIMITS.ocr.side, ocrPageBytes: FILE_TEXT_LIMITS.ocr.pageBytes } : {}) } });
   // One picture's OCR has bounds of its own: more time, CPU and memory than reading a text layer, one picture at a time (C-70).
   const ocr = FILE_TEXT_LIMITS.ocr;
-  const ocrLimits = tess ? JSON.stringify({ ...JSON.parse(limits), extraBytes: ocr.extraBytes, cpuSeconds: ocr.cpuSeconds,
+  const ocrLimits = tess ? JSON.stringify({ ...JSON.parse(limitsFor(FIRST_PAGES)), extraBytes: ocr.extraBytes, cpuSeconds: ocr.cpuSeconds,
     ocr: { ...tess, confidence: ocr.confidence, words: ocr.words, chars: FILE_TEXT_LIMITS.chars } }) : null;
 
   /** One child: the sandboxed process reads `bytes` as `format` under `bounds` and answers one JSON line, or fails with why. */
@@ -129,14 +139,19 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
   return {
     unavailable,
     ocr: !!ocrLimits,
-    async extract(bytes, format) {
+    async extract(bytes, format, pages = FIRST_PAGES) {
       if (unavailable) throw new Error(unavailable);
-      const ran = await run(format, bytes, limits, { timeoutMs, memoryBytes, outputBytes });
+      const ran = await run(format, bytes, limitsFor(pages), { timeoutMs, memoryBytes, outputBytes });
       if (!ran.ok) return ran;
-      const answer = ran.answer as { ok: boolean; reason?: ExtractFailure; segments?: TextSegment[]; pages?: number; pictures?: unknown };
-      if (answer.ok && Array.isArray(answer.segments)) return { ok: true, segments: answer.segments.filter((s) => typeof s.text === 'string'), pages: answer.pages ?? null };
-      const pictures = format === 'pdf' && answer.reason === 'empty' ? checkedPictures(answer.pictures) : [];
-      return { ok: false, reason: answer.reason ?? 'unreadable', ...(pictures.length ? { pictures } : {}) };
+      const answer = ran.answer as { ok: boolean; reason?: ExtractFailure; segments?: TextSegment[]; pages?: unknown; reached?: unknown; full?: unknown; pictures?: unknown };
+      if (answer.ok && Array.isArray(answer.segments)) return { ok: true, segments: answer.segments.filter((s) => typeof s.text === 'string'), pages: count(answer.pages) };
+      const empty = format === 'pdf' && answer.reason === 'empty';
+      const pictures = empty ? checkedPictures(answer.pictures, pages) : [];
+      // How far the batch got, within it: the worker goes on from the next page (#1658).
+      const total = empty ? count(answer.pages) : null;
+      const reached = empty ? count(answer.reached) : null;
+      return { ok: false, reason: answer.reason ?? 'unreadable', ...(pictures.length ? { pictures } : {}), ...(total !== null ? { pages: total } : {}),
+        ...(reached !== null && reached >= pages.from - 1 && reached <= pages.to ? { reached } : {}), ...(empty && answer.full === true ? { full: true } : {}) };
     },
     async recognise(bytes) {
       if (unavailable || !ocrLimits) throw new Error(unavailable ?? 'OCR is off');
@@ -158,23 +173,26 @@ function ocrPackages(): { core: string; pol: string; eng: string } | null {
   } catch { return null; }
 }
 
+/** A count the child answered: a whole number of at most a million, else none. */
+const count = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000 ? value as number : null;
+
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /**
- * The child's pictures as this process keeps them: only well-formed ones within the bounds (C-69). A child that misbehaved can at worst hand
- * over a PNG of the right size that is not the page; the API serves it only as a picture of that file, to whoever may read the file.
+ * The child's pictures as this process keeps them: only well-formed ones of the batch's pages within the bounds (C-69). A child that misbehaved
+ * can at worst hand over a PNG of the right size that is not the page; the API serves it only as a picture of that file, to whoever may read the file.
  */
-function checkedPictures(value: unknown): PagePicture[] {
+function checkedPictures(value: unknown, batch: PageBatch): PagePicture[] {
   if (!Array.isArray(value)) return [];
-  const { pages, side, pictureBytes, totalBytes } = FILE_TEXT_LIMITS.pictures;
+  const { side, pictureBytes } = FILE_TEXT_LIMITS.pictures;
   const kept: PagePicture[] = [];
   let total = 0;
-  for (const item of value.slice(0, pages)) {
+  for (const item of value.slice(0, batch.to - batch.from + 1)) {
     const { page, width, height, png, ocr } = (item ?? {}) as Record<string, unknown>;
-    if (!Number.isInteger(page) || (page as number) < 1 || (page as number) > pages || kept.some((picture) => picture.page === page)) continue;
+    if (!Number.isInteger(page) || (page as number) < batch.from || (page as number) > batch.to || kept.some((picture) => picture.page === page)) continue;
     if (!Number.isInteger(width) || !Number.isInteger(height) || (width as number) < 1 || (height as number) < 1 || (width as number) > side || (height as number) > side) continue;
     if (typeof png !== 'string') continue;
     const bytes = Buffer.from(png, 'base64');
-    if (bytes.length < 33 || bytes.length > pictureBytes || total + bytes.length > totalBytes || !bytes.subarray(0, 8).equals(PNG)
+    if (bytes.length < 33 || bytes.length > pictureBytes || total + bytes.length > batch.bytes || !bytes.subarray(0, 8).equals(PNG)
       || bytes.readUInt32BE(16) !== width || bytes.readUInt32BE(20) !== height) continue;
     total += bytes.length;
     // The page OCR reads (C-70): a PNG within its own bound, or none; Leptonica checks it again.

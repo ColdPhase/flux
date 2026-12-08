@@ -76,6 +76,28 @@ describe('hostile files cannot hurt the worker', () => {
     assert.equal(empty.ok ? 'read' : (empty.pictures ?? []).length, 0);
   });
 
+  test('#1658: a PDF without text is read a batch of pages at a time: a later batch reads only its pages, answers how many the PDF has and the last it began, and keeps what fits in its bytes', async () => {
+    const pdf = pdfOfPictures(Array.from({ length: 25 }, () => ({ kind: 'grey' as const, width: 300, height: 200 })));
+    const batchOf = (result: ExtractResult) => result.ok ? null
+      : { pages: result.pages, reached: result.reached, kept: (result.pictures ?? []).map((picture) => picture.page), ...(result.full ? { full: true } : {}) };
+    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+    // The first batch is the first ten pages (the text layer read first, and none found).
+    const first = await sandbox.extract(pdf, 'pdf');
+    assert.deepEqual(batchOf(first), { pages: 25, reached: 10, kept: range(1, 10) });
+    // A later one: its pages only, to the PDF's last.
+    const { batch, batchBytes } = FILE_TEXT_LIMITS.pictures;
+    assert.deepEqual(batchOf(await sandbox.extract(pdf, 'pdf', { from: 11, to: 10 + batch, bytes: batchBytes })), { pages: 25, reached: 20, kept: range(11, 20) });
+    assert.deepEqual(batchOf(await sandbox.extract(pdf, 'pdf', { from: 21, to: 20 + batch, bytes: batchBytes })), { pages: 25, reached: 25, kept: range(21, 25) });
+    // Bytes for two pictures: the third ends the batch before its page, which the next batch begins with.
+    const one = first.ok ? 0 : first.pictures![0]!.png.length;
+    assert.deepEqual(batchOf(await sandbox.extract(pdf, 'pdf', { from: 11, to: 20, bytes: one * 2 })), { pages: 25, reached: 12, kept: [11, 12], full: true });
+    // Past the last page of a short PDF: nothing, and how many it has.
+    assert.deepEqual(batchOf(await sandbox.extract(pdfOfPictures([{ kind: 'grey', width: 30, height: 20 }]), 'pdf', { from: 11, to: 20, bytes: batchBytes })),
+      { pages: 1, reached: 10, kept: [] });
+    // A later batch does not read the text layer again: it is of a PDF already read without text.
+    assert.equal(reason(await sandbox.extract(pdfBytes(Array.from({ length: 12 }, (_, index) => `page ${index + 1}`)), 'pdf', { from: 11, to: 20, bytes: batchBytes })), 'empty');
+  });
+
   test('C-70: OCR in its own child reads a picture\'s words, keeps nothing of a landscape or of bytes that are no picture, and holds its bounds', async () => {
     const ocr = createFileTextSandbox({ ocr: true });
     assert.equal(ocr.ocr, true, 'Tesseract and its data are installed');

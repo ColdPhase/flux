@@ -6,7 +6,9 @@ import { cleanText } from './clean.js';
  * than a short one.
  */
 export type Extracted = { ok: true; segments: { text: string; page?: number }[]; pages?: number }
-  | { ok: false; reason: 'not-text' | 'empty' | 'encrypted' | 'unreadable' | 'too-large'; pictures?: PagePicture[] };
+  | { ok: false; reason: 'not-text' | 'empty' | 'encrypted' | 'unreadable' | 'too-large'; pictures?: PagePicture[];
+    /** A PDF without text (#1658): its pages, the last page this batch read, and whether a picture that did not fit in its bytes ended it. */
+    pages?: number; reached?: number; full?: boolean };
 /** The picture of one page of a PDF without text (C-69, #1557): a PNG, as base64 on the way out of the child. */
 export interface PagePicture { page: number; width: number; height: number; png: string;
   /** With OCR on (C-70): the page again, grey and larger, for OCR alone. */

@@ -9,7 +9,11 @@ import type { Extracted, PagePicture } from './text.js';
  * reading stops when `chars` characters are found; the parent kills this process at its time and memory limits.
  */
 export interface PdfLimits { pages: number; chars: number; pictures?: PictureLimits }
-export interface PictureLimits { pages: number; side: number; pixels: number; pictureBytes: number; totalBytes: number; untilMs: number;
+/**
+ * The pictures of one batch of a PDF without text (C-69, #1658): its pages `from` to `pages`, at most `totalBytes` of them. A batch after the
+ * first (`from` above 1) is of a PDF the worker already read without text: its text is not read again.
+ */
+export interface PictureLimits { from?: number; pages: number; side: number; pixels: number; pictureBytes: number; totalBytes: number; untilMs: number;
   /** With OCR on (C-70): each page is also given grey, at most this many px on its long side, for OCR alone (never stored). */
   ocrSide?: number;
   /** The most one such page's PNG may be (C-70). */
@@ -29,6 +33,8 @@ interface PdfJs { getDocument(options: Record<string, unknown>): PdfTask; OPS: R
 export async function extractPdf(bytes: Uint8Array, limits: PdfLimits, pdfjsDirectory: string): Promise<Extracted> {
   if (new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).indexOf('%PDF-') < 0) return { ok: false, reason: 'unreadable' };
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as PdfJs;
+  // A later batch of a PDF read without text (#1658): only the pictures of its pages.
+  if (limits.pictures && (limits.pictures.from ?? 1) > 1) return noText(await pagePictures(pdfjs, bytes, limits.pictures, pdfjsDirectory).catch(() => null));
   const task = pdfjs.getDocument({
     data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, enableXfa: false,
     disableAutoFetch: true, disableStream: true, stopAtErrors: false, maxImageSize: 1, verbosity: 0,
@@ -59,19 +65,26 @@ export async function extractPdf(bytes: Uint8Array, limits: PdfLimits, pdfjsDire
     } catch { /* one unreadable page does not hide the others */ }
     page.cleanup();
   }
+  const pages = document.numPages;
   await task.destroy().catch(() => undefined);
-  if (segments.length) return { ok: true, segments, pages: document.numPages };
+  if (segments.length) return { ok: true, segments, pages };
   // No text layer (C-69, #1557): a scan, an exported map, slides saved as pictures. A model that sees pictures is given its pages instead.
-  const pictures = limits.pictures ? await pagePictures(pdfjs, bytes, limits.pictures, pdfjsDirectory).catch(() => []) : [];
-  return { ok: false, reason: 'empty', ...(pictures.length ? { pictures } : {}) };
+  return noText(limits.pictures ? await pagePictures(pdfjs, bytes, limits.pictures, pdfjsDirectory).catch(() => null) : null, pages);
+}
+
+/** A PDF without text: its pages' pictures of this batch, how many pages it has, the last page this batch read and whether its bytes ended it (#1658). */
+function noText(read: { pictures: PagePicture[]; pages: number; reached: number; full: boolean } | null, pages?: number): Extracted {
+  if (!read) return { ok: false, reason: 'empty', ...(pages ? { pages } : {}) };
+  return { ok: false, reason: 'empty', pages: read.pages, reached: read.reached, ...(read.full ? { full: true } : {}), ...(read.pictures.length ? { pictures: read.pictures } : {}) };
 }
 
 /**
- * The pictures of a PDF without text (C-69): of each of its first pages, the largest picture drawn on it (a scan or an export is one picture
+ * The pictures of a PDF without text (C-69): of each page of this batch, the largest picture drawn on it (a scan or an export is one picture
  * a page), decoded by PDF.js in this sandboxed process (only now: the text read decodes none), scaled down and written as a PNG. A page with
- * no picture, or one too large to decode, has none; the pictures stop at their total bound.
+ * no picture, or one too large to decode, has none. `reached` is the last page read (#1658); a picture that does not fit in `totalBytes` ends
+ * the batch before its page (`full`).
  */
-async function pagePictures(pdfjs: PdfJs, bytes: Uint8Array, limits: PictureLimits, pdfjsDirectory: string): Promise<PagePicture[]> {
+async function pagePictures(pdfjs: PdfJs, bytes: Uint8Array, limits: PictureLimits, pdfjsDirectory: string): Promise<{ pictures: PagePicture[]; pages: number; reached: number; full: boolean }> {
   const task = pdfjs.getDocument({
     data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, enableXfa: false,
     disableAutoFetch: true, disableStream: true, stopAtErrors: false, maxImageSize: limits.pixels, isOffscreenCanvasSupported: false,
@@ -79,14 +92,18 @@ async function pagePictures(pdfjs: PdfJs, bytes: Uint8Array, limits: PictureLimi
     wasmUrl: `${pdfjsDirectory}/wasm/`,
   });
   const pictures: PagePicture[] = [];
+  const from = limits.from ?? 1;
+  let reached = from - 1;
+  let full = false;
   try {
     const document = await task.promise;
     const painted = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintImageXObjectRepeat, pdfjs.OPS.paintInlineImageXObject]);
     let total = 0;
     let ocrTotal = 0;
-    for (let number = 1; number <= Math.min(document.numPages, limits.pages); number++) {
+    for (let number = from; number <= Math.min(document.numPages, limits.pages); number++) {
       // The pages made so far are kept rather than lost to the parent's time bound (`performance.now()` counts from this process's start).
       if (performance.now() > limits.untilMs) break;
+      reached = number;
       let page: PdfPage;
       try { page = await document.getPage(number); } catch { continue; }
       try {
@@ -101,21 +118,23 @@ async function pagePictures(pdfjs: PdfJs, bytes: Uint8Array, limits: PictureLimi
         const pixels = largest ? toPixels(largest) : null;
         if (pixels) {
           const png = encodePng(scaleDown(greyIfGrey(pixels), limits.side));
-          if (png.length <= limits.pictureBytes && total + png.length <= limits.totalBytes) {
+          // The page OCR reads: bounded like a stored picture, a page over it is simply not read by OCR.
+          const grey = png.length <= limits.pictureBytes && limits.ocrSide ? encodePng(scaleDown(toGrey(pixels), limits.ocrSide)) : null;
+          const ocr = grey && grey.length <= (limits.ocrPageBytes ?? 0) ? grey : null;
+          // A picture that does not fit in what is left of the batch's bytes ends the batch, and the next begins with its page (#1658).
+          if (png.length <= limits.pictureBytes && (total + png.length > limits.totalBytes || ocrTotal + (ocr?.length ?? 0) > limits.totalBytes)) full = true;
+          else if (png.length <= limits.pictureBytes) {
             total += png.length;
-            const scaled = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-            // The page OCR reads: bounded like a stored picture, a page over it is simply not read by OCR.
-            const grey = limits.ocrSide ? encodePng(scaleDown(toGrey(pixels), limits.ocrSide)) : null;
-            const ocr = grey && grey.length <= (limits.ocrPageBytes ?? 0) && ocrTotal + grey.length <= limits.totalBytes ? grey.toString('base64') : null;
-            if (ocr) ocrTotal += grey!.length;
-            pictures.push({ page: number, ...scaled, png: png.toString('base64'), ...(ocr ? { ocr } : {}) });
+            ocrTotal += ocr?.length ?? 0;
+            pictures.push({ page: number, width: png.readUInt32BE(16), height: png.readUInt32BE(20), png: png.toString('base64'), ...(ocr ? { ocr: ocr.toString('base64') } : {}) });
           }
         }
       } catch { /* one page that cannot be drawn does not hide the others */ }
       page.cleanup();
+      if (full) { reached = number - 1; break; }
     }
+    return { pictures, pages: document.numPages, reached, full };
   } finally { await task.destroy().catch(() => undefined); }
-  return pictures;
 }
 
 /** A decoded picture of the page, or null when PDF.js has none under that name in time. */

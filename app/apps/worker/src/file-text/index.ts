@@ -1,14 +1,15 @@
 import { cleanPicture, FILE_TEXT_LIMITS, fileTextFormat, isOcrPicture, splitIntoParts, type TextSegment } from '@flux/core';
 import { FILE_TEXT_CHANNEL, fileTextRows, listen, type Database } from '@flux/db';
 import { readFromDisk, type ReadStoredFile } from './objects.js';
-import { createFileTextSandbox, type FileTextSandbox } from './sandbox.js';
+import { createFileTextSandbox, type FileTextSandbox, type PageBatch } from './sandbox.js';
 
 // What is inside the files people send is read here (C-63, #1382). A file attached to a message of a plain space is queued by the trigger of migration
 // 0072 (and the files already there by that migration); this worker wakes on its NOTIFY, claims one file at a time with a lease, reads its bytes from the
 // files volume, has them read in the sandbox (sandbox.ts), cuts the text into parts and writes them as search rows in one transaction that holds the
 // file's row. Nothing polls: with the queue empty no timer runs, and one runs only after a failure, until the lease of the job that failed is over.
 // A file the sandbox cannot read (a scan, a password, a malformed or hostile file) is finished without text, never tried again; only the worker's own
-// errors (the database, the disk) leave the job to be claimed again, three times at most.
+// errors (the database, the disk) leave the job to be claimed again, three times at most. A PDF without text is read ten pages a job (C-69, #1658):
+// its job goes on from the next page behind the files queued meanwhile, until its last page or page 100.
 
 type Log = (message: string, details?: Record<string, unknown>) => void;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -66,7 +67,13 @@ export async function startFileText(options: FileTextOptions) {
     const format = job.size <= FILE_TEXT_LIMITS.fileBytes ? fileTextFormat(job.name) : null;
     const bytes = format ? await read(job.fileId) : null;
     if (format && (!bytes || bytes.length !== job.size)) throw new Error('The stored file is missing or is not the size it was stored with');
-    const result = format && bytes ? await sandbox.extract(bytes, format) : null;
+    // A later batch of a PDF without text (#1658) follows what the earlier ones kept: its parts after theirs, its pictures in what is left of the file's bound.
+    const { pictures: bound } = FILE_TEXT_LIMITS;
+    const later = format === 'pdf' && job.fromPage > 1;
+    const soFar = later ? await rows.soFar(job.fileId) : { parts: 0, chars: 0, pictureBytes: 0 };
+    const batch: PageBatch = { from: job.fromPage, to: Math.min(job.fromPage + bound.batch - 1, bound.pages),
+      bytes: Math.max(0, Math.min(bound.batchBytes, bound.totalBytes - soFar.pictureBytes)) };
+    const result = format && bytes ? await sandbox.extract(bytes, format, format === 'pdf' ? batch : undefined) : null;
     if (result && !result.ok && result.reason === 'unconfined') {
       // The child could not confine itself (the kernel refused the filter): nothing is read here any more, and the job stays for a worker that can.
       off = true;
@@ -78,17 +85,36 @@ export async function startFileText(options: FileTextOptions) {
     // keeps its pages' pictures instead, for the agents whose model sees pictures (C-69, #1557), and with OCR on its pages are read by OCR,
     // one at a time, and their text is the file's text (C-70).
     const pictures = result && !result.ok ? result.pictures ?? [] : [];
-    const scan = format === 'pdf' && !!result && !result.ok && result.reason === 'empty';
+    const scanRead = format === 'pdf' && result && !result.ok && result.reason === 'empty' ? result : null;
+    const scan = scanRead !== null;
+    if (later && !scan) {
+      // A later batch the child could not read (its time or memory bound): the file keeps the pages the earlier batches kept.
+      await rows.store(job.fileId, [], { pictures: [], noText: soFar.parts === 0, from: job.fromPage, next: null });
+      console.log(JSON.stringify({ job: 'file.text', file: job.fileId, ms: Date.now() - started, outcome: result ? (result.ok ? 'read' : result.reason) : 'skipped', from: job.fromPage }));
+      return;
+    }
+    // OCR reads a later batch only when it read the file's first pages (an earlier file it has yet to read is read again from page 1, C-70 (7)).
+    const ocrReads = scan && sandbox.ocr && (!later || job.ocrRead);
     const ocrSegments: TextSegment[] = [];
-    if (scan && sandbox.ocr) for (const picture of pictures) {
+    if (ocrReads) for (const picture of pictures) {
       const text = picture.ocr ? await recognise(job.fileId, picture.ocr) : null;
       if (text) ocrSegments.push({ text, page: picture.page });
     }
     const segments = result?.ok ? result.segments : ocrSegments;
-    const split = segments.length ? splitIntoParts(segments, { partChars: FILE_TEXT_LIMITS.partChars, maxChars: FILE_TEXT_LIMITS.chars }) : null;
-    await rows.store(job.fileId, split?.parts ?? [], { pictures, noText: scan && !ocrSegments.length, ...(scan && sandbox.ocr ? { ocr: ocrSegments.length ? 'text' as const : 'none' as const } : {}) });
+    const split = segments.length ? splitIntoParts(segments, { partChars: FILE_TEXT_LIMITS.partChars, maxChars: FILE_TEXT_LIMITS.chars - soFar.chars }) : null;
+    const parts = (split?.parts ?? []).map((part) => ({ ...part, part: part.part + soFar.parts }));
+    // The next batch begins after the last page this one read, up to the PDF's last page or the bound; a batch its bytes ended begins the next
+    // with the page that did not fit, unless what was left was the file's own bound: its pictures are complete.
+    const last = Math.min(scanRead?.pages ?? 0, bound.pages);
+    const fileFull = !!scanRead?.full && batch.bytes < bound.batchBytes;
+    const reached = Math.max(scanRead?.reached ?? last, job.fromPage);
+    const next = !fileFull && reached < last ? reached + 1 : null;
+    const text = soFar.parts > 0 || parts.length > 0;
+    await rows.store(job.fileId, parts, { pictures, noText: scan && !text, ...(ocrReads ? { ocr: text ? 'text' as const : 'none' as const } : {}),
+      ...(scanRead ? { from: job.fromPage, next, ...(scanRead.pages ? { pages: scanRead.pages } : {}) } : {}) });
     console.log(JSON.stringify({ job: 'file.text', file: job.fileId, ms: Date.now() - started, outcome: ocrSegments.length ? 'ocr' : result ? (result.ok ? 'read' : result.reason) : 'skipped',
-      parts: split?.parts.length ?? 0, chars: split?.chars ?? 0, ...(split?.truncated ? { truncated: true } : {}), ...(pictures.length ? { pictures: pictures.length } : {}) }));
+      parts: split?.parts.length ?? 0, chars: split?.chars ?? 0, ...(split?.truncated ? { truncated: true } : {}), ...(pictures.length ? { pictures: pictures.length } : {}),
+      ...(scan ? { from: job.fromPage, ...(next ? { next } : {}) } : {}) }));
   };
 
   /**

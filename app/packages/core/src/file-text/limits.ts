@@ -38,13 +38,15 @@ export const FILE_TEXT_LIMITS = {
   extraBytes: 256 * 1024 * 1024,
   heapMb: 160,
   /**
-   * A PDF without text (a scan, an exported map, slides saved as pictures; C-69, #1557): the picture of each of its first `pages` pages, the
-   * largest one drawn on it, at most `side` pixels on its long side (Anthropic's advice for the sharpest picture a model is sent, docs.claude.com
-   * "Vision", read 2026-11-20), as a PNG of at most `pictureBytes`; a picture of more than `pixels` is not decoded, and the pictures of one file
-   * stop at `totalBytes`. No page is begun after `untilMs` of the child's life (the text read included), so a long scan keeps the pages made
-   * in time instead of losing all of them to the 20-second bound (measured: ten pages of 16 million pixels took 6.6 s on one core). The child's output then may hold them as base64 (`outputBytes` with `pictureOutputBytes`).
+   * A PDF without text (a scan, an exported map, slides saved as pictures; C-69, #1557, #1658): the picture of each of its pages up to `pages`,
+   * the largest one drawn on it, at most `side` pixels on its long side (Anthropic's advice for the sharpest picture a model is sent,
+   * docs.claude.com "Vision", read 2026-11-20), as a PNG of at most `pictureBytes`; a picture of more than `pixels` is not decoded. The pages are
+   * read `batch` at a time, each batch in a child of its own with the bounds above, its pictures at most `batchBytes`, and a file's pictures stop
+   * at `totalBytes`. No page is begun after `untilMs` of the child's life (the text read included), so a batch of large pages keeps the pages
+   * made in time instead of losing all of them to the 20-second bound (measured: ten pages of 16 million pixels took 6.6 s on one core); the
+   * next batch begins at the page after the last one begun. The child's output then may hold them as base64 (`outputBytes` with `pictureOutputBytes`).
    */
-  pictures: { pages: 10, side: 1568, pixels: 16_000_000, pictureBytes: 3_600_000, totalBytes: 20 * 1024 * 1024, untilMs: 12_000 },
+  pictures: { pages: 100, batch: 10, side: 1568, pixels: 16_000_000, pictureBytes: 3_600_000, batchBytes: 20 * 1024 * 1024, totalBytes: 200 * 1024 * 1024, untilMs: 12_000 },
   pictureOutputBytes: 28 * 1024 * 1024,
   /**
    * OCR (C-70, #1575; only with FLUX_FILE_OCR=on): one picture at a time (a PDF page drawn again at most `side` px on its long side, or a
