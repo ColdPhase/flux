@@ -1,5 +1,5 @@
 import { Component, type ReactNode, type RefObject } from 'react';
-import { MOTION_ID, duration, motionAllowed, token, track } from './motion';
+import { MOTION_ID, duration, motionAllowed, own, token, track } from './motion';
 import { copyOf, groundOf, restoreScrolls, scrolls, styles } from './picture';
 
 /**
@@ -87,9 +87,11 @@ export class SizeSwap extends Component<Props, Record<string, never>, Snapshot |
     host.style.overflow = 'hidden';
     const size = host.animate([{ width: `${snapshot.width}px` }, { width: `${to}px` }], { duration: grow, easing: token('--ease-out') || 'ease-out' });
     size.id = MOTION_ID;
+    own(host, size);
     track(size);
     const fade = frame.animate([{ opacity: 1 }, { opacity: 0 }], { duration: leave || grow, easing: token('--ease-in') || 'ease-in', fill: 'forwards' });
     fade.id = MOTION_ID;
+    own(frame, fade);
     track(fade);
     // Last: setting a scroll position needs the layout the first frame draws, which the change has now been asked for.
     restoreScrolls(copy, snapshot.scrolls);

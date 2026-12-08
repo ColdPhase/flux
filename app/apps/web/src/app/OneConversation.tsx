@@ -20,7 +20,7 @@ import { DiscussedDecision, DiscussedTaskHead } from './DiscussedDecision';
 import { DECISION_COMPOSER } from '../work/discuss';
 import { SourceOfContext } from './messageParts';
 import { OwnedPanelContent, useOwnedPanel } from './ownedPanel';
-import { useShellActions } from './shellContext';
+import { useShellActions, useShellPanelStore } from './shellContext';
 import { recall, useArrival } from '../place/memory';
 import { useOriginLabel, useOriginPanelBack } from '../place/origin';
 import type { ProjectData } from '../conversations/loader';
@@ -75,10 +75,13 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const revalidator = useRevalidator();
   const state = location.state as NavState | null;
   const arrived = location.hash.startsWith('#message-') ? location.hash.slice('#message-'.length) : null;
-  // Closing hides the thread at once while the route settles; a later thread starts open.
-  const [closing, setClosing] = useState<string | null>(null);
+  // Closing hides the thread at once while the route settles; a later thread starts open. Only on the entry it was closed from (#1651): a
+  // close whose Back is still reading when the thread is opened again (a slow phone, the same Replies pressed at once) never arrives, the
+  // conversation stays the same, and the thread, hidden for good, could not be opened any more.
+  const [closingAt, setClosing] = useState<{ id: string; key: string } | null>(null);
   const [shownId, setShownId] = useState(conversation?.id ?? null);
   if ((conversation?.id ?? null) !== shownId) { setShownId(conversation?.id ?? null); setClosing(null); }
+  const closing = closingAt && closingAt.key === location.key ? closingAt.id : null;
   // A search result that names a root nobody has replied to shows it in the conversation, marked: a thread of one message has nothing to show, so no
   // empty panel opens (#1424). Decided once per arrival, so a reply that comes later never opens a panel beside the reader.
   // The same for any link to such a message (Copy link, a message link, Search, the Inbox; F-026 §4, persona round 27 P2 6): it is marked in
@@ -93,7 +96,8 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const thread = conversation && conversation.id !== closing && !withheld ? conversation : null;
   const makeWork = useCreateWorkFromMessage(project);
   const owners = useAgentOwners(project);
-  const { reopenPanel, shownObject } = useShellActions();
+  const { reopenPanel } = useShellActions();
+  const panelStore = useShellPanelStore();
 
   const onDenied = useCallback((cause: unknown) => {
     // A lost project or session reloads the route, which shows why instead of stale content.
@@ -172,10 +176,10 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const close = useCallback((options?: { keepPanel?: boolean }) => {
     if (!thread) return;
     if (!opener.current) opener.current = root?.message.id ?? null;
-    setClosing(thread.id);
+    setClosing({ id: thread.id, key: location.key });
     if (closesBack && !options?.keepPanel) navigate(-1);
     else navigate(`/projects/${project.id}`, { replace: true, state: { fromStream: true, ...(options?.keepPanel ? { keepPanel: true } : {}), ...(origin ? { origin } : {}) } satisfies NavState });
-  }, [navigate, project.id, root?.message.id, closesBack, origin, thread]);
+  }, [navigate, project.id, root?.message.id, closesBack, origin, thread, location.key]);
   // Closing gives focus back to the root's replies, where the person opened the thread. Not when the panel showed something else by then
   // (a task opened from its card): the panel has given focus back to that card, and the root may be far from where the reader is (P2 #5).
   useEffect(() => {
@@ -246,7 +250,7 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
     // Arriving to open something (`?open=task:…/decision:…`, which leaves the address as `opened`; a message link; a task or decision its
     // panel shows again on a return) puts focus on that object, never in the composer, so Esc closes it.
     if (touch || (state?.writeDecision && new URLSearchParams(location.search).has('open')) || state?.focusComposer || state?.fromStream || state?.keepPanel || (inside && navigationType === 'POP')) return undefined;
-    if (state?.opened || (shownObject && navigationType === 'POP') || arrived || location.search) {
+    if (state?.opened || (panelStore.get().shownObject && navigationType === 'POP') || arrived || location.search) {
       // A press on a link that expected the composer (`watchConversationLinks`) gives the keys back: the object has the focus.
       stopAwaitingField();
       return undefined;

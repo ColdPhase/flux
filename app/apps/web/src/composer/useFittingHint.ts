@@ -29,9 +29,11 @@ export function useFittingHint(fieldRef: RefObject<HTMLTextAreaElement | null>, 
     };
     const watch = new ResizeObserver(measure);
     watch.observe(field);
-    // The interface font may arrive after the first measure (WebKit can settle `fonts.ready` before Geist has started loading).
+    // The interface font may arrive after the first measure (WebKit can settle `fonts.ready` before Geist has started loading). With the fonts
+    // already there, the observer's first report is the measure: one more read at once would bring the page's style up to date in the frame
+    // a sheet's composer arrives in (#1689).
     let alive = true;
-    void document.fonts?.ready.then(() => { if (alive) measure(); });
+    if (document.fonts && document.fonts.status !== 'loaded') void document.fonts.ready.then(() => { if (alive) measure(); });
     document.fonts?.addEventListener?.('loadingdone', measure);
     return () => { alive = false; watch.disconnect(); document.fonts?.removeEventListener?.('loadingdone', measure); };
   }, [fieldRef, key]);

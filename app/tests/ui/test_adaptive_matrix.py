@@ -198,7 +198,10 @@ FIRST_IN_VIEW = r"""() => {
 # Every finite animation (a view sliding in, a sheet arriving) has finished and a panel that was closing has left the
 # page (it stays, invisible and shifted 16 px, until its fade-out resolves): layout is measured at rest, not
 # mid-transition. Endless indicators are ignored.
-SETTLED = """() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity) && !document.querySelector('.ui-panel.is-leaving')"""
+# Also no "Opening …" row (RouteProgress, `data-route-pending`): it floats over the top of the work by design (a switch that is still waiting after
+# 200 ms) and stays its minimum 300 ms after the switch has arrived, over the new view's top controls: on a slow runner its Cancel covered Page
+# actions at 320 px once (#1725 review). The busy and offline pills (`.busy-notice`, at the foot) are not it.
+SETTLED = """() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity) && !document.querySelector('.ui-panel.is-leaving, [data-route-pending]')"""
 
 # The CSS boxes that define a view's layout, rounded to whole CSS pixels (absent regions are null).
 GEOMETRY = r"""() => {

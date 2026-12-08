@@ -1,5 +1,6 @@
-import type { ConversationMessage } from '@flux/contracts';
-import { useLoaderData } from 'react-router';
+import type { Conversation, ConversationMessage } from '@flux/contracts';
+import { useMemo } from 'react';
+import { useLoaderData, useRouteLoaderData } from 'react-router';
 import { outboxView } from '../composer/draft';
 import { useFileDrop } from '../composer/Files';
 import { Button, MEDIA, useMediaQuery } from '../ui';
@@ -20,7 +21,7 @@ import { useCreateWorkFromMessage } from '../work/inline';
 import { MessageWorkPages } from '../work/MessageWorkPages';
 import '../app/project-conversation.css';
 import { feedEntries } from './feed';
-import type { ProjectData } from './loader';
+import { PROJECT_THREAD_ROUTE, type ProjectViewData } from './loader';
 import { PaneComposer } from './PaneComposer';
 import { usePaneAccess, usePaneCore } from './paneCore';
 import { ThreadFeed } from './ThreadFeed';
@@ -34,7 +35,10 @@ import { useThreadReading } from './useThreadReading';
 import { useThreadReplies } from './useThreadReplies';
 
 export function ProjectConversation() {
-  const data = useLoaderData() as ProjectData;
+  // The stream's reads and the open thread's come from two routes, so opening or closing a thread never reads the stream again (#1689).
+  const view = useLoaderData() as ProjectViewData;
+  const thread = useRouteLoaderData(PROJECT_THREAD_ROUTE) as Conversation | undefined;
+  const data = useMemo(() => ({ ...view, conversation: thread ?? null }), [view, thread]);
   const { me } = useShellData();
   // Agents' questions with ready answers (S14): one read of the project's questions for every card below.
   const aiOn = !useSpaceAi(data.project.id).blocked;

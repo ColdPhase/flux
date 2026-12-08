@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { agentNamed, messagePreview, type ConversationMessage, type NativeWorkRow, type Project, type WorkRowProjection } from '@flux/contracts';
 import { Avatar, Icon, Kreska, StatusGlyph } from '../ui';
@@ -158,5 +158,6 @@ export function useCreateWorkFromMessage(project: Pick<Project, 'id'>) {
     openCreate({ kind: 'task', projectId: project.id, title: firstClause(preview), sources: [{ ref: { type: 'message', id: message.id }, label: preview }],
       ...(message.authorId === me.user.id ? { ownerMe: true } : {}) });
   }, [openCreate, project.id, me.user.id]);
-  return { create };
+  // One object while `create` is the same, so a stream row given it is not drawn again (#1689).
+  return useMemo(() => ({ create }), [create]);
 }

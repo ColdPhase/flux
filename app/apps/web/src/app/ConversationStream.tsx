@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FORMER_MEMBER, youLabel } from '../docs/format';
 import type { Conversation, LiveCallLine, ConversationMessage, ConversationRoot, ConversationRootWindow, NativeWorkRow, ObjectNotice, Page, Project, ReturnSummary, TaskCreationNotice } from '@flux/contracts';
 import { agentWords } from '@flux/contracts';
@@ -9,11 +9,12 @@ import { MessageActions, useTouchActions } from '../work/messageActions';
 import { PinnedLine } from '../pins/PinnedLine';
 import { useOwnMessage } from '../work/ownMessage';
 import { onMessageChanged, projectMessageEdits } from '../conversations/messageChanges';
-import { useMessageWorkRead, type MessageWorkRead } from '../work/useMessageWork';
+import { useMessageWorkRead } from '../work/useMessageWork';
+import type { MessageWorkPreview } from '../work/message-associations';
 import { useReferenceWork } from '../work/useReferenceWork';
 import { useProjectWorkSummary } from '../work/WorkReadContext';
 import { MessageWorkPages } from '../work/MessageWorkPages';
-import { useShellActions } from './shellContext';
+import { useShellActions, useShellPanel } from './shellContext';
 import { listConversationRoots, listObjectNotices, listTaskNotices, observeProjectMessages, projectReaders, projectReceipts } from '../conversations/api';
 import { QuestionCard, WhenNoQuestion } from '../agents/QuestionCard';
 import { ownRuns, useObservation, useReceiptTick, useReceipts, type Receipt } from './receipts';
@@ -425,6 +426,10 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
     if (feed && element) pinRef.current = { id: element.id, offset: element.getBoundingClientRect().top - feed.getBoundingClientRect().top };
     onOpen(root, reply);
   };
+  // The rows are given one function that calls the latest `openRoot`, so a row whose message did not change is not drawn again (#1689).
+  const openRootNow = useRef(openRoot);
+  useLayoutEffect(() => { openRootNow.current = openRoot; });
+  const onOpenRoot = useCallback((root: ConversationRoot, reply: boolean) => openRootNow.current(root, reply), []);
   const stickRef = useRef(!reveal && !restore);
   // Whether the view stands at the stream's end, as last seen (a scroll, or the layout settling). The stream may stand there without the
   // person ever scrolling (it opened at "New" and everything new fits): an entry that joins the end then follows them, as for a reader who
@@ -440,7 +445,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
   const pendingRestore = useRef<StreamPlace | null>(restore);
   const [failure, setFailure] = useState('');
   const makeWork = useCreateWorkFromMessage(project);
-  const { openDetails, shownObject } = useShellActions();
+  const { openDetails } = useShellActions();
 
   // Open on whole messages at the latest, unless a link names a root or the person is coming back to a place.
   const closeOpening = useRef<(() => void) | null>(null);
@@ -529,7 +534,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
   // The decision the panel shows is opened here from everywhere (Search, the Inbox, a notification, a link): its card comes into view once it
   // is loaded, unless some of it is on screen already (a person who opened it from the card stays where they were). A return to this entry
   // keeps the place it left, with the same decision open.
-  const shownDecision = shownObject?.kind === 'decision' ? shownObject.id : null;
+  const shownDecision = useShellPanel((shown) => shown.shownObject?.kind === 'decision' ? shown.shownObject.id : null);
   const shownCard = shownDecision ? objects.find((object) => object.kind === 'decision.proposed' && object.decisionId === shownDecision) ?? null : null;
   const broughtRef = useRef<string | null>(restore ? shownDecision : null);
   useEffect(() => {
@@ -822,8 +827,9 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
                 const nextMessage = next?.kind === 'root' ? next.root.message : !next && outbox.pending[0] ? { authorId: meId, createdAt: outbox.pending[0].at } : undefined;
                 const groupLast = (!!next && startsUnread(next)) || !sameMessageAuthor(root.message, nextMessage);
                 // A root confirmed from its queued message keeps that list item: it does not move or arrive twice (#264).
-                return [divider, <RootItem key={key} continued={continued} groupLast={groupLast} owners={owners} root={root} project={project} meId={meId} author={author} messageWork={messageWork}
-                  open={root.conversationId === openId} arrived={revealed && arrived === root.message.id} makeWork={makeWork} onOpen={openRoot}
+                return [divider, <RootItem key={key} continued={continued} groupLast={groupLast} owners={owners} root={root} project={project} meId={meId} author={author}
+                  preview={messageWork.previews?.get(root.message.id) ?? null}
+                  open={root.conversationId === openId} arrived={revealed && arrived === root.message.id} makeWork={makeWork} onOpen={onOpenRoot}
                   observed={root.message.authorId !== meId} receipt={seen.get(root.message.id)}
                   onDenied={onDenied} />];
               }), ...outbox.pending.flatMap((item, index) => {
@@ -971,7 +977,8 @@ function useUnreadStart(projectId: string) {
 type RootItemProps = {
   continued?: boolean; groupLast?: boolean;
   root: ConversationRoot; project: Project; owners: AgentOwners; meId: string; author: (message: ConversationMessage) => string;
-  messageWork: MessageWorkRead;
+  /** The tasks and decisions this message started, as the stream's one read of them shows them (`useMessageWorkRead`). */
+  preview: MessageWorkPreview | null;
   open: boolean; arrived: boolean; makeWork: ReturnType<typeof useCreateWorkFromMessage>;
   /** Another person's root is watched for viewing receipts; `receipt` says who read every root of this author run. */
   observed?: boolean; receipt?: Receipt | undefined;
@@ -984,7 +991,9 @@ type QueuedRootProps = { continued?: boolean; pending: PendingSend; name: string
  * One root of the stream, or the person's queued root that becomes it: one component and one list
  * item for both, so the stored root reuses the queued message's item (same key) and nothing moves.
  */
-function RootItem(props: RootItemProps | QueuedRootProps) {
+// A row is drawn again only when what it shows changes (#1689): a sheet or a panel opened over the stream re-renders the stream, and 500 rows
+// drawn again took the frames the sheet moved in. Every function a row is given is one that stays the same.
+const RootItem = memo(function RootItem(props: RootItemProps | QueuedRootProps) {
   const projectShell = useProjectShell();
   const people = projectShell?.people ?? null;
   const stored = 'pending' in props ? null : props;
@@ -1008,7 +1017,7 @@ function RootItem(props: RootItemProps | QueuedRootProps) {
     const queued = props as QueuedRootProps;
     return pendingMessageRow({ place: 'stream', continued: queued.continued, keyed: false, item: queued.pending, name: queued.name, onRetry: queued.onRetry, onRemove: queued.onRemove });
   }
-  const { root, project, owners, meId, messageWork, open, arrived, makeWork, onOpen, onDenied } = stored;
+  const { root, project, owners, meId, preview, open, arrived, makeWork, onOpen, onDenied } = stored;
   // An agent's answer its asker posted reads as that agent's message, for the asker too (#1232): the left side, its face, its label.
   const shown = shownAnswer(message);
   const mine = message.authorId === meId && !shown;
@@ -1027,7 +1036,7 @@ function RootItem(props: RootItemProps | QueuedRootProps) {
       <PinnedLine messageId={message.id} />
       <MessageContent body={own.slot ?? (message.body ? <WhenNoQuestion projectId={project.id} messageId={message.id}><div className={`message-body${message.removedAt ? ' message-body--removed' : ''}`}><MessageText body={message.body} people={people} /></div></WhenNoQuestion> : null)} files={message.files} references={message.references} context={{ author: name, at: message.createdAt, caption: message.body, place: project.name, onReply: writable ? () => onOpen(root, true) : undefined, onCreateTask: writable ? () => void makeWork.create(message) : undefined }}>
         <LinkPreviews body={message.body} projectId={project.id} messageId={message.id} />
-        <MessageObjects message={message} projectId={project.id} preview={messageWork.previews?.get(message.id) ?? null} />
+        <MessageObjects message={message} projectId={project.id} preview={preview} />
         {message.source ? <SourceCitation materialId={message.source.materialId} version={message.source.version} onDenied={onDenied} /> : message.sourceDeleted ? <DeletedSourceCitation /> : null}
       </MessageContent>
       <QuestionCard projectId={project.id} messageId={message.id} meId={meId} writable={writable} />
@@ -1040,7 +1049,7 @@ function RootItem(props: RootItemProps | QueuedRootProps) {
       {touch.dots}{touch.node}
     </li>
   );
-}
+});
 
 /** Under a root: how many replies its thread has, and the reply action. Both open the thread beside the stream. */
 function Replies({ root, open, onOpen }: { root: ConversationRoot; open: boolean; onOpen: (reply: boolean) => void }) {

@@ -277,7 +277,8 @@ contract. Verify:
   Android/iPhone/iPad installation, touch journeys and authorized push delivery,
   on emulation plus documented platform requirements (physical devices optional);
 - relevant multi-user, persistence, access, error, and recovery behavior;
-- the actual configured release suite and agreed UI acceptance scenarios;
+- the actual configured release suite and agreed UI acceptance scenarios, the phone's sheets among them
+  (`FLUX_PERF_PHASES=phone ./scripts/check_performance.sh` within its #1689 budgets, cited with its result lines);
 - the calls against a real media server: the live modules (`scripts/ci_test.sh <SHA> live chromium test_live_sessions
   test_live_audio test_live_platforms test_live_reachability`), which the ordinary UI suite skips because it has none.
   v0.2.2 shipped two regressions these modules caught only after the release ([#1667](https://github.com/ColdPhase/flux/issues/1667));

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { arrivalShouldAnimate, arrivals, cssTimeToMs, loopShouldRun } from './motion-rules.js';
 import { prefersReducedMotion } from './motion-preference.js';
 
@@ -7,8 +7,27 @@ import { prefersReducedMotion } from './motion-preference.js';
  * prefers-reduced-motion (motion-preference.ts), so script-driven motion switches off together with CSS motion.
  */
 
+// The tokens are read once and kept (#1689): a computed style read in the frame a motion starts makes the browser bring the whole page's
+// style up to date first, which on a long conversation took the frame the sheet should have moved in. They change only with the system's
+// reduced-motion setting (tokens.css) or the root element's theme (`data-theme`), and are read again then; the attributes and style a tap or
+// a measure sets on it (`data-input`, inputMode.ts) leave them.
+const tokens = new Map<string, string>();
+let watching = false;
+function watchTokens() {
+  if (watching || typeof window === 'undefined') return;
+  watching = true;
+  const forget = () => tokens.clear();
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', forget);
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(forget).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+}
 export function token(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  watchTokens();
+  const kept = tokens.get(name);
+  if (kept !== undefined) return kept;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  // Read before the style sheet has arrived: nothing is kept, so the next read has the value.
+  if (value) tokens.set(name, value);
+  return value;
 }
 
 export type DurationToken = '--dur-1' | '--dur-in' | '--dur-out' | '--dur-highlight';
@@ -52,9 +71,32 @@ export const MOTION_ID = 'flux-motion';
 /** The press's own (press.ts). */
 export const PRESS_ID = 'flux-press';
 const ours = (animation: Animation) => animation.id === MOTION_ID;
+// The helpers' own animations by element (#1689): whether one is still in effect is known without `getAnimations()`, which brings the page's
+// style up to date first. In effect: running or paused, or finished and still holding its end (`fill: 'forwards'`).
+const started = new WeakMap<Element, Set<Animation>>();
+/** Counts an animation of ours made with `el.animate` (a row's slide, a size swap) as the helpers' own, so `settle` continues from it. */
+export function own(el: Element, animation: Animation) {
+  let set = started.get(el);
+  if (!set) { set = new Set(); started.set(el, set); }
+  set.add(animation);
+  const done = () => { if (animation.playState === 'idle' || !holds(animation)) set.delete(animation); };
+  animation.finished.then(done, () => set.delete(animation));
+}
+const holds = (animation: Animation) => { const fill = animation.effect?.getTiming().fill; return fill === 'forwards' || fill === 'both'; };
+const inEffect = (animation: Animation) => animation.playState === 'running' || animation.playState === 'paused' || (animation.playState === 'finished' && holds(animation));
+function ownInEffect(el: Element): Animation[] {
+  const set = started.get(el);
+  if (!set) return [];
+  const live = [...set].filter(inEffect);
+  if (live.length !== set.size) started.set(el, new Set(live));
+  return live;
+}
 /** Ends the helpers' own animations on an element and its descendants (an exit never lingers into a new state). */
 export function cancelMotion(el: Element | null, subtree = false) {
-  el?.getAnimations({ subtree }).filter(ours).forEach((animation) => animation.cancel());
+  if (!el) return;
+  if (subtree) { el.getAnimations({ subtree }).filter(ours).forEach((animation) => animation.cancel()); return; }
+  ownInEffect(el).forEach((animation) => animation.cancel());
+  started.delete(el);
 }
 
 // Transient animations of ours that `document.getAnimations()` may not list: those on elements inside a shadow root (the picture
@@ -66,11 +108,32 @@ export function track(animation: Animation) {
   animation.finished.then(done, done);
 }
 
+// A read that a press starts (a thread's replies) goes out once the motion that answers the press is under way (#1689): the sheet starts to move
+// in the frame after the press, not after the request has been made and its first bytes handled.
+const motionWaiters = new Set<() => void>();
+function noteMotionStart() {
+  if (!motionWaiters.size) return;
+  const waiting = [...motionWaiters];
+  motionWaiters.clear();
+  requestAnimationFrame(() => requestAnimationFrame(() => { for (const done of waiting) done(); }));
+}
+/** Resolves two frames after the next motion of ours starts, or after `ms` when none does; at once when nothing would move. */
+export function afterMotionStarts(ms = 150): Promise<void> {
+  if (typeof document === 'undefined' || !motionAllowed() || !duration('--dur-in')) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { motionWaiters.delete(done); window.clearTimeout(timer); resolve(); };
+    const timer = window.setTimeout(done, ms);
+    motionWaiters.add(done);
+  });
+}
+
 /** Runs a Web Animation and resolves when it ends (or at once when motion is off). */
 export function play(el: Element | null, frames: Keyframe[], ms: number, easing: Easing, options: KeyframeAnimationOptions = {}): Promise<Animation | null> {
   if (!el || !ms || !motionAllowed() || typeof el.animate !== 'function') return Promise.resolve(null);
   const animation = el.animate(frames, { duration: ms, easing: token(easing) || 'ease-out', ...options });
   animation.id = MOTION_ID;
+  own(el, animation);
+  noteMotionStart();
   return animation.finished.then(() => animation, () => null);
 }
 
@@ -94,14 +157,33 @@ function poseNow(el: Element, keys: (keyof Pose)[]): Pose {
 export function settle(el: Element | null, to: Pose, ms: number, easing: Easing, options: { from?: Pose; fill?: FillMode } = {}): Promise<Animation | null> {
   if (!el) return Promise.resolve(null);
   const keys = (['opacity', 'transform'] as const).filter((key) => to[key] !== undefined || options.from?.[key] !== undefined);
-  const running = el.getAnimations().some(ours);
-  const now = poseNow(el, [...keys]);
+  const running = ownInEffect(el).length > 0;
+  // The pose it shows now is read only when it is needed: a motion of ours to continue, or a start that names only part of the pose. A read
+  // brings the page's style up to date first, in the frame the motion should start in (#1689).
+  const now = running || keys.some((key) => options.from?.[key] === undefined) ? poseNow(el, [...keys]) : {};
   cancelMotion(el);
   if (!ms || !motionAllowed() || typeof el.animate !== 'function') return Promise.resolve(null);
   const from = running ? now : { ...now, ...options.from };
   const animation = el.animate([from as Keyframe, to as Keyframe], { duration: ms, easing: token(easing) || 'ease-out', fill: options.fill ?? 'none' });
   animation.id = MOTION_ID;
+  own(el, animation);
+  noteMotionStart();
   return animation.finished.then(() => animation, () => null);
+}
+
+/**
+ * False for the first two frames after `active` turns true, then true (#1689): a sheet starts to move in the frame after the press with what is
+ * already known (its skeleton), and what it holds mounts once it moves, as a transition that never holds a frame up. False again once inactive.
+ */
+export function useAfterFirstFrames(active: boolean): boolean {
+  const [ready, setReady] = useState(false);
+  if (!active && ready) setReady(false);
+  useEffect(() => {
+    if (!active || ready) return undefined;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => startTransition(() => setReady(true))); });
+    return () => cancelAnimationFrame(frame);
+  }, [active, ready]);
+  return active && ready;
 }
 
 /** Whether a modal or an inert ancestor covers this element, so it can be neither seen nor reached. */
