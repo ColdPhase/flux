@@ -37,8 +37,11 @@ the option C comment before it), on the harness research ([PR #1440](https://git
 2. **Only models that call tools can be agents.** The server refuses a model that cannot call tools the way it refuses an unpriced
    one, and decides it by **one check, not by tables or owner switches** (founder-approved direction, 2026-11-13): when a key is added
    in Connect AI, and when a model of a key's list is chosen for an agent, the server sends the provider one small request on that
-   model with one tool, `ping`, that the model is asked to call. Called: the model is accepted. Not called, or the request failed
-   after it reached the model: `AI_TOOLS_REQUIRED` (422), and the form says at once "This model can't use tools. Choose another." A
+   model with one tool, `ping`, that the model is asked to call, and asks once more after a 2-second pause when it did not pass
+   (unless the key was refused or the check timed out), since a provider refuses a request for a moment (a rate limit, an overload)
+   when the model is not what failed (agent decision 2026-12-08: Sonnet and Haiku called `ping` in 46 of 46 checks while two saves of
+   a key in the real-model check were refused). Called either time: the model is accepted. Not called, or the request failed after it
+   reached the model, twice: `AI_TOOLS_REQUIRED` (422), and the form says at once "This model can't use tools. Choose another." A
    401 or 403 to the check is the key refused, not the model (#1594, agent decision 2026-11-20): `AI_KEY_REFUSED`, and the form says
    "This key was refused by the endpoint" (or by the provider it names), as the model list does. The same for every provider
    (Anthropic, OpenAI, Gemini, OpenRouter, OpenAI-compatible and self-hosted). The check's cost is charged to the key's day like any

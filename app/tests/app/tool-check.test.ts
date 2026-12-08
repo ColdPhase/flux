@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { AI_MODEL_LISTS_PATH, listPrice, providerPriceList, type AiModelList, type AiPrice, type AiProviderKind, type BackgroundComputeConnection } from '@flux/contracts';
-import { costMicros, shippedPriceList, type Principal, type ToolChecking } from '@flux/core';
+import { costMicros, shippedPriceList, type PersonalCompute, type PersonalComputeResult, type Principal, type ToolChecking } from '@flux/core';
 import { apiKeyCheckRows, apiKeySpendToday, createDatabase, personalConnectionLookup, personalKeyResolver } from '@flux/db';
 import { personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
-import { largestToolCheckMicros, parsePrivateTargets, providerToolCheck } from '../../packages/agent-runtime/src/index.js';
+import { checkToolCalling, largestToolCheckMicros, parsePrivateTargets, providerToolCheck } from '../../packages/agent-runtime/src/index.js';
 import { expectStatus, person, workspace, type Person } from './support/people.js';
 import { chooseModel, FakeQueue } from './support/personal-runs.js';
 import type { RecordedProviderRequest } from './support/provider-mock.js';
@@ -15,8 +15,9 @@ import { offeredTools, type ToolWire } from './support/tool-answers.js';
 
 // Only models that call tools can be agents, decided by ONE check for every provider (RT-1 rule 2, #1441): when a key is added in Connect AI, and
 // when another model of a key's list is chosen for an agent, the server sends the provider one small request on that model with one tool, `ping`,
-// that the model is asked to call. Called: accepted. Not called, or the request failed after it reached the model: 422 `AI_TOOLS_REQUIRED`, "This
-// model can't use tools. Choose another." A 401 or 403 is the key refused (#1594): 400 `AI_KEY_REFUSED`. The request is charged to the key's day like any other.
+// that the model is asked to call, and asked once more when it did not pass (unless the key was refused or it timed out). Called either time:
+// accepted. Not called, or the request failed after it reached the model, twice: 422 `AI_TOOLS_REQUIRED`, "This model can't use tools. Choose
+// another." A 401 or 403 is the key refused (#1594): 400 `AI_KEY_REFUSED`. The requests are charged to the key's day like any other.
 //
 //   (a) the check through the REAL adapters of each wire format against the provider mock (`providermock`, mode `tool`),
 //   (b) Connect AI through the running API, whose check goes to the key-list mock under `/lists/…` (`FLUX_TEST_PROVIDER_LISTS`),
@@ -70,7 +71,7 @@ const WIRES: Wire[] = [
     path: '/openai/v1/chat/completions', on: 'openai', toolWire: 'chat', bound: 'max_tokens' },
 ];
 const NAMED_BASE_URLS = { anthropic: `${MOCK}/anthropic`, openai: COMPATIBLE, openrouter: COMPATIBLE, gemini: COMPATIBLE };
-const adapters = providerToolCheck({ policy, baseUrls: NAMED_BASE_URLS, timeoutMs: 2_000 });
+const adapters = providerToolCheck({ policy, baseUrls: NAMED_BASE_URLS, timeoutMs: 2_000, retryPauseMs: 0 });
 const probeOf = (wire: Wire, model = wire.model) => ({ provider: wire.provider, baseUrl: wire.baseUrl, model, price, key: { apiKey: wire.key } });
 
 for (const wire of WIRES) {
@@ -92,20 +93,20 @@ for (const wire of WIRES) {
       assert.equal(JSON.stringify(result).includes(wire.key), false);
     });
 
-    test('a model that answers in words is refused, and its request is charged all the same', async () => {
+    test('a model that answers in words twice is refused, and both requests are charged all the same', async () => {
       await script(wire.on, { mode: 'success', usage: { input: 70, output: 9 } });
-      assert.deepEqual(await adapters(probeOf(wire)), { callsTools: false, chargedMicros: costMicros({ inputTokens: 70, outputTokens: 9 }, price) });
-      assert.equal((await sentWith(wire.key)).length, 1);
+      assert.deepEqual(await adapters(probeOf(wire)), { callsTools: false, chargedMicros: 2 * costMicros({ inputTokens: 70, outputTokens: 9 }, price) });
+      assert.equal((await sentWith(wire.key)).length, 2, 'asked once more');
     });
 
-    test('a refusal or a failure of the provider refuses the model, and a cost nobody can know counts the most one check can cost', async () => {
+    test('a refusal or a failure of the provider, twice, refuses the model, and a cost nobody can know counts the most one check can cost', async () => {
       const most = largestToolCheckMicros(price);
       assert.ok(most > 0);
-      for (const patch of [{ status: 500 }, { status: 429 }, { status: 400, errorMessage: 'This model does not support tools.' }]) {
+      for (const patch of [{ status: 500 }, { status: 429 }, { status: 529 }, { status: 400, errorMessage: 'This model does not support tools.' }]) {
         await control('/__reset', {});
         await script(wire.on, { mode: 'status', ...patch });
-        assert.deepEqual(await adapters(probeOf(wire)), { callsTools: false, chargedMicros: most }, JSON.stringify(patch));
-        assert.equal((await sentWith(wire.key)).length, 1, `${JSON.stringify(patch)}: nothing is sent again`);
+        assert.deepEqual(await adapters(probeOf(wire)), { callsTools: false, chargedMicros: 2 * most }, JSON.stringify(patch));
+        assert.equal((await sentWith(wire.key)).length, 2, `${JSON.stringify(patch)}: asked once more, then refused`);
       }
       // #1594: a 401 or 403 is the key refused, which says nothing of the model.
       for (const status of [401, 403]) {
@@ -114,10 +115,14 @@ for (const wire of WIRES) {
         assert.deepEqual(await adapters(probeOf(wire)), { callsTools: false, chargedMicros: most, keyRefused: true }, `HTTP ${status}`);
         assert.equal((await sentWith(wire.key)).length, 1, `HTTP ${status}: nothing is sent again`);
       }
-      // An answer that is not even JSON, and one that never comes, are the same refusal.
+      // An answer that is not even JSON is the same refusal; one that never comes (the check's time bound) is not asked again.
       await control('/__reset', {});
       await script(wire.on, { mode: 'malformed' });
       assert.equal((await adapters(probeOf(wire))).callsTools, false);
+      await control('/__reset', {});
+      await script(wire.on, { mode: 'hang' });
+      assert.equal((await adapters(probeOf(wire))).callsTools, false);
+      assert.equal((await sentWith(wire.key)).length, 1, 'a check that timed out is not asked again');
     });
 
     test('usage that cannot be right (more input than a check could carry) counts the most one check can cost', async () => {
@@ -126,6 +131,56 @@ for (const wire of WIRES) {
     });
   });
 }
+
+describe('a check that did not pass is asked once more: a provider\'s moment of refusal is not a model without tools', () => {
+  // Measured 2026-12-08 against Anthropic (claude-haiku-5-5 5 of 5, claude-sonnet-5-5 41 of 41 and 6 at once: every check called ping), while two
+  // saves of the same key in the real-model check were refused with AI_TOOLS_REQUIRED: what failed was the request, not the model.
+  const probe = { provider: 'anthropic' as const, baseUrl: null, model: 'claude-sonnet-5', price, key: { apiKey: 'sk-ant-api03-unused' } };
+  const usage = { inputTokens: 60, outputTokens: 8 };
+  const called: PersonalComputeResult = { kind: 'completed', text: '', stopReason: 'tool_use', usage, toolCalls: [{ id: 'call_1', name: 'ping', input: {} }] };
+  const words: PersonalComputeResult = { kind: 'completed', text: 'ping', stopReason: 'end_turn', usage };
+  const failed = (reason: string, extra: Record<string, unknown> = {}) => ({ kind: 'failed', reason, billed: 'unknown', ...extra }) as PersonalComputeResult;
+  /** A provider that answers these, in order. */
+  const answering = (...answers: PersonalComputeResult[]) => {
+    const sent: number[] = [];
+    const compute = { enabled: true, webSearch: false, dispatch: async () => { sent.push(Date.now()); return answers[Math.min(sent.length - 1, answers.length - 1)]!; },
+      countInputTokens: async () => 0 } as unknown as PersonalCompute;
+    return { compute, sent };
+  };
+  const most = largestToolCheckMicros(price);
+  const one = costMicros(usage, price);
+
+  test('refused for a moment (rate limit, overload, a dropped connection), then the model calls ping: accepted, after a pause, and both requests are charged', async () => {
+    for (const reason of ['rate_limited', 'overloaded', 'provider_error']) {
+      const { compute, sent } = answering(failed(reason), called);
+      assert.deepEqual(await checkToolCalling(compute, probe, AbortSignal.timeout(10_000), 50), { callsTools: true, chargedMicros: most + one }, reason);
+      assert.equal(sent.length, 2, reason);
+      assert.ok(sent[1]! - sent[0]! >= 45, `${reason}: asked again after the pause`);
+    }
+    // Words first, then the call: accepted too.
+    const { compute } = answering(words, called);
+    assert.deepEqual(await checkToolCalling(compute, probe, AbortSignal.timeout(10_000), 0), { callsTools: true, chargedMicros: 2 * one });
+  });
+
+  test('a model that calls ping at once is asked once; a refused key and a check that timed out are not asked again; two failures refuse the model', async () => {
+    const at = answering(called);
+    assert.deepEqual(await checkToolCalling(at.compute, probe, AbortSignal.timeout(10_000), 0), { callsTools: true, chargedMicros: one });
+    assert.equal(at.sent.length, 1);
+    const key = answering(failed('provider_error', { keyRefused: true }));
+    assert.deepEqual(await checkToolCalling(key.compute, probe, AbortSignal.timeout(10_000), 0), { callsTools: false, chargedMicros: most, keyRefused: true });
+    assert.equal(key.sent.length, 1);
+    const slow = answering(failed('timeout'));
+    assert.deepEqual(await checkToolCalling(slow.compute, probe, AbortSignal.timeout(10_000), 0), { callsTools: false, chargedMicros: most });
+    assert.equal(slow.sent.length, 1);
+    const down = answering(failed('overloaded'), failed('overloaded'));
+    assert.deepEqual(await checkToolCalling(down.compute, probe, AbortSignal.timeout(10_000), 0), { callsTools: false, chargedMicros: 2 * most });
+    assert.equal(down.sent.length, 2);
+    // The check's own time bound ends the pause too: nothing is sent after it.
+    const late = answering(failed('rate_limited'), called);
+    assert.equal((await checkToolCalling(late.compute, probe, AbortSignal.timeout(30), 5_000)).callsTools, false);
+    assert.equal(late.sent.length, 1);
+  });
+});
 
 describe('the check of a stored key (the sealed key is opened for that one request)', () => {
   beforeEach(() => control('/__reset', {}));
@@ -295,27 +350,27 @@ describe('putting an agent on another model of a key checks that model once (#14
       { status: 422, code: 'AI_TOOLS_REQUIRED', message: MESSAGE });
     assert.equal(await modelOf(), 'claude-sonnet-5', 'the agent stays on its model');
     const sent = (await checksWith(KEY)).at(-1)!;
-    assert.deepEqual([await count(), sent.model, sent.tools, sent.key], [2, 'claude-opus-5-5', ['ping'], KEY], 'one request, with the key opened for it');
+    assert.deepEqual([await count(), sent.model, sent.tools, sent.key], [3, 'claude-opus-5-5', ['ping'], KEY], 'asked twice, with the key opened for it');
     assert.deepEqual((await pool.query('SELECT model, calls_tools, charged_micros FROM api_key_checks WHERE connection_id = $1 ORDER BY checked_at', [key.id])).rows,
       [{ model: 'claude-sonnet-5', calls_tools: true, charged_micros: String(check(SONNET)) },
-        { model: 'claude-opus-5-5', calls_tools: false, charged_micros: String(check(OPUS)) }], 'the refused check is kept: it cost its request');
-    assert.equal((await apiKeySpendToday(db, key.id))!.chargedMicros, check(SONNET) + check(OPUS), 'both count on the key\'s day');
+        { model: 'claude-opus-5-5', calls_tools: false, charged_micros: String(2 * check(OPUS)) }], 'the refused check is kept: it cost its two requests');
+    assert.equal((await apiKeySpendToday(db, key.id))!.chargedMicros, check(SONNET) + 2 * check(OPUS), 'all count on the key\'s day');
   });
 
   test('a refusal is not a pass: the same model is asked again, accepted when it calls ping, and then never asked again', async () => {
     await control('/__key-lists', { key: KEY });
     await chooseModel(runs, me, { connection: key.id, model: 'claude-opus-5-5' });
     assert.equal(await modelOf(), 'claude-opus-5-5');
-    assert.equal(await count(), 3);
+    assert.equal(await count(), 4);
     await chooseModel(runs, me, { connection: key.id, model: 'claude-sonnet-5-5' });
-    assert.equal(await count(), 4, 'a model of the key that was never checked is checked');
+    assert.equal(await count(), 5, 'a model of the key that was never checked is checked');
     // Back to a model that passed (the one chosen when the key was added, then the two of this test), and the one the agent is on: no request.
     for (const model of ['claude-opus-5-5', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5']) {
       await chooseModel(runs, me, { connection: key.id, model });
       assert.equal(await modelOf(), model);
     }
-    assert.equal(await count(), 4, 'no second check for a model that passed');
-    assert.equal((await apiKeySpendToday(db, key.id))!.chargedMicros, check(SONNET) + 2 * check(OPUS) + check(SONNET_5_5));
+    assert.equal(await count(), 5, 'no second check for a model that passed');
+    assert.equal((await apiKeySpendToday(db, key.id))!.chargedMicros, check(SONNET) + 3 * check(OPUS) + check(SONNET_5_5));
   });
 
   test('a model that is not on the key\'s list, or has no price, is refused as before and is never sent to the provider', async () => {
