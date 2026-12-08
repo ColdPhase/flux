@@ -402,6 +402,37 @@ describe('the tasks one giver makes wait for a person in 10 minutes are one noti
     assert.deepEqual((await waitingNotices([first, second, third])).map((row) => row.id), [group!.id], 'still the one notification');
   });
 
+  test('a task that stops waiting and starts again is counted once, and a task that no longer waits is not counted', async () => {
+    /** The worker has read every event committed so far: what it did not do is then not a matter of time. */
+    const generated = () => waitFor(async () => (await pool.query(`SELECT (SELECT seq FROM notification_cursor) >= (SELECT max(seq) FROM events) AS done`)).rows[0].done as boolean,
+      'the worker to read every event');
+    const askAgain = async (workId: string) => toolValue(await client.tool('flux_update_task', { projectId: scene.place.id, clientCommandId: randomUUID(), workId,
+      expectedVersion: (await scene.taskRow(workId)).version, changes: { status: 'blocked', blocker: sentence('Chase the quote'), waitingFor: scene.peer.id } }));
+    /** Jonas answers: the task continues and no longer waits for him. */
+    const answer = async (workId: string) =>
+      expectStatus(await scene.peer.browser.request('POST', `${NEEDS_YOU_PATH}/${encodeURIComponent(`blocked:${workId}`)}`, { body: { action: 'done' } }), 200);
+    const mine = await scene.task(scene.owner, 'Chase the quote');
+    await askAgain(mine.id);
+    const second = await wait('Chase the second quote');
+    const third = await wait('Chase the third quote');
+    const [group] = await waitFor(async () => { const rows = await waitingNotices([mine.id, second, third]); return rows.length === 1 && rows[0]!.title.endsWith('on 3 tasks') ? rows : null; }, 'the group of three');
+    // The first task stops waiting and starts again: it is one task, so the group still says three and is not told again.
+    await answer(mine.id);
+    await askAgain(mine.id);
+    await pool.query(`UPDATE notifications SET read_at = now() WHERE id = $1`, [group!.id]);
+    await generated();
+    assert.match((await notice(group!.id)).title, /is waiting for you on 3 tasks$/, 'the same task is not counted twice');
+    assert.notEqual((await notice(group!.id)).read_at, null, 'and the unchanged group is not brought back');
+    assert.deepEqual((await waitingNotices([mine.id, second, third])).map((row) => row.id), [group!.id], 'still the one notification');
+    // Two are answered, and a fourth waits: the group counts what waits for him now, the first and the fourth.
+    await answer(second);
+    await answer(third);
+    const fourth = await wait('Chase the fourth quote');
+    await waitFor(async () => (await notice(group!.id)).title.endsWith('is waiting for you on 2 tasks'), 'the group of the two that wait now');
+    assert.equal((await notice(group!.id)).read_at, null, 'unread again');
+    assert.deepEqual((await waitingNotices([mine.id, second, third, fourth])).map((row) => row.id), [group!.id], 'still the one notification');
+  });
+
   test('the owner\'s server agent is a giver of its own: its tasks that wait for Jonas, made after the owner\'s OK, are one notification', async () => {
     const live = await scene.liveRun();
     const titles = ['Sign the delivery note', 'Sign the invoice'];
