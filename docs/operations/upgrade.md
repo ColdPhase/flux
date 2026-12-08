@@ -308,10 +308,11 @@ checks that every released migration file is byte-identical to the one in its re
 Reading old data back is not enough: every feature must also **work on it** (founder request, 2026-11-20). From v0.2.1 on, both legs
 also run the post-upgrade journeys (`scripts/release/smoke_journeys.py`). Before the upgrade they fill the release with a thread that
 mentions and asks, files of every kind (a PDF with text, a scanned PDF, a picture, a CSV, a DOCX, a video), files in a direct and a group
-message, a map, tasks in every status with discussions, a Wiki page, a saved source with its link, decisions, Inbox items, an agent's
+message, a map (on a release that has one), tasks in every status with discussions, a Wiki page, a saved source with its link, decisions, Inbox items, an agent's
 schedule, a sealed file and a member who is then removed. After it they use each of those **old** rows: they read, reply to, edit and
 delete old messages; download every old file byte for byte; search for old words, and for a word of the old scan and picture once OCR
-(`FLUX_FILE_OCR=on`) has read them; add to the old map; move every old task through its statuses; save the old page; open the old source
+(`FLUX_FILE_OCR=on`) has read them; check that the old map is kept and that no route or page serves it since C-75 removed the map
+(its address is the "not available" page); move every old task through its statuses; save the old page; open the old source
 and its link; accept the old decision; resolve the old Inbox items; fire the old schedule by Run now and by its clock; unlock the
 encrypted space and read its old file. They also check that the guest still sees only their space, that the removed member is still out,
 and that a new mention in an old thread reaches the Inbox. A browser pass then opens the main screens on that data at computer and phone
