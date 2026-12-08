@@ -258,6 +258,8 @@ class SwitchesVisible(unittest.TestCase):
             ("Live stage", "lv-stage__pick", ["Ada’s screen", "Jonas’s screen"], "Screen to focus", "live-stage"),
             ("Screen mode", "lv-panel__seg", ["Sharp text", "Smooth motion"], "How your screen is sent", "live-mode"),
         ):
+            if touch and classes == "lv-stage__pick":
+                continue  # the phone's call view has no screen picker: another screen is a tile beside the big one (C-87)
             self.fixture(page, self.seg_html(classes, labels), name)
             self.check(page, lambda: page.get_by_role("radiogroup", name=name), f"{what} {tag}", touch=touch)
             shot(page, f"1561-{shot_name}-{tag}")

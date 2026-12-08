@@ -2160,7 +2160,7 @@ radius of the cards, `--t1` for the speaking ring, the segmented control of the 
 - **The bar** is one row under the strip: a segmented **Grid | Speaker**, first on the left and remembered on this device; the title
   "Jonas’s screen" while a screen is shown (with two screens, today's picker of them); then on the right, while a screen is big on a computer,
   the people-column toggle (an icon, "Hide people" or "Show people"), **Full screen** (an icon with a frame) and **Back to work**. There is
-  no "4 people" or "pinned" text anywhere in it. On a phone the screen's title is over the screen, under the bar.
+  no "4 people" or "pinned" text anywhere in it. On a phone the screen's title is over the screen, under the bar, and with two screens the other one is a tile in the row of people (Pin makes it the big one).
 - **Everyone has a tile**: a camera, or the person's face centred on `--el` when there is no picture (the face is the avatar, sized to
   the tile). The name chip (dark on a picture, `--sub` on a face) carries the muted-microphone mark, the screen mark and the weak-connection
   bars ([#1700](https://github.com/ColdPhase/flux/issues/1700)); yours reads "You" and is mirrored. A tile names a person in full where it is

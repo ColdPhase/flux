@@ -117,9 +117,10 @@ export function CallView() {
 
   const shape = gridShape(everyone.length, phone ? 2 : 4);
   const bigPerson = big.kind !== 'screen' && !bigScreen ? everyone.find((person) => person.userId === big.key) ?? null : null;
-  // People beside the big tile: everyone but the big person; a screen is one of them while someone else is big.
+  // People beside the big tile: everyone but the big person; a screen is one of them while someone else is big, and on a phone (no picker) while
+  // another screen is: pinning it makes it the big one.
   const side = [
-    ...(bigScreen ? [] : screens.map(screenTile)),
+    ...screens.filter((screen) => !bigScreen || (phone && screen.key !== bigScreen.key)).map(screenTile),
     ...everyone.filter((person) => person !== bigPerson).map((person) => tile(person)),
   ];
   const title = bigScreen ? screenName(bigScreen) : null;
