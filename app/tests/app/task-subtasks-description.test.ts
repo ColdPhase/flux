@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import { WORK_LIMITS, projectWorkDetailPath, taskActivityPath, taskCreationUndoPath, type Project, type TaskActivityPage, type Workspace, type WorkItem } from '@flux/contracts';
 import { pool } from './support/db.js';
-import { actionScene, toolFailure } from './support/mcp-actions.js';
+import { actionScene } from './support/mcp-actions.js';
 import { toolValue } from './support/mcp.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
 
@@ -54,9 +54,10 @@ describe('a description is Markdown up to 20,000 characters, and a task may be p
         task: { title: 'By an agent', outcome: long } })) as { workId: string };
       const stored = expectStatus(await f.owner.request('GET', `/api/v1/work/${made.workId}`), 200) as WorkItem;
       assert.equal(stored.outcome.length, 20_000, 'an agent writes the same Markdown, up to the same limit');
-      const refused = toolFailure(await f.tool('flux_create_task', { projectId: f.projectId, runtimeSessionId: f.runtimeSessionId, clientCommandId: randomUUID(), peerRequestClass: 'execute', sources: [],
-        task: { title: 'Too long for an agent', outcome: `${long}y` } }));
-      assert.ok(refused, 'one character more is refused');
+      const refused = (await f.tool('flux_create_task', { projectId: f.projectId, runtimeSessionId: f.runtimeSessionId, clientCommandId: randomUUID(), peerRequestClass: 'execute', sources: [],
+        task: { title: 'Too long for an agent', outcome: `${long}y` } }))?.result as { isError?: boolean; content?: { text?: string }[] } | undefined;
+      assert.equal(refused?.isError, true, 'one character more is refused');
+      assert.match(refused?.content?.[0]?.text ?? '', /outcome|20000|too big|characters/i, 'and the answer says why');
     });
 
     test('is a line of history that says it changed and names who, never what it said', async () => {
