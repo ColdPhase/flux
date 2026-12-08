@@ -274,9 +274,33 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
     // A task someone else or an agent gave you (#1424 C), from the newest notification that gave it, while it is unread (opening the task
     // reads it) and the task is still yours, not started, not finished and not undone. A blocked one is its Blocked item.
     const givenSeen = new Set<string>();
-    await prefetch(inbox.items.flatMap((note) => (note.reason === 'assigned' && note.given && unread(note) ? [note.given] : [])));
+    await prefetch(inbox.items.flatMap((note) => (note.reason === 'assigned' && note.group ? note.group
+      : note.reason === 'assigned' && note.given && unread(note) ? [note.given] : [])));
     for (const note of inbox.items) {
-      if (note.reason !== 'assigned' || !note.given || givenSeen.has(note.given)) continue;
+      // The tasks one agent run gave you (#1716) are one item, from the run's one notification, read or not (its link opens the Inbox):
+      // those still open and yours, each opened on its own. Done and Not now put the item away; a later task of the run brings it back.
+      if (note.reason === 'assigned' && note.group && note.createdAt.getTime() >= since) {
+        const open: WorkRecord[] = [];
+        for (const workId of note.group) {
+          if (givenSeen.has(workId)) continue;
+          givenSeen.add(workId);
+          const task = await work(workId);
+          if (task && projects.has(task.projectId) && task.owner?.kind === 'human' && task.owner.id === userId && task.status === 'open' && !task.creationRevertedAt) open.push(task);
+        }
+        const head = open[0];
+        if (!head) continue;
+        if (!projectNames.has(head.projectId)) for (const [id, name] of await ports.access.projectNames([head.projectId])) projectNames.set(id, name);
+        items.push({
+          key: `note:${note.id}`, kind: 'task', title: `Gave you ${open.length === 1 ? 'a task' : `${open.length} tasks`}`,
+          detail: excerpt(open.map((task) => `#${task.number} ${task.title}`).join(' · '), 160),
+          project: { id: head.projectId, name: projectNames.get(head.projectId) ?? 'Space' },
+          from: note.from?.id ? { kind: note.from.kind, id: note.from.id, name: note.from.name } : null,
+          at: iso(note.createdAt), url: `/projects/${head.projectId}/tasks`, decision: null, blocked: null, reason: null, snoozeTask: null,
+          tasks: open.map((task) => ({ workId: task.id, number: task.number, title: excerpt(task.title, 120) })),
+        });
+        continue;
+      }
+      if (note.reason !== 'assigned' || note.group || !note.given || givenSeen.has(note.given)) continue;
       givenSeen.add(note.given);
       if (!unread(note)) continue;
       const task = await work(note.given);

@@ -192,3 +192,9 @@ export interface UnsubscribeResponse {
 
 /** Fixed subject of every notification email: it never names a project, person or message. */
 export const NOTIFICATION_EMAIL_SUBJECT = 'New activity in Flux';
+
+/**
+ * The link of the one notification for the tasks an agent run gave a person, once it is more than one (#1716): the Inbox, where its one Task
+ * item lists them. An `assigned` notification with this link is such a group; the content-free check allows it for an encrypted space too.
+ */
+export const GIVEN_TASKS_URL = '/inbox';

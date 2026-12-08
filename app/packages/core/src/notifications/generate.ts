@@ -1,5 +1,5 @@
 import { redactedError } from '../encryption/redact.js';
-import { agentWords, decisionAppPath, messagePreview, removedName, viaName } from '@flux/contracts';
+import { agentWords, decisionAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName } from '@flux/contracts';
 import { randomUUID } from 'node:crypto';
 import type { NotificationReason } from '@flux/contracts';
 import type { JobRetryPolicy } from '../push/config.js';
@@ -75,7 +75,15 @@ export interface Candidate {
    * nothing for a message between two people. A name, never content.
    */
   where: string;
+  /**
+   * A task an agent run gave the person (#1716): the run, and the words of its one notification for all of the run's tasks to them, "Ada's
+   * Planner gave you 3 tasks". When the person has that notification already, it takes these words instead of a new one being made.
+   */
+  run?: { id: string; title: string };
 }
+
+/** "Ada's Planner gave you 3 tasks": who and how many, never a task's title (#1716), so a run cannot write to a person through it. */
+export const givenTasksTitle = (giver: string, count: number) => `${giver} gave you ${count === 1 ? 'a task' : `${count} tasks`}`;
 
 /**
  * F-030: a sealed workspace's notifications are content-free: "who and why" in the workspace's visible name, an empty
@@ -262,13 +270,21 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
       const result: Candidate[] = [];
       const who = await actorName(facts, event.actorId);
       // Assigned again to someone else since: that later event notifies them instead.
-      if (assignee && reachable(assignee) && work.ownerUserId === assignee) result.push({
-        userId: assignee, reason: 'assigned', source: { type: 'project', id: work.projectId },
+      if (assignee && reachable(assignee) && work.ownerUserId === assignee) {
         // An agent that changes who owns an existing task can only be handing it back to its owner (#856, AG-7): it is ready to check.
-        title: event.kind === 'project.work_updated.v1' && isAgentActor(event.actorId)
-          ? `${quote(excerpt(work.title, 80))} is ready for you to check` : `${who} assigned you ${quote(excerpt(work.title, 80))}`,
-        body: `Work in ${work.projectName}`, url: `/projects/${work.projectId}/tasks?open=work:${work.id}`, who, where: work.projectName,
-      });
+        const handedBack = event.kind === 'project.work_updated.v1' && isAgentActor(event.actorId);
+        // The tasks one agent run gives a person are one notification (founder decision #1716): the first says its task as any does, and
+        // with more it says "Ada's Planner gave you 3 tasks" and opens the Inbox, where its one item lists them.
+        const gift = event.kind === 'project.work_created.v1' && isAgentActor(event.actorId) ? await facts.givenInRun?.(work, assignee) ?? null : null;
+        const giver = gift ? agentWords(gift.agentName, ownerName((await facts.names([gift.ownerId])).get(gift.ownerId), gift.ownerRemoved)) : who;
+        const grouped = gift ? givenTasksTitle(giver, gift.count) : null;
+        result.push({
+          userId: assignee, reason: 'assigned', source: { type: 'project', id: work.projectId },
+          title: handedBack ? `${quote(excerpt(work.title, 80))} is ready for you to check` : gift && gift.count > 1 ? grouped! : `${giver} assigned you ${quote(excerpt(work.title, 80))}`,
+          body: `Work in ${work.projectName}`, url: gift && gift.count > 1 ? GIVEN_TASKS_URL : `/projects/${work.projectId}/tasks?open=work:${work.id}`, who,
+          where: work.projectName, ...(gift ? { run: { id: gift.runId, title: grouped! } } : {}),
+        });
+      }
       // Someone named you as the one a blocked task waits for (#550); not if it was unblocked or re-pointed since.
       if (waiting && reachable(waiting) && work.waitingForUserId === waiting && work.status === 'blocked') result.push({
         userId: waiting, reason: 'assigned', source: { type: 'project', id: work.projectId },
@@ -386,6 +402,21 @@ async function deliver(ports: GeneratorPorts, event: GeneratorEvent, candidate: 
   const sealed = (await ports.facts.sealedWorkspace?.(event.workspaceId)) ?? null;
   // Who and where, in fixed words: what a push says under "Hide previews" (#1346), and what a sealed workspace stores as its title.
   const hiddenTitle = hiddenNotificationTitle(candidate.reason, candidate.who, sealed ? sealed.name : candidate.where);
+  // Another task of a run that already told the person (#1716): its one notification takes the run's words and is unread and newest
+  // again; its push goes again under the same tag, which replaces it on the device, and no email or open tab's notice is added.
+  const held = candidate.run && ports.runNotice && ports.regroupNotice ? await ports.runNotice(candidate.userId, candidate.run.id) : null;
+  if (held) {
+    const words = { title: sealed ? hiddenTitle : candidate.run!.title, body: sealed ? '' : candidate.body, url: GIVEN_TASKS_URL };
+    if (held.title === words.title && held.body === words.body && held.url === words.url) return false;
+    await ports.regroupNotice!(held.id, candidate.userId, words);
+    if (inQuietHours(preferences, options.now?.() ?? new Date())) return true;
+    // One push of it on its way says the new words when it is sent; only one already sent is followed by another.
+    if (channels.push) for (const subscriptionId of await ports.deliverableSubscriptions(candidate.userId)) {
+      const job = { notificationId: held.id, subscriptionId, userId: candidate.userId, hiddenTitle };
+      if (!await ports.pushWaiting?.(job)) await ports.enqueuePush(job);
+    }
+    return true;
+  }
   const inserted = await ports.insertNotification({
     id: notificationId, userId: candidate.userId, source, reason: candidate.reason, eventId: event.id,
     title: sealed ? hiddenTitle : candidate.title, body: sealed ? '' : candidate.body,

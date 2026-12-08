@@ -97,6 +97,23 @@ export function notificationGeneratorRows(db: DbExecutor) {
       }).onConflictDoNothing({ target: [n.userId, n.eventId], where: sql`${n.eventId} IS NOT NULL` }).returning({ id: n.id });
       return inserted.length > 0;
     },
+    /**
+     * The person's one notification of the tasks an agent run gave them (#1716): the newest `assigned` one made from the creation of a task
+     * the run made. Read from the person's notifications since the run's first change, so it never walks their older ones.
+     */
+    async runNotice(userId: string, runId: string) {
+      const rows = (await db.execute(sql`SELECT n.id, n.title, n.body, n.url FROM notifications n JOIN events e ON e.id = n.event_id
+        WHERE n.user_id = ${userId} AND n.reason = 'assigned' AND e.kind = 'project.work_created.v1'
+          AND n.created_at >= (SELECT min(c.created_at) FROM assistant_changes c WHERE c.run_id = ${runId}::uuid)
+          AND e.data->>'workId' IN (SELECT c.scope_id::text FROM assistant_changes c
+            WHERE c.run_id = ${runId}::uuid AND c.operation = 'work.create' AND c.scope_id IS NOT NULL)
+        ORDER BY n.created_at DESC, n.id DESC LIMIT 1`)).rows as { id: string; title: string; body: string; url: string | null }[];
+      return rows[0] ?? null;
+    },
+    /** The run's notification says its new words, and is unread and the newest again (#1716). */
+    async regroupNotice(id: string, words: { title: string; body: string; url: string }) {
+      await db.update(n).set({ title: words.title, body: words.body, url: words.url, readAt: null, createdAt: sql`now()` }).where(eq(n.id, id));
+    },
     async emailedRecently(userId: string, source: { type: string; id: string }, since: Date) {
       const rows = await db.select({ id: ob.id }).from(ob).innerJoin(n, eq(n.id, ob.notificationId))
         .where(and(eq(ob.userId, userId), eq(n.sourceType, source.type as SourceType), eq(n.sourceId, source.id), gte(ob.createdAt, since))).limit(1);
@@ -373,6 +390,24 @@ export function notificationFactRows(db: DbExecutor) {
       };
     },
 
+    /**
+     * The agent run that made this task (#1716): its `work.create` change, found by the task as the change's scope, and its agent; and how
+     * many of the run's tasks are now `userId`'s and not undone. Null for a task a person or a local client made.
+     */
+    async givenInRun(work: { id: string; projectId: string }, userId: string) {
+      const made = (await db.execute(sql`SELECT c.run_id AS "runId", a.name AS "agentName", a.owner_user_id AS "ownerId",
+          EXISTS (SELECT 1 FROM workspaces w JOIN workspace_removed_people r ON r.workspace_id = coalesce(w.company_workspace_id, w.id)
+            WHERE w.id = c.workspace_id AND r.user_id = a.owner_user_id) AS "ownerRemoved"
+        FROM assistant_changes c JOIN agents a ON a.id = c.agent_id
+        WHERE c.project_id = ${work.projectId}::uuid AND c.scope_id = ${work.id}::uuid AND c.operation = 'work.create' AND c.run_id IS NOT NULL
+          AND c.state IN ('applied', 'applied_after_wait')
+        ORDER BY c.created_at LIMIT 1`)).rows[0] as { runId: string; agentName: string; ownerId: string; ownerRemoved: boolean } | undefined;
+      if (!made) return null;
+      const [counted] = (await db.execute(sql`SELECT count(*)::int AS count FROM assistant_changes c JOIN project_work_items w ON w.id = c.scope_id
+        WHERE c.run_id = ${made.runId}::uuid AND c.operation = 'work.create' AND c.state IN ('applied', 'applied_after_wait')
+          AND w.owner_user_id = ${userId} AND w.creation_reverted_at IS NULL`)).rows as { count: number }[];
+      return { ...made, count: counted?.count ?? 0 };
+    },
     /**
      * What the run (or local client) of this change still has waiting for its owner's OK (#1186): its oldest waiting change, with the
      * agent's name and the change in words, or null when nothing of it waits any more (all decided before the notification was written).

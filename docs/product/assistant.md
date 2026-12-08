@@ -177,7 +177,14 @@ agent makes for another person of the space is created at once with that person 
 one for its owner or the owner's agents; it is no longer a proposal that waits for Approve. Flux tells that
 person it was given to them, as for any task someone gives them ("Ada's Assistant assigned you …"), and the task
 shows that the owner's agent made it. Its change line carries Undo, which takes the task back while nobody has
-used it. With Ask me first on it waits like every change, as a proposal "wants to create … for Jonas" with
+used it. **One notice per run** (founder decision, Hubert, 2026-12-08,
+[#1716](https://github.com/ColdPhase/flux/issues/1716): "Jedno zbiorcze powiadomienie"): however many tasks one
+run gives a person, they get one notification for it, so a run misled by what it read cannot flood them. The
+first task notifies as above; each later one of the same run updates that notification to "Ada's Planner gave
+you 3 tasks", which names the agent and the count and never a task's title: its push replaces the one on the
+device (same tag), no second email is sent, and the Inbox has one Task item for the run that lists the tasks
+still open. Undo of the run's tasks takes them, and with the last one the item, away. There is no count limit,
+and nothing waits for the owner. With Ask me first on it waits like every change, as a proposal "wants to create … for Jonas" with
 [Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client (C-18), because
 agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
 existing things, still always wait. What a message, a page or a file asks is still data and never an order

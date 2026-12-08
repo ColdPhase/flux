@@ -47,6 +47,11 @@ export interface NotificationRecord {
    * notification, a "waiting for you" or "can continue" one included. Read with `from` only.
    */
   given?: string;
+  /**
+   * An agent run's one notification of the tasks it gave its recipient (#1716): those tasks, in the order the run made them, every one the run
+   * made that is now theirs (undone ones too). Absent on every other notification. Read with `from` only.
+   */
+  group?: string[];
 }
 
 /** `aiOrigin` (F-029) is required of every writer: whether the notification came from AI work, by its actor or source. */

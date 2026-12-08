@@ -72,7 +72,7 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
    */
   const resolve = useCallback((item: NeedsYouItem, command: ResolveNeedsYouCommand, message: string) => {
     const current = latest.current;
-    const changesTask = command.action === 'done' && (item.kind === 'task' || item.kind === 'blocked');
+    const changesTask = command.action === 'done' && ((item.kind === 'task' && !!item.task) || item.kind === 'blocked');
     const stored = resolveNeedsYou(item.key, command).then(announceInboxChange);
     const intent = current.hide(item.key, stored);
     stored.catch((error: unknown) => {
@@ -179,6 +179,11 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
         void navigate(item.url, { state: { openThread: true, openPushed: true, ...(write ? { focusComposer: true } : {}) } });
       }
       else void navigate(item.url, { state: { openPushed: true } });
+    }, false),
+
+    // One of the tasks an agent run gave you (#1716): it opens in its space as a task given to you does, and the item stays for the others.
+    openTask: once((item: NeedsYouItem, workId: string) => {
+      if (item.project) void navigate(`/projects/${item.project.id}/tasks?open=work:${workId}`, { state: { openPushed: true } });
     }, false),
 
     applyChanges: once((item: NeedsYouItem) => {

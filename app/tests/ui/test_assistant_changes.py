@@ -458,5 +458,35 @@ class AssistantChanges(unittest.TestCase):
         self.assertEqual(calls, [("run", "refused"), ("run", "undo")])
 
 
+    def test_12_the_tasks_one_run_gave_you_are_one_item_that_lists_them(self) -> None:
+        """#1716: one Inbox item for the tasks an agent run gave you, its open form listing each task, which opens on its own."""
+        titles = [(12, "Count the spare probes"), (13, "Order a replacement lamp head with the longer cable for the north bench"), (14, "Write the calibration notes")]
+        for phone, dark in ((False, False), (False, True), (True, False), (True, True)):
+            page = self.page(phone=phone, dark=dark)
+            item = {"key": f"note:{uuid.uuid4()}", "kind": "task", "title": "Gave you 3 tasks", "detail": " · ".join(f"#{n} {t}" for n, t in titles)[:159] + "…",
+                    "project": {"id": self.ids["project"], "name": "Gesture lamp"},
+                    "from": {"kind": "agent", "id": str(uuid.uuid4()), "name": "Planner", "colour": "teal", "owner": {"id": str(uuid.uuid4()), "name": "Maja Wrona"}},
+                    "at": NOW, "url": f"/projects/{self.ids['project']}/tasks", "decision": None, "blocked": None, "reason": None, "snoozeTask": None,
+                    "tasks": [{"workId": str(uuid.uuid4()), "number": n, "title": t} for n, t in titles]}
+            queue = {"items": [item], "count": 1, "later": 0, "doneToday": 0}
+            page.route(re.compile(r".*/api/v1/needs-you(\?.*)?$"), lambda route, queue=queue: route.fulfill(status=200, content_type="application/json", body=json.dumps(queue)))
+            page.goto("/inbox")
+            row = page.locator(f'.nyc[data-key="{item["key"]}"]')
+            expect(row).to_contain_text("Gave you 3 tasks")
+            card = open_item(row)
+            listed = card.get_by_role("list", name="Tasks it gave you")
+            expect(listed.get_by_role("listitem")).to_have_count(3)
+            for task in item["tasks"]:
+                expect(listed.get_by_role("button", name=f"#{task['number']} {task['title']}", exact=True)).to_be_visible()
+            expect(card.get_by_role("button", name="Done")).to_be_visible()
+            if phone:
+                self.no_horizontal_scroll(page)
+            shot(page, f"assistant-changes-{'390' if phone else '1440'}-{'dark' if dark else 'light'}-given-tasks")
+            if not phone and not dark:
+                second = item["tasks"][1]
+                listed.get_by_role("button", name=f"#{second['number']} {second['title']}", exact=True).click()
+                expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/tasks\?open=work:{second['workId']}$"))
+
+
 if __name__ == "__main__":
     unittest.main()

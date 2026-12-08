@@ -120,6 +120,8 @@
 /* The words keep a readable width; names that do not fit beside them go to the next line instead of squeezing them (#1102). */
 .nyc__waits li > span:first-child { flex: 1 1 18ch; min-width: 0; overflow-wrap: anywhere; }
 .nyc__waits-for { flex: 0 1 auto; min-width: 0; color: var(--t3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+/* The tasks an agent run gave you (#1716): each a link to its task, its whole title wrapping rather than cut. */
+.nyc__given-task { height: auto; min-height: 24px; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 /* On a phone the names have their own line under the words. */
 @media (max-width: 640px) { .nyc__waits li > span.nyc__waits-words { flex-basis: 100%; } }
 

@@ -42,6 +42,14 @@ function generatorPorts(tx: Transaction, boss: PgBoss): GeneratorPorts {
     preferences: preferenceRepository(notificationPreferenceRows(tx)),
     authorizer: policySourceReader(accessReader(tx)),
     insertNotification: (notification) => rows.insertNotification(notification),
+    runNotice: (userId, runId) => rows.runNotice(userId, runId),
+    async regroupNotice(id, userId, words) {
+      await rows.regroupNotice(id, words);
+      await needsYouRows(tx).deleteStates(userId, [`note:${id}`]);
+    },
+    // A push job still queued (created, or waiting to be retried) reads the notification when it is sent (#1716).
+    pushWaiting: async (job) => (await tx.execute(sql`SELECT 1 FROM pgboss.job WHERE name = ${PUSH_SEND_JOB} AND state IN ('created', 'retry')
+      AND data->>'notificationId' = ${job.notificationId} AND data->>'subscriptionId' = ${job.subscriptionId} LIMIT 1`)).rows.length > 0,
     followThread: (userId, conversationId) => rows.followThread(userId, conversationId),
     answeredBefore: (userId, notificationId) => needsYouRows(tx).answeredBefore(userId, notificationId),
     deliverableSubscriptions: (userId) => pushSubscriptionRepository(tx).deliverableIdsForUser(userId),
