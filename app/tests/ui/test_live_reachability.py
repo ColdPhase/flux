@@ -185,7 +185,7 @@ class ReachabilityRows(LiveBase):
         bar = self.bar(guest)
         # The thread is closed here; test_07 opens the stage from the strip while a thread is open. A phone is offered the shared screen in a sheet.
         self.see_shared_screen(guest)
-        stage = guest.get_by_role("region", name="Shared screens and cameras")
+        stage = guest.get_by_role("region", name="Call view")
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
         back = stage.get_by_role("button", name="Back to work")
         hit = back.evaluate(HIT_TEST)
@@ -220,11 +220,13 @@ class ReachabilityRows(LiveBase):
         # The state is "on" only after a track is published. The host decoding the camera's frames is the
         # product proof that the claim is backed by a live track, independent of any test hook.
         host_bar = self.bar(host)
-        host_bar.get_by_role("button", name="Cameras", exact=True).click()
-        host_stage = host.get_by_role("region", name="Shared screens and cameras")
+        # The call view (C-87, #1707) has a tile for the guest: the header's In call opens it, and the strip has no button for it.
+        expect(host_bar.get_by_role("button", name="Cameras", exact=True)).to_have_count(0)
+        host.locator("header.top").get_by_role("button", name="In call").click()
+        host_stage = host.get_by_role("region", name="Call view")
         expect(host_stage).to_be_visible()
-        host.wait_for_function("() => [...document.querySelectorAll('video.lv-cam__video')].some((v) => v.videoWidth > 0)", timeout=60000)
-        seen = host.evaluate("() => [...document.querySelectorAll('video.lv-cam__video')].map((v) => ({ width: v.videoWidth, height: v.videoHeight }))")
+        host.wait_for_function("() => [...document.querySelectorAll('video.lv-tile__video')].some((v) => v.videoWidth > 0)", timeout=60000)
+        seen = host.evaluate("() => [...document.querySelectorAll('video.lv-tile__video')].map((v) => ({ width: v.videoWidth, height: v.videoHeight }))")
         self.observed["ipad-webkit-session"]["hostSeesCamera"] = seen
         shot(guest, "live-reachability-ipad-session")
 
@@ -234,7 +236,7 @@ class ReachabilityRows(LiveBase):
         self.share_host_screen(host)
         guest = self.guest_join("webkit", device="iPad (gen 7)")
         self.see_shared_screen(guest)
-        stage = guest.get_by_role("region", name="Shared screens and cameras")
+        stage = guest.get_by_role("region", name="Call view")
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
         back = stage.get_by_role("button", name="Back to work")
         hit = back.evaluate(HIT_TEST)
@@ -451,7 +453,7 @@ class ReachabilityRows(LiveBase):
         self.put_off_shared_screen(guest)
         self.open_thread(guest)
         bar.get_by_role("button", name="View").tap(timeout=5000)
-        stage = guest.get_by_role("region", name="Shared screens and cameras")
+        stage = guest.get_by_role("region", name="Call view")
         expect(stage).to_be_visible()
         expect(guest.locator(".ui-overlay[data-state='open']")).to_have_count(0)
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
@@ -498,7 +500,7 @@ class ReachabilityRows(LiveBase):
         self.share_host_screen(host)
         guest = self.guest_join("chromium", phone=True)
         held: list = []
-        guest.route(re.compile(r"/assets/LiveStage-[^/]+\.js(?:\?.*)?$"), lambda route: held.append(route))
+        guest.route(re.compile(r"/assets/CallView-[^/]+\.js(?:\?.*)?$"), lambda route: held.append(route))
         self.addCleanup(lambda: [route.abort("aborted") for route in held])
         bar = self.bar(guest)
         self.put_off_shared_screen(guest)
@@ -515,7 +517,7 @@ class ReachabilityRows(LiveBase):
         self.assertEqual(geometry["position"], "absolute", "the placeholder is over the pane, not in the flow")
         self.assertEqual(geometry["box"], geometry["pane"], "the placeholder covers the pane box")
         self.assertEqual(bar.bounding_box(), before, "the strip does not move while the stage code is held")
-        placeholder.get_by_role("button", name="Close live view").tap(timeout=5000)
+        placeholder.get_by_role("button", name="Close call view").tap(timeout=5000)
         expect(placeholder).to_have_count(0)
 
     # ---- modality details of the strip over a thread sheet (#644) ----

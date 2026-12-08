@@ -194,44 +194,102 @@
   border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--sh-pop); padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* ---------- Stage: screens and cameras over the work area ---------- */
+/* ---------- The call view (C-87, #1707; the founder's calls mockup, 2026-12-08): everyone in the call, a shared screen big ---------- */
 .app__pane { position: relative; }
 .lv-stage {
-  /* Over the pane's docked panel (--z-panel), under the strip and overlays (#63). On a phone or tablet the thread sheet closes when the stage opens. */
+  /* Over the pane's docked panel (--z-panel), under the strip and overlays (#63). On a phone or tablet the thread sheet closes when it opens. */
   position: absolute; inset: 0; z-index: var(--z-scrim); display: flex; flex-direction: column; background: var(--bg);
   transform-origin: 50% 0;
 }
 .lv-stage__bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 48px; padding: 6px 12px 6px 20px; border-bottom: 1px solid var(--line); }
-.lv-stage__title { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); font-weight: 600; color: var(--t1); }
-.lv-stage__title svg { color: var(--t3); }
+.lv-stage__title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-md); font-weight: 600; color: var(--t1); }
+.lv-stage__title svg { flex: none; color: var(--t3); }
+.lv-stage__title--body { display: none; }
 .lv-stage__pick { flex: 0 1 auto; min-width: 0; }
-.lv-stage__zoom { display: flex; align-items: center; gap: 2px; }
-.lv-stage__zoom .ui-btn { padding: 0 10px; }
-.lv-stage__zoom .ui-btn[aria-pressed="true"] { background: var(--sub); color: var(--t1); }
-.lv-stage__pct { min-width: 40px; text-align: center; font-family: var(--mono); font-size: var(--fs-sm); color: var(--t3); font-variant-numeric: tabular-nums; }
-.lv-stage__end { display: flex; gap: 6px; margin-left: auto; }
-.lv-stage__end .ui-btn[aria-pressed="true"] { color: var(--t1); }
-.lv-stage__body { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px; background: var(--sub); }
+.lv-stage__end { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.lv-stage__end .ui-icon-btn[aria-pressed="true"] { background: var(--sub); color: var(--t1); }
+.lv-stage__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--sub); }
+
+/* A tile: a camera, or the person's face on --el; the name chip at its foot; Pin at its corner on hover, focus and tap. The speaking ring is
+   2 px in --t1 with a 2 px gap in the ground's colour, so it shows on a dark picture and a white face alike. */
+.lv-tile {
+  position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; container-type: inline-size;
+  border-radius: var(--r-lg); background: #1a1b1e; transition: box-shadow var(--dur-in) var(--ease-out);
+}
+.lv-tile.is-face { background: var(--el); box-shadow: var(--sh-card); }
+.lv-tile.is-speaking { box-shadow: 0 0 0 2px var(--sub), 0 0 0 4px var(--t1); }
+.lv-tile__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.lv-tile__video.is-mirror { transform: scaleX(-1); }
+.lv-tile.is-screen .lv-tile__video { object-fit: contain; background: #0e0f11; }
+.lv-tile__face {
+  position: relative; display: grid; place-items: center; width: clamp(32px, 26cqw, 96px); aspect-ratio: 1; overflow: hidden; border-radius: 50%;
+  background: var(--el); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font-size: clamp(var(--fs-sm), 9cqw, var(--fs-2xl)); font-weight: 600;
+}
+.lv-tile__name {
+  position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+  border-radius: var(--r-pill); background: rgba(14, 15, 17, .72); color: #f2f2f4; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap;
+}
+.lv-tile__name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lv-tile__name svg { flex: none; }
+.lv-tile.is-face .lv-tile__name { background: var(--sub); color: var(--t1); }
+.lv-tile__first { display: none; }
+@container (max-width: 259px) {
+  .lv-tile__full { display: none; }
+  .lv-tile__first { display: inline; }
+}
+.lv-tile__pin, .lv-tile__unpin {
+  position: absolute; top: 10px; right: 10px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; min-height: 32px;
+  border-radius: var(--r-pill); background: rgba(14, 15, 17, .72); color: #f2f2f4; opacity: 0; transition: opacity var(--dur-1) var(--ease-out);
+}
+.lv-tile__unpin { padding: 0 10px 0 8px; font-size: var(--fs-sm); font-weight: 500; opacity: 1; }
+.lv-tile:hover .lv-tile__pin, .lv-tile:focus-within .lv-tile__pin, .lv-tile.is-tapped .lv-tile__pin { opacity: 1; }
+.lv-tile--more { background: var(--el); box-shadow: var(--sh-card); color: var(--t2); font-size: var(--fs-lg); font-weight: 600; }
+
+/* Grid: 2 × 2, 3 × 3 or 4 × 4 by the number of people (a row for one or two); the cells share the body. */
+.lv-grid {
+  flex: 1; min-width: 0; min-height: 0; display: grid; gap: 12px; padding: 4px; margin: -4px; overflow-y: auto; overscroll-behavior: contain;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+}
+
+/* Speaker: one big tile and the others beside it. */
+.lv-speaker { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 12px; }
+.lv-big { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 4px; margin: -4px; }
+.lv-big > .lv-tile { flex: 1; }
+.lv-side {
+  flex: none; width: 240px; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 4px; margin: -4px; overflow-y: auto; overscroll-behavior: contain;
+}
+/* Centred while they fit, from the top when they scroll. */
+.lv-side > :first-child { margin-top: auto; }
+.lv-side > :last-child { margin-bottom: auto; }
+.lv-side > .lv-tile { flex: none; aspect-ratio: 16 / 9; }
+
+/* A shared screen, big: contained on black; Fit, 1:1 and the zoom steps sit on it while the pointer is over it, it has focus or it is zoomed. */
+.lv-screen { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--r-lg); background: #0e0f11; }
 .lv-stage__view {
-  position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; border-radius: var(--r-lg);
-  background: #0e0f11; display: grid; place-items: center; outline-offset: 2px; overscroll-behavior: contain;
+  position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; display: grid; place-items: center; outline-offset: -2px; overscroll-behavior: contain;
+  /* A pinch zooms the screen, not the page; one finger still scrolls it. */
+  touch-action: pan-x pan-y;
 }
-.lv-stage__view.is-zoomed { place-items: start; cursor: grab; }
-.lv-stage__view.is-zoomed:active { cursor: grabbing; }
-.lv-stage__view.is-fit .lv-stage__video { width: 100%; height: 100%; object-fit: contain; }
+.lv-screen.is-zoomed .lv-stage__view { place-items: start; cursor: grab; }
+.lv-screen.is-zoomed .lv-stage__view:active { cursor: grabbing; }
+.lv-screen.is-fit .lv-stage__video { width: 100%; height: 100%; object-fit: contain; }
 .lv-stage__video { display: block; image-rendering: auto; }
-.lv-stage__foot { flex: none; padding: 6px 20px 8px; font-size: var(--fs-xs); color: var(--t2); background: var(--sub); }
-.lv-cams { flex: none; width: 220px; display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; overflow-y: auto; }
-.lv-stage--cams .lv-cams { flex: 1; width: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-content: start; }
-.lv-cam { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: #1a1b1e; box-shadow: 0 0 0 0 var(--t1); transition: box-shadow var(--dur-in) var(--ease-out); }
-.lv-cam.is-speaking { box-shadow: 0 0 0 2px var(--t1); }
-.lv-cam__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-.lv-cam__video.is-mirror { transform: scaleX(-1); }
-.lv-cam__name {
-  position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 16px);
-  padding: 2px 8px; border-radius: var(--r-pill); background: rgba(14, 15, 17, .72); color: #f2f2f4; font-size: var(--fs-xs); font-weight: 500;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.lv-zoom {
+  position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--r-pill); background: var(--el);
+  box-shadow: var(--sh-pop); color: var(--t1); opacity: 0; pointer-events: none; transition: opacity var(--dur-1) var(--ease-out);
 }
+.lv-screen:hover .lv-zoom, .lv-screen:focus-within .lv-zoom, .lv-screen.is-zoomed .lv-zoom { opacity: 1; pointer-events: auto; }
+.lv-zoom .ui-btn { padding: 0 10px; }
+.lv-zoom .ui-btn[aria-pressed="true"] { background: var(--sub); color: var(--t1); }
+.lv-zoom__pct { min-width: 40px; text-align: center; font-family: var(--mono); font-size: var(--fs-sm); color: var(--t3); font-variant-numeric: tabular-nums; }
+/* A touch screen pinches and double-taps instead (the keys work with a keyboard on it). */
+@media (hover: none) { .lv-zoom { display: none; } }
+
+/* Full screen: the strip and the call view, nothing else (the element is .app__main, which also holds the header and a docked panel). */
+.app__main:fullscreen { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+.app__main:fullscreen > header, .app__main:fullscreen .app__body > :not(.app__pane), .app__main:fullscreen > .phone-dock { display: none; }
+.app__main:-webkit-full-screen { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+.app__main:-webkit-full-screen > header, .app__main:-webkit-full-screen .app__body > :not(.app__pane), .app__main:-webkit-full-screen > .phone-dock { display: none; }
 
 /* ---------- Coarse pointers ---------- */
 @media (pointer: coarse) {
@@ -266,31 +324,53 @@
   .lv-bar--invite .lv-row { flex-wrap: wrap; }
   .lv-bar--invite .lv-row__acts { width: 100%; justify-content: flex-start; margin-left: 30px; }
   .lv-bar--invite .home__card.push-offer { margin: 0 12px 10px; }
-  .lv-stage__bar { padding: 6px 8px; }
-  .lv-stage__end .ui-btn:not(:last-child) { display: none; }
-  .lv-stage__body { flex-direction: column; padding: 8px; gap: 8px; }
-  .lv-cams { width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; }
-  .lv-cam { flex: 0 0 60%; }
-  .lv-stage--cams .lv-cams { display: flex; flex-direction: column; overflow-y: auto; }
-  .lv-stage--cams .lv-cam { flex: none; }
-  .lv-stage__foot { padding: 4px 12px 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  /* The phone's call view: the bar is the segmented control and Back to work (and full screen); a screen's title sits over the screen; the
+     people are two by two, or a row under the screen. The dock is not shown while it is open. */
+  .lv-stage__bar { padding: 6px 8px 6px 12px; flex-wrap: nowrap; }
+  .lv-stage__mode { --seg-h: 40px; }
+  .lv-stage__title--bar { display: none; }
+  .lv-stage__title--body { display: flex; padding: 0 4px; }
+  .lv-stage__pick { display: none; }
+  .lv-stage__body { padding: 12px 12px max(12px, env(safe-area-inset-bottom)); gap: 12px; }
+  .lv-grid { gap: 10px; grid-template-rows: none; grid-auto-rows: minmax(150px, 1fr); }
+  .lv-speaker { flex-direction: column; gap: 10px; }
+  .lv-side { width: auto; flex-direction: row; gap: 8px; overflow-x: auto; overflow-y: hidden; }
+  .lv-side > :first-child { margin-top: 0; margin-left: auto; }
+  .lv-side > :last-child { margin-bottom: 0; margin-right: auto; }
+  .lv-side > .lv-tile { flex: 1 0 72px; max-width: 120px; aspect-ratio: 3 / 4; }
+  .lv-side .lv-tile__name { left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; font-size: var(--fs-xs); }
+  .lv-side .lv-tile__pin { top: 4px; right: 4px; min-width: 28px; min-height: 28px; }
+}
+html[data-callview="open"] .phone-dock { display: none; }
+
+/* A phone held sideways: no header, the strip's row holds full screen and Back to work, the screen has the whole height and the people are
+   two by two beside it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-callview="open"] .app__main > header { display: none; }
+  html[data-callview="open"] .lv-stage__bar { display: none; }
+  html[data-callview="open"] .lv-stage__body { padding: 8px 12px; }
+  .lv-row { gap: 6px; min-height: 52px; padding: 4px 6px 4px 12px; }
+  .lv-where { flex: 1 1 auto; max-width: none; margin-left: 0; padding: 0 4px; }
+  .lv-where__k { display: none; }
+  .lv-row__acts { gap: 2px; }
+  .lv-leave { padding: 0 12px; }
+  .lv-line { padding: 4px 6px 4px 12px; flex-wrap: wrap; }
+  .lv-line__acts { margin-left: auto; }
+  .lv-speaker { gap: 10px; }
+  .lv-side { width: min(46%, 340px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(110px, 1fr); gap: 10px; align-content: stretch; }
+  .lv-side > :first-child, .lv-side > :last-child { margin: 0; }
+  .lv-side > .lv-tile { aspect-ratio: auto; }
+  .lv-grid { gap: 10px; }
 }
 
 /* Long titles stay on one line in the panel's Show button (visual review, #62). */
 .lv-panel__show { justify-content: flex-start; }
 .lv-panel__show > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Screen mode in the sharing line, and one camera shown large on the camera stage (#63). */
+/* Screen mode in the sharing line (#63). */
 .lv-screen-mode { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-left: 42px; }
 .lv-screen-mode__k { font-size: var(--fs-xs); color: var(--t2); }
 .lv-panel__seg { flex: none; }
-.lv-cam__enlarge { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: none; cursor: zoom-in; }
-.lv-cam__enlarge[aria-pressed="true"] { cursor: zoom-out; }
-.lv-cam__enlarge:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.lv-cam.is-enlarged { background: var(--el); box-shadow: inset 0 0 0 1px var(--line); }
-.lv-cam__big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-sm); color: var(--t2); }
-.lv-stage__view--camera .lv-stage__video { object-fit: contain; }
-.lv-stage__video.is-mirror { transform: scaleX(-1); }
 
 /* A call's line in the conversation (F-041): the faces of who is in it sit in the line, Join after them. */
 .convo-call__faces { align-self: center; gap: 2px; }
@@ -302,14 +382,14 @@
 .lv-offer__text { margin: 0 0 4px; font-size: var(--fs-base); color: var(--t1); }
 
 /* A shared screen's small picture in its line (#1665, design README "A shared screen"; the founder's calls mockup, 2026-12-08): the
-   viewer's live picture opens the stage; the sharer's is a still of what goes out, taken again each second. Both are the same small
-   size, and the place stays while the stage is open, so the strip does not move. */
+   viewer's live picture opens the call view; the sharer's is a still of what goes out, taken again each second. Both are the same small
+   size. The viewer's line is not there while the call view shows that screen. */
 .lv-preview {
   flex: none; display: grid; place-items: center; width: 96px; aspect-ratio: 16 / 10; padding: 0; border-radius: var(--r-sm);
   overflow: hidden; background: var(--sub); box-shadow: inset 0 0 0 1px var(--line); color: var(--t2); cursor: zoom-in;
 }
 .lv-preview__video { display: block; width: 100%; height: 100%; object-fit: contain; }
-.lv-preview--sent, .lv-preview.is-open { cursor: default; }
+.lv-preview--sent { cursor: default; }
 .lv-preview--sent { object-fit: contain; }
 .lv-line--screen:has(.lv-preview), .lv-line--sharing:has(.lv-preview) { padding-top: 8px; padding-bottom: 8px; }
 .lv-offer__video { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--r-card); background: var(--sub); }

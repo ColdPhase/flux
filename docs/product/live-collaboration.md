@@ -267,7 +267,7 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
   while the follower is where it took them, also when that view tidies its own address there (an earlier version that
   is now the page itself, a page's `#section`). It never pulls anyone back.
 - **The presenter sees who follows** (C-87, [#1722](https://github.com/ColdPhase/flux/issues/1722)). Their line says it:
-  "Jonas and Maria are following"; three or more are "Jonas, Maria +3". The signal is one field per follower, **who they
+  "Jonas and Maria are following"; three or more are "Jonas, Maria +3" (in the order they joined the call). The signal is one field per follower, **who they
   follow in this call**, and nothing else: Follow tells Flux (`POST /api/v1/live-sessions/:id/following`, the presenter's id or
   null), which checks the caller is in the call and writes it as the caller's media participant's attribute `following`
   (the media grants still turn data and metadata off for clients, so no client writes it itself). The media server sends
@@ -484,10 +484,10 @@ frame rate kept over resolution), also one layer: with simulcast layers the brow
 software encoder delivered about 12 fps at 1080p in the #63 simulation instead of 59.
 Switching republishes the same capture: no new picker, and receivers keep
 the screen in the same place. The choice is remembered for the next share on that
-browser. Cameras capture up to 1920×1080 at 30 fps with simulcast; on the camera stage
-each tile is its own toggle that shows that camera large (pressed again, all tiles
-return), so the receiver asks for the 1080p layer only while it shows one. During a
-screen share cameras stay a side column. The controls appear only where they act (⋯, the
+browser. Cameras capture up to 1920×1080 at 30 fps with simulcast; in the call view
+a camera is a tile, and Pin makes one person big for the one who pins (C-87), so the
+receiver asks for the 1080p layer only while it shows one big. During a
+screen share the people stay a side column. The controls appear only where they act (⋯, the
 camera tiles) and do not move other controls.
 
 Expose measured resolution, fps and a useful reason for degradation on demand.

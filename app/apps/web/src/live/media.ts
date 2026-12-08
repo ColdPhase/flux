@@ -2,6 +2,7 @@ import {
   AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, createLocalVideoTrack, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
   type LocalTrackPublication, type Participant, type RemoteParticipant, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoResolution, type RemoteTrack, type RemoteTrackPublication, type TrackPublication,
 } from 'livekit-client';
+import { LIVE_FOLLOWING_ATTRIBUTE } from '@flux/contracts';
 import { canPublishScreen } from './capture.js';
 import { installIceServerNormalizer } from './ice-servers.js';
 import { CallAudio } from './call-audio.js';
@@ -91,6 +92,11 @@ export interface MediaPerson {
   /** Their shared screen's sound is playing here (#1665): its own volume sits beside their voice's. */
   screenSound: boolean;
   joinedAt: number;
+  /**
+   * Who this person follows in the call (a user id), from the participant attribute Flux's server writes for them (C-87, #1722); null when
+   * nobody. It goes with the participant when they leave the call.
+   */
+  following: string | null;
 }
 
 export interface MediaSnapshot {
@@ -290,6 +296,7 @@ export class LiveMediaConnection {
       .on(RoomEvent.Reconnected, () => { this.connection = 'connected'; update(); })
       .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => this.onDisconnected(reason))
       .on(RoomEvent.ParticipantConnected, update)
+      .on(RoomEvent.ParticipantAttributesChanged, update)
       .on(RoomEvent.ParticipantDisconnected, update)
       .on(RoomEvent.TrackPublished, update)
       .on(RoomEvent.TrackUnpublished, update)
@@ -732,6 +739,7 @@ export class LiveMediaConnection {
       screen: this.video(participant, participant.getTrackPublication(Track.Source.ScreenShare), 'screen', local),
       screenSound: !local && !!sound?.track && !sound.isMuted,
       joinedAt: participant.joinedAt?.getTime() ?? 0,
+      following: participant.attributes?.[LIVE_FOLLOWING_ATTRIBUTE] || null,
     };
   }
 
@@ -765,6 +773,7 @@ export class LiveMediaConnection {
         same.camera ??= person.camera;
         same.screen ??= person.screen;
         same.screenSound ||= person.screenSound;
+        same.following ??= person.following;
       }
     }
     return {

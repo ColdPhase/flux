@@ -263,9 +263,9 @@ class LiveBase(unittest.TestCase):
         return page.get_by_role("region", name="Call", exact=True)
 
     def see_shared_screen(self, page: Page) -> None:
-        """A screen someone shares reaches the stage as the product has it (F-041 point 8): on a computer and a tablet the stage opens by
-        itself, also on joining a call where a screen is already shared; on a phone a sheet offers it and its View opens the stage."""
-        stage = page.get_by_role("region", name="Shared screens and cameras")
+        """A screen someone shares reaches the call view as the product has it (F-041 point 8): on a computer and a tablet the call view opens
+        by itself, also on joining a call where a screen is already shared; on a phone a sheet offers it and its View opens the call view."""
+        stage = page.get_by_role("region", name="Call view")
         offer = page.get_by_role("dialog", name="Shared screen")
         expect(stage.or_(offer).first).to_be_visible(timeout=30000)
         if offer.is_visible():
@@ -823,7 +823,7 @@ class LiveJourney(LiveBase):
         composer = jonas.get_by_label("Write a message", exact=True)
         composer.click()
         composer.type("Brake pads are in")
-        stage = jonas.get_by_role("region", name="Shared screens and cameras")
+        stage = jonas.get_by_role("region", name="Call view")
         sharing = self.bar(jonas).get_by_role("status").filter(has_text="Kai is sharing a screen")
         expect(stage).to_have_count(0)
 
@@ -845,7 +845,11 @@ class LiveJourney(LiveBase):
         started = time.monotonic()
         expect(stage).to_be_visible(timeout=2500)
         self.assertLess(time.monotonic() - started, 3, "the stage opens within about 2 s")
-        expect(sharing).to_be_visible()
+        # The call view shows that screen big, with its title: the strip's line about it is not there meanwhile (C-87, #1707), and nothing in
+        # the strip opens or closes the call view (the header's In call does).
+        expect(stage.locator(".lv-stage__title--bar")).to_have_text("Kai’s screen")
+        expect(sharing).to_have_count(0)
+        expect(self.bar(jonas).get_by_role("button", name=re.compile("Kai.s screen|Cameras|screens"))).to_have_count(0)
         expect(self.bar(jonas).locator(".lv-face[data-sharing] .lv-face__screen")).to_have_count(1)
         expect(composer).not_to_be_focused()
         shot(jonas, "live-desktop-1440-stage-opened-by-share")
@@ -854,6 +858,7 @@ class LiveJourney(LiveBase):
         expect(stage).to_be_hidden()
         jonas.wait_for_timeout(2500)
         expect(stage).to_be_hidden()
+        # The line is back, with View, now that the call view does not show the screen.
         expect(sharing.get_by_role("button", name="View")).to_be_visible()
         jonas.evaluate("window.__live.rtc.filter((s) => s.readyState === 1).forEach((s) => s.close())")
         expect(self.bar(jonas).get_by_role("status").first).to_contain_text("Reconnecting", timeout=15000)
@@ -1099,17 +1104,19 @@ class LiveJourney(LiveBase):
         expect(composer).to_be_focused()
         shot(jonas, "live-desktop-1440-screen-preview")
         shot(kai, "live-desktop-1440-sharing-preview")
-        # The picture opens the stage, as View does; its place stays, so the strip does not move.
-        strip = self.bar(jonas).bounding_box()
+        # The picture opens the call view, as View does; the line is not there while the view shows that screen (its title says whose it is),
+        # and the strip's row does not move (C-87, #1707).
+        row = self.bar(jonas).locator(".lv-row").bounding_box()
         line.locator(".lv-preview").click()
-        stage = jonas.get_by_role("region", name="Shared screens and cameras")
+        stage = jonas.get_by_role("region", name="Call view")
         expect(stage).to_be_visible()
-        expect(line.locator(".lv-preview video")).to_have_count(0)
-        expect(line.locator(".lv-preview.is-open")).to_have_count(1)
-        self.assertEqual(self.bar(jonas).bounding_box(), strip, "the strip does not move as the stage opens")
+        expect(line).to_have_count(0)
+        expect(stage.locator(".lv-stage__title--bar")).to_have_text("Kai’s screen")
+        self.assertEqual(self.bar(jonas).locator(".lv-row").bounding_box(), row, "the strip's row does not move as the call view opens")
         expect(stage).not_to_contain_text("received")
         stage.get_by_role("button", name="Back to work").click()
         expect(stage).to_be_hidden()
+        expect(line).to_be_visible()
         # The screen's sound has its own slider beside Kai's voice, on his face (#1665, the founder's calls mockup of 2026-12-08): moving it
         # changes that sound only.
         self.bar(jonas).get_by_role("button", name="Sound from Kai Moreau").click()
@@ -1145,7 +1152,7 @@ class LiveJourney(LiveBase):
 
     def test_00h_a_screen_stopped_right_after_its_mode_changed_leaves_nothing_behind_when_the_camera_follows(self) -> None:
         """#1339: Stop sharing pressed while the screen is being sent again in the other mode, and the camera turned on at once, are three
-        steps with the media server. The others' strip and stage drop the screen within moments, stay without it, and offer the camera."""
+        steps with the media server. The others' strip and call view drop the screen within moments, stay without it, and show the camera."""
         self.seed()
         ada = self.page("ada")
         project = self.api(ada, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": "Repair bench", "visibility": "restricted"}, status=201)
@@ -1162,12 +1169,16 @@ class LiveJourney(LiveBase):
         self.bar(nia).get_by_role("button", name=re.compile("^Microphone off")).click()
         expect(self.bar(nia).get_by_role("button", name=re.compile("^Microphone on"))).to_be_visible()
         sharing = self.bar(jonas).get_by_role("status").filter(has_text="sharing a screen")
-        cameras = self.bar(jonas).get_by_role("button", name="Cameras")
+        # What Jonas sees of Nia's screen is the strip's line, or the call view's big screen while it is open (it opens by itself for a new
+        # share); her camera is a tile of the call view (C-87, #1707), and the strip has no button for it.
+        view = jonas.get_by_role("region", name="Call view")
+        screen = sharing.or_(view.locator(".lv-screen, .lv-tile.is-screen"))
+        cameras = view.locator(".lv-tile.has-video")
         modes = self.bar(nia).get_by_role("radiogroup", name="How your screen is sent")
         # Stops at different moments of the switch back: while the capture is constrained, unpublished, published again, and after.
         for delay in (0, 40, 80, 120, 0, 80):
             self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
-            expect(sharing).to_be_visible(timeout=10000)
+            expect(screen.first).to_be_visible(timeout=10000)
             # The choice is in ⋯ (C-79, the founder's calls mockup).
             self.bar(nia).get_by_role("button", name="Call details and more").click()
             modes.get_by_role("radio", name="Smooth motion").click()
@@ -1181,14 +1192,17 @@ class LiveJourney(LiveBase):
             self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()
             self.bar(nia).get_by_role("button", name=re.compile("^Camera off")).click()
             expect(self.bar(nia).get_by_role("button", name=re.compile("^Camera on"))).to_be_visible()
-            expect(sharing).to_have_count(0, timeout=5000)
-            expect(cameras).to_be_visible(timeout=5000)
+            expect(screen).to_have_count(0, timeout=5000)
             # A screen sent again for a moment may show again before it goes: what is left once things have settled is what counts.
-            jonas.wait_for_timeout(1500)
-            expect(sharing).to_have_count(0)
-            expect(cameras).to_be_visible()
+            jonas.wait_for_timeout(3000)
+            expect(screen).to_have_count(0)
+            if not view.is_visible():
+                jonas.locator("header.top").get_by_role("button", name="In call").click()
+            expect(cameras).to_be_visible(timeout=5000)
             self.bar(nia).get_by_role("button", name=re.compile("^Camera on")).click()
             expect(cameras).to_have_count(0, timeout=5000)
+            view.get_by_role("button", name="Back to work").click()
+            expect(view).to_be_hidden()
         for leaver in (jonas, nia):
             self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
             expect(self.bar(leaver)).to_have_count(0)
@@ -1314,15 +1328,17 @@ class LiveJourney(LiveBase):
         expect(self.bar(nia).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
         expect(self.bar(nia)).to_contain_text("Everyone in the call sees")
         self.assertEqual(nia.evaluate("window.__live.gdm"), 1)
-        # F-041: Jonas's stage opens by itself on her screen, and the strip says who shares.
-        stage = jonas.get_by_role("region", name="Shared screens and cameras")
+        # F-041: Jonas's call view opens by itself on her screen, which it shows big and names; the strip's line about it is not there meanwhile.
+        stage = jonas.get_by_role("region", name="Call view")
         expect(stage).to_be_visible()
-        expect(self.bar(jonas).get_by_role("status").filter(has_text="Nia is sharing a screen")).to_be_visible()
-        expect(self.bar(jonas).get_by_role("button", name=re.compile("Nia.s screen"))).to_have_attribute("aria-pressed", "true")
+        expect(stage.locator(".lv-stage__title--bar")).to_have_text(re.compile("^Nia.s screen$"))
+        expect(self.bar(jonas).get_by_role("status").filter(has_text="Nia is sharing a screen")).to_have_count(0)
 
         video = stage.locator("video.lv-stage__video")
         expect(video).to_be_visible()
         jonas.wait_for_function("() => { const v = document.querySelector('video.lv-stage__video'); return v && v.videoWidth > 0; }", timeout=20000)
+        # The zoom is on the screen, shown on hover (C-87, #1707).
+        stage.locator(".lv-stage__view").hover()
         stage.get_by_role("button", name="1:1").click()
         expect(stage.get_by_role("button", name="1:1")).to_have_attribute("aria-pressed", "true")
         stage.get_by_role("button", name="Zoom in").click()
@@ -1351,31 +1367,33 @@ class LiveJourney(LiveBase):
         self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()
         expect(self.bar(nia).get_by_role("button", name="Share a window, tab or screen")).to_be_visible()
 
-        # A larger camera (#63): on the camera stage a tile is its own toggle; the camera then fills the stage.
+        # Her camera is a tile of the call view (#63, C-87): Grid shows everyone alike, Pin makes one person big, for the one who pins.
         self.bar(nia).get_by_role("button", name=re.compile("^Camera off")).click()
         expect(self.bar(nia).get_by_role("button", name=re.compile("^Camera on"))).to_be_visible()
         # Nia's screen leaves Jonas's strip within moments of her stopping it, though she went on to the camera at once (#1339: the strip
         # kept a screen nobody sent when the stop overlapped the screen's last switch of mode and the camera's publication).
         expect(self.bar(jonas).get_by_role("status").filter(has_text="sharing a screen")).to_have_count(0, timeout=5000)
-        expect(self.bar(jonas).get_by_role("button", name=re.compile("Nia.s screen"))).to_have_count(0)
-        # The same place then offers the cameras once her camera track reaches him
-        # through the SFU, which takes as long as the other media waits here under load (#249 acceptance run).
-        expect(self.bar(jonas).get_by_role("button", name="Cameras")).to_be_visible(timeout=20000)
-        self.bar(jonas).get_by_role("button", name="Cameras").click()
-        stage = jonas.get_by_role("region", name="Shared screens and cameras")
-        large = stage.get_by_role("button", name=re.compile("^Show Nia.* camera large$"))
-        large.click()
-        expect(large).to_have_attribute("aria-pressed", "true")
-        big = stage.get_by_label(re.compile("^Nia.* camera, enlarged$"))
-        expect(big).to_be_visible()
-        jonas.wait_for_function("() => { const v = document.querySelector('.lv-stage__view--camera video'); return v && v.videoWidth > 0; }", timeout=20000)
-        tile = stage.locator(".lv-cam").first.bounding_box()["width"]
-        self.assertGreater(big.bounding_box()["width"], 2 * tile, "the enlarged camera fills the stage, far wider than a tile")
-        expect(stage.locator(".lv-cam.is-enlarged")).to_contain_text("Shown large")
-        shot(jonas, "live-desktop-1440-camera-large")
-        large.click()
-        expect(large).to_have_attribute("aria-pressed", "false")
-        expect(stage.locator(".lv-stage__view--camera")).to_have_count(0)
+        expect(stage.locator(".lv-screen")).to_have_count(0, timeout=5000)
+        # The strip has no button for the cameras or the screens: the header's In call is the way to the call view.
+        expect(self.bar(jonas).get_by_role("button", name=re.compile("^(Cameras|Hide cameras|\\d+ screens)$"))).to_have_count(0)
+        if not stage.is_visible():
+            jonas.locator("header.top").get_by_role("button", name="In call").click()
+        expect(stage).to_be_visible()
+        stage.get_by_role("radio", name="Grid").click()
+        tile = stage.get_by_role("group", name=re.compile("^Nia"))
+        # Once her camera track reaches him through the SFU, which takes as long as the other media waits here under load (#249 acceptance run).
+        expect(tile).to_have_class(re.compile("has-video"), timeout=20000)
+        jonas.wait_for_function("() => { const v = document.querySelector('.lv-tile.has-video video'); return v && v.videoWidth > 0; }", timeout=20000)
+        grid_width = tile.bounding_box()["width"]
+        tile.hover()
+        tile.get_by_role("button", name="Pin Nia, only for you").click()
+        big = stage.get_by_role("group", name=re.compile("^Nia"))
+        expect(stage.get_by_role("radio", name="Speaker")).to_have_attribute("aria-checked", "true")
+        expect(big.get_by_role("button", name="Unpin Nia")).to_be_visible()
+        self.assertGreater(big.bounding_box()["width"], 1.1 * grid_width, "the pinned camera is bigger than its tile in the grid")
+        shot(jonas, "live-desktop-1440-camera-pinned")
+        big.get_by_role("button", name="Unpin Nia").click()
+        expect(big.get_by_role("button", name="Pin Nia, only for you")).to_have_count(1)
         jonas.keyboard.press("Escape")
         expect(stage).to_be_hidden()
         self.bar(nia).get_by_role("button", name=re.compile("^Camera on")).click()
@@ -1450,18 +1468,19 @@ class LiveJourney(LiveBase):
         # Two simultaneous screens with an explicit focus choice for each viewer.
         self.bar(pages["nia"]).get_by_role("button", name="Share a window, tab or screen").click()
         self.bar(kai).get_by_role("button", name="Share a window, tab or screen").click()
-        two = self.bar(ada).get_by_role("button", name="2 screens")
-        expect(two).to_be_visible()
-        # The first shared screen opened Ada's stage by itself (F-041); the second joins its choice.
-        expect(two).to_have_attribute("aria-pressed", "true")
-        stage = ada.get_by_role("region", name="Shared screens and cameras")
-        picks = stage.get_by_role("radiogroup")
-        expect(picks.get_by_role("radio")).to_have_count(2)
+        # The first shared screen opened Ada's call view by itself (F-041); the second joins its choice, in the bar over the screen (the strip
+        # has no button for screens, C-87).
+        stage = ada.get_by_role("region", name="Call view")
+        picks = stage.get_by_role("radiogroup", name="Screen to focus")
+        expect(picks.get_by_role("radio")).to_have_count(2, timeout=20000)
+        expect(self.bar(ada).get_by_role("button", name=re.compile("^\\d+ screens$"))).to_have_count(0)
         picks.get_by_role("radio", name=re.compile("Kai.s screen")).click()
         expect(picks.get_by_role("radio", name=re.compile("Kai.s screen"))).to_have_attribute("aria-checked", "true")
         ada.wait_for_function("() => { const v = document.querySelector('video.lv-stage__video'); return v && v.videoWidth > 0; }", timeout=20000)
-        expect(stage.locator(".lv-cam")).to_have_count(2)
-        shot(ada, "live-desktop-1440-stage-two-screens")
+        # Everyone has a tile beside the screen (Ada's own is "You"), and Ada's and Nia's cameras are on.
+        expect(stage.locator(".lv-side .lv-tile")).to_have_count(4)
+        expect(stage.get_by_role("group", name="You")).to_have_class(re.compile("has-video"))
+        shot(ada, "live-desktop-1440-callview-two-screens")
         stage.get_by_role("button", name="Back to work").click()
         expect(stage).to_be_hidden()
         expect(ada.get_by_role("heading", name=DOC, level=2)).to_be_visible()
@@ -1630,9 +1649,9 @@ class LiveJourney(LiveBase):
         phone.wait_for_function("() => document.querySelector('video.lv-offer__video')?.videoWidth > 0", timeout=20000)
         shot(phone, "live-phone-390-screen-offer")
         offer.get_by_role("button", name=re.compile("^View Nia.s screen$")).click()
-        stage = phone.get_by_role("region", name="Shared screens and cameras")
+        stage = phone.get_by_role("region", name="Call view")
         phone.wait_for_function("() => { const v = document.querySelector('video.lv-stage__video'); return v && v.videoWidth > 0; }", timeout=20000)
-        shot(phone, "live-phone-390-stage")
+        shot(phone, "live-phone-390-callview")
         stage.get_by_role("button", name="Back to work").click()
         # Typing with the session open keeps the draft through navigation.
         draft = "Filter out gives 18 of 20 at 5 lux, writing it up now"

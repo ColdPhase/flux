@@ -2009,7 +2009,7 @@ Conversation, an event line like a task line (reading column)
    ── Call · 12 min · Hubert, Maurycy                                                 10:54
    ── Hubert Lis called · nobody joined                                               11:20
 
-Live strip, someone shares a screen (the stage closed: the screen's small live picture opens it, #1665)
+Live strip, someone shares a screen (the call view not showing it: the screen's small live picture opens it, #1665)
 │ ● Live   Call in Gesture lamp      (N🖥)(J)     …                                              │
 │ ┌──────┐                                                                                      │
 │ │ ▒▒▒▒ │  Nia is sharing a screen                                                    [View]     │
@@ -2124,7 +2124,7 @@ before the microphone; the screen has the whole height and the tiles are 2 × 2 
     motion**) is chosen in ⋯ under "Share a window or screen", remembered for the next share. The screen's sound has its
     own slider, "Nia's screen", under Volume in the sharer's sound popover on their face in the strip and on their row in
     ⋯ › Here now (#1244; drawn under "Call audio"), there only while that sound plays; Mute for me silences both. The
-    viewer's line and the stage's title do not mention sound. The stage shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
+    viewer's line and the call view's title do not mention sound. The call view shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
   - **A screen the system will not let the browser record** (macOS's Screen & System Audio Recording) is an `lv-line`
     with the `screen` icon and the way to allow it: "macOS does not let this browser record the screen. Turn the browser
     on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it." The screen
@@ -2142,10 +2142,9 @@ before the microphone; the screen has the whole height and the tiles are 2 × 2 
 - **The presenter sees who follows** (C-87, #1722; the calls mockup's board "Sharer"). Their line goes on after what is shown:
   "You are showing **“Low-light test protocol”** · Wiki page · **Jonas** and **Maria** are following". One follower is
   "**Jonas** is following"; two are named with "and"; three or more name the first two and "+N" for the rest ("**Jonas**,
-  **Maria** +3 are following"), in the order they began. The names are first names, as in every short summary drawn with them
-  ([Naming people](#5-behaviour)); two followers who share a first name are named in full, and a follower who was removed from the
-  company is "Stefan Kowal (removed)". The line says nothing about followers while there are none, and changes in place with no
-  motion when someone starts or stops following or leaves the call.
+  **Maria** +3 are following"), in the order they joined the call. The names are first names, as in every short summary drawn with them
+  ([Naming people](#5-behaviour)); two followers who share a first name are named in full. The line says nothing about followers while
+  there are none, and changes in place with no motion when someone starts or stops following or leaves the call.
 
 #### The call view
 
@@ -2158,42 +2157,41 @@ radius of the cards, `--t1` for the speaking ring, the segmented control of the 
   and return to exactly where you were. The strip has no button for it. It opens by itself only for a new shared screen (once per
   share, not while you type; a phone's sheet offers View), never for cameras.
 - **The bar** is one row under the strip: a segmented **Grid | Speaker**, first on the left and remembered on this device; the title
-  "Jonas’s screen" while a screen is shown (with two screens, today's picker of them); then on the right the people-column toggle (an
-  icon, "Hide people" or "Show people"), **Full screen** (an icon with a frame) and **Back to work**. There is no "4 people" or
-  "pinned" text anywhere in it.
+  "Jonas’s screen" while a screen is shown (with two screens, today's picker of them); then on the right, while a screen is big on a computer,
+  the people-column toggle (an icon, "Hide people" or "Show people"), **Full screen** (an icon with a frame) and **Back to work**. There is
+  no "4 people" or "pinned" text anywhere in it. On a phone the screen's title is over the screen, under the bar.
 - **Everyone has a tile**: a camera, or the person's face centred on `--el` when there is no picture (the face is the avatar, sized to
   the tile). The name chip (dark on a picture, `--sub` on a face) carries the muted-microphone mark, the screen mark and the weak-connection
-  bars ([#1700](https://github.com/ColdPhase/flux/issues/1700)); yours reads "You" and is mirrored. **The speaking ring** is `--t1`,
+  bars ([#1700](https://github.com/ColdPhase/flux/issues/1700)); yours reads "You" and is mirrored. A tile names a person in full where it is
+  wide (Grid on a computer, the big tile) and by first name where it is narrow, and in full when two people in the call share a first name. **The speaking ring** is `--t1`,
   2 px wide with a 2 px gap from the tile's edge in `--sub`, so it shows on a dark picture and a white face alike.
 - **Grid** is 2 × 2, 3 × 3 or 4 × 4 by the number of people (one or two people take one row), up to 16 tiles; a 17th person onwards
   is one "+N" tile in the 16th place (N people not shown). Tiles keep join order with you last and never reorder when someone speaks.
 - **Speaker** makes one tile big: the person you pinned, else the shared screen, else whoever speaks (after 2 s of speaking, so it does not
-  jump; before anyone has spoken, the first other person, and you when you are alone). The others are a column on the right of the
-  big tile on a computer (scrolling when there are many) and a row under it on a phone in portrait. **Pin** switches to Speaker.
+  jump; before anyone has spoken, the first other person, and you when you are alone; your own voice never takes it). The others are a column on the right of the
+  big tile on a computer (scrolling when there are many) and a row under it on a phone in portrait. **Pin** switches to Speaker. A pinned
+  person keeps the big tile while a screen is shared: the screen is then the first small tile, with its own Pin to bring it back.
 - **Pin, only for you.** A round Pin button shows on a tile on hover (computer), on tap (phone) and on keyboard focus, with the tooltip
   "Pin Jonas, only for you"; on the pinned (big) tile it is a pill, **Unpin**. One pin at a time. Nobody else is told and nothing is
   stored on the server; it ends with the call.
 - **A shared screen, big.** In Speaker it is drawn `contain` on black with the people beside it. **Zoom is on the screen**, not in the
   bar: Fit, 1:1, − and + sit together at its bottom-right corner while the pointer is over the screen, while the screen has keyboard
-  focus and while it is zoomed (`--el` card, `--sh-pop`); the keys + − 0 1 work as before and dragging pans while zoomed. On the phone
-  pinch zooms and a double tap fits, with no buttons and no hint line. The 96 px still of what you send stays in your own strip.
-- **Full screen** is there only while a screen is shared. The element that goes full screen holds the strip and the call view, so the
+  focus and while it is zoomed (`--el` pill, `--sh-pop`); the keys + − 0 1 work as before and dragging pans while zoomed. A touch screen
+  has no buttons and no hint line: a pinch zooms, a double tap fits, one finger scrolls. The 96 px still of what you send stays in your own strip.
+- **Full screen** is there while the call view shows a shared screen big. The element that goes full screen holds the strip and the call view, so the
   sidebar and header go and the microphone, camera and Leave stay where they are. **F** toggles it while the call view has focus;
   **Esc** or the same button (now with the exit icon) leaves it. iPad and Android use element full screen; iPhone Safari has none, so
-  the button plays the shared screen's video in the system player and Flux's controls return after Done. Where the call view is
-  full screen on a phone sideways (below), the same button leaves it.
+  the button plays the shared screen's video in the system player and Flux's controls return after Done. A sheet (⋯ and Invite someone
+  on a phone) is drawn outside the element that is full screen, so opening one ends full screen first.
 - **The phone.** Portrait: the strip, then the bar (the segmented control first, Back to work at the end, full screen between them
   while a screen is shared), then tiles two by two; with a screen, the screen is on top at full width and the people are a row of
-  tiles under it. Sideways (the window is wider than tall and under 500 px high): the space header hides, full screen and Back to work join
-  the strip's single row before the microphone, the bar is gone, the screen has the whole height and the tiles are 2 × 2 beside it.
+  tiles under it, and the segmented control is the taller touch size. The phone's dock is not shown while the call view is open. Sideways
+  (the window is wider than tall and under 500 px high): the space header hides, full screen (while a screen is big) and Back to work join the
+  strip's single row before the microphone, the bar is gone, the screen has the whole height and the tiles are 2 × 2 beside it.
 - **The strip's controls stay in one place** on every view and with the call view open or closed: on the computer, against the right
   edge, **Show this** (only on a page that can be shown), **Invite someone** (only when someone is left to invite), the microphone and
   its arrow, the camera and its arrow, the screen, ⋯, **Leave**; on the phone the microphone, the camera, ⋯ and **Leave** (the camera joins the
   strip; it was only in ⋯). Their x positions are equal within 1 px across the views.
-- **Control counts** (visible without hovering, plus always-visible text lines): Grid 13 and 1; Speaker 14 and 1; a shared screen 15 (+4 on
-  hover) and 2; full screen 14 (+4 on hover) and 2; the call view closed with a screen 14 and 2; phone grid 8 and 1; phone with a
-  screen 9 and 2; phone sideways 7 and 1.
-
 ### Create
 
 The phone's "+" and the computer's New (`C`) open Create with the same four types: Task,

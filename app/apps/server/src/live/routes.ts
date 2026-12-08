@@ -81,7 +81,7 @@ export async function liveRoutes(app: FastifyInstance, { ports, sessions, lifecy
   app.post<{ Params: { sessionId: string }; Body: SetLiveFollowingCommand }>(liveFollowingPath(':sessionId'), {
     schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: id } },
       body: { type: 'object', required: ['presenterId'], additionalProperties: false,
-        properties: { presenterId: { anyOf: [{ type: 'null' }, { type: 'string', minLength: 1, maxLength: 90 }] } } } },
+        properties: { presenterId: { type: ['string', 'null'], minLength: 1, maxLength: 90 } } } },
   }, async (request, reply) => {
     await live.follow(await principal(request), request.params.sessionId, request.body.presenterId);
     return reply.code(204).send();

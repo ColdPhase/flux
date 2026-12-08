@@ -416,6 +416,8 @@ export const MEDIA = {
   /** Tablet (Spokój, layout per screen): the sidebar is the 64 px rail and its expand control opens the drawer. */
   tablet: '(max-width: 900px)',
   phone: '(max-width: 640px)',
+  /** A phone held sideways (C-87): wider than tall and under 500 px high. */
+  phoneLandscape: '(orientation: landscape) and (max-height: 500px)',
   /** Touch-first devices: Enter adds a line in composers and the send button sends (#189). */
   touch: '(hover: none)',
 } as const;

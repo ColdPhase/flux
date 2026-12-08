@@ -67,6 +67,11 @@ const paths = {
   quiet: <><path d="M3 6h2l3-2.75v9.5L5 10H3a.75.75 0 01-.75-.75v-2.5A.75.75 0 013 6z" /><path d="M11 6.25l3 3.5M14 6.25l-3 3.5" /></>,
   hearing: <><path d="M3 6h2l3-2.75v9.5L5 10H3a.75.75 0 01-.75-.75v-2.5A.75.75 0 013 6z" /><path d="M10.5 5.75a3 3 0 010 4.5M12.25 4a5.5 5.5 0 010 8" /></>,
   leave: <><path d="M2.25 9.5c3.3-3.3 8.2-3.3 11.5 0l-1.5 1.75-2.25-1v-1.5a7 7 0 00-4 0v1.5l-2.25 1z" /></>,
+  /** The call view's full screen (C-87, #1707): the corners go out, and back in. */
+  full: <path d="M2.5 6V3.5a1 1 0 011-1H6M10 2.5h2.5a1 1 0 011 1V6M13.5 10v2.5a1 1 0 01-1 1H10M6 13.5H3.5a1 1 0 01-1-1V10" />,
+  'full-exit': <path d="M6 2.5V5a1 1 0 01-1 1H2.5M13.5 6H11a1 1 0 01-1-1V2.5M10 13.5V11a1 1 0 011-1h2.5M2.5 10H5a1 1 0 011 1v2.5" />,
+  /** A weak connection on a call tile (#1700): three signal bars. */
+  bars: <path d="M3.5 12.5v-2M8 12.5v-5M12.5 12.5v-8" />,
   'zoom-in': <><circle cx="7" cy="7" r="4.25" /><path d="M10.25 10.25L13.5 13.5M5.25 7h3.5M7 5.25v3.5" /></>,
   'zoom-out': <><circle cx="7" cy="7" r="4.25" /><path d="M10.25 10.25L13.5 13.5M5.25 7h3.5" /></>,
   show: <><rect x="2" y="2.75" width="12" height="8.5" rx="1.5" /><path d="M5.5 13.5h5M6.5 5.5l3 1.5-3 1.5z" /></>,

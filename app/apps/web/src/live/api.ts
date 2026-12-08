@@ -1,6 +1,6 @@
 import {
   LIVE_CAPABILITIES_PATH, LIVE_INVITATIONS_PATH, LIVE_SESSIONS_PATH, LIVE_SPACES_PATH, projectCallsPath, type LiveCallLinesResponse, projectLiveSessionsPath, liveInvitationReplyPath, liveInvitePath, liveJoinPath, liveLeavePath,
-  livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath,
+  liveFollowingPath, livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath,
   type LiveContextRef, type LiveJoinGrant, type LiveSpacesResponse, type LivePresentationPage, type LivePresentationRef, type LiveSession,
 } from '@flux/contracts';
 import { request } from '../api/client';
@@ -44,6 +44,10 @@ export const presentInSession = (id: string, ref: LivePresentationRef, clientEve
 
 /** C-79 (#1661): ends your Show for everyone in the call. */
 export const stopShowingInSession = (id: string) => request<void>(liveStopShowingPath(id), { method: 'POST' });
+
+/** C-87 (#1722): tells the call whom you follow (the presenter's id; null: nobody), so the presenter's line can name you. Nothing is stored. */
+export const followInSession = (id: string, presenterId: string | null) =>
+  request<void>(liveFollowingPath(id), { method: 'POST', body: { presenterId } });
 
 export const listPresentations = (id: string, after: string | null, signal?: AbortSignal) =>
   request<LivePresentationPage>(`${livePresentationsPath(id)}?limit=50${after ? `&after=${after}` : ''}`, { signal });
