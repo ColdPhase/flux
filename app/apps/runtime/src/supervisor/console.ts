@@ -6,6 +6,7 @@ import {
 import { clearClientFiles, clearLeftovers, clearScratch, clientHome, openBinding } from './data.js';
 import { claudeSignInReader, deviceSignInReader, googleSignInReader } from './device.js';
 import { clientStatusRead, installedClient, type SupervisorConfig } from './handlers.js';
+import { resetAntigravityHome } from './antigravity.js';
 import { asPerson, endProcesses, type Person } from './process.js';
 import { realClock, signalGroup, spawnPty as nodePty, type PtyProcess } from './pty.js';
 import { cliEnvironment, loginArgv } from './templates.js';
@@ -66,8 +67,9 @@ export function serveConsole(config: SupervisorConfig, host: ConsoleHost, socket
       const binding = await openBinding(config.dataDir, request.bindingId, config.separate);
       if (!binding.ok) { refuse(binding.code); return; }
       if (!(await installedClient(config, request.client))) { refuse('not_installed'); return; }
-      // Antigravity's home is made the first time it is needed (C-82).
-      if (!(await clientHome(binding.dir, request.client, binding.person))) { refuse('binding_unsafe'); return; }
+      // Antigravity's home is made the first time it is needed (C-82); its sign-in runs outside the sandbox, so its home holds only the login.
+      if (!(await clientHome(binding.dir, request.client, binding.person))
+        || (request.client === 'antigravity' && !(await resetAntigravityHome(binding.dir, binding.person)))) { refuse('binding_unsafe'); return; }
       await login(request, binding.dir, binding.person);
     });
     if (!ran) refuse('busy');

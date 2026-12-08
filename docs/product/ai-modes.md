@@ -644,7 +644,9 @@ operator decides for their server through the operator step (RT-9).
    checked as a person's upload is, and only its asker sees it until they show it to everyone.
 11. **Antigravity** (C-82, #1645). Its own lists name about 60 tools whatever its agent definition allows, so the read-back check
    cannot come from them: the supervisor judges every tool call and permission request and ends the run on any other tool, any other
-   MCP server, or a file tool outside the run's scratch, before it happens. Its `read_file`, `write_file` and `edit_file` run inside
+   MCP server, or a file tool outside the run's scratch (any path but an absolute one inside it: `agy` takes absolute paths only,
+   and its binary carries a `~` expansion), before it happens (a read, which asks no permission, before its result goes back to the
+   model). Its `read_file`, `write_file` and `edit_file` run inside
    `agy` under its outer domain, which reaches its home and the login there: that judgement, not the sandbox, is what keeps them out
    (the Codex case). Each run listens on two loopback ports guarded by `ANTIGRAVITY_CSRF_TOKEN` in the CLI's environment; the sandbox
    shell has no TCP, and another person's processes cannot read that environment (RT-3). The address "signed in as" is read from the

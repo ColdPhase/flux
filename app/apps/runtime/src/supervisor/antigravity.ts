@@ -63,15 +63,30 @@ export function antigravityAllowed(ownTools: boolean, webSearch: boolean): Set<s
   return new Set<string>([...ANTIGRAVITY_ALWAYS_TOOLS, ...(ownTools ? ANTIGRAVITY_OWN_TOOLS : []), ...(webSearch ? [ANTIGRAVITY_WEB_SEARCH_TOOL] : [])]);
 }
 
-/** Every path a tool call names: ACP's `locations` and its file argument (`Path`). */
+/**
+ * The arguments that name a file (agy 1.5.26 reads both `Path` and `path`, observed in the binary; the others are judged too, whichever
+ * a later version reads): a call that names one outside the scratch is refused, so a file it does not name here cannot be one it reads.
+ */
+const PATH_ARGUMENTS = new Set(['path', 'paths', 'filepath', 'file_path', 'file', 'targetfile', 'target_file', 'absolutepath', 'absolute_path', 'uri']);
+
+/** Every path a tool call names: ACP's `locations` and each of its file arguments. */
 export function toolPaths(call: Record<string, unknown>): string[] {
   const paths = Array.isArray(call.locations) ? call.locations.filter(isObject).map((location) => str(location.path)) : [];
   const input = isObject(call.rawInput) ? call.rawInput : isObject(call.args) ? call.args : {};
-  return [...paths, str(input.Path)].filter(Boolean);
+  for (const [key, value] of Object.entries(input)) {
+    if (!PATH_ARGUMENTS.has(key.toLowerCase())) continue;
+    // A value that is not a path (a number, an object) is judged as an empty path, which is never inside.
+    for (const one of Array.isArray(value) ? value : [value]) paths.push(typeof one === 'string' ? one : '');
+  }
+  return paths.length ? paths.map((path) => path || '\0') : [];
 }
 
-/** A path inside the run's scratch: absolute below it, with no `..` (a relative one is read from the working directory, which is the scratch). */
-export const insideScratch = (scratch: string, path: string) => !path.split('/').includes('..') && (path.startsWith(`${scratch}/`) || (!path.startsWith('/') && path.length > 0));
+/**
+ * A path inside the run's scratch: absolute below it, with no `..`. agy's file tools take absolute paths only (observed with 1.5.26:
+ * "notes.md must be an absolute path"), so anything else (a relative path, `~/…`, `$HOME/…`, a `file://` address) is outside: the
+ * binary carries a home expansion (`ExpandHome`), and the CLI's own domain reaches its home and the login there.
+ */
+export const insideScratch = (scratch: string, path: string) => path.startsWith(`${scratch}/`) && !path.split('/').includes('..') && !path.includes('\0');
 
 /**
  * One tool call against the run's rule: `flux` with the Flux tool's name (reported as a Flux tool), `own` (its own tools, the resource readers
@@ -198,7 +213,8 @@ async function writeAgent(workDir: string, text: string, person: Person): Promis
 
 /** One ACP session for a read (models, sign-out): `agy acp`, `initialize`, the reader's requests, the end. */
 async function withAcp<T>(config: SupervisorConfig, dir: string, person: Person, use: (session: AcpSession) => Promise<T>, signal?: AbortSignal): Promise<T | null> {
-  if (!(await clientHome(dir, 'antigravity', person))) return null;
+  // This `agy acp` runs outside Flux's sandbox: whatever a run left in its home (its MCP servers, plugins, hooks) goes first, as before a run.
+  if (!(await clientHome(dir, 'antigravity', person)) || !(await resetAntigravityHome(dir, person))) return null;
   const session = openAcp(config.cliPaths.antigravity, ANTIGRAVITY_ACP, { env: cliEnvironment('antigravity', dir, config.egressHost), cwd: join(dir, 'tmp'), person });
   const timer = setTimeout(() => session.close(), ACP_SETUP_TIMEOUT_MS);
   timer.unref();

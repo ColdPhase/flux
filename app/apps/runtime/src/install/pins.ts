@@ -32,8 +32,8 @@ export const ANTIGRAVITY = {
       sha512: '8e4fed4ceacc980cdaeafbaa94783073e5a6ce6e7e82dde276c03b35f5c7c7b853b19b88d9ec733c216c0f55968377fbb5becbb10a8f6bbad1d5c48e77e373a1',
     },
   },
-  /** The largest download accepted: the x64 tarball is 109.2 MB. */
+  /** The largest download accepted: the x64 tarball is 101.2 MB, the arm64 one 94.9 MB (both downloaded and hashed on 2026-12-08). */
   maxDownloadBytes: 160 * 1024 * 1024,
-  /** The largest unpacked binary accepted: 287 MB on x64. */
+  /** The largest unpacked binary accepted: 287 MB on x64, 272 MB on arm64. */
   maxBinaryBytes: 400 * 1024 * 1024,
 } as const;

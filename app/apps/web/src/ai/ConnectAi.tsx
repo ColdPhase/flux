@@ -15,7 +15,7 @@ import './connect-ai.css';
 // and state, one line with the provider's remaining usage (or the key's daily budget), and "Change" on the right. Flux adds
 // no limits of its own. "Connect another" opens the one window in steps that makes a new connection.
 
-const ICON: Record<AiConnectionKind, 'spark' | 'chat' | 'shape' | 'key'> = { claude_plan: 'spark', chatgpt_plan: 'chat', google_plan: 'shape', api_key: 'key' };
+const ICON: Record<AiConnectionKind, 'spark' | 'chat' | 'grid' | 'key'> = { claude_plan: 'spark', chatgpt_plan: 'chat', google_plan: 'grid', api_key: 'key' };
 
 function UsageBar({ used }: { used: number | null }) {
   if (used === null) return null;

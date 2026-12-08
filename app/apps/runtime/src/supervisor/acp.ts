@@ -29,6 +29,16 @@ export class AcpError extends Error {
 
 export const allowedAcpMethod = (method: string): method is AcpMethod => (ACP_METHODS as readonly string[]).includes(method);
 
+/**
+ * The option of a permission request that carries the policy's choice: `allow_once` (or `reject_once`) before any other of its kind, so
+ * an allowed call never becomes a standing rule of the CLI for later calls, which then would not ask; null when none is offered.
+ */
+export function permissionOption(options: readonly Record<string, unknown>[], choice: 'allow' | 'reject'): string | null {
+  const ofKind = options.filter((entry) => typeof entry.optionId === 'string' && typeof entry.kind === 'string' && entry.kind.startsWith(choice));
+  const option = ofKind.find((entry) => entry.kind === `${choice}_once`) ?? ofKind[0];
+  return option ? option.optionId as string : null;
+}
+
 /** What Flux tells `initialize`: protocol version 1 and no file system or terminal of its own, so the CLI uses its own tools. */
 export const ACP_INITIALIZE = { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } } as const;
 
@@ -79,9 +89,9 @@ export function openAcp(file: string, args: readonly string[], options: { env: R
     if (message.method === 'session/request_permission' && isObject(message.params) && handlers.onPermission) {
       const choice = handlers.onPermission(message.params);
       const options = Array.isArray(message.params.options) ? message.params.options.filter(isObject) : [];
-      const option = options.find((entry) => typeof entry.kind === 'string' && entry.kind.startsWith(choice === 'allow' ? 'allow' : 'reject'));
+      const optionId = permissionOption(options, choice === 'allow' ? 'allow' : 'reject');
       // No option of the kind asked for: the request is cancelled, which the CLI reads as "not allowed".
-      write({ id, result: { outcome: option && typeof option.optionId === 'string' ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } } });
+      write({ id, result: { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } } });
       return;
     }
     write({ id, error: { code: -32601, message: 'Method not found' } });

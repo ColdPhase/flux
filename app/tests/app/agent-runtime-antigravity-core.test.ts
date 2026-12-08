@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
   agentDefinition, antigravityAllowed, classifyNotice, insideScratch, judgeToolCall, readAntigravityUsage, reduceAntigravityModels, usageVerdict,
 } from '../../apps/runtime/src/supervisor/antigravity.js';
+import { permissionOption } from '../../apps/runtime/src/supervisor/acp.js';
 import { googleSignInReader } from '../../apps/runtime/src/supervisor/device.js';
 
 // C-82 (#1645): the supervisor's pure rules for Antigravity. The real `agy` against the Google emulation is
@@ -42,11 +43,19 @@ describe('a tool call against the run\'s rule', () => {
   test('its file tools stay in the run\'s scratch: the stored login, /data and .. are refused', () => {
     const read = (Path: string) => judgeToolCall({ name: 'read_file', rawInput: { Path } }, rule());
     assert.deepEqual(read(`${SCRATCH}/notes.md`), { kind: 'own' });
-    assert.deepEqual(read('notes.md'), { kind: 'own' }, 'relative: the working directory is the scratch');
-    for (const path of ['/data/b/antigravity/.gemini/antigravity-cli/antigravity-oauth-token', '~/.gemini/antigravity-cli/antigravity-oauth-token'.replace('~', '/data/x'),
-      `${SCRATCH}/../other/notes.md`, '../notes.md', `${SCRATCH}-other/notes.md`, '/etc/passwd', '']) {
+    // agy takes absolute paths only; a relative one, its home's `~`, a variable or an address could lead to the login (its binary expands `~`).
+    for (const path of ['/data/b/antigravity/.gemini/antigravity-cli/antigravity-oauth-token', '~/.gemini/antigravity-cli/antigravity-oauth-token',
+      '$HOME/.gemini/antigravity-cli/antigravity-oauth-token', 'file:///data/b/antigravity/.gemini/antigravity-cli/antigravity-oauth-token', 'notes.md',
+      `${SCRATCH}/../other/notes.md`, '../notes.md', `${SCRATCH}-other/notes.md`, SCRATCH, '/etc/passwd', '']) {
       assert.deepEqual(read(path), { kind: 'local' }, path);
     }
+    // Every argument that names a file counts, whatever its case: a second one cannot carry the login past the first.
+    assert.deepEqual(judgeToolCall({ name: 'read_file', rawInput: { Path: `${SCRATCH}/a.md`, path: '/data/b/antigravity/.gemini/antigravity-cli/antigravity-oauth-token' } }, rule()),
+      { kind: 'local' });
+    assert.deepEqual(judgeToolCall({ name: 'read_file', rawInput: { path: `${SCRATCH}/a.md` } }, rule()), { kind: 'own' });
+    assert.deepEqual(judgeToolCall({ name: 'read_file', rawInput: { Path: 7 } }, rule()), { kind: 'local' }, 'a path that is not text');
+    assert.deepEqual(judgeToolCall({ name: 'edit_file', rawInput: { Path: `${SCRATCH}/a.md`, Target: '/data/x', Replacement: '~/y' } }, rule()), { kind: 'own' },
+      'what an edit replaces is text, not a path');
     assert.deepEqual(judgeToolCall({ name: 'write_file', locations: [{ path: `${SCRATCH}/a.md` }, { path: '/data/b/x' }], rawInput: { Path: `${SCRATCH}/a.md` } }, rule()),
       { kind: 'local' }, 'every path it names must be inside');
     assert.equal(insideScratch(SCRATCH, `${SCRATCH}/a/b.md`), true);
@@ -111,6 +120,16 @@ describe('Google\'s sign-in link in agy\'s own words', () => {
   test('another host or a link without its words is not Google\'s sign-in', () => {
     assert.deepEqual(googleSignInReader().feed('log in with Google:\n\nhttps://accounts.google.evil.test/o/oauth2/auth?x=1\n'), []);
     assert.deepEqual(googleSignInReader().feed(`Visit ${LINK}\n`), []);
+  });
+});
+
+describe('a permission request', () => {
+  test('is answered once, never with a standing rule the CLI would follow without asking', () => {
+    const options = [{ optionId: 'a', kind: 'allow_always' }, { optionId: 'b', kind: 'allow_once' }, { optionId: 'c', kind: 'reject_always' }, { optionId: 'd', kind: 'reject_once' }];
+    assert.equal(permissionOption(options, 'allow'), 'b');
+    assert.equal(permissionOption(options, 'reject'), 'd');
+    assert.equal(permissionOption([{ optionId: 'a', kind: 'allow_always' }], 'allow'), 'a', 'the only one of its kind');
+    assert.equal(permissionOption([{ optionId: 'a', kind: 'allow_once' }], 'reject'), null, 'none of its kind: cancelled');
   });
 });
 
