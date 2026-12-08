@@ -135,14 +135,17 @@ test('Follow is a member\'s call, a closed tab ends only its presenter\'s Show, 
     assert.deepEqual(await shownBy(), []);
     await left(session.id, session.roomId, ownerWindow);
 
-    // Only the current Show is ended: the reader's newer Show survives the owner's leaving, and the owner's own is gone only with them.
+    // Only the current Show is ended (the latest one, as Stop showing has it): the reader's newer Show is the current one, so the owner's
+    // leaving changes nothing, and the reader's leaving ends the call's Show.
     inRoom.add(owner.id);
     inRoom.add(reader.id);
     assert.equal((await present(owner.id, atTwo)).statusCode, 204);
     assert.equal((await present(reader.id, { ...atTwo, section: 1 })).statusCode, 204);
     inRoom.delete(owner.id);
+    const before = await shownBy();
     await left(session.id, session.roomId, ownerWindow);
-    assert.deepEqual(await shownBy(), [reader.id]);
+    assert.deepEqual(await shownBy(), before, 'the owner is not the one showing now');
+    assert.ok((await shownBy()).includes(reader.id));
     inRoom.delete(reader.id);
     await left(session.id, session.roomId, readerWindow);
     assert.deepEqual(await shownBy(), []);

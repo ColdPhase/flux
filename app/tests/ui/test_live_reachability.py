@@ -648,5 +648,66 @@ class ReachabilityRows(LiveBase):
         self.assert_app_interactive(page)
 
 
+    def test_17_iphone_call_view_grid_pin_screen_landscape_and_the_system_player(self) -> None:
+        # The phone's call view (C-87, #1707) on WebKit with an iPhone's size and touch. iPhone Safari has no full screen for an element: the shared
+        # screen's own video goes to the system player (webkitEnterFullscreen), so the emulation is made to have exactly that, and the call is recorded.
+        host = self.start_host()
+        self.share_host_screen(host)
+        iphone_safari = """(() => {
+          Element.prototype.requestFullscreen = undefined; Element.prototype.webkitRequestFullscreen = undefined;
+          Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => false });
+          HTMLVideoElement.prototype.webkitEnterFullscreen = function () { window.__systemPlayer = (window.__systemPlayer || 0) + 1; };
+        })();"""
+        guest = self.guest_join("webkit", device="iPhone 13", before=lambda page: page.add_init_script(iphone_safari))
+        self.put_off_shared_screen(guest)
+        header = guest.locator("header.top, header.phead")
+        view = guest.get_by_role("region", name="Call view")
+        header.get_by_role("button", name="In call").tap()
+        expect(view).to_be_visible()
+        # The call view opened by hand shows everyone alike (Grid): two tiles, in two columns on a phone's width, and its controls take a tap.
+        tiles = view.locator(".lv-grid > .lv-tile")
+        expect(tiles).to_have_count(2)
+        for control in (view.get_by_role("radio", name="Grid"), view.get_by_role("radio", name="Speaker"), view.get_by_role("button", name="Back to work")):
+            hit = control.evaluate(HIT_TEST)
+            self.assertTrue(hit["ok"], f"covered by {hit['top']} at {hit['centre']}")
+            self.assertGreaterEqual(control.bounding_box()["height"], 31.5)
+        shot(guest, "live-callview-iphone-webkit-grid")
+        # No hover: a tap on a tile shows its Pin for a few seconds; Pin makes that person big for this phone alone.
+        host_tile = view.get_by_role("group", name=re.compile("^Nia"))
+        host_tile.tap(position={"x": 20, "y": 20})
+        pin = host_tile.get_by_role("button", name="Pin Nia, only for you")
+        expect(pin).to_be_visible()
+        pin.tap()
+        expect(view.get_by_role("radio", name="Speaker")).to_have_attribute("aria-checked", "true")
+        expect(view.locator(".lv-big").get_by_role("group", name="Nia Okafor")).to_be_visible()
+        expect(host.get_by_role("button", name=re.compile("^Unpin"))).to_have_count(0)
+        view.locator(".lv-big").get_by_role("button", name="Unpin Nia").tap()
+        # Unpinned, the shared screen is big, with no zoom buttons (a phone pinches); its full screen is the system player.
+        screen = view.locator(".lv-big .lv-screen")
+        expect(screen).to_be_visible()
+        guest.wait_for_function(VIDEO_DECODED, timeout=60000)
+        expect(view.get_by_role("group", name="Zoom")).to_be_hidden()
+        shot(guest, "live-callview-iphone-webkit-screen")
+        view.get_by_role("button", name="Full screen").tap()
+        guest.wait_for_function("() => window.__systemPlayer === 1", timeout=5000)
+        # Sideways: no header, the strip's row holds Back to work, and the screen has the whole height.
+        guest.set_viewport_size({"width": 844, "height": 390})
+        expect(view).to_be_visible()
+        expect(header).to_be_hidden()
+        back = view.get_by_role("button", name="Back to work")
+        hit = back.evaluate(HIT_TEST)
+        self.assertTrue(hit["ok"], f"Back to work is covered by {hit['top']} at {hit['centre']}")
+        strip = self.bar(guest).bounding_box()
+        self.assertLessEqual(back.bounding_box()["y"], strip["y"] + strip["height"] + 1, "Back to work is in the strip's row")
+        self.assertGreater(screen.bounding_box()["height"], 280, "the screen has the height the strip leaves")
+        overflow = guest.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        self.assertLessEqual(overflow, 0, "no horizontal overflow sideways")
+        shot(guest, "live-callview-iphone-webkit-landscape")
+        guest.set_viewport_size({"width": 390, "height": 664})
+        back.tap()
+        expect(view).to_be_hidden()
+        self.assert_app_interactive(guest)
+
+
 if __name__ == "__main__":
     unittest.main()

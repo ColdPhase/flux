@@ -74,6 +74,39 @@ Dark room, lamp at 1.2 m, 20 waves per light level. Count a wave as caught when 
 Rev B uses the IR-cut filter from the old supplier. Check whether night mode actually switches it off.
 """
 
+# Moments recorded inside the pages themselves (Date.now() on one machine is one clock), so a time between two pages is not a polling interval.
+# The starter's page notes when "Nobody joined" is no longer in its strip; the joiner's page, when its own strip first says Live.
+RECORD_NOBODY_GONE = """() => {
+  window.__nobodyGone = null;
+  const check = () => {
+    if (window.__nobodyGone) return;
+    const bar = document.querySelector('.lv-bar');
+    if (bar && !bar.textContent.includes('Nobody joined')) window.__nobodyGone = Date.now();
+  };
+  new MutationObserver(check).observe(document.body, { subtree: true, childList: true, characterData: true });
+}"""
+RECORD_LIVE = """() => {
+  window.__liveAt = null;
+  const check = () => {
+    if (window.__liveAt) return;
+    if ([...document.querySelectorAll('.lv-bar [role="status"]')].some((el) => /\\bLive\\b/.test(el.textContent))) window.__liveAt = Date.now();
+  };
+  new MutationObserver(check).observe(document.body, { subtree: true, childList: true, characterData: true });
+}"""
+# A click's moment, and every change of the presenter's "… following" text with its moment.
+RECORD_CLICK = "() => { window.__clickedAt = null; document.addEventListener('click', () => { window.__clickedAt = Date.now(); }, true); }"
+RECORD_FOLLOWERS = """() => {
+  window.__followers = [];
+  let last = null;
+  const read = () => {
+    const el = document.querySelector('.lv-line__followers');
+    const text = el ? el.textContent.replace(/^\\s*·\\s*/, '').trim() : '';
+    if (text !== last) { last = text; window.__followers.push({ at: Date.now(), text }); }
+  };
+  new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true });
+  read();
+}"""
+
 # Counts every capture request and every media signaling socket, so a test can prove that
 # joining asked for nothing and that navigation kept one connection.
 INSTRUMENT = """
@@ -630,15 +663,24 @@ class LiveJourney(LiveBase):
         in_call = header.get_by_role("button", name="In call", exact=True)
         expect(in_call).to_be_visible()
         expect(header.get_by_role("button", name="Call", exact=True)).to_have_count(0)
-        # Somewhere else in the space (the Tasks view has no place of the call's), it takes you back to the call's place.
+        # Somewhere else in the space (the Tasks view has no place of the call's), it takes you back to the call's place, with the call view
+        # over it (C-87, #1707).
         project_view(nia, "Tasks")
         expect(nia).to_have_url(re.compile(r"/tasks"))
         in_call.click()
         expect(nia).to_have_url(re.compile(rf"/projects/{pid}$"))
         expect(self.bar(nia)).to_be_visible()
-        # At its own place with nothing shown, the call is already in view: the strip's place button takes the focus.
+        view = nia.get_by_role("region", name="Call view")
+        expect(view).to_be_visible()
+        expect(in_call).to_have_attribute("aria-pressed", "true")
+        # At its own place it opens the call view and, pressed again, puts it away: the strip has no button for it.
         in_call.click()
-        expect(self.bar(nia).locator(".lv-where")).to_be_focused()
+        expect(view).to_be_hidden()
+        expect(in_call).to_have_attribute("aria-pressed", "false")
+        in_call.click()
+        expect(view).to_be_visible()
+        in_call.click()
+        expect(view).to_be_hidden()
         expect(nia.get_by_text("You are in a live session")).to_have_count(0)
         self.bar(nia).get_by_role("button", name="Leave", exact=True).click()
         expect(self.bar(nia)).to_have_count(0)
@@ -1149,6 +1191,362 @@ class LiveJourney(LiveBase):
         for leaver in (jonas, kai):
             self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
             expect(self.bar(leaver)).to_have_count(0)
+
+    def project_of(self, owner: Page, name: str, keys: tuple[str, ...]) -> str:
+        """A space of its own for one journey (a call stays joinable for a while after everyone left it), with `keys` as contributors."""
+        project = self.api(owner, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": name, "visibility": "restricted"}, status=201)
+        for key in keys:
+            self.api(owner, "POST", f"/api/v1/projects/{project['id']}/grants", {"principal": {"kind": "human", "id": PEOPLE[key]["id"]}, "role": "contributor"}, status=201)
+        return project["id"]
+
+    def test_00l_the_starter_sees_someone_join_within_a_second(self) -> None:
+        """#1721: the call's starter read "Nobody joined" for seconds after someone had joined, because the media server tells the others about
+        a new participant on a three-second tick. Flux asks it to tell at once. Three calls, each joined by someone; the time is from the
+        joiner's strip saying Live (its own page's clock) to the starter's strip no longer saying "Nobody joined" (the starter's)."""
+        self.seed()
+        ada = self.page("ada")
+        waits: list[int] = []
+        for number in range(1, 4):
+            pid = self.project_of(ada, f"Join timing {number}", ("nia", "jonas"))
+            nia, jonas = self.page("nia"), self.page("jonas")
+            nia.goto(f"/projects/{pid}")
+            self.call(nia)
+            nobody = self.bar(nia).get_by_role("status").filter(has_text="Nobody joined")
+            expect(nobody).to_be_visible()
+            nia.evaluate(RECORD_NOBODY_GONE)
+            jonas.goto(f"/projects/{pid}")
+            expect(jonas.locator("header.top").get_by_role("button", name="Join", exact=True)).to_be_visible()
+            jonas.evaluate(RECORD_LIVE)
+            jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            expect(self.bar(jonas).get_by_role("status").first).to_contain_text("Live", timeout=30000)
+            expect(nobody).to_have_count(0, timeout=10000)
+            jonas.wait_for_function("() => window.__liveAt !== null")
+            nia.wait_for_function("() => window.__nobodyGone !== null")
+            waits.append(nia.evaluate("window.__nobodyGone") - jonas.evaluate("window.__liveAt"))
+            for leaver in (jonas, nia):
+                self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
+                expect(self.bar(leaver)).to_have_count(0)
+        print(f"#1721 the starter's strip changed {waits} ms after the joiner's did", flush=True)
+        self.assertLessEqual(max(waits), 1000, f"someone joins and the starter's strip says so within a second ({waits} ms)")
+
+    def test_00m_the_presenter_sees_who_follows_within_a_second(self) -> None:
+        """#1722 (C-87): "Jonas is following", "Jonas and Kai are following", "Jonas, Kai +2 are following", in the order they joined, live: each
+        change reaches the presenter's line within a second of the click. Only the presenter's line says it; and it follows people out again."""
+        self.seed()
+        ada = self.page("ada")
+        pid = self.project_of(ada, "Followers", ("nia", "jonas", "kai", "lee"))
+        doc = self.api(ada, "POST", f"/api/v1/projects/{pid}/docs", {"title": SHOWN_DOC, "body": SHOWN_DOC_BODY}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
+        nia = self.page("nia", dark=True)
+        nia.goto(f"/projects/{pid}")
+        self.call(nia)
+        order = ("jonas", "kai", "lee")
+        pages = {"jonas": self.page("jonas"), "kai": self.page("kai"), "lee": self.page("lee"), "ada": ada}
+        for key in (*order, "ada"):
+            pages[key].goto(f"/projects/{pid}")
+            pages[key].locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            expect(self.bar(pages[key]).get_by_role("status").first).to_contain_text("Live", timeout=30000)
+        for page in (nia, *pages.values()):
+            expect(self.bar(page).locator(".lv-face")).to_have_count(5, timeout=20000)
+        nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
+        wait_until_shared(nia)
+        self.bar(nia).get_by_role("button", name="Show this").click()
+        mine = self.bar(nia).locator(".lv-line--shown")
+        expect(mine).to_contain_text(f"You are showing “{SHOWN_DOC}”")
+        expect(mine.locator(".lv-line__followers")).to_have_count(0)
+        nia.evaluate(RECORD_FOLLOWERS)
+        for page in pages.values():
+            page.evaluate(RECORD_CLICK)
+
+        def says(expected: str, since: int) -> int:
+            """Waits until the presenter's line says `expected`, and returns the milliseconds from `since` (a click) to the change."""
+            nia.wait_for_function("(expected) => window.__followers.some((entry) => entry.text === expected)", arg=expected, timeout=5000)
+            return nia.evaluate("(expected) => window.__followers.filter((entry) => entry.text === expected).pop().at", expected) - since
+
+        waits = []
+        sentences = ("Jonas is following", "Jonas and Kai are following", "Jonas, Kai +1 are following", "Jonas, Kai +2 are following")
+        for who, sentence in zip((*order, "ada"), sentences):
+            theirs = self.bar(pages[who]).locator(".lv-line--shown")
+            theirs.get_by_role("button", name="Follow Nia").click()
+            waits.append(says(sentence, pages[who].evaluate("window.__clickedAt")))
+        shot(nia, "live-desktop-1440-presenter-sees-followers")
+        # The line is the presenter's alone: a follower's own line has no sentence about the others.
+        expect(self.bar(pages["kai"]).locator(".lv-line__followers")).to_have_count(0)
+        # Someone stops following: the line follows, within a second, and the others keep their places.
+        self.bar(pages["jonas"]).get_by_role("button", name="Stop following").click()
+        waits.append(says("Kai, Lee +1 are following", pages["jonas"].evaluate("window.__clickedAt")))
+        # A follower who moves on by themselves ends their following too.
+        pages["kai"].get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Tasks")).click()
+        nia.wait_for_function("() => window.__followers.some((entry) => entry.text === 'Lee and Ada are following')", timeout=5000)
+        print(f"#1722 the presenter's line changed {waits} ms after each click", flush=True)
+        self.assertLessEqual(max(waits), 1000, f"each change of who follows reaches the presenter within a second ({waits} ms)")
+        # Nobody is left following when the Show ends: the line itself is gone.
+        self.bar(nia).get_by_role("button", name="Stop showing").click()
+        expect(mine).to_have_count(0)
+        for page in (*pages.values(), nia):
+            self.bar(page).get_by_role("button", name="Leave", exact=True).click()
+            expect(self.bar(page)).to_have_count(0)
+
+    def test_00n_a_show_ends_when_its_presenters_tab_is_closed(self) -> None:
+        """The #1720 review: a presenter who closes the tab (no Leave, no Stop showing, nothing run by the page) ends their Show through the
+        server, in bounded time, and the others' line goes with it; a Show of someone who is still in the call stays."""
+        self.seed()
+        ada = self.page("ada")
+        pid = self.project_of(ada, "Closed tab", ("nia", "jonas"))
+        doc = self.api(ada, "POST", f"/api/v1/projects/{pid}/docs", {"title": SHOWN_DOC, "body": SHOWN_DOC_BODY}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
+        nia, jonas = self.page("nia"), self.page("jonas")
+        nia.goto(f"/projects/{pid}")
+        self.call(nia)
+        jonas.goto(f"/projects/{pid}")
+        jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
+        nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
+        wait_until_shared(nia)
+        self.bar(nia).get_by_role("button", name="Show this").click()
+        theirs = self.bar(jonas).locator(".lv-line--shown")
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}”")
+        theirs.get_by_role("button", name="Follow Nia").click()
+        expect(self.bar(jonas).get_by_role("button", name="Stop following")).to_be_visible()
+        # A hard close: the page's own unload handlers do not run (a closed tab, a killed browser), so only the server can end the Show.
+        started = time.monotonic()
+        nia.close()
+        expect(theirs).to_have_count(0, timeout=90000)
+        ended = time.monotonic() - started
+        print(f"#1720 the Show of a closed tab ended after {ended:.1f} s", flush=True)
+        self.assertLess(ended, 60, "the Show of a presenter whose tab closed ends in bounded time")
+        # The follower's following ended with it, and the call goes on with the one who is left.
+        expect(self.bar(jonas).get_by_role("button", name="Stop following")).to_have_count(0)
+        expect(self.bar(jonas).locator(".lv-face")).to_have_count(1, timeout=60000)
+        self.bar(jonas).get_by_role("button", name="Leave", exact=True).click()
+        expect(self.bar(jonas)).to_have_count(0)
+
+    def test_00o_a_follower_waits_for_a_heading_just_typed(self) -> None:
+        """The #1720 review: a Show names a heading the presenter typed seconds ago. A follower whose copy of the page has not received it yet
+        waits for it (up to 3 s) and lands on it, rather than landing on the nearest heading with a wrong line about the heading being gone;
+        a heading that does not arrive in time opens the nearest one and says so."""
+        self.seed()
+        ada = self.page("ada")
+        pid = self.project_of(ada, "Late heading", ("nia", "jonas"))
+        doc = self.api(ada, "POST", f"/api/v1/projects/{pid}/docs", {"title": SHOWN_DOC, "body": SHOWN_DOC_BODY}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
+        nia, jonas = self.page("nia"), self.page("jonas")
+        # The follower's copy of the page is kept from the presenter's by holding what the page's own live connection receives.
+        held: list = []
+        sockets: list = []
+        state = {"hold": False}
+
+        def editing(socket) -> None:
+            server = socket.connect_to_server()
+            sockets.append(socket)
+            socket.on_message(lambda message: server.send(message))
+
+            def down(message) -> None:
+                if state["hold"]:
+                    held.append(message)
+                else:
+                    socket.send(message)
+            server.on_message(down)
+
+        jonas.route_web_socket(re.compile(r".*/api/v1/editing\?.*"), editing)
+        nia.goto(f"/projects/{pid}")
+        self.call(nia)
+        jonas.goto(f"/projects/{pid}")
+        jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
+        nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
+        wait_until_shared(nia)
+        self.bar(nia).get_by_role("button", name="Show this").click()
+        theirs = self.bar(jonas).locator(".lv-line--shown")
+        theirs.get_by_role("button", name="Follow Nia").click()
+        expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}"))
+        wait_until_shared(jonas)
+        gone = jonas.locator(".ui-toast__msg").filter(has_text="no longer on this page")
+
+        # One heading typed, and shown at once; the follower's copy has not got it (held), so it waits, and lands on it when it arrives.
+        state["hold"] = True
+        type_at_end(nia, existing_text(nia), "\n\n## Fresh heading\n\nWritten a moment ago, on the second board.")
+        nia.get_by_role("button", name="Contents").click()
+        nia.get_by_role("menu", name="Contents").get_by_role("menuitem", name="Fresh heading").click()
+        expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}#section-6$"), timeout=5000)
+        jonas.wait_for_timeout(1500)
+        expect(gone).to_have_count(0)
+        state["hold"] = False
+        for message in held:
+            sockets[-1].send(message)
+        held.clear()
+        expect(jonas.locator(".cm-md-h", has_text="Fresh heading")).to_be_in_viewport(timeout=10000)
+        jonas.wait_for_timeout(1500)
+        expect(gone).to_have_count(0)
+
+        # A heading that never reaches the follower in time: the nearest heading, and the one line that says so.
+        state["hold"] = True
+        type_at_end(nia, existing_text(nia), "\n\n## Later heading\n\nWritten after that one.")
+        nia.get_by_role("button", name="Contents").click()
+        nia.get_by_role("menu", name="Contents").get_by_role("menuitem", name="Later heading").click()
+        expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}#section-7$"), timeout=5000)
+        expect(gone).to_have_count(0)
+        expect(gone.last).to_be_visible(timeout=8000)
+        state["hold"] = False
+        for message in held:
+            sockets[-1].send(message)
+        for leaver in (jonas, nia):
+            self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
+            expect(self.bar(leaver)).to_have_count(0)
+
+    def row_boxes(self, page: Page) -> list:
+        """Where the strip's buttons are (x, y, width): none of them moves when the call view opens, a screen is shared or a pin is made."""
+        return self.bar(page).locator(".lv-row button").evaluate_all(
+            "els => els.map((e) => { const b = e.getBoundingClientRect(); return [e.getAttribute('aria-label') || e.textContent.trim(), Math.round(b.x), Math.round(b.y), Math.round(b.width)]; })")
+
+    def test_00p_the_call_view_grid_speaker_pin_zoom_and_full_screen(self) -> None:
+        """#1707 (C-87): everyone has a tile; Grid is one shape for all, Speaker makes one big; Pin is for the one who pins and sends nothing;
+        a shared screen is big, with Fit, 1:1 and zoom on it; full screen keeps the strip; the strip's buttons never move."""
+        self.seed()
+        owner = self.page("ada")
+        pid = self.project_of(owner, "Call view", ("nia", "jonas", "kai"))
+        nia, jonas, kai = self.page("nia"), self.page("jonas"), self.page("kai")
+        nia.goto(f"/projects/{pid}")
+        self.call(nia)
+        joined = {}
+        for key, page in (("jonas", jonas), ("kai", kai)):
+            page.goto(f"/projects/{pid}")
+            page.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            expect(self.bar(page).get_by_role("status").first).to_contain_text("Live", timeout=30000)
+            joined[key] = page
+        ada = self.page("ada")
+        ada.goto(f"/projects/{pid}")
+        ada.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        expect(self.bar(ada).locator(".lv-face")).to_have_count(4, timeout=20000)
+        for page in (nia, jonas):
+            self.bar(page).get_by_role("button", name=re.compile("^Camera off")).click()
+            expect(self.bar(page).get_by_role("button", name=re.compile("^Camera on"))).to_be_visible(timeout=30000)
+        view = ada.get_by_role("region", name="Call view")
+        in_call = ada.locator("header.top").get_by_role("button", name="In call", exact=True)
+        calls: list[str] = []
+        ada.on("request", lambda request: calls.append(f"{request.method} {request.url}") if "/api/" in request.url else None)
+        closed = self.row_boxes(ada)
+
+        # Grid, the first time: four tiles in two rows of two, others in the order they joined and you last; the strip has not moved.
+        in_call.click()
+        expect(view).to_be_visible()
+        expect(view.get_by_role("radio", name="Grid")).to_have_attribute("aria-checked", "true")
+        tiles = view.locator(".lv-grid > .lv-tile")
+        expect(tiles).to_have_count(4)
+        self.assertEqual(tiles.evaluate_all("els => els.map((e) => e.getAttribute('aria-label'))"), ["Nia Okafor", "Jonas Berg", "Kai Moreau", "You"])
+        boxes = tiles.evaluate_all("els => els.map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; })")
+        self.assertEqual(boxes[0][1], boxes[1][1], "two tiles in the first row")
+        self.assertEqual(boxes[2][1], boxes[3][1], "two tiles in the second row")
+        self.assertLess(boxes[0][1], boxes[2][1])
+        self.assertEqual(boxes[0][0], boxes[2][0])
+        self.assertEqual({box[2] for box in boxes}, {boxes[0][2]}, "tiles of one size")
+        self.assertEqual(self.row_boxes(ada), closed, "the strip's buttons do not move as the call view opens")
+        ada.wait_for_function("() => [...document.querySelectorAll('.lv-tile.has-video video')].filter((v) => v.videoWidth > 0).length >= 2", timeout=30000)
+        expect(view.get_by_role("group", name="Nia Okafor")).to_have_class(re.compile("has-video"))
+        expect(view.get_by_role("group", name="Kai Moreau")).to_have_class(re.compile("is-face"))
+        shot(ada, "live-desktop-1440-callview-grid-four")
+
+        # Speaker, remembered on this device; Pin is for you: nothing is sent, nobody else's view changes.
+        view.get_by_role("radio", name="Speaker").click()
+        self.assertEqual(ada.evaluate("localStorage.getItem('flux.live.callMode')"), "speaker")
+        expect(view.locator(".lv-big .lv-tile")).to_have_count(1)
+        expect(view.locator(".lv-side .lv-tile")).to_have_count(3)
+        jonas.locator("header.top").get_by_role("button", name="In call", exact=True).click()
+        jview = jonas.get_by_role("region", name="Call view")
+        expect(jview).to_be_visible()
+        calls.clear()
+        kai_tile = view.locator(".lv-side").get_by_role("group", name="Kai Moreau")
+        kai_tile.hover()
+        kai_tile.get_by_role("button", name="Pin Kai, only for you").click()
+        expect(view.locator(".lv-big").get_by_role("group", name="Kai Moreau")).to_be_visible()
+        expect(view.get_by_role("button", name="Unpin Kai")).to_be_visible()
+        expect(view.get_by_role("button", name="Unpin Kai")).to_be_focused()
+        ada.wait_for_timeout(800)
+        self.assertEqual([call for call in calls if not call.startswith("GET ")], [], "Pin sends and stores nothing")
+        expect(jview.get_by_role("button", name=re.compile("^Unpin"))).to_have_count(0)
+        expect(jview.locator(".lv-big").get_by_role("group", name="Kai Moreau")).to_have_count(0)
+        self.assertEqual(self.row_boxes(ada), closed)
+        shot(ada, "live-desktop-1440-callview-speaker-pinned")
+
+        # A shared screen: the pinned person stays big and the screen is the first small tile; the strip says who shares, as the view does not show it.
+        self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
+        expect(view.locator(".lv-side > .lv-tile").first).to_have_class(re.compile("is-screen"), timeout=15000)
+        expect(view.locator(".lv-side > .lv-tile")).to_have_count(5)
+        expect(view.locator(".lv-big").get_by_role("group", name="Kai Moreau")).to_be_visible()
+        sharing = self.bar(ada).get_by_role("status").filter(has_text="Nia is sharing a screen")
+        expect(sharing).to_be_visible()
+        # Unpin: the screen is big, the line about it is not in the strip, and the strip's buttons are where they were.
+        view.get_by_role("button", name="Unpin Kai").click()
+        screen = view.locator(".lv-big .lv-screen")
+        expect(screen).to_be_visible()
+        expect(sharing).to_have_count(0)
+        expect(view.locator(".lv-stage__title--bar")).to_have_text(re.compile("^Nia.s screen$"))
+        expect(view.locator(".lv-side > .lv-tile")).to_have_count(4)
+        ada.wait_for_function("() => { const v = document.querySelector('.lv-screen video'); return v && v.videoWidth > 0; }", timeout=20000)
+        shot(ada, "live-desktop-1440-callview-screen")
+
+        # Zoom is on the screen, shown on hover: Fit, 1:1 (one screen pixel per display pixel), the keys + − 0 1, and a drag pans.
+        zoom = view.get_by_role("group", name="Zoom")
+        ada.mouse.move(2, 2)
+        self.assertEqual(zoom.evaluate("el => getComputedStyle(el).opacity"), "0", "the zoom is hidden until the pointer is on the screen")
+        view.locator(".lv-stage__view").hover()
+        expect(zoom).to_have_css("opacity", "1")
+        self.assertEqual(zoom.evaluate("el => getComputedStyle(el).pointerEvents"), "auto")
+        view.get_by_role("button", name="1:1").click()
+        expect(view.get_by_role("button", name="1:1")).to_have_attribute("aria-pressed", "true")
+        ratio = ada.evaluate("() => { const v = document.querySelector('.lv-screen video'); return [v.videoWidth, v.getBoundingClientRect().width * devicePixelRatio]; }")
+        self.assertAlmostEqual(ratio[0], ratio[1], delta=1.5, msg="1:1 is one screen pixel per display pixel")
+        ada.keyboard.press("+")
+        expect(view.locator(".lv-zoom__pct")).to_have_text("125%")
+        ada.keyboard.press("-")
+        ada.keyboard.press("-")
+        expect(view.locator(".lv-zoom__pct")).to_have_text("75%")
+        ada.keyboard.press("0")
+        expect(view.get_by_role("button", name="Fit")).to_have_attribute("aria-pressed", "true")
+        ada.keyboard.press("1")
+        expect(view.get_by_role("button", name="1:1")).to_have_attribute("aria-pressed", "true")
+        pane = view.locator(".lv-stage__view")
+        box = pane.bounding_box()
+        scrollable = pane.evaluate("el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]")
+        if max(scrollable) > 0:
+            ada.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            ada.mouse.down()
+            ada.mouse.move(box["x"] + box["width"] / 2 - 80, box["y"] + box["height"] / 2 - 60, steps=6)
+            ada.mouse.up()
+            self.assertGreater(pane.evaluate("el => el.scrollLeft + el.scrollTop"), 0, "a drag pans the zoomed screen")
+        shot(ada, "live-desktop-1440-callview-screen-one-to-one")
+        self.assertEqual(self.row_boxes(ada), closed, "the strip's buttons did not move through sharing, pinning and zoom")
+
+        # Full screen holds the strip and the call view, not the header or the sidebar; F toggles it; ending the share leaves it.
+        full = view.get_by_role("button", name="Full screen")
+        full.click()
+        ada.wait_for_function("() => !!document.fullscreenElement")
+        self.assertIn("app__main", ada.evaluate("document.fullscreenElement.className"))
+        expect(view.get_by_role("button", name="Exit full screen")).to_be_visible()
+        expect(self.bar(ada)).to_be_visible()
+        expect(ada.locator("header.top")).to_be_hidden()
+        shot(ada, "live-desktop-1440-callview-full-screen")
+        view.get_by_role("button", name="Exit full screen").click()
+        ada.wait_for_function("() => !document.fullscreenElement")
+        view.locator(".lv-stage__view").focus()
+        ada.keyboard.press("f")
+        ada.wait_for_function("() => !!document.fullscreenElement")
+        self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()
+        ada.wait_for_function("() => !document.fullscreenElement", timeout=15000)
+        expect(view.locator(".lv-screen")).to_have_count(0)
+        expect(view.get_by_role("button", name=re.compile("Full screen"))).to_have_count(0)
+
+        # Back to work puts the view away; In call opens it again; and a person who leaves has no tile and is no pin.
+        in_call.click()
+        expect(view).to_be_hidden()
+        in_call.click()
+        expect(view).to_be_visible()
+        self.bar(kai).get_by_role("button", name="Leave", exact=True).click()
+        expect(view.get_by_role("group", name="Kai Moreau")).to_have_count(0, timeout=30000)
+        self.assertEqual(ada.evaluate("window.__live.sockets"), 1)
+        for page in (ada, jonas, nia):
+            self.bar(page).get_by_role("button", name="Leave", exact=True).click()
+            expect(self.bar(page)).to_have_count(0)
 
     def test_00h_a_screen_stopped_right_after_its_mode_changed_leaves_nothing_behind_when_the_camera_follows(self) -> None:
         """#1339: Stop sharing pressed while the screen is being sent again in the other mode, and the camera turned on at once, are three
