@@ -198,7 +198,7 @@ class WikiFiles(unittest.TestCase):
         page.keyboard.press("Control+z")
         self.same_text(page, f"{BODY}Fresh rolls at eight.")
         self.assertEqual(page.request.get(f"/api/v1/files/{picture}").status, 200, "the file stays with the page for History")
-        page.keyboard.press("Control+Shift+z")
+        page.keyboard.press("Control+y")
         self.same_text(page, with_picture)
         expect(page.locator(f"{TEXT} .doc-file__picture img")).to_be_visible()
         # Backspace at the start of its caption takes the picture whole, in two steps: it is selected first, then removed.

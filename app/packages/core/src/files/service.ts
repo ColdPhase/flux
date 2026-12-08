@@ -632,18 +632,13 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
     },
 
     /**
-     * A file's bytes, after current access: a published file to anyone who can read its project now, an
-     * unpublished one only to its uploader. Missing or corrupt bytes are unavailable, never served. At most `FILE_LIMITS.wholeBytes`:
-     * a larger file is served by `open` (#1549).
-     */
-    /**
      * C-85: which of these references of a Wiki page are files of its space now, for someone who may read the page; any other id (another space's,
      * a staged file, a guess) is simply not in the answer, and the page draws it as “Not available”.
      */
     async pageFiles(principal: Principal, docIdInput: string, idsInput: unknown): Promise<MessageFile[]> {
       const docId = id(docIdInput, 'docId').toLowerCase();
       const ids = typeof idsInput === 'string' ? idsInput.split(',').map((one) => one.trim().toLowerCase()).filter(Boolean) : [];
-      if (ids.length > DOC_FILES_PER_READ || ids.some((one) => !isId(one))) throw new InvalidInputError(`Ask for at most ${DOC_FILES_PER_READ} file ids`, 'INVALID_FILE_IDS');
+      if (ids.length > DOC_FILES_PER_READ || ids.some((one) => !isId(one))) throw new InvalidInputError(`Ask for at most ${DOC_FILES_PER_READ} file ids, separated by commas`, 'INVALID_FILE_IDS');
       return unit.run(async (ports) => {
         if (!ports.access.requireDoc) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
         const { projectId } = await ports.access.requireDoc(principal, 'read', docId);
@@ -651,6 +646,11 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
       });
     },
 
+    /**
+     * A file's bytes, after current access: a published file to anyone who can read its project now, an
+     * unpublished one only to its uploader. Missing or corrupt bytes are unavailable, never served. At most `FILE_LIMITS.wholeBytes`:
+     * a larger file is served by `open` (#1549).
+     */
     async download(principal: Principal, fileIdInput: string): Promise<{ name: string; size: number; bytes: Uint8Array }> {
       const row = await readable(principal, id(fileIdInput, 'fileId').toLowerCase());
       // Only the HTML preview reads a file whole (C-60): a larger page is offered as a download, not rewritten in memory (#1549).
