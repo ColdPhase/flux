@@ -7,6 +7,7 @@ import { registerSearchChangesCleanup } from './jobs/search-changes-cleanup.js';
 import { registerAssistantTick } from './assistant/index.js';
 import { registerSampleWorker } from './jobs/sample.js';
 import { createVapidAuthorizer, registerPushWorker } from './push/index.js';
+import { startReadingBoard } from './push/reading.js';
 import { registerNotificationEmailWorker, startNotificationGenerator } from './notifications/index.js';
 import { personalRunWorkerComposition, registerPersonalRunWorker } from './personal-runs/index.js';
 import { workerRuntimeAvailability } from './personal-runs/runtime-standing.js';
@@ -41,7 +42,9 @@ drainBacklogs(boss);
 // F-030 Error paths: a failing job of an encrypted workspace stores and logs only the redacted error.
 guardSealedJobs(boss, db, { injectFailures: !!process.env.FLUX_FIXTURE_TOKEN && process.env.FLUX_TEST_FAILURE_INJECTION === 'true' });
 await registerSampleWorker(boss, db, process.env.HOSTNAME ?? 'worker');
-await registerPushWorker(boss, db, createVapidAuthorizer());
+// Who is looking at what, so a message on a person's screen is not pushed to their phone (#1643).
+const reading = startReadingBoard(connectionString);
+await registerPushWorker(boss, db, createVapidAuthorizer(), process.env, (userId, source) => reading.board.reading(userId, source));
 // Notifications from committed events and their email (#116).
 const email = await registerNotificationEmailWorker(boss, db);
 const generator = startNotificationGenerator({ db, boss, connectionString, emailAvailable: email.available });
@@ -73,6 +76,6 @@ const encryption = await startWorkspaceEncryption(boss, db, process.env, email.a
 // The `runtime` transport (F-022 T3): reconciles slot bindings at start and periodically; off by default.
 const agentRuntime = startAgentRuntimeReconciler({ config: agentRuntimeConfig, db, pool, env: process.env, startNext: personalRunRecovery.startNextRequests });
 console.log('Flux worker ready');
-const stop = async () => { await modelGateway.stop(); await searchVectors.stop(); await fileText.stop(); encryption.stop(); await agentRuntime.stop(); await personalRunRecovery.stop(); await generator.stop(); await boss.stop(); email.close(); await pool.end(); process.exit(0); };
+const stop = async () => { await reading.stop(); await modelGateway.stop(); await searchVectors.stop(); await fileText.stop(); encryption.stop(); await agentRuntime.stop(); await personalRunRecovery.stop(); await generator.stop(); await boss.stop(); email.close(); await pool.end(); process.exit(0); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

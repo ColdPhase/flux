@@ -194,8 +194,12 @@ class OverviewWorkJourney(unittest.TestCase):
         earlier = page.get_by_role("button", name="Load earlier replies", exact=True)
         # Since #195 the conversation's root (m0) opens the thread and stays in the project's stream; the
         # thread pages back through its 140 replies (the root heads the thread, outside its reply list).
+        # The pages load by themselves as the reader scrolls up to the row (#1654); the root's linked tasks stand above it here.
+        expect(earlier).to_have_count(1)
+        expect(page.locator("#thread .thread__feed")).not_to_have_class(re.compile("is-opening"))
         for count in (100, 140):
-            earlier.click(); expect(page.locator("#thread .thread__list [data-message-id]")).to_have_count(count)
+            earlier.scroll_into_view_if_needed(); expect(page.locator("#thread .thread__list [data-message-id]")).to_have_count(count)
+        expect(earlier).to_have_count(0)
         expect(page.locator(f"#thread .thread__root[data-message-id='{self.m0}']")).to_have_count(1)
         message = page.locator(f"#message-{self.m0}"); expect(message).to_have_count(1)
         message.scroll_into_view_if_needed()

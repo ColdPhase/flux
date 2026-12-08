@@ -1,7 +1,7 @@
-import { GENERIC_PUSH_TITLE, type PushPayload } from '@flux/contracts';
+import { GENERIC_PUSH_TITLE, type NotificationReason, type PushPayload } from '@flux/contracts';
 import { PUSH_CONTACT_FIX, pushEndpointViolation } from './config.js';
 import { readsSource } from './notifications.js';
-import type { NotificationRecord, ProviderDeliveryAdmission, PushDeliveryRepository, PushSender, PushSendJob, PushSendResult, SourceReadAuthorizer, SourceReadDecision } from './ports.js';
+import type { NotificationRecord, NotificationSourceRef, ProviderDeliveryAdmission, PushDeliveryRepository, PushSender, PushSendJob, PushSendResult, SourceReadAuthorizer, SourceReadDecision } from './ports.js';
 
 export type DeliveryOutcome =
   | { outcome: 'sent'; status: number; preview: PushPayload['preview'] }
@@ -54,6 +54,12 @@ function withinPushSize(payload: Extract<PushPayload, { preview: 'full' }>): Pus
   return cut(low);
 }
 
+/**
+ * The notifications that are a message in a conversation: one that the person is reading is on their screen already (#1643). A call, a task given
+ * to them, a review or an invitation is not a message, so it is sent wherever they are.
+ */
+export const SEEN_WHILE_READING: ReadonlySet<NotificationReason> = new Set<NotificationReason>(['message', 'reply', 'mention', 'question', 'dm']);
+
 export interface DeliveryPorts {
   /** False when the operator has not configured VAPID keys: jobs complete as skipped. */
   available: boolean;
@@ -67,6 +73,11 @@ export interface DeliveryPorts {
    * notification's reason or its place is muted. Absent for callers without preferences.
    */
   stillWanted?: (userId: string, notification: NotificationRecord) => Promise<boolean>;
+  /**
+   * Whether the recipient is looking at this place right now (#1643): a tab of theirs shows that space's conversation or that direct message in a
+   * visible window. Safari has no invisible push, so the service worker cannot hide one: the server does not send it. Absent for callers without it.
+   */
+  reading?: (userId: string, source: NotificationSourceRef) => boolean;
   /** Whether the recipient's current quiet hours cover now: nothing is sent then, and nothing later (C-31). */
   quiet?: (userId: string) => Promise<boolean>;
   /** The recipient's "Hide previews" (#1346) right now: true sends only who and where. Absent for callers without preferences: previews show. */
@@ -99,6 +110,7 @@ export async function deliverPushJob(ports: DeliveryPorts, job: PushSendJob): Pr
   if (!decision.visible) return { outcome: 'skipped', reason: 'recipient can no longer see the notification source' };
   if (ports.stillWanted && !await ports.stillWanted(job.userId, notification)) return { outcome: 'skipped', reason: 'push turned off or place muted' };
   if (await ports.quiet?.(job.userId)) return { outcome: 'skipped', reason: 'quiet hours' };
+  if (notification.reason && SEEN_WHILE_READING.has(notification.reason) && ports.reading?.(job.userId, notification.source)) return { outcome: 'skipped', reason: 'the recipient is reading this place' };
   const violation = pushEndpointViolation(subscription.endpoint);
   if (violation) {
     await ports.targets.recordFailure(subscription.id, null);

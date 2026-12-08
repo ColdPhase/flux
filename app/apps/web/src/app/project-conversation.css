@@ -177,7 +177,8 @@ button.project-convo__contribution { cursor: pointer; }
 .project-convo__message.is-continued > .project-convo__message-meta { display: none; }
 .project-convo__message.is-open, .project-convo__message.is-arrived, .project-convo__message.is-mine.is-arrived { box-shadow: none; background: none; }
 .project-convo__message.is-arrived > .message-bubble { background: var(--sub); }
-/* Spokój rule 6, #863: an arrived message is marked by a soft fill that fades over --dur-highlight (600 ms at most), never by a
+/* The address's own :target styling is not used (#1652): it framed the whole row, its empty face lane too, and stayed after the fade.
+   Spokój rule 6, #863: an arrived message is marked by a soft fill that fades over --dur-highlight (600 ms at most), never by a
    ring or a bar; while its thread is open it keeps the fill as the open root. The "Source of #1" tag below is a label, not a fill: it
    is text to be read, so it stays two seconds (messageParts.tsx) and then goes without any motion. */
 .project-convo__message.is-arrived:not(.is-open) > .message-bubble { animation: convo-arrived var(--dur-highlight) var(--ease-out) forwards; }

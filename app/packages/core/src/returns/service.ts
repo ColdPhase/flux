@@ -458,6 +458,17 @@ export function createReturnUseCases(ports: ReturnPorts) {
       return pointOf(place, await returns.advance(userId, resolved, seq));
     },
 
+    /**
+     * The person has read a space to its end (#1650): its point moves to their newest change, as leaving the space would, so a phone that
+     * never leaves (the app is put away, or closed by the system) still reports what it read. Only forward, like every save.
+     */
+    async readThrough(principal: Principal, place: Extract<ReturnPlace, { type: 'project' }>): Promise<void> {
+      const userId = human(principal);
+      const resolved = await resolve(principal, parseReturnPlace(place));
+      const last = await returns.lastEvent(`human:${userId}`);
+      if (last) await returns.advance(userId, resolved, last.seq);
+    },
+
     /** Moves the point back to the previous visit, so the same changes show again next time. */
     async restore(principal: Principal, input: { place: ReturnPlace }): Promise<ReturnPoint> {
       const userId = human(principal);

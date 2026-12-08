@@ -231,7 +231,9 @@ class RoundFifteenTalk(unittest.TestCase):
         for _ in range(6):
             if card.count():
                 break
-            page.get_by_role("button", name="Load earlier messages").click()
+            # Earlier messages load by themselves when the reader comes up to the top (#1654).
+            expect(page.locator(".project-convo__feed")).not_to_have_class(re.compile("is-opening"))
+            page.locator(".project-convo__feed").evaluate("el => { el.scrollTop = 0; }")
             page.wait_for_timeout(1200)
         expect(card).to_have_count(1)
         feed = page.locator(".project-convo__feed")

@@ -692,8 +692,8 @@ class ReturnToOrigin(unittest.TestCase):
                         expect(page.locator(feed)).to_be_visible()
                         page.wait_for_timeout(1500)
                         expect(page.locator(f"{feed} [data-unread-start]")).to_have_count(0)
-                        # Message 8 is older than the newest 50: the reader reads back to it.
-                        page.get_by_role("button", name="Show earlier messages").click()
+                        # Message 8 is older than the newest 50: the reader comes up to the top and the earlier messages load by themselves (#1654).
+                        page.locator(feed).evaluate("el => { el.scrollTop = 0; }")
                     # The reader puts message 8 48 px below the top.
                     expect(page.locator(target)).to_have_count(1)
                     self.read_at(page, feed, target, 48)
@@ -744,7 +744,7 @@ class ReturnToOrigin(unittest.TestCase):
                 expect(page.locator("[data-dm-thread]")).to_be_visible()
                 expect(page.locator(feed)).to_be_visible()
                 page.wait_for_timeout(1500)
-                page.get_by_role("button", name="Show earlier replies").click()
+                page.locator(feed).evaluate("el => { el.scrollTop = 0; }")  # the earlier replies load by themselves at the top (#1654)
                 expect(page.locator(target)).to_have_count(1)
                 self.read_at(page, feed, target, 48)
                 page.locator("#dm-thread-composer").fill("Draft reply: the range first")

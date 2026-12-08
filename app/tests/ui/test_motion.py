@@ -337,6 +337,9 @@ class MotionJourney(unittest.TestCase):
         expect(arrived).to_be_in_viewport()
         expect(arrived).to_have_attribute("data-arrival", "animated")
         self.assertEqual(page.locator(".project-convo__feed.is-stream [data-arrival]").count(), 1)
+        # Earlier history that joins above never animates either (counted from here to the end): no entry of the stream is animated.
+        page.evaluate("""() => { window.__entryAnimations = 0; const animate = Element.prototype.animate;
+          Element.prototype.animate = function (...args) { if (this.matches?.('.project-convo__message, .convo-notice')) window.__entryAnimations++; return animate.apply(this, args); }; }""")
         # A reader with earlier content is not moved; a quiet line says what is new below.
         feed.hover()
         page.mouse.wheel(0, -2400)
@@ -356,11 +359,9 @@ class MotionJourney(unittest.TestCase):
         line.get_by_role("button").click()
         expect(late).to_be_in_viewport()
         expect(line.get_by_role("button")).to_have_count(0)
-        # Earlier history loaded above never animates either: no entry of the stream is animated.
-        page.evaluate("""() => { window.__entryAnimations = 0; const animate = Element.prototype.animate;
-          Element.prototype.animate = function (...args) { if (this.matches?.('.project-convo__message, .convo-notice')) window.__entryAnimations++; return animate.apply(this, args); }; }""")
+        # They load by themselves as the reader comes up to the top (#1654), and joining above never animates: the counter was installed before the wheel above.
         loaded = page.locator(".project-convo__feed.is-stream li.project-convo__message").count()
-        page.get_by_role("button", name="Load earlier messages").click()
+        page.locator(".project-convo__feed").evaluate("el => { el.scrollTop = 0; }")
         expect(page.locator(".project-convo__feed.is-stream li.project-convo__message")).not_to_have_count(loaded)
         self.assertGreater(page.locator(".project-convo__feed.is-stream li.project-convo__message").count(), loaded)
         page.wait_for_timeout(300)

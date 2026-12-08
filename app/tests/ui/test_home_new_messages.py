@@ -236,6 +236,33 @@ class HomeNewMessages(unittest.TestCase):
         expect(self.rows(page)).to_have_count(5)
         shot(page, "home-new-messages-computer-dark")
 
+    # ---------------------------------------------------------------- #1650: reading further moves the point, with no leaving
+
+    def test_08_a_space_read_to_its_end_on_the_phone_leaves_homes_list_though_the_phone_never_left_it(self) -> None:
+        name = "Late reading"
+        self.spaces[name] = self.post("ada", f"/api/v1/workspaces/{self.workspace_id}/projects", {"name": name, "visibility": "workspace"})["id"]
+        self.say("jonas", name, "First of the late notes")
+        self.say("jonas", name, "Second of the late notes")
+        home = self.page()
+        home.goto("/")
+        expect(self.rows(home).filter(has_text=name)).to_have_count(1)
+        # The phone opens the space and reads it to its end; it stays there (the way a person reads on a phone: the screen stays on the conversation).
+        phone = self.page(phone=True)
+        phone.goto(f"/projects/{self.spaces[name]}")
+        expect(phone.get_by_text("Second of the late notes").first).to_be_visible()
+        phone.wait_for_timeout(2500)
+        # The computer's Home, when its window comes back to the person, no longer lists the space as new: nothing in it is unread.
+        for _ in range(40):
+            home.evaluate("() => window.dispatchEvent(new Event('focus'))")
+            if not self.rows(home).filter(has_text=name).count():
+                break
+            home.wait_for_timeout(500)
+        expect(self.rows(home).filter(has_text=name)).to_have_count(0)
+        # A message that arrives after that is new again.
+        self.say("jonas", name, "A third note, after the reading")
+        expect(self.rows(home).filter(has_text=name)).to_have_count(1, timeout=20000)
+        expect(self.rows(home).filter(has_text=name)).to_contain_text("A third note, after the reading")
+
 
 if __name__ == "__main__":
     unittest.main()

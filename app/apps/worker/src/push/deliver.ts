@@ -7,6 +7,7 @@ import {
   deliverPushJob,
   policySourceReader,
   type DeliveryOutcome,
+  type NotificationSourceRef,
   type PushSender,
   type PushSenderConfig,
   type PushSendJob,
@@ -83,6 +84,8 @@ export interface DeliveryDependencies {
   agent?: https.Agent;
   /** The worker's one VAPID authorizer, so deliveries reuse a JWT per push service. */
   vapid: VapidAuthorizer;
+  /** Who is looking at what (#1643): a message in the place a person is reading is not pushed to them. */
+  reading?: (userId: string, source: NotificationSourceRef) => boolean;
   log?: (message: string, details?: Record<string, unknown>) => void;
 }
 
@@ -99,6 +102,7 @@ export async function deliverPush(deps: DeliveryDependencies, job: PushSendJob):
     stillWanted: pushPreferenceCheck(db),
     quiet: pushQuietCheck(db),
     hidePreviews: pushHidePreviewsCheck(db),
+    reading: deps.reading,
     log: deps.log,
   }, job);
 }

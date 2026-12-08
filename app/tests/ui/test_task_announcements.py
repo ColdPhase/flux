@@ -205,7 +205,8 @@ class TaskAnnouncements(unittest.TestCase):
             assert_author_column(self, item, DESKTOP["width"], "actual task event creator")
         # The early task's announcement waits with the earlier roots, then appears in its place.
         expect(self.notice(page, self.ids["early"])).to_have_count(0)
-        stream.get_by_role("button", name="Load earlier messages").click()
+        expect(page.locator(".project-convo__feed")).not_to_have_class(re.compile("is-opening"))
+        page.locator(".project-convo__feed").evaluate("el => { el.scrollTop = 0; }")  # earlier roots load by themselves at the top (#1654)
         expect(self.notice(page, self.ids["early"])).to_have_count(1)
         order = self.stream_order(page)
         self.assertLess(order.index(f"task:{self.ids['early']}"), order.index(f"message-{self.ids['question']}"))
@@ -568,12 +569,16 @@ class TaskAnnouncements(unittest.TestCase):
         page.goto(f"/projects/{self.ids['busy']}")
         expect(page.locator(".project-convo__message").last).to_be_in_viewport()
         page.wait_for_timeout(2500)
+        earlier: list = []
+        page.route(re.compile(r".*/conversation-roots\?.*before="), lambda route: earlier.append(route))
         page.locator(".project-convo__feed").evaluate("feed => { feed.scrollTop = 0; }")
         first = page.locator(".project-convo__message", has_text="Later note 02 on the board.")
         expect(first).to_be_in_viewport()
+        # The earlier roots are asked for by themselves at the top (#1654); the answer is held while the reader's place is measured.
+        self.wait_for(page, lambda: bool(earlier), "the stream asks for the earlier roots by itself")
         page.wait_for_timeout(300)
         before = first.bounding_box()
-        page.get_by_role("button", name="Load earlier messages").click()
+        earlier.pop().continue_()
         expect(page.locator(".project-convo__message", has_text=LINKED)).to_have_count(1)
         page.wait_for_timeout(300)
         loaded = first.bounding_box()

@@ -17,6 +17,22 @@ function readPosition(key: string): Position | null {
   } catch { return null; }
 }
 
+function layoutTop(el: HTMLElement) {
+  let top = 0;
+  for (let node: HTMLElement | null = el; node; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
+  return top;
+}
+
+/**
+ * Where an element stands in the pane as it is laid out, in the viewport's coordinates (#1628). A row that moved to another group slides
+ * to its place (a transform, rowMotion): `getBoundingClientRect` reads where the slide has drawn it, so a scroll that follows it
+ * lands somewhere else than the row ends up. The layout does not include the slide.
+ */
+export function laidOut(el: HTMLElement, pane: HTMLElement): { top: number; bottom: number } {
+  const top = pane.getBoundingClientRect().top + layoutTop(el) - layoutTop(pane) - pane.scrollTop;
+  return { top, bottom: top + el.offsetHeight };
+}
+
 /** Restore after the bounded page arrives; loading DOM must never erase a saved anchor. */
 export function useWorkReadingPosition(ref: RefObject<HTMLElement | null>, key: string, ready: boolean, observation?: string) {
   const save = useCallback(() => {
@@ -53,7 +69,10 @@ export function useWorkReadingPosition(ref: RefObject<HTMLElement | null>, key: 
       if (document.activeElement !== target || !pane.contains(target)) return;
       const bounds = pane.getBoundingClientRect();
       const top = Math.max(bounds.top, controls?.getBoundingClientRect().bottom ?? bounds.top) + 8;
-      const row = target.getBoundingClientRect();
+      const row = laidOut(target, pane);
+      // Only a row the browser itself brought to the pane's edge: focus the app moved to a row far outside (the focus kept near the one that
+      // left, #1628) is not scrolled to, or the List would jump away from what the person is looking at.
+      if (row.bottom <= bounds.top || row.top >= bounds.bottom) return;
       if (row.top < top) pane.scrollTop += row.top - top;
       else if (row.bottom > bounds.bottom) pane.scrollTop += row.bottom - bounds.bottom;
     };

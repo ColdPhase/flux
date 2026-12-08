@@ -1326,8 +1326,11 @@ class AppShellJourney(unittest.TestCase):
         stream = owner.get_by_role("region", name="Messages")
         roots = stream.locator(".project-convo__message")
         expect(roots).to_have_count(50)
+        # Earlier windows load by themselves as the reader comes up to the top, with no tap on the row (#1654); one window at a time.
+        expect(stream.get_by_role("button", name="Load earlier messages")).to_have_count(1)
+        expect(owner.locator(".project-convo__feed")).not_to_have_class(re.compile("is-opening"))
         for loaded_count in (100, 101):
-            stream.get_by_role("button", name="Load earlier messages").click()
+            owner.locator(".project-convo__feed").evaluate("el => { el.scrollTop = 0; }")
             expect(roots).to_have_count(loaded_count)
         expect(stream.get_by_role("button", name="Load earlier messages")).to_have_count(0)
         expect(roots.first).to_contain_text("Thread 000")
@@ -1341,8 +1344,10 @@ class AppShellJourney(unittest.TestCase):
         # The thread beside the stream holds the replies; its root (sequence 1) sits at its top (UI116-1).
         replies = thread_of(owner).locator(".project-convo__message")
         expect(replies).to_have_count(50)
+        expect(owner.get_by_role("button", name="Load earlier replies")).to_have_count(1)
+        expect(owner.locator(".thread__feed")).not_to_have_class(re.compile("is-opening"))
         for loaded_count in (100, 120):
-            owner.get_by_role("button", name="Load earlier replies").click()
+            owner.locator(".thread__feed").evaluate("el => { el.scrollTop = 0; }")
             expect(replies).to_have_count(loaded_count)
         expect(owner.get_by_role("button", name="Load earlier replies")).to_have_count(0)
         expect(thread_of(owner).locator(".thread__root")).to_contain_text("Thread 000")
