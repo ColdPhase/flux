@@ -72,7 +72,7 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
    */
   const resolve = useCallback((item: NeedsYouItem, command: ResolveNeedsYouCommand, message: string) => {
     const current = latest.current;
-    const changesTask = command.action === 'done' && (item.kind === 'task' || item.kind === 'blocked');
+    const changesTask = command.action === 'done' && ((item.kind === 'task' && !!item.task) || item.kind === 'blocked');
     const stored = resolveNeedsYou(item.key, command).then(announceInboxChange);
     const intent = current.hide(item.key, stored);
     stored.catch((error: unknown) => {
@@ -179,6 +179,13 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
         void navigate(item.url, { state: { openThread: true, openPushed: true, ...(write ? { focusComposer: true } : {}) } });
       }
       else void navigate(item.url, { state: { openPushed: true } });
+    }, false),
+
+    // One of the tasks one giver gave you in 10 minutes (#1716): it opens in its own space (they may be in several) as a task given to you
+    // does, and the item stays for the others.
+    openTask: once((item: NeedsYouItem, workId: string) => {
+      const task = item.tasks?.find((given) => given.workId === workId);
+      if (task) void navigate(`/projects/${task.projectId}/tasks?open=work:${workId}`, { state: { openPushed: true } });
     }, false),
 
     applyChanges: once((item: NeedsYouItem) => {

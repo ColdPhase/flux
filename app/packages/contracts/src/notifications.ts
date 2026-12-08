@@ -192,3 +192,14 @@ export interface UnsubscribeResponse {
 
 /** Fixed subject of every notification email: it never names a project, person or message. */
 export const NOTIFICATION_EMAIL_SUBJECT = 'New activity in Flux';
+
+/**
+ * The link of the one notification for the tasks one giver (an agent or a local client) gave a person, once it is more than one (#1716): the
+ * Inbox, where its one Task item lists them. An `assigned` notification with this link is such a group.
+ */
+export const GIVEN_TASKS_URL = '/inbox';
+/**
+ * How long after the first task one giver gives a person its later tasks to them join that task's notification (founder decision, Hubert,
+ * 2026-12-08, #1716): 10 minutes from the first, by the tasks' creation events; a task after that starts a new notification.
+ */
+export const GIVEN_TASKS_WINDOW_MS = 10 * 60_000;

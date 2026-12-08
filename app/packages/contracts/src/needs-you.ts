@@ -141,6 +141,14 @@ export interface NeedsYouItem {
    * finish it (founder decision 2026-11-15): Done on a Task item is the task's own change to Done.
    */
   task?: { workId: string; number: number; version: number } | null;
+  /**
+   * Set for the `task` item of the tasks one giver (an agent or a local client) gave you within 10 minutes (#1716), in the place of `task`:
+   * those still open and yours, not undone, in the order they were made; each opens on its own. Its key is the `note:<id>` of their one
+   * notification ("Ada's Planner gave you 3 tasks"). It is listed for 14 days, opened or not, until Done or Not now, which act on the item and
+   * never change a task; it leaves when none of its tasks is left (Undo, per run or per client action, takes back its own). The tasks may be in
+   * several spaces: every task names its own.
+   */
+  tasks?: { workId: string; projectId: string; number: number; title: string }[] | null;
   /** Set for a call started in your space or an invitation to one (F-041): the call to Join. Listed only while someone is in it. */
   call?: { projectId: string; sessionId: string } | null;
   /** The task "Not now: when #N is done" waits for; null when the item has none. */

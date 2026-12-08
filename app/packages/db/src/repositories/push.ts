@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { removedName } from '@flux/contracts';
-import { assignmentNotificationActive, assignmentNotificationsReverted } from './notification-lifecycle.js';
+import { GIVEN_TASKS_URL, removedName } from '@flux/contracts';
+import { assignmentNotificationActive, assignmentNotificationsReverted, givenGroupTasks } from './notification-lifecycle.js';
 import * as schema from '../schema.js';
 import { hiddenNotice, notificationHiddenWhileAiOff } from './space-ai.js';
 
@@ -181,19 +181,22 @@ export function notificationRows(db: DbExecutor) {
       if (!options.from) return records;
       const senders = await sendersOf(db, rows.map((row) => row.notification));
       const given = await givenTasks(db, rows.map((row) => row.notification));
+      const groups = await givenGroupTasks(db, rows.map((row) => row.notification));
       return records.map((record, at) => {
         const id = rows[at]!.notification.id;
         const from = senders.get(id);
         const task = given.get(id);
-        return { ...record, ...(from ? { from } : {}), ...(task ? { given: task } : {}) };
+        return { ...record, ...(from ? { from } : {}), ...(task ? { given: task } : {}), ...(groups.has(id) ? { group: groups.get(id)! } : {}) };
       });
     },
     /**
      * The notifications that can be items of the Inbox's "Needs you" queue (#342), newest first, however many other notifications are newer
      * (an ordinary message never pushes a question out): mentions and invitations since `since` that are unread or in `keep` (done today),
      * questions since `since` read or not (an agent question finds the notification that announced it), and `assigned` ones that are unread or
-     * in `keep`. With each unread `assigned` one come the read ones that gave the same task later (the newest gives the item). Read from the
-     * partial index `notifications_needs_idx` (migration 0094), which holds only these four reasons, with who each row comes from and its task.
+     * in `keep`. With each unread `assigned` one come the read ones that gave the same task later (the newest gives the item). A giver's one
+     * notification of the tasks it gave in 10 minutes (#1716, its link the Inbox) comes since `since` read or not, with those tasks (`group`). Read
+     * from the partial index `notifications_needs_idx` (migration 0094), which holds only these four reasons, with who each row comes from and
+     * its task.
      */
     async listNeeds(userId: string, audience: SQL, options: { since: Date; keep: readonly string[]; limit: number }) {
       const keep = options.keep.filter((id) => UUID.test(id));
@@ -203,7 +206,8 @@ export function notificationRows(db: DbExecutor) {
         sql`NOT ${hiddenNotice(n)}`);
       const rows = await db.select({ notification: n }).from(n)
         .where(and(wanted, sql`((${n.reason} IN ('mention', 'question', 'invitation') AND ${n.createdAt} >= ${options.since}
-          AND (${n.readAt} IS NULL OR ${n.reason} = 'question' OR ${kept})) OR (${n.reason} = 'assigned' AND (${n.readAt} IS NULL OR ${kept})))`))
+          AND (${n.readAt} IS NULL OR ${n.reason} = 'question' OR ${kept})) OR (${n.reason} = 'assigned' AND (${n.readAt} IS NULL OR ${kept}))
+          OR (${n.reason} = 'assigned' AND ${n.url} = ${GIVEN_TASKS_URL} AND ${n.createdAt} >= ${options.since}))`))
         .orderBy(desc(n.createdAt), desc(n.id)).limit(options.limit);
       const given = await givenTasks(db, rows.map((row) => row.notification));
       const open = rows.filter((row) => !row.notification.readAt && given.has(row.notification.id));
@@ -223,11 +227,12 @@ export function notificationRows(db: DbExecutor) {
       }
       const records = await withHistories(rows);
       const senders = await sendersOf(db, rows.map((row) => row.notification));
+      const groups = await givenGroupTasks(db, rows.map((row) => row.notification));
       return records.map((record, at) => {
         const id = rows[at]!.notification.id;
         const from = senders.get(id);
         const task = given.get(id);
-        return { ...record, ...(from ? { from } : {}), ...(task ? { given: task } : {}) };
+        return { ...record, ...(from ? { from } : {}), ...(task ? { given: task } : {}), ...(groups.has(id) ? { group: groups.get(id)! } : {}) };
       });
     },
     /**

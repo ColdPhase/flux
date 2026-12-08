@@ -157,6 +157,20 @@ export interface WaitingChangeFacts {
   words: string;
 }
 
+/**
+ * The tasks one giver gave a person within 10 minutes (#1716, `GIVEN_TASKS_WINDOW_MS`). The giver is the agent that made the task, a server
+ * agent or the agent behind a local client's connection. It comes with its name and owner (marked when removed from the company), the
+ * person's notification whose window this task is in, if there is one, and how many of that window's tasks are the person's now and not
+ * undone. The window starts at that notification's event, or at this task's when there is none.
+ */
+export interface GivenTasksFacts {
+  agentName: string;
+  ownerId: string;
+  ownerRemoved: boolean;
+  count: number;
+  notice: { id: string; title: string; body: string; url: string | null } | null;
+}
+
 /** Current domain rows the generator needs to explain an event. No access decisions. */
 export interface NotificationFacts {
   /** Human user ids in the event's recorded audience (`event_audience`, decided at write time). */
@@ -171,6 +185,8 @@ export interface NotificationFacts {
   liveSession(sessionId: string): Promise<LiveSessionFacts | null>;
   /** Null unless the change still waits for its owner's OK (#1186). */
   waitingChange(changeId: string): Promise<WaitingChangeFacts | null>;
+  /** The tasks the agent `agentId` gave `userId` in the 10 minutes this task's creation event is in (#1716). Absent: no task is grouped. */
+  givenTasks?(eventId: string, agentId: string, userId: string): Promise<GivenTasksFacts | null>;
   names(userIds: string[]): Promise<Map<string, string>>;
   /**
    * Of these people, who chose the level "Everything": only they get a `message` notification (C-65, #1550), which `channelsOf` gives no
@@ -251,6 +267,13 @@ export interface GeneratorPorts {
   authorizer: SourceReadAuthorizer;
   /** Inserts once per (recipient, event); false when it already exists. */
   insertNotification(notification: GeneratedNotification): Promise<boolean>;
+  /**
+   * Writes the new words of the one notification of the tasks a giver gave a person (#1716, `GivenTasksFacts.notice`): it is unread and the newest again, and the person's Done or Not now of its Inbox item is
+   * forgotten, so the item is there again with the new task.
+   */
+  regroupNotice?(id: string, userId: string, words: { title: string; body: string; url: string }): Promise<void>;
+  /** Whether a push of this notification to this subscription is queued and not sent yet: it will say the notification's words as they are then. */
+  pushWaiting?(job: PushSendJob): Promise<boolean>;
   deliverableSubscriptions(userId: string): Promise<string[]>;
   /** Whether an email about the same source was queued for this person since `since`. */
   emailedRecently(userId: string, source: SourceLookup, since: Date): Promise<boolean>;

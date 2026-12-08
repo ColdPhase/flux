@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assistantChangeWords, assistantWorkChangeArgs, DM_NOTIFICATIONS_CHANGED_EVENT, messagePreview, PROJECT_NOTIFICATIONS_CHANGED_EVENT } from '@flux/contracts';
+import { assistantChangeWords, assistantWorkChangeArgs, DM_NOTIFICATIONS_CHANGED_EVENT, GIVEN_TASKS_WINDOW_MS, messagePreview, PROJECT_NOTIFICATIONS_CHANGED_EVENT } from '@flux/contracts';
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import { openRows } from '../sealing.js';
@@ -96,6 +96,10 @@ export function notificationGeneratorRows(db: DbExecutor) {
         answer: row.answer === true, fromActor: row.from,
       }).onConflictDoNothing({ target: [n.userId, n.eventId], where: sql`${n.eventId} IS NOT NULL` }).returning({ id: n.id });
       return inserted.length > 0;
+    },
+    /** The giver's one notification says its new words, and is unread and the newest again (#1716). */
+    async regroupNotice(id: string, words: { title: string; body: string; url: string }) {
+      await db.update(n).set({ title: words.title, body: words.body, url: words.url, readAt: null, createdAt: sql`now()` }).where(eq(n.id, id));
     },
     async emailedRecently(userId: string, source: { type: string; id: string }, since: Date) {
       const rows = await db.select({ id: ob.id }).from(ob).innerJoin(n, eq(n.id, ob.notificationId))
@@ -373,6 +377,39 @@ export function notificationFactRows(db: DbExecutor) {
       };
     },
 
+    /**
+     * The tasks the agent `agentId` (a server agent, or the one behind a local client's connection) gave `userId` in 10 minutes (#1716): the
+     * agent's name and owner; the person's notification of the creation of a task by that agent that named them its owner, from the same
+     * window as this one (`eventId`), the newest; and how many of the agent's tasks to them, made from that notification's event, or from this
+     * one when there is none, to 10 minutes after it, are theirs now and not undone. The window runs by the order the events were committed
+     * (`seq`, the order the generator reads them in) from its first event, and by their times to 10 minutes after it: two creations at once
+     * can be committed in the opposite order to the one they started in, and the one read second is then not a window of its own. Every read
+     * is bounded by time: the person's notifications since 10 minutes before this event, and the company's events within 10 minutes of the
+     * window's start (`events_workspace_idx`). Null when the agent is not found.
+     */
+    async givenTasks(eventId: string, agentId: string, userId: string) {
+      const window = sql`(${GIVEN_TASKS_WINDOW_MS} * interval '1 millisecond')`;
+      const actor = `agent:${agentId}`;
+      const [row] = (await db.execute(sql`WITH me AS (SELECT created_at, seq, workspace_id FROM events WHERE id = ${eventId}::uuid AND workspace_id IS NOT NULL),
+        notice AS (SELECT n.id, n.title, n.body, n.url, e.created_at AS start, e.seq AS first FROM notifications n JOIN events e ON e.id = n.event_id, me
+          WHERE n.user_id = ${userId} AND n.reason = 'assigned' AND n.created_at >= me.created_at - ${window}
+            AND e.kind = 'project.work_created.v1' AND e.actor_id = ${actor} AND e.data->>'assignedTo' = ${userId} AND e.workspace_id = me.workspace_id
+            AND e.seq <= me.seq AND e.created_at >= me.created_at - ${window}
+          ORDER BY e.seq DESC LIMIT 1),
+        span AS (SELECT coalesce((SELECT start FROM notice), me.created_at) AS start, coalesce((SELECT first FROM notice), me.seq) AS first, me.workspace_id FROM me)
+        SELECT a.name AS "agentName", a.owner_user_id AS "ownerId",
+          EXISTS (SELECT 1 FROM workspaces w JOIN workspace_removed_people r ON r.workspace_id = coalesce(w.company_workspace_id, w.id)
+            WHERE w.id = a.workspace_id AND r.user_id = a.owner_user_id) AS "ownerRemoved",
+          (SELECT json_build_object('id', id, 'title', title, 'body', body, 'url', url) FROM notice) AS notice,
+          (SELECT count(*)::int FROM span, events g JOIN project_work_items w ON w.id = (g.data->>'workId')::uuid
+            WHERE g.workspace_id = span.workspace_id AND g.seq >= span.first AND g.created_at >= span.start - ${window} AND g.created_at <= span.start + ${window}
+              AND g.kind = 'project.work_created.v1' AND g.actor_id = ${actor} AND g.data->>'assignedTo' = ${userId}
+              AND w.owner_user_id = ${userId} AND w.creation_reverted_at IS NULL) AS count
+        FROM me JOIN agents a ON a.id = ${agentId}::uuid`)).rows as {
+          agentName: string; ownerId: string; ownerRemoved: boolean; count: number;
+          notice: { id: string; title: string; body: string; url: string | null } | null }[];
+      return row ?? null;
+    },
     /**
      * What the run (or local client) of this change still has waiting for its owner's OK (#1186): its oldest waiting change, with the
      * agent's name and the change in words, or null when nothing of it waits any more (all decided before the notification was written).

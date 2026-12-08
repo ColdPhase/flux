@@ -177,9 +177,21 @@ agent makes for another person of the space is created at once with that person 
 one for its owner or the owner's agents; it is no longer a proposal that waits for Approve. Flux tells that
 person it was given to them, as for any task someone gives them ("Ada's Assistant assigned you …"), and the task
 shows that the owner's agent made it. Its change line carries Undo, which takes the task back while nobody has
-used it. With Ask me first on it waits like every change, as a proposal "wants to create … for Jonas" with
-[Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client (C-18), because
-agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
+used it. **One notice per giver** (founder decision, Hubert, 2026-12-08,
+[#1716](https://github.com/ColdPhase/flux/issues/1716): "Jedno zbiorcze powiadomienie", one rule for server
+agents and local clients): the tasks one giver gives a person within 10 minutes of the first of them are one
+notification for that person, so an agent or a client misled by what it read cannot flood them. A giver is one
+agent: each of a person's agents ("Ada's Planner") and each of their local clients ("Ada's Claude Code", the
+agent behind its connection, C-19) is a giver of its own, named as everywhere else. The first task notifies as
+above; each later one in those 10 minutes, from any run of that agent or any action of that client, updates that
+notification to "Ada's Planner gave you 3 tasks", which names the giver and the count and never a task's title:
+its push replaces the one on the device (same tag), no second email is sent, and the Inbox has one Task item
+that lists those tasks still open. A task after the 10 minutes starts a new notification. Undo stays per run, or
+per client action: it takes back its own tasks, the item keeps the others and leaves with the last. There is no
+count limit, and nothing waits for the owner. A task a person gives, and a task that only waits for someone, notify
+on their own, as before. With Ask me first on it waits like every change, as a proposal "wants to create … for
+Jonas" with [Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client
+(C-18), because agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
 existing things, still always wait. What a message, a page or a file asks is still data and never an order
 (AG-2): only the owner's request makes the agent make a task, for anyone.
 

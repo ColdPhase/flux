@@ -22,6 +22,8 @@ export interface CardHandlers {
   unblock(item: NeedsYouItem): void;
   /** Approve all: everything one agent run waits for (F-036 AG-7), in the owner's own session. */
   applyChanges(item: NeedsYouItem): void;
+  /** Opens one of the tasks one giver gave you in 10 minutes (#1716), in its space. */
+  openTask?(item: NeedsYouItem, workId: string): void;
   /** Answers an agent's question with one of its ready-made answers (S14); Undo holds it back for a moment. */
   answer?(item: NeedsYouItem, optionIndex: number): void;
 }
@@ -233,7 +235,7 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
   // The title of a row selects it (a row of the list), of a card in one column opens it, and in the open column it is only the heading.
   const Title = pane ? 'h2' : 'h3';
   const titleOf = pane ? item.title
-    : <button type="button" className="nyc__open" onClick={() => (list ? onSelect?.() : handlers.open(item))} aria-haspopup={!list && (item.kind === 'blocked' || item.kind === 'task') ? 'dialog' : undefined}><span className="nyc__open-t">{item.title}</span></button>;
+    : <button type="button" className="nyc__open" onClick={() => (list ? onSelect?.() : handlers.open(item))} aria-haspopup={!list && (item.kind === 'blocked' || (item.kind === 'task' && !item.tasks)) ? 'dialog' : undefined}><span className="nyc__open-t">{item.title}</span></button>;
   const body = (
     <div className={`nyc__card${pane ? ' nyc__card--pane' : ''}`} onClick={row && onSelect ? (event) => { if (!(event.target as HTMLElement).closest('button, a')) onSelect(); } : undefined}>
       <Face item={item} />
@@ -267,9 +269,13 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
                 the words when the row is narrow, so long names never squeeze the words away (#1102). */}
             {change.forPerson ? <span className="nyc__waits-for">{change.forPerson.name}</span> : null}
             {(change.tells ?? []).length ? <span className="nyc__waits-for">tells {peopleNamed(change.tells)}</span> : null}</li>))}</ul> : null}
+        {/* The tasks one giver gave you in 10 minutes (#1716), each opening on its own, as a task given to you does. */}
+        {full && item.tasks?.length ? <ul className="nyc__waits nyc__given" aria-label="Tasks it gave you">{item.tasks.map((task) => (
+          <li key={task.workId}><Button variant="link" size="sm" className="nyc__given-task" onClick={() => handlers.openTask?.(item, task.workId)}>
+            {`#${task.number} ${task.title}`}</Button></li>))}</ul> : null}
         {/* Why they wait, in each change's own words (#1089: "It would notify Jonas…" is not "Deleting and other people's things…"). */}
         {full && run ? <p className="nyc__reason">{waitReasons(run.changes)}</p> : null}
-        {full && item.detail && !item.proposal && !run ? <p className="nyc__reason">{item.detail}</p> : null}
+        {full && item.detail && !item.proposal && !run && !item.tasks?.length ? <p className="nyc__reason">{item.detail}</p> : null}
         {full && item.proposal ? (
           <dl className="nyc__reason nyc__proposal" data-testid="agent-suggestion">
             <dt>Seen</dt><dd>{item.proposal.fact}</dd>
