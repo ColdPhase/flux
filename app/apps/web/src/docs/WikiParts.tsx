@@ -12,6 +12,7 @@ import { createDoc, docUrl, fetchProjectExport, listProjectDocs } from './api';
 import { DeletePageDialog, type DeletablePage } from './DeletePage';
 import { saveBlob } from './markdown-file';
 import { exportPage, hasPageFiles } from './pageExport';
+import { UnshownFileLink } from './WikiFiles';
 import { landOn } from './WikiRead';
 import { holdTyping } from './typeAhead';
 import { ClientChanges } from '../assistant/ClientChanges';
@@ -137,6 +138,7 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
       {/* A former saved source's link (#1508), under the title and above the text: a short text leaves the editor's room below it. */}
       {shown.url ? <p className="wiki-source"><a className="ui-link" href={shown.url} target="_blank" rel="noreferrer">Open source link</a></p> : null}
       <div className="wiki-body" onClick={onBodyClick}>{children}</div>
+      <UnshownFileLink docId={docId} body={shown.body()} />
     </article>
   );
 }

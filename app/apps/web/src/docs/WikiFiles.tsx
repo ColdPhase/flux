@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router';
 import type { EditorView } from '@codemirror/view';
-import { docFileIds, filePath, type MessageFile } from '@flux/contracts';
+import { docFileIds, filePath, looksLikePicture, type MessageFile } from '@flux/contracts';
 import { FileIcon, FileRow, PhotoViewer, typeLine, useFileBytes } from '../composer/Attachments';
 import { FileViewer } from '../composer/FileViewer';
 import { useFileLink } from '../composer/fileLink';
@@ -63,6 +64,30 @@ export function FileMissing({ name, block }: { name: string; block: boolean }) {
   return block
     ? <span className="doc-file__missing" role="note"><FileIcon name={name} /><span className="doc-file__missing-text"><span>{name}</span><small>Not available</small></span></span>
     : <span className="doc-file__missing doc-file__missing--inline">{name} <small>(not available)</small></span>;
+}
+
+/**
+ * A search result for a page's file (C-63, C-85) opens the page with `?file=<id>`, and the file's row or picture opens its preview. A file the text
+ * no longer refers to stays with the page for History, and is found by its name all the same: no row draws it, so its preview opens over the page here.
+ */
+export function UnshownFileLink({ docId, body }: { docId: string; body: string }) {
+  const wanted = new URLSearchParams(useLocation().search).get('file')?.toLowerCase() ?? null;
+  const shown = wanted !== null && docFileIds(body).includes(wanted);
+  const [read, setRead] = useState<{ id: string; file: MessageFile | null } | null>(null);
+  useEffect(() => {
+    if (!wanted || shown || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(wanted)) return;
+    const controller = new AbortController();
+    readPageFiles(docId, [wanted], controller.signal).then(([found]) => { if (!controller.signal.aborted) setRead({ id: wanted, file: found ?? null }); }, () => undefined);
+    return () => controller.abort();
+  }, [docId, wanted, shown]);
+  return !shown && read?.id === wanted && read.file ? <UnshownViewer file={read.file} /> : null;
+}
+function UnshownViewer({ file }: { file: MessageFile }) {
+  const link = useFileLink(file.id);
+  const format = file.video ? 'video' : previewFormat(file.name, file.size);
+  if (!link) return null;
+  if (looksLikePicture(file.name)) return <PhotoViewer photos={[file]} start={0} onClose={link.close} />;
+  return format ? <FileViewer file={file} format={format} page={link.page} onClose={link.close} /> : null;
 }
 
 /** What one placed reference draws, whatever surface it is on. */

@@ -279,6 +279,51 @@ class WikiFiles(unittest.TestCase):
         expect(ben.locator(f"{TEXT} .doc-file__picture img")).to_be_visible()
         expect(ben.locator(f"{TEXT} .doc-file__missing")).to_have_count(0)
 
+    @unittest.skipUnless(LIVE, "two people writing at once needs live editing")
+    def test_07_a_co_editor_typing_at_the_very_spot_keeps_the_reference_exact_and_undo_takes_only_it(self) -> None:
+        doc_id = self.new_doc("Same spot")
+        ada, ben = self.open(doc_id), self.open(doc_id)
+        held: list[Route] = []
+        ada.route("**/api/v1/docs/*/files?*", lambda route: held.append(route) if route.request.method == "POST" else route.continue_())
+        self.caret(ada, "Control+End")
+        self.paste(ada, [("image.png", "image/png", SHELF, 0)])
+        deadline = time.monotonic() + 10
+        while not held and time.monotonic() < deadline:
+            ada.wait_for_timeout(100)
+        self.assertTrue(held, "the upload is on its way")
+        # Ben types at the very place Ada's file will go, a sentence of his own, and keeps typing when the file arrives.
+        self.caret(ben, "Control+End")
+        ben.keyboard.type("Closing at 18:00.")
+        for page in (ada, ben):
+            self.same_text(page, f"{BODY}Closing at 18:00.")
+        held[0].continue_()
+        [picture] = self.refs(ada, 1)
+        both = f"{BODY}Closing at 18:00.\n\n![](flux:file/{picture})"
+        for page in (ada, ben):
+            self.same_text(page, both)
+        # Ben's sentence is never cut by the reference, and Ada's one Undo takes only her reference: his words stay, for both of them.
+        ada.keyboard.press("Control+z")
+        for page in (ada, ben):
+            self.same_text(page, f"{BODY}Closing at 18:00.")
+        self.assertEqual(ada.request.get(f"/api/v1/files/{picture}").status, 200, "the file stays with the page")
+
+    def test_08_a_search_result_for_a_file_the_text_no_longer_refers_to_opens_its_preview_over_the_page(self) -> None:
+        doc_id, stored, _, _ = self.page_with_files("Found by name")
+        # The current text of this page holds none of the files (its third version); search still finds them by name and opens the page with ?file=.
+        for name, shot_name in (("shelf.png", "picture"), ("probe-v2-drawing.pdf", "pdf")):
+            with self.subTest(file=name):
+                page = self.open(doc_id, path=f"/projects/{self.project_id}/docs/{doc_id}?file={stored[name]}")
+                dialog = page.get_by_role("dialog")
+                expect(dialog).to_be_visible()
+                page.keyboard.press("Escape")
+                expect(dialog).to_have_count(0)
+                self.assertNotIn("file=", page.url, f"closing takes the link out of the address ({shot_name})")
+        # A file of no page of this space opens nothing.
+        page = self.open(doc_id, path=f"/projects/{self.project_id}/docs/{doc_id}?file={uuid.uuid4()}")
+        expect(page.locator(".wiki-page")).to_be_visible()
+        page.wait_for_timeout(500)
+        expect(page.get_by_role("dialog")).to_have_count(0)
+
     def page_with_files(self, title: str) -> tuple[str, dict[str, str], str, int]:
         """A page whose second version refers to a stored picture, a stored PDF and a file that is gone, and whose third has none of them; answers the second's number."""
         doc_id = self.new_doc(title, "x")
