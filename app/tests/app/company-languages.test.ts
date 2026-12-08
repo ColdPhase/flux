@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import pg from 'pg';
 import { companyLanguagesPath, type CompanyLanguages, type Conversation, type SearchResponse, type StagedFile } from '@flux/contracts';
 import { catalogueLanguage, checkedPack, LANGUAGES, languageStemmer, OCR_PACKS_DIRECTORY, packFileName, packUrl, sha256Of, storePack, type LanguageEntry } from '@flux/core';
 import { companyLanguageRows, fileTextRows, rebuildSearchIndex, searchIndexStatement, SEARCH_INDEX_NEXT } from '@flux/db';
@@ -247,8 +246,7 @@ describe('the company\'s languages (C-84)', () => {
 
   test('OCR that gains a language wakes the file reader also when no earlier file is read again: the files that waited for a pack are queued by it', async () => {
     // Files sent while no chosen language had its pack wait with no languages (NULL); only a woken reader queues them (a restart, or this).
-    const listener = new pg.Client({ connectionString });
-    await listener.connect();
+    const listener = await pool.connect();
     await listener.query('LISTEN flux_file_text');
     let woken = false;
     listener.on('notification', () => { woken = true; });
@@ -257,7 +255,8 @@ describe('the company\'s languages (C-84)', () => {
       await companyLanguageRows(db).readWith(['pl', 'en']);
       for (let waited = 0; !woken; waited += 50) { assert.ok(waited < 5000, 'the file reader was not woken'); await sleep(50); }
     } finally {
-      await listener.end();
+      await listener.query('UNLISTEN flux_file_text');
+      listener.release();
       await pool.query(`UPDATE company_languages SET ocr_languages = '{pl,en}'`);
     }
   });
