@@ -8,6 +8,7 @@ import { FileViewer } from '../composer/FileViewer';
 import { useFileLink } from '../composer/fileLink';
 import { detailLine, previewFormat } from '../composer/fileKind';
 import { knownPageFiles, setPageFiles, type FileHosts, type KnownFile, type PageUploads } from '../editing/wikiFiles';
+import { Button } from '../ui';
 import { readPageFiles } from './api';
 import './wiki-files.css';
 
@@ -119,8 +120,8 @@ function UploadPlaceholder({ uploads, uploadKey }: { uploads: PageUploads; uploa
         {item.picture ? <span className="doc-file__upload-name">{item.name}</span> : null}
         <span role={item.state === 'failed' ? 'alert' : 'status'}>{words}</span>
         {item.state === 'failed' ? <>
-          <button type="button" className="doc-file__upload-act" onClick={() => uploads.retry(item.key)}>Retry</button>
-          <button type="button" className="doc-file__upload-act" onClick={() => uploads.remove(item.key)}>Remove</button>
+          <Button variant="secondary" size="sm" onClick={() => uploads.retry(item.key)}>Retry</Button>
+          <Button variant="secondary" size="sm" onClick={() => uploads.remove(item.key)}>Remove</Button>
         </> : null}
       </span>
       {item.state === 'sending' ? <span className="doc-file__progress" aria-hidden="true"><span style={{ width: `${Math.round(item.progress * 100)}%` }} /></span> : null}

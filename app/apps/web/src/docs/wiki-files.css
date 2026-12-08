@@ -36,10 +36,6 @@
 .doc-file__upload-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-file__upload-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; color: var(--t3); font-size: var(--fs-sm); line-height: 1.4; }
 .doc-file__upload[data-upload-state="failed"] .doc-file__upload-line { color: var(--t2); }
-.doc-file__upload-act { min-height: var(--ctl); padding: 0 10px; border: 0; border-radius: var(--r-btn); background: var(--sub); color: var(--t1); font: inherit; font-weight: 500;
-  cursor: pointer; transition: var(--tr); }
-@media (hover: hover) { .doc-file__upload-act:hover { background: var(--hov); } }
-.doc-file__upload-act:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .doc-file__progress { display: block; height: 2px; margin-top: 6px; max-width: 420px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .doc-file__progress > span { display: block; height: 100%; background: var(--t3); transition: width var(--dur-1) var(--ease-out); }
 
@@ -54,7 +50,4 @@
 
 @media (max-width: 640px) {
   .doc-file__card, .doc-file__missing, .doc-file__upload-card, .doc-file__progress { max-width: none; }
-}
-@media (pointer: coarse) {
-  .doc-file__upload-act { min-height: 44px; }
 }
