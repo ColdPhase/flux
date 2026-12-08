@@ -6,7 +6,7 @@ import { UpdatePrompt } from './pwa';
 import { AppLayout } from './app/AppLayout';
 import { appLoader, type ShellData } from './app/data';
 import { keepPagesOnRefresh, retryKeptPagesWith } from './app/keepPage';
-import { projectConversationLoader, shouldRevalidateProjectConversation } from './conversations/loader';
+import { PROJECT_THREAD_ROUTE, projectConversationLoader, projectThreadLoader } from './conversations/loader';
 import { Booting, PlaceError, RouteCodeLoadError, RouteErrorPage } from './app/errors';
 import { NotFoundView } from './app/views';
 import { Home } from './app/Home';
@@ -179,10 +179,11 @@ export const router = createBrowserRouter([
             children: [
               // One conversation (UI116-1): the stream stays mounted while a root's thread opens beside it. Its code is not part of the first
               // visit (#1178): it comes beside the conversation's reads, and inside the app while the browser is idle.
-              // A task, decision or file the panel opens or closes (`?open=`) reads nothing of the conversation (#1689): the sheet moves at once.
-              { loader: projectConversationLoader, shouldRevalidate: (args) => shouldRevalidateProjectConversation({ ...args, defaultShouldRevalidate: ignoringOpen()(args) }), ErrorBoundary: ConversationCodeBoundary,
+              // A thread opened or closed reads only the thread (its own route), and a task, decision or file the panel opens or closes (`?open=`)
+              // reads nothing (#1689): the sheet moves at once, and the 500 messages under it are not read and drawn again.
+              { loader: projectConversationLoader, shouldRevalidate: ignoringOpen('projectId'), ErrorBoundary: ConversationCodeBoundary,
                 ...lazyComponent(conversationPage, (page) => page.ProjectConversation),
-                children: [{ index: true }, { path: 'conversations/:conversationId' }] },
+                children: [{ index: true }, { id: PROJECT_THREAD_ROUTE, path: 'conversations/:conversationId', loader: projectThreadLoader, shouldRevalidate: ignoringOpen('conversationId') }] },
               // A message by its id alone (CW-2): the loader finds its thread and opens it there.
               { path: 'messages/:messageId', ...secondary(async () => ({ loader: (await import('./conversations/messageRoute')).messageLoader })) },
               { path: 'github', ...secondary(async () => ({ Component: (await import('./github/GithubSettings')).GithubSettings })) },

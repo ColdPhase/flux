@@ -14,7 +14,7 @@ import type { ReadState } from './read-state';
 import { useWorkRead } from './useWorkRead';
 import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
-import { useShellActions } from '../app/shellContext';
+import { useShellPanel } from '../app/shellContext';
 import './board.css';
 
 // The Tasks board (#136, UI116-4, #868): four columns, the four states, and no
@@ -183,8 +183,7 @@ const withStoredState = (row: BoardTask, saved: WorkItem): BoardTask => ({
 
 export function TaskBoard({ project, openRead, meId, mine, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
   const owners = useAgentOwners(project);
-  const { shownObject } = useShellActions();
-  const shownWork = shownObject?.kind === 'work' ? shownObject.id : null;
+  const shownWork = useShellPanel((shown) => shown.shownObject?.kind === 'work' ? shown.shownObject.id : null);
   const hintId = useId();
   const boardRef = useRef<HTMLDivElement>(null);
   // The phone's one status at a time (#1560): it opens on To do; a tap on the status row or a sideways swipe on the column moves it.

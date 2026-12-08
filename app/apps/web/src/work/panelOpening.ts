@@ -21,8 +21,11 @@ export const inPhoneSheet = (element: Element | null | undefined) => !!element?.
 export function opensAtTop(element: Element | null | undefined) {
   const scroller = element?.closest<HTMLElement>('.wd__scroll');
   if (!scroller) return inPhoneSheet(element);
+  // The phone's sheet is known without reading the text size, which would bring the whole page's style up to date in the frame the
+  // sheet's content arrives in (#1689).
+  if (inPhoneSheet(scroller)) return true;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return inPhoneSheet(scroller) || scroller.clientHeight < SHORT_ROOM_REM * rem;
+  return scroller.clientHeight < SHORT_ROOM_REM * rem;
 }
 
 /**

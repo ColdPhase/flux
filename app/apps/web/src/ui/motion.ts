@@ -9,7 +9,8 @@ import { prefersReducedMotion } from './motion-preference.js';
 
 // The tokens are read once and kept (#1689): a computed style read in the frame a motion starts makes the browser bring the whole page's
 // style up to date first, which on a long conversation took the frame the sheet should have moved in. They change only with the system's
-// reduced-motion setting (tokens.css) or the root element's own attributes and style (a theme), and are read again then.
+// reduced-motion setting (tokens.css) or the root element's theme (`data-theme`), and are read again then; the attributes and style a tap or
+// a measure sets on it (`data-input`, inputMode.ts) leave them.
 const tokens = new Map<string, string>();
 let watching = false;
 function watchTokens() {
@@ -17,7 +18,7 @@ function watchTokens() {
   watching = true;
   const forget = () => tokens.clear();
   window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', forget);
-  if (typeof MutationObserver !== 'undefined') new MutationObserver(forget).observe(document.documentElement, { attributes: true });
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(forget).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 export function token(name: string): string {
   watchTokens();
@@ -107,12 +108,32 @@ export function track(animation: Animation) {
   animation.finished.then(done, done);
 }
 
+// A read that a press starts (a thread's replies) goes out once the motion that answers the press is under way (#1689): the sheet starts to move
+// in the frame after the press, not after the request has been made and its first bytes handled.
+const motionWaiters = new Set<() => void>();
+function noteMotionStart() {
+  if (!motionWaiters.size) return;
+  const waiting = [...motionWaiters];
+  motionWaiters.clear();
+  requestAnimationFrame(() => requestAnimationFrame(() => { for (const done of waiting) done(); }));
+}
+/** Resolves two frames after the next motion of ours starts, or after `ms` when none does; at once when nothing would move. */
+export function afterMotionStarts(ms = 150): Promise<void> {
+  if (typeof document === 'undefined' || !motionAllowed() || !duration('--dur-in')) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { motionWaiters.delete(done); window.clearTimeout(timer); resolve(); };
+    const timer = window.setTimeout(done, ms);
+    motionWaiters.add(done);
+  });
+}
+
 /** Runs a Web Animation and resolves when it ends (or at once when motion is off). */
 export function play(el: Element | null, frames: Keyframe[], ms: number, easing: Easing, options: KeyframeAnimationOptions = {}): Promise<Animation | null> {
   if (!el || !ms || !motionAllowed() || typeof el.animate !== 'function') return Promise.resolve(null);
   const animation = el.animate(frames, { duration: ms, easing: token(easing) || 'ease-out', ...options });
   animation.id = MOTION_ID;
   own(el, animation);
+  noteMotionStart();
   return animation.finished.then(() => animation, () => null);
 }
 
@@ -146,6 +167,7 @@ export function settle(el: Element | null, to: Pose, ms: number, easing: Easing,
   const animation = el.animate([from as Keyframe, to as Keyframe], { duration: ms, easing: token(easing) || 'ease-out', fill: options.fill ?? 'none' });
   animation.id = MOTION_ID;
   own(el, animation);
+  noteMotionStart();
   return animation.finished.then(() => animation, () => null);
 }
 

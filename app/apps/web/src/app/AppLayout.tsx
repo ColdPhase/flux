@@ -23,7 +23,7 @@ import { useTabSignals } from '../notifications/tabSignals';
 import { useAnsweredInbox } from '../notifications/answered';
 import { placeOf } from './place';
 import { placeOfPath, rememberPlace } from '../search/recent';
-import { ShellContext, isOwned, type CreateRequest, type DetailsView, type OwnedPanel } from './shellContext';
+import { ShellContext, ShellPanelContext, createShellPanelStore, isOwned, type CreateRequest, type DetailsView, type OwnedPanel } from './shellContext';
 import { arrivalEntry, entryOf, noteSpaceLost, onFlush, recall, remember as keepPlace, setCurrentEntry } from '../place/memory';
 import { RouteOriginBack, useGoToOrigin, useRouteOrigin } from '../place/origin';
 import { restoreTop, usePaneMemory } from '../place/scroll';
@@ -474,12 +474,11 @@ function AppLayoutContent() {
       // Open from now on, before the next render: a thread that registers in the same commit as a reload's `?open=` object is covered by it
       // and is its way back ("‹ Thread"; persona round 31).
       now.current = { ...current, detailsView: next, detailsOpen: true };
-      toggleDetails(true);
+      current.toggleDetails(true);
     },
     /** The open object's name for "‹ back" from the next one ("Task #2"). */
     labelPanel(label: string | null) { panelLabel.current = label; },
-    showPanel, hidePanel, reopenPanel, closePanel: () => closeRef.current(), guardPanel(guard: (() => boolean) | null) { panelGuard.current = guard; }, panelSlot, panelKey: detailsOpen && isOwned(detailsView) ? owned?.key ?? null : null,
-    shownObject: detailsOpen && typeof detailsView === 'object' && (detailsView.kind === 'work' || detailsView.kind === 'decision') ? { kind: detailsView.kind, id: detailsView.id } : null,
+    showPanel, hidePanel, reopenPanel, closePanel: () => closeRef.current(), guardPanel(guard: (() => boolean) | null) { panelGuard.current = guard; },
     openCreate(request: CreateRequest = {}) {
       setNavOpen(false); setJumpOpen(false);
       const kept = keptSpace.current;
@@ -492,7 +491,17 @@ function AppLayoutContent() {
     openNavigation() { setDetailsOpen(false); setNavOpen(true); },
     actionSlot,
     metadataSlot,
-  }), [toggleDetails, actionSlot, metadataSlot, projectId, detailsOwner, showPanel, hidePanel, reopenPanel, panelSlot, detailsOpen, detailsView, owned, labelOf]);
+  }), [actionSlot, metadataSlot, projectId, detailsOwner, showPanel, hidePanel, reopenPanel, labelOf]);
+  // What the panel shows goes to the few views that read it through a store, so the actions above stay the same as panels open and close and
+  // a long conversation under a sheet is not drawn again (#1689).
+  const [panelStore] = useState(createShellPanelStore);
+  const panelKey = detailsOpen && isOwned(detailsView) ? owned?.key ?? null : null;
+  const shownObject = detailsOpen && typeof detailsView === 'object' && (detailsView.kind === 'work' || detailsView.kind === 'decision') ? detailsView : null;
+  const shownKind = shownObject?.kind;
+  const shownId = shownObject && 'id' in shownObject ? shownObject.id : undefined;
+  useLayoutEffect(() => {
+    panelStore.set({ panelSlot, panelKey, shownObject: shownKind && shownId ? { kind: shownKind, id: shownId } : null });
+  }, [panelStore, panelSlot, panelKey, shownKind, shownId]);
 
   // A link inside the phone's sheet (#117 overview) leads to its destination; the docked and the floating card stay (#1365).
   const [shownPath, setShownPath] = useState(location.pathname);
@@ -1117,7 +1126,7 @@ function AppLayoutContent() {
   );
 
   return (
-    <ShellContext.Provider value={shell}>
+    <ShellContext.Provider value={shell}><ShellPanelContext.Provider value={panelStore}>
     <PinsScope value={pins}>
     {/* One live session per tab, above the routes, so navigation keeps it (#62). */}
     <LiveProvider meId={me.user.id}>
@@ -1217,6 +1226,6 @@ function AppLayoutContent() {
     </OwnWorkingAgentsProvider>
     </LiveProvider>
     </PinsScope>
-    </ShellContext.Provider>
+    </ShellPanelContext.Provider></ShellContext.Provider>
   );
 }

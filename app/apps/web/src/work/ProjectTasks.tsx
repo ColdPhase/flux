@@ -5,7 +5,7 @@ import { Button, EmptyState, ErrorState, Icon, MEDIA, SearchField, useMediaQuery
 import { useRowMotion } from '../ui/rowMotion';
 import { getProject } from '../project/api';
 import { WORK_EVENT, streamLive, useStreamEvents } from '../api/stream';
-import { useShellActions } from '../app/shellContext';
+import { useShellActions, useShellPanel } from '../app/shellContext';
 import { useShellData } from '../app/data';
 import { remember } from '../app/remembered';
 import { STATUS_LABEL, isFinished } from './format';
@@ -114,8 +114,8 @@ function keepCursor(key: string, cursor: string | null) {
 export function ProjectTasks() {
   const { project } = useLoaderData() as TasksData;
   const owners = useAgentOwners(project);
-  const { openDetails, openCreate, shownObject } = useShellActions();
-  const shownWork = shownObject?.kind === 'work' ? shownObject.id : null;
+  const { openDetails, openCreate } = useShellActions();
+  const shownWork = useShellPanel((shown) => shown.shownObject?.kind === 'work' ? shown.shownObject.id : null);
   const revalidator = useRevalidator();
   const [search, setSearch] = useSearchParams();
   const { me } = useShellData();

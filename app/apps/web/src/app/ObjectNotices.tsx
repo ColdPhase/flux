@@ -5,7 +5,7 @@ import { agentAuthorOwner, type AgentOwners } from '../agents/owners';
 import { AuthorFace, clock, day, when } from './messageParts';
 import { objectPhrase, objectState, objectTarget } from './objectNotices';
 import { isPendingDecision, decisionOnceMade } from '../work/heldProposals';
-import { useShellActions } from './shellContext';
+import { useShellPanel } from './shellContext';
 import './object-notices.css';
 
 /** When it was accepted: the time on the day it was proposed (the card stands under that day's line), else the day ("Today", "15 Nov"). */
@@ -51,8 +51,7 @@ export function ObjectNoticeItem({ notice, meId, owners, authorOf, inThread = fa
       : <span className="convo-notice__src">{phrase.link}</span> : null;
   // The card of the decision the panel shows is the open one (as an open thread's root keeps its fill), from whatever opened it: the card
   // itself, Search, the Inbox or a notification all open a decision here.
-  const { shownObject } = useShellActions();
-  const current = shownObject?.kind === 'decision' && shownObject.id === target.id;
+  const current = useShellPanel((shown) => shown.shownObject?.kind === 'decision' && shown.shownObject.id === target.id);
   // Who accepted it and when, on the card itself (#1424 D): only while it is the accepted decision; a replaced one says Replaced.
   const decided = notice.status === 'accepted' && notice.decided ? notice.decided : null;
   const decider = decided ? decided.by.name ?? FORMER_MEMBER : '';

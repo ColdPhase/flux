@@ -17,6 +17,12 @@
 .project-convo__head h2 + p, .project-setup > p { color: var(--t3); font-size: var(--fs-sm); margin-top: 2px; }
 .project-convo__messages { min-width: 0; }
 .project-convo__message-list { list-style: none; padding: 0; margin: 0; }
+/* A long conversation on a touch screen (#1689): a message far from the screen is not styled, laid out or painted until it comes near, so a
+   sheet opened over 500 messages works out the few in view, not every one. It keeps the size it was last drawn at (`auto`); 12 px of paint
+   around it stay drawn, for the replies chip that reaches past a message's edge. */
+@media (hover: none) {
+  .project-convo__feed.is-stream .project-convo__message-list > .project-convo__message { content-visibility: auto; contain-intrinsic-size: auto 280px auto 96px; overflow-clip-margin: 12px; }
+}
 .project-convo__day { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--t3); }
 .project-convo__day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .project-convo__message { position: relative; padding: 8px 0 8px 46px; border-radius: var(--r); }

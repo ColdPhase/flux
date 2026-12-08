@@ -147,8 +147,16 @@ export function Tabs({ items, value, onChange, label, className, panelIdPrefix, 
     if (indicator.style.transition === 'none') { void indicator.offsetWidth; indicator.style.transition = ''; }
   }, [segmented]);
 
-  // Re-measure after every render: the route (aria-current) or the value may have changed.
+  // Measured again after a render that changed the current tab or what the tabs say (the route, the value, a count): only then, as a
+  // measure brings the page's layout up to date, and a panel or sheet opened over the view re-renders the row (#1689). A size change of
+  // the row or a font swap is the observer's below.
+  const labels = items.map((item) => `${item.id}:${item.label}:${item.count ?? ''}`).join('|');
+  const placedAt = useRef<{ tab: HTMLElement | null; labels: string } | null>(null);
   useLayoutEffect(() => {
+    const bar = barRef.current;
+    const tab = bar?.querySelector<HTMLElement>('[data-pending]') ?? bar?.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"]') ?? null;
+    if (placedAt.current?.tab === tab && placedAt.current.labels === labels) return;
+    placedAt.current = { tab, labels };
     place(true);
   });
 

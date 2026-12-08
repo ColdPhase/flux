@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { ConversationMessage, ObjectRef } from '@flux/contracts';
 
 /** A project object shown in the Details panel (#101). */
@@ -132,6 +132,16 @@ export interface ShellActions {
   guardPanel(guard: (() => boolean) | null): void;
   /** Shows that view-owned panel again when something else closed or covered it while the view kept it open. */
   reopenPanel(key: string): void;
+}
+
+export const ShellContext = createContext<ShellActions>({ openDetails: () => undefined, labelPanel: () => undefined, openCreate: () => undefined, openSearch: () => undefined, openConnectAi: () => undefined, openNavigation: () => undefined, actionSlot: null, metadataSlot: null, showPanel: () => undefined, hidePanel: () => undefined, reopenPanel: () => undefined, closePanel: () => undefined, guardPanel: () => undefined });
+
+/**
+ * What the one panel shows now, apart from the actions (#1689): read through `useShellPanel` with a selector, so a view draws again only when
+ * the part it reads changes. The actions above stay the same while panels open and close, so the rows of a long conversation, which call
+ * them, are not drawn again under a sheet that starts to move.
+ */
+export interface ShellPanel {
   /** The element inside the panel the owner renders into, while the panel shows the owned view. */
   panelSlot: HTMLElement | null;
   /** The key of the view-owned panel the panel shows now, or null. */
@@ -139,8 +149,32 @@ export interface ShellActions {
   /** The task or decision the open panel shows now, or null: its card in the conversation is marked as the open one. */
   shownObject: { kind: 'work' | 'decision'; id: string } | null;
 }
-
-export const ShellContext = createContext<ShellActions>({ openDetails: () => undefined, labelPanel: () => undefined, openCreate: () => undefined, openSearch: () => undefined, openConnectAi: () => undefined, openNavigation: () => undefined, actionSlot: null, metadataSlot: null, showPanel: () => undefined, hidePanel: () => undefined, reopenPanel: () => undefined, closePanel: () => undefined, guardPanel: () => undefined, panelSlot: null, panelKey: null, shownObject: null });
+export interface ShellPanelStore { get(): ShellPanel; set(next: ShellPanel): void; subscribe(listener: () => void): () => void }
+export function createShellPanelStore(): ShellPanelStore {
+  let value: ShellPanel = { panelSlot: null, panelKey: null, shownObject: null };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next) {
+      if (next.panelSlot === value.panelSlot && next.panelKey === value.panelKey && next.shownObject?.kind === value.shownObject?.kind
+        && next.shownObject?.id === value.shownObject?.id) return;
+      value = next;
+      for (const listener of [...listeners]) listener();
+    },
+    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  };
+}
+export const ShellPanelContext = createContext<ShellPanelStore>(createShellPanelStore());
+/** The part of `ShellPanel` a view reads (a primitive or an element, compared as it is): the view draws again only when that changes. */
+export function useShellPanel<T>(select: (panel: ShellPanel) => T): T {
+  const store = useContext(ShellPanelContext);
+  const read = () => select(store.get());
+  return useSyncExternalStore(store.subscribe, read, read);
+}
+/** The store itself, for an effect that reads what the panel shows at that moment without drawing again when it changes. */
+export function useShellPanelStore(): ShellPanelStore {
+  return useContext(ShellPanelContext);
+}
 
 export function useShellActions(): ShellActions {
   return useContext(ShellContext);

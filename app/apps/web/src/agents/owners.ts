@@ -25,7 +25,13 @@ export function agentAuthorOwner(author: { id: string; projectOwner?: AgentProje
 
 export function useAgentOwners(project: Pick<Project, 'id' | 'workspaceId'> | null | undefined): AgentOwners {
   const { me } = useShellData();
-  const { key: visit } = useLocation();
+  // Read again on each visit of one of the space's pages; a task or decision opened over it (`?open=`) or a thread opened beside the
+  // conversation is no new visit, so the rows under a sheet are not emptied of their owners' names and drawn twice while it moves (#1689).
+  const location = useLocation();
+  const page = location.pathname.replace(/\/conversations\/[^/]+\/?$/, '');
+  const [arrival, setArrival] = useState({ page, key: location.key });
+  if (arrival.page !== page) setArrival({ page, key: location.key });
+  const visit = arrival.page === page ? arrival.key : location.key;
   const revalidator = useRevalidator();
   const projectId = project?.id;
   const scope = project ? `${me.user.id}:${project.workspaceId}:${project.id}:${visit}` : null;

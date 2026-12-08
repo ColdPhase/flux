@@ -20,7 +20,7 @@ import { DiscussedDecision, DiscussedTaskHead } from './DiscussedDecision';
 import { DECISION_COMPOSER } from '../work/discuss';
 import { SourceOfContext } from './messageParts';
 import { OwnedPanelContent, useOwnedPanel } from './ownedPanel';
-import { useShellActions } from './shellContext';
+import { useShellActions, useShellPanelStore } from './shellContext';
 import { recall, useArrival } from '../place/memory';
 import { useOriginLabel, useOriginPanelBack } from '../place/origin';
 import type { ProjectData } from '../conversations/loader';
@@ -96,7 +96,8 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const thread = conversation && conversation.id !== closing && !withheld ? conversation : null;
   const makeWork = useCreateWorkFromMessage(project);
   const owners = useAgentOwners(project);
-  const { reopenPanel, shownObject } = useShellActions();
+  const { reopenPanel } = useShellActions();
+  const panelStore = useShellPanelStore();
 
   const onDenied = useCallback((cause: unknown) => {
     // A lost project or session reloads the route, which shows why instead of stale content.
@@ -249,7 +250,7 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
     // Arriving to open something (`?open=task:…/decision:…`, which leaves the address as `opened`; a message link; a task or decision its
     // panel shows again on a return) puts focus on that object, never in the composer, so Esc closes it.
     if (touch || (state?.writeDecision && new URLSearchParams(location.search).has('open')) || state?.focusComposer || state?.fromStream || state?.keepPanel || (inside && navigationType === 'POP')) return undefined;
-    if (state?.opened || (shownObject && navigationType === 'POP') || arrived || location.search) {
+    if (state?.opened || (panelStore.get().shownObject && navigationType === 'POP') || arrived || location.search) {
       // A press on a link that expected the composer (`watchConversationLinks`) gives the keys back: the object has the focus.
       stopAwaitingField();
       return undefined;
