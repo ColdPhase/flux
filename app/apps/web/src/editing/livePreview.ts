@@ -3,7 +3,7 @@ import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree
 import { EditorState, Facet, StateEffect, StateField, type ChangeSpec, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { DocMention, NativeWorkRow } from '@flux/contracts';
-import { withoutOwnNumber } from '../docs/markdownDocument.js';
+import { fencedCode, withoutOwnNumber } from '../docs/markdownDocument.js';
 
 // The Wiki page edited where it is read (#869). The text stays Markdown, the one shared Y.Text that live co-editing,
 // import, export and the saved versions use; this extension only draws it as the page. Headings, emphasis, lists,
@@ -251,16 +251,9 @@ export function codeAt(state: EditorState, at: number): string {
   let fence: SyntaxNode | null = null;
   state.field(syntax).tree.iterate({ from: at, to: at, enter(node) { if (node.name === 'FencedCode' && node.from <= at) { fence = node.node; return false; } return true; } });
   const found = fence as SyntaxNode | null;
-  const code = found?.getChild('CodeText');
-  if (!found || !code) return '';
+  if (!found) return '';
   const line = state.doc.lineAt(found.from);
-  const prefix = state.doc.sliceString(line.from, found.from);
-  const quoted = /^(?:[ \t]*>[ \t]?)+/.test(prefix);
-  return state.doc.sliceString(code.from, code.to).split('\n').map((text, index) => {
-    if (index === 0) return text;
-    if (quoted) return text.replace(/^(?:[ \t]*>[ \t]?)+/, '');
-    return text.slice(Math.min(prefix.length, /^[ \t]*/.exec(text)![0].length));
-  }).join('\n');
+  return fencedCode(found, state.doc.sliceString(line.from, found.from), (from, to) => state.doc.sliceString(from, to));
 }
 
 /** A code block's bar, while its opening fence is not written: React draws its language and Copy in the place it gives (`hosts`). */
@@ -284,7 +277,7 @@ class CodeBarWidget extends WidgetType {
 }
 function codeEnd(state: EditorState, at: number) {
   let end = at;
-  state.field(syntax).tree.iterate({ from: at, to: at, enter(node) { if (node.name === 'FencedCode') { end = node.node.getChild('CodeText')?.to ?? at; return false; } return true; } });
+  state.field(syntax).tree.iterate({ from: at, to: at, enter(node) { if (node.name === 'FencedCode') { end = node.node.getChildren('CodeText').pop()?.to ?? at; return false; } return true; } });
   return end;
 }
 

@@ -207,6 +207,30 @@ describe('Note and Warning callouts, and code blocks (C-85, #1712)', () => {
     assert.equal(codeAt(state, doc.indexOf('> ```') + 2), 'quoted');
     assert.deepEqual(markdownDocument(doc)[1], { tag: 'pre', lang: 'sh', text: 'cd /srv\n./start' });
   });
+
+  test('a block of several lines inside a quote or a list item is all of its code, in Copy, History and a file alike (the parser splits its text at each line\'s marks)', () => {
+    const find = (blocks: MdBlock[]): MdBlock | undefined => blocks.flatMap((block) => (block.tag === 'pre' ? [block]
+      : block.tag === 'blockquote' || block.tag === 'callout' ? [find(block.children)] : block.tag === 'ul' || block.tag === 'ol' ? block.items.map((item) => find(item.children)) : []))[0];
+    for (const [name, doc, code] of [
+      ['a quote', '> ```sh\n> a\n>   b\n>\n> c\n> ```', 'a\n  b\n\nc'],
+      ['a quote in a quote', '> > ```\n> > x\n> > > keep\n> > ```', 'x\n> keep'],
+      ['a list item after its words', '- step\n\n  ```sh\n  a\n    b\n\n  c\n  ```', 'a\n  b\n\nc'],
+      ['a list item that starts with it', '- ```sh\n  a\n  b\n  ```', 'a\nb'],
+      ['a numbered item', '1. Run:\n\n   ```\n   ./a\n   ./b\n   ```', './a\n./b'],
+      ['a list in a quote', '> - ```\n>   a\n>   b\n>   ```', 'a\nb'],
+      ['a Note', '> [!NOTE]\n> ```\n> a\n> b\n> ```', 'a\nb'],
+    ] as const) {
+      const state = pageStateForTest(doc, false);
+      assert.equal(codeAt(state, doc.indexOf('```')), code, `${name}: Copy`);
+      assert.equal((find(markdownDocument(doc)) as { text: string }).text, code, `${name}: the reader`);
+    }
+  });
+
+  test('a file that ends its lines with CR LF has no CR in its words or its code', () => {
+    const blocks = markdownDocument('Two\r\nlines\r\n\r\n```sh\r\na\r\nb\r\n```\r\n');
+    assert.deepEqual(blocks[0], { tag: 'p', children: ['Two', { tag: 'br' }, 'lines'] });
+    assert.deepEqual(blocks[1], { tag: 'pre', lang: 'sh', text: 'a\nb' });
+  });
 });
 
 describe('History and an earlier version read by the one renderer (#1663)', () => {

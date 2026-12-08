@@ -234,9 +234,8 @@ class Reader {
       }
       case 'FencedCode': {
         const info = node.getChild('CodeInfo');
-        const code = node.getChild('CodeText');
         const lang = info ? this.slice(info.from, info.to).trim().split(/\s+/)[0]!.slice(0, 32) || null : null;
-        return { tag: 'pre', lang, text: code ? this.codeText(node, code) : '' };
+        return { tag: 'pre', lang, text: this.codeText(node) };
       }
       case 'CodeBlock': {
         const lineStart = this.text.lastIndexOf('\n', node.from - 1) + 1;
@@ -272,16 +271,9 @@ class Reader {
   }
 
   /** A fenced block's lines as written, without the quote marks or the list indentation they sit in. */
-  codeText(fence: SyntaxNode, code: SyntaxNode): string {
+  codeText(fence: SyntaxNode): string {
     const lineStart = this.text.lastIndexOf('\n', fence.from - 1) + 1;
-    const indent = fence.from - lineStart;
-    const prefix = this.slice(lineStart, fence.from);
-    const quoted = /^(?:[ \t]*>[ \t]?)+/.exec(prefix)?.[0].length ?? 0;
-    return this.slice(code.from, code.to).split('\n').map((line, index) => {
-      if (index === 0) return line;
-      if (quoted) return line.replace(/^(?:[ \t]*>[ \t]?)+/, '');
-      return line.slice(Math.min(indent, /^[ \t]*/.exec(line)![0].length));
-    }).join('\n');
+    return fencedCode(fence, this.slice(lineStart, fence.from), (from, to) => this.slice(from, to));
   }
 
   items(list: SyntaxNode): MdItem[] {
@@ -341,13 +333,35 @@ class Reader {
   }
 }
 
+/**
+ * A fenced block's code as written, without its fences, the quote marks or the list indentation it sits in. `prefix` is what stands on the
+ * fence's line before it. The parser gives the code's lines as one `CodeText` while nothing stands between them and as one per run when a
+ * quote's marks or a list's indentation do, so every `CodeText` is read, from the first to the last (Copy gives all of the code).
+ */
+export function fencedCode(fence: SyntaxNode, prefix: string, slice: (from: number, to: number) => string): string {
+  const parts = fence.getChildren('CodeText');
+  if (!parts.length) return '';
+  const quote = /^(?:[ \t]*>[ \t]?)+/.exec(prefix)?.[0] ?? '';
+  const depth = (quote.match(/>/g) ?? []).length;
+  // Only the fence's own quote marks go: a `>` of the code itself stays.
+  const marks = depth ? new RegExp(`^(?:[ \\t]*>[ \\t]?){${depth}}`) : null;
+  const indent = prefix.length - quote.length;
+  return slice(parts[0]!.from, parts[parts.length - 1]!.to).split('\n').map((line, index) => {
+    if (index === 0) return line;
+    const bare = marks ? line.replace(marks, '') : line;
+    return bare.slice(Math.min(indent, /^[ \t]*/.exec(bare)![0].length));
+  }).join('\n');
+}
+
 function trimEnd(out: MdInline[]) {
   const last = out[out.length - 1];
   if (typeof last === 'string') { const trimmed = last.replace(/[ \t]+$/, ''); if (trimmed) out[out.length - 1] = trimmed; else out.pop(); }
 }
 
 /** The document's blocks, as plain data. */
-export function markdownDocument(text: string, options: MdOptions = {}): MdBlock[] {
+export function markdownDocument(source: string, options: MdOptions = {}): MdBlock[] {
+  // A file from another system may end its lines with CR LF: a line is a line, and no `\r` is left in the words or the code.
+  const text = source.replace(/\r\n?/g, '\n');
   const tree = parser.parse(text);
   // The references the text defines (`[1]: https://…`), the first of each label: read without recursion, wherever they stand.
   const references = new Map<string, string>();
