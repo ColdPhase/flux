@@ -251,7 +251,7 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
 - **A Wiki page is shown live.** View and Follow open the page itself, where everyone in the call is writing, never an
   earlier version, at the heading the presenter has in view: the last heading above the upper third of their page (at
   its end, the last one on screen; a page not scrolled is its top, with the title). The Show names that heading by its number in the page's Contents (`section-N`, 0 for
-  the top; `live_presentations.ref_section`, migration 0115), never by its words. When the page no longer has that
+  the top; `live_presentations.ref_section`, migration 0114), never by its words. When the page no longer has that
   heading, it opens at the nearest one and says so in one line ("The heading shown is no longer on this page, so it
   opens at the nearest one."). A version opened from History is shown as that version, and opens it.
 - **While a Show is on, it moves with its presenter:** the heading in view as they scroll (a move within the page waits a
