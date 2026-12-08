@@ -2,7 +2,7 @@ name: macOS screen check
 
 # On demand only (#1665: whole-screen sharing from a MacBook misbehaves, and the founder asked to emulate it, 2026-12-08). Flux's
 # exact screen capture and sending (app/apps/web/screen-check, which imports them from apps/web/src/live/media.ts) run in the installed
-# Google Chrome, Playwright's Firefox and Safari on GitHub's macOS runners, and in Chromium under Xvfb at MacBook Retina screen sizes.
+# Google Chrome, Playwright's Firefox and Safari on GitHub's macOS runners (Apple silicon and Intel), and in Chromium under Xvfb at MacBook Retina screen sizes.
 # Each run records the capture's result or error (with the words Flux shows), getSettings(), the sound track, whether the frames are
 # black, what a loopback connection with Flux's encodings sends after 10 s and the browser's CPU, also while the sharer's own preview
 # shows the shared screen. Never a PR check, never started by a push, a PR or a schedule; a read-only token and no secrets.
@@ -36,7 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-14]
+        # GitHub's macOS labels on 2026-12-08 (actions/runner-images README): macos-14 is retired; macos-15 and macos-26 are
+        # Apple silicon, macos-15-intel is Intel.
+        os: [macos-15, macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
