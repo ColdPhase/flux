@@ -844,6 +844,73 @@ The fix in [live.css](../../app/apps/web/src/live/live.css) uses the existing la
 
 **Unverified here:** physical devices, real networks and NAT, Firefox rows, WebKit microphone capture, system audio, and Windows, macOS and Wayland desktop rows.
 
+## What a camera background costs the device (#1708, 2026-12-09)
+
+Decision [C-86](../product/decisions.md): Blur and two pictures are made on the device by `@livekit/track-processors` 0.9.0 (MediaPipe
+selfie segmentation, WebGL drawing). The cost is measured by `app/tests/ui/call_background_cost.py` (Chromium) and
+`call_background_cost_webkit.py` (WebKit at an iPhone 13 viewport). They are not part of the default suites; run them with
+`.worktrees/_coord/test.sh <pushed-SHA> live chromium call_background_cost call_background_cost_webkit`.
+
+**Method.** One person joins a call with the camera on, and another, on a computer, receives it and looks at the camera on the stage, so
+the sender really encodes its largest layer. For each CPU slowdown (Chromium `Emulation.setCPUThrottlingRate` 1x, 4x, 6x), each capture
+size (640x360 and 1280x720, applied to the camera's own track before the processor starts) and each choice (None, Blur, Sand), the harness
+chooses it through the Camera choice, waits for the first processed frame and 3 seconds, then watches 10 seconds and records the frames a
+second the sender encodes (`outbound-rtp` `framesEncoded`, the largest layer), the milliseconds a processed frame takes (Flux's own
+diagnostics row "Background: ...", median and p95 of the last 60 frames), the main-thread long tasks (`PerformanceObserver` `longtask`,
+over 50 ms), the renderer processes' CPU time as a share of one core (`SystemInfo.getProcessInfo`), and the WebGL renderer string.
+
+**Budget** (the issue): Blur at 4x and 640x360 sends at least 15 frames a second, with p95 at most 50 ms a frame and no main-thread long
+task. **It is missed.** Two Chromium runs on this host (fake camera at 20 frames a second; no GPU, so WebGL and the model run in
+SwiftShader software; other agents' suites were running on the same host, which is why the two runs differ):
+
+| Chromium, Blur, 4x, 640x360 | frames a second sent | frame median / p95 | long tasks in 10 s (longest) | renderer CPU |
+| --- | --- | --- | --- | --- |
+| run of f86fbec74 | 13.5 | 63 / 76 ms | 139 (118 ms) | 0.88 core |
+| run of e2ffaa7c5 | 15.0 | 66 / 90 ms | 154 (95 ms) | 0.88 core |
+
+The whole table of the second run (frames a second sent; frame median/p95 in ms; long tasks; renderer CPU as a share of one core), and
+in brackets the first run's frames a second and p95:
+
+| Slowdown | Capture | None | Blur | Sand |
+| --- | --- | --- | --- | --- |
+| 1x | 640x360 | 20.0 fps; 0 long tasks; 0.05 | 20.0 fps (17.7); 46/50 ms (72/138); 16 long tasks; 0.17 | 20.0 fps (15.7); 45/48 ms (57/67); 9 long tasks; 0.15 |
+| 1x | 1280x720 | 20.0 fps; 0; 0.06 | 16.6 fps (10.3); 68/72 ms (91/109); 171; 0.36 | 16.4 fps (11.8); 69/76 ms (90/107); 168; 0.37 |
+| 4x | 640x360 | 20.1 fps; 0; 0.84 | **15.0 fps (13.5); 66/90 ms (63/76); 154; 0.88** | 19.3 fps (18.0); 56/62 ms (62/74); 121; 0.90 |
+| 4x | 1280x720 | 20.0 fps; 0; 0.82 | 9.0 fps (4.9); 145/165 ms (215/264); 94; 1.02 | 7.8 fps (6.9); 152/176 ms (188/220); 83; 1.03 |
+| 6x | 640x360 | 20.0 fps; 0; 0.92 | 17.7 fps (11.0); 65/74 ms (92/115); 174; 0.99 | 15.7 fps (14.4); 94/121 ms (74/91); 158; 0.97 |
+| 6x | 1280x720 | 20.0 fps; 0; 0.93 | 5.9 fps (5.7); 221/242 ms (223/264); 64; 1.10 | 6.1 fps (5.4); 217/234 ms (249/301); 66; 1.10 |
+
+What the numbers say, and what they do not:
+
+* A background is done on the page's main thread (the library's frame loop; its WebGL work and the model call are there). At 4x it
+  misses the frame-time budget by 40 to 80 percent and produces long tasks every frame, at both capture sizes; at 1x and 640x360 it is
+  inside the budget in the quiet run and not in the busy one. The renderer is near one full core at 4x and above whatever is chosen
+  (the throttle itself), so the CPU column compares choices only at the same slowdown.
+* The processed size matters more than the picture: 1280x720 costs about 2.5 times 640x360 at the same slowdown; Sand costs about what
+  Blur costs. Flux today captures the camera at 1920x1080 (`CAMERA_CAPTURE`), so a background is made from a larger picture than any
+  row measured here; the 1080p row was not measured.
+* None costs nothing (no processor, no long tasks). Leaving the background at None is the default.
+* Not measured: a real GPU (this host has none; SwiftShader makes the WebGL work slower than on a phone or laptop GPU, so the figures are
+  likely pessimistic for the drawing and unknown for the model), a real phone CPU (CPU throttling is a multiplier on this host, not a
+  phone), battery and heat.
+* The device is already told: when the processed frames take too long, the Camera choice says "This device is too slow for a
+  background: your video may stutter." (`slow` in `CameraSnapshot`, measured by the same frame times).
+
+**Proposed fix (not implemented; the budget is not closed).** In order of effort: (1) segment every second frame and reuse the mask for
+the next (a `VideoTransformer` subclass of the library's `BackgroundTransformer`; the model is the larger share of a frame), which halves
+the model's cost at the price of a mask one frame old; (2) capture the processed camera at 640x360 while a background is on (the table's cost is
+mostly the source's size; it is a quality trade-off that needs the founder's eye on a real camera, so it is not done here); (3) move the
+processor into a dedicated worker with its own `OffscreenCanvas` and `MediaStreamTrackProcessor` (Chromium has them in a worker), which
+removes the long tasks from the page entirely and is the only fix that meets "no main-thread long task". The third is a new piece of
+work; it should become its own issue, with these two runs as its baseline and a real-GPU run as the first step.
+
+**WebKit (Playwright's WebKit at an iPhone 13 viewport, 2026-12-09, `4b234f09` and later).** The engine's mock camera is captured at
+2560x1440 and sent at 1920x1080 and 10 frames a second with no background. Choosing Blur does not start the processor here: the page's
+console says "failed to play processor element, retrying" (the library's canvas fallback plays a hidden video element; WebKit has no
+`MediaStreamTrackProcessor`), and the Camera choice answers with its one sentence, "This browser can’t change the background.", while the
+camera goes on as it is. That is the designed answer and it is verified; whether a real iPhone's Safari starts the processor, and
+what it costs there, is **not verified** (Playwright's Linux WebKit is not iOS Safari; physical devices are optional under #266).
+
 ## Sources and inference
 
 Checked 2026-09-28: [LiveKit deployment](https://docs.livekit.io/transport/self-hosting/deployment/)
