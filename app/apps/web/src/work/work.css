@@ -466,7 +466,8 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 }
 .wd-desc__field:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
 .wd-desc--editing .wd-muted { margin: var(--s-1) 0 0; }
-.wd-desc__add { margin-bottom: var(--s-2); }
+.wd-adddesc { margin-top: var(--s-3); }
+.wd-adddesc-slot:has(.wd-adddesc) + .wd-subtasks:not(:has(.wd-links)) { margin-top: 0; }
 @media (pointer: coarse) { .wd-desc__field { min-height: 7em; } }
 
 /* ---------- Subtasks and "Part of" (#1670, C-81) ---------- */

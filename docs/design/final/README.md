@@ -2132,10 +2132,12 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   Your agents), Due and "In this task" (the people and their agents), then subtasks ("1 of 2
   done"), the one discussion and "Write about this task…".
   **The description is Markdown, edited where it is read** (C-81, #1671): drawn as text with its line breaks and the same chips as a message (`#4`,
-  `[[Page]]`, people), never as HTML (raw HTML shows as typed). A click on it, its "Edit description" or, when empty, "Add a description" opens the raw
+  `[[Page]]`, people), never as HTML (raw HTML shows as typed). A click on it or its "Edit description" opens the raw
   Markdown in a field that grows with the text (to half the window's height, then it scrolls) with Cancel and Save; Esc cancels, Ctrl/⌘+Enter or leaving
   the field saves, at the version the person saw; a newer version that arrived meanwhile is named under the field and saving puts the person's text
-  over it, as the title does. On the phone's sheet a long description shows its first lines with "More". The history says "Kai changed the description".
+  over it, as the title does. On the phone's sheet a long description shows its first lines with "More". With none, "+ Add a description" is the first of
+  the quiet "Add" lines under the rows, above "+ Add a subtask" (a line above the rows would push the last row of a phone's half sheet down behind
+  its message field); it opens the same field in the description's place under the title. The history says "Kai changed the description".
   **Subtasks are added by hand** (C-81, #1670): under the list, "+ Add a subtask" opens a one-line field, Enter makes the subtask and the field
   stays for the next, Esc closes it. With no subtasks the section is that one quiet line. A subtask's panel has a "Part of" row (the task above it,
   which opens; its menu sets another task or "Not part of a task") and no "+ Add a subtask": there is one level. New › Task has "Part of" beside Link. **Every discussion lists oldest first**, the newest at the bottom just

@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { WORK_LIMITS } from '@flux/contracts';
 import { Button, MEDIA, useMediaQuery } from '../ui';
 import { MarkdownBlocks } from '../app/MarkdownBlocks';
@@ -10,10 +11,11 @@ import { GrowingTextarea } from '../ui/GrowingTextarea';
  * A click on it, its Edit or "Add a description" (when empty) opens the raw Markdown as a growing field with Save and Cancel; Esc cancels,
  * ⌘/Ctrl+Enter or leaving the field saves, at the version the person saw (the panel's `onSave`). The field stays open with the person's text
  * until the save is confirmed, so a refused or conflicting save can be tried again. On the phone's sheet a long description shows its first
- * lines with "More", so the title and the state stay in view.
+ * lines with "More", so the title and the state stay in view. With no description its words have no place to take, so "+ Add a description" is the
+ * quiet line of the other "Add" lines below the rows (`addSlot`): the half sheet of a phone shows every row on opening, and a line above them would push one off.
  */
-export function DescriptionField({ value: stored, editable, people, onEdit, onDraftChange, onSave }: {
-  value: string; editable: boolean; people: readonly NamedPerson[];
+export function DescriptionField({ value: stored, editable, people, addSlot, onEdit, onDraftChange, onSave }: {
+  value: string; editable: boolean; people: readonly NamedPerson[]; addSlot: HTMLElement | null;
   onEdit?: () => void; onDraftChange?: () => void; onSave: (text: string) => Promise<boolean>;
 }) {
   // What was just saved shows at once; the stored value takes over when the panel has read it back.
@@ -103,7 +105,7 @@ export function DescriptionField({ value: stored, editable, people, onEdit, onDr
     );
   }
   if (!value) {
-    return editable ? <button ref={opener} type="button" className="wd-state wd-desc__add" onClick={open}><span className="wd-muted">Add a description</span></button> : null;
+    return editable && addSlot ? createPortal(<div className="wd-actions wd-adddesc"><Button ref={opener} variant="quiet" icon="plus" onClick={open}>Add a description</Button></div>, addSlot) : null;
   }
   return (
     <div className="wd-desc" data-clamped={clamped && overflows ? '' : undefined}>

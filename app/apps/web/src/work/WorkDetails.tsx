@@ -306,6 +306,8 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   const outcomeBase = useRef<number | null>(null);
   // The version our own last save made: the panel shows the new words before it has read that version back, and the next edit starts from it.
   const savedVersion = useRef({ id: '', version: 0 });
+  // Where an empty description's "+ Add a description" is drawn: with the other "Add" lines below the rows.
+  const [descriptionSlot, setDescriptionSlot] = useState<HTMLElement | null>(null);
   const fieldEdits = useRef({ title: 0, blocker: 0, outcome: 0 });
   const ownerBase = useRef<number | null>(null);
   // The owner the person chose and has not yet saved: it stays shown, with a retry, when the save is refused or conflicts.
@@ -473,7 +475,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         <p className="wd__ref"><span className="ui-task-number">{taskNumber(item)}</span><span aria-hidden="true"> ·</span><span className="ui-vh"> in</span>{' '}{context.project.name}</p>
         <TitleField title={item.title} editable={writable} onEdit={() => { titleBase.current = item.version; }}
           onDraftChange={() => { fieldEdits.current.title++; }} onSave={(title) => saveField('title', title)} />
-        <DescriptionField value={item.outcome} editable={writable} people={context.spacePeople.map((member) => ({ kind: 'human' as const, name: member.name }))}
+        <DescriptionField value={item.outcome} editable={writable} addSlot={descriptionSlot} people={context.spacePeople.map((member) => ({ kind: 'human' as const, name: member.name }))}
           onEdit={() => { outcomeBase.current = Math.max(item.version, savedVersion.current.id === item.id ? savedVersion.current.version : 0); }} onDraftChange={() => { fieldEdits.current.outcome++; }} onSave={(text) => saveField('outcome', text)} />
         {item.status === 'blocked' ? (
           <section className="wd-blocker" aria-label="Blocker">
@@ -570,6 +572,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         ) : null}
 
         {item.prerequisites.length ? <Prerequisites item={item} openDetails={(view) => openDetails(view, { back: 'push' })} /> : null}
+        <div ref={setDescriptionSlot} className="wd-adddesc-slot" />
         <Subtasks item={item} writable={writable} reload={reload} openDetails={(view) => openDetails(view, { back: 'push' })} />
 
         <TaskPullRequests item={item} project={context.project} writable={writable} reload={reload} />
