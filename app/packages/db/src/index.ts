@@ -42,7 +42,7 @@ export * from './repositories/idp-logout.js';
 export * from './migrations/ledger.js';
 export * from './repositories/ai-price-list.js';
 // Highest numbered file in packages/db/migrations. The API refuses other versions.
-export const FLUX_SCHEMA_VERSION = 113;
+export const FLUX_SCHEMA_VERSION = 114;
 // pg-boss 12.41.0 declares schema 48. Update this with the pinned package: `node tooling/dist/migrate.js` (./flux up and
 // ./flux upgrade) moves an existing queue schema to it, so an install of v0.2.2 (46) gets 47 and 48, two added nullable columns (#1702).
 export const PG_BOSS_SCHEMA_VERSION = 48;

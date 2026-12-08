@@ -3,7 +3,7 @@ import '../app/settings.css';
 import { Button, Icon } from '../ui';
 import { Slider } from '../ui/Slider';
 import { SwitchRow } from '../ui/SwitchRow';
-import { personSound } from './audio-prefs';
+import { personSound, screenSoundKey } from './audio-prefs';
 import { useAudioSnapshot } from './audio-settings-state';
 import type { CallAudio } from './call-audio';
 import type { LiveValue } from './LiveProvider';
@@ -13,23 +13,36 @@ import './audio-settings.css';
 
 /**
  * One person's sound for me (#1244): their volume and Mute for me. Both are local to this browser; nobody is told and nobody
- * else's sound changes. Where the browser cannot set the media volume (iOS) only Mute for me is offered.
+ * else's sound changes. Where the browser cannot set the media volume (iOS) only Mute for me is offered. While their shared screen
+ * plays sound here, a second slider sets that sound apart from their voice ("Jonas’s screen", #1665, the founder's calls mockup of
+ * 2026-12-08); Mute for me silences both.
  */
-function PersonSoundBody({ audio, userId, name }: { audio: CallAudio; userId: string; name: string | null }) {
+function PersonSoundBody({ audio, userId, name, screen }: { audio: CallAudio; userId: string; name: string | null; screen: string | null }) {
   const snap = useAudioSnapshot(audio);
   if (!snap) return null;
   const sound = personSound(snap.prefs, userId);
+  const max = snap.boost ? 200 : 100;
+  const labelWidth = screen ? '6rem' : '4.5rem';
   return (
     <div className="lv-person-sound">
       {name ? <p className="lv-person-sound__name">{name}</p> : null}
       {snap.support.outputVolume ? (
-        <Slider label="Volume" labelWidth="4.5rem" max={snap.boost ? 200 : 100} value={Math.min(sound.volume, snap.boost ? 200 : 100)}
+        <Slider label="Volume" labelWidth={labelWidth} max={max} value={Math.min(sound.volume, max)}
           onChange={(value) => audio.setPerson(userId, { volume: value })} />
+      ) : null}
+      {snap.support.outputVolume && screen ? (
+        <Slider label={screen} labelWidth={labelWidth} max={max} value={Math.min(personSound(snap.prefs, screenSoundKey(userId)).volume, max)}
+          onChange={(value) => audio.setPerson(screenSoundKey(userId), { volume: value })} />
       ) : null}
       <SwitchRow label="Mute for me" checked={sound.muted} onChange={(on) => audio.setPerson(userId, { muted: on })} />
       <p className="lv-person-sound__note">Only you hear this change.</p>
     </div>
   );
+}
+
+/** The screen sound's slider, named as the stage names the screen ("Jonas’s screen"); none while they share no sound. */
+function screenLabel(live: LiveValue, person: MediaPerson): string | null {
+  return person.screenSound ? `${live.nameOf(person.userId).split(' ')[0]}’s screen` : null;
 }
 
 /**
@@ -52,7 +65,7 @@ export function FaceSound({ live, person, children }: { live: LiveValue; person:
         {muted ? <span className="lv-face__muted lv-face__quiet" aria-hidden="true"><Icon name="quiet" size={9} /></span> : null}
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={button} align="start" label={`Sound from ${name}`} className="lv-pop--person">
-        <PersonSoundBody audio={audio} userId={person.userId} name={name} />
+        <PersonSoundBody audio={audio} userId={person.userId} name={name} screen={screenLabel(live, person)} />
       </Popover>
     </span>
   );
@@ -70,7 +83,7 @@ export function PersonSound({ live, person }: { live: LiveValue; person: MediaPe
     <>
       <Button variant="quiet" icon={muted ? 'quiet' : 'hearing'} aria-expanded={open} aria-label={`Sound from ${name}${muted ? ', muted for you' : ''}`}
         onClick={() => setOpen((value) => !value)}>{muted ? 'Muted' : 'Volume'}</Button>
-      {open ? <div className="lv-person__sound"><PersonSoundBody audio={audio} userId={person.userId} name={null} /></div> : null}
+      {open ? <div className="lv-person__sound"><PersonSoundBody audio={audio} userId={person.userId} name={null} screen={screenLabel(live, person)} /></div> : null}
     </>
   );
 }

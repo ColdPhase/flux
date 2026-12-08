@@ -43,6 +43,8 @@ export const liveJoinPath = (id: string) => `${liveSessionPath(id)}/join`;
 export const liveLeavePath = (id: string) => `${liveSessionPath(id)}/leave`;
 export const livePresentPath = (id: string) => `${liveSessionPath(id)}/present`;
 export const livePresentationsPath = (id: string) => `${liveSessionPath(id)}/presentations`;
+/** C-79 (#1661): the presenter stops their Show for everyone in the call. */
+export const liveStopShowingPath = (id: string) => `${liveSessionPath(id)}/stop-showing`;
 export const liveInvitePath = (id: string) => `${liveSessionPath(id)}/invitations`;
 export const LIVE_INVITATIONS_PATH = '/api/v1/live-invitations';
 /** Every kind of place a call can belong to. */
@@ -60,10 +62,14 @@ export type LiveContextRef =
   | { type: 'sketch'; id: string }
   | { type: 'doc'; id: string };
 
-/** Identifiers only. Receivers load text through the normal authorized Flux API. */
+/**
+ * Identifiers only. Receivers load text through the normal authorized Flux API.
+ * A Wiki page (`material`) with `section` is the live page (C-79, #1662), opened at its `section-N` heading (0: its top); without it,
+ * that saved version of the page (shown from History).
+ */
 export type LivePresentationRef =
   | { type: 'message'; id: string; version: number }
-  | { type: 'material'; id: string; version: number }
+  | { type: 'material'; id: string; version: number; section?: number }
   | { type: 'work'; id: string; version: number }
   | { type: 'sketch'; id: string; version: number; selectedThoughtIds?: string[] };
 
@@ -72,6 +78,9 @@ export interface StartLiveSessionCommand {
   /** Caller-chosen UUID permits retry after a lost response. */
   clientSessionId: string;
 }
+
+/** The highest heading number a Show names (`section-999`), as C-62's `#section-N` addresses. */
+export const LIVE_SECTION_MAX = 999;
 
 export interface PresentLiveContextCommand {
   ref: LivePresentationRef;

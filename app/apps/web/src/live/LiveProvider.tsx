@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
-import type { LivePresentation, LiveSession, ProjectPerson } from '@flux/contracts';
+import type { LivePresentation, LivePresentationRef, LiveSession, ProjectPerson } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
 import { streamLive, useStreamEvents } from '../api/stream';
 import { MEDIA, useMediaQuery, useToast } from '../ui';
@@ -9,7 +9,7 @@ import { listProjectPeople } from '../project/data';
 import { anchorLabel, anchorPath, sameContext, resolveFragment, type LiveAnchor, type Presentable, type ResolvedFragment } from './anchors';
 import {
   discoverSessions, getSession, joinSession, leaveSession, listPresentations, liveCapability, pendingInvitations,
-  presentInSession, replyToInvitation, startSession, type LiveCapability,
+  presentInSession, replyToInvitation, startSession, stopShowingInSession, type LiveCapability,
 } from './api';
 import type { CallAudio } from './call-audio';
 import type { DeviceKind, LiveMediaConnection, MediaSnapshot, ScreenMode } from './media';
@@ -68,6 +68,8 @@ export interface LiveValue {
   setQuiet(on: boolean): void;
   startAudio(): Promise<void>;
   present(item: Presentable): Promise<boolean>;
+  /** Ends your Show for everyone in the call (C-79, #1661). */
+  stopShowing(): Promise<void>;
   view(shown: ShownFragment): void;
   follow(userId: string | null): void;
   answerInvitation(choice: 'join' | 'later' | 'text'): Promise<void>;
@@ -89,7 +91,8 @@ interface HereEntry { anchor: LiveAnchor | null; presentable: Presentable | null
 export interface Here { anchor: LiveAnchor | null; presentable: Presentable | null }
 
 const LiveContext = createContext<LiveValue | null>(null);
-const HereContext = createContext<{ register(entry: HereEntry): () => void; here: Here }>({ register: () => () => undefined, here: { anchor: null, presentable: null } });
+interface HereRegistry { register(entry: HereEntry): number; update(id: number, entry: HereEntry): void; remove(id: number): void; here: Here }
+const HereContext = createContext<HereRegistry>({ register: () => 0, update: () => undefined, remove: () => undefined, here: { anchor: null, presentable: null } });
 
 const EMPTY_SNAPSHOT_SUBSCRIBE = () => () => undefined;
 const nullSnapshot = () => null;
@@ -115,12 +118,46 @@ export function useLiveHere(): Here {
  * show ("Show this"). It never publishes anything by itself: private navigation is private.
  */
 export function useRegisterLiveHere(anchor: LiveAnchor | null, presentable: Presentable | null) {
-  const { register } = useContext(HereContext);
-  const key = JSON.stringify([anchor, presentable]);
-  useEffect(() => register({ anchor, presentable }),
-    // The key captures the content; the objects are rebuilt on every render by callers.
+  const { register, update, remove } = useContext(HereContext);
+  // The keys capture the content; the objects are rebuilt on every render by callers. Another object is registered again, so what was opened
+  // most recently wins; a move within the same one (the heading in view of a Wiki page, C-79) updates its entry where it is.
+  const full = JSON.stringify([anchor, presentable]);
+  const what = JSON.stringify([anchor, presentable ? { ...presentable, ref: placeless(presentable.ref) } : null]);
+  const slot = useRef<number | null>(null);
+  useEffect(() => {
+    const [entryAnchor, entryPresentable] = JSON.parse(full) as [LiveAnchor | null, Presentable | null];
+    const id = register({ anchor: entryAnchor, presentable: entryPresentable });
+    slot.current = id;
+    return () => { slot.current = null; remove(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, register]);
+  }, [what, register, remove]);
+  useEffect(() => {
+    if (slot.current === null) return;
+    const [entryAnchor, entryPresentable] = JSON.parse(full) as [LiveAnchor | null, Presentable | null];
+    update(slot.current, { anchor: entryAnchor, presentable: entryPresentable });
+  }, [full, update]);
+}
+
+/** A reference without its place in the object: the heading of a live Wiki page (C-79). */
+function placeless(ref: LivePresentationRef): LivePresentationRef {
+  if (ref.type !== 'material' || ref.section === undefined) return ref;
+  return { ...ref, section: 0 };
+}
+
+/** The same Show: the same object, version and place. A live Wiki page is the page as it is now, whatever version it was loaded at. */
+function sameRef(a: LivePresentationRef, b: LivePresentationRef) {
+  const live = (ref: LivePresentationRef) => ref.type === 'material' && ref.section !== undefined;
+  const key = (ref: LivePresentationRef) => JSON.stringify([ref.type, ref.id, live(ref) ? null : ref.version, ref.type === 'material' ? ref.section ?? null : null,
+    ref.type === 'sketch' ? [...(ref.selectedThoughtIds ?? [])].sort() : null]);
+  return key(a) === key(b);
+}
+
+/**
+ * Where following has taken you (C-79): the address without an earlier version's part, so a view that tidies its own address there (an
+ * earlier version that is now the page itself, a page's `#section`) is still the same place.
+ */
+function placeOf(pathname: string) {
+  return pathname.replace(/\/versions\/\d+$/, '').replace(/(.)\/+$/, '$1');
 }
 
 function readable(error: unknown): string {
@@ -174,7 +211,12 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const sessionRef = useRef<LiveSession | null>(null);
   const quietRef = useRef(false);
   const followingRef = useRef<string | null>(null);
-  useEffect(() => { phaseRef.current = phase; sessionRef.current = session; quietRef.current = quiet; followingRef.current = following; });
+  const shownRef = useRef<ShownFragment | null>(null);
+  const pathRef = useRef(location.pathname);
+  useEffect(() => {
+    phaseRef.current = phase; sessionRef.current = session; quietRef.current = quiet; followingRef.current = following; shownRef.current = shown;
+    pathRef.current = location.pathname;
+  });
 
   const media = useSyncExternalStore(connection?.subscribe ?? EMPTY_SNAPSHOT_SUBSCRIBE, connection?.getSnapshot ?? nullSnapshot);
   // Someone else came into the call (F-041): from then on it is not a call "nobody joined".
@@ -275,21 +317,48 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const catchUp = useCallback(async (id: string, projectId: string, initial: boolean) => {
     let after = cursor.current;
     let last: LivePresentation | null = null;
+    // The presentation this tab read last is gone (C-79): its presenter stopped showing, their Show moved on within the page, or it is no
+    // longer readable. The session's Show is then read again from its start, once.
+    let again = false;
     for (let page = 0; page < 20; page += 1) {
-      const result = await listPresentations(id, after);
+      let result;
+      try { result = await listPresentations(id, after); }
+      catch (error) {
+        if (again || !(error instanceof ApiError && error.code === 'LIVE_PRESENTATION_NOT_FOUND')) throw error;
+        again = true; after = null; last = null; page = -1;
+        continue;
+      }
       if (result.items.length) { last = result.items.at(-1)!; after = last.id; }
       if (!result.nextAfter || !result.items.length) break;
     }
     cursor.current = after;
-    if (!last || sessionRef.current?.id !== id) return;
+    if (sessionRef.current?.id !== id) return;
+    const before = shownRef.current;
+    // Read again and no Show is newer than the one on screen: that Show is over. Whoever followed it stays where they are.
+    if (again && (!last || (before && last.id !== before.presentation.id && last.createdAt <= before.presentation.createdAt))) {
+      if (!before) return;
+      setShown(null);
+      shownRef.current = null;
+      if (followingRef.current && followingRef.current === before.presentation.createdBy) {
+        toast({ message: `${names.get(before.presentation.createdBy) ?? 'They'} stopped showing. You stay where you are.` });
+        setFollowing(null);
+      }
+      return;
+    }
+    if (!last || (before && last.id === before.presentation.id)) return;
     const fragment = await resolveFragment(projectId, last.ref);
     if (sessionRef.current?.id !== id) return;
     const fresh = !initial && last.createdBy !== meId;
-    setShown({ presentation: last, fragment, fresh: fresh || last.createdBy === meId });
-    // Following opens what the followed person shows; it never pulls back after you move away.
-    if (fresh && followingRef.current === last.createdBy && fragment.path)
-      navigate(fragment.path, { state: { liveSelect: fragment.selected ?? null, liveFollow: true } });
-  }, [meId, navigate]);
+    const next = { presentation: last, fragment, fresh: fresh || last.createdBy === meId };
+    setShown(next);
+    shownRef.current = next;
+    // Following opens what the followed person shows, and moves with them within it (C-79); it never pulls back after you move away.
+    // A move within the page you are on replaces its entry, so Back leaves the page rather than stepping through its headings.
+    if (fresh && followingRef.current === last.createdBy && fragment.path) {
+      const target = fragment.path.split('#')[0]!;
+      navigate(fragment.path, { replace: placeOf(target) === placeOf(pathRef.current), state: { liveSelect: fragment.selected ?? null, liveFollow: true } });
+    }
+  }, [meId, navigate, names, toast]);
 
   const connect = useCallback(async (target: LiveSession, targetAnchor: LiveAnchor | null, mode: 'joining' | 'rejoining') => {
     setPhase(mode);
@@ -363,6 +432,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
 
   const leave = useCallback(async () => {
     const current = sessionRef.current;
+    // Leaving ends your Show for the others too (C-79).
+    if (current && shownRef.current?.presentation.createdBy === meId) await stopShowingInSession(current.id).catch(() => undefined);
     setPhase('idle');
     setSession(null);
     setShown(null);
@@ -374,7 +445,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     await connectionRef.current?.disconnect().catch(() => undefined);
     if (current) await leaveSession(current.id).catch(() => undefined);
     toast({ message: alone ? 'You left. Nobody else was here, so the call closes shortly. Your work is saved.' : 'You left the call. Everything you saved stays where it is.' });
-  }, [media, toast]);
+  }, [media, meId, toast]);
 
   // The connection dropped without you leaving: rejoin through Flux (current access is
   // checked again, and a replaced room is joined fresh). Devices stay off afterwards.
@@ -437,37 +508,54 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       if (stopped || document.visibilityState === 'hidden') return;
       try { await catchUp(session.id, session.projectId, false); } catch { /* next tick */ }
     };
-    const timer = window.setInterval(() => { void tick(); }, 2500);
+    // Someone you follow moves you within about a second (C-79, #1662); otherwise a Show is news within a few seconds.
+    const timer = window.setInterval(() => { void tick(); }, following ? 700 : 2500);
     return () => { stopped = true; window.clearInterval(timer); };
-  }, [phase, session, catchUp]);
+  }, [phase, session, catchUp, following]);
 
-  // Following ends as soon as you go somewhere yourself. A follow or View navigation carries
-  // `liveFollow`; a view tidying its own URL (a replace) is not you moving.
+  // Following ends as soon as you go somewhere yourself (§3, C-79). It goes on while you are where it took you: the place a follow or View
+  // navigation opened (it carries `liveFollow`), also when that view tidies its own address there. Any other address is your own move,
+  // whether the router pushed or replaced it (#1667): a space's tabs replace their entry (#1597), and the Wiki tab arrives by a redirect.
+  // Back and Forward are always your own move (a view tidies its address by replacing it), also onto an entry that following opened a
+  // moment before: that entry still carries `liveFollow`, so they are told apart by the navigation, and by the address with its query
+  // (one task's `?open=` after another's is the same path).
   const navigationType = useNavigationType();
+  const followedAt = useRef<string | null>(null);
   const lastPath = useRef(location.pathname);
+  const lastAddress = useRef(location.pathname + location.search);
   useEffect(() => {
-    if (location.pathname === lastPath.current) return;
-    lastPath.current = location.pathname;
-    if (navigationType === 'REPLACE' || (location.state as { liveFollow?: boolean } | null)?.liveFollow) return;
-    if (followingRef.current) {
-      toast({ message: `Stopped following ${names.get(followingRef.current) ?? 'them'}: you moved on your own.` });
-      setFollowing(null);
+    const place = placeOf(location.pathname);
+    const address = location.pathname + location.search;
+    const moved = address !== lastAddress.current;
+    lastAddress.current = address;
+    if (navigationType === 'POP') {
+      lastPath.current = location.pathname;
+      if (!moved || !followingRef.current) return;
+    } else {
+      if ((location.state as { liveFollow?: boolean } | null)?.liveFollow) { followedAt.current = place; lastPath.current = location.pathname; return; }
+      if (location.pathname === lastPath.current) return;
+      lastPath.current = location.pathname;
+      if (!followingRef.current || place === followedAt.current) return;
     }
-  }, [location.pathname, location.state, navigationType, names, toast]);
+    toast({ message: `Stopped following ${names.get(followingRef.current) ?? 'them'}: you moved on your own.` });
+    setFollowing(null);
+  }, [location.pathname, location.search, location.state, navigationType, names, toast]);
 
-  // Deliberate work in the content (typing, dragging, panning) also ends following.
+  // Deliberate work also ends following: typing, clicking, scrolling, dragging or panning in the view or in the Details panel beside it
+  // (a task's discussion is outside the view). Flux's own scroll to the shown heading is none of these; Tab, Shift and Escape are not work.
   useEffect(() => {
     if (!following) return;
-    const pane = document.getElementById('content');
-    if (!pane) return;
+    let over = false;
     const stop = (event: Event) => {
+      if (over || !(event.target instanceof Element) || !event.target.closest('#content, .ui-panel')) return;
       if (event instanceof KeyboardEvent && ['Tab', 'Shift', 'Escape'].includes(event.key)) return;
+      over = true;
       setFollowing(null);
       toast({ message: `Stopped following ${names.get(following) ?? 'them'}.` });
     };
-    pane.addEventListener('pointerdown', stop, { once: true });
-    pane.addEventListener('keydown', stop, { once: true });
-    return () => { pane.removeEventListener('pointerdown', stop); pane.removeEventListener('keydown', stop); };
+    const events = ['pointerdown', 'keydown', 'wheel'] as const;
+    for (const name of events) document.addEventListener(name, stop, { capture: true, passive: true });
+    return () => { for (const name of events) document.removeEventListener(name, stop, { capture: true }); };
   }, [following, names, toast]);
 
   // An invitation link lands on the anchor with a quiet card: join, later or reply in text.
@@ -514,19 +602,41 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     }
   }, [invitation, join, navigate, toast]);
 
-  const present = useCallback(async (item: Presentable) => {
+  // A Show being sent: Stop showing waits for it, so a Show that moved a moment before the stop does not come back after it.
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const send = useCallback(async (item: Presentable, quietly: boolean) => {
     const current = sessionRef.current;
     if (!current || phaseRef.current !== 'in') return false;
-    try {
+    // A move of a Show that was stopped meanwhile is not sent: it would bring the Show back after Stop showing.
+    if (quietly && shownRef.current?.presentation.createdBy !== meId) return false;
+    const step = (async () => {
       await presentInSession(current.id, item.ref, crypto.randomUUID());
       await catchUp(current.id, current.projectId, false).catch(() => undefined);
-      toast({ message: `Showing “${item.label}”. Others can open it or follow you; nobody is moved.`, tone: 'success' });
+    })();
+    sending.current = step.catch(() => undefined);
+    try {
+      await step;
       return true;
     } catch (error) {
-      toast({ message: error instanceof ApiError && error.status === 404 ? 'This can’t be shown here: it is not part of this session’s space or changed meanwhile.' : readable(error), tone: 'danger' });
+      // The Show moving with you is quiet: it stays where it was, and the next move tries again.
+      if (!quietly) toast({ message: error instanceof ApiError && error.status === 404 ? 'This can’t be shown here: it is not part of this session’s space or changed meanwhile.' : readable(error), tone: 'danger' });
       return false;
     }
-  }, [catchUp, toast]);
+  }, [catchUp, meId, toast]);
+  // The line says what happened (C-79): no toast besides it.
+  const present = useCallback((item: Presentable) => send(item, false), [send]);
+
+  const stopShowing = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current || shownRef.current?.presentation.createdBy !== meId) return;
+    // The line goes at once, and from now on no move of yours is sent (`send`); a move already on its way is written first.
+    setShown(null);
+    shownRef.current = null;
+    await sending.current;
+    try { await stopShowingInSession(current.id); }
+    catch (error) { toast({ message: readable(error), tone: 'danger' }); }
+    await catchUp(current.id, current.projectId, false).catch(() => undefined);
+  }, [catchUp, meId, toast]);
 
   const view = useCallback((item: ShownFragment) => {
     if (!item.fragment.path) return;
@@ -536,6 +646,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
 
   const follow = useCallback((userId: string | null) => {
     setFollowing(userId);
+    followedAt.current = placeOf(pathRef.current);
     if (userId && shown && shown.presentation.createdBy === userId && shown.fragment.path) view(shown);
   }, [shown, view]);
 
@@ -566,7 +677,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
 
   const value = useMemo<LiveValue>(() => ({
     capability, phase, session, anchor, notice, media, quiet, following, shown, invitation, othersJoined, nameOf, fullName, people, meId,
-    start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, view, follow, answerInvitation,
+    start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, stopShowing, view, follow, answerInvitation,
     dismissNotice: () => setNotice(null),
     audio: connection?.audio ?? null,
     diagnostics: connection ? connection.diagnostics.bind(connection) : null,
@@ -576,7 +687,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     screenOffer, screenStopped,
     dismissScreenOffer: () => setScreenOffer(null),
   }), [capability, phase, session, anchor, notice, media, quiet, following, shown, invitation, othersJoined, nameOf, fullName, people, meId,
-    start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, view, follow, answerInvitation, connection, stage, screenOffer, screenStopped]);
+    start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, stopShowing, view, follow, answerInvitation, connection, stage, screenOffer, screenStopped]);
 
   // The registry of what the current views are about.
   const [entries, setEntries] = useState<{ id: number; entry: HereEntry }[]>([]);
@@ -584,8 +695,10 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const register = useCallback((entry: HereEntry) => {
     const id = nextId.current++;
     setEntries((current) => [...current, { id, entry }]);
-    return () => setEntries((current) => current.filter((item) => item.id !== id));
+    return id;
   }, []);
+  const update = useCallback((id: number, entry: HereEntry) => setEntries((current) => current.map((item) => (item.id === id ? { id, entry } : item))), []);
+  const remove = useCallback((id: number) => setEntries((current) => current.filter((item) => item.id !== id)), []);
   const here = useMemo<Here>(() => {
     // What the person opened most recently wins: a task opened in Details over the page
     // beneath it, and a doc opened afterwards over a task still docked in Details.
@@ -597,7 +710,27 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     }
     return { anchor, presentable };
   }, [entries]);
-  const hereValue = useMemo(() => ({ register, here }), [register, here]);
+  const hereValue = useMemo(() => ({ register, update, remove, here }), [register, update, remove, here]);
+
+  // While your Show is on, it moves with you (C-79, #1662; founder decision 2026-11-22): the heading you have in view, and the next page or
+  // task you open. A move within the same page waits for a second since the last one, so scrolling sends a few calm updates, not a stream;
+  // another object goes at once. Opening what cannot be shown (the conversation) leaves the Show where it was.
+  const lastSent = useRef(0);
+  const myShow = shown && shown.presentation.createdBy === meId ? shown.presentation.ref : null;
+  const myShowKey = myShow ? JSON.stringify(myShow) : null;
+  const nextKey = here.presentable ? JSON.stringify(here.presentable) : null;
+  useEffect(() => {
+    if (phase !== 'in' || !myShowKey || !nextKey) return;
+    const showing = JSON.parse(myShowKey) as LivePresentationRef;
+    const next = JSON.parse(nextKey) as Presentable;
+    if (sameRef(showing, next.ref)) return;
+    const within = sameRef(placeless(showing), placeless(next.ref));
+    const timer = window.setTimeout(() => {
+      lastSent.current = Date.now();
+      void send(next, true);
+    }, within ? Math.max(250, 1000 - (Date.now() - lastSent.current)) : 250);
+    return () => window.clearTimeout(timer);
+  }, [phase, myShowKey, nextKey, send]);
 
   return <LiveContext.Provider value={value}><HereContext.Provider value={hereValue}>{children}</HereContext.Provider></LiveContext.Provider>;
 }

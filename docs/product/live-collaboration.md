@@ -91,7 +91,8 @@ supersedes the quiet start of #59 (2026-09-27).
    grace periods for an empty room are unchanged.)
 7. **A line in the conversation.** Starting a call from a space's conversation, thread
    or task posts one compact event line in that conversation, in the style of the
-   task-update lines: "**Hubert** started a call · **Join**".
+   task-update lines: "**Hubert Lis** started a call · **Join**" (the starter by their full name, design
+   "Naming people", #1424, #1667).
    - While the call runs, the line updates live: who is in it, with faces, and how long
      it has run.
    - It is not a message: no reply, no reactions and no notification of its own (point
@@ -121,7 +122,7 @@ supersedes the quiet start of #59 (2026-09-27).
    offer. A line in the strip says "**Nia** is sharing a screen · View", and the
    sharer's face in the strip carries a screen badge while they share. A screen that
    stops sharing closes its stage and says so ("Nia stopped sharing"). The sharer's own
-   line stays: "You are sharing your screen. Everyone in the session can see it." Joining
+   line stays: "Everyone in the call sees your entire screen", with Stop sharing (C-79). Joining
    a call where a screen is already shared opens the stage as a new share does.
 
 The appearance of each piece is drawn in the [final design](../design/final/README.md#calls).
@@ -233,11 +234,77 @@ someone back repeatedly. A presenter entering a private project does not change
 what the session sees. Revalidate every later presented target; previous access
 to one map does not authorize another map or project.
 
+**One Show, moving with its presenter, until they stop it (C-79;
+[#1661](https://github.com/ColdPhase/flux/issues/1661), [#1662](https://github.com/ColdPhase/flux/issues/1662);
+founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as following someone in Figma).**
+
+- **One Show at a time.** Show this (computer) makes what the person is looking at the call's Show. Everyone else gets
+  one line, "Nia Okafor is showing “Low-light test protocol” · Wiki page", with **View** and **Follow Nia**; nobody is
+  moved. A newer Show, the same person's or another's, replaces it: there is one line.
+- **The presenter's line says what happened:** "You are showing “Low-light test protocol” · Wiki page" (what the Show is,
+  as the others' line names it; the founder's accepted calls mockup, 2026-12-08), with a quiet **Stop showing**. There is
+  no toast besides it.
+- **Stop showing** ends the Show for everyone: the line goes, and whoever followed it stays where they are, told once
+  ("Nia Okafor stopped showing. You stay where you are."). Leaving the call stops the leaver's Show too. The server
+  keeps no ended Show: Stop showing removes the call's presentations of its current generation, so the next read finds
+  none (`POST /api/v1/live-sessions/:id/stop-showing`; only the person whose Show is the current one ends it).
+- **A Wiki page is shown live.** View and Follow open the page itself, where everyone in the call is writing, never an
+  earlier version, at the heading the presenter has in view: the last heading above the upper third of their page (at
+  its end, the last one on screen; a page not scrolled is its top, with the title). The Show names that heading by its number in the page's Contents (`section-N`, 0 for
+  the top; `live_presentations.ref_section`, migration 0114), never by its words. When the page no longer has that
+  heading, it opens at the nearest one and says so in one line ("The heading shown is no longer on this page, so it
+  opens at the nearest one."). A version opened from History is shown as that version, and opens it.
+- **While a Show is on, it moves with its presenter:** the heading in view as they scroll (a move within the page waits a
+  second after the last, so scrolling sends a few calm updates), and the next Wiki page or task they open, at once.
+  Opening what cannot be shown (the conversation, a list) leaves the Show where it was. Within one page a move replaces
+  the presenter's previous place on the server, so a long call keeps one row per page shown. Followers move with it
+  within about a second (a follower reads the Show every 0.7 s, everyone else every 2.5 s); a move within the page
+  replaces their history entry, so Back leaves the page rather than stepping through its headings.
+- **Following ends on the follower's own move:** another address (a space's tab, a link, whether the router pushes or
+  replaces it, #1667), Back or Forward (also onto a place following opened before), a click, a key, a scroll wheel or a
+  drag in the work or in the Details panel beside it (a task's discussion), and Stop following. It goes on
+  while the follower is where it took them, also when that view tidies its own address there (an earlier version that
+  is now the page itself, a page's `#section`). It never pulls anyone back.
+- The map was removed (#1688), so its selection and view are not part of this rule.
+
 **Share screen** transmits an explicitly selected external window, tab or display
 for an IDE, terminal or demo. Keep source/stop indicators visible, handle browser
 stop and permission denial, avoid unnecessary local preview feedback loops, and
 let each viewer choose a screen, zoom or use 1:1 pixels. Support two simultaneous
 screens without forcing both into unreadable thumbnails.
+
+**A shared screen, seen and heard (C-79, [#1665](https://github.com/ColdPhase/flux/issues/1665); founder
+direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trzeba poprawić").**
+
+- **Previews.** While the stage is closed, the line "Nia is sharing a screen" carries a small live picture of the screen
+  (96 px wide; the same video track, so nothing more is received); the picture and View open the stage. The phone's
+  sheet that offers a new screen shows it too. The sharer's line carries a small picture of what goes out (96 px wide),
+  a still taken again each second: a whole screen shows that picture inside itself, and a still does not turn into a
+  moving hall of mirrors the encoder must send.
+- **The sharer's line is one sentence and Stop sharing** (the founder's accepted calls mockup, 2026-12-08): "Everyone in
+  the call sees your entire screen" (or "the window you chose", "the tab you chose", from the track's `displaySurface`;
+  "your screen" when the browser does not say), then "· with sound" only when the sound goes too. How the screen is sent
+  is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the stage.
+- **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
+  (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
+  captured back). It is published with the screen and stops with it. Each listener sets it apart from that person's
+  voice: a second slider, "Nia's screen", beside their Volume on their face in the strip and on their row in ⋯ › Here now
+  ([#1244](#call-audio-devices-and-volumes-1244); the founder's accepted calls mockup, 2026-12-08); their Mute for me and
+  Quiet silence it too. It is never played back to the sharer (who is in a call from one window: joining from another stops the first, and a
+  screen sound of the sharer's own that still arrives is not played). When the sound cannot start, Chrome refuses the whole capture
+  (`NotReadableError` "Could not start audio source"; observed on 2026-12-08 by the screen check, Chromium 158 on Linux
+  with no sound server and the automatic picker of `--use-fake-ui-for-media-stream`; with a person's picker Chrome offers
+  no system sound there): Flux then captures the screen again without sound, so the share goes on (the browser
+  may ask once more which screen). When the share has no sound (the browser or the system gives none, or the person
+  did not tick "Share audio"), the sharer's line has no "· with sound"; no other line says so. Firefox and Safari give no sound with a screen (WebKit
+  [bug 186294](https://bugs.webkit.org/show_bug.cgi?id=186294)); Chromium gives a tab's sound everywhere and the
+  system's with a whole screen on Windows and ChromeOS (vendor documentation,
+  [screen sharing controls](https://developer.chrome.com/docs/web-platform/screen-sharing-controls), read 2026-11-22).
+- **macOS's permission.** When the system refuses the capture (Chrome: `NotAllowedError` "Permission denied by system",
+  macOS's Screen & System Audio Recording has no switch for the browser), the strip says, by the error's own words and
+  not by a guess: "macOS does not let this browser record the screen. Turn the browser on in System Settings › Privacy &
+  Security › Screen & System Audio Recording, then quit and reopen it." (on another system: "The system does not let
+  this browser record the screen…"). A cancelled picker stays the calm "nothing is shared".
 
 Browser capture requires a fresh user gesture/selection; permission cannot be
 silently reused. Audio-source support varies by browser and OS.
@@ -386,8 +453,8 @@ but actual results depend on publication layers, codecs, clients and hardware.
 
 **Screen mode and a larger camera (agent decision, #63, 2026-10-31).** A shared screen
 is sent as **Sharp text** by default: up to 2560×1440 at 15 fps, one layer that keeps
-its resolution. While sharing, the sharing line under the live strip offers **Sharp
-text · Smooth motion**; Smooth motion sends up to 1920×1080 at 60 fps (10 Mbit/s cap,
+its resolution. ⋯ offers **Sharp text · Smooth motion** under "Share a window or screen"
+(in the sharing line until C-79 moved it there, 2026-12-08); Smooth motion sends up to 1920×1080 at 60 fps (10 Mbit/s cap,
 frame rate kept over resolution), also one layer: with simulcast layers the browser's
 software encoder delivered about 12 fps at 1080p in the #63 simulation instead of 59.
 Switching republishes the same capture: no new picker, and receivers keep
@@ -395,8 +462,8 @@ the screen in the same place. The choice is remembered for the next share on tha
 browser. Cameras capture up to 1920×1080 at 30 fps with simulcast; on the camera stage
 each tile is its own toggle that shows that camera large (pressed again, all tiles
 return), so the receiver asks for the 1080p layer only while it shows one. During a
-screen share cameras stay a side column. The controls appear only where they act (the
-sharing line, the camera tiles) and do not move other controls.
+screen share cameras stay a side column. The controls appear only where they act (⋯, the
+camera tiles) and do not move other controls.
 
 Expose measured resolution, fps and a useful reason for degradation on demand.
 Record sender/receiver bitrate, jitter/loss, latency method, interruptions,

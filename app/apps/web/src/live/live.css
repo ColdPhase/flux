@@ -281,7 +281,9 @@
 .lv-panel__show > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Screen mode in the sharing line, and one camera shown large on the camera stage (#63). */
-.lv-line__seg { flex: none; }
+.lv-screen-mode { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-left: 42px; }
+.lv-screen-mode__k { font-size: var(--fs-xs); color: var(--t2); }
+.lv-panel__seg { flex: none; }
 .lv-cam__enlarge { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: none; cursor: zoom-in; }
 .lv-cam__enlarge[aria-pressed="true"] { cursor: zoom-out; }
 .lv-cam__enlarge:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -298,3 +300,16 @@
 /* A shared screen offered on a phone (F-041): the sentence, then View and Not now, full width as the sheet's other actions. */
 .lv-offer { display: grid; gap: 8px; padding: 4px 16px 16px; }
 .lv-offer__text { margin: 0 0 4px; font-size: var(--fs-base); color: var(--t1); }
+
+/* A shared screen's small picture in its line (#1665, design README "A shared screen"; the founder's calls mockup, 2026-12-08): the
+   viewer's live picture opens the stage; the sharer's is a still of what goes out, taken again each second. Both are the same small
+   size, and the place stays while the stage is open, so the strip does not move. */
+.lv-preview {
+  flex: none; display: grid; place-items: center; width: 96px; aspect-ratio: 16 / 10; padding: 0; border-radius: var(--r-sm);
+  overflow: hidden; background: var(--sub); box-shadow: inset 0 0 0 1px var(--line); color: var(--t2); cursor: zoom-in;
+}
+.lv-preview__video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lv-preview--sent, .lv-preview.is-open { cursor: default; }
+.lv-preview--sent { object-fit: contain; }
+.lv-line--screen:has(.lv-preview), .lv-line--sharing:has(.lv-preview) { padding-top: 8px; padding-bottom: 8px; }
+.lv-offer__video { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--r-card); background: var(--sub); }
