@@ -248,7 +248,22 @@ class CompanyLanguages(unittest.TestCase):
             form.get_by_role("searchbox", name="Search languages").fill("fr")
             expect(form.locator("li[data-option='fr']")).to_contain_text("French · Search: word forms · Text in scans: ready")
             form.scroll_into_view_if_needed()
+            card, field_box = form.bounding_box(), form.get_by_role("searchbox", name="Search languages").bounding_box()
+            self.assertGreaterEqual(field_box["x"] - card["x"], 12, f"{name}: the card keeps its padding around the field and the rows")
             shot(page, f"company-languages-add-{name}")
+
+    def test_05_the_real_list_as_the_owner_and_as_a_member_sees_it(self) -> None:
+        self.company()
+        for who, viewport, scheme, name in (("owner", DESKTOP, "light", "owner-computer-light"), ("owner", PHONE, "dark", "owner-phone-dark"),
+                                            ("member", DESKTOP, "dark", "member-computer-dark"), ("member", PHONE, "light", "member-phone-light")):
+            page = self.page(who, viewport=viewport, scheme=scheme)
+            section = self.section(page)
+            expect(section.get_by_role("list", name="The company’s languages").locator("li")).to_have_count(2)
+            expect(section.get_by_text("Polish · Default · Ready")).to_be_visible()
+            width = page.evaluate("() => document.documentElement.scrollWidth")
+            self.assertLessEqual(width, viewport["width"], f"{name}: nothing is wider than the page")
+            section.scroll_into_view_if_needed()
+            shot(page, f"company-languages-{name}")
 
 
 if __name__ == "__main__":
