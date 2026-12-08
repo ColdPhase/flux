@@ -52,9 +52,9 @@ In Details, a person without write access sees **Who decides** in place of the A
 | Method and path | Notes |
 | --- | --- |
 | `GET/POST /api/v1/projects/:projectId/work` | List (page `limit`/`offset`) or create. |
-| `GET/PATCH /api/v1/work/:workId` | `PATCH` needs `If-Match: "<version>"` (or `expectedVersion`): 428 without, 409 `VERSION_CONFLICT` with the current object when stale. Optional `clientCommandId` (UUID, #154): see below. |
+| `GET/PATCH /api/v1/work/:workId` | `PATCH` needs `If-Match: "<version>"` (or `expectedVersion`): 428 without, 409 `VERSION_CONFLICT` with the current object when stale. Optional `clientCommandId` (UUID, #154): see below. `parentId` (a task of the same space, or `null`) sets or clears the task it is part of (C-81): 422 `TASK_PART_OF_ITSELF`, `TASK_PART_OF_CYCLE`, `TASK_SUBTASK_DEPTH` (one level: a subtask has no subtasks, a task with subtasks cannot become one) or `LINK_TARGET_NOT_FOUND`; the task's detail carries `parent` and `subtasks`. `outcome` is Markdown up to 20,000 characters. |
 | `POST /api/v1/work/:workId/waiting-done` | The person a blocked task waits for says they are done ([below](#statuses-waiting-and-what-came-of-it-868)). Needs `If-Match`; reading the space is enough. |
-| `GET /api/v1/work/:workId/activity` | The task's history of status, owner, due date and title changes, newest first: `?limit=` 1-50 (30 when omitted) and `?before=` (the `nextBefore` of the page before). Read by exactly those who can read the task ([below](#due-date-and-activity-488)). |
+| `GET /api/v1/work/:workId/activity` | The task's history of status, owner, due date, title and description changes, newest first: `?limit=` 1-50 (30 when omitted) and `?before=` (the `nextBefore` of the page before). Read by exactly those who can read the task ([below](#due-date-and-activity-488)). |
 | `GET/POST /api/v1/projects/:projectId/decisions`, `GET /api/v1/decisions/:id` | Propose with `sources`, `affects`, `supersedes`. |
 | `POST /api/v1/decisions/:id/accept` | Needs `If-Match`; no body (`{ expectedVersion? }` is the same as the header). |
 | `POST /api/v1/decisions/:id/unaccept` | Its accepter's Undo ([below](#accept-at-once-and-undo-takes-it-back-1424-round-8)). Needs `If-Match` (the version the accept returned); `200` with the decision, proposed again. |
@@ -251,14 +251,14 @@ It must be a real date from 1970 to 9999 (`2026-02-31` is `400 INVALID_INPUT`); 
 work detail and the task carry it. MCP does not take or show it yet. It is stored in `project_work_items.due_on`
 (migration 0112).
 
-**Activity.** Every successful change of **status, owner, due date or title** keeps one row of
+**Activity.** Every successful change of **status, owner, due date, title or description** keeps one row of
 `project_task_activity` per field that really changed, made by the principal that acted (a person or an agent, whichever
 path: the API, MCP, the assistant, or a task rule of a linked pull request, which acts for
 the rule's author and is marked `automation: 'github_rule'`), at the time of the change. The row is written by
 `WorkRepository.updateWork`, the one function every change of a task ends in, in the transaction of the change, so a replay
 of the same `clientCommandId` or `Idempotency-Key`, a refused change and a change that leaves the fields as they were
 (its version still moves) keep nothing. Creation is not an entry (readers derive it from `createdBy`/`createdAt`), and
-neither are an outcome, criteria, prerequisites, a blocker edit alone or parking; tasks from before 0112 have no entries.
+neither are criteria, prerequisites, a blocker edit alone or parking; tasks from before 0112 have no entries. A change of the description (the `outcome`, Markdown of up to 20,000 characters, C-81, migration 0114) is the `description` kind and keeps no text: only that it changed, by whom and when.
 An Undo (`restore: true`) takes back the task's latest entry of each kind it changes when that entry is the change it undoes, by the
 same principal, and keeps none of its own, as the conversation does with its moves (persona round 28): Z after "marked it done" leaves
 neither "marked it done" nor "marked it to do".

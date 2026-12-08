@@ -762,7 +762,7 @@ its own [error-path rule](#error-paths).
 | `project_materials` | — | `request_fingerprint` | `kind` |
 | `project_material_versions` (docs and Wiki) | `title`, `body`, `url`, `reason` | `request_fingerprint` | (none) |
 | `project_work_items` (tasks) | `title`, `outcome`, `blocker`, `criteria`, `creation_baseline` | `request_fingerprint` | `status`, `owner_user_id`, `waiting_for_user_id`, `due_on`, `number`, `creation_origin` |
-| `project_task_activity` | `detail` (old and new values) | — | `kind` (status, owner, due or title changed) |
+| `project_task_activity` | `detail` (old and new values) | — | `kind` (status, owner, due, title or description changed) |
 | `project_task_updates` | `reason` | — | `kind` |
 | `project_task_notices` | — | — | `sources` (object refs) |
 | `project_task_plan_intents` | — | `creation_fingerprint` | `intent_key` (client-chosen opaque key; the web client sends random UUIDs) |
