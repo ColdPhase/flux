@@ -1003,24 +1003,32 @@ class LiveJourney(LiveBase):
         jonas.wait_for_timeout(2500)
         self.assertEqual(unquote(jonas.url), stayed)
 
-        # Work in the Details panel beside the view (a task's discussion) is the follower's own move too.
+        # Work in the Details panel beside the view (a task's discussion) is the follower's own move too, and the next move pulls nobody.
         follow()
         expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
         jonas.locator("aside.ui-panel").first.hover()
         jonas.mouse.wheel(0, 200)
         expect(stop_following).to_have_count(0)
         expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor.").last).to_be_visible()
+        stayed = unquote(jonas.url)
+        nia.get_by_text(second_task, exact=True).first.click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
+        jonas.wait_for_timeout(2500)
+        self.assertEqual(unquote(jonas.url), stayed)
         # So is Back, also onto a task that following opened a moment before (that entry carries the follow, and its path is the same).
         follow()
-        nia.get_by_text(second_task, exact=True).first.click()
-        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"), timeout=5000)
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
+        nia.get_by_text(first_task, exact=True).first.click()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"), timeout=5000)
         expect(stop_following).to_be_visible()
         jonas.go_back()
-        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
         expect(stop_following).to_have_count(0)
         expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor: you moved on your own.").last).to_be_visible()
 
         # Stop showing: the line goes for everyone; the follower stays where it took them and is told so once.
+        nia.get_by_text(second_task, exact=True).first.click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
         follow()
         expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
         followed_to = unquote(jonas.url)
