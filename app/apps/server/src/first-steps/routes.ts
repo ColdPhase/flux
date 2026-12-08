@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { ME_FIRST_STEPS_HIDE_PATH, ME_FIRST_STEPS_PATH, type AgentRuntimeClient, type FirstSteps } from '@flux/contracts';
+import { AGENT_RUNTIME_CLIENTS, ME_FIRST_STEPS_HIDE_PATH, ME_FIRST_STEPS_PATH, type AgentRuntimeClient, type FirstSteps } from '@flux/contracts';
 import { clientAvailability, hideFirstSteps, readFirstSteps, type AgentRuntimeConfig } from '@flux/core';
 import { firstStepRows, type Database } from '@flux/db';
 import type { SessionResolver } from '../identity/index.js';
@@ -17,7 +17,7 @@ export async function firstStepRoutes(app: FastifyInstance, { db, sessions, runt
   const { principal } = commandRunner(db, sessions);
   // The runtime is on with a runtime manager and a program the operator turned on and this version runs (the status's `enabled` and `clients`).
   const states = clientAvailability(runtime);
-  const offered: AgentRuntimeClient[] = runtime.manager ? (['claude_code', 'codex'] as const).filter((client) => states[client] === 'available') : [];
+  const offered: AgentRuntimeClient[] = runtime.manager ? AGENT_RUNTIME_CLIENTS.filter((client) => states[client] === 'available') : [];
   app.get(ME_FIRST_STEPS_PATH, async (request, reply) => {
     const actor = await principal(request);
     const read = actor.kind === 'human' ? await readFirstSteps(actor.id, firstStepRows(db)) : { steps: [], joined: [], offerPush: false, firstSpaceId: null };

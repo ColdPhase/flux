@@ -82,7 +82,7 @@ describe('the operator statement after the launcher question (AST-1.3, database 
     expectStatus(await signedIn.request('POST', '/api/auth/sign-in/email', { body: { email: ada.email, password } }), 200);
     const status = expectStatus(await signedIn.request('GET', AGENT_RUNTIME_PATH), 200) as AgentRuntimeStatus;
     assert.equal(status.enabled, true);
-    assert.deepEqual(status.clients, { claude_code: 'available', codex: 'available' });
+    assert.deepEqual(status.clients, { claude_code: 'available', codex: 'available', antigravity: 'off' });
     assert.equal(status.commercialTerms?.agreedOn, TODAY);
     // A restart of the API (./flux up again, an upgrade) does not record the same statement twice.
     await first.app.close();

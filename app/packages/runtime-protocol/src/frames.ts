@@ -172,7 +172,15 @@ export const DEVICE_URL = /^https:\/\/auth\.openai\.com\/codex\/device$/;
 export const DEVICE_CODE = /^[A-Z0-9]{4,8}-[A-Z0-9]{4,8}$/;
 /** Claude Code's sign-in page (`claude auth login`): only Anthropic's own https hosts, one URL of a few hundred characters. */
 export const CLAUDE_SIGN_IN_URL = /^https:\/\/(?:claude\.com|platform\.claude\.com|claude\.ai)\/[\w./-]{1,64}\?[\w%.~+=&:-]{1,1500}$/;
-export const SIGN_IN_PROBLEMS = ['device_auth_disabled', 'code_expired'] as const;
+/**
+ * Antigravity's sign-in page (`agy acp --login`, C-82): Google's OAuth page with the CLI's own client and PKCE challenge, observed with
+ * agy 1.5.26 on 2026-12-08 (docs/product/research/antigravity-2026-12.md §6).
+ */
+export const GOOGLE_SIGN_IN_URL = /^https:\/\/accounts\.google\.com\/o\/oauth2\/auth\?[\w%.~+=&:-]{1,1500}$/;
+/** A sign-in page the card may open: Claude Code's or Antigravity's. */
+export const SIGN_IN_URL = new RegExp(`${CLAUDE_SIGN_IN_URL.source}|${GOOGLE_SIGN_IN_URL.source}`);
+/** `not_eligible` (C-82): Google refused the account for Antigravity (its own eligibility check, `agy usage`), so nothing stays signed in. */
+export const SIGN_IN_PROBLEMS = ['device_auth_disabled', 'code_expired', 'not_eligible'] as const;
 export type SignInProblem = (typeof SIGN_IN_PROBLEMS)[number];
 export type SignInFrame =
   | { t: 'signin'; e: 'device'; url: string; code: string }
@@ -191,9 +199,9 @@ export type SupervisorFrame =
 
 const client = oneOf(RUNTIME_CLIENTS);
 const outcome = oneOf(STEP_OUTCOMES);
-const perClient = <T>(check: Check<T>) => object({ claude_code: check, codex: check }) as unknown as Check<Record<RuntimeClient, T>>;
+const perClient = <T>(check: Check<T>) => object({ claude_code: check, codex: check, antigravity: check }) as unknown as Check<Record<RuntimeClient, T>>;
 const enabled: Check<RuntimeClient[]> = (value): value is RuntimeClient[] =>
-  arrayOf(client, 2)(value) && new Set(value).size === value.length;
+  arrayOf(client, RUNTIME_CLIENTS.length)(value) && new Set(value).size === value.length;
 
 export const isSlotReport: Check<SlotReport> = object({
   slot: str(SLOT_NAME, 12),
@@ -241,7 +249,7 @@ const FRAMES: Check<SupervisorFrame>[] = [
   object({ t: literal('error'), code: oneOf(SUPERVISOR_ERRORS) }),
   object({ t: literal('console'), state: oneOf(['started', 'exited', 'timed_out'] as const) }),
   object({ t: literal('signin'), e: literal('device'), url: str(DEVICE_URL, 64), code: str(DEVICE_CODE, 17) }),
-  object({ t: literal('signin'), e: literal('url'), url: str(CLAUDE_SIGN_IN_URL, 1600) }),
+  object({ t: literal('signin'), e: literal('url'), url: str(SIGN_IN_URL, 1600) }),
   object({ t: literal('signin'), e: literal('problem'), problem: oneOf(SIGN_IN_PROBLEMS) }),
   object({ t: literal('run'), e: literal('init'), tools: arrayOf(str(INIT_NAME, 128), 64),
     servers: arrayOf(object({ name: str(INIT_NAME, 128), status: str(/^[a-z_-]{1,32}$/, 32) }), 16) }, { own: (value: unknown): value is true => value === true }),

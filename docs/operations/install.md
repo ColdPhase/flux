@@ -49,7 +49,8 @@ few minutes the first time; `docker/release.env` names them), runs the migration
 `http://127.0.0.1:8081`. In a terminal it also asks once whether people may sign in with their own ChatGPT and Claude
 subscriptions; the [agent runtime guide](agent-runtime.md) explains the choice. `./flux ai on` asks again after `n`, or to add
 Claude Code, but it never takes Codex away: to undo an Enter, set `FLUX_AGENT_RUNTIME=pi` in `docker/.env` (API-key agents only)
-and run `./flux up`. Start with another port if 8081 is taken: `FLUX_PORT=8090 ./flux up`. To look around on your own
+and run `./flux up`. Google AI plans (Antigravity) are never asked about: add `antigravity` to `FLUX_AGENT_RUNTIME` by hand
+([agent runtime guide](agent-runtime.md#by-hand)). Start with another port if 8081 is taken: `FLUX_PORT=8090 ./flux up`. To look around on your own
 computer, `./flux demo` adds a sample company and prints two logins (it refuses a public address).
 
 Check that it answers:

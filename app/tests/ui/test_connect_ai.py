@@ -43,9 +43,9 @@ JARGON = re.compile(r"\b(scopes?|grants?|MCP|tokens?|capabilit(?:y|ies)|execut(?
                     r"policy|policies|proposals?|payloads?|slots?|jobs?|reactions?|cron)\b|\bAPI\b(?!\s+(?:keys?|credits|billing)\b)", re.I)
 # Words of a limit Flux would set itself, or of a switch to another payer; none may appear (#843, #854).
 FLUX_LIMITS = re.compile(r"(?i)\b(runs? a day|requests? a day|per run|changes per run|per request|allowance|switch to|use another|instead)\b")
-RUNTIME_ON = {"enabled": True, "clients": {"claude_code": "available", "codex": "available"}, "commercialTerms": None,
+RUNTIME_ON = {"enabled": True, "clients": {"claude_code": "available", "codex": "available", "antigravity": "off"}, "commercialTerms": None,
               "idleReleaseDays": None, "pool": "available", "binding": None, "lastRelease": None,
-              "connections": {"claude_code": None, "codex": None}}
+              "connections": {"claude_code": None, "codex": None, "antigravity": None}}
 SOON = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat().replace("+00:00", "Z")
 LATER = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat().replace("+00:00", "Z")
 
@@ -493,7 +493,7 @@ class ConnectAiJourney(unittest.TestCase):
     def test_08h_a_host_without_the_runtime_tells_owners_why_and_offers_no_plans(self) -> None:
         """#1438, #1441: `./flux up` turns the runtime on where the host can run it; elsewhere the company's owners and admins read the
         reason in one line, and nobody gets plan choices that could not work."""
-        off = {**RUNTIME_ON, "enabled": False, "pool": "off", "clients": {"claude_code": "disabled", "codex": "disabled"},
+        off = {**RUNTIME_ON, "enabled": False, "pool": "off", "clients": {"claude_code": "disabled", "codex": "disabled", "antigravity": "off"},
                "offReason": "the Docker engine is not a Linux engine"}
         for role, shown in (("member", False), ("admin", True), ("owner", True)):
             with self.subTest(role=role):
@@ -512,7 +512,7 @@ class ConnectAiJourney(unittest.TestCase):
                 expect(connect).to_be_visible()
                 line = connect.locator("[data-runtime-off-reason]")
                 if shown:
-                    expect(line).to_have_text("Claude and ChatGPT plans can’t run on this Flux server: the Docker engine is not a Linux engine.")
+                    expect(line).to_have_text("Subscription plans can’t run on this Flux server: the Docker engine is not a Linux engine.")
                 else:
                     expect(line).to_have_count(0)
                 connect.get_by_role("button", name=re.compile("^Connect (AI|another)$")).first.click()
@@ -525,8 +525,8 @@ class ConnectAiJourney(unittest.TestCase):
         """#1471: the first ./flux up asks about Anthropic's Commercial Terms and the default answer is No: ChatGPT plans on, Claude plans off.
         An owner or admin keeps the Claude plan row, with how to turn it on in its one line and the command in the mono face; a member is
         shown no plan the server does not offer (#1419), and a server whose plans are all off shows none to anyone. The ChatGPT plan is still offered."""
-        claude_off = {**RUNTIME_ON, "clients": {"claude_code": "off", "codex": "available"}}
-        everything_off = {**RUNTIME_ON, "enabled": False, "clients": {"claude_code": "off", "codex": "off"}}
+        claude_off = {**RUNTIME_ON, "clients": {"claude_code": "off", "codex": "available", "antigravity": "off"}}
+        everything_off = {**RUNTIME_ON, "enabled": False, "clients": {"claude_code": "off", "codex": "off", "antigravity": "off"}}
         for who, status, line in (("ines", claude_off, "Not turned on. Run ./flux ai on on the server."),
                                   ("tom", claude_off, None),
                                   ("ines", everything_off, None)):

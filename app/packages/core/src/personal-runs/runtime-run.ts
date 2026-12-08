@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { aiModelSeesPictures, ASSISTANT_RUN_CHANGED_EVENT, RUNTIME_RUN_LIMITS, type AssistantRunEndReason, type MessageFile } from '@flux/contracts';
+import { aiModelSeesPictures, ASSISTANT_RUN_CHANGED_EVENT, planClientOfProvider, RUNTIME_RUN_LIMITS, type AssistantRunEndReason, type MessageFile } from '@flux/contracts';
 import { ConflictError, ForbiddenError, NotFoundError } from '../access/errors.js';
 import type { Principal } from '../principal.js';
 import type {
@@ -326,7 +326,7 @@ export function createRuntimeRunProcessor({ uow, runtime, tokens, stopPollMs, ho
       // The owner's own signed-in CLI of this run (the vendor its consent named), in their own slot: never
       // chosen by a request.
       // A key run (#1441): pi, in the owner's own place, made when they have none yet.
-      const located = runtime ? await runtime.target(run.ownerUserId, key ? 'pi' : run.provider === 'openai' ? 'codex' : 'claude_code').catch(() => ({ ok: false as const, reason: 'unavailable' as const })) : null;
+      const located = runtime ? await runtime.target(run.ownerUserId, key ? 'pi' : planClientOfProvider(run.provider)).catch(() => ({ ok: false as const, reason: 'unavailable' as const })) : null;
       if (!located?.ok) {
         const signIn = located?.reason === 'sign_in_again';
         return finish(run.id, 'reading', () => ended('unavailable', 'before_dispatch', { ...free, ...(signIn ? { endReason: 'sign_in_again' as const } : {}) }));

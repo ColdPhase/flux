@@ -525,7 +525,7 @@ class SubscriptionQuestionTest(unittest.TestCase):
         self.assertTrue(self.applied())
 
     def test_the_switch_takes_pi_and_refuses_unknown_or_repeated_values(self) -> None:
-        for value, ok in (("pi", True), ("codex,pi", True), ("pi,claude_code,codex", True), ("codex,codex", False), ("gpt", False), ("codex,", False)):
+        for value, ok in (("pi", True), ("codex,pi", True), ("pi,claude_code,codex", True), ("codex,antigravity,pi", True), ("antigravity,antigravity", False), ("codex,codex", False), ("gpt", False), ("codex,", False)):
             with self.subTest(value=value):
                 self.existing_env(runtime=value, terms="2026-10-05")
                 result = self.plain("up")

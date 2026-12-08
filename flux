@@ -529,14 +529,14 @@ runtime_value() { env_value FLUX_AGENT_RUNTIME | tr -d ' '; }
 runtime_on() { [ -n "$(runtime_value)" ]; }
 check_runtime_switch() {
   value=$(runtime_value)
-  # Any of claude_code, codex and pi (#1441: API-key agents in pi), comma-separated, each at most once.
+  # Any of claude_code, codex, antigravity (C-82) and pi (#1441: API-key agents in pi), comma-separated, each at most once.
   seen=,
   for part in $(printf '%s' "$value" | tr ',' ' '); do
-    case "$part" in claude_code|codex|pi) ;; *) seen=bad ;; esac
-    case "$seen" in *",$part,"*|bad) die "FLUX_AGENT_RUNTIME must be empty (off) or a comma-separated list of claude_code, codex and pi, each once; it is '$value'." ;; esac
+    case "$part" in claude_code|codex|antigravity|pi) ;; *) seen=bad ;; esac
+    case "$seen" in *",$part,"*|bad) die "FLUX_AGENT_RUNTIME must be empty (off) or a comma-separated list of claude_code, codex, antigravity and pi, each once; it is '$value'." ;; esac
     seen="$seen$part,"
   done
-  case "$value" in ,*|*,|*,,*) die "FLUX_AGENT_RUNTIME must be empty (off) or a comma-separated list of claude_code, codex and pi, each once; it is '$value'." ;; esac
+  case "$value" in ,*|*,|*,,*) die "FLUX_AGENT_RUNTIME must be empty (off) or a comma-separated list of claude_code, codex, antigravity and pi, each once; it is '$value'." ;; esac
   case ",$value," in
     *,claude_code,*)
       [ -n "$(env_value FLUX_AGENT_RUNTIME_COMMERCIAL_TERMS)" ] || die "FLUX_AGENT_RUNTIME includes claude_code. Running Claude Code for others needs Anthropic's Commercial Terms: agree to them with Anthropic first, then set FLUX_AGENT_RUNTIME_COMMERCIAL_TERMS=<YYYY-MM-DD> (the date you agreed) in ${ENV_FILE#"$FLUX_ROOT"/}. Flux records that statement; it does not verify it. See docs/operations/agent-runtime.md." ;;
@@ -942,9 +942,13 @@ ai_status() {
   st_chatgpt=off st_claude=off
   case ",$(runtime_value)," in *,codex,*) st_chatgpt=on ;; esac
   case ",$(runtime_value)," in *,claude_code,*) st_claude=on ;; esac
-  if [ "$st_chatgpt" = on ] && [ "$st_claude" = on ]; then say "ChatGPT and Claude plans on"
-  elif [ "$st_chatgpt" = on ]; then say "ChatGPT plans on, Claude plans off (./flux ai on turns them on)"
-  elif [ "$st_claude" = on ]; then say "Claude plans on, ChatGPT plans off"
+  # Google AI plans (Antigravity, C-82) only when the operator added antigravity to FLUX_AGENT_RUNTIME.
+  st_google=''
+  case ",$(runtime_value)," in *,antigravity,*) st_google='; Google AI plans on' ;; esac
+  if [ "$st_chatgpt" = on ] && [ "$st_claude" = on ]; then say "ChatGPT and Claude plans on$st_google"
+  elif [ "$st_chatgpt" = on ]; then say "ChatGPT plans on, Claude plans off (./flux ai on turns them on)$st_google"
+  elif [ "$st_claude" = on ]; then say "Claude plans on, ChatGPT plans off$st_google"
+  elif [ -n "$st_google" ]; then say "Google AI plans on; ChatGPT and Claude plans off"
   else say "plans off (./flux ai on lets people sign in with their ChatGPT or Claude plan)"
   fi
 }

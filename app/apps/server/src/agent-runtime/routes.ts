@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   AGENT_RUNTIME_BINDING_PATH, AGENT_RUNTIME_CHECK_PATH, AGENT_RUNTIME_CLIENTS, AGENT_RUNTIME_CONSOLE_PATH, AGENT_RUNTIME_CONSOLE_RESUME_PATH, AGENT_RUNTIME_ERRORS, AGENT_RUNTIME_NOTICE_PATH,
-  AGENT_RUNTIME_PATH, AGENT_RUNTIME_SIGN_OUT_PATH, CLAUDE_CODE_SIGN_IN_METHODS, CODEX_SIGN_IN_METHODS,
+  AGENT_RUNTIME_PATH, AGENT_RUNTIME_SIGN_OUT_PATH, ANTIGRAVITY_SIGN_IN_METHODS, CLAUDE_CODE_SIGN_IN_METHODS, CODEX_SIGN_IN_METHODS,
   type AgentRuntimeClient, type AgentRuntimeConsoleResume, type AgentRuntimeConsoleTicket,
 } from '@flux/contracts';
 import { agentRuntimeUseCases, InvalidInputError, type AgentRuntimeConfig } from '@flux/core';
@@ -85,7 +85,7 @@ export async function agentRuntimeRoutes(app: FastifyInstance, { db, sessions, c
   app.post(AGENT_RUNTIME_CONSOLE_PATH, async (request, reply) => {
     const session = await sessions.requirePrincipal(request);
     await requireNotGuest(db, session.user.id);
-    const { client, method } = fields(request, { client: AGENT_RUNTIME_CLIENTS, method: [...CLAUDE_CODE_SIGN_IN_METHODS, ...CODEX_SIGN_IN_METHODS] });
+    const { client, method } = fields(request, { client: AGENT_RUNTIME_CLIENTS, method: [...CLAUDE_CODE_SIGN_IN_METHODS, ...CODEX_SIGN_IN_METHODS, ...ANTIGRAVITY_SIGN_IN_METHODS] });
     if (!CONSOLE_METHODS[client as AgentRuntimeClient].includes(method)) throw new InvalidInputError('This sign-in method belongs to the other program', AGENT_RUNTIME_ERRORS.invalidInput);
     // Checks the switch, the program and the slot now, so the person hears why before any terminal opens.
     await runtime.consoleTarget(session.user.id, client);

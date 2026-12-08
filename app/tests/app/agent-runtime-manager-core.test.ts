@@ -59,7 +59,8 @@ describe('runtime-manager with two slots', () => {
     assert.ok(view.ok);
     assert.deepEqual(view.value.map((entry) => entry.reachable && entry.bindings), [[], [bindingId]]);
     const released = await port.release('runtime-2', bindingId);
-    assert.deepEqual(released, { ok: true, value: { deleted: true, logoutFailed: false, notInstalled: [] } });
+    // Antigravity is not installed in a test slot: no CLI and nothing of it, so its sign-out is confirmed (C-82).
+    assert.deepEqual(released, { ok: true, value: { deleted: true, logoutFailed: false, notInstalled: ['antigravity'] } });
   });
 
   test('checks every request against the closed set before forwarding it', async () => {
@@ -91,7 +92,7 @@ describe('runtime-manager with two slots', () => {
         if (scenario === 'unsafe_binding') await chmod(`${slot.config.dataDir}/${binding}`, 0o755);
         // Missing CLI without files gives not_installed (reported, not failed: the API confirms it only against the
         // durable client history, #480); with files failed; missing/unsafe bindings give skipped.
-        const expected = { never_installed: { logoutFailed: false, notInstalled: ['claude_code', 'codex'] }, missing_cli: { logoutFailed: true, notInstalled: ['codex'] },
+        const expected = { never_installed: { logoutFailed: false, notInstalled: ['claude_code', 'codex', 'antigravity'] }, missing_cli: { logoutFailed: true, notInstalled: ['codex', 'antigravity'] },
           missing_binding: { logoutFailed: true, notInstalled: [] }, unsafe_binding: { logoutFailed: true, notInstalled: [] } }[scenario];
         assert.deepEqual(await port.release('runtime-1', binding), { ok: true, value: { deleted: true, ...expected } });
       } finally { manager.close(); await slot.close(); }
@@ -116,7 +117,7 @@ describe('runtime-manager with two slots', () => {
       assert.ok(logout.ok && logout.result.kind === 'logout');
       assert.equal(logout.result.logout, 'failed');
       assert.deepEqual(await readdir(home), [], 'the failed sign-out still deletes the files');
-      assert.deepEqual(await port.release('runtime-1', binding), { ok: true, value: { deleted: true, logoutFailed: true, notInstalled: ['codex'] } });
+      assert.deepEqual(await port.release('runtime-1', binding), { ok: true, value: { deleted: true, logoutFailed: true, notInstalled: ['codex', 'antigravity'] } });
     } finally { manager.close(); await slot.close(); }
   });
 
@@ -143,11 +144,11 @@ describe('runtime-manager with two slots', () => {
 
   test('the operator sign-out prints one marker per client found not installed, for the database to confirm against its history', () => {
     const id = randomUUID();
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'ok', codex: 'ok' }), []);
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'failed', codex: 'not_installed' }), [`FLUX_RUNTIME_NOT_INSTALLED ${id} codex`]);
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'not_installed', codex: 'not_installed' }),
-      [`FLUX_RUNTIME_NOT_INSTALLED ${id} claude_code`, `FLUX_RUNTIME_NOT_INSTALLED ${id} codex`]);
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'skipped', codex: 'timeout' }), [], 'only not_installed is passed on; failures are already unconfirmed');
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'ok', codex: 'ok', antigravity: 'ok' }), []);
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'failed', codex: 'not_installed', antigravity: 'ok' }), [`FLUX_RUNTIME_NOT_INSTALLED ${id} codex`]);
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'not_installed', codex: 'not_installed', antigravity: 'not_installed' }),
+      [`FLUX_RUNTIME_NOT_INSTALLED ${id} claude_code`, `FLUX_RUNTIME_NOT_INSTALLED ${id} codex`, `FLUX_RUNTIME_NOT_INSTALLED ${id} antigravity`]);
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'skipped', codex: 'timeout', antigravity: 'skipped' }), [], 'only not_installed is passed on; failures are already unconfirmed');
   });
 
   test('slot targets come only from FLUX_RUNTIME_SLOT_<n>', () => {
@@ -175,7 +176,7 @@ describe('the manager\'s reader of a misbehaving supervisor', () => {
   const bootId = randomUUID();
   const accepted = encodeFrame({ t: 'accepted', kind: 'status', bootId });
   const report = { kind: 'status', slot: { slot: 'runtime-1', bootId, data: { bindings: [], other: 0 },
-    installed: { claude_code: true, codex: false }, enabled: ['claude_code'], capacity: 2, running: [] } };
+    installed: { claude_code: true, codex: false, antigravity: false }, enabled: ['claude_code'], capacity: 2, running: [] } };
 
   test('accepts only accepted → steps → one result of the request\'s kind → end', async () => {
     answer = ndjson(200, accepted + encodeFrame({ t: 'result', result: report }));

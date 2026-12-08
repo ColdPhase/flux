@@ -83,7 +83,7 @@ const SHAPES: Record<SupervisorRequestKind, Fields> = {
   bind: { required: { bindingId } },
   status: { required: {}, optional: { bindingId, client, bootId: str(UUID, 36) } },
   models: { required: { bindingId, bootId: str(UUID, 36), client } },
-  login: { required: { bindingId, bootId: str(UUID, 36), client, method: oneOf([...RUNTIME_LOGIN_METHODS.claude_code, ...RUNTIME_LOGIN_METHODS.codex]),
+  login: { required: { bindingId, bootId: str(UUID, 36), client, method: oneOf([...RUNTIME_LOGIN_METHODS.claude_code, ...RUNTIME_LOGIN_METHODS.codex, ...RUNTIME_LOGIN_METHODS.antigravity]),
     cols: int(CONSOLE_SIZE.cols.min, CONSOLE_SIZE.cols.max), rows: int(CONSOLE_SIZE.rows.min, CONSOLE_SIZE.rows.max) } },
   run: { required: { bindingId, client: engine, runId: str(UUID, 36), prompt: text(REQUEST_LIMITS.promptCharacters, 1), runToken: str(RUN_TOKEN, 12_300), tools: uniqueTools, caps },
     optional: { model: str(KEY_MODEL_ID, 200), webSearch: yes, provider: oneOf(KEY_PROVIDERS), pictures: yes, modelToken: str(MODEL_GATEWAY_TOKEN, 51) } },

@@ -233,8 +233,8 @@ FROM agent-runtime-base AS agent-runtime
 COPY --from=codex /codex /opt/flux-runtime/codex/bin/codex
 COPY --from=codex-catalog /codex-models.json /opt/flux-runtime/codex/models.json
 
-# TEST ONLY (#1125, scripts/check_cli_runtime.sh): the runtime image above with its REAL pinned Codex behind a wrapper that points
-# its vendor hosts at the local mock, plus the Claude Code wrapper and the install step that puts it in the tools volume
+# TEST ONLY (#1125, scripts/check_cli_runtime.sh, check_cli_runtime_antigravity.sh): the runtime image above with its REAL pinned Codex behind
+# a wrapper that points its vendor hosts at the local mock, plus the Claude Code and Antigravity wrappers and the install step that puts them in the tools volume
 # (app/tests/cli-runtime). The supervisor, its templates and the binaries are the ones above. Never deployed.
 # The wrapper is a static program, not a script (#1437): the CLI's sandbox domain then holds what production holds, the wrapper file and the
 # real CLI's own file with its loader, and no /bin/sh or directory.
@@ -250,7 +250,8 @@ RUN mv /opt/flux-runtime/codex/bin/codex /opt/flux-cli-mock/codex \
   && install -m 0755 /opt/flux-cli-mock/wrap /opt/flux-runtime/codex/bin/codex \
   && chmod 0755 /opt/flux-cli-mock/wrap /opt/flux-cli-mock/install.sh
 # The one real program each wrapper starts, allowed only in that CLI's own domain (one file each). Never set in a release image.
-ENV FLUX_RUNTIME_TEST_EXEC=codex=/opt/flux-cli-mock/codex,claude_code=/opt/flux-tools/claude/bin/claude-real
+# Antigravity's (C-82, #1645) is in the tools volume only when scripts/check_cli_runtime_antigravity.sh installed it.
+ENV FLUX_RUNTIME_TEST_EXEC=codex=/opt/flux-cli-mock/codex,claude_code=/opt/flux-tools/claude/bin/claude-real,antigravity=/opt/flux-tools/antigravity/antigravity-real
 USER node
 
 # The one-shot installer needs gpg to check Anthropic's signed release manifest; slots do not.

@@ -10,24 +10,29 @@ import type { AiConnectionKind } from './connections';
 import '../agent-runtime/runtime.css';
 import './connect-ai.css';
 
-// Connect AI is one window in steps (#854, the guide and mockup ConnectAI): choose a Claude plan, a ChatGPT plan or an API key;
-// sign in on claude.ai and paste the code, or enter the device code for ChatGPT; "Couldn't connect" with Use an API key and Try
+// Connect AI is one window in steps (#854, the guide and mockup ConnectAI): choose a Claude plan, a ChatGPT plan, a Google AI plan (C-82) or an
+// API key; sign in on claude.ai or Google and paste the code, or enter the device code for ChatGPT; "Couldn't connect" with Use an API key and Try
 // again; an API key with its one daily budget. The person never leaves Settings. The terminal (xterm.js) loads only for a sign-in.
 
 const SignInConsole = lazy(() => import('../agent-runtime/SignInConsole'));
 
-const PLANS: Record<'claude_plan' | 'chatgpt_plan', { client: AgentRuntimeClient; method: AgentRuntimeSignInMethod; title: string; lead: string; cli: 'Claude Code' | 'Codex' }> = {
+const PLANS: Record<'claude_plan' | 'chatgpt_plan' | 'google_plan', { client: AgentRuntimeClient; method: AgentRuntimeSignInMethod; title: string; lead: string;
+  cli: 'Claude Code' | 'Codex' | 'Antigravity'; company?: string; site?: string; openLabel?: string }> = {
   claude_plan: { client: 'claude_code', method: 'claude_account', title: 'Sign in to Claude', lead: 'You sign in on claude.ai. Flux never sees your password.', cli: 'Claude Code' },
   chatgpt_plan: { client: 'codex', method: 'device_code', title: 'Sign in to ChatGPT', lead: 'Open ChatGPT, sign in and enter the code. Flux never sees your password.', cli: 'Codex' },
+  // C-82 (#1645): Antigravity's own Google sign-in, drawn as Claude's: open Google, approve, paste the code.
+  google_plan: { client: 'antigravity', method: 'google_account', title: 'Sign in to Google', lead: 'You sign in on Google’s page for Antigravity. Flux never sees your password.', cli: 'Antigravity',
+    company: 'Google', site: 'Google', openLabel: 'Open Google' },
 };
 type PlanKind = keyof typeof PLANS;
 
 /** The window's fourth choice is not an AI connection: it leads to the page that connects Claude Code or Codex on the person's own computer (#1363). */
 type Choice = AiConnectionKind | 'local_client';
 
-const CHOICES: { kind: Choice; title: string; detail: string; icon: 'spark' | 'chat' | 'key' | 'terminal' }[] = [
+const CHOICES: { kind: Choice; title: string; detail: string; icon: 'spark' | 'chat' | 'grid' | 'key' | 'terminal' }[] = [
   { kind: 'claude_plan', title: 'Claude plan', detail: 'Pro, Max or Team · sign in with Claude', icon: 'spark' },
   { kind: 'chatgpt_plan', title: 'ChatGPT plan', detail: 'Plus, Pro or Business · sign in with ChatGPT', icon: 'chat' },
+  { kind: 'google_plan', title: 'Google AI plan', detail: 'Antigravity · sign in with Google', icon: 'grid' },
   { kind: 'api_key', title: 'API key', detail: 'Anthropic, OpenAI or another provider · one daily budget', icon: 'key' },
   { kind: 'local_client', title: 'Claude Code or Codex on your computer', detail: 'For code on your computer · same rules as your agents', icon: 'terminal' },
 ];
@@ -70,8 +75,8 @@ export function ConnectAiWindow({ runtime, runtimeFailed, apiKeys, manager, have
   const notReady = !!runtime?.enabled && runtime.pool === 'starting';
   const offered = (kind: Choice) => (kind === 'local_client' ? true : kind === 'api_key' ? apiKeys : !!runtime?.enabled && !notReady && runtime.clients[PLANS[kind].client] === 'available');
   // Only what this server offers is listed (#1419): a plan it cannot run is not a greyed row. One that is merely late keeps its row with the
-  // one line that says so: the sign-in place is still starting, or Flux could not check just now.
-  const late = (kind: Choice) => kind !== 'api_key' && kind !== 'local_client' && (runtimeFailed || notReady);
+  // one line that says so: the sign-in place is still starting, or Flux could not check just now. A plan the server reports off has no row.
+  const late = (kind: Choice) => kind !== 'api_key' && kind !== 'local_client' && (runtimeFailed || notReady) && runtime?.clients[PLANS[kind].client] !== 'off';
   // A server that runs ChatGPT plans but not Claude plans (its owner answered No to Anthropic's Commercial Terms) keeps the Claude plan row for its
   // owners and admins, who can turn it on: it too will work, and the one line of the row says how (#1471). Everyone else is not shown a plan
   // the server does not offer.
@@ -139,6 +144,7 @@ export function ConnectAiWindow({ runtime, runtimeFailed, apiKeys, manager, have
         <p className="cai-window__lead">{PLANS[step.plan].lead}</p>
         <Suspense fallback={<p className="inbox__loading"><Spinner label="Opening the sign-in" /></p>}>
           <SignInConsole ticket={step.ticket} cliName={PLANS[step.plan].cli} input={step.plan === 'chatgpt_plan' ? 'none' : 'code'} methodTitle={PLANS[step.plan].title}
+            {...(PLANS[step.plan].company ? { company: PLANS[step.plan].company, site: PLANS[step.plan].site, openLabel: PLANS[step.plan].openLabel } : {})}
             onEnd={(outcome) => ended(step.plan, outcome)} />
         </Suspense>
       </> : null}

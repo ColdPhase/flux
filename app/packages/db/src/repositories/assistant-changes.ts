@@ -1,4 +1,4 @@
-import { AI_PROVIDERS } from '@flux/contracts';
+import { AI_PROVIDERS, ASSISTANT_PLANS, planClientOfProvider } from '@flux/contracts';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import { cleanName } from '../display-name.js';
@@ -118,7 +118,7 @@ export function assistantChangeRows(db: DbExecutor) {
         .where(and(eq(e.ownerUserId, ownerUserId), eq(e.agentId, agentId), isNull(schema.agents.revokedAt))).for('share', { of: e });
       if (!row) return null;
       // Who pays, as the change's receipt names it (#854): the plan of the CLI, or the API key's provider account.
-      const payer = row.engine === 'runtime' ? (row.provider === 'openai' ? 'ChatGPT plan' : 'Claude plan') : `${AI_PROVIDERS[row.provider].label} API key`;
+      const payer = row.engine === 'runtime' ? ASSISTANT_PLANS[planClientOfProvider(row.provider)].plan : `${AI_PROVIDERS[row.provider].label} API key`;
       return { createdAt: row.createdAt, payer };
     },
     async byCommand(runId: string, clientCommandId: string): Promise<AssistantChangeRow | null> {

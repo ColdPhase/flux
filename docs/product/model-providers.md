@@ -18,6 +18,8 @@ A person connects AI once, in Settings › AI. Their connections power all of th
   - **Claude plan.** Sign-in in the unmodified Claude Code on the Flux server, through the CLI's
     own login ([where agents run](ai-modes.md#rt-6--sign-in)).
   - **ChatGPT plan.** Device sign-in in the official Codex CLI on the Flux server.
+  - **Google AI plan.** Sign-in with a Google account in Google's unmodified Antigravity CLI on the Flux server, when the
+    operator runs it ([C-82](decisions.md)); its agents record the provider `gemini`.
   - **API key.** Anthropic, OpenAI, OpenRouter, Gemini or an OpenAI-compatible endpoint,
     including a self-hosted model (F-020's list stays; [coordinator default C-11](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override)). An Anthropic key from the Console organization linked
     to a Claude Max, Ultra or Team plan uses that plan's monthly API credits; Flux calls them
@@ -301,10 +303,10 @@ Kept from PROV-4:
 
 ## CA-5 — Plans
 
-- A Claude or ChatGPT plan enters Flux only through the unmodified official CLI, signed in by the
+- A Claude, ChatGPT or Google AI plan enters Flux only through the unmodified official CLI, signed in by the
   CLI's own flow in the person's isolated runtime ([where agents run](ai-modes.md)).
 - Flux never collects, stores or forwards a plan credential (a pasted `claude setup-token`,
-  `~/.codex/auth.json`, claude.ai or ChatGPT cookies) and never poses as another application's
+  `~/.codex/auth.json`, Antigravity's `antigravity-oauth-token`, claude.ai, ChatGPT or Google cookies) and never poses as another application's
   OAuth client.
 - A person's local Claude Code or Codex uses its own plan on their computer, outside Flux
   ([local Claude Code and Codex](mcp-cowork.md)).

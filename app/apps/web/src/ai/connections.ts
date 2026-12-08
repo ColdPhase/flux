@@ -1,13 +1,13 @@
-import type { AgentRuntimeConnection, AgentRuntimeStatus, AgentRuntimeUsage, BackgroundComputeConnection } from '@flux/contracts';
+import { AGENT_RUNTIME_CLIENTS, type AgentRuntimeClient, type AgentRuntimeConnection, type AgentRuntimeStatus, type AgentRuntimeUsage, type BackgroundComputeConnection } from '@flux/contracts';
 
 // Connect AI's lines (#854, #843): one per connection, its name, its state and the provider's remaining usage, in plain
 // words. Flux has no limits of its own: a plan's line is what the provider reported, or "Plan limits apply" (never zero);
 // an API key's line is its one daily budget.
 
-export type AiConnectionKind = 'claude_plan' | 'chatgpt_plan' | 'api_key';
+export type AiConnectionKind = 'claude_plan' | 'chatgpt_plan' | 'google_plan' | 'api_key';
 
 export interface AiConnectionLine {
-  /** `claude_plan`, `chatgpt_plan` or the API key's id. */
+  /** `claude_plan`, `chatgpt_plan`, `google_plan` or the API key's id. */
   id: string;
   kind: AiConnectionKind;
   name: string;
@@ -40,7 +40,7 @@ const WINDOW: Record<NonNullable<AgentRuntimeUsage['window']>, string> = { five_
  * A plan's line: "62% of your 5-hour limit left · resets at 14:00", "Claude limit reached, resumes at 14:00", or
  * "Plan limits apply" when the provider reported nothing.
  */
-export function planUsageLine(company: 'Claude' | 'ChatGPT', usage: AgentRuntimeUsage | null): string {
+export function planUsageLine(company: 'Claude' | 'ChatGPT' | 'Google', usage: AgentRuntimeUsage | null): string {
   if (!usage) return 'Plan limits apply';
   if (usage.limitReached) return usage.resetsAt ? `${company} limit reached, resumes ${resetWords(usage.resetsAt)}` : `${company} limit reached`;
   if (usage.leftPercent === null) return 'Plan limits apply';
@@ -59,16 +59,23 @@ export function keyUsageLine(key: Pick<BackgroundComputeConnection, 'dailyBudget
   return `${spent(used)} of ${money(key.dailyBudgetCents)} today`;
 }
 
-function planLine(client: 'claude_code' | 'codex', connection: AgentRuntimeConnection | null): AiConnectionLine | null {
+/** Each plan's connection in Connect AI and the page behind its "Change" (C-82 adds the Google AI plan through Antigravity). */
+export const PLAN_LINES: Record<AgentRuntimeClient, { kind: Exclude<AiConnectionKind, 'api_key'>; company: 'Claude' | 'ChatGPT' | 'Google'; name: string; to: string }> = {
+  claude_code: { kind: 'claude_plan', company: 'Claude', name: 'Claude plan', to: '/settings/agents/claude-code' },
+  codex: { kind: 'chatgpt_plan', company: 'ChatGPT', name: 'ChatGPT plan', to: '/settings/agents/codex' },
+  antigravity: { kind: 'google_plan', company: 'Google', name: 'Google AI plan', to: '/settings/agents/antigravity' },
+};
+
+function planLine(client: AgentRuntimeClient, connection: AgentRuntimeConnection | null): AiConnectionLine | null {
   if (!connection || connection.state === 'signed_out') return null;
-  const company = client === 'codex' ? 'ChatGPT' : 'Claude';
+  const { kind, company, name, to } = PLAN_LINES[client];
   const usage = connection.state === 'signed_in' ? connection.usage : null;
   return {
-    id: client === 'codex' ? 'chatgpt_plan' : 'claude_plan', kind: client === 'codex' ? 'chatgpt_plan' : 'claude_plan', name: `${company} plan`,
+    id: kind, kind, name,
     state: connection.state === 'signed_in' ? 'connected' : 'sign_in_again',
     usage: connection.state === 'signed_in' ? planUsageLine(company, usage) : 'Sign in again to keep using it',
     used: usage ? (usage.limitReached ? 100 : usage.leftPercent === null ? null : 100 - usage.leftPercent) : null,
-    to: client === 'codex' ? '/settings/agents/codex' : '/settings/agents/claude-code',
+    to,
     since: connection.signedInAt ? Date.parse(connection.signedInAt) : 0,
   };
 }
@@ -77,7 +84,7 @@ function planLine(client: 'claude_code' | 'codex', connection: AgentRuntimeConne
 export function connectionLines(runtime: AgentRuntimeStatus | null, keys: readonly BackgroundComputeConnection[]): AiConnectionLine[] {
   const lines: AiConnectionLine[] = [];
   if (runtime?.enabled) {
-    for (const client of ['claude_code', 'codex'] as const) {
+    for (const client of AGENT_RUNTIME_CLIENTS) {
       if (runtime.clients[client] !== 'available') continue;
       const line = planLine(client, runtime.connections[client]);
       if (line) lines.push(line);

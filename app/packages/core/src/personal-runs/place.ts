@@ -1,4 +1,4 @@
-import { AI_PROVIDERS } from '@flux/contracts';
+import { AI_PROVIDERS, ASSISTANT_PLANS, planClientOfProvider } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { PersonalRunPorts, RunRecord } from './ports.js';
 
@@ -21,8 +21,8 @@ export async function aiSwitchAllows(ports: PersonalRunPorts, run: Placed & Pick
   return !(await ports.runs.readsDmWithAiOff(run, { lock }));
 }
 
-/** Who receives a conversation when AI is used on it: "Claude", "ChatGPT", or the key's provider (#842, the line of a DM). */
-export const aiCompany = (engine: string, provider: string) => engine === 'runtime' ? (provider === 'openai' ? 'ChatGPT' : 'Claude')
+/** Who receives a conversation when AI is used on it: "Claude", "ChatGPT", "Google", or the key's provider (#842, the line of a DM). */
+export const aiCompany = (engine: string, provider: string) => engine === 'runtime' ? ASSISTANT_PLANS[planClientOfProvider(provider)].company
   : provider === 'anthropic' ? 'Claude' : AI_PROVIDERS[provider as keyof typeof AI_PROVIDERS]?.label ?? 'an AI provider';
 
 /**

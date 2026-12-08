@@ -18,8 +18,8 @@ export const getAssistantStatus = (signal?: AbortSignal) => request<PersonalAssi
 export const getAgentStatus = (agentId: string, signal?: AbortSignal) => request<PersonalAssistantStatus>(agentAssistantStatusPath(agentId), { signal });
 
 /** "Tell whoever runs Flux": one Needs-you item to the workspace's owners (F-027 Journey 6). */
-export const tellOperator = (workspaceId: string, client: 'claude_code' | 'codex' | null | undefined) =>
-  request<{ sent: number }>(assistantOperatorRequestPath(workspaceId), { method: 'POST', body: client === 'codex' ? { client } : {} });
+export const tellOperator = (workspaceId: string, client: 'claude_code' | 'codex' | 'antigravity' | null | undefined) =>
+  request<{ sent: number }>(assistantOperatorRequestPath(workspaceId), { method: 'POST', body: client === 'codex' || client === 'antigravity' ? { client } : {} });
 
 /** Where `/ai` is asked (#842): a conversation or a space's main conversation, a direct message, or an agent's private chat. */
 export type AskPlace = AssistantPlace;

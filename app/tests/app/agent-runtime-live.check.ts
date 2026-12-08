@@ -226,7 +226,7 @@ const steps: Record<string, (...args: string[]) => Promise<void>> = {
     const someone = await owner('watcher');
     const on = await status(someone);
     assert.equal(on.enabled, true);
-    assert.deepEqual(on.clients, { claude_code: 'available', codex: 'available' });
+    assert.deepEqual(on.clients, { claude_code: 'available', codex: 'available', antigravity: 'off' });
     assert.equal(on.commercialTerms?.agreedOn, '2026-10-05', 'the Commercial Terms statement is recorded with its date');
     assert.equal(on.pool, 'available');
     console.log(`READY=${await readySlots()}`);

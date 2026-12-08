@@ -104,8 +104,11 @@ FLUX_AGENT_RUNTIME=claude_code
 FLUX_AGENT_RUNTIME_COMMERCIAL_TERMS=2026-10-05   # the date you agreed with Anthropic
 ```
 
-Then `./flux up`. The value is a comma-separated list of `claude_code`, `codex` and `pi`, each at most once. Codex needs no
-operator statement; Claude Code needs the Commercial Terms date. **`pi`** (#1441) runs every API-key agent (Anthropic, OpenAI,
+Then `./flux up`. The value is a comma-separated list of `claude_code`, `codex`, `antigravity` and `pi`, each at most once. Codex needs no
+operator statement; Claude Code needs the Commercial Terms date. **`antigravity`** ([C-82](../product/decisions.md)) lets people sign in
+with a Google AI plan in Google's Antigravity CLI; it needs no statement, and the questions above never add it: add it here
+(`FLUX_AGENT_RUNTIME=codex,antigravity,pi`). Its plan path is verified against an emulation of Google built from the pinned binary;
+a real Google sign-in has not been run by the Flux project yet. **`pi`** (#1441) runs every API-key agent (Anthropic, OpenAI,
 OpenRouter, Gemini, OpenAI-compatible and self-hosted keys) in pi in the runtime, with shell and files in a scratch of each run, like
 Claude Code and Codex. **Every agent runs in the runtime** ([RT-1](../product/ai-modes.md#rt-1--engines-on-the-server), founder decision
 2026-11-13, #1441): Flux has no other engine, so without `pi` (or without the runtime) no API key can run an agent. It needs no statement
@@ -116,7 +119,7 @@ a gateway token of its run, and the gateway meters every request against the key
 
 | Service | What it does |
 | --- | --- |
-| `runtime-install` | One-shot. Installs the pinned Claude Code release into the `runtime-tools` volume (the runtime mounts it read-only), after checking Anthropic's GPG-signed release manifest against the key fingerprint Anthropic publishes and the binary's SHA-256 against that manifest. Flux never ships Claude Code in an image. It reaches only `downloads.claude.ai`, through `runtime-egress`. A verified install of the pinned version is kept on later starts. |
+| `runtime-install` | One-shot. Installs the pinned Claude Code release into the `runtime-tools` volume (the runtime mounts it read-only), after checking Anthropic's GPG-signed release manifest against the key fingerprint Anthropic publishes and the binary's SHA-256 against that manifest; with `antigravity`, the pinned Antigravity archive from `storage.googleapis.com`, checked against the sha512 Flux pins for the architecture (Google's manifest is not signed). Flux never ships either in an image. It reaches only `downloads.claude.ai` and `storage.googleapis.com`, through `runtime-egress`. A verified install of the pinned version is kept on later starts. |
 | `runtime-1` | One runtime for everyone. A small supervisor (and, during a sign-in or a run, each person's CLI under their own user id), with its own volume and its own internal network. |
 | `runtime-manager` | Drives the supervisors for the API and worker. No database and no Docker access. |
 | `runtime-egress` | The runtime's only way out: HTTPS to the hosts the enabled CLIs document, the Flux `/mcp` route and, for an API-key run (#1441), the model gateway on port 8081. |
@@ -392,6 +395,11 @@ their runtime's storage, what Anthropic says about this kind of use, and who pay
   recognises only the sign-in URL in the CLI's output (and, for ChatGPT's device sign-in, the code and
   the two failures of Journey 6), in memory, and the API relays it to that owner's card only. *Paste*
   sends the clipboard text to the CLI's own prompt. The terminal is under *Show details*.
+- **Google (Antigravity, C-82).** Settings → AI → *Google AI plan* runs `agy acp --login`, its one method (a Google account), with
+  the same card: *Open Google* with the link the CLI printed, then *Paste*. The login stays in the owner's runtime directory
+  (`antigravity/.gemini/antigravity-cli/antigravity-oauth-token`, mode 0600, the owner's user id). An account Google signs in but does
+  not let use Antigravity is told so, and its login is deleted. Sign-out runs the CLI's own logout and deletes its files; Google's
+  access stays listed in the person's Google account (Security → Third-party apps) until they remove it there.
 - **Reload.** If the page reloads or loses its connection while a sign-in is pending, the API keeps the
   console attached to the CLI in memory (with the last 64 KiB of output for redraw) and the same Flux
   session reattaches with a fresh single-use ticket from `POST /api/v1/agent-runtime/console/resume`;
@@ -611,11 +619,11 @@ same services from `docker/Dockerfile` instead.
 ## Versions
 
 Each Flux release pins the CLI versions its flag contract check passed: Claude Code 2.1.285 (in
-`app/apps/runtime/src/install/pins.ts`), Codex rust-v0.160.1 (in `docker/Dockerfile`, by checksum) and pi 1.5.2 (MIT, in
+`app/apps/runtime/src/install/pins.ts`), Antigravity 1.5.26 (in the same file, by sha512 per architecture), Codex rust-v0.160.1 (in `docker/Dockerfile`, by checksum) and pi 1.5.2 (MIT, in
 `app/apps/runtime/pi/package-lock.json`, every package by its sha512 integrity, installed into the runtime image with `npm ci
 --ignore-scripts`; #1441).
-`./flux upgrade` reinstalls Claude Code at the new pin on its next start; nothing updates itself
-(`DISABLE_UPDATES=1`).
+`./flux upgrade` reinstalls Claude Code and Antigravity at the new pin on its next start; nothing updates itself
+(`DISABLE_UPDATES=1`; Antigravity skips its own update on the read-only tools volume).
 
 The separate published runtime image and release-matched operator assets are built by the final release
 workflow ([The runtime's images](#the-runtimes-images)) and published with each release; a source-built
@@ -640,6 +648,7 @@ changes. It proves the flags exist, not how the CLIs behave in a run; the automa
 | `python3 -m unittest tests.test_flux_subscription_question` | The launcher's question with a pseudo-terminal and a stub `docker` as the fake host check: Enter, Enter writes `codex,pi` and no statement; Enter, `y` writes `codex,claude_code,pi` and today's date; `n` and Ctrl-D write `pi`; no terminal asks nothing and writes `codex,pi`; each failing host check shows no question and one reason line; an existing `docker/.env` and a second `./flux up` are never asked; `./flux ai on` asks the same, only adds and refuses without a terminal. It creates no Docker resource. |
 | `./scripts/check_application.sh` (`agent-runtime-runs.test.ts`) | A run end to end with the TEST ONLY fake `claude`: the real worker processor and engine, an in-process `runtime-manager` and supervisor, and real MCP calls to the API with a minted run token. Progress, the commit recheck, the exact argv, the token only in `FLUX_RUN_TOKEN` and the `Authorization` header, no transcript, the read-back (an extra tool or server), every end state, results past the bound, Stop (SIGINT and SIGTERM), a busy slot, redaction, revocation mid-run, switches off before and during a run, no runs a day, a plan limit that pauses and resumes the request by itself, and the DM/private/other-project canaries. |
 | `./scripts/check_mcp_clients.sh` (last step, `runtime-run-claude.e2e.ts`) | Opt-in, needs the internet: the pinned real `claude` with the run template's exact argv against the scripted local model (no account): its `system/init` field names, a start-up tool list equal to the run's switch-derived list, a connected Flux server and a call answered through `/mcp` with `FLUX_RUN_TOKEN`. |
+| `./scripts/check_cli_runtime_antigravity.sh` | Opt-in, needs the internet to build and for the installer's download: the real pinned Antigravity, installed by `runtime-install` with its sha512 check, driven by Flux end to end against an emulation of Google's sign-in and Code Assist services (no Google account): sign-in through the console with the pasted code, "signed in as", a run with Flux's tools over ACP, a token refresh, its own shell and file tools in the sandbox, the model asked to read the stored login, the plan limit, Google unreachable, a revoked sign-in, an account Google refuses, sign-out deleting the login, no Google credential in the database or logs, and the drift check of the pinned binary's endpoints against the emulation's list. |
 | `./scripts/check_runtime_cli_contract.sh` | Opt-in: the fixed templates' flags and the sign-in, status and sign-out assertion table (golden `--help`, status JSON keys, exit codes, streams; `--network none`, no account) against the pinned real CLIs. |
 | `FLUX_LIVE_VENDOR=1 ./scripts/check_vendor_live.sh` | Optional and never required: shows the status of the logins already on the maintainer's machine. Refuses without the variable. |
 | `./scripts/check_runtime_install.sh` | Opt-in, needs the internet (about 250 MB): the real `runtime-install` through `runtime-egress` to `downloads.claude.ai` with the signature and SHA-256 checks, the installed binary reporting the pinned version, and the installer proxy refusing every other host. A public download; no account or sign-in. |

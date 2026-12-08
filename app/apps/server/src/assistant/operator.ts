@@ -11,7 +11,7 @@ import { notificationUnitOfWork, pgBossQueue } from '../push/adapters.js';
  */
 export function assistantOperatorUseCases(db: Database, boss: Pick<PgBoss, 'send'>) {
   return {
-    request(principal: Principal, workspaceId: string, plan: 'Claude' | 'ChatGPT') {
+    request(principal: Principal, workspaceId: string, plan: 'Claude plan' | 'ChatGPT plan' | 'Google AI plan' | (string & {})) {
       if (principal.kind !== 'human' || !isUuid(workspaceId)) throw new NotFoundError('Company', 'WORKSPACE_NOT_FOUND');
       return db.transaction(async (tx) => {
         await assertAuthorized(principal, 'workspace.read', { type: 'workspace', id: workspaceId }, accessReader(tx));
@@ -20,7 +20,7 @@ export function assistantOperatorUseCases(db: Database, boss: Pick<PgBoss, 'send
         if (company?.encrypted) throw new ConflictError('AI is always off in an encrypted workspace', 'WORKSPACE_ENCRYPTED_AI_OFF');
         const [asker] = await tx.select({ name: schema.authUsers.name }).from(schema.authUsers).where(eq(schema.authUsers.id, principal.id));
         const first = (asker?.name ?? 'Someone').trim().split(/\s+/)[0] || 'Someone';
-        const title = `${first} would like to use their ${plan} plan here`.slice(0, 200);
+        const title = `${first} would like to use their ${plan} here`.slice(0, 200);
         const body = 'Whoever runs this Flux turns it on with ./flux ai on.';
         const owners = await tx.select({ userId: schema.workspaceMembers.userId }).from(schema.workspaceMembers)
           .where(and(eq(schema.workspaceMembers.workspaceId, workspaceId), eq(schema.workspaceMembers.role, 'owner'))).orderBy(schema.workspaceMembers.userId);

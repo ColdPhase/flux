@@ -18,20 +18,23 @@ export function perMillion(value: number) {
 }
 
 /** What a run recorded, in the words of the list: "Sonnet", or the plan's default for a run before the choice existed. */
-export const runModelName = (model: string) => (model === 'claude-code' || model === 'codex' ? "your plan's default" : assistantModelName(model));
+export const runModelName = (model: string) => (model === 'claude-code' || model === 'codex' || model === 'antigravity' ? "your plan's default" : assistantModelName(model));
 
 export const WORKING: readonly AssistantRunStatus[] = ['queued', 'reading', 'dispatching'];
 export const isWorking = (run: AssistantRun) => WORKING.includes(run.status);
 /** A run on the owner's own Claude Code (F-022 AIM-3); older answers and stubs have no engine. */
 export const onRuntime = (run: Pick<AssistantRun, 'engine'>) => run.engine === 'runtime';
 
-/** The name of one of the person's connections (#854): "Claude plan", "ChatGPT plan" or "API key". */
-export const connectionName = (connection: string) => (connection === 'claude_plan' ? 'Claude plan' : connection === 'chatgpt_plan' ? 'ChatGPT plan' : 'API key');
+/** The name of one of the person's connections (#854): "Claude plan", "ChatGPT plan", "Google AI plan" or "API key". */
+export const connectionName = (connection: string) => (connection === 'claude_plan' ? 'Claude plan' : connection === 'chatgpt_plan' ? 'ChatGPT plan'
+  : connection === 'google_plan' ? 'Google AI plan' : 'API key');
 
-/** The vendor names of the owner's CLI (F-022 T6 #281): Claude and Claude Code, or ChatGPT and Codex. */
-export type RuntimeClientName = 'claude_code' | 'codex' | null | undefined;
+/** The vendor names of the owner's CLI (F-022 T6 #281, C-82): Claude and Claude Code, ChatGPT and Codex, or Google and Antigravity. */
+export type RuntimeClientName = 'claude_code' | 'codex' | 'antigravity' | null | undefined;
 export const runtimeNames = (client: RuntimeClientName) => (client === 'codex'
-  ? { cli: 'Codex', plan: 'ChatGPT', account: 'your ChatGPT or OpenAI account' } : { cli: 'Claude Code', plan: 'Claude', account: 'your Claude account' });
+  ? { cli: 'Codex', plan: 'ChatGPT', account: 'your ChatGPT or OpenAI account' }
+  : client === 'antigravity' ? { cli: 'Antigravity', plan: 'Google', account: 'your Google account' }
+  : { cli: 'Claude Code', plan: 'Claude', account: 'your Claude account' });
 /** A run's CLI, from the vendor its consent named. */
 export const runClient = (run: Pick<AssistantRun, 'runtimeClient'>): RuntimeClientName => run.runtimeClient ?? 'claude_code';
 
@@ -42,6 +45,7 @@ export function runtimePayerText(payer: AgentRuntimePayer | null | undefined, cl
     case 'anthropic_console': return 'your Anthropic Console organization';
     case 'chatgpt_plan': return 'your ChatGPT plan';
     case 'openai_api': return 'your OpenAI API organization';
+    case 'google_plan': return 'your Google AI plan';
     default: return runtimeNames(client).account;
   }
 }

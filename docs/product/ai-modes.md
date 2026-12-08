@@ -52,7 +52,7 @@ The key never enters the runtime: Flux's model gateway holds it and meters every
 
 | Connection | Who runs the agent's loop | Where the credential lives |
 | --- | --- | --- |
-| Claude plan, ChatGPT plan | The unmodified official CLI, `claude` or `codex`, in the person's isolated runtime | Only the person's directory in the runtime, written by the CLI's own login |
+| Claude plan, ChatGPT plan, Google AI plan | The unmodified official CLI, `claude`, `codex` or Google's Antigravity `agy` ([C-82](decisions.md)), in the person's isolated runtime | Only the person's directory in the runtime, written by the CLI's own login |
 | API key | **pi** (MIT, pinned in the runtime image), in the person's isolated runtime | Flux, sealed ([CA-4](model-providers.md#ca-4--key-custody-and-endpoints)); the runtime holds only the run token |
 
 - **`pi` in the operator's `FLUX_AGENT_RUNTIME`** (RT-9) turns API-key agents on; `./flux up` writes it with every answer, so a runtime
@@ -103,7 +103,9 @@ its npm lockfile (`app/apps/runtime/pi/package-lock.json`, the sha512 integrity 
 **Installation.** Flux does not bundle Claude Code. When the operator turns on Claude Code,
 `runtime-install` downloads Anthropic's official release at the version Flux's flag contract test
 covers, checks it against Anthropic's signed release manifest, and installs it into a read-only
-tools volume with updates disabled. Codex is pinned in the runtime image (Apache-2.0). Running
+tools volume with updates disabled. Antigravity ([C-82](decisions.md)) comes the same way: Google's licence forbids
+distributing it, so `runtime-install` downloads the version Flux pins from `storage.googleapis.com` and checks the sha512 Flux pins
+per architecture (Google's manifest is not signed). Codex is pinned in the runtime image (Apache-2.0). Running
 Claude Code in a product "requires agreeing to our Commercial Terms of Service", so the operator
 states that they agreed with Anthropic before turning it on; Flux records the statement and does
 not verify it. A paid hosting service run by the Flux project keeps plan sign-in off.
@@ -153,7 +155,9 @@ not verify it. A paid hosting service run by the Flux project keeps plan sign-in
 - The egress allows:
   - the vendor hosts each CLI documents (Claude Code: `api.anthropic.com`, `claude.ai`,
     `claude.com`, `platform.claude.com`; Codex: `auth.openai.com`, `chatgpt.com`,
-    `api.openai.com`); telemetry, feedback uploads and update checks are not allowed;
+    `api.openai.com`; Antigravity: `oauth2.googleapis.com`, `www.googleapis.com`, `daily-cloudcode-pa.googleapis.com`,
+    `cloudcode-pa.googleapis.com`, read from the pinned binary and verified against an emulation only, C-82); telemetry
+    (Antigravity's `play.googleapis.com` too), feedback uploads and update checks are not allowed;
   - Flux's MCP route, and no other Flux path;
   - for a run on an API key, the [model gateway](#the-model-gateway-1441) on `runtime-egress:8081`, which passes only the
     providers' model requests on to the worker; the egress itself holds no key and reaches no provider for it;
@@ -506,6 +510,8 @@ shell and file tools, inside a sandbox that exists for one run; every engine can
   - **Claude:** "1. Open claude.ai and approve. 2. Paste the code here", with a one-tap Paste.
   - **ChatGPT:** the device code shown large, with "Copy and open ChatGPT"; Flux notices when it
     is done.
+  - **Google** (Antigravity, C-82): "1. Open Google and approve. 2. Paste the code here", as Claude's card. An account Google signs in
+    but does not let use Antigravity (no tier) is told so in one sentence, and Flux deletes the login.
 - The supervisor recognises only the sign-in URL and the device code in the CLI's output, in
   memory, to draw the card. What the person types is relayed to the CLI's own prompt in memory
   only. Nothing of it is stored or logged.
@@ -544,7 +550,8 @@ shell and file tools, inside a sandbox that exists for one run; every engine can
 ## RT-8 — Payer and data
 
 - Each run records its payer with a label that is never shown as zero: "your Claude plan (plan
-  limits or paid extra usage, not visible to Flux)", "your ChatGPT plan (…)", "your Anthropic
+  limits or paid extra usage, not visible to Flux)", "your ChatGPT plan (…)", "your Google AI plan (plan limits, not visible
+  to Flux)", "your Anthropic
   Console organization (API billing)", "your OpenAI API account (API billing)", or the API key's
   provider account.
 - Flux cannot see whether a plan run used plan limits or paid extra usage, so foundation §9.4's
@@ -560,7 +567,9 @@ shell and file tools, inside a sandbox that exists for one run; every engine can
   release Compose file keeps it off, so a non-interactive deployment does not change.
 - `pi` in `FLUX_AGENT_RUNTIME` (#1441) runs every API-key agent in pi in the runtime (RT-1). It needs no vendor statement; with `pi`
   alone the runtime runs only API-key agents and no plan can sign in.
-- Each Flux release pins the Claude Code, Codex and pi versions its flag contract test passed;
+- `antigravity` in `FLUX_AGENT_RUNTIME` (C-82) lets people sign in with a Google AI plan; it needs no statement, and `./flux up` and
+  `./flux ai on` do not add it themselves while only an emulation of Google's plan path has verified it.
+- Each Flux release pins the Claude Code, Codex, Antigravity and pi versions its flag contract test passed;
   `./flux upgrade` reinstalls them. Nothing updates itself.
 - The operator guide states the resources each active agent needs (#860), the number of agents
   that run at once, which Flux computes from memory and the operator can change in the config file
@@ -633,6 +642,17 @@ operator decides for their server through the operator step (RT-9).
    the starting shell's `/proc/<pid>/environ` is readable by pi's own `read` (same user, same domain). Hitting it means guessing the pid
    within about a millisecond, and the tokens end with the run and reach only this run's own tools and model. What the run attaches is
    checked as a person's upload is, and only its asker sees it until they show it to everyone.
+11. **Antigravity** (C-82, #1645). Its own lists name about 60 tools whatever its agent definition allows, so the read-back check
+   cannot come from them: the supervisor judges every tool call and permission request and ends the run on any other tool, any other
+   MCP server, or a file tool outside the run's scratch (any path but an absolute one inside it: `agy` takes absolute paths only,
+   and its binary carries a `~` expansion), before it happens (a read, which asks no permission, before its result goes back to the
+   model). Its `read_file`, `write_file` and `edit_file` run inside
+   `agy` under its outer domain, which reaches its home and the login there: that judgement, not the sandbox, is what keeps them out
+   (the Codex case). Each run listens on two loopback ports guarded by `ANTIGRAVITY_CSRF_TOKEN` in the CLI's environment; the sandbox
+   shell has no TCP, and another person's processes cannot read that environment (RT-3). The address "signed in as" is read from the
+   file `agy` writes beside its login. Google's plan path is learnt from the shipped binary and the open-source Gemini CLI and
+   verified against an emulation (research [section 6](research/antigravity-2026-12.md)); until a real sign-in confirms it, a
+   difference shows as a failed sign-in or run, never as a wider permission.
 9. **Change without notice.** Anthropic may enforce "without prior notice"; plan eligibility, the
    CLIs' flags and Codex's app-server can change. Mitigations: pinned versions, the flag contract
    test, the start-up and JSONL checks, and honest *Sign in again* and *Provider refused* states.

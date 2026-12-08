@@ -206,10 +206,10 @@ export const personalRunMaxInputTokens = (tools: boolean, webSearch = false): nu
   (tools ? PERSONAL_RUN_LIMITS.maxToolInputTokens + (webSearch ? WEB_SEARCH_INPUT_TOKENS : 0) : PERSONAL_RUN_LIMITS.maxInputTokens);
 
 /**
- * One of a person's Connect AI connections (#854): their Claude plan (`claude_plan`), their ChatGPT plan (`chatgpt_plan`)
- * or one of their API keys (the key connection's id).
+ * One of a person's Connect AI connections (#854): their Claude plan (`claude_plan`), their ChatGPT plan (`chatgpt_plan`),
+ * their Google AI plan through Antigravity (`google_plan`, C-82) or one of their API keys (the key connection's id).
  */
-export type AiConnectionRef = 'claude_plan' | 'chatgpt_plan' | (string & {});
+export type AiConnectionRef = 'claude_plan' | 'chatgpt_plan' | 'google_plan' | (string & {});
 
 /** The AI setup of one of the owner's agents: the model it runs on and the connection that model belongs to. */
 export interface PersonalRunEnablement {
@@ -256,7 +256,7 @@ export interface PersonalAssistantStatus {
     runtime: {
       state: 'off' | 'signed_out' | 'sign_in_again' | 'signed_in'; payer: AgentRuntimePayer | null; accountLabel: string | null;
       /** Which of the owner's CLIs this is; null when off. */
-      client?: 'claude_code' | 'codex' | null;
+      client?: 'claude_code' | 'codex' | 'antigravity' | null;
     };
   };
   /**
@@ -345,8 +345,8 @@ export interface AssistantRun {
   engine: AssistantEngine;
   /** The model this run was sent with, fixed when it was sent (F-027 AST-11); the engine's own label when none was chosen. */
   model: string;
-  /** A `runtime` run's CLI (F-022 T6 #281), for its own words ("ChatGPT" or "Claude"); null otherwise. Optional for older servers. */
-  runtimeClient?: 'claude_code' | 'codex' | null;
+  /** A `runtime` run's CLI (F-022 T6 #281), for its own words ("ChatGPT", "Google" or "Claude"); null otherwise. Optional for older servers. */
+  runtimeClient?: 'claude_code' | 'codex' | 'antigravity' | null;
   /** Why it ended without an answer, when the status alone does not say; null otherwise. */
   endReason: AssistantRunEndReason | null;
   /** With `plan_limit`: when the CLI said the plan resets, if it said so. */

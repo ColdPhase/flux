@@ -140,7 +140,7 @@ function PlanModelChoice({ group, chosen, agentName, onChoose }: { group: Assist
   // The CLI's own default (no model, or the engine's label) is never one of them.
   const offered = group.options.filter((option) => !option.retired);
   const listed = chosen ? group.options.find((option) => option.id === chosen) : undefined;
-  const unlisted = !listed && !!chosen && chosen !== 'claude-code' && chosen !== 'codex' && offered.length > 0;
+  const unlisted = !listed && !!chosen && chosen !== 'claude-code' && chosen !== 'codex' && chosen !== 'antigravity' && offered.length > 0;
   const current = unlisted ? { id: chosen, name: assistantModelName(chosen), note: '', retired: true } : listed;
   const options = unlisted ? [...group.options, current!] : group.options;
   if (!group.options.length) return <p className="agp__hint" role="note">Flux hasn’t read this plan’s models yet. It reads them when you sign in and again every few hours.</p>;
@@ -210,7 +210,7 @@ function AgentSettings({ agent }: { agent: MyAgent }) {
   const model = modelLine(agent, choice);
   const chosen = agent.model.model;
   const paused = !!group && (picked ? !!picked.retired
-    : group.account !== 'api_key' && !!chosen && chosen !== 'claude-code' && chosen !== 'codex' && group.options.some((option) => !option.retired));
+    : group.account !== 'api_key' && !!chosen && chosen !== 'claude-code' && chosen !== 'codex' && chosen !== 'antigravity' && group.options.some((option) => !option.retired));
   const showModel = more || paused;
 
   async function save(change: Parameters<typeof updateMyAgent>[1], message: string) {

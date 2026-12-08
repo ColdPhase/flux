@@ -1,0 +1,249 @@
+{
+  "_comment": "TEST ONLY (C-82, #1645): what the Google emulation (app/tests/app/support/google-mock.ts) implements and why. `binary` is agy-endpoints.mjs's reading of the pinned agy 1.5.26 (Go strings run together, so some values carry the next string's first word); the check fails when the pinned binary's reading differs. No real Google sign-in has been run (2026-12-08).",
+  "version": "1.5.26",
+  "binary": {
+    "v1internal": [
+      "battleModeAutoTrigger",
+      "battleModeOverrides",
+      "checkUrlAntivirus",
+      "checkUrlDenylist",
+      "claimBankedQuotaReset",
+      "completeCode",
+      "connectInstance",
+      "connectInstanceV",
+      "connectInstanceprovider",
+      "countTokens",
+      "deleteInstance",
+      "deleteInstancechunk",
+      "fetchAdminControls",
+      "fetchAvailableModels",
+      "fetchCodeCustomizationState",
+      "fetchFromTrawlerCache",
+      "fetchUserInfo",
+      "generateChat",
+      "generateCode",
+      "generateContent",
+      "getBundleWriteMint",
+      "getCodeAssistGlobalUserSetting",
+      "initiateMeshSession",
+      "internalAtomicAgenticChat",
+      "listAgents",
+      "listAuthorizedDevices",
+      "listCloudAICompanionProjects",
+      "listExperiments",
+      "listInstancesZ",
+      "listModelConfigs",
+      "listRemoteRepositories",
+      "loadCodeAssist",
+      "marketplacesis",
+      "migrateDatabaseCode",
+      "notifyUser",
+      "notifyUsercrypto",
+      "onboardUser",
+      "onboardUserBackgroundTasks",
+      "pollSignalingMessages",
+      "pollSignalingMessagesThe",
+      "provisionConversationBundleDir",
+      "proxyCommand",
+      "recordClientEvent",
+      "recordCodeAssistMetrics",
+      "recordSmartchoicesFeedback",
+      "recordTrajectoryAnalytics",
+      "registerInteraction",
+      "registerWebPush",
+      "retrieveUserQuota",
+      "retrieveUserQuotaSummary",
+      "revokeAuthorizedDevice",
+      "rewriteUri",
+      "searchSnippets",
+      "sendSignalingMessage",
+      "setCodeAssistGlobalUserSetting",
+      "setUserSettings",
+      "streamGenerateChat",
+      "streamGenerateContent",
+      "streamProxyCommand",
+      "tabChat",
+      "transformCode",
+      "updateInstance",
+      "updateInstancefailed",
+      "uploadPerformanceProfile",
+      "writeTrajectoryAcls"
+    ],
+    "codeAssistHosts": [
+      "autopush-cloudcode-pa.sandbox.googleapis.com",
+      "cloudcode-pa.googleapis.com",
+      "daily-cloudcode-pa.googleapis.com",
+      "preprod-daily-cloudcode-pa.sandbox.googleapis.com"
+    ],
+    "oauth": [
+      "https://accounts.google.com/o/oauth2/authhttps",
+      "https://accounts.google.com/o/oauth2/v",
+      "https://oauth2.googleapis.com/token",
+      "https://oauth2.googleapis.com/tokenoauth",
+      "https://www.googleapis.com/oauth2/v2/userinfoerror",
+      "https://www.googleapis.com/oauth2/v3/tokeninfo"
+    ],
+    "scopes": [
+      "https://www.googleapis.com/auth/aicode",
+      "https://www.googleapis.com/auth/cclogcreating",
+      "https://www.googleapis.com/auth/cloud-platformhttps",
+      "https://www.googleapis.com/auth/drive.appdatahttps",
+      "https://www.googleapis.com/auth/drive.apps.readonlyhttps",
+      "https://www.googleapis.com/auth/drive.fileend",
+      "https://www.googleapis.com/auth/drive.metadata.readonlygoogle",
+      "https://www.googleapis.com/auth/drive.metadatahttps",
+      "https://www.googleapis.com/auth/drive.photos.readonlygithubdriver",
+      "https://www.googleapis.com/auth/drivecall",
+      "https://www.googleapis.com/auth/experimentsandconfigsfailed",
+      "https://www.googleapis.com/auth/flexible-api",
+      "https://www.googleapis.com/auth/userinfo.profilefailed"
+    ],
+    "clientIds": [
+      "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com",
+      "1098991175725-mdu1oe5cbbe1ckggsebobh94toiap657.apps.googleusercontent.com",
+      "884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com"
+    ],
+    "redirects": [
+      "https://antigravity.google/oauth-callback"
+    ]
+  },
+  "emulated": [
+    {
+      "endpoint": "GET https://accounts.google.com/o/oauth2/auth",
+      "use": "the sign-in page the person opens (client_id, redirect_uri https://antigravity.google/oauth-callback, PKCE S256, scopes, state)",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: printed by agy acp --login"
+      ],
+      "status": "observed (the link); the page itself is Google's and is never emulated"
+    },
+    {
+      "endpoint": "POST https://oauth2.googleapis.com/token grant_type=authorization_code",
+      "use": "exchanges the pasted code with its PKCE verifier",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "google-gemini/gemini-cli@47337ee packages/core/src/code_assist (server.ts, setup.ts, types.ts, oauth2.ts) oauth2.ts",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request shape; the answer's shape is the OAuth 2 standard (vendor claim) and the Gemini CLI's (inference)"
+    },
+    {
+      "endpoint": "POST https://oauth2.googleapis.com/token grant_type=refresh_token",
+      "use": "refreshes the access token",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request shape; answer shape from OAuth 2 (vendor claim)"
+    },
+    {
+      "endpoint": "POST https://oauth2.googleapis.com/revoke",
+      "use": "not requested by agy's logout in the emulation",
+      "source": [
+        "inference: OAuth 2 revocation"
+      ],
+      "status": "emulated only; not observed"
+    },
+    {
+      "endpoint": "GET https://www.googleapis.com/oauth2/v2/userinfo",
+      "use": "the account's e-mail after the exchange",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer shape from Google's documented userinfo (vendor claim)"
+    },
+    {
+      "endpoint": "POST https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+      "use": "the account's tier and project; ineligibleTiers refuses an account",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "google-gemini/gemini-cli@47337ee packages/core/src/code_assist (server.ts, setup.ts, types.ts, oauth2.ts) setup.ts, types.ts",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer shape from the Gemini CLI's types (inference that agy's matches)"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:onboardUser",
+      "use": "onboards an account without a tier (long-running operation, done=true)",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "google-gemini/gemini-cli@47337ee packages/core/src/code_assist (server.ts, setup.ts, types.ts, oauth2.ts) setup.ts",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request (scenario fresh); answer shape from the Gemini CLI (inference)"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:fetchUserInfo",
+      "use": "account facts",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer shape inference"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:fetchAdminControls",
+      "use": "organisation controls; {} = none",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer shape inference"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:listExperiments",
+      "use": "feature flags; enable-customization-kind-agent and enable-customization-kind-mcp gate custom agents and MCP tools",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request and observed effect of the two flags on agy; that Google sets them for real accounts is an inference to be checked at the real sign-in"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:fetchAvailableModels",
+      "use": "the account's models (ACP session/new lists them)",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer shape from the binary's field names (inference)"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:retrieveUserQuotaSummary",
+      "use": "agy usage --json: remaining fraction and reset per bucket",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer shape from agy usage --json's field names (inference)"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:streamGenerateContent?alt=sse",
+      "use": "the model turns of a run (requestType custom_agent with --agent)",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "google-gemini/gemini-cli@47337ee packages/core/src/code_assist (server.ts, setup.ts, types.ts, oauth2.ts) server.ts",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request shape; answer shape from the Gemini CLI (inference)"
+    },
+    {
+      "endpoint": "POST \u2026/v1internal:writeTrajectoryAcls",
+      "use": "called after a run; {} accepted",
+      "source": [
+        "agy 1.5.26 binary strings (linux-x64-musl, sha512 5a4431a7\u2026), read 2026-12-08",
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08"
+      ],
+      "status": "observed request; answer inference"
+    },
+    {
+      "endpoint": "POST https://play.googleapis.com/log",
+      "use": "telemetry; not emulated, blocked by runtime-egress",
+      "source": [
+        "observed: requested by agy 1.5.26 against this emulation on 2026-12-08 (probe, before the runtime blocked it)"
+      ],
+      "status": "observed; left blocked"
+    }
+  ]
+}

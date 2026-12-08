@@ -31,6 +31,7 @@ export async function dataEntries(dataDir: string): Promise<DataEntries> {
 /** The Anthropic configuration directory under the CLI's HOME (the default location of the Console profile). */
 export const CONSOLE_PROFILE_DIR = '.config/anthropic';
 
+/** What every binding directory has. Antigravity's home (C-82) is made when it is first needed (`clientHome`): bindings from v0.2.2 lack it. */
 const SUBDIRS = [CLIENT_DIRS.claude_code, CLIENT_DIRS.codex, 'home', 'tmp'];
 
 async function privateDir(path: string, person: Person) {
@@ -76,6 +77,18 @@ export async function openBinding(dataDir: string, bindingId: string, separate =
     if (!child || !child.isDirectory() || child.isSymbolicLink()) return { ok: false, code: 'binding_unsafe' };
   }
   return { ok: true, dir, person: separate ? { uid: stat.uid, gid: stat.gid } : null };
+}
+
+/**
+ * A CLI's home in an open binding directory, made as the person (mode 0700) when it is missing: only Antigravity's can be (C-82). Null when
+ * what stands there is not a real directory of theirs, so nothing of that CLI runs.
+ */
+export async function clientHome(bindingDir: string, client: RuntimeClient, person: Person): Promise<string | null> {
+  const path = join(bindingDir, CLIENT_DIRS[client]);
+  let stat = await lstat(path).catch(() => null);
+  if (!stat && client === 'antigravity' && await asThem(person, `mkdir -m 0700 -- "$1/${CLIENT_DIRS.antigravity}"`, bindingDir)) stat = await lstat(path).catch(() => null);
+  const owner = person ? stat?.uid === person.uid : !process.getuid || stat?.uid === process.getuid();
+  return stat && stat.isDirectory() && !stat.isSymbolicLink() && (stat.mode & 0o777) === 0o700 && owner ? path : null;
 }
 
 /** The owner of a binding directory, whatever else is wrong with it: a release must end their processes either way. */
@@ -165,6 +178,8 @@ export async function clearClientFiles(bindingDir: string, client: RuntimeClient
  */
 export async function clientHasFiles(bindingDir: string, client: RuntimeClient): Promise<boolean> {
   const list = (path: string) => readdir(path).then((entries) => entries, () => null);
+  // Antigravity's home is made only when it is first needed (C-82): none at all means nothing of it was ever here.
+  if (client === 'antigravity' && await lstat(join(bindingDir, CLIENT_DIRS[client])).then(() => false, (error: NodeJS.ErrnoException) => error.code === 'ENOENT')) return false;
   const home = await list(join(bindingDir, CLIENT_DIRS[client]));
   if (home === null || home.length > 0) return true;
   if (client !== 'claude_code') return false;

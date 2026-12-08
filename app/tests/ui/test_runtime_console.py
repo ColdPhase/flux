@@ -423,11 +423,11 @@ class RuntimeConsole(unittest.TestCase):
         section = page.locator("section.rt")
         section.get_by_role("button", name="Remove shared runtime space from Flux…").tap()
         confirm = page.get_by_role("group", name="Remove shared runtime space from Flux")
-        expect(confirm).to_contain_text("Flux tries to sign out of Claude Code and Codex, then deletes both clients’ files from your shared runtime space on this server.")
+        expect(confirm).to_contain_text("Flux tries to sign out of each program you signed in to, then deletes their files from your shared runtime space on this server.")
         self.phone_layout(page, "section.rt")
         shot(page, "runtime-remove-phone-390")
         confirm.get_by_role("button", name="Sign out and remove").tap()
-        expect(section.get_by_role("status").filter(has_text="Signing out of both clients and removing your shared runtime space")).to_be_visible()
+        expect(section.get_by_role("status").filter(has_text="Signing out of each program and removing your shared runtime space")).to_be_visible()
         expect(section.get_by_role("heading", name="Claude plan · not connected")).to_be_visible(timeout=60000)
         deadline = time.time() + 30
         while self.api(page, "GET", "/api/v1/agent-runtime")["binding"] is not None and time.time() < deadline:
@@ -437,7 +437,7 @@ class RuntimeConsole(unittest.TestCase):
 
     def runtime_snapshot(self) -> dict:
         return {
-            "enabled": True, "clients": {"claude_code": "available", "codex": "off"}, "commercialTerms": None,
+            "enabled": True, "clients": {"claude_code": "available", "codex": "off", "antigravity": "off"}, "commercialTerms": None,
             "idleReleaseDays": None, "pool": "available", "lastRelease": None,
             "binding": {"state": "active", "boundAt": "2026-10-07T10:00:00.000Z", "lastUsedAt": None, "idleReleaseAt": None},
             "connections": {"codex": None, "claude_code": {
@@ -463,7 +463,7 @@ class RuntimeConsole(unittest.TestCase):
 
         def codex_only(state: str, *, sign_out: dict | None = None) -> dict:
             current = self.runtime_snapshot()
-            current.update(clients={"claude_code": "off", "codex": "available"}, commercialTerms=None,
+            current.update(clients={"claude_code": "off", "codex": "available", "antigravity": "off"}, commercialTerms=None,
                            connections={"claude_code": None, "codex": codex_connection(state, sign_out=sign_out)})
             return current
 
@@ -510,8 +510,8 @@ class RuntimeConsole(unittest.TestCase):
         expect(section.get_by_role("button", name="Remove shared runtime space from Flux…")).to_be_visible()
         section.get_by_role("button", name="Remove shared runtime space from Flux…").click()
         removal = page.get_by_role("group", name="Remove shared runtime space from Flux")
-        expect(removal).to_contain_text("Flux tries to sign out of Claude Code and Codex")
-        expect(removal).to_contain_text("deletes both clients’ files from your shared runtime space")
+        expect(removal).to_contain_text("Flux tries to sign out of each program you signed in to")
+        expect(removal).to_contain_text("deletes their files from your shared runtime space")
         expect(removal).not_to_contain_text("Claude Code signs out first")
         shot(page, f"runtime-codex-confirmed-signout-removal-phone-390-{UI_BROWSER}")
         page.close()
@@ -519,7 +519,7 @@ class RuntimeConsole(unittest.TestCase):
         # Both plans offered: each plan's page reports its own state, while removal stays shared.
         page = self.page()
         mixed = self.runtime_snapshot()
-        mixed.update(clients={"claude_code": "available", "codex": "available"}, commercialTerms=None)
+        mixed.update(clients={"claude_code": "available", "codex": "available", "antigravity": "off"}, commercialTerms=None)
         mixed["connections"]["codex"] = codex_connection("signed_out")
         page.route("**/api/v1/agent-runtime", lambda route: route.fulfill(
             status=200, headers={"cache-control": "no-store"}, content_type="application/json", body=json.dumps(mixed)))
@@ -539,7 +539,8 @@ class RuntimeConsole(unittest.TestCase):
         expect(section.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
         section.get_by_role("button", name="Remove shared runtime space from Flux…").click()
         removal = page.get_by_role("group", name="Remove shared runtime space from Flux")
-        expect(removal).to_contain_text("Claude Code and Codex")
+        # Three programs now (C-82): the removal names none of them, only those the person signed in to.
+        expect(removal).to_contain_text("each program you signed in to")
         shot(page, f"runtime-mixed-clients-shared-removal-phone-390-{UI_BROWSER}")
         page.goto("/settings/agents")
         expect(connect.locator("li[data-connection]")).to_have_count(2)
@@ -623,7 +624,7 @@ class RuntimeConsole(unittest.TestCase):
     def test_11_unconfirmed_release_and_unknown_removal_never_claim_success(self) -> None:
         page = self.page()
         released = self.runtime_snapshot()
-        released.update(binding=None, connections={"claude_code": None, "codex": None},
+        released.update(binding=None, connections={"claude_code": None, "codex": None, "antigravity": None},
             lastRelease={"reason": "operator", "at": "2026-10-07T10:01:00.000Z", "signOutFailed": True})
         page.route("**/api/v1/agent-runtime", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(released)))
         page.goto("/settings/agents/claude-code")

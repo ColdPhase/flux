@@ -17,11 +17,13 @@ export const CODEX_METHODS: { id: CodexSignInMethod; title: string; detail: stri
   { id: 'access_token', title: 'Access token', detail: 'A token your organization’s ChatGPT workspace gave you.', payer: 'unknown' },
 ];
 
-/** F-027 Journey 6: the two ChatGPT sign-in rows, exact copy and their next step. */
-export const SIGN_IN_PROBLEM: Record<'device_auth_disabled' | 'code_expired', { text: string; action: string; href?: string }> = {
+/** F-027 Journey 6: the two ChatGPT sign-in rows, and Google's refusal of an account (C-82), exact copy and their next step. */
+export const SIGN_IN_PROBLEM: Record<'device_auth_disabled' | 'code_expired' | 'not_eligible', { text: string; action: string; href?: string }> = {
   device_auth_disabled: { text: 'ChatGPT needs one setting first: turn on device code sign-in in ChatGPT → Settings → Security.', action: 'Open ChatGPT settings',
     href: 'https://chatgpt.com/#settings/Security' },
   code_expired: { text: 'That code has expired. Codes work once, for a few minutes.', action: 'Get a new code' },
+  not_eligible: { text: 'Google signed you in, but says this account can’t use Antigravity. Flux deleted the login. Try another Google account, such as a personal one.',
+    action: 'Try another account' },
 };
 
 const SIGN_IN_ERRORS: Record<string, string> = {
@@ -34,18 +36,18 @@ const SIGN_IN_ERRORS: Record<string, string> = {
 };
 
 /** Why a sign-in did not end signed in, in one line (the pages and the Connect AI window). */
-export function signInFailure(outcome: Pick<ConsoleOutcome, 'error' | 'ended'>, cli: 'Claude Code' | 'Codex'): string {
+export function signInFailure(outcome: Pick<ConsoleOutcome, 'error' | 'ended'>, cli: 'Claude Code' | 'Codex' | 'Antigravity'): string {
   if (outcome.error) return SIGN_IN_ERRORS[outcome.error] ?? SIGN_IN_ERRORS.ended!;
   if (outcome.ended === 'timed_out') return `The sign-in ran for 15 minutes and was stopped. ${cli} did not report a login.`;
   return cli === 'Codex' ? 'Codex ended without reporting a login, so you are not signed in.'
-    : 'Claude Code ended without reporting a login, so you are not signed in. If the code was refused, try again and paste the whole code.';
+    : `${cli} ended without reporting a login, so you are not signed in. If the code was refused, try again and paste the whole code.`;
 }
 
 /** F-027 AST-1: plain account labels for a signed-in Claude Code or Codex account. */
 export const accountLabel = (method: AgentRuntimeSignInMethod | null) => (
   method === 'console' ? 'Anthropic Console · API billing' : method === 'sso' ? 'Claude · your organization'
     : method === 'device_code' ? 'ChatGPT · your subscription' : method === 'api_key' ? 'OpenAI · API key'
-      : method === 'access_token' ? 'ChatGPT · your organization' : 'Claude · your subscription'
+      : method === 'access_token' ? 'ChatGPT · your organization' : method === 'google_account' ? 'Google · your account' : 'Claude · your subscription'
 );
 
 /** F-022 "Payer and data": who pays, never shown as zero. */
@@ -54,6 +56,7 @@ export const PAYER: Record<AgentRuntimePayer | 'organization_plan', string> = {
   anthropic_console: 'Your Anthropic Console organization (API billing, cost not reported to Flux).',
   chatgpt_plan: 'Your ChatGPT plan (plan limits or credits, not visible to Flux).',
   openai_api: 'Your OpenAI API organization (API billing, cost not reported to Flux).',
+  google_plan: 'Your Google AI plan (plan limits, not visible to Flux).',
   organization_plan: 'Your organization’s Claude plan (plan limits or paid extra usage, not visible to Flux).',
   unknown: 'Not reported by the program, so Flux cannot say. It is never another person.',
 };

@@ -20,8 +20,8 @@ export interface AgentRuntimeConfig {
   offReason?: string | null;
 }
 
-/** Both CLIs run in this version: Codex since its hosts and checks were recorded (F-022 T6, #281). */
-export const RUNTIME_CLIENTS_SUPPORTED: Record<AgentRuntimeClient, boolean> = { claude_code: true, codex: true };
+/** The three CLIs run in this version: Codex since its hosts and checks were recorded (F-022 T6, #281), Antigravity since C-82 (#1645). */
+export const RUNTIME_CLIENTS_SUPPORTED: Record<AgentRuntimeClient, boolean> = { claude_code: true, codex: true, antigravity: true };
 
 const SECRET = /^[A-Za-z0-9_-]{32,256}$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -33,7 +33,7 @@ export function parseAgentRuntimeEngines(value: string | undefined): { clients: 
   const seen: string[] = [];
   for (const part of raw.split(',').map((item) => item.trim())) {
     if (!(AGENT_RUNTIME_CLIENTS as readonly string[]).includes(part) && part !== 'pi') {
-      throw new Error(`FLUX_AGENT_RUNTIME must be empty or a comma-separated list of claude_code, codex and pi (got ${JSON.stringify(part.slice(0, 40))})`);
+      throw new Error(`FLUX_AGENT_RUNTIME must be empty or a comma-separated list of claude_code, codex, antigravity and pi (got ${JSON.stringify(part.slice(0, 40))})`);
     }
     if (seen.includes(part)) throw new Error(`FLUX_AGENT_RUNTIME names ${part} twice`);
     seen.push(part);
@@ -78,5 +78,5 @@ export function loadAgentRuntimeConfig(env: NodeJS.ProcessEnv, today = new Date(
 export function clientAvailability(config: AgentRuntimeConfig): Record<AgentRuntimeClient, AgentRuntimeClientAvailability> {
   const state = (client: AgentRuntimeClient): AgentRuntimeClientAvailability =>
     !config.clients.includes(client) ? 'off' : RUNTIME_CLIENTS_SUPPORTED[client] ? 'available' : 'pending';
-  return { claude_code: state('claude_code'), codex: state('codex') };
+  return { claude_code: state('claude_code'), codex: state('codex'), antigravity: state('antigravity') };
 }

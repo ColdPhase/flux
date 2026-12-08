@@ -9,6 +9,7 @@ import { statusFacts } from './status.js';
 import { cliEnvironment, LOGOUT_TEMPLATES, STATUS_TEMPLATES } from './templates.js';
 import { reportedRuns, runCli, stopRun } from './run.js';
 import { readPlanModels } from './models.js';
+import { antigravityFacts, antigravityLogout, readAntigravityModels, runAntigravity } from './antigravity.js';
 import { installedPi, PI_PATHS, runPi, type PiPaths } from './pi.js';
 import type { SandboxSetup } from './sandbox.js';
 
@@ -65,7 +66,7 @@ const installed = (path: string) => access(path, constants.X_OK).then(() => true
 export const installedClient = (config: SupervisorConfig, client: RuntimeClient) => installed(config.cliPaths[client]);
 
 export async function installedClients(config: SupervisorConfig): Promise<Record<RuntimeClient, boolean>> {
-  return { claude_code: await installed(config.cliPaths.claude_code), codex: await installed(config.cliPaths.codex) };
+  return { claude_code: await installed(config.cliPaths.claude_code), codex: await installed(config.cliPaths.codex), antigravity: await installed(config.cliPaths.antigravity) };
 }
 
 export async function slotReport(config: SupervisorConfig): Promise<SupervisorResult> {
@@ -83,13 +84,15 @@ export async function slotReport(config: SupervisorConfig): Promise<SupervisorRe
   };
 }
 
-async function cliStep(config: SupervisorConfig, client: RuntimeClient, dir: string, person: Person, args: readonly string[]): Promise<StepOutcome> {
+async function cliStep(config: SupervisorConfig, client: RuntimeClient, dir: string, person: Person): Promise<StepOutcome> {
   if (!(await installed(config.cliPaths[client]))) {
     // Nothing of this client in the binding and no earlier failed sign-out: no session can exist, so there
     // is nothing to sign out. Files left, or any unreadable file, mean a session may remain: a failure.
     return (await clientHasFiles(dir, client)) ? 'failed' : 'not_installed';
   }
-  const run = await runFixed(config.cliPaths[client], args, { env: cliEnvironment(client, dir, config.egressHost), cwd: dir, timeoutMs: config.cliTimeoutMs, person });
+  // Antigravity (C-82): no home yet means it was never signed in here; otherwise its ACP server's own `logout`.
+  if (client === 'antigravity') return (await clientHasFiles(dir, client)) ? antigravityLogout(config, dir, person) : 'ok';
+  const run = await runFixed(config.cliPaths[client], LOGOUT_TEMPLATES[client], { env: cliEnvironment(client, dir, config.egressHost), cwd: dir, timeoutMs: config.cliTimeoutMs, person });
   if (run.timedOut) return 'timeout';
   return run.code === 0 ? 'ok' : 'failed';
 }
@@ -99,15 +102,24 @@ async function cliStep(config: SupervisorConfig, client: RuntimeClient, dir: str
  * the display facts the slot reduces its output to (status.ts). The output is never logged.
  */
 export async function clientStatus(config: SupervisorConfig, client: RuntimeClient, dir: string, person: Person): Promise<ClientStatus> {
+  return (await clientStatusRead(config, client, dir, person)).status;
+}
+
+/** The status and, for Antigravity (C-82), whether Google refused the account for it (its sign-in then does not stand, console.ts). */
+export async function clientStatusRead(config: SupervisorConfig, client: RuntimeClient, dir: string, person: Person): Promise<{ status: ClientStatus; notEligible: boolean }> {
   let reported: { signedIn: boolean; facts: ClientStatus['facts'] } = { signedIn: false, facts: null };
-  if (await installed(config.cliPaths[client])) {
+  let notEligible = false;
+  if (client === 'antigravity') {
+    if (await installed(config.cliPaths.antigravity)) ({ notEligible, ...reported } = await antigravityFacts(config, dir, person));
+  } else if (await installed(config.cliPaths[client])) {
     const run = await runFixed(config.cliPaths[client], STATUS_TEMPLATES[client], { env: cliEnvironment(client, dir, config.egressHost), cwd: dir, timeoutMs: config.cliTimeoutMs,
       readStderr: client === 'codex', person });
     // Codex prints its status on stderr (codex-rs `cli/src/login.rs`), Claude Code on stdout.
     reported = statusFacts(client, run.timedOut ? null : run.code, client === 'codex' ? run.stderr : run.stdout);
   }
   const size = await bindingBytes(dir, config.bindingLimitBytes);
-  return { client, signedIn: reported.signedIn, facts: reported.facts, credentialFile: await credentialFileState(dir, client), bindingBytes: size.bytes, bindingOverLimit: size.overLimit };
+  return { status: { client, signedIn: reported.signedIn, facts: reported.facts, credentialFile: await credentialFileState(dir, client), bindingBytes: size.bytes,
+    bindingOverLimit: size.overLimit }, notEligible };
 }
 
 /**
@@ -117,7 +129,7 @@ export async function clientStatus(config: SupervisorConfig, client: RuntimeClie
  */
 async function signOut(config: SupervisorConfig, client: RuntimeClient, dir: string, person: Person): Promise<StepOutcome> {
   const earlierFailure = await hasUnconfirmed(dir, client);
-  const outcome = await cliStep(config, client, dir, person, LOGOUT_TEMPLATES[client]);
+  const outcome = await cliStep(config, client, dir, person);
   // Nothing of theirs may be running from here on; a process that survived means the sign-out is not confirmed.
   const quiet = await endProcesses(person);
   const confirmed = quiet && (outcome === 'ok' || outcome === 'not_installed');
@@ -162,7 +174,8 @@ export async function handle(config: SupervisorConfig, request: SupervisorReques
       const open = await openBinding(config.dataDir, request.bindingId, config.separate);
       if (!open.ok) return { error: open.code };
       if (!(await installed(config.cliPaths[request.client]))) return { error: 'not_installed' };
-      const models = await readPlanModels(config, request.client, open.dir, open.person, signal);
+      const models = request.client === 'antigravity' ? await readAntigravityModels(config, open.dir, open.person, signal)
+        : await readPlanModels(config, request.client, open.dir, open.person, signal);
       // Ended for a run that needed the lane: busy, as if it had never started; the worker keeps the last list.
       if (signal?.aborted) return { error: 'busy' };
       return models ? { result: { kind: 'models', client: request.client, models } } : { error: 'not_available' };
@@ -185,7 +198,9 @@ export async function handle(config: SupervisorConfig, request: SupervisorReques
       if (!open.ok) return { error: open.code };
       if ((await bindingBytes(open.dir, config.bindingLimitBytes)).overLimit) return { error: 'binding_too_large' };
       if (!(await installed(config.cliPaths[request.client]))) return { error: 'not_installed' };
-      return runCli(config, request, open.dir, open.person, send);
+      const client = request.client;
+      return client === 'antigravity' ? runAntigravity(config, { ...request, client }, open.dir, open.person, send)
+        : runCli(config, { ...request, client }, open.dir, open.person, send);
     }
     case 'stop': {
       const open = await openBinding(config.dataDir, request.bindingId, config.separate);
@@ -205,7 +220,7 @@ export async function handle(config: SupervisorConfig, request: SupervisorReques
       return { result: { kind: 'logout', client: request.client, logout: outcome } };
     }
     case 'release': {
-      const logout: Record<RuntimeClient, StepOutcome> = { claude_code: 'skipped', codex: 'skipped' };
+      const logout: Record<RuntimeClient, StepOutcome> = { claude_code: 'skipped', codex: 'skipped', antigravity: 'skipped' };
       const open = await openBinding(config.dataDir, request.bindingId, config.separate);
       const earlier = unfinishedReleases.get(request.bindingId);
       if (earlier) {

@@ -188,5 +188,5 @@ export function readClaudeModels(config: SupervisorConfig, dir: string, person: 
  * The models of one CLI for the account signed in in the person's directory, as Flux offers them (for Codex, only the reviewed ones); null when it
  * cannot say. `signal`: a run of the person's wants the lane, so the read ends at once.
  */
-export const readPlanModels = (config: SupervisorConfig, client: RuntimeClient, dir: string, person: Person, signal?: AbortSignal): Promise<PlanModel[] | null> =>
+export const readPlanModels = (config: SupervisorConfig, client: Exclude<RuntimeClient, 'antigravity'>, dir: string, person: Person, signal?: AbortSignal): Promise<PlanModel[] | null> =>
   client === 'codex' ? offeredCodexModels(config, dir, person, signal) : readClaudeModels(config, dir, person, signal);

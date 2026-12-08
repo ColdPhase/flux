@@ -1,5 +1,10 @@
 # Research that changes a decision
 
+Research for #1645 (v0.2.3, decision [C-82](decisions.md)): [Google Antigravity as a plan agent in the runtime, 2026-12-08](research/antigravity-2026-12.md)
+reads Google's terms (headless and ACP use allowed since 2026-11-30), probes `agy` 1.5.26 offline in the runtime's shape, records the
+plan path's wire protocol read from the shipped binary and the open-source Gemini CLI (each endpoint marked observed, vendor claim or
+inference), and says what the emulation in `scripts/check_cli_runtime_antigravity.sh` proves and what only a real sign-in can.
+
 Open research for #1571, stage 0 of the platform plan #1537 (no decision yet): [modules a space turns on and plugins people or their AI
 build, 2026-12-08](research/modules-plugins-2026-12.md) measures what the removed map would need to return (439 files, nine tables, 10 of 52
 MCP tools), compares DeepSeek Harness, Mattermost, Rocket.Chat, Nextcloud, Obsidian, Directus, Notion, Slack, Linear, Matrix and MCP Apps on

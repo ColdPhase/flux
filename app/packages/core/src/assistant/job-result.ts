@@ -1,4 +1,4 @@
-import type { AssistantJobSchedule } from '@flux/contracts';
+import { ASSISTANT_PLANS, planClientOfProvider, type AssistantJobSchedule } from '@flux/contracts';
 import type { RunRecord } from '../personal-runs/ports.js';
 import { scheduleWords, shortClock } from './schedule.js';
 import { withoutCitationMarks } from '../personal-runs/answer-marks.js';
@@ -44,10 +44,10 @@ export function resultOf(run: RunRecord, timeZone: string, now: Date): { state: 
     case 'unavailable':
       if (run.endReason === 'plan_limit') {
         const until = run.planLimitResetsAt && run.planLimitResetsAt.getTime() > now.getTime() ? ` until ${clockIn(run.planLimitResetsAt, timeZone)}` : '';
-        return { state: 'skipped', line: `Skipped: ${run.provider === 'openai' ? 'ChatGPT' : 'Claude'} limit reached${until}` };
+        return { state: 'skipped', line: `Skipped: ${ASSISTANT_PLANS[planClientOfProvider(run.provider)].company} limit reached${until}` };
       }
       if (run.endReason === 'sign_in_again' || run.stoppedAtStage === 'before_dispatch' && run.engine === 'runtime' && !run.dispatchedAt && !run.endReason)
-        return { state: 'failed', line: `Sign in to ${run.provider === 'openai' ? 'ChatGPT' : 'Claude'} again` };
+        return { state: 'failed', line: `Sign in to ${ASSISTANT_PLANS[planClientOfProvider(run.provider)].company} again` };
       // #1556: the provider was never asked; the path inside the server is broken.
       if (run.endReason === 'gateway_unreachable') return { state: 'failed', line: 'Flux couldn\'t reach its model gateway' };
       return { state: 'failed', line: 'Couldn\'t run' };

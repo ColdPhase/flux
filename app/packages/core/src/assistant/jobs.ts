@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  AI_PROVIDERS, ASSISTANT_BACKGROUND_NOTE_VERSION, ASSISTANT_JOB_LIMITS, type AssistantBackgroundNote, type AssistantJob, type AssistantJobRun,
+  AI_PROVIDERS, ASSISTANT_BACKGROUND_NOTE_VERSION, ASSISTANT_PLANS, planClientOfProvider, ASSISTANT_JOB_LIMITS, type AssistantBackgroundNote, type AssistantJob, type AssistantJobRun,
   type AssistantJobRunTrigger, type AssistantJobSchedule, type CreateAssistantJob, type UpdateAssistantJob,
 } from '@flux/contracts';
 import { ConflictError, InvalidInputError, NotFoundError, VersionConflictError } from '../access/errors.js';
@@ -86,18 +86,17 @@ function normalize(input: { title?: unknown; text?: unknown; schedule?: unknown;
 
 /** The account a note about background use is shown for: the signed-in CLI, or the API key connection. */
 export function accountKey(enablement: Pick<EnablementRecord, 'engine' | 'provider' | 'connectionId'>): string {
-  return enablement.engine === 'runtime' ? `runtime:${enablement.provider === 'openai' ? 'codex' : 'claude_code'}` : `server:${enablement.connectionId ?? 'none'}`;
+  return enablement.engine === 'runtime' ? `runtime:${planClientOfProvider(enablement.provider)}` : `server:${enablement.connectionId ?? 'none'}`;
 }
 
 /** What the sheet shows before *Turn on* (AST-2 "The first time … this note shows once per account"). */
 export function backgroundNote(enablement: Pick<EnablementRecord, 'engine' | 'provider'>, accepted: string | null): AssistantBackgroundNote {
   if (enablement.engine === 'runtime') {
-    const codex = enablement.provider === 'openai';
-    const plan = codex ? 'ChatGPT plan' : 'Claude plan';
+    const { plan, vendor } = ASSISTANT_PLANS[planClientOfProvider(enablement.provider)];
     return {
       version: ASSISTANT_BACKGROUND_NOTE_VERSION, meta: `Runs on your ${plan}`, credits: null,
       note: accepted === ASSISTANT_BACKGROUND_NOTE_VERSION ? null
-        : `Runs on your ${plan} while you're away. ${codex ? 'OpenAI' : 'Anthropic'} may limit this use without notice. If your plan says no, it skips that time and tells you.`,
+        : `Runs on your ${plan} while you're away. ${vendor} may limit this use without notice. If your plan says no, it skips that time and tells you.`,
     };
   }
   return { version: ASSISTANT_BACKGROUND_NOTE_VERSION, meta: `Runs on your ${AI_PROVIDERS[enablement.provider].label} API key`, credits: null, note: null };

@@ -24,7 +24,8 @@ const model = createModelForwarder({ upstream: { host: gatewayHost!, port: Numbe
 model.listen(RUNTIME_PORTS.egressModel, '0.0.0.0');
 
 const installName = env.FLUX_RUNTIME_EGRESS_INSTALL_LISTEN ?? 'runtime-egress-install';
-const install = clients.includes('claude_code') ? await lookup(installName, { family: 4 }).catch(() => null) : null;
+// The CLIs runtime-install downloads (Claude Code, Antigravity: C-82); Codex is in the image.
+const install = clients.includes('claude_code') || clients.includes('antigravity') ? await lookup(installName, { family: 4 }).catch(() => null) : null;
 const installServer = install ? createProxyServer({ allow: new Set(INSTALL_HOSTS), log }) : null;
 installServer?.listen(RUNTIME_PORTS.egressInstall, install!.address);
 log({ event: 'ready', clients, hosts: [...hosts], signOutAvailable: true, install: installServer ? `${installName}:${RUNTIME_PORTS.egressInstall}` : 'off' });

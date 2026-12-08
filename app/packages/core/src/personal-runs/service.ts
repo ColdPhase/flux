@@ -4,7 +4,7 @@ import type { AgentSetup } from '../assistant/ports.js';
 import { randomUUID } from 'node:crypto';
 import {
   AGENT_LIMITS,
-  ASSISTANT_PLANS,
+  ASSISTANT_PLANS, planClientOfProvider,
   dmAiOffNames,
   aiModelSearchesWeb,
   assistantPlanModels,
@@ -46,7 +46,7 @@ import type {
   PersonalRuntimeAvailability, PersonalRuntimeClient, PersonalRuntimeStanding, RunRecord,
 } from './ports.js';
 import {
-  apiModelAccount, CODEX_RUNTIME_MODEL, connectionOnModel, modelRetired, defaultPick, isModelId, modelChoice, modelNameOf, planModelRetired, RUNTIME_MODEL, runtimeModelAccount, type ConnectionModels,
+  ANTIGRAVITY_RUNTIME_MODEL, apiModelAccount, CODEX_RUNTIME_MODEL, connectionOnModel, modelRetired, defaultPick, isModelId, modelChoice, modelNameOf, planModelRetired, RUNTIME_MODEL, runtimeModelAccount, type ConnectionModels,
 } from './model.js';
 import { announce, updateAndAnnounce } from './progress.js';
 import { endedWithWebSources } from './web-sources.js';
@@ -54,7 +54,7 @@ import { sourcesShown } from './cites.js';
 import { unreadAgentChats } from './agent-chat.js';
 import { takeAsk } from '../agent-tasks/ask.js';
 import { toolCheckRefusal, type ToolChecking } from '../ai/tool-check.js';
-import { isPrivateAnswer, placeOf } from './ports.js';
+import { isPrivateAnswer, PERSONAL_RUNTIME_CLIENTS, placeOf } from './ports.js';
 import { chatFilesOf } from './chat-files.js';
 import { aiCompany } from './place.js';
 import {
@@ -126,15 +126,20 @@ const SERVER_PROBLEM_LINE: Record<PersonalAssistantUnavailableReason, string> = 
   runtime_off: 'Skipped: subscription sign-in is off on this Flux', runtime_sign_in: 'Skipped: sign in again',
 };
 /** The provenance model of a runtime answer when no model id reached the CLI (its own default). */
-export { RUNTIME_MODEL, CODEX_RUNTIME_MODEL };
+export { RUNTIME_MODEL, CODEX_RUNTIME_MODEL, ANTIGRAVITY_RUNTIME_MODEL };
 /** Where a runtime run's content goes and how it is labelled: the vendor of the owner's CLI. */
 export const runtimeVendor = (client: PersonalRuntimeClient | null | undefined) => (client === 'codex'
-  ? { provider: 'openai' as const, model: CODEX_RUNTIME_MODEL, name: 'Codex' } : { provider: 'anthropic' as const, model: RUNTIME_MODEL, name: 'Claude Code' });
-/** The CLI of a plan assistant, from the provider its connection names. */
-export const runtimeClientOf = (provider: string | null | undefined): PersonalRuntimeClient => (provider === 'openai' ? 'codex' : 'claude_code');
+  ? { provider: 'openai' as const, model: CODEX_RUNTIME_MODEL, name: 'Codex' }
+  : client === 'antigravity' ? { provider: 'gemini' as const, model: ANTIGRAVITY_RUNTIME_MODEL, name: 'Antigravity' }
+  : { provider: 'anthropic' as const, model: RUNTIME_MODEL, name: 'Claude Code' });
+/** The CLI of a plan assistant, from the provider its connection names (C-82: `gemini` is Antigravity's). */
+export const runtimeClientOf = (provider: string | null | undefined): PersonalRuntimeClient => planClientOfProvider(provider);
 /** The plan connection of a CLI, as Connect AI names it (#854). */
-const planRef = (client: PersonalRuntimeClient): AiConnectionRef => (client === 'codex' ? 'chatgpt_plan' : 'claude_plan');
-const clientOfPlan = (ref: AiConnectionRef): PersonalRuntimeClient | null => (ref === 'claude_plan' ? 'claude_code' : ref === 'chatgpt_plan' ? 'codex' : null);
+const planRef = (client: PersonalRuntimeClient): AiConnectionRef => ASSISTANT_PLANS[client].account as AiConnectionRef;
+const clientOfPlan = (ref: AiConnectionRef): PersonalRuntimeClient | null =>
+  (ref === 'claude_plan' ? 'claude_code' : ref === 'chatgpt_plan' ? 'codex' : ref === 'google_plan' ? 'antigravity' : null);
+/** The company a person signs in to again, in a run's words: "Sign in to Google again". */
+export const runtimeCompany = (client: PersonalRuntimeClient | null | undefined) => ASSISTANT_PLANS[client ?? 'claude_code'].company;
 /** A run untouched this long was left by a crashed worker (the job expires an hour after the run's own clock, #843). */
 export const STALE_AFTER_SECONDS = 75 * 60;
 const iso = (date: Date) => date.toISOString();
@@ -347,7 +352,7 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
   /** Every connection of the owner a model can be picked from now (#854): the signed-in plans and the usable keys. */
   async function ownConnections(owner: string): Promise<ConnectionModels[]> {
     const found: ConnectionModels[] = [];
-    for (const client of ['claude_code', 'codex'] as const) {
+    for (const client of PERSONAL_RUNTIME_CLIENTS) {
       const standing = await runtimeStanding(owner, client);
       if (standing.state !== 'signed_in' || (standing.client && standing.client !== client)) continue;
       const account = runtimeModelAccount(client, standing.models);
@@ -721,7 +726,7 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
     if (!(await ports.access.canInvoke(principal, agentId, { lock: true }))) return skipped('Skipped: your assistant is not available');
     const admitted = await admit(ports, owner, enablement);
     if (!admitted.ok) {
-      if (admitted.problem === 'runtime_sign_in') return { started: false, outcome: 'failed', line: `Sign in to ${admitted.client === 'codex' ? 'ChatGPT' : 'Claude'} again` };
+      if (admitted.problem === 'runtime_sign_in') return { started: false, outcome: 'failed', line: `Sign in to ${runtimeCompany(admitted.client)} again` };
       return skipped(SERVER_PROBLEM_LINE[admitted.problem]);
     }
     // A background firing does not wait for the key's next day: the next firing is its next chance.
@@ -773,7 +778,7 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
     for (const ended of await ports.runs.endStale(owner, STALE_AFTER_SECONDS)) await announce(ports, ended);
     if (await waitingRequests(ports, owner) >= MAX_WAITING_REQUESTS) return refused('I can\'t start: I\'m already working on many requests.');
     const admitted = await admit(ports, owner, enablement);
-    if (!admitted.ok) return refused(admitted.problem === 'runtime_sign_in' ? `I can't start: sign in to ${admitted.client === 'codex' ? 'ChatGPT' : 'Claude'} again.` : TASK_PROBLEM_LINE[admitted.problem]);
+    if (!admitted.ok) return refused(admitted.problem === 'runtime_sign_in' ? `I can't start: sign in to ${runtimeCompany(admitted.client)} again.` : TASK_PROBLEM_LINE[admitted.problem]);
     const run = await ports.runs.insertRun({
       id: randomUUID(), workspaceId: place.workspaceId, projectId: place.projectId, conversationId: spec.conversationId, dmId: null, dmThreadRootId: null, ownerUserId: owner, agentId: spec.agentId,
       connectionId: enablement.connectionId, clientRunId: spec.clientRunId, requestFingerprint: `${kind}:${spec.workId}:${spec.clientRunId}`, kind,

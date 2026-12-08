@@ -43,8 +43,8 @@ export interface AssistantModelListing {
   checkedOn: string | null;
 }
 
-/** `claude_plan` and `chatgpt_plan`: the owner's subscription through its CLI; `api_key`: the owner's own key. */
-export type AssistantModelAccount = 'claude_plan' | 'chatgpt_plan' | 'api_key';
+/** `claude_plan`, `chatgpt_plan` and `google_plan`: the owner's subscription through its CLI; `api_key`: the owner's own key. */
+export type AssistantModelAccount = 'claude_plan' | 'chatgpt_plan' | 'google_plan' | 'api_key';
 
 /** One connection's models in the picker: "Claude plan: Opus · Sonnet · Haiku". */
 export interface AssistantModelGroup {
@@ -88,10 +88,16 @@ const NAMES: Record<string, string> = {
 export const assistantModelName = (model: string) => (Object.prototype.hasOwnProperty.call(NAMES, model) ? NAMES[model]! : model);
 
 /** What names each subscription: its connection kind, who it is from and what Connect AI calls it. Its models are not here: the signed-in CLI lists them (#1332). */
-export const ASSISTANT_PLANS: Record<'claude_code' | 'codex', { account: AssistantModelAccount; company: string; plan: string }> = {
-  claude_code: { account: 'claude_plan', company: 'Claude', plan: 'Claude plan' },
-  codex: { account: 'chatgpt_plan', company: 'ChatGPT', plan: 'ChatGPT plan' },
+export const ASSISTANT_PLANS: Record<AssistantPlanClient, { account: AssistantModelAccount; company: string; plan: string; vendor: string }> = {
+  claude_code: { account: 'claude_plan', company: 'Claude', plan: 'Claude plan', vendor: 'Anthropic' },
+  codex: { account: 'chatgpt_plan', company: 'ChatGPT', plan: 'ChatGPT plan', vendor: 'OpenAI' },
+  // C-82 (#1645): Google's Antigravity, signed in with a Google account.
+  antigravity: { account: 'google_plan', company: 'Google', plan: 'Google AI plan', vendor: 'Google' },
 };
+export type AssistantPlanClient = 'claude_code' | 'codex' | 'antigravity';
+/** The plan CLI of an agent on a subscription, from the provider it records: `openai` Codex, `gemini` Antigravity (C-82), else Claude Code. */
+export const planClientOfProvider = (provider: string | null | undefined): AssistantPlanClient =>
+  (provider === 'openai' ? 'codex' : provider === 'gemini' ? 'antigravity' : 'claude_code');
 
 /** One model of a plan's stored list, as the runtime's supervisor reduced the CLI's own (#1332): the id the CLI's model option takes, its name and note. */
 export interface PlanModelEntry { id: string; name: string; note: string; default: boolean; seesPictures: boolean }

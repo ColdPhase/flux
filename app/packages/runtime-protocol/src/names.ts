@@ -1,13 +1,15 @@
 // Names shared by the API, worker, manager, supervisor and egress of the `runtime` transport
 // (F-022 AIM-3). Each is a closed list or a fixed pattern; none comes from a person's input.
 
-export const RUNTIME_CLIENTS = ['claude_code', 'codex'] as const;
+export const RUNTIME_CLIENTS = ['claude_code', 'codex', 'antigravity'] as const;
 export type RuntimeClient = (typeof RUNTIME_CLIENTS)[number];
 
 /** Every method of each CLI's own login command (F-022 "Sign-in as in a terminal"). */
 export const RUNTIME_LOGIN_METHODS = {
   claude_code: ['claude_account', 'console', 'sso'],
   codex: ['device_code', 'api_key', 'access_token'],
+  /** Antigravity's own `agy acp --login` (C-82): Google's sign-in page, then the code pasted back. */
+  antigravity: ['google_account'],
 } as const satisfies Record<RuntimeClient, readonly string[]>;
 export type RuntimeLoginMethod = (typeof RUNTIME_LOGIN_METHODS)[RuntimeClient][number];
 
@@ -36,7 +38,7 @@ export const RUN_TOKEN = /^[A-Za-z0-9_-]{2,4096}\.[A-Za-z0-9_-]{2,4096}\.[A-Za-z
 export const KEY_ENGINE = 'pi' as const;
 export type KeyEngine = typeof KEY_ENGINE;
 /** What a run may name as its engine: a plan's CLI, or pi for an API key. */
-export const RUN_ENGINES = ['claude_code', 'codex', KEY_ENGINE] as const;
+export const RUN_ENGINES = ['claude_code', 'codex', 'antigravity', KEY_ENGINE] as const;
 export type RunEngine = RuntimeClient | KeyEngine;
 /** The providers of an API-key run (Flux's `AiProviderKind`, a closed list): pi speaks each one's wire format to Flux's model gateway. */
 export const KEY_PROVIDERS = ['anthropic', 'openai', 'openrouter', 'gemini', 'openai_compatible'] as const;
@@ -53,10 +55,10 @@ export const isRuntimeClient = (value: unknown): value is RuntimeClient =>
   typeof value === 'string' && (RUNTIME_CLIENTS as readonly string[]).includes(value);
 
 /** The words of a wrong `FLUX_AGENT_RUNTIME`, the same in every service that reads it. */
-export const RUNTIME_SWITCH_HELP = 'FLUX_AGENT_RUNTIME must be empty or a comma-separated list of claude_code, codex and pi';
+export const RUNTIME_SWITCH_HELP = 'FLUX_AGENT_RUNTIME must be empty or a comma-separated list of claude_code, codex, antigravity and pi';
 
 /**
- * `FLUX_AGENT_RUNTIME`: empty (off), or any of `claude_code`, `codex` and `pi`, comma-separated, each at most once (#1441: `pi` runs every
+ * `FLUX_AGENT_RUNTIME`: empty (off), or any of `claude_code`, `codex`, `antigravity` (C-82) and `pi`, comma-separated, each at most once (#1441: `pi` runs every
  * API-key agent in the runtime). Anything else is an operator error that stops the service at start.
  */
 export function parseRuntimeEngines(value: string | undefined): { clients: RuntimeClient[]; pi: boolean } {

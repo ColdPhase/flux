@@ -2660,7 +2660,8 @@ standard switch row in Settings › Notifications, and the rest of the page stay
   "AI is off on this server. Your agents start when it is turned on." Nobody, owner or member, is told to ask an admin. The agent runtime
   is on after install too where the host can run it (#1441). **No dead controls:** Connect AI leaves out a plan this server does
   not run (a plan waits as "Not ready yet" only while the runtime starts), and on a host that cannot run the runtime the company's
-  owners and admins read one quiet line under Connect AI, "Claude and ChatGPT plans can't run on this Flux server: <why>."
+  owners and admins read one quiet line under Connect AI, "Subscription plans can't run on this Flux server: <why>." (one word for
+  the Claude, ChatGPT and Google AI plans, [C-82](../../product/decisions.md)).
 - **Settings › AI** holds:
   - **Connect AI**, with Connect another. Each connection is a card with its name, "Connected" and
     the provider's usage line ("62% of your 5-hour limit left · resets at 14:00"). Change sits on
@@ -2678,9 +2679,9 @@ standard switch row in Settings › Notifications, and the rest of the page stay
     "Show the command". The words are "space" and "app", never "project", "MCP client", "HTTPS address"
     or "operator". A server with no AI at all shows no window: one row, "Claude Code or Codex on your
     computer · Connect", leads to the same page.
-  - **Two things are never called by one name.** "Claude plan" and "ChatGPT plan" are the sign-ins Flux
-    runs for the person (the window's first two choices; their pages read "Sign in to Claude" and "Sign
-    in to ChatGPT", and where the server doesn't offer them, "Signing in with a Claude plan isn't offered
+  - **Two things are never called by one name.** "Claude plan", "ChatGPT plan" and "Google AI plan" ([C-82](../../product/decisions.md),
+    Google's Antigravity) are the sign-ins Flux runs for the person (the window's first choices; their pages read "Sign in to Claude",
+    "Sign in to ChatGPT" and "Sign in to Google", and where the server doesn't offer them, "Signing in with a Claude plan isn't offered
     on this Flux server."). "Claude Code" and "Codex" are only the apps on the person's own computer.
   - **A Claude plan the server has left off** (founder decision, Hubert, 2026-11-13,
     [#1471](https://github.com/ColdPhase/flux/issues/1471)): the first `./flux up` asks whether the person who runs Flux has accepted
@@ -2735,8 +2736,9 @@ standard switch row in Settings › Notifications, and the rest of the page stay
   (and "Use an API key" in a failed sign-in, and the ask bar's "Add a key") opens the Connect AI window on its API key step,
   and a page with no key says "No API key yet" with the same button. Every key is added in that one window, on the computer and
   on the phone.
-- **Connect AI** is one window in steps: choose a Claude plan, a ChatGPT plan or an API key; sign
-  in on claude.ai and paste the code, or enter the device code for ChatGPT; "Couldn't connect"
+- **Connect AI** is one window in steps: choose a Claude plan, a ChatGPT plan, a Google AI plan (C-82: the grid mark,
+  "Antigravity · sign in with Google", drawn as the Claude plan's card) or an API key; sign
+  in on claude.ai or Google and paste the code, or enter the device code for ChatGPT; "Couldn't connect"
   with Use an API key and Try again; an API key with its one daily budget. The API key offers
   F-020's providers: Anthropic, OpenAI, OpenRouter, Gemini or an OpenAI-compatible or self-hosted
   endpoint (C-11).

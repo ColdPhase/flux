@@ -32,10 +32,10 @@ CODE = "K7Q2-9XFRT"
 
 CLAUDE_URL = "https://claude.com/cai/oauth/authorize?code=true&client_id=fake&state=st4te_-x"
 SIGNED_OUT = {
-    "enabled": True, "clients": {"claude_code": "available", "codex": "available"}, "commercialTerms": None,
+    "enabled": True, "clients": {"claude_code": "available", "codex": "available", "antigravity": "off"}, "commercialTerms": None,
     "idleReleaseDays": None, "pool": "available", "lastRelease": None,
     "binding": {"state": "active", "boundAt": "2026-10-16T10:00:00.000Z", "lastUsedAt": None, "idleReleaseAt": None},
-    "connections": {"claude_code": None, "codex": None}, "auth": {},
+    "connections": {"claude_code": None, "codex": None, "antigravity": None}, "auth": {},
 }
 SIGNED_IN = copy.deepcopy(SIGNED_OUT)
 SIGNED_IN["connections"]["codex"] = {

@@ -1,4 +1,4 @@
-import { clientAvailability, runtimePayer, type AgentRuntimeConfig, type PersonalRuntimeAvailability, type PersonalRuntimeClient } from '@flux/core';
+import { clientAvailability, PERSONAL_RUNTIME_CLIENTS, runtimePayer, type AgentRuntimeConfig, type PersonalRuntimeAvailability, type PersonalRuntimeClient } from '@flux/core';
 import { personalRuntimeRow, type Database } from '@flux/db';
 
 /**
@@ -9,7 +9,7 @@ import { personalRuntimeRow, type Database } from '@flux/db';
 export function workerRuntimeAvailability(config: AgentRuntimeConfig, db: Database): PersonalRuntimeAvailability {
   const available = (): PersonalRuntimeClient[] => {
     const states = clientAvailability(config);
-    return (['claude_code', 'codex'] as const).filter((client) => states[client] === 'available');
+    return PERSONAL_RUNTIME_CLIENTS.filter((client) => states[client] === 'available');
   };
   return {
     async standing(ownerUserId, client) {

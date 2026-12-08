@@ -108,7 +108,7 @@ describe('binding directories', () => {
     assert.deepEqual(report.result.slot.data, { bindings: [bindingId, ...others].sort(), other: 0 });
     assert.equal(report.result.slot.slot, 'runtime-1');
     assert.equal(report.result.slot.capacity, 2);
-    assert.deepEqual(report.result.slot.installed, { claude_code: true, codex: true });
+    assert.deepEqual(report.result.slot.installed, { claude_code: true, codex: true, antigravity: false }, 'no Antigravity in a test slot (C-82)');
   });
 
   test('an entry in /data that is not a person\'s directory is reported', async () => {
@@ -430,8 +430,8 @@ describe('release', () => {
       await signIn(slot, bindingId, 'codex');
       const out = await call(slot, { kind: 'release', bindingId });
       assert.ok(out.ok && out.result.kind === 'release');
-      assert.deepEqual(out.result, { kind: 'release', bindingId, logout: { claude_code: 'ok', codex: 'ok' }, deleted: true });
-      assert.deepEqual(out.ok && out.steps.map((step) => step.step), ['logout', 'logout', 'delete', 'verify']);
+      assert.deepEqual(out.result, { kind: 'release', bindingId, logout: { claude_code: 'ok', codex: 'ok', antigravity: 'not_installed' }, deleted: true });
+      assert.deepEqual(out.ok && out.steps.map((step) => step.step), ['logout', 'logout', 'logout', 'delete', 'verify'], 'a logout step per CLI, Antigravity\'s too');
       assert.deepEqual(await readdir(slot.config.dataDir), [other]);
       const signedIn = await call(slot, { kind: 'status', bindingId: other, client: 'claude_code', bootId: slot.config.bootId });
       assert.ok(signedIn.ok && signedIn.result.kind === 'status' && 'client' in signedIn.result && signedIn.result.client.signedIn, 'the other person keeps their login');
@@ -465,7 +465,7 @@ describe('release', () => {
       await writeFile(join(slot.config.dataDir, bindingId, 'codex', 'fake-scenario'), 'logout_fails');
       const out = await call(slot, { kind: 'release', bindingId });
       assert.ok(out.ok && out.result.kind === 'release');
-      assert.deepEqual(out.result.logout, { claude_code: 'timeout', codex: 'failed' });
+      assert.deepEqual(out.result.logout, { claude_code: 'timeout', codex: 'failed', antigravity: 'not_installed' });
       assert.equal(out.result.deleted, true);
     } finally { await slot.close(); }
   });
