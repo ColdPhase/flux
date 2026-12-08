@@ -414,7 +414,8 @@ class TaskDescription(unittest.TestCase):
         # One of them done: "1 of 3 done".
         self.api(page, "PATCH", f"/api/v1/work/{self.ids['child']}", {"status": "done", "clientCommandId": str(uuid.uuid4())}, status=200,
                  headers={"If-Match": f'"{self.work(page, "child")["version"]}"'})
-        expect(section.locator("h4")).to_have_text("Subtasks · 1 of 3 done")
+        page.reload()
+        expect(self.panel(page).locator("[data-subtasks] h4")).to_have_text("Subtasks · 1 of 3 done")
 
     def test_10_a_subtask_has_part_of_and_no_add_a_subtask(self) -> None:
         page = self.page()
@@ -426,14 +427,14 @@ class TaskDescription(unittest.TestCase):
         expect(panel.get_by_role("button", name="Add a subtask")).to_have_count(0)
         shot(page, "part-of-1440-light")
         # It sets another task as its parent ...
-        row.get_by_role("button", name=re.compile(r"Part of")).click()
-        page.get_by_text(self.title_of("elsewhere"), exact=False).first.click()
+        row.get_by_role("button", name="Part of").click()
+        page.get_by_role("menu", name="Part of").get_by_role("menuitemradio", name=re.compile(re.escape(self.title_of("elsewhere")))).click()
         expect(row).to_contain_text("Replace the gateway antenna")
         parent = self.api(page, "GET", f"/api/v1/projects/{self.ids['project']}/work-objects/work/{self.ids['child']}", status=200)["object"]["parent"]
         self.assertEqual(parent["id"], self.ids["elsewhere"])
         # ... and clears it: it is a task of its own again.
-        row.get_by_role("button", name=re.compile(r"Part of")).click()
-        page.get_by_text("Not part of a task", exact=False).first.click()
+        row.get_by_role("button", name="Part of").click()
+        page.get_by_role("menu", name="Part of").get_by_role("menuitemradio", name=re.compile("Not part of a task")).click()
         expect(panel.locator(".wd-row").filter(has_text="Part of")).to_have_count(0)
         expect(panel.get_by_role("button", name="Add a subtask")).to_be_visible()
         self.assertNotIn("parent", self.api(page, "GET", f"/api/v1/projects/{self.ids['project']}/work-objects/work/{self.ids['child']}", status=200)["object"])
@@ -481,7 +482,7 @@ class TaskDescription(unittest.TestCase):
         field.fill("Made by mistake")
         field.press("Enter")
         expect(section.get_by_role("button", name=re.compile("Made by mistake"))).to_be_visible()
-        page.get_by_role("button", name=re.compile(r"^Undo")).first.click()
+        page.locator(".ui-toast").filter(has_text=re.compile(r"Task #\d+ created")).last.get_by_role("button", name=re.compile(r"^Undo")).click()
         expect(section.get_by_role("button", name=re.compile("Made by mistake"))).to_have_count(0)
         expect(section.get_by_role("button", name=re.compile("Level the weather station base"))).to_be_visible()
 

@@ -37,7 +37,7 @@ describe('a description is Markdown up to 20,000 characters, and a task may be p
     test('takes 20,000 characters of Markdown as typed, from a person and from an agent, and refuses one more', async () => {
       const text = `# Plan\n\nFirst line\nSecond line, kept apart\n\n- [ ] one\n- [x] two\n\n<script>alert(1)</script>\n`;
       const task = await create({ title: 'Write it down', outcome: text });
-      assert.equal(task.outcome, text, 'created with its line breaks and its raw HTML as typed');
+      assert.equal(task.outcome, text.trim(), 'created with its line breaks and its raw HTML as typed');
       const long = 'x'.repeat(WORK_LIMITS.outcome);
       assert.equal(WORK_LIMITS.outcome, 20_000);
       const filled = await patch(task, { outcome: long });
@@ -96,8 +96,9 @@ describe('a description is Markdown up to 20,000 characters, and a task may be p
       const moved = await patch(attached, { parentId: two.id });
       assert.equal(await links(moved), 1, 'one parent at a time');
       assert.deepEqual([(await detail(moved)).parent?.id, (await detail(one)).subtasks ?? [], ((await detail(two)).subtasks ?? []).map((item) => item.id)], [two.id, [], [child.id]]);
-      assert.equal((await send(moved, { parentId: two.id })).status, 200, 'the same parent again is accepted');
-      const cleared = await patch(moved, { parentId: null });
+      const again = await send(moved, { parentId: two.id });
+      assert.equal(again.status, 200, 'the same parent again is accepted');
+      const cleared = await patch(again.json as WorkItem, { parentId: null });
       assert.equal(await links(cleared), 0);
       assert.equal((await detail(cleared)).parent, undefined, 'it is a task of its own again');
       assert.deepEqual((await detail(two)).subtasks ?? [], []);

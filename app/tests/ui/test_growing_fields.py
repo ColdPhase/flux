@@ -72,8 +72,10 @@ class GrowingFields(unittest.TestCase):
         """What a person sees of a field: its height, the room its text needs, how far it has scrolled and the largest height its CSS allows."""
         return field.evaluate("""(el) => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
           const style = getComputedStyle(el);
-          const max = style.maxHeight === 'none' ? Infinity : parseFloat(style.maxHeight);
-          const min = parseFloat(style.minHeight) || 0;
+          // A CSS maximum bounds the content box unless the box is a border box.
+          const extra = style.boxSizing === 'border-box' ? 0 : ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0);
+          const max = style.maxHeight === 'none' ? Infinity : parseFloat(style.maxHeight) + extra;
+          const min = (parseFloat(style.minHeight) || 0) + extra;
           resolve({ height: el.getBoundingClientRect().height, client: el.clientHeight, scroll: el.scrollHeight, top: el.scrollTop, max, min,
                     native: style.getPropertyValue('field-sizing') === 'content', box: style.boxSizing });
         })))""")

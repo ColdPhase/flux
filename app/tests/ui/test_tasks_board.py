@@ -877,6 +877,7 @@ class TasksBoardJourney(unittest.TestCase):
                 for name, box in lanes.items():
                     self.assertGreaterEqual(box["y"] + box["height"], bottom - 48, f"{name} reaches the bottom of the board ({box})")
                 card = self.card(self.column(page, "To do"), "Dry the labelled soil samples")
+                card.scroll_into_view_if_needed()
                 self.lift(page, card)
                 expect(page.locator(".tb-ghost")).to_be_visible()
                 doing = self.column(page, "Doing")
@@ -907,7 +908,8 @@ class TasksBoardJourney(unittest.TestCase):
                 self.assertEqual(patches, [], "a drop outside the board sends no change")
                 self.assertEqual(self.api(page, "GET", f"/api/v1/work/{task['id']}", status=200)["status"], "open")
                 # A drop far below the last card of the Doing lane moves the task there.
-                self.lift(page, self.card(self.column(page, "To do"), "Dry the labelled soil samples"))
+                card.scroll_into_view_if_needed()
+                self.lift(page, card)
                 page.mouse.move(x, bottom - 60, steps=6)
                 with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(f"/api/v1/work/{task['id']}")) as moved:
                     page.mouse.up()

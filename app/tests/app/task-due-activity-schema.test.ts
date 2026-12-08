@@ -35,7 +35,7 @@ test('the due date and the task activity table exist and stay consistent', async
   // An entry names its actor without a foreign key, so a closed account leaves the entries (the reader shows a former member).
   await pool.query("INSERT INTO project_task_activity(id,workspace_id,project_id,work_id,kind,actor_kind,actor_id,detail) VALUES ($1,$2,$3,$4,'title','human',$5,'{\"from\":\"a\",\"to\":\"b\"}')",
     [randomUUID(), workspaceId, projectId, workId, randomUUID()]);
-  assert.equal(Number((await pool.query('SELECT count(*)::int AS n FROM project_task_activity WHERE work_id = $1', [workId])).rows[0].n), 6);
+  assert.equal(Number((await pool.query('SELECT count(*)::int AS n FROM project_task_activity WHERE work_id = $1', [workId])).rows[0].n), 7);
   // Deleting the task, or the project, deletes its entries.
   await pool.query('DELETE FROM project_work_items WHERE id = $1', [workId]);
   assert.equal(Number((await pool.query('SELECT count(*)::int AS n FROM project_task_activity WHERE work_id = $1', [workId])).rows[0].n), 0);

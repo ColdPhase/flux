@@ -776,7 +776,7 @@ function AddSubtask({ item, reload }: { item: OwnWork; reload: () => void }) {
   return (
     <form className="wd-addsub__form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <label className="ui-vh" htmlFor={id}>New subtask title</label>
-      <input ref={field} id={id} type="text" className="wd-addsub__field" maxLength={WORK_LIMITS.title} value={title} disabled={busy} autoFocus={writeNow} enterKeyHint="done" autoComplete="off"
+      <input ref={field} id={id} type="text" className="wd-addsub__field" maxLength={WORK_LIMITS.title} value={title} readOnly={busy} autoFocus={writeNow} enterKeyHint="done" autoComplete="off"
         placeholder="Subtask title, then Enter" aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => { setTitle(event.target.value.replace(/\n/g, ' ')); setError(''); }}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} />
