@@ -418,7 +418,7 @@ live panel and the connection's permissions (#1238).
 - High-contrast mode (`forced-colors`) draws the edge and knob in `ButtonText` and an on switch in `Highlight`.
 
 **Segmented controls** (#1238) are one style: the Map / List switch, Board / List, Model,
-the live stage and screen mode, the Create window's kinds and the phone Board's statuses. (The space views, Conversation | Tasks | Map | Wiki, are
+the call view's layout and screens and the screen mode, the Create window's kinds and the phone Board's statuses. (The space views, Conversation | Tasks | Map | Wiki, are
 underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
 (WCAG 2.2 1.4.11 asks for 3:1 for a state a person needs to see; the design asks for this much at least, and adds an edge):
 - The track is `--seg` and the selected option is a raised pill, `--seg-on`, with a 1 px `--line2` edge and `--sh-raise`. In light that is

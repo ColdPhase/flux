@@ -140,6 +140,13 @@ const IDLE_DEVICES: Record<DeviceKind, DeviceStatus> = {
  * Flux signs one identity per media admission, `u_<base64url(userId)>.<admissionId>` (#128);
  * any other identity is not a Flux person. One person may be several participants.
  */
+/** When a participant joined, in milliseconds (the media server sends them; the SDK's own `joinedAt` is whole seconds, so two people who join in one second would swap places between windows). */
+function joinedAtOf(participant: Participant): number {
+  const info = (participant as unknown as { participantInfo?: { joinedAtMs?: bigint | number } }).participantInfo;
+  const ms = Number(info?.joinedAtMs ?? 0);
+  return ms > 0 ? ms : participant.joinedAt?.getTime() ?? 0;
+}
+
 export function userIdOf(identity: string): string | null {
   const match = /^u_([A-Za-z0-9_-]{1,126})\.[A-Za-z0-9_-]{22}$/.exec(identity);
   if (!match) return null;
@@ -738,7 +745,7 @@ export class LiveMediaConnection {
       camera: this.video(participant, participant.getTrackPublication(Track.Source.Camera), 'camera', local),
       screen: this.video(participant, participant.getTrackPublication(Track.Source.ScreenShare), 'screen', local),
       screenSound: !local && !!sound?.track && !sound.isMuted,
-      joinedAt: participant.joinedAt?.getTime() ?? 0,
+      joinedAt: joinedAtOf(participant),
       following: participant.attributes?.[LIVE_FOLLOWING_ATTRIBUTE] || null,
     };
   }

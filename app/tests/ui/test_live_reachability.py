@@ -504,7 +504,8 @@ class ReachabilityRows(LiveBase):
         self.addCleanup(lambda: [route.abort("aborted") for route in held])
         bar = self.bar(guest)
         self.put_off_shared_screen(guest)
-        before = bar.bounding_box()
+        # The strip's row (its controls) stays; the line about the screen goes once the call view shows it (C-87), which shortens the strip.
+        before = bar.locator(".lv-row").bounding_box()
         bar.get_by_role("button", name="View").tap(timeout=5000)
         placeholder = guest.locator(".deferred-surface--stage")
         expect(placeholder).to_be_visible()
@@ -516,7 +517,7 @@ class ReachabilityRows(LiveBase):
         self.observed["phone-390-chromium-stage-placeholder"] = geometry
         self.assertEqual(geometry["position"], "absolute", "the placeholder is over the pane, not in the flow")
         self.assertEqual(geometry["box"], geometry["pane"], "the placeholder covers the pane box")
-        self.assertEqual(bar.bounding_box(), before, "the strip does not move while the stage code is held")
+        self.assertEqual(bar.locator(".lv-row").bounding_box(), before, "the strip's row does not move while the call view's code is held")
         placeholder.get_by_role("button", name="Close call view").tap(timeout=5000)
         expect(placeholder).to_have_count(0)
 
@@ -662,8 +663,16 @@ class ReachabilityRows(LiveBase):
         self.put_off_shared_screen(guest)
         header = guest.locator("header.top, header.phead")
         view = guest.get_by_role("region", name="Call view")
-        header.get_by_role("button", name="In call").tap()
+        # On a phone the header's slot is the quiet "In call" pill (C-87, the founder's calls mockup); a tap opens the call view.
+        pill = header.get_by_role("button", name="In call", exact=True)
+        expect(pill).to_be_visible()
+        hit = pill.evaluate(HIT_TEST)
+        self.assertTrue(hit["ok"], f"In call is covered by {hit['top']} at {hit['centre']}")
+        self.assertGreaterEqual(pill.bounding_box()["height"], 39.5, "a touch target")
+        shot(guest, "live-callview-iphone-webkit-in-call-pill")
+        pill.tap()
         expect(view).to_be_visible()
+        expect(pill).to_have_attribute("aria-pressed", "true")
         # The call view opened by hand shows everyone alike (Grid): two tiles, in two columns on a phone's width, and its controls take a tap.
         tiles = view.locator(".lv-grid > .lv-tile")
         expect(tiles).to_have_count(2)
@@ -694,7 +703,8 @@ class ReachabilityRows(LiveBase):
         guest.set_viewport_size({"width": 844, "height": 390})
         expect(view).to_be_visible()
         expect(header).to_be_hidden()
-        back = view.get_by_role("button", name="Back to work")
+        back = self.bar(guest).get_by_role("button", name="Back to work")
+        expect(view.get_by_role("button", name="Back to work")).to_have_count(0)
         hit = back.evaluate(HIT_TEST)
         self.assertTrue(hit["ok"], f"Back to work is covered by {hit['top']} at {hit['centre']}")
         strip = self.bar(guest).bounding_box()
@@ -704,7 +714,7 @@ class ReachabilityRows(LiveBase):
         self.assertLessEqual(overflow, 0, "no horizontal overflow sideways")
         shot(guest, "live-callview-iphone-webkit-landscape")
         guest.set_viewport_size({"width": 390, "height": 664})
-        back.tap()
+        view.get_by_role("button", name="Back to work").tap()
         expect(view).to_be_hidden()
         self.assert_app_interactive(guest)
 

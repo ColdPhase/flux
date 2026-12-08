@@ -302,15 +302,15 @@ in the [design's Calls](../design/final/README.md#the-call-view).
 **A shared screen, seen and heard (C-79, [#1665](https://github.com/ColdPhase/flux/issues/1665); founder
 direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trzeba poprawić").**
 
-- **Previews.** While the stage is closed, the line "Nia is sharing a screen" carries a small live picture of the screen
-  (96 px wide; the same video track, so nothing more is received); the picture and View open the stage. The phone's
+- **Previews.** While the call view does not show that screen, the line "Nia is sharing a screen" carries a small live picture of the screen
+  (96 px wide; the same video track, so nothing more is received); the picture and View open the call view on it. The phone's
   sheet that offers a new screen shows it too. The sharer's line carries a small picture of what goes out (96 px wide),
   a still taken again each second: a whole screen shows that picture inside itself, and a still does not turn into a
   moving hall of mirrors the encoder must send.
 - **The sharer's line is one sentence and Stop sharing** (the founder's accepted calls mockup, 2026-12-08): "Everyone in
   the call sees your entire screen" (or "the window you chose", "the tab you chose", from the track's `displaySurface`;
   "your screen" when the browser does not say), then "· with sound" only when the sound goes too. How the screen is sent
-  is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the stage.
+  is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the call view.
 - **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
   (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
   captured back). It is published with the screen and stops with it. Each listener sets it apart from that person's
