@@ -58,10 +58,12 @@ export const SEARCH_SOURCES: Record<SearchKind, SearchSource> = {
   },
   // A file someone sent (C-63): its name is the title, the matching part of its text the snippet; it opens its message with its preview open.
   // One sent in a direct message (C-64 (3), #1590) has no space: its rows carry the conversation's audience (`dm:<id>`, the parent) and open it.
+  // A Wiki page's picture or file (C-85) has its page as its place, and opens the page with its preview.
   file: {
     filter: 'file', audience: 'project', textIsTitle: false, label: (row) => (row.page ? `File · page ${row.page}` : 'File'),
     target: (row) => (row.projectId === null
       ? { type: 'dm_file', dmId: row.parentId ?? '', messageId: row.messageId ?? '', fileId: row.objectId, ...(row.page ? { page: row.page } : {}) }
+      : row.docId ? { type: 'page_file', projectId: inProject(row), docId: row.docId, fileId: row.objectId, ...(row.page ? { page: row.page } : {}) }
       : { type: 'file', projectId: inProject(row), conversationId: row.parentId ?? '', messageId: row.messageId ?? '', fileId: row.objectId,
         ...(row.page ? { page: row.page } : {}) }),
   },

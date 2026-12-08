@@ -108,10 +108,10 @@ async function rowCounts(pool: Pool): Promise<Record<string, number>> {
   return counts;
 }
 
-/** OCR's pending files as v0.2.2's index (0104) and as 0119's index count them. */
+/** OCR's pending files as v0.2.2's index (0104) and as 0118's index count them. */
 const OCR_WAITING = `published_at IS NOT NULL AND poster_of IS NULL AND (file_ocr_picture(name) OR (no_text AND lower(name) ~ '[.]pdf$'))`;
 
-describe('a v0.2.2 database moves to the company\'s languages (C-84, #1586, migration 0119)', () => {
+describe('a v0.2.2 database moves to the company\'s languages (C-84, #1586, migration 0118)', () => {
   test('v0.2.2-shaped (v0.2.1\'s data and the migrations up to 0112): Polish and English, the files OCR read stay read, nothing is read again, the index is the same', async () => {
     await withReleasedDatabase('v0.2.1.sql.gz', async (url) => {
       const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
@@ -138,18 +138,18 @@ describe('a v0.2.2 database moves to the company\'s languages (C-84, #1586, migr
         const before = (await pool.query(`SELECT count(*)::int AS files, count(*) FILTER (WHERE ocr_state IS NOT NULL)::int AS read,
             count(*) FILTER (WHERE ocr_state IS NULL AND ${OCR_WAITING})::int AS waiting FROM project_files`)).rows[0] as { files: number; read: number; waiting: number };
         const messages = (await pool.query('SELECT count(*)::int AS n FROM project_messages')).rows[0].n as number;
-        console.log(`v0.2.2-shaped before 0119: ${before.files} files, ${before.read} read by OCR, ${before.waiting} waiting for OCR, ${messages} messages`);
+        console.log(`v0.2.2-shaped before 0118: ${before.files} files, ${before.read} read by OCR, ${before.waiting} waiting for OCR, ${messages} messages`);
 
         const result = await migrator(url);
         assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
-        assert.match(result.stdout, /Applied migration 0119_company_languages\.sql/);
+        assert.match(result.stdout, /Applied migration 0118_company_languages\.sql/);
         const company = (await pool.query('SELECT languages, search_languages, search_next, search_definition, ocr_on, ocr_languages FROM company_languages')).rows;
         assert.deepEqual(company, [{ languages: ['pl', 'en'], search_languages: ['pl', 'en'], search_next: null, search_definition: 1, ocr_on: false, ocr_languages: ['pl', 'en'] }]);
         assert.equal((await pool.query('SELECT count(*)::int AS n FROM ocr_language_packs')).rows[0].n, 0, 'no pack is downloaded');
         const after = (await pool.query(`SELECT count(*)::int AS files, count(*) FILTER (WHERE ocr_languages = '{pl,en}')::int AS read,
             count(*) FILTER (WHERE ocr_languages IS NULL AND ${OCR_WAITING})::int AS waiting,
             count(*) FILTER (WHERE (ocr_state IS NULL) <> (ocr_languages IS NULL))::int AS mismatched FROM project_files`)).rows[0] as { files: number; read: number; waiting: number; mismatched: number };
-        console.log(`v0.2.2-shaped after 0119: ${after.files} files, ${after.read} read in Polish and English, ${after.waiting} waiting for OCR, ${after.mismatched} mismatched`);
+        console.log(`v0.2.2-shaped after 0118: ${after.files} files, ${after.read} read in Polish and English, ${after.waiting} waiting for OCR, ${after.mismatched} mismatched`);
         assert.deepEqual([after.files, after.read, after.waiting, after.mismatched], [before.files, before.read, before.waiting, 0], 'what OCR read stays read, what waited still waits');
         assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_messages')).rows[0].n, messages);
         assert.equal(await index(), indexBefore, 'the search index is not rebuilt by the migration');

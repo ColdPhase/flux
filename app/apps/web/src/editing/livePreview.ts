@@ -451,6 +451,8 @@ function build(state: EditorState, ranges: readonly { from: number; to: number }
     // `[words]` with no address is its own text, brackets and all (`[!TIP]` stays as written, C-85).
     if (!open || !close || open.from !== node.from || !url) return;
     const href = url ? state.doc.sliceString(url.from, url.to) : '';
+    // A page's picture or file (C-85) is drawn by its own extension (wikiFiles.ts).
+    if (/^flux:file\//i.test(href)) return;
     const ref = REF.exec(href);
     const active = touches(state, node.from, node.to);
     if (ref) {

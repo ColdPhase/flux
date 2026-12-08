@@ -1,7 +1,7 @@
 import {
-  docPath, docSectionsPath, projectExportPath, docVersionPath, docVersionsPath, projectDocPreviewPath, projectDocsPath,
+  DOC_FILES_PER_READ, docFilesPath, docPath, docSectionsPath, projectExportPath, docVersionPath, docVersionsPath, projectDocPreviewPath, projectDocsPath,
   type CreateDocCommand, type Doc, type DocPreview, type DocSectionSource, type DocSummary, type DocVersion, type DocVersionSummary,
-  type Page, type UpdateDocCommand,
+  type DocFiles, type MessageFile, type Page, type UpdateDocCommand,
 } from '@flux/contracts';
 import { KEEP_MS, request, responseError, send } from '../api/client.js';
 import { liveDocPath, liveDocEnrollPath, liveDocSavePath, type LiveDocBootstrap, type EnrollLiveDoc, type EnrolledLiveDoc, type SaveSharedDoc, type LiveReceipt } from '@flux/contracts';
@@ -51,6 +51,16 @@ export const addDocSection = (id: string, version: number, from: DocSectionSourc
   request<Doc>(docSectionsPath(id), { method: 'POST', body: { from, ...(under ? { under } : {}) }, headers: { ...ifMatch(version), ...key(idempotencyKey) } });
 
 export const docUrl = (projectId: string, docId: string) => `/projects/${projectId}/docs/${docId}`;
+
+/** Which of these references of a page are files of its space now (C-85); the rest show “Not available”. */
+export async function readPageFiles(docId: string, ids: readonly string[], signal?: AbortSignal): Promise<MessageFile[]> {
+  const found: MessageFile[] = [];
+  for (let start = 0; start < ids.length; start += DOC_FILES_PER_READ) {
+    const part = ids.slice(start, start + DOC_FILES_PER_READ);
+    found.push(...(await request<DocFiles>(`${docFilesPath(docId)}?ids=${part.join(',')}`, { signal })).items);
+  }
+  return found;
+}
 
 /**
  * The project export bundle (#123): `GET …/export?format=bundle` needs `project.manage`, which the

@@ -60,6 +60,7 @@
         "wd-link",
         "create__result",
         "photo-grid__open",
+        "doc-file__picture",
         "connection-labels__row",
         "pins__open"
       ]
@@ -74,6 +75,7 @@
         "ask__connect",
         "assistant-cite",
         "ws-attach__more",
+        "doc-file__link",
         "sk-outline-also__b"
       ]
     },

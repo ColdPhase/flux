@@ -132,7 +132,7 @@ export const LANGUAGES: readonly LanguageEntry[] = Object.freeze([
 const BY_CODE = new Map(LANGUAGES.map((language) => [language.code, language]));
 export const catalogueLanguage = (code: string): LanguageEntry | null => BY_CODE.get(code) ?? null;
 
-/** What every Flux had before C-84, and what a new one starts with (migration 0119). */
+/** What every Flux had before C-84, and what a new one starts with (migration 0118). */
 /** A language's pg_search stemmer (C-84 (2)), or null: what search's index builds its fields with. */
 export const languageStemmer = (code: string) => catalogueLanguage(code)?.stemmer ?? null;
 

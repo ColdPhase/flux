@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { DocMention } from '@flux/contracts';
+import type { DocMention, MessageFile } from '@flux/contracts';
 import { Link, Navigate, redirect, useLoaderData, useLocation, useNavigate, useSearchParams, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
 import type { Doc, DocVersion, DocVersionSummary, LiveDocBootstrap } from '@flux/contracts';
 import { ApiError } from '../api/client';
@@ -11,7 +11,8 @@ import { docUrl, getDoc, getLiveDoc, getVersion, listVersions } from './api';
 import { authorLabel, longDate, shortDate } from './format';
 import { NoPages, PageFrame, scrollPage, useReferenceClicks } from './WikiParts';
 import { PageReference, useReferenceRows } from './WikiRead';
-import { MarkdownDocument, type MdReference } from './MarkdownDocument';
+import { MarkdownDocument, type MdFile, type MdReference } from './MarkdownDocument';
+import { PageFileMark } from './WikiFiles';
 import { headingsOf, markdownDocument, workReferencesOf, type MdBlock } from './markdownDocument';
 import { markdownDiff } from './markdownDiff';
 import type { AgentOwners } from '../agents/owners';
@@ -118,8 +119,8 @@ export function VersionPage() {
  * A saved version's text drawn by the one renderer (#1663, C-85), as the page reads: its references are the page's chips, read with this
  * person's access now, and its headings carry their `section-N` anchors.
  */
-function VersionProse({ blocks, mentions, projectId, owners, onReady }: {
-  blocks: MdBlock[]; mentions: readonly DocMention[]; projectId: string; owners: AgentOwners; onReady?: (element: HTMLDivElement | null) => void;
+function VersionProse({ blocks, mentions, files, projectId, owners, onReady }: {
+  blocks: MdBlock[]; mentions: readonly DocMention[]; files: readonly MessageFile[]; projectId: string; owners: AgentOwners; onReady?: (element: HTMLDivElement | null) => void;
 }) {
   const refs = useMemo(() => workReferencesOf(blocks), [blocks]);
   const { rows, sources } = useReferenceRows(projectId, refs);
@@ -128,7 +129,10 @@ function VersionProse({ blocks, mentions, projectId, owners, onReady }: {
     const row = rows.get(`${ref.type}:${ref.id}`);
     return <PageReference key={key} reference={ref} mention={byKey.get(`${ref.type}:${ref.id}`)} row={row} source={row ? sources.get(row.id) : undefined} owners={owners} />;
   }, [rows, sources, byKey, owners]);
-  return <div className="doc-prose" ref={onReady}><MarkdownDocument blocks={blocks} wiki reference={reference} /></div>;
+  // The pictures and files its version resolved (C-85); any other reference of the text is drawn as “Not available”.
+  const byId = useMemo(() => new Map(files.map((file) => [file.id, file])), [files]);
+  const file = useCallback((placed: MdFile, key: string) => <PageFileMark key={key} kind={placed.kind} fileId={placed.id} file={byId.get(placed.id) ?? null} label={placed.label} />, [byId]);
+  return <div className="doc-prose" ref={onReady}><MarkdownDocument blocks={blocks} wiki reference={reference} file={file} /></div>;
 }
 
 /** A saved version, read only. */
@@ -160,7 +164,7 @@ function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice:
       shown={{ title: shown.title, body: () => shown.body, version: shown.version, current: shown.version === doc.version, url: shown.url }}
       notices={notice} onBodyClick={onClick}>
       {shown.body.trim()
-        ? <VersionProse blocks={blocks} mentions={shown.mentions} projectId={project.id} owners={owners} onReady={setProse} />
+        ? <VersionProse blocks={blocks} mentions={shown.mentions} files={shown.files} projectId={project.id} owners={owners} onReady={setProse} />
         : <p className="doc-muted doc-empty">This version has no text.</p>}
       {missing ? <p className="doc-notice"><Icon name="alert" size={14} />{missing === 1 ? 'One link points' : `${missing} links point`} to something that is not in this space or no longer exists. It shows as plain text.</p> : null}
     </PageFrame>
@@ -222,12 +226,12 @@ function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
       {from && from.title !== to.title ? <ul className="doc-changes__facts"><li>Title: <del>{from.title}</del> → <ins>{to.title}</ins></li></ul> : null}
       {first ? (to.body.trim()
         ? <section className="doc-changes__page doc-changes__page--first" aria-label="The text of the first version" onClick={onClick}>
-          <VersionProse blocks={toBlocks} mentions={to.mentions} projectId={project.id} owners={owners} /></section>
+          <VersionProse blocks={toBlocks} mentions={to.mentions} files={to.files} projectId={project.id} owners={owners} /></section>
         : <p className="doc-muted">The page started with no text.</p>)
       : page.changed ? (
         <>
           <section className="doc-changes__page" aria-label="Changes in the text" onClick={onClick}>
-            <VersionProse blocks={page.blocks} mentions={mentions} projectId={project.id} owners={owners} />
+            <VersionProse blocks={page.blocks} mentions={mentions} files={[...(from?.files ?? []), ...to.files]} projectId={project.id} owners={owners} />
           </section>
           <p className="doc-changes__key" aria-hidden="true"><ins>text</ins> added <del>text</del> removed</p>
         </>

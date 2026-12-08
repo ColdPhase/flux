@@ -10,13 +10,13 @@ import { markdownTree, stopUndoCapture } from './livePreview.js';
 // deleted close it and leave the typed text. The "/" and its letters are ordinary typing, which co-editors see like any typing.
 
 export type InsertKind = 'heading' | 'subheading' | 'bullets' | 'numbers' | 'checklist' | 'table' | 'quote' | 'note' | 'warning' | 'code' | 'divider'
-  | 'task' | 'page';
+  | 'file' | 'task' | 'page';
 export interface InsertRow { kind: InsertKind; name: string; icon: IconName; hint: string; group: 0 | 1 | 2 }
 
 /**
- * The rows, their names, icons and Markdown hints, in the order of the computer's menu and the phone's sheet. "Image or file" (the file
- * picker, which puts `![caption](flux:file/<id>)` or `[name](flux:file/<id>)` in) is the first row of the last group once pictures and files
- * come with #1711; a row that opens a picker and puts nothing in is not shown until then.
+ * The rows, their names, icons and Markdown hints, in the order of the computer's menu and the phone's sheet. "Image or file" is the first row
+ * of the last group: it opens the system's file picker (on a phone Photos, Camera or Files) and puts `![caption](flux:file/<id>)` or
+ * `[name](flux:file/<id>)` in once each file is stored (#1711, C-85).
  */
 export const INSERT_ROWS: readonly InsertRow[] = [
   { kind: 'heading', name: 'Heading', icon: 'heading', hint: '##', group: 0 },
@@ -30,6 +30,7 @@ export const INSERT_ROWS: readonly InsertRow[] = [
   { kind: 'warning', name: 'Warning', icon: 'warning', hint: '> [!WARNING]', group: 1 },
   { kind: 'code', name: 'Code block', icon: 'code', hint: '```', group: 1 },
   { kind: 'divider', name: 'Divider', icon: 'divider', hint: '---', group: 1 },
+  { kind: 'file', name: 'Image or file', icon: 'clip', hint: '', group: 2 },
   { kind: 'task', name: 'Task', icon: 'tasks', hint: '', group: 2 },
   { kind: 'page', name: 'Link to a page', icon: 'doc', hint: '⌘K', group: 2 },
 ];

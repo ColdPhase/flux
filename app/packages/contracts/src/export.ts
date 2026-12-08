@@ -171,10 +171,15 @@ export interface ProjectExportLink {
   createdAt: string;
 }
 
+/**
+ * A file of the space: one sent with a message (`messageId`, `conversationId`, `position`), or a picture or file of a Wiki page (`docId`, C-85),
+ * whose page's Markdown keeps `flux:file/<id>` and finds its bytes here by `id`.
+ */
 export interface ProjectExportFile extends MessageFile {
-  messageId: string;
-  conversationId: string;
-  position: number;
+  messageId?: string;
+  conversationId?: string;
+  position?: number;
+  docId?: string;
   sha256: string;
   path: string;
 }

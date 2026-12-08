@@ -21,8 +21,12 @@ const objectRef = {
   ],
 } as const;
 
-const exportFileSchema = object({ id, name: text, size: { type: 'integer', minimum: 1 }, messageId: id, conversationId: id,
-  position: { type: 'integer', minimum: 0, maximum: 9 }, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, path: { type: 'string', pattern: '^files/[0-9a-f-]+$' } });
+const fileBytes = { sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, path: { type: 'string', pattern: '^files/[0-9a-f-]+$' } } as const;
+// A file sent with a message, or a picture or file of a Wiki page (C-85).
+const exportFileSchema = { oneOf: [
+  object({ id, name: text, size: { type: 'integer', minimum: 1 }, messageId: id, conversationId: id, position: { type: 'integer', minimum: 0, maximum: 9 }, ...fileBytes }),
+  object({ id, name: text, size: { type: 'integer', minimum: 1 }, docId: id, ...fileBytes }),
+] } as const;
 
 const baseExportSchema = {
   $schema: 'http://json-schema.org/draft-07/schema#',

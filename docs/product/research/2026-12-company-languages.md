@@ -73,7 +73,7 @@ Labels: **observed** (measured here on 2026-12-08, AMD Ryzen 9 7900X, Docker 29.
 
 ## 5. Upgrades (the founder's acceptance)
 
-- The list is a row of the database (`company_languages`, migration 0119), so `./flux upgrade` carries it and backups hold it.
+- The list is a row of the database (`company_languages`, migration 0118), so `./flux upgrade` carries it and backups hold it.
   Existing installs get Polish and English, the languages v0.2.2 searched and read, so nothing changes until the owner edits the list.
 - Packs are a cache in the files volume: replacing images never removes them. A release whose manifest has a new hash downloads the new
   file beside the old one and keeps using the old one until the new one is verified. A pack that moved into the image is used from there

@@ -147,6 +147,8 @@ describe('F-030 registry against the live catalog', () => {
       search_index_sketch: 'as search_index_decision', search_index_thought: 'as search_index_decision', search_index_work: 'as search_index_decision',
       // C-63 (0072): a file's name decides only whether its text is read; it returns first for a sealed workspace, and nothing of a sealed row is stored or queued.
       search_index_file: 'search_put stores a placeholder for a sealed workspace (0088); returns for one before it queues the file or wakes OCR (0072, 0104)',
+      // C-85 (0117): a Wiki page's file, as a message's.
+      search_index_page_file: 'as search_index_file (0117)',
       // C-64 (3) (0109): a direct message's file.
       search_index_dm_file: 'returns for a sealed workspace before it reads the name, stores a row or queues the file (0109)',
       // C-64 (0079): the same for a file of an agent's chat.

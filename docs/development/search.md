@@ -230,7 +230,7 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   it with nothing of their own; `flux_read_file` puts a scan's pages under `[Page N]` and says it was read by OCR. `ocr_state` records the
   read; with the switch on an empty queue takes the next 50 files OCR has yet to read (`queueOcr`, index `project_files_ocr_pending_idx`), and
   a picture sent wakes the worker (the trigger's NOTIFY) without a job of its own.
-- **OCR's languages** (C-84, migration 0119): each read uses the company's languages whose pack is ready, in the list's order
+- **OCR's languages** (C-84, migration 0118): each read uses the company's languages whose pack is ready, in the list's order
   (`Init('/', 'pol+eng+deu')`), and the child may read those pack files and nothing else of theirs (`--allow-fs-read` and Landlock per call).
   The ten shipped packs are in the image (`apps/worker/ocr-languages/<pack>.traineddata.gz`, Dockerfile stage `ocr-packs`, each `ADD
   --checksum` of the manifest's sha256; `tests/app/company-languages.test.ts` keeps the two equal); a downloaded one is

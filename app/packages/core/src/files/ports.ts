@@ -42,6 +42,8 @@ export interface StoredFileRow {
   noText?: boolean;
   /** F-030: the key version an encrypted workspace's object is sealed under; null (or absent) for a plain object. */
   keyVersion?: number | null;
+  /** C-85 (#1711): the Wiki page of its space this file belongs to, published once stored; null (or absent) for any other file. */
+  docId?: string | null;
 }
 
 /** Rows only; the use cases decide. Every method runs in the caller's transaction. */
@@ -57,7 +59,7 @@ export interface FileRepository {
   stagedBytes(placeId: string, uploader: ActorRef, now: Date): Promise<number>;
   /** The same for this uploader's videos only. */
   stagedVideoBytes(placeId: string, uploader: ActorRef, now: Date): Promise<number>;
-  reserve(input: { id: string; workspaceId: string; projectId?: string; dmId?: string; agentId?: string; uploader: ActorRef; uploadId: string; name: string;
+  reserve(input: { id: string; workspaceId: string; projectId?: string; dmId?: string; agentId?: string; docId?: string; uploader: ActorRef; uploadId: string; name: string;
     reservedBytes: number; expiresAt: Date; replayOf?: string; videoContainer?: VideoContainer; posterOf?: string }): Promise<StoredFileRow>;
   /** Whether this workspace is encrypted (F-030): its files are sealed and never played (C-61). */
   encrypted(workspaceId: string): Promise<boolean>;
@@ -71,7 +73,9 @@ export interface FileRepository {
    * Under the workspace's key share lock (F-030 S2c): `key_changed` when the object's key version is no longer live (a
    * rotation finished while it was sent), so the upload is refused instead of storing bytes nobody can open.
    */
-  markReady(id: string, input: { size: number; sha256: string; readyAt: Date; expiresAt: Date; detail?: FileDetail; keyVersion?: number | null }): Promise<boolean | 'key_changed'>;
+  markReady(id: string, input: { size: number; sha256: string; readyAt: Date; expiresAt: Date; detail?: FileDetail; keyVersion?: number | null;
+    /** C-85: a page's file is published the moment it is ready, with no expiry. */
+    publish?: boolean }): Promise<boolean | 'key_changed'>;
   /** Removes an unpublished row (a failed or abandoned upload). Published rows are never removed. */
   removeUnpublished(id: string): Promise<boolean>;
   /** Locks these rows FOR UPDATE in ascending id order and returns the ones that exist. */
@@ -85,6 +89,11 @@ export interface FileRepository {
   messageFiles(messageIds: readonly string[]): Promise<Map<string, MessageFile[]>>;
   /** #252: publishes a ready, unpublished file as the image of one map thought; false when it is not both. */
   publishToThought(id: string, thoughtId: string, publishedAt: Date): Promise<boolean>;
+  /**
+   * C-85: which of these ids are files of this space a page may show now (published and ready, never a video's poster), whatever page or message
+   * they belong to; in the order asked, each once.
+   */
+  spaceFiles(projectId: string, ids: readonly string[]): Promise<MessageFile[]>;
 }
 
 /** Bytes received into owned private scratch, measured and hashed, not yet durable under a final id. */
@@ -159,6 +168,11 @@ export interface FilePorts {
      * guest has no AI); its chat is theirs alone. Absent where no chat's file is served.
      */
     requireChat?(principal: Principal, agentId: string, options?: { lock?: boolean }): Promise<{ workspaceId: string }>;
+    /**
+     * C-85 (#1711): throws NotFoundError unless this Wiki page exists and the principal may `read` or `write` it now, which is its space's own
+     * right; `lock` (inside a change) holds the page and the space's access until the unit of work ends. Absent where no page's file is stored.
+     */
+    requireDoc?(principal: Principal, action: 'read' | 'write', docId: string, options?: { lock?: boolean }): Promise<{ workspaceId: string; projectId: string }>;
   };
   files: FileRepository;
   /** Absent where no chat picture is served. */

@@ -15,13 +15,23 @@ import './docs.css';
 /** A `flux:` reference of a page: its kind, its id, its words, and whether it stands alone in its paragraph (a decision's card). */
 export interface MdReference { type: string; id: string; label: ReactNode; text: string; solo: boolean }
 
+/**
+ * A picture or file of a page (C-85, #1711): a picture is `![caption](flux:file/<id>)`; a link alone on its line is the file's card; one inside a
+ * sentence is a link. `label` is the caption or name the text gives it.
+ */
+export interface MdFile { id: string; kind: 'picture' | 'card' | 'link'; label: string }
+
 /** A run of plain text as the caller draws it (its chips); never called inside a link or code. */
 export type MarkdownWords = (text: string, key: string) => ReactNode[];
-interface Draw { reference?: (ref: MdReference, key: string) => ReactNode; ids: Map<MdBlock, string>; words?: MarkdownWords; headingLevel: number }
+interface Draw { reference?: (ref: MdReference, key: string) => ReactNode; file?: (file: MdFile, key: string) => ReactNode; ids: Map<MdBlock, string>; words?: MarkdownWords; headingLevel: number }
 
 const changed = (change: MdChange | null | undefined) => (change ? `wiki-chg wiki-chg--${change}` : undefined);
 
-function inline(nodes: MdInline[], key: string, draw: Draw, solo = false): ReactNode[] {
+/** Whether a node ends or starts a line of its paragraph: the paragraph's edge or a line break. */
+const lineEdge = (node: MdInline | undefined) => node === undefined || (typeof node !== 'string' && node.tag === 'br');
+
+/** `paragraph`: these nodes are a paragraph's own, so a file link alone on one of its lines is a card. */
+function inline(nodes: MdInline[], key: string, draw: Draw, solo = false, paragraph = false): ReactNode[] {
   return nodes.flatMap((node, index): ReactNode[] => {
     const at = `${key}.${index}`;
     if (typeof node === 'string') return draw.words ? draw.words(node, at) : [node];
@@ -39,6 +49,12 @@ function inline(nodes: MdInline[], key: string, draw: Draw, solo = false): React
         const label = inline(node.children, at, { ...draw, words: undefined });
         return [draw.reference ? <Fragment key={at}>{draw.reference({ type: node.type, id: node.id, label, text: plainOf(node.children), solo }, at)}</Fragment>
           : <span key={at} className="doc-ref doc-ref--missing">{label}</span>];
+      }
+      case 'file': {
+        const label = inline(node.children, at, { ...draw, words: undefined });
+        if (!draw.file) return label;
+        const kind = node.picture ? 'picture' : paragraph && lineEdge(nodes[index - 1]) && lineEdge(nodes[index + 1]) ? 'card' : 'link';
+        return [<span key={at} className={`doc-file doc-file--${kind}`} data-file-id={node.id}>{draw.file({ id: node.id, kind, label: plainOf(node.children) }, at)}</span>];
       }
       case 'strong': return [<strong key={at}>{inline(node.children, at, draw)}</strong>];
       case 'em': return [<em key={at}>{inline(node.children, at, draw)}</em>];
@@ -59,7 +75,7 @@ const alone = (nodes: MdInline[]) => {
 function item(entry: MdItem, key: string, draw: Draw): ReactNode {
   const paragraphs = entry.children.filter((block) => block.tag === 'p').length;
   const body = entry.children.map((block, index) => (block.tag === 'p' && paragraphs === 1 && !block.change
-    ? <span key={`${key}.${index}`}>{inline(block.children, `${key}.${index}`, draw)}</span> : block_(block, `${key}.${index}`, draw)));
+    ? <span key={`${key}.${index}`}>{inline(block.children, `${key}.${index}`, draw, false, true)}</span> : block_(block, `${key}.${index}`, draw)));
   if (entry.task === null) return <li key={key} className={changed(entry.change)}>{body}</li>;
   // A checklist item read here, never ticked (C-85): its box in the bullet's place, named by its words, its state said.
   const first = entry.children.find((block) => block.tag === 'p');
@@ -76,7 +92,7 @@ const CALLOUT_WORD = { note: 'Note', warning: 'Warning' } as const;
 function block_(block: MdBlock, key: string, draw: Draw): ReactNode {
   const className = changed(block.change);
   switch (block.tag) {
-    case 'p': return <p key={key} className={className}>{inline(block.children, key, draw, alone(block.children))}</p>;
+    case 'p': return <p key={key} className={className}>{inline(block.children, key, draw, alone(block.children), true)}</p>;
     case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6': {
       const Heading = `h${Math.min(6, Number(block.tag[1]) + draw.headingLevel - 1)}` as 'h1';
       const id = draw.ids.get(block);
@@ -118,12 +134,12 @@ function block_(block: MdBlock, key: string, draw: Draw): ReactNode {
  * level a `#` heading is drawn at (1 in a file; a panel whose own headings are h3 and h4 passes 4), and deeper headings follow it, to
  * h6 at most.
  */
-export function MarkdownDocument({ text, blocks: given, wiki = false, reference, words, headingLevel = 1 }: {
-  text?: string; blocks?: MdBlock[]; wiki?: boolean; reference?: (ref: MdReference, key: string) => ReactNode;
+export function MarkdownDocument({ text, blocks: given, wiki = false, reference, file, words, headingLevel = 1 }: {
+  text?: string; blocks?: MdBlock[]; wiki?: boolean; reference?: (ref: MdReference, key: string) => ReactNode; file?: (file: MdFile, key: string) => ReactNode;
   words?: MarkdownWords; headingLevel?: number;
 }) {
   const blocks = useMemo(() => given ?? markdownDocument(text ?? '', { wiki }), [given, text, wiki]);
   const ids = useMemo(() => new Map(wiki ? headingsOf(blocks).map((heading) => [heading.block, heading.id]) : []), [blocks, wiki]);
-  const draw: Draw = { reference, ids, words, headingLevel };
+  const draw: Draw = { reference, file, ids, words, headingLevel };
   return <>{blocks.map((block, index) => block_(block, `b${index}`, draw))}</>;
 }

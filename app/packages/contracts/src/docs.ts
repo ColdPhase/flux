@@ -1,4 +1,5 @@
 import type { VersionPrecondition } from './access.js';
+import type { FileDetail, MessageFile } from './files.js';
 import type { NamedPrincipal, ObjectLink } from './work.js';
 
 /**
@@ -19,6 +20,52 @@ export const docVersionPath = (docId: string, version: number) => `${docVersions
 export const docSectionsPath = (docId: string) => `${docPath(docId)}/sections`;
 
 export const DOC_LIMITS = { title: 200, body: 100_000, reason: 500, mentions: 200, fileName: 200 } as const;
+
+/**
+ * A page's pictures and files (C-85, #1711). `POST docFilesPath(docId)?uploadId=<uuid>&name=<display name>` with the raw bytes as
+ * `application/octet-stream` stores a file that belongs to the page (anyone who can edit the page; the limits and checks of a space's file),
+ * published at once: it is never staged and never expires while the page exists. `GET docFilesPath(docId)?ids=<id>,<id>` says which of
+ * these references are files of the page's space now, for anyone who can read the page. The bytes are read from `filePath(id)` as every file's.
+ */
+export const docFilesPath = (docId: string) => `${docPath(docId)}/files`;
+/** At most this many ids in one `GET docFilesPath` (a page refers to at most `DOC_LIMITS.mentions` objects). */
+export const DOC_FILES_PER_READ = 100;
+
+/** The reference a page's text holds for one of its files (C-85): `flux:file/<id>`, as `flux:doc/…` and `flux:work/…`. */
+export const docFileRef = (fileId: string) => `flux:file/${fileId}`;
+const FILE_REF = /\]\(\s*flux:file\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\)/gi;
+/** The ids of the files a page's Markdown refers to, in order, each once (lowercase). */
+export function docFileIds(markdown: string): string[] {
+  const found = new Set<string>();
+  for (const match of markdown.matchAll(FILE_REF)) found.add(match[1]!.toLowerCase());
+  return [...found];
+}
+/** A file a page shows as a picture by its name (the kinds a browser draws, as a message's photos): the rest are file cards. */
+export const looksLikePicture = (name: string) => /\.(?:jpe?g|png|gif|webp)$/i.test(name.trim());
+/** A label or caption written into a reference: `[`, `]` and `\\` escaped, one line. */
+export const referenceLabel = (text: string) => text.replace(/[\r\n]+/g, ' ').replace(/([[\]\\])/g, '\\$1');
+/**
+ * The Markdown of a file in a page (C-85): a picture `![caption](flux:file/<id>)` (an empty caption is `![](flux:file/<id>)`), any other file
+ * `[name](flux:file/<id>)`, which on a line of its own is drawn as the file card.
+ */
+export const docFileMarkdown = (file: { id: string; name: string }, picture: boolean, caption = '') =>
+  picture ? `![${referenceLabel(caption)}](${docFileRef(file.id)})` : `[${referenceLabel(file.name)}](${docFileRef(file.id)})`;
+
+/** A file stored with a page (C-85), as its upload answers. */
+export interface PageFile extends FileDetail {
+  id: string;
+  docId: string;
+  projectId: string;
+  /** The client's upload UUID; the same upload again returns this file. */
+  uploadId: string;
+  name: string;
+  size: number;
+  /** Lowercase hex SHA-256 of the stored bytes. */
+  sha256: string;
+}
+
+/** Which references of a page are files of its space now (C-85): the rest are drawn as “Not available”. */
+export interface DocFiles { items: MessageFile[] }
 
 /** The most headings of a page that a section citation can name (C-62): a mark carries at most three digits. */
 export const DOC_SECTIONS_MAX = 999;
@@ -147,6 +194,8 @@ export interface DocVersion extends DocVersionSummary {
   html: string;
   /** References in this version's text and where they lead now. */
   mentions: DocMention[];
+  /** The `flux:file/<id>` references of this version's text that are files of the page's space now (C-85), whatever page they belong to. */
+  files: MessageFile[];
 }
 
 export interface DocSummary {
@@ -217,6 +266,8 @@ export interface DocPreviewCommand {
 export interface DocPreview {
   html: string;
   mentions: DocMention[];
+  /** As a version's `files` (C-85). */
+  files: MessageFile[];
 }
 
 /** Saves exactly an acknowledged shared head; body is read from that head by the server. */
