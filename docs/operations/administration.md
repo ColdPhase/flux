@@ -88,6 +88,21 @@ never stored. There are no reset links with single sign-on as the only way in.
 
 <p align="center"><sub>Creating the link in Settings › Company, and the page it opens for the person who receives it.</sub></p>
 
+## Company languages
+
+**Settings › Company › Languages** lists the languages the team works in, in order (C-84). Only the owner changes it: ⋯ on a row moves
+it up or down or removes it, and **Add a language** finds another by its own or English name. Search then understands their word forms
+(a language without a stemmer is searched by its words as written, and says so), and with `FLUX_FILE_OCR=on` text in scans and photos is
+read in them. Agents write a task's report and a scheduled run in the first language when the task or the instruction does not tell which.
+A new or upgraded server starts with Polish and English.
+
+- **Search is rebuilt in the background** after a change and answers as before until the new index is ready; the page shows how far it is.
+- **Ten OCR packs ship in Flux** (Polish, English, German, French, Spanish, Italian, Portuguese, Dutch, Ukrainian, Russian). Adding another
+  language downloads its pack, whose size Add shows, once, from the address in this release's manifest; a file whose sha256 differs is
+  refused. Packs live in the `files` volume and survive upgrades; a restore downloads what is missing again.
+- **Without internet** the row says the download failed and shows the command and the file's address: copy the file to the server and
+  run `./flux ocr-language add vi vie.traineddata` (the language's code or pack name, then the file). It is checked the same way.
+
 ## AI in a space
 
 Each space has an **AI** switch in its settings, on by default. Its admins, and the company's owners and
@@ -174,6 +189,7 @@ Settings opens from your name at the bottom left → **All settings**.
 | A reset link for any account, the owner's too | `./flux reset-link <email>` ([reset links](#reset-links)) |
 | Email, push, link cards, live editing | The [configuration reference](configuration.md) |
 | Whether people can connect an API key or a Claude or ChatGPT plan, and whether agents use the web | [AI providers](configuration.md#ai-providers), [agent runtime](agent-runtime.md) |
+| An OCR language pack on a server without internet | `./flux ocr-language add <language> <file>` ([company languages](#company-languages)) |
 | Recover a person's single sign-on link | `./flux identity link` / `unlink` ([single sign-on](single-sign-on.md)) |
 | Export a space as files | `./flux export` ([project export](export.md)); a space's admins can also export from the app |
 | Backups, restores, upgrades | [Backup and restore](backup-restore.md), [upgrade](upgrade.md) |

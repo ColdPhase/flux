@@ -1,5 +1,7 @@
 import { cleanPicture, FILE_TEXT_LIMITS, fileTextFormat, isOcrPicture, splitIntoParts, type TextSegment } from '@flux/core';
-import { FILE_TEXT_CHANNEL, fileTextRows, listen, type Database } from '@flux/db';
+import { FILE_TEXT_CHANNEL, companyLanguageRows, fileTextRows, listen, type Database } from '@flux/db';
+import { ocrPacksFor } from '../languages/packs.js';
+import type { OcrPack } from './ocr.js';
 import { readFromDisk, type ReadStoredFile } from './objects.js';
 import { createFileTextSandbox, type FileTextSandbox, type PageBatch } from './sandbox.js';
 
@@ -21,6 +23,8 @@ export interface FileTextOptions {
   /** Test support: the sandbox, the file reader and the pause between two files in place of the real ones. */
   sandbox?: FileTextSandbox;
   readObject?: ReadStoredFile;
+  /** Test support: the packs OCR reads with (C-84) in place of the company's languages' packs. */
+  ocrPacks?: () => Promise<{ packs: OcrPack[]; languages: string[] }>;
   pauseMs?: number;
   log?: Log;
 }
@@ -39,6 +43,9 @@ export async function startFileText(options: FileTextOptions) {
   }
   const rows = fileTextRows(db);
   const read = options.readObject ?? readFromDisk(env.FLUX_FILES_DIR ?? '/data/files');
+  // C-84: OCR reads in the company's languages it has packs for, as the languages worker last recorded them (languages/index.ts).
+  const checked = new Map<string, boolean>();
+  const ocrPacks = options.ocrPacks ?? (async () => ocrPacksFor((await companyLanguageRows(db).state()).ocrLanguages, env.FLUX_FILES_DIR ?? '/data/files', undefined, checked));
   const pause = options.pauseMs ?? 100;
   let running = false;
   let again = false;
@@ -48,8 +55,8 @@ export async function startFileText(options: FileTextOptions) {
   let retry: ReturnType<typeof setTimeout> | undefined;
 
   /** OCR of one picture (C-70), one child at a time: its text, or null when there is none confident enough or it could not be read. */
-  const recognise = async (fileId: string, bytes: Uint8Array) => {
-    const found = await sandbox.recognise(bytes);
+  const recognise = async (fileId: string, bytes: Uint8Array, packs: readonly OcrPack[]) => {
+    const found = await sandbox.recognise(bytes, packs);
     if (!found.ok && found.reason === 'unconfined') {
       // As for any read: nothing is read without the sandbox, and the job stays (never marked as read by OCR with nothing found).
       off = true;
@@ -93,11 +100,13 @@ export async function startFileText(options: FileTextOptions) {
       console.log(JSON.stringify({ job: 'file.text', file: job.fileId, ms: Date.now() - started, outcome: result ? (result.ok ? 'read' : result.reason) : 'skipped', from: job.fromPage }));
       return;
     }
-    // OCR reads a later batch only when it read the file's first pages (an earlier file it has yet to read is read again from page 1, C-70 (7)).
-    const ocrReads = scan && sandbox.ocr && (!later || job.ocrRead);
+    // OCR reads a later batch only when it read the file's first pages (an earlier file it has yet to read is read again from page 1, C-70 (7)),
+    // and only with a language to read in (C-84); without one the scan waits for OCR, as with OCR off.
+    const reading = scan && sandbox.ocr && (!later || job.ocrRead) ? await ocrPacks() : null;
+    const ocrReads = !!reading?.packs.length;
     const ocrSegments: TextSegment[] = [];
     if (ocrReads) for (const picture of pictures) {
-      const text = picture.ocr ? await recognise(job.fileId, picture.ocr) : null;
+      const text = picture.ocr ? await recognise(job.fileId, picture.ocr, reading!.packs) : null;
       if (text) ocrSegments.push({ text, page: picture.page });
     }
     const segments = result?.ok ? result.segments : ocrSegments;
@@ -110,7 +119,7 @@ export async function startFileText(options: FileTextOptions) {
     const reached = Math.max(scanRead?.reached ?? last, job.fromPage);
     const next = !fileFull && reached < last ? reached + 1 : null;
     const text = soFar.parts > 0 || parts.length > 0;
-    await rows.store(job.fileId, parts, { pictures, noText: scan && !text, ...(ocrReads ? { ocr: text ? 'text' as const : 'none' as const } : {}),
+    await rows.store(job.fileId, parts, { pictures, noText: scan && !text, ...(ocrReads ? { ocr: text ? 'text' as const : 'none' as const, ocrLanguages: reading!.languages } : {}),
       ...(scanRead ? { from: job.fromPage, next, ...(scanRead.pages ? { pages: scanRead.pages } : {}) } : {}) });
     console.log(JSON.stringify({ job: 'file.text', file: job.fileId, ms: Date.now() - started, outcome: ocrSegments.length ? 'ocr' : result ? (result.ok ? 'read' : result.reason) : 'skipped',
       parts: split?.parts.length ?? 0, chars: split?.chars ?? 0, ...(split?.truncated ? { truncated: true } : {}), ...(pictures.length ? { pictures: pictures.length } : {}),
@@ -122,13 +131,16 @@ export async function startFileText(options: FileTextOptions) {
    * and OCR's own pixel bound, read by OCR; its text, when confident, is its text. Anything else is finished with nothing.
    */
   const readPicture = async (job: NonNullable<Awaited<ReturnType<typeof rows.claim>>>, started: number) => {
+    // No language to read in (C-84: none of the chosen languages has its pack yet): the picture waits, its text as it was.
+    const reading = await ocrPacks();
+    if (!reading.packs.length) return rows.release(job.fileId);
     const bytes = await read(job.fileId);
     if (!bytes || bytes.length !== job.size) throw new Error('The stored file is missing or is not the size it was stored with');
     const picture = cleanPicture(bytes);
     const fits = picture.ok && picture.width * picture.height <= FILE_TEXT_LIMITS.ocr.pixels;
-    const text = fits ? await recognise(job.fileId, picture.bytes) : null;
+    const text = fits ? await recognise(job.fileId, picture.bytes, reading.packs) : null;
     const split = text ? splitIntoParts([{ text }], { partChars: FILE_TEXT_LIMITS.partChars, maxChars: FILE_TEXT_LIMITS.chars }) : null;
-    await rows.store(job.fileId, split?.parts ?? [], { pictures: [], noText: false, ocr: split?.parts.length ? 'text' : 'none' });
+    await rows.store(job.fileId, split?.parts ?? [], { pictures: [], noText: false, ocr: split?.parts.length ? 'text' : 'none', ocrLanguages: reading.languages });
     console.log(JSON.stringify({ job: 'file.text', file: job.fileId, ms: Date.now() - started, outcome: split?.parts.length ? 'ocr' : fits ? 'empty' : 'skipped',
       parts: split?.parts.length ?? 0, chars: split?.chars ?? 0 }));
   };
@@ -146,7 +158,7 @@ export async function startFileText(options: FileTextOptions) {
           if (stopped || off) break;
           let job = await rows.claim(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts);
           // With OCR on, an empty queue takes the next bounded batch of what OCR has yet to read (C-70): new pictures, and v0.2.1's.
-          if (!job && sandbox.ocr && await rows.queueOcr(FILE_TEXT_LIMITS.ocr.batch)) job = await rows.claim(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts);
+          if (!job && sandbox.ocr && (await ocrPacks()).packs.length && await rows.queueOcr(FILE_TEXT_LIMITS.ocr.batch)) job = await rows.claim(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts);
           if (!job) break;
           try { await readOne(job); }
           catch (error) { if (off) break; log('A file could not be read; its job is tried again later', { file: job.fileId, attempt: job.attempts, error: (error as Error).message }); }

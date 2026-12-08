@@ -29,6 +29,23 @@ RUN apk add --no-cache linux-headers
 COPY apps/worker/native/sandbox.c /native/worker/sandbox.c
 RUN cc -std=gnu11 -Wall -Wextra -Werror -fPIC -shared -I/usr/local/include/node /native/worker/sandbox.c -o /native/worker/sandbox.node
 
+# The OCR language packs in the image (C-84, #1586): Tesseract's "fast" models of tesseract-ocr/tessdata_fast (Apache-2.0) at one commit, for
+# the ten languages most companies write in. Each is fetched by its one address and checked against its sha256: the manifest in
+# packages/core/src/languages/catalogue.ts, which a test keeps equal to these lines. They are compressed (15 MB of 32 MB). Any other language's
+# pack is downloaded by the worker into the files volume when the owner adds that language, or added offline (`./flux ocr-language add`).
+FROM node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS ocr-packs
+ADD --checksum=sha256:c4476cdbc0e33d898d32345122b7be1cbf85ace15f920f06c7714756e1ef79b2 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/pol.traineddata /ocr-languages/pol.traineddata
+ADD --checksum=sha256:7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata /ocr-languages/eng.traineddata
+ADD --checksum=sha256:19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/deu.traineddata /ocr-languages/deu.traineddata
+ADD --checksum=sha256:ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/fra.traineddata /ocr-languages/fra.traineddata
+ADD --checksum=sha256:6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/spa.traineddata /ocr-languages/spa.traineddata
+ADD --checksum=sha256:b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/ita.traineddata /ocr-languages/ita.traineddata
+ADD --checksum=sha256:c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/por.traineddata /ocr-languages/por.traineddata
+ADD --checksum=sha256:ced0e5e046a84c908a6aa7accbef9a232c4a5d9a8276691b81c6ee64d02963f6 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/nld.traineddata /ocr-languages/nld.traineddata
+ADD --checksum=sha256:d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/ukr.traineddata /ocr-languages/ukr.traineddata
+ADD --checksum=sha256:e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/rus.traineddata /ocr-languages/rus.traineddata
+RUN gzip -9 /ocr-languages/*.traineddata && chmod 0755 /ocr-languages && chmod 0644 /ocr-languages/*.gz
+
 # pi (#1441, RT-1): the engine of every API-key agent in the runtime. MIT (earendil-works/pi); its dependencies are MIT, Apache-2.0, BSD,
 # ISC, BlueOak-1.0.0, 0BSD and Unlicense (checked 2026-11-13). Pinned by apps/runtime/pi/package-lock.json, whose sha512 integrity of every
 # package `npm ci` checks; no install script runs, and nothing is ever installed at run time (pi's own updates and packages are off).
@@ -61,6 +78,8 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile
 # The file reader's sandbox, built in `native` (never here, beneath the build context: see there). COPY keeps its label.
 COPY --from=native /native/worker/sandbox.node apps/worker/native/sandbox.node
+# OCR's language packs (C-84), where the worker reads them: built in `ocr-packs`, not from the checkout.
+COPY --from=ocr-packs /ocr-languages apps/worker/ocr-languages
 RUN pnpm build
 
 # The type check and the lint run here, not in `build` (#1471): `test` is built on this stage, so the application check
@@ -112,11 +131,10 @@ RUN set -eu; cd /app/node_modules; for d in .pnpm/pdfjs-dist@*/node_modules/pdfj
     rm -rf "$d/web" "$d/build" "$d/types" "$d/image_decoders" "$d/legacy/web"; \
     find "$d/legacy/build" -type f \( -name '*.min.mjs' -o -name 'pdf.sandbox*' -o -name 'pdf.renderer*' \) -delete; done; \
   cd /app/apps/worker && node --input-type=module -e "await import('pdfjs-dist/legacy/build/pdf.mjs'); await import('pdfjs-dist/legacy/build/pdf.worker.mjs')"
-# OCR (C-70) loads one build of Tesseract (SIMD, LSTM: tesseract-core-simd-lstm.js and .wasm) and the Polish and English `4.0.0_best_int`
-# data: the other builds, their base64 copies and the larger `4.0.0` data are not shipped (about 8.6 MB stays of 58 MB).
+# OCR (C-70) loads one build of Tesseract (SIMD, LSTM: tesseract-core-simd-lstm.js and .wasm): the other builds and their base64 copies are
+# not shipped. Its language packs come from `ocr-packs` (C-84).
 RUN set -eu; cd /app/node_modules/.pnpm; for d in tesseract.js-core@*/node_modules/tesseract.js-core; do \
     find "$d" -maxdepth 1 -type f -name 'tesseract-core*' ! -name 'tesseract-core-simd-lstm.js' ! -name 'tesseract-core-simd-lstm.wasm' -delete; done; \
-  for d in @tesseract.js-data+*/node_modules/@tesseract.js-data/*; do rm -rf "$d/4.0.0"; test -f "$d/4.0.0_best_int/$(basename "$d").traineddata.gz"; done; \
   test -f /app/apps/worker/node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm
 
 # Browser checks only (issue #41): the built workspace on the official Playwright image,
@@ -298,6 +316,7 @@ COPY --from=build /app/apps/keyring/dist ./apps/keyring/dist
 COPY --from=build /app/apps/server/dist ./apps/server/dist
 COPY --from=build /app/apps/worker/dist ./apps/worker/dist
 COPY --from=build /app/apps/worker/native/sandbox.node ./apps/worker/native/sandbox.node
+COPY --from=ocr-packs /ocr-languages ./apps/worker/ocr-languages
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 COPY --from=build /app/packages/contracts/dist ./packages/contracts/dist
 COPY --from=build /app/packages/core/dist ./packages/core/dist

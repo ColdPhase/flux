@@ -1,3 +1,4 @@
+import { catalogueLanguage } from '../languages/catalogue.js';
 import { firstName, sharedFirstNames } from '../agent-tasks/ask.js';
 import type { BriefPlace, TaskFacts } from './brief.js';
 import type { AgentBrief, MessageSource, PersonalRunPorts, RunRecord } from './ports.js';
@@ -25,6 +26,8 @@ export interface BriefFacts {
   place: BriefPlace;
   task: TaskFacts | null;
   scheduleTitle: string | null;
+  /** The company's first language by its English name (C-84): the language of a report or a schedule's run when its own words do not tell. */
+  language?: string | null;
 }
 
 export async function readBriefFacts(ports: PersonalRunPorts, run: RunRecord, brief: AgentBrief | null): Promise<BriefFacts> {
@@ -43,7 +46,9 @@ export async function readBriefFacts(ports: PersonalRunPorts, run: RunRecord, br
   // The name its owner knows a schedule by is the label its run was started with (`startBackground`).
   const scheduleTitle = run.kind === 'scheduled' ? run.backgroundLabel : null;
   const namesake = run.projectId !== null && (await namesakesIn(ports, run.workspaceId, run.projectId, [{ id: run.ownerUserId, name: ownerName }])).has(run.ownerUserId);
-  return { ownerName, agentName: brief?.name ?? 'Assistant', agentId: run.agentId, namesake, timeZone, place, task, scheduleTitle };
+  const code = run.kind === 'task' || run.kind === 'scheduled' ? await ports.runs.companyLanguage() : null;
+  const language = code ? catalogueLanguage(code)?.name ?? null : null;
+  return { ownerName, agentName: brief?.name ?? 'Assistant', agentId: run.agentId, namesake, timeZone, place, task, scheduleTitle, language };
 }
 
 /** The latest messages of a place, and whether older ones exist: one more than the window is read to know it. */

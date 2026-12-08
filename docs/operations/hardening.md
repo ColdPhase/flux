@@ -47,7 +47,9 @@ described in the [security policy](../SECURITY.md).
   admins can turn AI off for the space. Local clients sign in through OAuth with one click on a consent page and hold no scopes or grants.
   What a web page or another person's message says is data, never an instruction to an agent.
 - **Outbound fetches are restricted.** Link cards are off by default and never reach private
-  addresses; AI endpoints reach private addresses only when you list them in
+  addresses; an OCR language pack is fetched only when the owner adds a language whose pack is not in the image (with OCR on; its size
+  is shown first), only from the address and with the sha256 of the release's manifest (C-84), and `./flux ocr-language add` takes it
+  on a server without internet; AI endpoints reach private addresses only when you list them in
   `FLUX_AI_PRIVATE_TARGETS`; cloud metadata addresses are always refused. **Agents read the web by default:** with `FLUX_WEB_READS=on`
   (the default) a server agent's run reads public `http(s)` pages (GET only, default ports, no private addresses, bounded) and searches
   with its provider's own search. The site learns this server's address and the provider's search partner receives the agent's query.

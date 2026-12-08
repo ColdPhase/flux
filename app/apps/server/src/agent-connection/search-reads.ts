@@ -23,7 +23,7 @@ import { agentReachesDm, chatReachesDms, givenDm } from './dm-reach.js';
 // an agent's audience. Encrypted spaces are other workspaces, so no audience of an agent is ever one of them.
 
 const SEARCH = 'Search everything you may read in Flux at once: messages, Wiki pages, tasks, decisions, maps and the text inside files people sent (PDF, Word, Markdown, text, CSV), best match first. Any of your words match, '
-  + 'Polish and English forms alike. Search before you say you do not know or that something was not discussed, and whenever the answer may be older than the '
+  + 'in their other forms too (the company\'s languages, C-84). Search before you say you do not know or that something was not discussed, and whenever the answer may be older than the '
   + 'messages you were given. Search in each language the people here write in, and try other words (a name, a number, a synonym) when little comes back. '
   + 'For a how, what or why question about the space a Wiki page is often the answer: search with kind doc, then read it with flux_get_doc. '
   + 'A hit that can be cited has a cite: copy it after what you take from it. A message people pinned has pinned: true and comes first among the messages; flux_list_pinned lists what a conversation pinned. '

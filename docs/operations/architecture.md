@@ -54,7 +54,9 @@ Optional parts:
 
 Only what you turn on, and what people use: SMTP to your mail server, Web Push to the browser vendors' push services,
 requests to the AI providers that people connect, link-card fetches (off by default), GitHub (when
-the App is configured), MCP client metadata documents when a local client signs in, and, with the agent
+the App is configured), MCP client metadata documents when a local client signs in, with OCR on (`FLUX_FILE_OCR`) the OCR pack of a
+language the owner adds in Settings › Company › Languages when it is not in the image (its size shown there; one file from the release's
+manifest address on GitHub, checked by sha256, C-84), and, with the agent
 runtime, the vendors' CLIs through the egress proxy to their documented hosts. **Agents' web reading and search are on by
 default** (`FLUX_WEB_READS`): when a person's agent needs a public web page, the API server fetches it, and the provider's search receives
 the agent's query; `FLUX_WEB_READS=off` stops both. Flux itself sends no telemetry.

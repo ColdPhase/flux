@@ -16,7 +16,7 @@ import { SEARCH_SOURCES, searchKindsOf, searchPlaceOf } from './sources.js';
 // The cursor is sealed to the reader and to the exact query, and carries only the position of
 // the last visible result.
 //
-// Two ways to match (F-042, #1293). A query of plain words is answered by the BM25 index: any of the words, Polish and English stems,
+// Two ways to match (F-042, #1293). A query of plain words is answered by the BM25 index: any of the words, the company languages' stems (C-84),
 // accents folded, the word being typed also as a prefix, a title also with a typo, ranked by how rare the words are. A query that uses
 // the web search syntax (quotes, `or`, `-word`) asks for exactly what it says and is answered by the exact index, every word required.
 

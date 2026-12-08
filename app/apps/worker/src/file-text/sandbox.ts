@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILE_TEXT_LIMITS, type FileTextFormat, type TextSegment } from '@flux/core';
+import type { OcrPack } from './ocr.js';
 
 /**
  * Where a file is read (C-63, #1382, docs/security/threat-model.md B4): a child process of its own, never this one. `node --permission` leaves it
@@ -37,10 +38,13 @@ export interface FileTextSandbox {
   unavailable: string | null;
   /** A PDF without text answers the pictures of `pages` (the first batch unless given). */
   extract(bytes: Uint8Array, format: FileTextFormat, pages?: PageBatch): Promise<ExtractResult>;
-  /** Whether this sandbox reads pictures by OCR (C-70: the operator's switch, and Tesseract and its data installed). */
+  /** Whether this sandbox reads pictures by OCR (C-70: the operator's switch, and Tesseract installed). */
   ocr: boolean;
-  /** OCR of one picture (PNG, JPEG, WebP or GIF within the pixel bounds), in a child of its own with OCR's bounds. */
-  recognise(bytes: Uint8Array): Promise<OcrResult>;
+  /**
+   * OCR of one picture (PNG, JPEG, WebP or GIF within the pixel bounds), in a child of its own with OCR's bounds, in the company's languages whose
+   * pack is ready (C-84): the child may read those pack files and nothing else of theirs.
+   */
+  recognise(bytes: Uint8Array, packs: readonly OcrPack[]): Promise<OcrResult>;
 }
 
 export interface SandboxOptions {
@@ -88,10 +92,10 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
         : !pdfjs ? 'pdfjs-dist is not installed' : shieldWorker(options.addon === undefined ? addon : null);
   // The code it may read is its own directory and the one package; Node also reads the package.json that says how its files load.
   // (the package is read both by its real path and by the link the module resolution walks through: pnpm links it from the worker's node_modules).
-  // OCR (C-70) reads Tesseract's WebAssembly and the Polish and English data too, by their real paths and their links, as PDF.js.
-  const tess = options.ocr && !unavailable ? ocrPackages() : null;
+  // OCR (C-70) reads Tesseract's WebAssembly too, by its real path and its link, as PDF.js; and the packs of the languages it reads in (per picture).
+  const tess = options.ocr && !unavailable ? ocrPackage() : null;
   const reads = unavailable ? [] : [dirname(entry!), pdfjs!, join(workerRoot, 'node_modules', 'pdfjs-dist'), addon, join(workerRoot, 'package.json'),
-    ...(tess ? [tess.core, tess.pol, tess.eng, ...OCR_PACKAGES.map((name) => join(workerRoot, 'node_modules', name))] : [])];
+    ...(tess ? [tess.core, join(workerRoot, 'node_modules', 'tesseract.js-core')] : [])];
   // `reads` binds the child in the kernel too, where it has Landlock (sandbox.c).
   const { side, pixels, pictureBytes, untilMs } = FILE_TEXT_LIMITS.pictures;
   const base = { pages: FILE_TEXT_LIMITS.pages, chars: FILE_TEXT_LIMITS.chars, fileBytes: FILE_TEXT_LIMITS.fileBytes, zipEntries: FILE_TEXT_LIMITS.zipEntries,
@@ -101,13 +105,13 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
     ...(tess ? { ocrSide: FILE_TEXT_LIMITS.ocr.side, ocrPageBytes: FILE_TEXT_LIMITS.ocr.pageBytes } : {}) } });
   // One picture's OCR has bounds of its own: more time, CPU and memory than reading a text layer, one picture at a time (C-70).
   const ocr = FILE_TEXT_LIMITS.ocr;
-  const ocrLimits = tess ? JSON.stringify({ ...JSON.parse(limitsFor(FIRST_PAGES)), extraBytes: ocr.extraBytes, cpuSeconds: ocr.cpuSeconds,
-    ocr: { ...tess, confidence: ocr.confidence, words: ocr.words, chars: FILE_TEXT_LIMITS.chars } }) : null;
+  const ocrLimits = (packs: readonly OcrPack[]) => JSON.stringify({ ...JSON.parse(limitsFor(FIRST_PAGES)), extraBytes: ocr.extraBytes, cpuSeconds: ocr.cpuSeconds,
+    reads: [...reads, ...packs.map((pack) => pack.path)], ocr: { core: tess!.core, packs, confidence: ocr.confidence, words: ocr.words, chars: FILE_TEXT_LIMITS.chars } });
 
   /** One child: the sandboxed process reads `bytes` as `format` under `bounds` and answers one JSON line, or fails with why. */
   type Answer = { ok: true; answer: Record<string, unknown> } | { ok: false; reason: ExtractFailure; detail?: string };
-  const run = (format: string, bytes: Uint8Array, childLimits: string, bounds: { timeoutMs: number; memoryBytes: number; outputBytes: number }) => {
-    const args = ['--permission', ...reads.map((path) => `--allow-fs-read=${path}`), '--allow-addons', `--max-old-space-size=${FILE_TEXT_LIMITS.heapMb}`,
+  const run = (format: string, bytes: Uint8Array, childLimits: string, bounds: { timeoutMs: number; memoryBytes: number; outputBytes: number }, more: readonly string[] = []) => {
+    const args = ['--permission', ...[...reads, ...more].map((path) => `--allow-fs-read=${path}`), '--allow-addons', `--max-old-space-size=${FILE_TEXT_LIMITS.heapMb}`,
       '--disallow-code-generation-from-strings', '--disable-sigusr1', entry!, format, addon, childLimits];
     return new Promise<Answer>((resolve) => {
       const child = spawn(node, args, { stdio: ['pipe', 'pipe', 'pipe'], env: {}, cwd: '/', windowsHide: true });
@@ -138,7 +142,7 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
 
   return {
     unavailable,
-    ocr: !!ocrLimits,
+    ocr: !!tess,
     async extract(bytes, format, pages = FIRST_PAGES) {
       if (unavailable) throw new Error(unavailable);
       const ran = await run(format, bytes, limitsFor(pages), { timeoutMs, memoryBytes, outputBytes });
@@ -153,9 +157,9 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
       return { ok: false, reason: answer.reason ?? 'unreadable', ...(pictures.length ? { pictures } : {}), ...(total !== null ? { pages: total } : {}),
         ...(reached !== null && reached >= pages.from - 1 && reached <= pages.to ? { reached } : {}), ...(empty && answer.full === true ? { full: true } : {}) };
     },
-    async recognise(bytes) {
-      if (unavailable || !ocrLimits) throw new Error(unavailable ?? 'OCR is off');
-      const ran = await run('ocr', bytes, ocrLimits, { timeoutMs: ocr.timeoutMs, memoryBytes: ocr.memoryBytes, outputBytes: ocr.outputBytes });
+    async recognise(bytes, packs) {
+      if (unavailable || !tess) throw new Error(unavailable ?? 'OCR is off');
+      const ran = await run('ocr', bytes, ocrLimits(packs), { timeoutMs: ocr.timeoutMs, memoryBytes: ocr.memoryBytes, outputBytes: ocr.outputBytes }, packs.map((pack) => pack.path));
       if (!ran.ok) return ran;
       const answer = ran.answer as { ok: boolean; reason?: ExtractFailure; segments?: TextSegment[] };
       const text = answer.ok && Array.isArray(answer.segments) ? answer.segments.map((segment) => segment.text).filter((part) => typeof part === 'string').join('\n') : '';
@@ -164,13 +168,9 @@ export function createFileTextSandbox(options: SandboxOptions = {}): FileTextSan
   };
 }
 
-/** The packages OCR needs (C-70): Tesseract's WebAssembly build and its Polish and English data, pinned in the worker's package.json. */
-const OCR_PACKAGES = ['tesseract.js-core', '@tesseract.js-data/pol', '@tesseract.js-data/eng'] as const;
-function ocrPackages(): { core: string; pol: string; eng: string } | null {
-  try {
-    const [core, pol, eng] = OCR_PACKAGES.map((name) => dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)));
-    return { core: core!, pol: pol!, eng: eng! };
-  } catch { return null; }
+/** The package OCR needs (C-70): Tesseract's WebAssembly build, pinned in the worker's package.json. Its language packs are C-84's (languages/packs.ts). */
+function ocrPackage(): { core: string } | null {
+  try { return { core: dirname(createRequire(import.meta.url).resolve('tesseract.js-core/package.json')) }; } catch { return null; }
 }
 
 /** A count the child answered: a whole number of at most a million, else none. */

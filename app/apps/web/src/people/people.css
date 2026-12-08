@@ -196,3 +196,19 @@
 .people:not(.people--page) .people__item[data-person] .people__acts { margin-left: auto; }
 .people:not(.people--page) .people__item[data-person] .people__acts:empty { display: none; }
 .people__addpeople { margin: 4px 0 12px; }
+
+/* Settings › Company › Languages (C-84, #1586; README Settings › Company): the people's rows, a check before each language's own name, its
+   English name and state on the second line, the space list's ⋯ (32 px, 44 px on touch) at the owner's row end. */
+.lang__lead { margin-top: -2px; }
+.lang__check { flex: none; color: var(--t2); }
+.lang__more { width: 32px; height: 32px; }
+@media (pointer: coarse) { .lang__more { width: 44px; height: 44px; } }
+.lang .people__who code { font-family: var(--mono, ui-monospace, monospace); font-size: inherit; color: var(--t2); overflow-wrap: anywhere; }
+.lang__url { overflow-wrap: anywhere; }
+.lang__note { margin-top: 10px; }
+.lang__actions { margin-top: 6px; }
+/* Add a language is a card of its own, 16 px under its button, as the invite form: its search field, then the matching languages. */
+.lang__form { margin-top: 16px; padding: 14px 18px 8px; }
+.people--page .lang__options .people__row { padding-inline: 0; }
+.lang__options { margin-top: 6px; }
+.lang__none { margin: 8px 2px 4px; }

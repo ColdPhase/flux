@@ -12,11 +12,13 @@ company has after some use, each kind in a place of its own so that smoke_data's
 * a map with thoughts and a link, tasks in every status with owners, due dates and a discussion, a Wiki page with two versions, on v0.2.1 a
   saved source (a "material" with its link: #1508's migration 0107 makes it a Wiki page, and from v0.2.2 on none can be saved), a proposed decision with a discussion and an accepted one;
 * the Inbox items those messages make, a schedule of the agent (switched off), a file and a message in the encrypted space;
+* from v0.2.3 on, Czech among the company's languages (its OCR pack downloaded from the release's manifest) and a picture OCR read in it;
 * a member who wrote in the space and a direct message and was then removed from the company.
 
 `exercise` runs on the UPGRADED instance and uses each of those old rows: it reads, replies to, edits and deletes old messages, opens the old
 thread and direct messages and downloads every old file byte for byte, searches for the words of old messages, pages and files (and, with
---ocr, for a word of the old scan and picture once OCR has read them), adds a thought and a link to the old map, moves every old task through
+--ocr, for a word of the old scan and picture once OCR has read them, and in Czech, a language whose pack was downloaded: added on the previous
+release from v0.2.3 on, else on the candidate), adds a thought and a link to the old map, moves every old task through
 its statuses, saves a new version of the old page, opens the old source and its link, accepts the old decision, resolves the old Inbox items,
 fires the old schedule by Run now and by its clock on the provider mock, unlocks the encrypted space and reads its old file, and checks that
 the guest still sees only their space, that the removed member is still out, and that a new mention in an old thread still reaches the Inbox.
@@ -52,6 +54,9 @@ OCR_WORD = "kalibratorów"  # in tests/app/fixtures/ocr/faktura.{jpg,png} (C-70,
 OWNER_NAME = "Release smoke user"  # smoke_data.py's first account
 OCR_SCHEMA = 104  # C-70: OCR of scans and pictures
 PAGES_SCHEMA = 107  # #1508's migration 0107: a saved source is a Wiki page, and v0.2.2 has no route that saves a "material" (#1598)
+LANGUAGES_SCHEMA = 119  # C-84 (#1586): the company's languages, Settings › Company › Languages
+DOWNLOADED_LANGUAGE = "cs"  # Czech: its OCR pack is not in the image, so adding it downloads it from the release's manifest (3.8 MB)
+CZECH_WORD = "řemeslníků"  # in tests/app/fixtures/ocr/faktura-cs.png; read with Polish and English only it comes out "femeslniki"
 WAIT_SECONDS = 180
 
 
@@ -179,6 +184,32 @@ def schema(client: Client) -> int:
 
 def item_version(item: dict[str, Any]) -> str:
     return f'"{item["version"]}"'
+
+
+def add_downloaded_language(owner: Client, company: str) -> None:
+    """The owner adds Czech (C-84): its pack is downloaded, checked against the manifest's sha256, and search learns its word forms."""
+    path = f"/api/v1/workspaces/{company}/languages"
+    view = owner.expect("GET", path)
+    if not view["scansOn"]:
+        raise RuntimeError("the instance does not read scans (FLUX_FILE_OCR is off), so no pack is downloaded")
+    codes = [language["code"] for language in view["languages"]]
+    if DOWNLOADED_LANGUAGE not in codes:
+        owner.expect("PUT", path, {"languages": codes + [DOWNLOADED_LANGUAGE]}, (200,))
+
+    def ready() -> bool:
+        now = owner.expect("GET", path)
+        czech = next(language for language in now["languages"] if language["code"] == DOWNLOADED_LANGUAGE)
+        if czech["scans"] == "failed":
+            raise RuntimeError(f"the download of {czech['pack']} failed: {czech['error']}")
+        return czech["scans"] == "ready" and not now["search"]["rebuilding"] and not now["search"]["failed"]
+    wait_for("Czech's pack downloaded and search rebuilt", ready, 300)
+
+
+def send_czech_picture(owner: Client, space_id: str, name: str) -> None:
+    """A picture of Czech text in a new conversation; OCR reads it with the company's languages and search finds a word only Czech reads right."""
+    staged = upload(owner, "projects", space_id, name, (OCR_FIXTURES / "faktura-cs.png").read_bytes())
+    owner.expect("POST", f"/api/v1/projects/{space_id}/conversations", {"body": "", "attachmentIds": [staged["id"]], "clientMessageId": new_id()})
+    wait_for(f"OCR of {name} in Czech, then search", lambda: finds(owner, CZECH_WORD, name, "file"), 300)
 
 
 # --- seed (on the previous release) ------------------------------------------------------------------------------------------------------
@@ -313,6 +344,13 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
     owner.expect("POST", f"/api/v1/workspaces/{vault['workspace_id']}/lock", None, (200, 204))
     s["vault"] = {"conversation": vault_message["id"], "file": vault_file["id"], "sha256": vault_sha, "body": f"journeyvault{tag} sealed file"}
 
+    # From the release that has the company's languages on (C-84): a language whose pack is downloaded, and a picture OCR read in it.
+    s["language"] = None
+    if schema(owner) >= LANGUAGES_SCHEMA:
+        add_downloaded_language(owner, company)
+        send_czech_picture(owner, sid, f"faktura-cs-{tag}.png")
+        s["language"] = {"code": DOWNLOADED_LANGUAGE, "file": f"faktura-cs-{tag}.png"}
+
     # The member who wrote here is removed from the company; what they get now is recorded and must hold after the upgrade.
     owner.expect("DELETE", f"/api/v1/workspaces/{company}/members/{rita['id']}", None, (200, 204))
     s["removed_before"] = removed_view(origin, rita, company, sid)
@@ -323,7 +361,8 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
     state_file.chmod(0o600)
     print("Journeys seeded: a thread with a mention and a question, a message to edit and one to delete, six files of each kind, files in a "
           "direct and a group message, a map, four tasks in every status with discussions, a Wiki page of two versions, "
-          + ("a saved source with its link, " if s["source"] else "") + "a proposed and an accepted decision, Inbox items, " + ("a schedule, " if ai else "") + "a sealed file, and a removed member")
+          + ("a saved source with its link, " if s["source"] else "") + "a proposed and an accepted decision, Inbox items, " + ("a schedule, " if ai else "") + ("Czech with its downloaded pack and a picture read in it, " if s["language"] else "")
+          + "a sealed file, and a removed member")
 
 
 def stored(client: Client, staged: dict[str, Any]) -> str:
@@ -506,6 +545,28 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
         )(search_texts(owner, OCR_WORD)), 300)
         return f"'{OCR_WORD}' finds the old scan and picture ({len(found)} hits)"
     r.run("OCR backfill: search finds a word in the old scan", ocr_search)
+
+    def languages() -> str:
+        # C-84 (#1586): a language added on the previous release, with its downloaded pack, is still Ready, and OCR and search work in it.
+        if version < LANGUAGES_SCHEMA:
+            return "SKIP the candidate has no company languages"
+        if not ocr:
+            return "SKIP FLUX_FILE_OCR is off on this instance"
+        seeded = s.get("language")
+        if seeded:
+            view = owner.expect("GET", f"/api/v1/workspaces/{company}/languages")
+            czech = next((language for language in view["languages"] if language["code"] == seeded["code"]), None)
+            if not czech or czech["scans"] != "ready":
+                raise RuntimeError(f"the language added before the upgrade reads {czech!r}")
+            if not finds(owner, CZECH_WORD, seeded["file"], "file"):
+                raise RuntimeError(f"search does not find the old picture read in Czech by '{CZECH_WORD}'")
+            note = "added before the upgrade, still Ready, its old picture found"
+        else:
+            add_downloaded_language(owner, company)
+            note = "the previous release has no company languages: added on the candidate, its pack downloaded"
+        send_czech_picture(owner, sid, f"faktura-cs-{after}.png")
+        return f"Czech {note}; a new picture read in it and found by '{CZECH_WORD}'"
+    r.run("Company languages: a downloaded language stays Ready, OCR and search work in it", languages)
 
     def maps() -> str:
         sketch = owner.expect("GET", f"/api/v1/sketches/{s['map']['id']}")

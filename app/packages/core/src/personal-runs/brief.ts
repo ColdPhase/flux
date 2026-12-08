@@ -55,6 +55,8 @@ export interface BriefInput {
   place: BriefPlace;
   task: TaskFacts | null;
   scheduleTitle: string | null;
+  /** The company's first language (C-84), by its English name: a task's report and a schedule's run are in it when their own words do not tell. */
+  language?: string | null;
   agent: AgentBrief | null;
   /** The request, the schedule's instruction, the task's assignment or another agent's question, as the run holds it. */
   prompt: string;
@@ -191,6 +193,9 @@ export const tasksLine = (today: string) => 'When you are asked for tasks, make 
   + 'Say the rest of what you noticed in your answer, not as tasks. When one person asked another in the conversation to do something, the one asked does it: '
   + 'its task is theirs, also when they already said yes, and it was not asked of you.';
 
+/** C-84: when a task's or a schedule's words do not tell which language, the company's first one. */
+const companyFallback = (input: Placed) => input.language ? `; when that cannot be told, in ${input.language}, the company's first language` : '';
+
 /** How to write the answer: language, length, formatting, links, citations, general knowledge and "not in the conversation". */
 function answerRules(input: Placed): string[] {
   const owner = input.ownerName;
@@ -199,7 +204,7 @@ function answerRules(input: Placed): string[] {
     'Do the work the task asks for, only inside Flux: its tasks, Wiki pages and maps, and read its conversations. You never change code, send email, fill in anything on the web or use other apps.',
     'Do not change the task\'s owner and do not mark it Done: Flux does that when you reply.',
     'Then reply with a short report: what you did, what you found and what is left. When the task says when it is done, say which of that holds.',
-    `Write the report, its Done line and anything you post in the task's discussion in the language of the task (its title and description), never one guessed from a name, a place or a time zone. ${FORMAT}`,
+    `Write the report, its Done line and anything you post in the task's discussion in the language of the task (its title and description)${companyFallback(input)}, never one guessed from a name, a place or a time zone. ${FORMAT}`,
     ...cite(input), LINKS.replace(', also after Show everyone', ''),
     `If you cannot finish, say what stopped you. ${NO_GUESS}`,
     // AG-5, C-52: a task that is Blocked when the run ends stays Blocked with the agent; any other end is Done or handed back (#1612).
@@ -212,7 +217,7 @@ function answerRules(input: Placed): string[] {
   ].map((line) => `- ${line}`)];
   if (input.kind === 'scheduled') return ['How to work', ...[
     `Carry out ${owner}'s instruction below, reading with the Flux tools what you need. A schedule reads and reports: you change nothing.`,
-    `Write in the language of the instruction. ${FORMAT}`,
+    `Write in the language of the instruction${companyFallback(input)}. ${FORMAT}`,
     'Keep it short: two to five sentences, or a short list with "- ".',
     'If there is nothing to report, reply exactly: Nothing to report.',
     ...cite(input), LINKS.replace(', also after Show everyone', ''), NO_GUESS,

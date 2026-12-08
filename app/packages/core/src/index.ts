@@ -88,6 +88,7 @@ export * from './ai/index.js';
 export * from './ai/connections.js';
 export * from './search/index.js';
 export * from './file-text/index.js';
+export * from './languages/index.js';
 export * from './personal-runs/index.js';
 export * from './model-gateway/index.js';
 export * from './agent-tasks/index.js';

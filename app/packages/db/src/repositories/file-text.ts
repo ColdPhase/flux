@@ -35,7 +35,9 @@ export interface FileTextRead { pictures: readonly FilePagePicture[]; noText: bo
    */
   from?: number; next?: number | null;
   /** The pages of the PDF, kept when the upload could not count them. */
-  pages?: number }
+  pages?: number;
+  /** C-84: the company languages OCR read it with (with `ocr`). */
+  ocrLanguages?: readonly string[] }
 
 /** What a person or an agent may be told about the text of a file. */
 export interface FileTextLocated {
@@ -91,19 +93,21 @@ export function fileTextRows(db: Database) {
       const gone = await db.execute(sql`DELETE FROM file_text_jobs WHERE attempts >= ${maxAttempts}
         AND (claimed_at IS NULL OR claimed_at < now() - make_interval(secs => ${leaseMs / 1000})) RETURNING file_id::text AS file_id`);
       const ids = gone.rows.map((row) => (row as { file_id: string }).file_id);
-      // A file OCR could not read three times is not queued for OCR again (C-70): its state says it was tried.
-      if (ids.length) await db.execute(sql`UPDATE project_files SET ocr_state = 'none' WHERE id = ANY(${sql.param(ids)}::uuid[]) AND ocr_state IS NULL`);
+      // A file OCR could not read three times is not queued for OCR again (C-70): its state says it was tried, with the languages it had (C-84).
+      if (ids.length) await db.execute(sql`UPDATE project_files SET ocr_state = coalesce(ocr_state, 'none'), ocr_languages = (SELECT c.ocr_languages FROM company_languages c)
+        WHERE id = ANY(${sql.param(ids)}::uuid[]) AND ocr_languages IS NULL`);
       return ids;
     },
 
     /**
      * C-70 (#1575), only while OCR is on: queues at most `limit` files OCR has yet to read, newest first (the pictures people sent to a space,
      * a direct message or a chat, and PDFs read without text), when none is queued already. A large install's earlier files are read a batch at a time.
+     * C-84: a file OCR read before a language was added has yet to be read again (`ocr_languages` NULL, its text kept until then).
      */
     async queueOcr(limit: number): Promise<number> {
       const queued = await db.execute(sql`INSERT INTO file_text_jobs (file_id)
         SELECT f.id FROM project_files f
-        WHERE f.ocr_state IS NULL AND f.published_at IS NOT NULL AND f.poster_of IS NULL
+        WHERE f.ocr_languages IS NULL AND f.published_at IS NOT NULL AND f.poster_of IS NULL
           AND (file_ocr_picture(f.name) OR (f.no_text AND lower(f.name) ~ '[.]pdf$'))
           AND f.state = 'ready' AND f.size IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR (f.agent_id IS NOT NULL AND f.run_id IS NOT NULL))
           AND NOT workspace_sealed(f.workspace_id)
@@ -111,6 +115,11 @@ export function fileTextRows(db: Database) {
         ORDER BY f.published_at DESC LIMIT ${limit}
         ON CONFLICT DO NOTHING`);
       return queued.rowCount ?? 0;
+    },
+
+    /** Ends a file's job without reading it (C-84: OCR has no language to read in yet); OCR queues it again once it has one. */
+    async release(fileId: string): Promise<void> {
+      await db.execute(sql`DELETE FROM file_text_jobs WHERE file_id = ${fileId}::uuid`);
     },
 
     /** Whether any job is waiting for its lease to end (when to look again after a failure), in milliseconds from now; null when none is. */
@@ -146,7 +155,11 @@ export function fileTextRows(db: Database) {
       // A PDF without text (C-69, #1557): its mark and its pages' pictures, replaced with its text in the same transaction.
       const keepRead = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
         await tx.execute(sql`UPDATE project_files SET no_text = ${read.noText} WHERE id = ${fileId}::uuid AND no_text IS DISTINCT FROM ${read.noText}`);
-        if (read.ocr) await tx.execute(sql`UPDATE project_files SET ocr_state = ${read.ocr} WHERE id = ${fileId}::uuid`);
+        // C-84: read with these languages; if OCR gained one while it read, the file is read again (its languages stay unknown).
+        const used = sql`${sql.param([...read.ocrLanguages ?? []])}::text[]`;
+        if (read.ocr) await tx.execute(sql`UPDATE project_files SET ocr_state = ${read.ocr},
+            ocr_languages = CASE WHEN (SELECT c.ocr_languages FROM company_languages c) <@ ${used} THEN ${used} END
+          WHERE id = ${fileId}::uuid`);
         if (read.pages) await tx.execute(sql`UPDATE project_files SET page_count = ${read.pages} WHERE id = ${fileId}::uuid AND page_count IS NULL`);
         await tx.execute(sql`DELETE FROM file_page_pictures WHERE file_id = ${fileId}::uuid AND page >= ${from}`);
         for (const picture of read.pictures) await tx.execute(sql`INSERT INTO file_page_pictures (file_id, page, width, height, png)
