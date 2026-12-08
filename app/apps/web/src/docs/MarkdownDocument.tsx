@@ -1,68 +1,111 @@
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { Icon } from '../ui';
-import { markdownDocument, type MdBlock, type MdInline, type MdItem } from './markdownDocument';
+import { CodeBlock } from '../app/CodeBlock';
+import { headingsOf, markdownDocument, plainOf, type MdBlock, type MdChange, type MdInline, type MdItem } from './markdownDocument';
 import './docs.css';
 
-// A Markdown document drawn as the Wiki page reads (#1663): the Wiki's prose (`.doc-prose`) from the plain data of markdownDocument, as
-// React elements and text only, never HTML (C-60). A web address opens in a new tab with no opener or referrer; a table is the Wiki's
-// card, which scrolls inside itself when it is wider than the page. A task's description is drawn here too (C-81), with two options a
-// file has no use for: `words` gives its text the chips of a message (`#4`, `[[Page]]`, people, an address of this Flux), and
-// `headingLevel` puts its `#` under the panel's own headings.
+// A Markdown document drawn as the Wiki page reads (#1663, C-85): the Wiki's prose (`.doc-prose`) from the plain data of markdownDocument,
+// as React elements and text only, never HTML (C-60). It is the one renderer of what is not being written: a Markdown file, an earlier
+// version of a page and History's comparison. A web address opens in a new tab with no opener or referrer; a table is the Wiki's card,
+// which scrolls inside itself when it is wider than the page; a checklist's boxes are read here, never ticked; a code block is a message's,
+// with Copy; a page's `flux:` references are drawn by the caller (`reference`), as the page's chips. A task's description is drawn here
+// too (C-81), with two options a file has no use for: `words` gives its text the chips of a message (`#4`, `[[Page]]`, people, an address
+// of this Flux), and `headingLevel` puts its `#` under the panel's own headings.
+
+/** A `flux:` reference of a page: its kind, its id, its words, and whether it stands alone in its paragraph (a decision's card). */
+export interface MdReference { type: string; id: string; label: ReactNode; text: string; solo: boolean }
 
 /** A run of plain text as the caller draws it (its chips); never called inside a link or code. */
 export type MarkdownWords = (text: string, key: string) => ReactNode[];
-interface Draw { words: MarkdownWords | undefined; headingLevel: number }
+interface Draw { reference?: (ref: MdReference, key: string) => ReactNode; ids: Map<MdBlock, string>; words?: MarkdownWords; headingLevel: number }
 
-function inline(nodes: MdInline[], key: string, how: Draw): ReactNode[] {
+const changed = (change: MdChange | null | undefined) => (change ? `wiki-chg wiki-chg--${change}` : undefined);
+
+function inline(nodes: MdInline[], key: string, draw: Draw, solo = false): ReactNode[] {
   return nodes.flatMap((node, index): ReactNode[] => {
     const at = `${key}.${index}`;
-    if (typeof node === 'string') return how.words ? how.words(node, at) : [node];
+    if (typeof node === 'string') return draw.words ? draw.words(node, at) : [node];
     switch (node.tag) {
       case 'br': return [<br key={at} />];
       case 'code': return [<code key={at}>{node.text}</code>];
       case 'a': {
+        const own = !/^(https?:|mailto:)/i.test(node.href);
+        if (own) return [<a key={at} href={node.href}>{inline(node.children, at, { ...draw, words: undefined })}</a>];
         // A bare address is the caller's to draw (an address of this Flux is its chip); a link's words have no chips (no link in a link).
-        if (how.words && node.children.length === 1 && node.children[0] === node.href) return how.words(node.href, at);
-        return [<a key={at} href={node.href} target="_blank" rel="noopener noreferrer nofollow">{inline(node.children, at, { ...how, words: undefined })}</a>];
+        if (draw.words && node.children.length === 1 && node.children[0] === node.href) return draw.words(node.href, at);
+        return [<a key={at} href={node.href} target="_blank" rel="noopener noreferrer nofollow">{inline(node.children, at, { ...draw, words: undefined })}</a>];
       }
-      case 'strong': return [<strong key={at}>{inline(node.children, at, how)}</strong>];
-      case 'em': return [<em key={at}>{inline(node.children, at, how)}</em>];
-      case 's': return [<s key={at}>{inline(node.children, at, how)}</s>];
+      case 'ref': {
+        const label = inline(node.children, at, { ...draw, words: undefined });
+        return [draw.reference ? <Fragment key={at}>{draw.reference({ type: node.type, id: node.id, label, text: plainOf(node.children), solo }, at)}</Fragment>
+          : <span key={at} className="doc-ref doc-ref--missing">{label}</span>];
+      }
+      case 'strong': return [<strong key={at}>{inline(node.children, at, draw)}</strong>];
+      case 'em': return [<em key={at}>{inline(node.children, at, draw)}</em>];
+      case 's': return [<s key={at}>{inline(node.children, at, draw)}</s>];
+      case 'ins': return [<ins key={at}>{inline(node.children, at, draw)}</ins>];
+      case 'del': return [<del key={at}>{inline(node.children, at, draw)}</del>];
     }
   });
 }
 
+/** A paragraph that is one reference and nothing else: a decision there is its card (F-034). */
+const alone = (nodes: MdInline[]) => {
+  const parts = nodes.filter((node) => typeof node !== 'string' || node.trim());
+  return parts.length === 1 && typeof parts[0] !== 'string' && parts[0]!.tag === 'ref';
+};
+
 /** A tight item (one paragraph, maybe a list under it) is its words, as a Wiki list is drawn; a loose one keeps its paragraphs. */
-function item(entry: MdItem, key: string, how: Draw): ReactNode {
+function item(entry: MdItem, key: string, draw: Draw): ReactNode {
   const paragraphs = entry.children.filter((block) => block.tag === 'p').length;
-  const body = entry.children.map((block, index) => (block.tag === 'p' && paragraphs === 1 ? <span key={`${key}.${index}`}>{inline(block.children, `${key}.${index}`, how)}</span> : draw(block, `${key}.${index}`, how)));
-  if (entry.task === null) return <li key={key}>{body}</li>;
-  // The file is read here, never ticked: a quiet box in the bullet's place, its state said to a screen reader.
-  return <li key={key} className="doc-check">
-    <span className="doc-check__box" role="checkbox" aria-checked={entry.task} aria-disabled="true" aria-label={entry.task ? 'Done' : 'Not done'}>
-      {entry.task ? <Icon name="check" size={12} /> : null}
+  const body = entry.children.map((block, index) => (block.tag === 'p' && paragraphs === 1 && !block.change
+    ? <span key={`${key}.${index}`}>{inline(block.children, `${key}.${index}`, draw)}</span> : block_(block, `${key}.${index}`, draw)));
+  if (entry.task === null) return <li key={key} className={changed(entry.change)}>{body}</li>;
+  // A checklist item read here, never ticked (C-85): its box in the bullet's place, named by its words, its state said.
+  const first = entry.children.find((block) => block.tag === 'p');
+  const words = first?.tag === 'p' ? plainOf(first.children).replace(/\s+/g, ' ').trim() : '';
+  return <li key={key} className={['doc-check', changed(entry.change)].filter(Boolean).join(' ')} data-done={entry.task ? 'true' : undefined}>
+    <span className="doc-check__box" role="checkbox" aria-checked={entry.task} aria-disabled="true" aria-label={words || (entry.task ? 'Done' : 'Not done')}>
+      {entry.task ? <Icon name="check" size={14} /> : null}
     </span>{body}
   </li>;
 }
 
-function draw(block: MdBlock, key: string, how: Draw): ReactNode {
+const CALLOUT_WORD = { note: 'Note', warning: 'Warning' } as const;
+
+function block_(block: MdBlock, key: string, draw: Draw): ReactNode {
+  const className = changed(block.change);
   switch (block.tag) {
-    case 'p': return <p key={key}>{inline(block.children, key, how)}</p>;
+    case 'p': return <p key={key} className={className}>{inline(block.children, key, draw, alone(block.children))}</p>;
     case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6': {
-      const Heading = `h${Math.min(6, Number(block.tag[1]) + how.headingLevel - 1)}` as 'h1';
-      return <Heading key={key}>{inline(block.children, key, how)}</Heading>;
+      const Heading = `h${Math.min(6, Number(block.tag[1]) + draw.headingLevel - 1)}` as 'h1';
+      const id = draw.ids.get(block);
+      return <Heading key={key} className={className} id={id} tabIndex={id ? -1 : undefined}>{inline(block.children, key, draw)}</Heading>;
     }
-    case 'blockquote': return <blockquote key={key}>{block.children.map((child, index) => draw(child, `${key}.${index}`, how))}</blockquote>;
-    case 'ul': return <ul key={key} className={block.items.some((entry) => entry.task !== null) ? 'doc-checks' : undefined}>{block.items.map((entry, index) => item(entry, `${key}.${index}`, how))}</ul>;
-    case 'ol': return <ol key={key} start={block.start === 1 ? undefined : block.start}>{block.items.map((entry, index) => item(entry, `${key}.${index}`, how))}</ol>;
-    case 'pre': return <pre key={key}><code className={block.lang ? `language-${block.lang.replace(/[^a-z0-9_+-]/gi, '')}` : undefined}>{block.text}</code></pre>;
-    case 'hr': return <hr key={key} />;
+    case 'blockquote': return <blockquote key={key} className={className}>{block.children.map((child, index) => block_(child, `${key}.${index}`, draw))}</blockquote>;
+    case 'callout': {
+      // A Note or a Warning (C-85): its icon and word, its words under the word; no colour, the surface tells them apart.
+      const word = CALLOUT_WORD[block.kind];
+      return <div key={key} className={['doc-callout', `doc-callout--${block.kind}`, className].filter(Boolean).join(' ')} role="note" aria-label={word}>
+        <Icon name={block.kind === 'note' ? 'info' : 'warning'} size={18} className="doc-callout__ic" />
+        <div className="doc-callout__b">
+          <p className="doc-callout__w" aria-hidden="true">{word}</p>
+          {block.children.map((child, index) => block_(child, `${key}.${index}`, draw))}
+        </div>
+      </div>;
+    }
+    case 'ul': return <ul key={key} className={[block.items.some((entry) => entry.task !== null) ? 'doc-checks' : '', className].filter(Boolean).join(' ') || undefined}>
+      {block.items.map((entry, index) => item(entry, `${key}.${index}`, draw))}</ul>;
+    case 'ol': return <ol key={key} className={className} start={block.start === 1 ? undefined : block.start}>{block.items.map((entry, index) => item(entry, `${key}.${index}`, draw))}</ol>;
+    case 'pre': return <div key={key} className={className}><CodeBlock code={block.text} lang={block.lang}>{block.marked ? inline(block.marked, key, draw) : null}</CodeBlock></div>;
+    case 'hr': return <hr key={key} className={className} />;
     case 'table': {
       const style = (index: number) => (block.align[index] ? { textAlign: block.align[index] } : undefined);
-      return <div key={key} className="doc-table" role="region" aria-label="Table" tabIndex={0}>
+      return <div key={key} className={['doc-table', className].filter(Boolean).join(' ')} role="region" aria-label="Table" tabIndex={0}>
         <table>
-          <thead><tr>{block.head.map((cell, index) => <th key={index} style={style(index)}>{inline(cell, `${key}.h${index}`, how)}</th>)}</tr></thead>
-          {block.rows.length ? <tbody>{block.rows.map((row, at) => <tr key={at}>{row.map((cell, index) => <td key={index} style={style(index)}>{inline(cell, `${key}.${at}.${index}`, how)}</td>)}</tr>)}</tbody> : null}
+          <thead><tr>{block.head.map((cell, index) => <th key={index} style={style(index)}>{inline(cell, `${key}.h${index}`, draw)}</th>)}</tr></thead>
+          {block.rows.length ? <tbody>{block.rows.map((row, at) => <tr key={at} className={changed(block.changes?.[at])}>
+            {row.map((cell, index) => <td key={index} style={style(index)}>{inline(cell, `${key}.${at}.${index}`, draw)}</td>)}</tr>)}</tbody> : null}
         </table>
       </div>;
     }
@@ -70,11 +113,17 @@ function draw(block: MdBlock, key: string, how: Draw): ReactNode {
 }
 
 /**
- * The Markdown text as a formatted document, inside the caller's `.doc-prose` box. `headingLevel` is the level a `#` heading is drawn at
- * (1 in a file; a panel whose own headings are h3 and h4 passes 4), and deeper headings follow it, to h6 at most.
+ * The Markdown as a formatted document, inside the caller's `.doc-prose` box: a file's `text`, or a page's (`wiki`, with its references
+ * drawn by `reference` and its headings' `section-N` anchors), or `blocks` already read (History's comparison). `headingLevel` is the
+ * level a `#` heading is drawn at (1 in a file; a panel whose own headings are h3 and h4 passes 4), and deeper headings follow it, to
+ * h6 at most.
  */
-export function MarkdownDocument({ text, words, headingLevel = 1 }: { text: string; words?: MarkdownWords; headingLevel?: number }) {
-  const blocks = useMemo(() => markdownDocument(text), [text]);
-  const how: Draw = { words, headingLevel };
-  return <>{blocks.map((block, index) => draw(block, `b${index}`, how))}</>;
+export function MarkdownDocument({ text, blocks: given, wiki = false, reference, words, headingLevel = 1 }: {
+  text?: string; blocks?: MdBlock[]; wiki?: boolean; reference?: (ref: MdReference, key: string) => ReactNode;
+  words?: MarkdownWords; headingLevel?: number;
+}) {
+  const blocks = useMemo(() => given ?? markdownDocument(text ?? '', { wiki }), [given, text, wiki]);
+  const ids = useMemo(() => new Map(wiki ? headingsOf(blocks).map((heading) => [heading.block, heading.id]) : []), [blocks, wiki]);
+  const draw: Draw = { reference, ids, words, headingLevel };
+  return <>{blocks.map((block, index) => block_(block, `b${index}`, draw))}</>;
 }

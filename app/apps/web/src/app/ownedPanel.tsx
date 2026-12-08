@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { trapTab } from '../ui';
-import { useShellActions, type OwnedPanel } from './shellContext';
+import { useShellActions, useShellPanel, type OwnedPanel } from './shellContext';
 
 /**
  * Puts a view's own object (a thread, an agent) into the one panel (F-026 S4, #488). The view keeps its state, address
@@ -10,7 +10,7 @@ import { useShellActions, type OwnedPanel } from './shellContext';
  * `createPortal`; it is null while the panel shows something else (a task over the thread) or before the slot exists.
  */
 export function useOwnedPanel(panel: OwnedPanel | null): HTMLElement | null {
-  const { showPanel, hidePanel, panelSlot, panelKey } = useShellActions();
+  const { showPanel, hidePanel } = useShellActions();
   const latest = useRef(panel);
   useEffect(() => { latest.current = panel; });
   const key = panel?.key ?? null;
@@ -31,7 +31,7 @@ export function useOwnedPanel(panel: OwnedPanel | null): HTMLElement | null {
     });
   }, [showPanel, key, chip, label, closeLabel, backLabel, originLabel, startFull]);
   useEffect(() => (key ? () => hidePanel(key) : undefined), [hidePanel, key]);
-  return key && panelKey === key ? panelSlot : null;
+  return useShellPanel((shown) => key && shown.panelKey === key ? shown.panelSlot : null);
 }
 
 /**

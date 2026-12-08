@@ -245,7 +245,7 @@ What was decided when the two P2 findings were fixed (2026-11-08). Each stays he
 | 5.1.3 | Positive input validation | Pass | JSON Schemas on routes; UUID checks before queries (e.g. `link-previews/routes.ts:23`) |
 | 5.1.4 | Structured data typed and validated | Pass | Fastify AJV, zod in places |
 | 5.1.5 | Redirects to allow-listed destinations | Pass | Better Auth `trustedOrigins` (**probe:** reset `redirectTo` outside the origin refused). OAuth redirect URIs come from the client's registered metadata only |
-| 5.2.1 | Untrusted HTML sanitised | Pass | markdown-it `html:false` plus sanitize-html allow-list with http, https and mailto schemes (`apps/server/src/docs/markdown.ts:23,34-46`). The single `dangerouslySetInnerHTML` renders only that output (`apps/web/src/docs/DocProse.tsx:27`) |
+| 5.2.1 | Untrusted HTML sanitised | Pass | markdown-it `html:false` plus sanitize-html allow-list with http, https and mailto schemes (`apps/server/src/docs/markdown.ts:23,34-46`). The Wiki's web client no longer draws that HTML: its reading, History and earlier versions are React elements built from the stored Markdown's parse (`apps/web/src/docs/MarkdownDocument.tsx`, C-60, C-85), and no `dangerouslySetInnerHTML` is left in `apps/web/src` (the sanitised HTML stays in the API for other readers) |
 | 5.2.2 | Unstructured data sanitised | Pass | Message URLs and material URLs limited to http and https (`packages/core/src/conversation/commands.ts:50`) |
 | 5.2.3 | Mail injection | Pass | nodemailer with fixed templates; the address comes from the account |
 | 5.2.4 | No `eval` or dynamic code | Pass | None found in `apps/*/src` (inspection) |

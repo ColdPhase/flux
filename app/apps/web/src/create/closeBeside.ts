@@ -27,9 +27,11 @@ export function useCloseBelow(head: RefObject<HTMLElement | null>): boolean {
     check();
     const observer = new ResizeObserver(check);
     observer.observe(row);
-    // A webfont swap changes the words' widths without resizing the row.
-    void document.fonts?.ready.then(check);
-    return () => observer.disconnect();
+    // A webfont swap changes the words' widths without resizing the row. With the fonts already in place, the check above is the measure
+    // (#1689: a second one at once worked out the page's style again in the frame the window opens in); a font that arrives later says so.
+    if (document.fonts && document.fonts.status !== 'loaded') void document.fonts.ready.then(check);
+    document.fonts?.addEventListener?.('loadingdone', check);
+    return () => { observer.disconnect(); document.fonts?.removeEventListener?.('loadingdone', check); };
   }, [head]);
   return below;
 }

@@ -72,8 +72,9 @@ const EXCERPT_READ = 4096;
  * pattern take 5 seconds (v0.2.1 audit #1270), so only the first {@link EXCERPT_READ} characters of the line are read.
  */
 export function excerpt(markdown: string, max = 160): string {
-  const line = (markdown.split('\n').map((item) => item.trim()).find((item) => item && !/^(#{1,6}\s|```|~~~|---|\*\*\*|\|)/.test(item)) ?? '').slice(0, EXCERPT_READ);
-  const plain = line.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^(>|[-*+]|\d+[.)])\s+/, '').replace(/[*_`~\\]/g, '').trim();
+  // A callout's head line (`> [!NOTE]`, C-85) is the page's drawing, not its words: the excerpt is the first line of words.
+  const line = (markdown.split('\n').map((item) => item.trim()).find((item) => item && !/^(#{1,6}\s|```|~~~|---|\*\*\*|\||>\s*\[!(NOTE|WARNING)\]\s*$)/i.test(item)) ?? '').slice(0, EXCERPT_READ);
+  const plain = line.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^(>|[-*+]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s+/, '').replace(/[*_`~\\]/g, '').trim();
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 }
 

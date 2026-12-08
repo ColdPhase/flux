@@ -1,5 +1,5 @@
 import { redactedError } from '../encryption/redact.js';
-import { agentWords, decisionAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName } from '@flux/contracts';
+import { agentWords, decisionAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName, WAITING_TASKS_URL } from '@flux/contracts';
 import { randomUUID } from 'node:crypto';
 import type { NotificationReason } from '@flux/contracts';
 import type { JobRetryPolicy } from '../push/config.js';
@@ -76,15 +76,18 @@ export interface Candidate {
    */
   where: string;
   /**
-   * A task an agent or a local client gave the person (#1716): the words of the one notification for the tasks that giver gave them in 10
-   * minutes, "Ada's Planner gave you 3 tasks", and that notification when the person has it already: it takes these words instead of a new
-   * one being made.
+   * A task an agent or a local client gave the person (#1716), or made wait for them (#1727): the words of the one notification for the tasks
+   * that giver gave, or made wait for, them in 10 minutes, "Ada's Planner gave you 3 tasks" or "Ada's Claude Code is waiting for you on 3
+   * tasks", and that notification when the person has it already: it takes these words instead of a new one being made. Its body is the
+   * one it has, unless `body` says another.
    */
-  group?: { title: string; notice: { id: string; title: string; body: string; url: string | null } | null };
+  group?: { title: string; url: string; body?: string; notice: { id: string; title: string; body: string; url: string | null } | null };
 }
 
 /** "Ada's Planner gave you 3 tasks": who and how many, never a task's title (#1716), so an agent cannot write to a person through it. */
 export const givenTasksTitle = (giver: string, count: number) => `${giver} gave you ${count === 1 ? 'a task' : `${count} tasks`}`;
+/** "Ada's Claude Code is waiting for you on 3 tasks": the same, for the tasks one giver made wait for a person (#1727). */
+export const waitingTasksTitle = (giver: string, count: number) => `${giver} is waiting for you on ${count === 1 ? 'a task' : `${count} tasks`}`;
 
 /**
  * F-030: a sealed workspace's notifications are content-free: "who and why" in the workspace's visible name, an empty
@@ -285,16 +288,28 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
           userId: assignee, reason: 'assigned', source: { type: 'project', id: work.projectId },
           title: handedBack ? `${quote(excerpt(work.title, 80))} is ready for you to check` : gift && gift.count > 1 ? grouped! : `${giver} assigned you ${quote(excerpt(work.title, 80))}`,
           body: `Work in ${work.projectName}`, url: gift && gift.count > 1 ? GIVEN_TASKS_URL : `/projects/${work.projectId}/tasks?open=work:${work.id}`, who,
-          where: work.projectName, ...(gift ? { group: { title: grouped!, notice: gift.notice } } : {}),
+          where: work.projectName, ...(gift ? { group: { title: grouped!, url: GIVEN_TASKS_URL, notice: gift.notice } } : {}),
         });
       }
-      // Someone named you as the one a blocked task waits for (#550); not if it was unblocked or re-pointed since.
-      if (waiting && reachable(waiting) && work.waitingForUserId === waiting && work.status === 'blocked') result.push({
-        userId: waiting, reason: 'assigned', source: { type: 'project', id: work.projectId },
-        title: `${who} is waiting for you: #${work.number} ${excerpt(work.title, 80)}`,
-        body: work.blocker ? excerpt(work.blocker) : `Blocked in ${work.projectName}`, url: `/projects/${work.projectId}/tasks?open=work:${work.id}`, who,
-        where: work.projectName,
-      });
+      // Someone named you as the one a blocked task waits for (#550); not if it was unblocked or re-pointed since. The same event that made
+      // them the owner has told them already.
+      if (waiting && reachable(waiting) && work.waitingForUserId === waiting && work.status === 'blocked' && !(assignee === waiting && work.ownerUserId === waiting)) {
+        // The tasks one giver (an agent, or a local client's agent) makes wait for a person within 10 minutes are one notification (founder
+        // decision, Hubert, 2026-12-08, #1727), a group of its own beside the given tasks: the first says its task and its blocker as any
+        // does; with more it says "Ada's Claude Code is waiting for you on 3 tasks" and opens the Inbox, with nothing the agent wrote in it.
+        const giverId = isAgentActor(event.actorId) ? event.actorId.slice('agent:'.length) : null;
+        const wait = giverId ? await facts.waitingTasks?.(event.id, giverId, waiting) ?? null : null;
+        const giver = wait ? agentWords(wait.agentName, ownerName((await facts.names([wait.ownerId])).get(wait.ownerId), wait.ownerRemoved)) : who;
+        const grouped = wait ? waitingTasksTitle(giver, wait.count) : null;
+        const blockedIn = `Blocked in ${work.projectName}`;
+        const many = !!wait && wait.count > 1;
+        result.push({
+          userId: waiting, reason: 'assigned', source: { type: 'project', id: work.projectId },
+          title: many ? grouped! : `${giver} is waiting for you: #${work.number} ${excerpt(work.title, 80)}`,
+          body: !many && work.blocker ? excerpt(work.blocker) : blockedIn, url: many ? WAITING_TASKS_URL : `/projects/${work.projectId}/tasks?open=work:${work.id}`, who,
+          where: work.projectName, ...(wait ? { group: { title: grouped!, url: WAITING_TASKS_URL, body: blockedIn, notice: wait.notice } } : {}),
+        });
+      }
       // What a blocked task waited for is resolved (#868): its owner is told once, "#4 can continue: the decision was accepted".
       if (resumedFor && reachable(resumedFor) && work.ownerUserId === resumedFor && work.status !== 'blocked') {
         const finishedId = event.data.reason === 'work' ? id(event.data.taskId) : null;
@@ -405,12 +420,13 @@ async function deliver(ports: GeneratorPorts, event: GeneratorEvent, candidate: 
   const sealed = (await ports.facts.sealedWorkspace?.(event.workspaceId)) ?? null;
   // Who and where, in fixed words: what a push says under "Hide previews" (#1346), and what a sealed workspace stores as its title.
   const hiddenTitle = hiddenNotificationTitle(candidate.reason, candidate.who, sealed ? sealed.name : candidate.where);
-  // Another task from a giver that told the person within the last 10 minutes (#1716): that one notification takes the new words and is
+  // Another task from a giver that told the person within the last 10 minutes (#1716, #1727): that one notification takes the new words and is
   // unread and newest again; its push goes again under the same tag, which replaces it on the device, and no email or open tab's notice is
   // added.
   const held = ports.regroupNotice ? candidate.group?.notice ?? null : null;
   if (held) {
-    const words = { title: sealed ? hiddenTitle : candidate.group!.title, body: sealed ? '' : held.body, url: GIVEN_TASKS_URL };
+    const group = candidate.group!;
+    const words = { title: sealed ? hiddenTitle : group.title, body: sealed ? '' : group.body ?? held.body, url: group.url };
     if (held.title === words.title && held.body === words.body && held.url === words.url) return false;
     await ports.regroupNotice!(held.id, candidate.userId, words);
     if (inQuietHours(preferences, options.now?.() ?? new Date())) return true;

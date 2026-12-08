@@ -8,6 +8,7 @@ import type { AgentHue } from '../ui';
 import { named } from '../docs/format';
 import { STATUS_LABEL, blockedLine, dueShort, isFinished, statusPhrase, taskNumber } from './format';
 import { STATE_KEYS, nextStatus, type StateTarget } from './taskState';
+import { useShellPanel } from '../app/shellContext';
 
 // A task row as drawn (F-026 S-P-Tasks): the state glyph (one tap changes the state), the title, "#number" and
 // who or what it waits for, then the owner or a "Blocked" pill. Swipe left (touch or pen) reveals Done.
@@ -50,14 +51,15 @@ export interface TaskRowProps {
   owners: AgentOwners;
   writable: boolean;
   muted?: boolean;
-  /** The task is the one open in the panel. */
-  open?: boolean;
   onOpen: () => void;
   onChange: (item: StateTarget, status: WorkStatus) => void;
 }
 
-export function TaskRow({ item, meId, owners, writable, muted, open: shown, onOpen, onChange }: TaskRowProps) {
+export function TaskRow({ item, meId, owners, writable, muted, onOpen, onChange }: TaskRowProps) {
   const hue = useAgentHue();
+  // The task is the one open in the panel. Each row reads it for itself, so a panel opened or closed draws only the row it marks, not the
+  // whole list in the press that moves the sheet (#1689).
+  const shown = useShellPanel((panel) => panel.shownObject?.kind === 'work' && panel.shownObject.id === item.id);
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
   const gesture = useRef<{ id: number; x: number; y: number; base: number; locked: boolean; wasOpen: boolean } | null>(null);

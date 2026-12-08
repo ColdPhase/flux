@@ -11,8 +11,11 @@
 #   FLUX_PERF_COLD       cold passes, each after restarting PostgreSQL and the API (default 20)
 #   FLUX_PERF_IMAGE_TAG  reuse an already built flux-foundation:<tag> image instead of building
 #   FLUX_PERF_KEEP=1     leave the stack and its volumes running afterwards (remove them yourself)
-#   FLUX_PERF_PHASES     which phases to run (default: count warm concurrent limited bundle plans cold profile; `restart` alone times
-#                        the API's restarts)
+#   FLUX_PERF_PHASES     which phases to run (default: phone count warm concurrent limited bundle plans cold profile; `restart` alone
+#                        times the API's restarts). `phone` (#1689) measures the phone's sheets in Chromium against their budgets
+#                        (app/tests/ui/phone_performance.py: tap to motion, no request before it, no long task, dropped frames, INP) on
+#                        a stack of its own, before the API's; it fails the run over budget. `phone` alone starts no API stack here.
+#   FLUX_PERF_PHONE_PORT the phone phase's app port (default 18299; its mail catcher takes the next one)
 #   FLUX_PERF_CPUS       the CPU-limited phase's cap for the API and the database each (default 1.0, so the pair stands for a
 #                        2 vCPU host; #850 AC-3, #862). The phase repeats the warm and concurrent runs under it, and the report holds
 #                        them to the targets (p95 at most 50 ms).
@@ -29,9 +32,22 @@ out="${FLUX_PERF_OUT:-$root/perf-results/$(date -u +%Y%m%dT%H%M%SZ)}"
 case "$out" in /*) ;; *) echo "FLUX_PERF_OUT must be absolute" >&2; exit 1 ;; esac
 runs="${FLUX_PERF_RUNS:-20}"
 cold="${FLUX_PERF_COLD:-20}"
-phases=" ${FLUX_PERF_PHASES:-count warm concurrent limited bundle plans cold profile} "
+phases=" ${FLUX_PERF_PHASES:-phone count warm concurrent limited bundle plans cold profile} "
 phase() { case "$phases" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 mkdir -p "$out"
+
+# The phone's sheets (#1689): Chromium at 390x844 with 4x CPU throttling and Fast 4G, on its own UI stack (scripts/check_ui.sh), run before the
+# API's stack so the two never share the host. Over budget it fails the run, after the other phases have been measured.
+phone_status=0
+if phase phone; then
+  echo "Phone sheets (Chromium, 4x CPU, Fast 4G)..."
+  phone_port="${FLUX_PERF_PHONE_PORT:-18299}"
+  FLUX_UI_BROWSER=chromium FLUX_UI_PORT="$phone_port" FLUX_UI_MAILPIT_PORT=$((phone_port + 1)) FLUX_UI_SCREENSHOT_DIR="$out/phone" \
+    ./scripts/check_ui.sh phone_performance > "$out/phone.log" 2>&1 || phone_status=$?
+  grep -E '^phone |^(OK|FAILED)|Error' "$out/phone.log" | tee "$out/phone.txt" || true
+  if [ "$phone_status" != 0 ]; then echo "The phone's sheets missed a #1689 budget, or the measurement failed (see $out/phone.log)" >&2; fi
+  if [ "$(echo $phases)" = phone ]; then echo "Results: $out"; exit "$phone_status"; fi
+fi
 
 export POSTGRES_USER=flux POSTGRES_DB=flux
 export POSTGRES_PASSWORD="flux-perf-$$-$(date +%s)"
@@ -245,7 +261,7 @@ if [ -s "$out/measure.jsonl" ]; then
   python3 scripts/perf_report.py "$out/measure.jsonl" "$out/api.log" --json "$out/report.json" --targets $enforce > "$out/report.md" || report_status=$?
   cat "$out/report.md"
 else : > "$out/report.md"; fi
-for extra in idle.txt bundle.txt restart.txt; do
+for extra in phone.txt idle.txt bundle.txt restart.txt; do
   if [ -f "$out/$extra" ]; then printf '\n' >> "$out/report.md"; cat "$out/$extra" >> "$out/report.md"; fi
 done
 if [ -f "$out/pool-samples.txt" ]; then
@@ -253,3 +269,4 @@ if [ -f "$out/pool-samples.txt" ]; then
 fi
 echo "Results: $out"
 if [ "$report_status" != 0 ]; then echo "A CPU-limited phase missed the p95 target of 50 ms (FLUX_PERF_ENFORCE=1)" >&2; exit "$report_status"; fi
+if [ "$phone_status" != 0 ]; then echo "The phone's sheets missed a #1689 budget (see $out/phone.txt)" >&2; exit "$phone_status"; fi
