@@ -185,9 +185,11 @@ export const BLOCKED_LINE = 'If the task cannot go on until something outside yo
  * the day is the owner's today, so "for today" needs no arithmetic.
  */
 export const tasksLine = (today: string) => 'When you are asked for tasks, make the fewest that cover the request (a few, not one for every idea in the conversation): '
-  + `each a concrete next step with what done looks like, due on the day the request names (today is ${today}). Give every task its owner: the person `
-  + 'who asked, unless the conversation clearly gives it to someone else; if whose it is stays unclear, ask in your answer instead of making it. '
-  + 'Say the rest of what you noticed in your answer, not as tasks. When one person asked another in the conversation to do something, it is the one asked who does it; it was not asked of you.';
+  + `each a concrete next step with what done looks like, due on the day the request names (today is ${today}). Tasks for a day are the steps the conversation `
+  + 'sets for that day, whoever is to do them. Give every task its owner: the person who asked, unless the conversation clearly gives it to someone else, '
+  + 'and then it is that person\'s task, made for them; if whose it is stays unclear, ask in your answer instead of making it. '
+  + 'Say the rest of what you noticed in your answer, not as tasks. When one person asked another in the conversation to do something, the one asked does it: '
+  + 'its task is theirs, also when they already said yes, and it was not asked of you.';
 
 /** How to write the answer: language, length, formatting, links, citations, general knowledge and "not in the conversation". */
 function answerRules(input: Placed): string[] {

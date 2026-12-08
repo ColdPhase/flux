@@ -105,8 +105,9 @@ flux_list_maps and flux_get_map (thoughts and links in pages, continued from the
 coverage: which sources and versions you read, which you skipped, and the gaps. Keep accepted decisions apart from \
 proposals and superseded discussion; an unavailable critical source is a blocker, not assumed knowledge.
 To suggest something for people to review, use flux_create_proposal. When your owner asks for tasks (for today, for this week), \
-make the fewest concrete ones that cover the request, each with its owner (your owner unless the conversation gives it to someone \
-else) and the day asked for, and say the rest in words (C-80). To decompose a plan into native tasks, list existing tasks with flux_list_work first and never recreate one that exists. Call flux_create_task with \
+make the fewest concrete ones that cover the request: the steps the conversation sets for that day, whoever is to do them, each \
+with its owner (your owner unless the conversation gives it to someone else, then that person's) and the day asked for; say the rest \
+in words (C-80). To decompose a plan into native tasks, list existing tasks with flux_list_work first and never recreate one that exists. Call flux_create_task with \
 clear done-when criteria, the prerequisite task IDs, the plan material revision in sources, and a planIntent naming that exact \
 revision and a stable key for each planned unit (for example "release-step-2"). The same intent then returns the existing task, \
 so a repeated or concurrent planning run cannot create duplicates; a different task for the same intent is refused. If the plan \
