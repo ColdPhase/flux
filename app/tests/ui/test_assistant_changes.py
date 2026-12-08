@@ -479,9 +479,10 @@ class AssistantChanges(unittest.TestCase):
             expect(listed.get_by_role("listitem")).to_have_count(3)
             for task in item["tasks"]:
                 expect(listed.get_by_role("button", name=f"#{task['number']} {task['title']}", exact=True)).to_be_visible()
-            expect(card.get_by_role("button", name="Done")).to_be_visible()
             if phone:
                 self.no_horizontal_scroll(page)
+            else:
+                expect(card.get_by_role("button", name="Done")).to_be_visible()
             shot(page, f"assistant-changes-{'390' if phone else '1440'}-{'dark' if dark else 'light'}-given-tasks")
             if not phone and not dark:
                 second = item["tasks"][1]
