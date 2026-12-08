@@ -236,7 +236,30 @@ looks ugly"):
   server renders a line break as a break), never "Turn on oven 2. Put the bread…" run together. **A list inside a quote** (`> - item`,
   [#1664](https://github.com/ColdPhase/flux/issues/1664)) is drawn as any list, inside the quote: its "•" or "1." hangs at the quote's
   text edge, inside the bar and on its `--sub` fill, its words 1.5em further in, and the raw `*`/`-` never shows while the line is not
-  being written.
+  being written. **One renderer for what is not being written** ([#1663](https://github.com/ColdPhase/flux/issues/1663)): History's
+  comparison, an earlier version and a Markdown file are drawn by React from the page's own parse (`MarkdownDocument`), never from HTML;
+  the live page draws the same blocks in its editor. **The blocks** ([C-85](../../product/decisions.md), [#1712](https://github.com/ColdPhase/flux/issues/1712)),
+  the same in the editor, its reading, History, an old version and a file, on the phone and the computer:
+  - **Checklist** (`- [ ] item`, `- [x] item`; `[X]` is done and stays as typed): an 18 px box in the bullet's place, radius 5, `--el` with a
+    1.5 px `--t3` edge; done, it is filled `--inv` with an `--oninv` tick, and the item's words turn `--t3` (never struck through). On a
+    touch screen the box is 20 px in a 44 px target. A click or a tap on the box (or Space on it) ticks it: only the one character between
+    the brackets changes in the shared text (` ` ↔ `x`), one Undo takes it back. The item's words are written as any line; Enter at the end
+    of an item starts `- [ ] `, Enter on an empty item ends the list. A person who can only read sees the boxes and cannot tick them. Old
+    pages whose agents wrote `- [ ]` draw as boxes with their text unchanged. The box is a checkbox named by the item's words.
+  - **Note** (`> [!NOTE]`, then the text on `> ` lines; GitHub's alert): a `--sub` block, radius `--r` (14), padding 12 / 16, the
+    `info` icon (18 px, `--t2`) and the word "Note" (`--fs-md`, 600, `--t1`) on its first line, the text under the word in `--t2`. No
+    quote bar. **Warning** (`> [!WARNING]`): the same block on `--el` with a 1 px `--line2` edge, the `warning` triangle in `--t1` and the word
+    "Warning". **No colour** tells them apart (coordinator answer on #1712): the icon, the word and the surface do. A callout is a `note`
+    named by its kind. `[!TIP]`, `[!IMPORTANT]` and `[!CAUTION]` stay plain quotes with their first line as written. While the caret is on
+    its first line, that line shows `> [!NOTE]` to be written.
+  - **Code block** (a ```` ``` ```` fence): the code block of a message (§ 6, Formatted text in a message): `--sub`, a 1 px `--line`,
+    radius `--r-sm`, the quiet bar with the language (mono, `--t3`) and **Copy** (it reads "Copied" for two seconds and copies the code
+    without its fences), Geist Mono and no syntax colours. In History, an old version and a file a long line scrolls sideways inside the
+    block, never the page; on the live page the code stays editable in place and a long line wraps at the block's edge. The fences show
+    only while the caret is on them.
+  - **Quote** (`> text`): the `--line2` bar on `--sub`, as before, with a list inside it as above. **Divider** (`---` alone on its line):
+    a 1 px `--line` hairline.
+  - Search snippets and a page's one-line excerpt drop `[ ]`, `[x]`, `[!NOTE]` and `[!WARNING]` and keep the words.
 - **The map:** a label sits on a free part of its own line, never on another label or under a thought; a line with no free part (two
   thoughts side by side) keeps its label at its middle, raised over the thoughts' edges, never hidden; the selection's actions never lie
   over another thought (they slide beside it, or rise above it) and never under the map's floating header: where they would lie under it
@@ -803,7 +826,7 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   - **Anything opened over the page takes the first Back, whichever it is:** the message actions sheet, the Create window, Search, a
     Status, Owner, Due, date, time or other choice sheet, every ⋯ menu (a space's, Spaces', the Inbox's, a direct message's), People and
     privacy and the other panels, the photo viewer and the PDF, CSV or text preview, Map options, the map picker, the Wiki's Contents, Page
-    actions and page picker, the navigation drawer. The next Back leaves the page. Over a task or a decision, Back closes the sheet or
+    actions, page picker and Insert sheet, the navigation drawer. The next Back leaves the page. Over a task or a decision, Back closes the sheet or
     menu on top and leaves the panel; the next Back closes the panel. A panel that has an address of its own (a task or a decision named by
     `?open=`, a thread, an agent's chat) keeps it: Back closes it, as before. Closing something with its own control, a choice or Esc
     never needs a second Back. A new overlay uses `Overlay` (it takes this by itself) or `useBackLayer`.
@@ -870,6 +893,7 @@ inside a screen (the Create window), not for the views of a space.
 | `T` | Create a task from a message |
 | `1`–`4` | Task state |
 | `[` | Collapse the sidebar |
+| `/` | In a Wiki page, at the start of a line or after a space: the insert menu ([Wiki](#wiki)) |
 | `Esc` | Close a panel or menu |
 
 The keys show next to their actions in menus. In the Inbox, `R` on a decision opens Discuss (the decision's panel with the cursor in its "Write about this decision…", [A decision's discussion](#a-space-header-conversation-and-message-actions)) and on a blocked task its "Write to this task" (persona round 6: Shortcuts says so).
@@ -1205,8 +1229,8 @@ These functional rules from UI116-4 remain required:
     round fill, because they stand on the photo. The bottom bar holds Download; nothing else
     takes its place.
   - **A Markdown file reads as a Wiki page** ([#1663](https://github.com/ColdPhase/flux/issues/1663)): the Wiki's prose on the sheet,
-    with its headings, tables (the Wiki's table card, bold and links in the cells), links, rules, lists, task lists (a read-only 14 px box
-    where the bullet would be: a `--t3` outline, or `--inv` with an `--oninv` tick when done), code and quotes, in a space, a thread and a direct message alike. It is read with the Wiki page's own
+    with its headings, tables (the Wiki's table card, bold and links in the cells), links, rules, lists, task lists (the Wiki's checklist box,
+    read only), Note and Warning callouts, code blocks with Copy and quotes, in a space, a thread and a direct message alike. It is read with the Wiki page's own
     Markdown parser and drawn by React from that parse, never as HTML (C-60): raw HTML and a script are the file's words, an image is a
     link to its address (nothing is fetched), and only `http(s)` and `mailto` addresses are links, opening a new tab. **View source**
     shows the file's exact text. A chat message keeps its own small subset (below); only the file is a document.
@@ -2286,6 +2310,27 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   as `\|`, so the row keeps its columns. The page's Markdown changes only by what was typed, character for character on that row's line
   (no re-padding of other cells), so two people writing in two cells of one table both keep their words, and Undo takes back the
   page's last change as anywhere else on the page. The same on the phone (a tap writes in the cell).
+- **The “/” insert menu** ([C-85](../../product/decisions.md), [#1709](https://github.com/ColdPhase/flux/issues/1709)). Typing "/" at
+  the start of a line or after a space opens it under the caret; a "/" inside a word (`and/or`), in a code block or in inline code opens
+  nothing. Letters after the "/" filter the rows by the start of a word of their name ("/tab" leaves Table); ↑ ↓ and Enter, or a click,
+  choose. Esc, a filter with no match, a caret moved away or the "/" deleted close it and leave what was typed as text. The menu is the
+  popover of the system (`--el`, `--sh-pop`, radius `--r`), 300 px wide, 34 px rows in three groups split by a `--line` hairline, each row its
+  icon (`--t2`), its name (`--t1`) and its Markdown in mono `--fs-xs` `--t3` at the right end (kept, coordinator answer); the footer reads
+  "↑ ↓ choose · Enter insert · Esc close". It is a listbox tied to the page's text (`aria-activedescendant`): the focus stays in the text.
+  The conversation's composer keeps its own "/ actions". **The rows**, each with exactly one Markdown form:
+  Heading `## `, Subheading `### `, Bulleted list `- `, Numbered list `1. `, Checklist `- [ ] ` | Table (3 × 2:
+  `| Column 1 | Column 2 | Column 3 |`, `| --- | --- | --- |` and two empty rows `|  |  |  |`, the caret in the first empty cell), Quote
+  `> `, Note `> [!NOTE]` then `> `, Warning `> [!WARNING]` then `> `, Code block (a ```` ```text ```` fence, an empty line with the caret, then a
+  closing ```` ``` ```` fence), Divider `---` | Image or file (the file picker, #1711), Task (find a task of the space, or **Create task “…”** from the
+  words typed in its search or, with none, the line's words; it inserts `[#14 Two drills still out](flux:work/<id>)`; a task made here is
+  made as Create makes it, its card posted in the space's conversation; the task's chip says its `#14` itself, so a link text that starts with it is not read twice, in the editor, its reading and History alike), Link to a page (the ⌘K link picker). The chosen row replaces the
+  "/" and its letters in one change. After words on the line a block starts on a new line; a table or a divider under a line of text gets a
+  blank line before it (otherwise Markdown reads the text as part of it), as does a callout under a quote's line, and a table or a callout above a line of text gets one after it.
+  One Undo puts back the text as it was before the insert, the typed "/…" included; Redo inserts it again. **On the phone** "/" on the
+  keyboard (and the "+" at the end of the bar above it, #1710) opens the **Insert** sheet: the grabber, "Insert" and ×, the same rows in the
+  same order with the same names and icons, in two columns of 52 px rows, each icon on a 36 px `--sub` tile (radius `--r-sm`), and no
+  Markdown hints; under them "The same list on the computer: type / on a new line." in `--t3`. The keyboard hides while the sheet is open
+  and comes back with the caret in the new block; Back or × closes it and the typed "/" stays as text.
 - **The save line is calm** (founder check, Hubert 2026-11-17: it flickered and jumped at every key). What is typed is kept
   in the tab from the first key, so while the person writes the line keeps "Saved · just now" (its time moving on quietly) and
   never swaps to "Saving…" at a key. "Saving…" shows only once text has waited about a second with no save finished; a problem
@@ -2298,7 +2343,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   lines that says "−1" over nothing struck (round 15 daily P3-7). **The current version by its address** (`/versions/N` of the page's own
   version, as Search links a match) opens the page itself, never "You are reading a saved version" (round 15 new P2-4); only an earlier
   version has the reader. **The first version** has nothing before it: "Version 1, the first" with no "+N −M", the page as it was written with nothing
-  underlined, or "The page started with no text." (round 14 new d). In the comparison, added text is underlined only (no fill, no grey bar under a
+  underlined, or "The page started with no text." (round 14 new d). History and an earlier version are drawn from the versions' Markdown by the one renderer (`MarkdownDocument`, [#1663](https://github.com/ColdPhase/flux/issues/1663)): a `flux:` reference is the page's chip, a heading has its `section-N` anchor for Contents, and the comparison pairs the two versions' blocks, items, rows and words. A box ticked between two versions shows the item once as removed and once as added. In the comparison, added text is underlined only (no fill, no grey bar under a
   heading) and removed text is struck through in `--t3`. **Restore lives in one place** (founder question and coordinator decision, Hubert
   2026-11-17, [#1424](https://github.com/ColdPhase/flux/issues/1424)): the chosen version's row in that list carries
   **Restore this version**, only when it is not the current version. There is no separate Restore button at the top

@@ -341,6 +341,16 @@ function draw(state: EditorState): DecorationSet {
 
 // ——— Writing in a cell.
 
+/** Lines as one line: each line break, with the spaces around it and any empty lines, is one space (WebKit pasted `\r\n` with a space of
+ * its own, "three  four", #1715 review). */
+function flatten(text: string): string {
+  const lines = text.split(/\r\n?|\n/);
+  if (lines.length === 1) return text;
+  const last = lines.length - 1;
+  return lines.map((line, index) => { const start = index ? line.trimStart() : line; return index < last ? start.trimEnd() : start; })
+    .filter((line, index) => line || index === 0 || index === last).join(' ');
+}
+
 /** A cell holds one line of a row: a line break becomes a space and a `|` is written escaped, so the row keeps its columns. */
 const oneLine = EditorState.transactionFilter.of((transaction) => {
   if (!transaction.docChanged) return transaction;
@@ -349,7 +359,7 @@ const oneLine = EditorState.transactionFilter.of((transaction) => {
   transaction.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
     const text = inserted.toString();
     const before = transaction.startState.doc.sliceString(Math.max(0, from - 1), from);
-    const clean = text.replace(/\r\n?|\n/g, ' ').replace(/(\\*)\|/g, (whole, slashes: string, offset: number) =>
+    const clean = flatten(text).replace(/(\\*)\|/g, (whole, slashes: string, offset: number) =>
       ((slashes.length + (offset === 0 && before === '\\' ? 1 : 0)) % 2 ? whole : `${slashes}\\|`));
     if (clean !== text) changed = true;
     specs.push({ from, to, insert: clean });
@@ -474,6 +484,9 @@ class CellEditors {
       if (!cell) return;
       const changes: ChangeSpec[] = [];
       transaction.changes.iterChanges((from, to, _fromB, _toB, inserted) => changes.push({ from: cell.from + from, to: cell.from + to, insert: inserted.toString() }));
+      // A cell that ends in a backslash right before its pipe (a compact table, `|a\|b|`) would escape the pipe and lose a column: a
+      // space goes between them, which the table does not show (#1715 review).
+      if (transaction.docChanged && /(^|[^\\])(\\\\)*\\$/.test(transaction.state.doc.toString()) && this.view.state.doc.sliceString(cell.to, cell.to + 1) === '|') changes.push({ from: cell.to, insert: ' ' });
       const range = transaction.state.selection.main;
       this.view.dispatch({ changes, selection: EditorSelection.range(cell.from + range.anchor, cell.from + range.head), annotations: own.of(true),
         userEvent: transaction.annotation(Transaction.userEvent) ?? (transaction.docChanged ? 'input' : 'select') });
@@ -796,6 +809,12 @@ function besideTable(direction: 1 | -1) {
   };
 }
 
+/** Puts the caret in a cell of the table that starts at `at` (a table just inserted from "/", C-85: its first empty cell). */
+export function writeInCell(view: EditorView, at: number, row: number, column: number) {
+  const table = tableAt(view.state, at);
+  if (table) goTo(view, row, column, 'start', table);
+}
+
 /** Whether the person is writing in one of this page's table cells (their caret is shown to the others then too). */
 export const writingInCell = (view: EditorView) => !!view.plugin(cellEditors)?.editor?.hasFocus;
 
@@ -815,3 +834,4 @@ export function tablesForTest(state: EditorState) {
   return tablesOf(state).map((table) => ({ from: table.from, to: table.to, columns: table.columns, align: table.align,
     rows: table.rows.map((row) => row.cells.map((cell) => ({ text: state.doc.sliceString(cell.from, cell.to), from: cell.from, to: cell.to }))) }));
 }
+export { flatten as flattenForTest };

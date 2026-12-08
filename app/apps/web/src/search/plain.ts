@@ -21,8 +21,10 @@ function withoutTags(text: string): string {
 
 function clean(text: string): string {
   return withoutTags(text.replace(/\r\n?/g, '\n'))
-    // Block markers at the start of a line: headings, quotes, list bullets, numbered lists.
+    // Block markers at the start of a line: headings, quotes, list bullets, numbered lists, then a checklist's box and a callout's
+    // `[!NOTE]` / `[!WARNING]` (C-85), which are the page's drawing, not its words.
     .replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/gm, '')
+    .replace(/^[ \t]*(?:>[ \t]?|[-*+][ \t]+)*[ \t]*(?:\[[ xX]\][ \t]+|\[!(?:NOTE|WARNING)\][ \t]*$)/gim, '')
     // Table separator rows, then the cell pipes.
     .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/gm, '')
     .replace(/^[ \t]*\|/gm, '').replace(/\|[ \t]*$/gm, '')

@@ -1,16 +1,22 @@
-import { Autolink, Strikethrough, Table, parser as commonMark } from '@lezer/markdown';
+import { Autolink, Strikethrough, Table, TaskList, parser as commonMark } from '@lezer/markdown';
 import { TreeFragment, type ChangedRange, type Input, type SyntaxNode, type Tree } from '@lezer/common';
-import { EditorState, StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
+import { EditorState, Facet, StateEffect, StateField, type ChangeSpec, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { DocMention, NativeWorkRow } from '@flux/contracts';
+import { withoutOwnNumber } from '../docs/markdownDocument.js';
 
 // The Wiki page edited where it is read (#869). The text stays Markdown, the one shared Y.Text that live co-editing,
 // import, export and the saved versions use; this extension only draws it as the page. Headings, emphasis, lists,
 // quotes, code, rules, links and tables look as they read, and the marks that make them appear on the line (or inside
 // the span) where the caret is, so they can be changed by typing. A reference to a task, decision or page is the same
-// chip or card the reader shows. Nothing here changes the text.
+// chip or card the reader shows. A checklist's box, a Note's and a Warning's head and a code block's bar (C-85) are drawn
+// here too; the box ticks by changing the one character between its brackets. Nothing else here changes the text.
 
-const markdown = commonMark.configure([Table, Strikethrough, Autolink]);
+const markdown = commonMark.configure([Table, Strikethrough, Autolink, TaskList]);
+
+/** Where one change ends for Undo: the page's source closes its Undo step here (`Y.UndoManager.stopCapturing`). */
+export const undoStop = Facet.define<() => void>();
+export function stopUndoCapture(state: EditorState) { for (const stop of state.facet(undoStop)) stop(); }
 
 /** The editor's text as the parser reads it, without copying the whole document. */
 class TextInput implements Input {
@@ -57,7 +63,9 @@ export const refData = StateField.define<RefData>({
 export interface TableControls { addRow(): void; addColumn(): void; writeAsMarkdown(): void }
 /** A reference's chip or card is drawn by React (the reader's own marks); the widget gives it a place. */
 export type RefMarkSpec = { kind: 'glyph' | 'word'; row: NativeWorkRow } | { kind: 'decision'; row: NativeWorkRow } | { kind: 'page' }
-  | { kind: 'table'; controls: TableControls };
+  | { kind: 'table'; controls: TableControls }
+  /** A code block's bar (C-85): its language and Copy, which reads the code when pressed. */
+  | { kind: 'code'; lang: string | null; code: () => string; select: () => void };
 export class RefHosts {
   private hosts = new Map<HTMLElement, { key: string; mark: RefMarkSpec }>();
   private listeners = new Set<() => void>();
@@ -113,7 +121,8 @@ export class RefChip extends WidgetType {
     };
     if (this.row?.kind === 'work') {
       link.classList.add('doc-task');
-      link.textContent = label;
+      // The chip says the task's `#number` itself, so a link text that starts with it (`[#14 Two drills]`) is not read twice.
+      link.textContent = withoutOwnNumber(label, this.row.number);
       host('doc-task__mark', 'start', { kind: 'glyph', row: this.row });
       host('doc-task__word', 'end', { kind: 'word', row: this.row });
     } else if (this.row?.kind === 'decision' && card) {
@@ -144,9 +153,156 @@ class Bullet extends WidgetType {
   }
 }
 
+/** The open or done state of the checklist item on the line at `at`, and the one character that ticks it (between its brackets). */
+export function taskAt(state: EditorState, at: number): { done: boolean; mark: number } | null {
+  const line = state.doc.lineAt(at);
+  let found: { done: boolean; mark: number } | null = null;
+  state.field(syntax).tree.iterate({
+    from: line.from, to: line.to,
+    enter(node) {
+      if (found) return false;
+      if (node.name === 'TaskMarker' && state.doc.lineAt(node.from).number === line.number) {
+        found = { done: /x/i.test(state.doc.sliceString(node.from + 1, node.to - 1)), mark: node.from + 1 };
+        return false;
+      }
+      return true;
+    },
+  });
+  return found;
+}
+/** Ticking a checklist item (C-85): only the character between its brackets changes, ` ` to `x` or back. */
+export function tickChange(state: EditorState, at: number): ChangeSpec | null {
+  const task = taskAt(state, at);
+  return task ? { from: task.mark, to: task.mark + 1, insert: task.done ? ' ' : 'x' } : null;
+}
+/** Ticks the item on the line at `at`, as one step of Undo; never on a page that can only be read. */
+export function tick(view: EditorView, at: number) {
+  if (view.state.readOnly || !view.state.facet(EditorView.editable)) return false;
+  const changes = tickChange(view.state, at);
+  if (!changes) return false;
+  stopUndoCapture(view.state);
+  view.dispatch({ changes, userEvent: 'input.tick' });
+  stopUndoCapture(view.state);
+  return true;
+}
+
+/** A 16 × 16 line icon drawn for a widget, as the app's icons are drawn. */
+function icon(size: number, stroke: number, parts: [string, Record<string, string>][]) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [name, value] of Object.entries({ width: String(size), height: String(size), viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+    'stroke-width': String(stroke), 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(name, value);
+  for (const [tag, attributes] of parts) {
+    const part = document.createElementNS(NS, tag);
+    for (const [name, value] of Object.entries(attributes)) part.setAttribute(name, value);
+    svg.append(part);
+  }
+  return svg;
+}
+
+/** A checklist item's box in place of its `- [ ] ` (C-85): a checkbox named by the item's words; a click or Space ticks it. */
+class CheckBox extends WidgetType {
+  constructor(readonly done: boolean, readonly words: string, readonly locked: boolean) { super(); }
+  eq(other: CheckBox) { return other.done === this.done && other.words === this.words && other.locked === this.locked; }
+  toDOM(view: EditorView) {
+    const slot = document.createElement('span');
+    slot.className = 'cm-md-check-slot';
+    const box = document.createElement('span');
+    box.className = 'cm-md-check';
+    box.setAttribute('role', 'checkbox');
+    box.setAttribute('aria-checked', String(this.done));
+    box.setAttribute('aria-label', this.words || (this.done ? 'Done' : 'Not done'));
+    if (this.locked) box.setAttribute('aria-disabled', 'true');
+    else box.tabIndex = 0;
+    if (this.done) box.append(icon(12, 2.2, [['path', { d: 'M3.5 8.5l3 3 6-7' }]]));
+    const run = () => { if (slot.isConnected) tick(view, view.posAtDOM(slot)); };
+    // The press keeps the caret and the focus where they are; the click ticks.
+    slot.addEventListener('mousedown', (event) => event.preventDefault());
+    slot.addEventListener('click', (event) => { event.preventDefault(); run(); });
+    box.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); run(); } });
+    slot.append(box);
+    return slot;
+  }
+  ignoreEvent() { return true; }
+}
+
+/** A Note's or a Warning's first line, `> [!NOTE]`, while it is not written: its icon and its word (C-85). */
+class CalloutHead extends WidgetType {
+  constructor(readonly kind: 'note' | 'warning') { super(); }
+  eq(other: CalloutHead) { return other.kind === this.kind; }
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'cm-md-callout-head';
+    span.setAttribute('aria-hidden', 'true');
+    // The `info` and `warning` icons of the app's set (ui/Icon.tsx).
+    span.append(icon(18, 1.5, this.kind === 'note'
+      ? [['circle', { cx: '8', cy: '8', r: '6' }], ['path', { d: 'M8 7.3v3.7' }], ['circle', { cx: '8', cy: '5.1', r: '.8', fill: 'currentColor', stroke: 'none' }]]
+      : [['path', { d: 'M8 2.4l6.2 10.8H1.8z' }], ['path', { d: 'M8 6.6v3' }], ['circle', { cx: '8', cy: '11.4', r: '.8', fill: 'currentColor', stroke: 'none' }]]));
+    const word = document.createElement('span');
+    word.className = 'cm-md-callout-word';
+    word.textContent = this.kind === 'note' ? 'Note' : 'Warning';
+    span.append(word);
+    return span;
+  }
+}
+
+/** The code of the fenced block whose opening fence is at `at`, as Copy gives it: without its fences, its quote marks or its indent. */
+export function codeAt(state: EditorState, at: number): string {
+  let fence: SyntaxNode | null = null;
+  state.field(syntax).tree.iterate({ from: at, to: at, enter(node) { if (node.name === 'FencedCode' && node.from <= at) { fence = node.node; return false; } return true; } });
+  const found = fence as SyntaxNode | null;
+  const code = found?.getChild('CodeText');
+  if (!found || !code) return '';
+  const line = state.doc.lineAt(found.from);
+  const prefix = state.doc.sliceString(line.from, found.from);
+  const quoted = /^(?:[ \t]*>[ \t]?)+/.test(prefix);
+  return state.doc.sliceString(code.from, code.to).split('\n').map((text, index) => {
+    if (index === 0) return text;
+    if (quoted) return text.replace(/^(?:[ \t]*>[ \t]?)+/, '');
+    return text.slice(Math.min(prefix.length, /^[ \t]*/.exec(text)![0].length));
+  }).join('\n');
+}
+
+/** A code block's bar, while its opening fence is not written: React draws its language and Copy in the place it gives (`hosts`). */
+class CodeBarWidget extends WidgetType {
+  constructor(readonly lang: string | null, readonly hosts: RefHosts) { super(); }
+  eq(other: CodeBarWidget) { return other.lang === this.lang; }
+  toDOM(view: EditorView) {
+    const bar = document.createElement('span');
+    bar.className = 'cm-md-codebar msg-codeblock__bar';
+    const at = () => (bar.isConnected ? view.posAtDOM(bar) : -1);
+    this.hosts.add(bar, { kind: 'code', lang: this.lang, code: () => (at() < 0 ? '' : codeAt(view.state, at())), select: () => {
+      const from = at();
+      const fence = from < 0 ? null : view.state.doc.lineAt(from);
+      const end = fence && fence.number < view.state.doc.lines ? view.state.doc.line(fence.number + 1) : null;
+      if (end) { view.focus(); view.dispatch({ selection: { anchor: end.from, head: Math.max(end.from, codeEnd(view.state, from)) } }); }
+    } });
+    return bar;
+  }
+  destroy(dom: HTMLElement) { this.hosts.remove(dom); }
+  ignoreEvent() { return true; }
+}
+function codeEnd(state: EditorState, at: number) {
+  let end = at;
+  state.field(syntax).tree.iterate({ from: at, to: at, enter(node) { if (node.name === 'FencedCode') { end = node.node.getChild('CodeText')?.to ?? at; return false; } return true; } });
+  return end;
+}
+
 class Rule extends WidgetType {
   eq() { return true; }
   toDOM() { const span = document.createElement('span'); span.className = 'cm-md-rule'; span.setAttribute('role', 'separator'); return span; }
+}
+
+/** A callout's first line (C-85): GitHub's alert marker alone on it. The other kinds (`[!TIP]`…) stay quotes. */
+export const CALLOUT_LINE = /^\[!(NOTE|WARNING)\][ \t]*$/i;
+/** Whether a quote is a Note or a Warning: its first block is a paragraph whose first line is the marker. */
+function calloutKind(state: EditorState, quote: SyntaxNode): 'note' | 'warning' | null {
+  let first = quote.firstChild;
+  while (first?.name === 'QuoteMark') first = first.nextSibling;
+  if (first?.name !== 'Paragraph') return null;
+  const line = state.doc.lineAt(first.from);
+  const kind = CALLOUT_LINE.exec(state.doc.sliceString(first.from, Math.min(line.to, first.to)))?.[1];
+  return kind ? (kind.toLowerCase() as 'note' | 'warning') : null;
 }
 
 /** Whether a selection range touches [from, to] while the person writes here. */
@@ -173,6 +329,8 @@ function build(state: EditorState, ranges: readonly { from: number; to: number }
     all.push(Decoration.line({ class: className, ...(style ? { attributes: { style } } : {}) }).range(state.doc.lineAt(position).from));
   };
   const hide = (from: number, to: number) => { if (to > from) all.push(Decoration.replace({}).range(from, to)); };
+  /** The first lines of the callouts drawn as their heads: their quote mark is in the head. */
+  const heads = new Set<number>();
   const spaceAfter = (to: number) => (/[ \t]/.test(state.doc.sliceString(to, to + 1)) ? to + 1 : to);
   for (const { from, to } of ranges) {
     tree.iterate({
@@ -217,24 +375,43 @@ function build(state: EditorState, ranges: readonly { from: number; to: number }
         if (name === 'URL') { all.push(Decoration.mark({ class: 'cm-md-link' }).range(node.from, node.to)); return false; }
         if (name === 'Escape') { if (!touches(state, node.from, node.to)) hide(node.from, node.from + 1); return false; }
         if (name === 'Blockquote') {
-          for (let line = state.doc.lineAt(node.from); ; line = state.doc.line(line.number + 1)) {
-            lineClass(line.from, 'cm-md-quote');
+          // A Note or a Warning (C-85) is its own block: its head line reads as its icon and word until the caret is on it.
+          const kind = calloutKind(state, node.node);
+          const head = state.doc.lineAt(node.from), end = state.doc.lineAt(node.to);
+          for (let line = head; ; line = state.doc.line(line.number + 1)) {
+            lineClass(line.from, kind ? `cm-md-callout cm-md-callout--${kind}${line.number === head.number ? ' cm-md-callout--first' : ''}${line.number === end.number ? ' cm-md-callout--last' : ''}` : 'cm-md-quote');
             if (line.to >= node.to || line.number >= state.doc.lines) break;
           }
+          if (kind && !lineTouched(state, head.from)) { heads.add(head.from); all.push(Decoration.replace({ widget: new CalloutHead(kind) }).range(head.from, head.to)); }
           return true;
         }
-        if (name === 'QuoteMark') { if (!lineTouched(state, node.from)) hide(node.from, spaceAfter(node.to)); return false; }
+        if (name === 'QuoteMark') { if (!lineTouched(state, node.from) && !heads.has(state.doc.lineAt(node.from).from)) hide(node.from, spaceAfter(node.to)); return false; }
         if (name === 'ListMark') {
           const item = node.node.parent;
           let depth = 0;
           for (let up = item; up; up = up.parent) if (up.name === 'ListItem') depth++;
           const line = state.doc.lineAt(node.from);
           const ordered = item?.parent?.name === 'OrderedList';
-          lineClass(line.from, 'cm-md-li', `--md-depth:${depth}`);
           // A list inside a quote (#1664) starts after the quote's `> ` marks, which hide on their own: its "•" or number takes the place
           // of the marker and the indent after those marks, so it hangs at the quote's text edge like any list at its column's.
           const before = state.doc.sliceString(line.from, node.from);
           const quoted = /^(?:[ \t]*>[ \t]?)*/.exec(before)![0].length;
+          const marker = item?.getChild('Task')?.getChild('TaskMarker');
+          if (marker && state.doc.lineAt(marker.from).number === line.number && /^\s*$/.test(before.slice(quoted))) {
+            // A checklist item (C-85): its box stands for `- [ ] `, always, so it can be ticked while the item is written; the marks show
+            // only when the caret is before its words (Home, or a step left from them), where they can be changed by typing.
+            const done = /x/i.test(state.doc.sliceString(marker.from + 1, marker.to - 1));
+            const start = line.from + quoted, end = spaceAfter(marker.to);
+            lineClass(line.from, `cm-md-li cm-md-task${done ? ' cm-md-task--done' : ''}`, `--md-depth:${depth}`);
+            const writing = state.field(focused) && state.selection.ranges.some((range) => range.from < end && range.to >= start);
+            if (!writing) {
+              const words = state.doc.sliceString(end, line.to).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '').trim();
+              const box = Decoration.replace({ widget: new CheckBox(done, words, state.readOnly) });
+              all.push(box.range(start, end)); atomic.push(box.range(start, end));
+            }
+            return false;
+          }
+          lineClass(line.from, 'cm-md-li', `--md-depth:${depth}`);
           if (!lineTouched(state, node.from) && /^\s*$/.test(before.slice(quoted))) {
             all.push(Decoration.replace({ widget: new Bullet(ordered ? state.doc.sliceString(node.from, node.to) : null) }).range(line.from + quoted, spaceAfter(node.to)));
           }
@@ -245,10 +422,15 @@ function build(state: EditorState, ranges: readonly { from: number; to: number }
           for (let number = first.number; number <= last.number; number++) {
             const line = state.doc.line(number);
             const edge = name === 'FencedCode' && (number === first.number || (number === last.number && /^\s*(`{3,}|~{3,})\s*$/.test(line.text)));
-            // The fences read as the block's edges until the caret is on them.
+            // The fences read as the block's edges until the caret is on them; the opening one is the bar with the language and Copy (C-85).
             const quiet = edge && !lineTouched(state, line.from);
-            lineClass(line.from, `cm-md-pre${number === first.number ? ' cm-md-pre--first' : ''}${number === last.number ? ' cm-md-pre--last' : ''}${edge ? ' cm-md-fence' : ''}${quiet ? ' cm-md-fence--quiet' : ''}`);
-            if (quiet) hide(line.from, line.to);
+            const bar = quiet && name === 'FencedCode' && number === first.number;
+            lineClass(line.from, `cm-md-pre${number === first.number ? ' cm-md-pre--first' : ''}${number === last.number ? ' cm-md-pre--last' : ''}${edge ? ' cm-md-fence' : ''}${bar ? ' cm-md-fence--bar' : quiet ? ' cm-md-fence--quiet' : ''}`);
+            if (bar) {
+              const info = node.node.getChild('CodeInfo');
+              const lang = info ? state.doc.sliceString(info.from, info.to).trim().split(/\s+/)[0]!.slice(0, 32) || null : null;
+              all.push(Decoration.replace({ widget: new CodeBarWidget(lang, hosts) }).range(line.from, line.to));
+            } else if (quiet) hide(line.from, line.to);
           }
           return false;
         }
@@ -273,7 +455,8 @@ function build(state: EditorState, ranges: readonly { from: number; to: number }
       else if (child.name === 'URL') url = child;
     }
     const open = marks[0], close = marks[1];
-    if (!open || !close || open.from !== node.from) return;
+    // `[words]` with no address is its own text, brackets and all (`[!TIP]` stays as written, C-85).
+    if (!open || !close || open.from !== node.from || !url) return;
     const href = url ? state.doc.sliceString(url.from, url.to) : '';
     const ref = REF.exec(href);
     const active = touches(state, node.from, node.to);
@@ -314,7 +497,7 @@ function preview(hosts: RefHosts) {
     atomic: DecorationSet;
     constructor(view: EditorView) { ({ all: this.decorations, atomic: this.atomic } = build(view.state, view.visibleRanges, hosts)); }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged
+      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged || update.startState.readOnly !== update.state.readOnly
         || update.startState.field(refData) !== update.state.field(refData) || update.startState.field(focused) !== update.state.field(focused)) {
         ({ all: this.decorations, atomic: this.atomic } = build(update.state, update.view.visibleRanges, hosts));
       }
