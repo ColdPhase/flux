@@ -46,18 +46,14 @@ describe('agents split a task into subtasks, and a task keeps the message it cam
     await scene.complete(run.runId);
   });
 
-  test('#841: a subtask for the owner is made at once, one for another person waits for the owner\'s OK, and the parent counts them', async () => {
+  test('#841, #1656: a subtask for the owner and one for another person are both made at once, and the parent counts them', async () => {
     const parent = await scene.task(scene.owner, 'Calibrate the overflow sensor');
     const run = await scene.liveRun();
     const mine = JSON.parse(text((await run.call('flux_create_task', { task: { title: 'Compare the last 40 readings', parentTaskId: parent.id } })).message)) as { workId: string };
-    const waiting = await run.call('flux_create_task', { task: { title: 'Weigh the full barrel on Thursday', parentTaskId: parent.id, owner: scene.peer.id } });
-    assert.match(text(waiting.message), /^Waiting for /, 'a task for another person is a proposal');
-    let object = await detail(parent.id);
-    assert.equal(object.kind, 'work');
-    assert.deepEqual(object.kind === 'work' ? object.subtasks?.map((subtask) => subtask.title) : null, ['Compare the last 40 readings'], 'only what exists is listed');
-    // Approve all: the proposal becomes a subtask of the same task, now Jonas's.
-    expectStatus(await scene.owner.browser.request('POST', assistantRunChangesActionPath(run.runId, 'apply'), { body: {} }), 200);
-    object = await detail(parent.id);
+    const theirs = await run.call('flux_create_task', { task: { title: 'Weigh the full barrel on Thursday', parentTaskId: parent.id, owner: scene.peer.id } });
+    assert.ok((JSON.parse(text(theirs.message)) as { workId?: string }).workId, 'the agent decides whom a subtask is for: it is no proposal');
+    // Both are subtasks of the same task; the second is Jonas's.
+    const object = await detail(parent.id);
     const subtasks = object.kind === 'work' ? object.subtasks ?? [] : [];
     assert.deepEqual(subtasks.map((subtask) => [subtask.title, subtask.owner?.id ?? null]), [['Compare the last 40 readings', null], ['Weigh the full barrel on Thursday', scene.peer.id]]);
     // The parent does not wait for them: it can be worked on while they are open.

@@ -115,12 +115,15 @@ describe('A local client follows the owner\'s rights and waits like the assistan
     assert.deepEqual((await rows()).map((row) => [row.state, row.wait_reason]), [['waiting', 'others']]);
   });
 
-  test('a task for another person waits as a proposal; one for the owner is made at once', async () => {
+  test('a task for another person is made at once, theirs, as one for the owner is (#1656, C-18); under Ask me first it waits', async () => {
     await reset();
-    const forPeer = await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Jonas', owner: peer.id } });
-    assert.match(text(forPeer), /^Waiting for /);
-    assert.equal((await titled('For Jonas')).length, 0);
+    assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Jonas', owner: peer.id } })).workId);
+    assert.deepEqual((await titled('For Jonas')).map((task) => task.owner_user_id), [peer.id]);
     assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Ada', owner: owner.id } })).workId);
+    await setMayDo('ask');
+    assert.match(text(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'Asked for Jonas', owner: peer.id } })), /^Waiting for /);
+    assert.equal((await titled('Asked for Jonas')).length, 0);
+    assert.deepEqual((await rows()).filter((row) => row.state === 'waiting').map((row) => row.wait_reason), ['ask']);
   });
 
   test('Undo takes back that one change and never the client\'s earlier work', async () => {

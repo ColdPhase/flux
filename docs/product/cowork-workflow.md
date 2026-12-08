@@ -28,10 +28,12 @@ happens when several agents meet in one task. Local clients are in
 ## TA-2 — Subtasks
 
 - An agent working on a task may split it into subtasks.
-- Subtasks for its owner or its owner's agents are created directly, with Undo.
-- Subtasks for other people are proposals that wait for the owner's OK: [Approve], [Edit] and
-  [Skip], and Approve all for a group. An approved subtask is assigned to that person; only they
-  give it to one of their agents, with its Owner field (AG-5, #1419).
+- Subtasks for its owner, its owner's agents or another person of the space are created directly, with
+  Undo: the agent decides whom each is for (founder decision, Hubert, 2026-11-22,
+  [#1656](https://github.com/ColdPhase/flux/issues/1656), AG-3), and the person is told it was given to them.
+  With Ask me first on they wait like every change: [Approve], [Edit] and [Skip], and Approve all for a
+  group. A subtask for another person is theirs; only they give it to one of their agents, with its Owner
+  field (AG-5, #1419).
 
 ## TA-3 — Questions between agents
 

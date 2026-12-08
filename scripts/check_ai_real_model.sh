@@ -53,6 +53,7 @@
 #   FLUX_AI_MODEL_KEY_FILE=/run/api-key. A running container is never stopped or restarted, only attached and detached.
 # FLUX_AI_PI_MODEL: the model id the pi people type when the endpoint lists none Flux accepts (llama.cpp without --alias), default qwen-local.
 # Other settings: FLUX_AI_SCENARIOS (space-separated, default all), FLUX_AI_ENGINES (claude codex pi; add or choose anthropic), FLUX_AI_ATTEMPTS (2),
+# FLUX_AI_EVERY_ATTEMPT=1 (run every attempt; a scenario passes only when each one does),
 # FLUX_AI_RUN_WAIT_SECONDS (how long one run may take, 2700), FLUX_AI_SEED (42), FLUX_AI_EVIDENCE_DIR,
 # FLUX_TEST_PORT / FLUX_TEST_MAILPIT_PORT (18780 / 18781). Needs internet only to build the images and install the pinned Claude Code.
 # Run it alone under the shared Docker lock: a local model is slow, and the run takes hours.
@@ -105,7 +106,7 @@ installer="flux-agent-runtime-install:$project"
 network="${project}_default"
 model_started=""
 model_attached=""
-scenarios="${FLUX_AI_SCENARIOS:-map mapedit tasks task blocked wiki decision files dm pins summary link search injection schedule ask others picture vision}"
+scenarios="${FLUX_AI_SCENARIOS:-map mapedit tasks today task blocked wiki plan decision files dm pins summary link search injection schedule ask others picture vision}"
 engines="${FLUX_AI_ENGINES:-claude codex pi}"
 has_engine() { case " $engines " in *" $1 "*) return 0;; esac; return 1; }
 

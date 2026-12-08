@@ -187,7 +187,7 @@ describe('an agent\'s run tells no other person anything by itself (#1089)', () 
     assert.deepEqual(told.map((entry) => [entry.reason, entry.title]), [], 'Jonas got nothing from the agent\'s lines');
   });
 
-  test('a task for someone else that would tell a third person waits as theirs, and its card names both, with the words', async () => {
+  test('a task for someone else that would tell a third person waits because it tells them (#1656: not because it is someone else\'s), and its card names both, with the words', async () => {
     const live = await scene.liveRun();
     assert.match(text((await live.call('flux_create_task', { task: { title: 'Harmless label task', owner: scene.peer.id, status: 'blocked',
       blocker: 'Third-person words, ship it now', waitingFor: scene.outsider.id } })).message), /^Waiting for /);
@@ -195,7 +195,7 @@ describe('an agent\'s run tells no other person anything by itself (#1089)', () 
       changes: { status: 'blocked', blocker: 'Outsider words', waitingFor: scene.outsider.id } })).message), /^Waiting for /);
     const items = (expectStatus(await scene.owner.browser.request('GET', assistantRunChangesPath(live.runId)), 200) as { items: AssistantChange[] }).items;
     assert.deepEqual(items.map((item) => [item.waitReason, item.forPerson?.id ?? null, item.tells[0]?.id ?? null, item.after]), [
-      ['others', scene.peer.id, scene.outsider.id, '“Harmless label task” · Third-person words, ship it now'],
+      ['tells', scene.peer.id, scene.outsider.id, '“Harmless label task” · Third-person words, ship it now'],
       ['others', null, scene.outsider.id, `#${theirs.number} Jonas calibrates the probes · Outsider words`]], 'who it is for, who would read it and what');
     const item = (expectStatus(await scene.owner.browser.request('GET', NEEDS_YOU_PATH), 200) as NeedsYouResponse).items.find((entry) => entry.assistantChanges?.runId === live.runId);
     assert.deepEqual(item?.assistantChanges?.changes.map((change) => [change.forPerson?.id ?? null, change.tells.map((person) => person.id)]), [[scene.peer.id, [scene.outsider.id]], [null, [scene.outsider.id]]]);

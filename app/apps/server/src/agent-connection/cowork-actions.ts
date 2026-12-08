@@ -103,9 +103,9 @@ export function registerAgentCoworkActions(tools: AgentToolRegistry, db: Databas
     }
     const create = async (tx: Transaction) => coWorkUnitCreateInTransaction(tx, claims, command(input, 'cowork.unit.create', taskId,
       { unitKey, expectedTaskVersion, assignmentConnectionId, parent }), COWORK_UNIT_POLICY);
-    // A child unit given to another person's client is another person's thing: it waits for the owner's OK like a task for someone
-    // else (C-18, #859), and Approve repeats this call as the client's own, while its runtime session and parent claim stay live. With
-    // Ask me first on, taking a task or giving a unit to one's own client waits too (#1419).
+    // A child unit given to another person's client is another person's thing: it waits for the owner's OK (C-18, #859; a task for
+    // another person does not since #1656), and Approve repeats this call as the client's own, while its runtime session and parent
+    // claim stay live. With Ask me first on, taking a task or giving a unit to one's own client waits too (#1419).
     if (await viaOwner(db, claims) || parent !== null && await forAnotherPerson(db, claims, assignmentConnectionId))
       return execute(claims)({ ...input, sources: [] } as unknown as ActionInput, 'cowork.unit.create', taskId,
         { unitKey, expectedTaskVersion, assignmentConnectionId, parent, peerRequestClass: input.peerRequestClass },

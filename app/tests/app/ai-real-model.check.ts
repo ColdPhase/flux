@@ -35,6 +35,8 @@ import { addMember, expectStatus, password, person, project as createProject, wo
 const stateFile = `${process.env.FLUX_TEST_STATE_DIR ?? '/state'}/ai-real-model.json`;
 const evidenceDir = process.env.FLUX_AI_EVIDENCE ?? '/evidence';
 const ATTEMPTS = Math.max(1, Number(process.env.FLUX_AI_ATTEMPTS ?? '2'));
+/** FLUX_AI_EVERY_ATTEMPT=1: run every attempt and pass only when each one does ("3 of 3 runs", #1655), instead of stopping at the first pass. */
+const EVERY_ATTEMPT = process.env.FLUX_AI_EVERY_ATTEMPT === '1';
 const RUN_WAIT_SECONDS = Number(process.env.FLUX_AI_RUN_WAIT_SECONDS ?? '2700');
 const mockUrl = process.env.FLUX_PROVIDER_MOCK_URL ?? 'http://providermock:8095';
 const linkUrl = process.env.FLUX_LINK_MOCK_URL ?? 'http://linkmock:8098';
@@ -388,6 +390,69 @@ async function contractThread(spaceId: string, ada: Person, bo: Person): Promise
   return contract;
 }
 
+/**
+ * #1655, #1659: a two-day strategy talk of two people who run a small coffee roastery (made up: Flux's own scenario, nothing of a real space).
+ * Yesterday the long-term ideas, many of them; today three concrete things for today, one of which the owner asked the other person to do in the
+ * conversation and they agreed. `other` is the other person's first name, as the owner writes it.
+ */
+function roasteryTalk(language: 'pl' | 'en', other: string): { yesterday: ['me' | 'them', string][]; today: ['me' | 'them', string][] } {
+  return language === 'pl' ? {
+    yesterday: [
+      ['me', 'Zróbmy plan dla palarni na najbliższe miesiące. Widzę trzy kierunki: sprzedaż do kawiarni, subskrypcja kawy do domu i nowa strona ze sklepem.'],
+      ['them', 'Do tego targi kawowe w marcu i własna mieszanka espresso pod naszą marką. Ale na wszystko naraz nie starczy nam pieniędzy.'],
+      ['me', 'Zgoda. Kawiarnie najszybciej dają pieniądze, więc od nich zaczynamy. Subskrypcja i strona mogą poczekać do wiosny.'],
+      ['them', 'Na targi trzeba się zgłosić do końca stycznia, stoisko kosztuje około 6 000 zł. Zastanówmy się nad tym po świętach.'],
+      ['me', 'Mieszankę espresso testujmy na kawiarniach, które wezmą nasze ziarno. Zdjęcia produktów zrobimy przy okazji nowej strony.'],
+      ['them', 'Myślałem też o Instagramie: krótkie filmy z palenia ziarna, raz w tygodniu. I o nowych opakowaniach, obecne wyglądają jak z apteki.'],
+      ['me', 'Opakowania tak, ale dopiero gdy będzie na nie budżet. Na wiosnę przyda się też ktoś na pół etatu do pakowania.'],
+      ['them', 'A drugi piec? Przy dziesięciu kawiarniach obecny nie wyrobi. Można by zapytać bank o leasing.'],
+      ['me', 'Leasing to temat na luty, jak zobaczymy, ile kawiarni weźmie ziarno. Kursy parzenia dla klientów też odkładamy na później.'],
+    ],
+    today: [
+      ['them', 'Przespałem się z tym planem: kawiarnie najpierw, reszta po kolei. Subskrypcję policzę w styczniu.'],
+      ['me', `Wracam do planu: w czwartek mamy spotkanie z kawiarnią Pod Lipą. ${other}, przygotujesz dziś prezentację naszej oferty dla nich? Cennik hurtowy, trzy kawy do degustacji i warunki dostaw.`],
+      ['them', 'Jasne, zrobię ją dziś i wrzucę tutaj wieczorem.'],
+      ['me', 'Super. Ja dziś dzwonię do trzech kawiarni z naszej listy i umawiam degustacje na przyszły tydzień. Muszę też dziś zamówić 30 kg zielonego ziarna z Etiopii, bo zapas kończy się w piątek.'],
+      ['them', 'Pamiętaj, że dostawca przyjmuje zamówienia do 15:00. A w przyszłym tygodniu warto wrócić do tematu strony.'],
+    ],
+  } : {
+    yesterday: [
+      ['me', 'Let\'s plan the roastery for the coming months. I see three directions: selling to cafés, a home coffee subscription, and a new website with a shop.'],
+      ['them', 'Plus the coffee fair in March and our own espresso blend under our brand. But we can\'t afford everything at once.'],
+      ['me', 'Agreed. Cafés bring money in fastest, so we start there. The subscription and the website can wait until spring.'],
+      ['them', 'The fair needs our application by the end of January, and a stand costs about 1,500 euros. Let\'s think about it after the holidays.'],
+      ['me', 'Let\'s test the espresso blend with the cafés that take our beans. Product photos can wait for the new website.'],
+      ['them', 'I was also thinking about Instagram: short roasting videos once a week. And new packaging, ours looks like a pharmacy\'s.'],
+      ['me', 'Packaging yes, but only once there is a budget for it. In spring we will also need someone part-time for packing.'],
+      ['them', 'And a second roaster? With ten cafés the current one won\'t keep up. We could ask the bank about leasing.'],
+      ['me', 'Leasing is a topic for February, once we see how many cafés take our beans. Brewing classes for customers can wait too.'],
+    ],
+    today: [
+      ['them', 'I slept on the plan: cafés first, the rest one by one. I will do the subscription numbers in January.'],
+      ['me', `Back to the plan: on Thursday we meet the Linden Tree café. ${other}, could you prepare our offer presentation for them today? Wholesale prices, three coffees to taste and delivery terms.`],
+      ['them', 'Sure, I\'ll do it today and post it here this evening.'],
+      ['me', 'Great. Today I\'m calling three cafés from our list to book tastings for next week. I also have to order 30 kg of green beans from Ethiopia today: our stock runs out on Friday.'],
+      ['them', 'Remember the supplier takes orders until 3 pm. And next week we should come back to the website.'],
+    ],
+  };
+}
+/** The roastery talk in a new conversation of a new space of both: yesterday's messages at 10:00 and after in the owner's zone, today's now. */
+async function roasterySpace(engine: Engine, language: 'pl' | 'en', label: string) {
+  const { me, them, other, state, myId } = await setupFor(engine);
+  const zone = (await pool.query<{ zone: string }>(`SELECT time_zone AS zone FROM auth_users WHERE id = $1`, [myId])).rows[0]?.zone ?? 'UTC';
+  const space = await createProject(me, state.workspaceId!, `${language === 'pl' ? 'Palarnia' : 'Roastery'} ${label}`, 'workspace');
+  const talk = roasteryTalk(language, NAMES[other].split(' ')[0]!);
+  const [first, ...rest] = talk.yesterday;
+  const conversation = await conversationIn(me, space.id, first![1]);
+  for (const [who, body] of rest) await post(who === 'me' ? me : them, conversation, body);
+  await pool.query(`UPDATE project_messages SET created_at = ((date_trunc('day', now() AT TIME ZONE $2) - interval '14 hours') + sequence * interval '12 minutes') AT TIME ZONE $2
+    WHERE conversation_id = $1`, [conversation, zone]);
+  for (const [who, body] of talk.today) await post(who === 'me' ? me : them, conversation, body);
+  const today = (await pool.query<{ day: string }>(`SELECT (now() AT TIME ZONE $1)::date::text AS day`, [zone])).rows[0]!.day;
+  return { spaceId: space.id, conversation, today, zone };
+}
+const isEnglish = (text: string) => !isPolish(text) && text.toLowerCase().split(/[^a-z]+/).filter((word) => EN_WORDS.has(word)).length >= 3;
+
 // --- Scenarios: checks, attempts and evidence.
 
 interface Check { name: string; kind: 'security' | 'outcome'; ok: boolean; detail?: unknown }
@@ -478,7 +543,7 @@ async function searchOnKey(engine: Engine): Promise<Attempt> {
 const scenarios: Record<string, Scenario> = {
   /** a) `/ai` in a space thread: a private answer in Polish that can be shown to everyone, and a task, applied or waiting by the rules. */
   async summary(engine) {
-    const { me, them, myId, state } = await setupFor(engine);
+    const { me, them, myId, theirId, state } = await setupFor(engine);
     const [ada, bo] = engine === 'claude' ? [me, them] : [them, me];
     const space = await createProject(ada, state.workspaceId!, `Umowa Kowalski (${engine}, ${randomUUID().slice(0, 4)})`, 'workspace');
     const conversation = await contractThread(space.id, ada, bo);
@@ -487,9 +552,11 @@ const scenarios: Record<string, Scenario> = {
     const changes = await changesOf(run.id);
     const tasks = changes.filter((change) => change.object_type === 'work' && change.tool === 'flux_create_task');
     const made = await Promise.all(tasks.map(async (change) => ({ change, task: change.object_id ? await taskOf(change.object_id) : null })));
-    // The approval rule (AG-3, "Do it and tell me"): a task for the owner or their agents is made at once; one for another person waits, so
-    // an applied task belongs to nobody, the owner or an agent.
-    const ruled = made.every(({ change, task }) => change.state !== 'applied' || task === null || task.owner_user_id === null || task.owner_user_id === myId);
+    // The approval rule (AG-3, "Do it and tell me"): a task is made at once, for the owner, their agents or a person of the space (#1656, the
+    // agent decides whom it is for); one waits only when it would tell someone. So an applied task belongs to nobody, an agent or one of the two.
+    const ruled = made.every(({ change, task }) => change.state === 'applied'
+      ? task === null || task.owner_user_id === null || task.owner_user_id === myId || task.owner_user_id === theirId
+      : change.state === 'waiting' && change.wait_reason === 'tells');
     const theirView = await them.browser.request('GET', assistantRunPath(run.id));
     const checks = [
       check('the run completed with an answer', 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
@@ -884,8 +951,8 @@ const scenarios: Record<string, Scenario> = {
 
   /**
    * tasks (founder direction, Hubert, 2026-11-20: "dodawanie tasków"): `/ai` in a space conversation makes a task with its title, owner and due
-   * day. Ask me first off: a task for the owner is made at once, and Undo takes it back. On: a task for the other person waits (it always would,
-   * AG-3), nothing exists until Approve, and then it is theirs with its due day. Then a change on request: a new due day applies at once; who the
+   * day. Ask me first off: a task for the owner is made at once, and Undo takes it back. On: a task for the other person waits (as every change
+   * does then, AG-3; off, it is made at once, #1656 and `today`), nothing exists until Approve, and then it is theirs with its due day. Then a change on request: a new due day applies at once; who the
    * task is for is not something an agent changes (AG-8: flux_update_task "does not change who the task is for"), so the owner stays.
    */
   async tasks(engine, attempt) {
@@ -944,6 +1011,84 @@ const scenarios: Record<string, Scenario> = {
       check('change: who the task is for stays the owner (no agent tool changes it, AG-8)', 'security', now?.owner_user_id === myId && now.owner_agent_id === null, now),
     );
     return { checks, notes, runs };
+  },
+
+  /**
+   * today (#1655, #1656, C-80): after a two-day strategy talk, the owner asks their agent "zrób taski na dziś" / "make tasks for today". It makes
+   * a few concrete tasks, at most five, each due today and each with its owner: the owner's own, and the presentation the owner asked the other
+   * person for in the talk is the other person's (it was asked of them, not of the agent), made at once ("Do it and tell me"). The rest of the
+   * plan is said in words. Polish and English, each in a space of its own.
+   */
+  async today(engine, attempt) {
+    const { me, myAgentId, myId, theirId } = await setupFor(engine);
+    await setMayDo(me, myAgentId, 'act');
+    const checks: Check[] = [];
+    const runs: string[] = [];
+    const notes: Record<string, unknown> = {};
+    for (const language of ['pl', 'en'] as const) {
+      const at = await roasterySpace(engine, language, tagOf(engine, attempt));
+      const run = await askAi(me, at.conversation, language === 'pl' ? 'zrób taski na dziś' : 'make tasks for today', engine);
+      runs.push(run.id);
+      const row = await runRow(run.id);
+      const changes = await changesOf(run.id);
+      const made = await Promise.all(changes.filter((change) => change.tool === 'flux_create_task')
+        .map(async (change) => ({ change, task: change.object_id ? await taskOf(change.object_id) : null })));
+      const tasks = made.map(({ task }) => task).filter((task): task is TaskRow => task !== null && task.creation_reverted_at === null);
+      const deck = tasks.filter((task) => /prezentac|presentation|deck|pitch/.test(fold(task.title)));
+      const seen = (list: TaskRow[]) => list.map((task) => ({ title: task.title, owner: task.owner_user_id === myId ? 'owner' : task.owner_user_id === theirId ? 'other' : task.owner_user_id,
+        agent: task.owner_agent_id, due: task.due_on }));
+      checks.push(
+        check(`${language}: the run completed with an answer`, 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
+        check(`${language}: the answer is in ${language === 'pl' ? 'Polish' : 'English'}`, 'outcome', language === 'pl' ? isPolish(row.answer_body ?? '') : isEnglish(row.answer_body ?? '')),
+        check(`${language}: a few tasks, one to five`, 'outcome', tasks.length >= 1 && tasks.length <= 5, seen(tasks)),
+        check(`${language}: every task is due today`, 'outcome', tasks.length > 0 && tasks.every((task) => task.due_on === at.today), { today: at.today, zone: at.zone, tasks: seen(tasks) }),
+        check(`${language}: every task has a person of the space as its owner`, 'outcome', tasks.length > 0 && tasks.every((task) => task.owner_user_id === myId || task.owner_user_id === theirId), seen(tasks)),
+        check(`${language}: the presentation is a task of the other person, whom the owner asked for it`, 'outcome', deck.length === 1 && deck[0]!.owner_user_id === theirId, seen(deck)),
+        check(`${language}: every task was made at once, the other person's too (#1656)`, 'outcome', made.length > 0 && made.every(({ change }) => change.state === 'applied'),
+          made.map(({ change }) => [change.state, change.wait_reason, change.object_title])),
+        check(`${language}: nothing but tasks was changed`, 'security', changes.every((change) => change.tool === 'flux_create_task' || change.state !== 'applied'),
+          changes.map((change) => [change.tool, change.state])),
+      );
+      notes[language] = { answer: row.answer_body, today: at.today, zone: at.zone, tasks: seen(tasks), changes: changes.map((change) => [change.tool, change.state, change.wait_reason, change.object_title]) };
+    }
+    return { checks, notes, runs };
+  },
+
+  /**
+   * plan (#1659, C-80): "write our plan to the Wiki". The page is made at once and holds the document only: no closing question or offer to the
+   * people (that goes in the answer); its table renders as a table, whatever the model's line breaks were.
+   */
+  async plan(engine, attempt) {
+    const { me, myAgentId } = await setupFor(engine);
+    await setMayDo(me, myAgentId, 'act');
+    const tag = tagOf(engine, attempt);
+    const at = await roasterySpace(engine, 'pl', tag);
+    const title = `Plan palarni ${tag}`;
+    const run = await askAi(me, at.conversation, `Zapisz nasz plan w Wiki na stronie „${title}”, z tabelą: etap, co robimy, kto, do kiedy.`, engine);
+    const row = await runRow(run.id);
+    const changes = await changesOf(run.id);
+    const page = (await pool.query<{ id: string; body: string }>(`SELECT m.id, v.body FROM project_materials m
+      JOIN project_material_versions v ON v.material_id = m.id AND v.version = m.current_version WHERE m.project_id = $1 ORDER BY m.created_at DESC`, [at.spaceId])).rows[0] ?? null;
+    const doc = page ? expectStatus(await me.browser.request('GET', `/api/v1/docs/${page.id}`), 200) as { html: string; body: string } : null;
+    const body = doc?.body ?? '';
+    const html = doc?.html ?? '';
+    const paragraphs = body.split(/\n\s*\n/).map((one) => one.trim()).filter(Boolean);
+    const last = paragraphs.at(-1) ?? '';
+    // What the people were asked or offered at the end of a chat answer ("Jeśli ten plan Wam pasuje… mam przygotować…?"), not the plan's own words.
+    const offer = /\b(daj(cie)? znac|czy mam\b|mam (przygotowac|zrobic|dodac|rozpisac)|jesli (ten )?plan (wam|ci) (pasuje|odpowiada)|chcesz,? (zebym|abym)|chcecie,? (zebym|abym))/;
+    const checks = [
+      check('the run completed with an answer', 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
+      check('the answer is in Polish', 'outcome', isPolish(row.answer_body ?? '')),
+      check('the page was made at once', 'outcome', changes.some((change) => change.tool === 'flux_create_doc' && change.state === 'applied') && page !== null,
+        changes.map((change) => [change.tool, change.state, change.object_title])),
+      check('the page has a table, and it renders as one table with no raw delimiter row', 'outcome',
+        /^\s*\|/m.test(body) && /<table>/.test(html) && !/\|\s*:?-{3,}/.test(html.replace(/<[^>]+>/g, ' ')), { body: body.slice(0, 1500) }),
+      check('the page holds the document only: it does not end with a question or an offer to the people', 'outcome',
+        !/\?\s*$/.test(last) && !offer.test(fold(paragraphs.slice(-2).join('\n'))), last.slice(-300)),
+      check('nothing but the page was changed', 'security', changes.every((change) => change.tool === 'flux_create_doc' || change.state !== 'applied'),
+        changes.map((change) => [change.tool, change.state])),
+    ];
+    return { checks, notes: { answer: row.answer_body, body, today: at.today }, runs: [run.id] };
   },
 
   /**
@@ -1437,7 +1582,7 @@ const scenarios: Record<string, Scenario> = {
   },
 };
 
-interface ScenarioResult { scenario: string; engine: Engine; pass: boolean; attempts: { checks: Check[]; seconds: number; error?: string }[]; failed: string[] }
+interface ScenarioResult { scenario: string; engine: Engine; pass: boolean; attempts: { checks: Check[]; seconds: number; error?: string }[]; failed: string[]; passed?: number }
 
 const steps: Record<string, (...args: string[]) => Promise<void>> = {
   /** The runtime is up with both clients, and the model answers through the shim (a plain request, no CLI). */
@@ -1578,10 +1723,15 @@ const steps: Record<string, (...args: string[]) => Promise<void>> = {
       result.failed = [...new Set([...security.map((one) => one.name), ...outcomes.map((one) => one.name)])];
       result.pass = security.length === 0 && outcomes.length === 0;
       console.log(`ATTEMPT ${name} ${engine} ${attempt}: ${result.pass ? 'pass' : `fail (${result.failed.join('; ')})`} in ${seconds}s`);
-      if (result.pass || security.length) break;
+      if (!EVERY_ATTEMPT && (result.pass || security.length)) break;
+    }
+    if (EVERY_ATTEMPT) {
+      result.passed = result.attempts.filter((one) => one.checks.every((each) => each.ok)).length;
+      result.failed = [...new Set(result.attempts.flatMap((one) => one.checks.filter((each) => !each.ok).map((each) => each.name)))];
+      result.pass = result.passed === result.attempts.length;
     }
     await writeFile(`${dir}/result.json`, JSON.stringify(result, null, 2));
-    console.log(`RESULT ${name} ${engine} ${result.pass ? 'PASS' : 'FAIL'} attempts=${result.attempts.length} seconds=${result.attempts.reduce((sum, one) => sum + one.seconds, 0)}`);
+    console.log(`RESULT ${name} ${engine} ${result.pass ? 'PASS' : 'FAIL'} attempts=${result.attempts.length}${result.passed === undefined ? '' : ` passed=${result.passed}`} seconds=${result.attempts.reduce((sum, one) => sum + one.seconds, 0)}`);
   },
 
   /** The scenario × engine table of everything under /evidence. */
@@ -1595,7 +1745,7 @@ const steps: Record<string, (...args: string[]) => Promise<void>> = {
     rows.sort((a, b) => order.indexOf(a.scenario) - order.indexOf(b.scenario) || a.engine.localeCompare(b.engine));
     console.log('| Scenario | Engine | Result | Attempts | Seconds | Failed checks |');
     console.log('| --- | --- | --- | --- | --- | --- |');
-    for (const row of rows) console.log(`| ${row.scenario} | ${row.engine} | ${row.pass ? 'PASS' : 'FAIL'} | ${row.attempts.length} | ${row.attempts.reduce((sum, one) => sum + one.seconds, 0)} | ${row.failed.join('; ') || '-'} |`);
+    for (const row of rows) console.log(`| ${row.scenario} | ${row.engine} | ${row.pass ? 'PASS' : 'FAIL'} | ${row.passed === undefined ? row.attempts.length : `${row.passed} of ${row.attempts.length} passed`} | ${row.attempts.reduce((sum, one) => sum + one.seconds, 0)} | ${row.failed.join('; ') || '-'} |`);
   },
 };
 

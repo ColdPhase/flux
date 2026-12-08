@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { BLOCKED_LINE, briefPrivateText, buildBrief, DM_FILES_LINE, runtimeBrief, VIEW_PICTURE_LINE, type BriefInput, type MessageSource, type TaskFacts } from '@flux/core';
+import { BLOCKED_LINE, briefPrivateText, buildBrief, DM_FILES_LINE, runtimeBrief, tasksLine, VIEW_PICTURE_LINE, type BriefInput, type MessageSource, type TaskFacts } from '@flux/core';
 import type { MessageFile } from '@flux/contracts';
 
 // The exact text every run is given (#1064): one brief per place, which the agent runtime gets on standard input, whether it runs pi with an
@@ -195,6 +195,18 @@ describe('the brief of every run (#1064)', () => {
     // A run without the tool that sets it is not told to; no other place is told about a task's Blocked.
     assert.ok(!buildBrief({ ...task, tools: READS }).system.includes(BLOCKED_LINE));
     for (const [name, input] of Object.entries(CASES)) if (input.kind !== 'task') assert.ok(!buildBrief(input).system.includes(BLOCKED_LINE), name);
+  });
+
+  test('a run that can make tasks is told one rule: the fewest that cover the request, each with its owner and the day asked for; today in the owner\'s zone (C-80, #1655, #1656)', () => {
+    // 2026-11-08 09:02 UTC is the 8th in Warsaw and still the 7th in Honolulu (23:02): "today" is the owner's own day.
+    assert.ok(buildBrief(base).system.includes(tasksLine('2026-11-08')));
+    assert.ok(buildBrief({ ...base, timeZone: 'Pacific/Honolulu' }).system.includes(tasksLine('2026-11-07')));
+    assert.match(tasksLine('2026-11-08'), /the fewest that cover the request/);
+    assert.match(tasksLine('2026-11-08'), /the person who asked, unless the conversation clearly gives it to someone else/);
+    assert.ok(buildBrief(task).system.includes(tasksLine('2026-11-08')), 'a task run too (its subtasks)');
+    assert.ok(!buildBrief(task).system.includes('proposal'), 'a task for another person is no proposal (#1656)');
+    // A run that cannot make one is told nothing of it: one that only reads, an answer to another agent, a direct message and the chat.
+    for (const input of [{ ...base, tools: READS }, answer, dm, chat, scheduled]) assert.ok(!buildBrief(input).system.includes('When you are asked for tasks'), input.kind);
   });
 
   test('a shared answer never repeats the agent\'s instructions or memory; the chat is the owner\'s alone; the tools and ids the run needs', () => {

@@ -179,13 +179,25 @@ export const BLOCKED_LINE = 'If the task cannot go on until something outside yo
   + 'flux_update_task, with a blocker that says what it waits for, before you reply: it then stays Blocked with you instead of being marked Done. '
   + 'Leave waitingFor empty: naming a person tells them, so that change waits for your owner\'s OK and the task is not Blocked when you reply.';
 
+/**
+ * Making tasks (C-80, #1655): the request's scope rules, not everything the conversation holds, and every task has its owner and the day asked
+ * for. The agent decides whom a task is for (#1656): a task for another person is made at once. One rule for every run that can make tasks;
+ * the day is the owner's today, so "for today" needs no arithmetic.
+ */
+export const tasksLine = (today: string) => 'When you are asked for tasks, make the fewest that cover the request (a few, not one for every idea in the conversation): '
+  + `each a concrete next step with what done looks like, due on the day the request names (today is ${today}). Tasks for a day are the steps the conversation `
+  + 'sets for that day, whoever is to do them. Give every task its owner: the person who asked, unless the conversation clearly gives it to someone else, '
+  + 'and then it is that person\'s task, made for them; if whose it is stays unclear, ask in your answer instead of making it. '
+  + 'Say the rest of what you noticed in your answer, not as tasks. When one person asked another in the conversation to do something, the one asked does it: '
+  + 'its task is theirs, also when they already said yes, and it was not asked of you.';
+
 /** How to write the answer: language, length, formatting, links, citations, general knowledge and "not in the conversation". */
 function answerRules(input: Placed): string[] {
   const owner = input.ownerName;
   const place = input.place;
   if (input.kind === 'task') return ['How to work', ...[
     'Do the work the task asks for, only inside Flux: its tasks, Wiki pages and maps, and read its conversations. You never change code, send email, fill in anything on the web or use other apps.',
-    'Do not change the task\'s owner and do not mark it Done: Flux does that when you reply. A task for another person is a proposal that waits for your owner.',
+    'Do not change the task\'s owner and do not mark it Done: Flux does that when you reply.',
     'Then reply with a short report: what you did, what you found and what is left. When the task says when it is done, say which of that holds.',
     `Write the report, its Done line and anything you post in the task's discussion in the language of the task (its title and description), never one guessed from a name, a place or a time zone. ${FORMAT}`,
     ...cite(input), LINKS.replace(', also after Show everyone', ''),
@@ -303,7 +315,8 @@ function toolRules(input: Placed): string[] {
   const change = input.kind === 'task_answer' ? 'You only read: no tool changes anything.'
     : changes ? `${input.kind === 'task' ? 'Make the changes the task needs, and no others.' : `Make a change only when the request asks for it.`} Some changes wait for ${owner}'s OK; the tool then says so: do not try again.`
       : 'You can only read here. If you are asked for a change, say so instead.';
-  return ['Flux tools', `${reach}${thought} ${change} ${REFUSED}`, ...find, ...(changes && input.kind !== 'task_answer' ? [NO_POSTING_LINE] : []), ...web,
+  const tasks = tools.includes('flux_create_task') && input.kind !== 'task_answer' ? [tasksLine(clock(input.now, input.zone).stamp.slice(0, 10))] : [];
+  return ['Flux tools', `${reach}${thought} ${change} ${REFUSED}`, ...tasks, ...find, ...(changes && input.kind !== 'task_answer' ? [NO_POSTING_LINE] : []), ...web,
     ...(tools.includes('flux_attach_image') ? [PICTURE_LINE] : []), ...(tools.includes('flux_attach_file') ? [FILE_LINE] : []), ...searchLine];
 }
 

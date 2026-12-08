@@ -172,17 +172,36 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     assert.equal((await scene.docBody(edited.id)).body, 'Jonas wrote this');
   });
 
-  test('a task for another person is a proposal: Approve, Edit and Skip; a task for its owner is made at once', async () => {
+  test('the agent decides whom a task is for (#1656): one for another person is made at once, theirs, they are told, and Undo takes it back', async () => {
     const live = await scene.liveRun();
     assert.ok(JSON.parse(text((await live.call('flux_create_task', { task: { title: 'For Ada herself', owner: scene.owner.id } })).message)).workId);
+    const given = JSON.parse(text((await live.call('flux_create_task', { task: { title: 'Count the spare probes', owner: scene.peer.id } })).message)) as { workId: string };
+    assert.ok(given.workId, 'made at once, not a proposal');
+    await scene.complete(live.runId);
+    const rows = await changesOf(live.runId);
+    assert.deepEqual(rows.map((row) => [row.operation, row.state, row.wait_reason]), [['work.create', 'applied', null], ['work.create', 'applied', null]]);
+    const [made] = await titled('Count the spare probes');
+    assert.equal(made?.owner_user_id, scene.peer.id, 'it is Jonas\'s task');
+    // The assignment notice is part of it: the event the notification generator reads names Jonas, made by the agent.
+    const notice = (await pool.query(`SELECT actor_id, data->>'assignedTo' AS assigned FROM events WHERE kind = 'project.work_created.v1' AND data->>'workId' = $1`, [given.workId])).rows;
+    assert.deepEqual(notice, [{ actor_id: `agent:${scene.agentId}`, assigned: scene.peer.id }], 'Jonas is told it was given to him, by the agent');
+    assert.deepEqual((await ownItems()).filter((item) => item.key === `assistant:${live.runId}`), [], 'nothing waits in the owner\'s Inbox');
+    // Undo takes it back while nobody has used it.
+    expectStatus(await scene.owner.browser.request('POST', assistantChangeActionPath(rows[1]!.id, 'undo'), { body: {} }), 200);
+    assert.ok((await pool.query(`SELECT creation_reverted_at FROM project_work_items WHERE id = $1`, [given.workId])).rows[0].creation_reverted_at, 'taken back');
+  });
+
+  test('under Ask me first a task for another person is a proposal that names them: Approve, Edit and Skip', async () => {
+    await scene.setMayDo('ask');
+    const live = await scene.liveRun();
     for (const title of ['Order sensors', 'Skip me'])
       assert.match(text((await live.call('flux_create_task', { task: { title, owner: scene.peer.id } })).message), /^Waiting for /);
     await scene.complete(live.runId);
-    const [, order, skip] = await changesOf(live.runId);
-    assert.deepEqual([order!.state, order!.wait_reason], ['waiting', 'others']);
+    const [order, skip] = await changesOf(live.runId);
+    assert.deepEqual([order!.state, order!.wait_reason], ['waiting', 'ask']);
     assert.equal((await titled('Order sensors')).length, 0, 'nothing assigned before the OK');
     const seen = (await scene.listConversation(scene.owner)).find((change) => change.id === order!.id)!;
-    assert.deepEqual([seen.forPerson?.id, seen.line], [scene.peer.id, 'Tasks for other people wait for your OK.']);
+    assert.deepEqual([seen.forPerson?.id, seen.line], [scene.peer.id, 'Waits for your OK: you asked it to check with you first.']);
     // Edit changes what will be made; another person, or a change that is no new task, cannot be edited.
     const edited = expectStatus(await decide(scene.owner, order!.id, 'edit', { expectedVersion: order!.version, title: 'Order 30 sensors' }), 200) as { change: { objectTitle: string; version: number } };
     assert.equal(edited.change.objectTitle, 'Order 30 sensors');
@@ -195,6 +214,26 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     assert.equal((await decide(scene.owner, skip!.id, 'apply')).status, 409, 'a skipped change cannot come back');
   });
 
+  test('a task proposal still waiting from v0.2.2 (`others`, before #1656) keeps its card after the upgrade, and Edit, Approve and Skip work on it', async () => {
+    await scene.setMayDo('ask');
+    const live = await scene.liveRun();
+    for (const title of ['Kept from v0.2.2', 'Kept and skipped'])
+      assert.match(text((await live.call('flux_create_task', { task: { title, owner: scene.peer.id } })).message), /^Waiting for /);
+    await scene.complete(live.runId);
+    // As v0.2.2 stored a task for another person under "Do it and tell me": waiting for `others`. No migration touches these rows.
+    await pool.query(`UPDATE assistant_changes SET wait_reason = 'others' WHERE run_id = $1`, [live.runId]);
+    await scene.setMayDo('act');
+    const [kept, skipped] = await changesOf(live.runId);
+    const seen = (await scene.listConversation(scene.owner)).find((change) => change.id === kept!.id)!;
+    assert.deepEqual([seen.state, seen.forPerson?.id, seen.line], ['waiting', scene.peer.id, 'Tasks for other people wait for your OK.']);
+    assert.equal((await titled('Kept from v0.2.2')).length, 0, 'still nothing made before the OK');
+    const edited = expectStatus(await decide(scene.owner, kept!.id, 'edit', { expectedVersion: kept!.version, title: 'Kept from v0.2.2, edited' }), 200) as { change: { version: number } };
+    expectStatus(await decide(scene.owner, kept!.id, 'apply', { expectedVersion: edited.change.version }), 200);
+    assert.deepEqual((await titled('Kept from v0.2.2, edited')).map((task) => task.owner_user_id), [scene.peer.id], 'approved, it is Jonas\'s task');
+    expectStatus(await decide(scene.owner, skipped!.id, 'skip', { expectedVersion: skipped!.version }), 200);
+    assert.equal((await titled('Kept and skipped')).length, 0);
+  });
+
   test('Inbox: one item per run with its count and Approve all; a run with nothing waiting and a run\'s report add none', async () => {
     const of = async (...runs: string[]) => (await ownItems()).filter((item) => runs.some((run) => item.key === `assistant:${run}`));
     const quiet = await scene.liveRun();
@@ -202,6 +241,8 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     await scene.complete(quiet.runId);
     assert.deepEqual(await of(quiet.runId), [], 'what was only made and reported does not reach the Inbox');
 
+    // Under Ask me first, so that they wait: a task for Jonas is made at once otherwise (#1656).
+    await scene.setMayDo('ask');
     const live = await scene.liveRun();
     for (const title of ['One for Jonas', 'Two for Jonas', 'Three for Jonas'])
       await live.call('flux_create_task', { task: { title, owner: scene.peer.id } });
@@ -298,15 +339,15 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     assert.equal((await scene.taskRow(theirs.id)).title, 'Jonas keeps this');
   });
 
-  test('a local client waits like the assistant: Ask me first, a deletion, others\' things and a task for someone else wait', async () => {
+  test('a local client waits like the assistant: Ask me first, a deletion and others\' things wait; a task for someone else is made at once (#1656)', async () => {
     const other = (expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/agents`, { body: { name: 'Ada review laptop', owner: 'self' } }), 201) as { id: string }).id;
     const client = await agentConnection(pool, scene.owner.browser, other, [scene.place.id]);
     const call = (name: string, args: Record<string, unknown>) => client.tool(name, { projectId: scene.place.id, clientCommandId: randomUUID(), sources: [], ...args });
     const create = (task: Record<string, unknown>) => call('flux_create_task', { task });
     const waits = (message: Parameters<typeof text>[0]) => /^Waiting for /.test(text(message));
 
-    assert.ok(waits(await create({ title: 'For Jonas from a client', owner: scene.peer.id })));
-    assert.equal((await titled('For Jonas from a client')).length, 0);
+    assert.ok(toolValue(await create({ title: 'For Jonas from a client', owner: scene.peer.id })).workId, 'one set of rules: a task for Jonas is made, his');
+    assert.deepEqual((await titled('For Jonas from a client')).map((task) => task.owner_user_id), [scene.peer.id]);
     const theirs = await scene.task(scene.peer, 'Jonas owns this');
     assert.ok(waits(await call('flux_update_task', { workId: theirs.id, expectedVersion: theirs.version, changes: { title: 'Changed by a client' } })));
     assert.equal((await scene.taskRow(theirs.id)).title, 'Jonas owns this');

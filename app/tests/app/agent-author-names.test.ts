@@ -200,14 +200,13 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     assert.ok(!given.includes('Kai Weber'), 'Kai is not named');
   });
 
-  test('a task for a person of the space by name: it waits for the owner\'s OK and keeps the id; a name that fits two or nobody is refused alike', async () => {
+  test('a task for a person of the space by name: it is made at once as theirs (#1656) and keeps the id; a name that fits two or nobody is refused alike', async () => {
     const run = await scene.liveRun();
     const create = (task: Record<string, unknown>) => run.call('flux_create_task', { task });
-    // Without case or accents, by the full name; it waits like any task for another person, and the change keeps the id.
-    assert.match(text((await create({ title: 'Prepare the contract for Bogdan', owner: 'bogdan wisniewski' })).message), /^Waiting for /);
-    const [waiting] = (await changesOf(run.runId)).filter((row) => row.operation === 'work.create' && row.state === 'waiting');
-    assert.equal((waiting!.prepared_command!.args.task as { owner: string }).owner, scene.outsider.id);
-    assert.equal((await pool.query('SELECT other_user_id FROM assistant_changes WHERE id = $1', [waiting!.id])).rows[0].other_user_id, scene.outsider.id);
+    // Without case or accents, by the full name; the agent decides whom a task is for, so it is Bogdan's at once, and the change keeps the id.
+    const forBogdan = value((await create({ title: 'Prepare the contract for Bogdan', owner: 'bogdan wisniewski' })).message) as { workId: string };
+    assert.equal((await pool.query('SELECT owner_user_id FROM project_work_items WHERE id = $1', [forBogdan.workId])).rows[0].owner_user_id, scene.outsider.id);
+    assert.deepEqual((await changesOf(run.runId)).filter((row) => row.operation === 'work.create').map((row) => row.state), ['applied']);
     // One word of a name fits when nobody else has it; the owner's own task is made at once.
     const mine = value((await create({ title: 'Read the draft', owner: 'Nowak' })).message) as { workId: string };
     assert.equal((await pool.query('SELECT owner_user_id FROM project_work_items WHERE id = $1', [mine.workId])).rows[0].owner_user_id, scene.owner.id);
@@ -230,7 +229,8 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     const either = failure((await create({ title: 'For Bogdan', owner: 'Bogdan' })).message);
     assert.equal(either.code, 'PERSON_AMBIGUOUS');
     assert.ok(either.error.includes(`Bogdan (id ${bogdan.id})`) && either.error.includes('Bogdan Wiśniewski'), either.error);
-    assert.match(text((await create({ title: 'For Bogdan Wiśniewski', owner: 'Bogdan Wiśniewski' })).message), /^Waiting for /, 'the full name still fits one');
+    const full = value((await create({ title: 'For Bogdan Wiśniewski', owner: 'Bogdan Wiśniewski' })).message) as { workId: string };
+    assert.equal((await pool.query('SELECT owner_user_id FROM project_work_items WHERE id = $1', [full.workId])).rows[0].owner_user_id, scene.outsider.id, 'the full name still fits one');
     // Who a blocked task waits for, by name too: it tells Jonas, so it waits, with his id.
     const blocked = await scene.task(scene.owner, 'Sign the contract');
     assert.match(text((await run.call('flux_update_task', { workId: blocked.id, expectedVersion: blocked.version,
@@ -238,8 +238,7 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     const [told] = (await changesOf(run.runId)).filter((row) => row.operation === 'work.update' && row.state === 'waiting');
     assert.equal((told!.prepared_command!.args.changes as { waitingFor: string }).waitingFor, scene.peer.id);
     await scene.complete(run.runId);
-    // Ada approves the task for Bogdan: it is Bogdan's, whoever else is called that by then.
-    expectStatus(await scene.owner.browser.request('POST', assistantChangeActionPath(waiting!.id, 'apply'), { body: {} }), 200);
+    // The task made for Bogdan stays his, whoever else is called that by then.
     assert.deepEqual((await pool.query(`SELECT owner_user_id FROM project_work_items WHERE title = 'Prepare the contract for Bogdan'`)).rows, [{ owner_user_id: scene.outsider.id }]);
   });
 

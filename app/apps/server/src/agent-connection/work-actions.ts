@@ -61,11 +61,11 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
     inputSchema: z.strictObject({ ...execution(), task: z.strictObject({
       title: text(WORK_LIMITS.title), outcome: z.string().max(WORK_LIMITS.outcome).optional(),
       status: z.enum(WORK_STATUSES).optional(), blocker: z.string().max(WORK_LIMITS.blocker).optional(),
-      owner: person.describe('Optional: the person responsible, a person of this space by their name as Flux shows it ("Bogdan Wiśniewski", or "Bogdan" '
-        + 'when nobody else there is called that) or their user id. A task for anyone but your owner waits for your owner\'s OK.').optional(),
+      owner: person.describe('The person responsible, a person of this space by their name as Flux shows it ("Bogdan Wiśniewski", or "Bogdan" '
+        + 'when nobody else there is called that) or their user id: your owner, or the person the conversation gives the task to. It is made at once and they are told.').optional(),
       waitingFor: waitingFor.optional(), waitingOnDecisionId: waitingOnDecisionId.optional(), waitingOnTaskId: waitingOnTaskId.optional(),
       dueOn: dueOn.optional(), criteria: criteria.optional(), dependencyIds: dependencyIds.optional(),
-      parentTaskId: id.describe('Optional: make this a subtask of this task of the project. A subtask for another person waits for your owner\'s OK.').optional(),
+      parentTaskId: id.describe('Optional: make this a subtask of this task of the project.').optional(),
       sourceMessageId: id.describe('Optional: the message of this project this task was made from. It is kept as the task\'s source, so the task opens it in context and the message shows the task.').optional(),
       // A real local model (Qwen3.8-27B, 2026-11-20) filled a field it was told nothing about with a zero id and repeated the refused call: say when.
       planIntent: z.strictObject({ materialId: id, version, intentKey: text(WORK_LIMITS.intentKey) })
