@@ -1300,8 +1300,9 @@ class LiveJourney(LiveBase):
         shown.get_by_role("button", name="Follow Nia").click()
         expect(jonas).to_have_url(re.compile(f"/docs/{self.ids['doc']}$"))
         expect(jonas.get_by_role("heading", name=DOC, level=2)).to_be_visible()
-        # (A map's selected thoughts were the next fragment to follow until C-75, #1688, removed the map.)
-        expect(self.bar(jonas).get_by_role("button", name="Stop following")).to_be_visible()
+        # Following, the shown line offers Stop following in place of Follow (a map's selected thoughts were the next fragment to follow
+        # until C-75, #1688, removed the map; with the page no longer new, the "Following Nia" line under it offers Stop following too).
+        expect(shown.get_by_role("button", name="Stop following")).to_be_visible()
         # Independent navigation ends following, calmly.
         jonas.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Tasks")).click()
         expect(jonas.get_by_text("Stopped following Nia Okafor")).to_be_visible()
