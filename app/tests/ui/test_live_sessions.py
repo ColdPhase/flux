@@ -292,10 +292,11 @@ class LiveBase(unittest.TestCase):
         """On a phone, answers the sheet that offers a shared screen with Not now: the strip's View is then the way to it."""
         offer = page.get_by_role("dialog", name="Shared screen")
         expect(offer).to_be_visible(timeout=30000)
-        # The sheet shows the screen itself, small and live (#1665).
+        # The sheet shows the screen itself, small and live (#1665), and so does the strip's line once it is put off.
         expect(offer.locator("video.lv-offer__video")).to_be_visible()
         offer.get_by_role("button", name="Not now").tap()
         expect(offer).to_have_count(0)
+        expect(self.bar(page).locator(".lv-line--screen .lv-preview video")).to_be_visible()
 
 
 @unittest.skipIf(LIVE, "the media server is configured in this run")
@@ -896,7 +897,8 @@ class LiveJourney(LiveBase):
         first_task, second_task = "Solder the sensor header", "Check the ring at 5 lux"
         works = [self.api(ada, "POST", f"/api/v1/projects/{pid}/work", {"title": title}, status=201)["id"] for title in (first_task, second_task)]
         page_url = re.compile(f"/projects/{pid}/docs/{doc['id']}(#section-\\d+)?$")
-        nia, jonas = self.page("nia"), self.page("jonas")
+        # Jonas reads in the dark theme, so the lines are seen in both themes.
+        nia, jonas = self.page("nia"), self.page("jonas", dark=True)
         nia.goto(f"/projects/{pid}")
         self.call(nia)
         jonas.goto(f"/projects/{pid}")
@@ -1586,6 +1588,8 @@ class LiveJourney(LiveBase):
         # On a phone a new shared screen is offered in a sheet (F-041), not opened over the work.
         offer = phone.get_by_role("dialog", name="Shared screen")
         expect(offer).to_contain_text("Nia is sharing a screen")
+        # The sheet shows the screen itself (#1665), once its picture has arrived.
+        phone.wait_for_function("() => document.querySelector('video.lv-offer__video')?.videoWidth > 0", timeout=20000)
         shot(phone, "live-phone-390-screen-offer")
         offer.get_by_role("button", name=re.compile("^View Nia.s screen$")).click()
         stage = phone.get_by_role("region", name="Shared screens and cameras")
