@@ -2051,7 +2051,8 @@ before the microphone; the screen has the whole height and the tiles are 2 × 2 
   the call view** ([below](#the-call-view), C-87, #1707) on the computer and the phone, in one click from any view whose header shows it:
   when you are somewhere else it goes to the call's place first and opens it there. Where there is no space header (Home, Inbox,
   My tasks) the strip's place button goes to the call's place, as before. **The strip has no call-view button**: it was "Cameras",
-  "Jonas’s screen" or "2 screens" and is gone. It never says "You are in a live session" and does nothing else. ⋯'s row reads the same. While the
+  "Jonas’s screen" or "2 screens" and is gone. It never says "You are in a live session" and does nothing else. ⋯'s row reads the same. **On the phone** it is a
+  quiet pill between the name and ⋯ (the dark Join pill's place, 40 px high); under 360 px it is ⋯'s first row, as Join is. While the
   call connects ([#1378](https://github.com/ColdPhase/flux/issues/1378)) the dot is a spinner and the button only says "Connecting to the call."; the slot keeps
   its width either way, so nothing moves.
 - **The strip's row is centred** on every window: the live dot with its word (**Live**, from 360 px), the place's button, the faces, then the devices; every item shares

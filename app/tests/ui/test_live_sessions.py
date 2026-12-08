@@ -1471,7 +1471,7 @@ class LiveJourney(LiveBase):
         # A shared screen: the pinned person stays big and the screen is the first small tile; the strip says who shares, as the view does not show it.
         self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
         expect(view.locator(".lv-side > .lv-tile").first).to_have_class(re.compile("is-screen"), timeout=15000)
-        expect(view.locator(".lv-side > .lv-tile")).to_have_count(5)
+        expect(view.locator(".lv-side > .lv-tile")).to_have_count(4, timeout=15000)  # the screen and the three who are not pinned
         expect(view.locator(".lv-big").get_by_role("group", name="Kai Moreau")).to_be_visible()
         sharing = self.bar(ada).get_by_role("status").filter(has_text="Nia is sharing a screen")
         expect(sharing).to_be_visible()

@@ -332,7 +332,7 @@
   .lv-stage__title--body { display: flex; padding: 0 4px; }
   .lv-stage__pick { display: none; }
   .lv-stage__body { padding: 12px 12px max(12px, env(safe-area-inset-bottom)); gap: 12px; }
-  .lv-grid { gap: 10px; grid-template-rows: none; grid-auto-rows: minmax(150px, 1fr); }
+  .lv-grid { gap: 10px; grid-template-rows: none; grid-auto-rows: minmax(96px, 1fr); }
   .lv-speaker { flex-direction: column; gap: 10px; }
   .lv-side { width: auto; flex-direction: row; gap: 8px; overflow-x: auto; overflow-y: hidden; }
   .lv-side > :first-child { margin-top: 0; margin-left: auto; }
