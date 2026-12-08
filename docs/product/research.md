@@ -1,5 +1,9 @@
 # Research that changes a decision
 
+Open research for #1645 (v0.2.3, decision C-82 reserved): [Google Antigravity as a plan agent in the runtime, 2026-12-08](research/antigravity-2026-12.md)
+reads Google's terms (headless and ACP use allowed since 2026-11-30), probes `agy` 1.5.26 offline in the runtime's shape against a
+mock Gemini API, checks it against the capability contract and lists what building it needs, with the questions it waits on.
+
 Open research for #1571, stage 0 of the platform plan #1537 (no decision yet): [modules a space turns on and plugins people or their AI
 build, 2026-12-08](research/modules-plugins-2026-12.md) measures what the removed map would need to return (439 files, nine tables, 10 of 52
 MCP tools), compares DeepSeek Harness, Mattermost, Rocket.Chat, Nextcloud, Obsidian, Directus, Notion, Slack, Linear, Matrix and MCP Apps on
