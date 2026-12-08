@@ -66,6 +66,12 @@ PROBE = r"""(() => {
       for (const e of list.getEntries()) if (e.interactionId) probe.events.push({ id: e.interactionId, name: e.name, start: e.startTime, duration: e.duration });
     }).observe({ type: 'event', durationThreshold: 16, buffered: true });
   } catch { probe.events = null; }
+  // Report only: the long animation frames (Chromium's Long Animation Frames API), which say what a long task spent its time on: script, the
+  // style and layout a script forced, and the frame's own style and layout.
+  probe.frames = [];
+  try {
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) probe.frames.push(e.toJSON()); }).observe({ type: 'long-animation-frame', buffered: true });
+  } catch { probe.frames = null; }
   // The sheets of the app are its overlays (ui/Overlay.tsx): `state` is the overlay's data-state while it opens ('open') or leaves ('closing').
   const moving = (state) => [...document.querySelectorAll(`.ui-overlay[data-state="${state}"]`)].some((overlay) =>
     [overlay.querySelector('.ui-overlay__surface'), overlay.querySelector('.ui-scrim')].some((el) => el && el.getAnimations().some((a) => a.playState === 'running')));
@@ -101,13 +107,23 @@ PROBE = r"""(() => {
     const longTasks = long === null ? null : long.map((e) => Math.round(e.duration));
     // Where each one started, from the tap, against the motion's start: what the tap did, or what came after the sheet moved.
     const longTasksAt = long === null ? null : long.map((e) => Math.round(e.start - t0));
+    // Each long frame from the tap: its length, its script time, the style and layout its scripts forced, its own style and layout at the end,
+    // and its longest script's invoker ("start+length s<script> f<forced> r<style and layout> <invoker>").
+    const framesAt = probe.frames === null ? null : probe.frames.filter((f) => f.startTime + f.duration > t0 && f.startTime < t0 + __WINDOW__ && f.duration > 50).map((f) => {
+      const scripts = f.scripts || [];
+      const script = Math.round(scripts.reduce((sum, x) => sum + x.duration, 0));
+      const forced = Math.round(scripts.reduce((sum, x) => sum + (x.forcedStyleAndLayoutDuration || 0), 0));
+      const rendering = f.styleAndLayoutStart ? Math.round(f.startTime + f.duration - f.styleAndLayoutStart) : 0;
+      const top = scripts.slice().sort((a, b) => b.duration - a.duration)[0];
+      return `${Math.round(f.startTime - t0)}+${Math.round(f.duration)} s${script} f${forced} r${rendering}${top ? ` ${String(top.invoker).slice(0, 40)}` : ''}`;
+    });
     let dropped = 0;
     for (let i = 1; i < run.frames.length; i += 1) dropped += Math.max(0, Math.round((run.frames[i] - run.frames[i - 1]) / (1000 / 60)) - 1);
     const span = run.frames.length ? run.frames[run.frames.length - 1] - run.frames[0] : 0;
     const near = probe.events === null ? [] : probe.events.filter((e) => Math.abs(e.start - (t0 - (run.hold || 0))) < 1000);
     const ids = new Set(near.filter((e) => e.name === 'pointerup' || e.name === 'click' || e.name === 'pointerdown').map((e) => e.id));
     const latency = probe.events === null ? null : Math.max(0, ...probe.events.filter((e) => ids.has(e.id)).map((e) => e.duration));
-    return { tapToMotion: run.motion, motionEnd: run.end, requests, longTasks, longTasksAt, frames: run.frames.length, dropped, expected: Math.max(1, Math.round(span / (1000 / 60)) + 1), interaction: latency };
+    return { tapToMotion: run.motion, motionEnd: run.end, requests, longTasks, longTasksAt, framesAt, frames: run.frames.length, dropped, expected: Math.max(1, Math.round(span / (1000 / 60)) + 1), interaction: latency };
   };
 })();""".replace("__WINDOW__", str(BUDGETS["longTaskWindowMs"]))
 
@@ -267,6 +283,7 @@ class PhonePerformance(unittest.TestCase):
             "longestTaskMs": max(long_tasks) if long_tasks else 0,
             # Report only: the start of each long task from the tap, as "start+duration" ms, and the median motion start beside it.
             "longTasksAt": [f"{at}+{d}" for s in samples for at, d in zip(s.get("longTasksAt") or [], s["longTasks"] or [])][:12],
+            "longFrames": [frame for s in samples for frame in (s.get("framesAt") or [])][:6],
             "droppedPct": round(100 * dropped / max(1, expected), 1),
             "interactionP75": percentile([s["interaction"] for s in samples], 0.75),
         }
@@ -339,6 +356,8 @@ class PhonePerformance(unittest.TestCase):
                   f"(longest {row['longestTaskMs']} ms), dropped {row['droppedPct']}%, interaction p75 {row['interactionP75']} ms", flush=True)
             if row.get("longTasksAt"):
                 print(f"  long tasks at (ms from the tap + length): {' '.join(row['longTasksAt'])}", flush=True)
+            if row.get("longFrames"):
+                print(f"  long frames (start+length s<script> f<forced style and layout> r<frame style and layout>): {' | '.join(row['longFrames'])}", flush=True)
         if UI_BROWSER == "chromium":
             self.assertEqual(failed, [], "the phone's sheets are within the #1689 budgets")
 

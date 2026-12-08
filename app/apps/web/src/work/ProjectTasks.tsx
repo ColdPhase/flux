@@ -5,7 +5,7 @@ import { Button, EmptyState, ErrorState, Icon, MEDIA, SearchField, useMediaQuery
 import { useRowMotion } from '../ui/rowMotion';
 import { getProject } from '../project/api';
 import { WORK_EVENT, streamLive, useStreamEvents } from '../api/stream';
-import { useShellActions, useShellPanel } from '../app/shellContext';
+import { useShellActions } from '../app/shellContext';
 import { useShellData } from '../app/data';
 import { remember } from '../app/remembered';
 import { STATUS_LABEL, isFinished } from './format';
@@ -115,7 +115,6 @@ export function ProjectTasks() {
   const { project } = useLoaderData() as TasksData;
   const owners = useAgentOwners(project);
   const { openDetails, openCreate } = useShellActions();
-  const shownWork = useShellPanel((shown) => shown.shownObject?.kind === 'work' ? shown.shownObject.id : null);
   const revalidator = useRevalidator();
   const [search, setSearch] = useSearchParams();
   const { me } = useShellData();
@@ -260,7 +259,7 @@ export function ProjectTasks() {
   // A task opened from its row brings its title: the panel's loading state shows it in its own place (#863 rule 6).
   const openObject = (kind: WorkObjectType, id: string, title?: string) => () => { saveReading(); openDetails({ kind, id, ...(title ? { title } : {}) }); };
   // The row of the task open in the panel is marked, as its card is on the Board (round 15 look-3 e).
-  const workRow = (item: WorkRowProjection, muted = false) => <TaskRow key={item.id} item={item} meId={me.user.id} owners={owners} writable muted={muted} open={shownWork === item.id} onOpen={openObject('work', item.id, item.title)} onChange={changeState} />;
+  const workRow = (item: WorkRowProjection, muted = false) => <TaskRow key={item.id} item={item} meId={me.user.id} owners={owners} writable muted={muted} onOpen={openObject('work', item.id, item.title)} onChange={changeState} />;
   const nothing = data !== null && cursor === null && !Object.values(data.summary.all).some(Boolean);
   const emptyContinuation = data !== null && cursor !== null && !data.items.length;
   // One empty state for both views (#1560): a space with no tasks says so in the same block on the Board and in the List.

@@ -91,8 +91,6 @@ interface CardProps {
   agentOwner?: string;
   item: BoardTask; meId: string; writable: boolean; hintId: string;
   saving: boolean; dragged: boolean; lifted: boolean;
-  /** The task the one panel shows: its card is the open one (#763 IN-3), a soft fill (board.css). */
-  open: boolean;
   onPointerDown: (event: ReactPointerEvent<HTMLLIElement>) => void;
   onClickCapture: (event: ReactMouseEvent) => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
@@ -106,8 +104,11 @@ interface CardProps {
  * A blocked card says what it waits for in one line. There is no ⋯: a card opens its task, whose panel holds the actions; a
  * mouse or pen drags it, and the keyboard moves it (Space, arrows, Space) or sets its state (1–4).
  */
-function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifted, open, onPointerDown, onClickCapture, onKeyDown, onKeyUp, onBlur, onOpen }: CardProps) {
+function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifted, onPointerDown, onClickCapture, onKeyDown, onKeyUp, onBlur, onOpen }: CardProps) {
   const hue = useAgentHue();
+  // The task the one panel shows: its card is the open one (#763 IN-3), a soft fill (board.css). Each card reads it for itself, so a panel
+  // opened or closed draws only the card it marks, not the whole board in the press that moves the sheet (#1689).
+  const open = useShellPanel((shown) => shown.shownObject?.kind === 'work' && shown.shownObject.id === item.id);
   const blocked = item.status === 'blocked';
   const owner = item.owner;
   const dropped = item.status === 'done' && item.dropped;
@@ -183,7 +184,6 @@ const withStoredState = (row: BoardTask, saved: WorkItem): BoardTask => ({
 
 export function TaskBoard({ project, openRead, meId, mine, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
   const owners = useAgentOwners(project);
-  const shownWork = useShellPanel((shown) => shown.shownObject?.kind === 'work' ? shown.shownObject.id : null);
   const hintId = useId();
   const boardRef = useRef<HTMLDivElement>(null);
   // The phone's one status at a time (#1560): it opens on To do; a tap on the status row or a sideways swipe on the column moves it.
@@ -598,7 +598,7 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
                   <ol className="tb-col__list">
                     {list.map((item) => (
                       <Card key={item.id} item={item} agentOwner={item.owner?.kind === 'agent' ? agentAuthorOwner(item.owner, owners) : undefined} meId={meId} writable={writable} hintId={hintId}
-                        saving={item.id in pending} dragged={dragging?.id === item.id} lifted={lifted?.id === item.id} open={shownWork === item.id}
+                        saving={item.id in pending} dragged={dragging?.id === item.id} lifted={lifted?.id === item.id}
                         onPointerDown={(event) => startDrag(event, item, column.id)}
                         onClickCapture={(event) => { if (suppressClick.current) { event.preventDefault(); event.stopPropagation(); } }}
                         onKeyDown={(event) => onCardKey(event, item, column.id)} onKeyUp={onCardKeyUp}

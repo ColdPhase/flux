@@ -624,14 +624,17 @@ function AppLayoutContent() {
     openedAt.current = location.key;
     const open = new URLSearchParams(location.search).get('open') ?? '';
     const match = /^(work|decision):([0-9a-f-]{36})$/i.exec(open);
+    // The address given to an object opened at once (`addressing`) is spent by the first arrival after it, its own or one that came first: a
+    // later link to the same object is then a new opening, not that address arriving after a quick close.
+    const asking = addressing.current;
+    addressing.current = null;
     if (!match) return;
     // The address names what it opened and keeps it (founder question B, persona round 28): a reload opens it again, Back leaves for where
     // the link was followed from and takes the sheet or panel with it, and closing it takes the flag off the address (`closePanel`). The
     // entry is the link's own, as a thread opened by a link is (A-1). The place it lands on gives the focus to the object, never the composer.
     const kind = match[1]!.toLowerCase() as 'work' | 'decision';
     const id = match[2]!.toLowerCase();
-    const asked = addressing.current === `${kind}:${id}`;
-    addressing.current = null;
+    const asked = asking === `${kind}:${id}`;
     if (openShown.current?.kind === kind && openShown.current.id === id) return;
     // Its panel opened at once and was closed before the address arrived (a quick ×): the address goes again, as that close would have taken it.
     if (asked && !now.current.detailsOpen) { closeRef.current(); return; }
