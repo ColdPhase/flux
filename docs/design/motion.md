@@ -37,6 +37,9 @@ motion audit and the coordinator's reading, not from Hubert's decision on #863. 
    - There is no scale and no overshoot.
    - Leaving never delays focus or the next action. Closing while a surface opens, or the reverse, continues from
      where it is.
+   - A phone sheet starts to move on the frame after the press with what it can show at once (its head and loading
+     rows); what it holds is drawn, and what it reads is asked for, once it moves. Opening or closing a sheet, a panel
+     or a thread reads only what that surface shows, never the view under it again (#1689).
 4. **One motion per action.** An action makes one motion. The work area beside a panel or a sheet reflows without
    animation. The sidebar's fold is the one exception (rule 8). Indicators (the view switch's underline, a segmented
    control, the phone tab bar) move with `transform` in `--dur-1` on `--ease-out`, or at once, and never animate
