@@ -150,7 +150,18 @@ function CompanyPage() {
 }
 /** What a history entry keeps of its panel (#592): an object the panel shows over the page and the way back it left. A thread or an agent a view owns is kept by its own route. */
 interface DetailsPlace { open: boolean; view: DetailsView; trail: { label: string; view: DetailsView }[]; scroll: number; owned: boolean }
-const panelScrollNow = () => document.querySelector<HTMLElement>('#details .ui-panel__body')?.scrollTop ?? 0;
+const panelBody = () => document.querySelector<HTMLElement>('#details .ui-panel__body');
+/**
+ * The panel body's scroll as its scroll events last gave it (#1689): what the panel shows is kept as it changes, and reading the scroll then
+ * made the page's layout be worked out in the press that opened the panel, before it could move. A body that was not there before starts at
+ * the top; a scroll put back on it arrives as a scroll event.
+ */
+const seenScroll = { body: null as HTMLElement | null, top: 0 };
+const panelScrollSeen = () => {
+  const body = panelBody();
+  if (body !== seenScroll.body) { seenScroll.body = body; seenScroll.top = 0; }
+  return seenScroll.top;
+};
 /**
  * What is kept of a panel view (#592): ids only. A message's text, a thought's text or the fields of a form (Add to docs,
  * Make it a project) are never written to storage; a view that is not kept shows as a closed panel.
@@ -165,7 +176,7 @@ const placeOfDetails = (open: boolean, view: DetailsView, trail: { label: string
   const shown = persistable(view);
   const owned = isOwned(view) || trail.some((entry) => isOwned(entry.view));
   if (!shown) return { open: false, view: 'place', trail: [], scroll: 0, owned };
-  return { open, view: shown, scroll: panelScrollNow(), owned,
+  return { open, view: shown, scroll: panelScrollSeen(), owned,
     trail: trail.flatMap((entry) => { const kept = persistable(entry.view); return kept ? [{ label: entry.label, view: kept }] : []; }) };
 };
 const isPanelView = (value: unknown): value is DetailsView => value === 'place' || (!!value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string');
@@ -552,16 +563,20 @@ function AppLayoutContent() {
   }, [location.key, detailsOpen, detailsView, trail]);
   // The panel's own reading position is kept as it scrolls, and put back with the object it belongs to.
   useEffect(() => {
-    const body = () => document.querySelector<HTMLElement>('#details .ui-panel__body');
     const write = () => keepPlace('details', placeOfDetails(now.current.detailsOpen, now.current.detailsView, trailNow.current));
-    const onScroll = (event: Event) => { if (event.target === body()) write(); };
+    const onScroll = (event: Event) => {
+      const body = panelBody();
+      if (!body || event.target !== body) return;
+      seenScroll.body = body; seenScroll.top = body.scrollTop;
+      write();
+    };
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     const unflush = onFlush(write);
     return () => { document.removeEventListener('scroll', onScroll, true); unflush(); };
   }, []);
   useLayoutEffect(() => {
     if (!panelScrollTo) return;
-    return restoreTop(() => document.querySelector<HTMLElement>('#details .ui-panel__body'), panelScrollTo.top);
+    return restoreTop(panelBody, panelScrollTo.top);
   }, [panelScrollTo]);
   usePaneMemory(paneRef, location, navType);
   // `?open=work:<id>` (a notification's link, #116, a search result, #114, or a doc reference, #112)

@@ -49,9 +49,19 @@ function applyInert() {
   if (stripOnly !== !!strip) { stripOnly = !!strip; stripOnlyListeners.forEach((listener) => listener()); }
   // Chromium can keep an animated element's inert style after the root leaves inert: on a phone the work pane
   // stayed untappable after Details closed, from its next view slide on (#151). A changed inherited custom
-  // property makes every element below the root compute its style again: when it leaves inert, the case that needs it, and not as a
-  // surface opens, where `inert` itself does (#1689).
-  if (inertCount === 0) root.style.setProperty('--app-inert', `0-${++inertSeq}`);
+  // property makes an element and everything in it compute its style again. Only on the elements an animation holds once the root has
+  // left inert, in the next frame (#1689): on the root itself it made every element of the page work out its style again in the press that
+  // closed a sheet, three times the cost of leaving inert, and asking for the animations at once works out the page's style in the press.
+  if (inertCount === 0) {
+    const seq = `0-${++inertSeq}`;
+    requestAnimationFrame(() => {
+      if (inertCount > 0) return;
+      for (const animation of document.getAnimations()) {
+        const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+        if (target instanceof HTMLElement && root.contains(target)) target.style.setProperty('--app-inert', seq);
+      }
+    });
+  }
 }
 
 // A strip that arrives or goes while a keeper is open (a session started from Details, #763 P2-1; Leave) changes what is
@@ -242,15 +252,16 @@ export function Overlay({ open, onClose, placement, label, labelledBy, initialFo
     returnRef.current = document.activeElement as HTMLElement | null;
     const surface = surfaceRef.current;
     const scrim = scrimRef.current;
-    // The focus moves in before the page under it turns inert (#1689): a focus asks for the page's style to be up to date, and the page made
-    // inert just before had all of it to work out again in this frame, before the surface could move. The page's style follows in the frame.
-    (initialFocus?.current ?? surface)?.focus({ preventScroll: true });
     setAppInert(true, !!keepLiveStrip);
     // A reopen during the exit continues from where the exit had got to (settle), never from a start pose.
     const { enter } = timing();
     void settle(scrim, { opacity: 1 }, enter, '--ease-out', { from: { opacity: 0 } });
     void settle(surface, { opacity: 1, transform: 'none' }, enter, '--ease-out', { from: offstage(placement) });
+    // The focus moves in with the surface's first frame (#1689): a focus asks for the page's style and layout to be worked out, and in the
+    // press itself that was the whole page's, made inert just now, and the surface's, before the press could end and the surface move.
+    const focusing = requestAnimationFrame(() => { if (surface?.isConnected) (initialFocus?.current ?? surface).focus({ preventScroll: true }); });
     return () => {
+      cancelAnimationFrame(focusing);
       setAppInert(false, !!keepLiveStrip);
       // Focus returns first and at once: the exit below never delays it, the next action or the next open.
       // Closed to go somewhere: the destination puts the focus (the message a Search result names, the composer of a place), never the
