@@ -165,9 +165,12 @@ export function Tabs({ items, value, onChange, label, className, panelIdPrefix, 
     if (!bar) return;
     const observer = new ResizeObserver(() => place(false));
     observer.observe(bar);
-    // Webfont swaps change label widths without resizing the bar.
-    void document.fonts?.ready.then(() => place(false));
-    return () => observer.disconnect();
+    // Webfont swaps change label widths without resizing the bar. Fonts already in place need no second measure in the frame that opens
+    // the tabs (#1689): the observer's first report places them, and a font that arrives later says so (`loadingdone`).
+    const fontsArrived = () => place(false);
+    if (document.fonts && document.fonts.status !== 'loaded') void document.fonts.ready.then(fontsArrived);
+    document.fonts?.addEventListener?.('loadingdone', fontsArrived);
+    return () => { observer.disconnect(); document.fonts?.removeEventListener?.('loadingdone', fontsArrived); };
   }, [place]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
