@@ -133,8 +133,13 @@ class Client:
 
 def has_map(client: Client, workspace_id: str) -> bool:
     """Whether this release still has the map's routes (C-75, #1688 removed them): an unknown route is a 404 with no code."""
-    status, value = client.json("GET", f"/api/v1/workspaces/{workspace_id}/sketches?limit=1")
-    return not (status == 404 and not (isinstance(value, dict) and value.get("code")))
+    try:
+        client.json("GET", f"/api/v1/workspaces/{workspace_id}/sketches?limit=1")
+    except RuntimeError as error:
+        if ' returned 404: ' in str(error) and '"code"' not in str(error):
+            return False
+        raise
+    return True
 
 
 def new_id() -> str:

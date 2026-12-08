@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "release" / "smoke_artifacts.sh"
 sys.path.insert(0, str(ROOT / "scripts" / "release"))
-from smoke_data import PROJECT_NAME, WORKSPACE_NAME, check, check_more, check_next_times, seed_vault  # noqa: E402
+from smoke_data import PROJECT_NAME, WORKSPACE_NAME, check, check_more, check_next_times, has_map, seed_vault  # noqa: E402
 
 POSTGRES = "postgres@sha256:" + "f" * 64
 # The engine's kernel check of the candidate's agent runtime (Yama ptrace_scope, read with `docker run ... cat`) is answered, as 1 unless the
@@ -378,6 +378,32 @@ class LegSettingsTest(StubbedDocker):
             self.assertNotIn(key, written)
             self.assertNotIn(key, template)
         self.assertFalse((self.dir / "state" / "background.key").exists(), "no key file is made for a default install")
+
+
+class HasMapTest(unittest.TestCase):
+    """C-75 (#1688): a release without the map answers its routes as unknown (a 404 with no code), which the smoke reads as no map,
+    not as a failure; a known route's refusal still fails the smoke."""
+
+    class Answering:
+        def __init__(self, error: str | None) -> None:
+            self.error = error
+
+        def json(self, method: str, path: str) -> tuple[int, object]:
+            if self.error:
+                raise RuntimeError(f"{method} {path} returned {self.error}")
+            return 200, {"items": [], "total": 0}
+
+    def test_an_unknown_route_is_no_map(self) -> None:
+        self.assertFalse(has_map(self.Answering("404: b'{\"error\":\"Not Found\"}'"), "w"))  # type: ignore[arg-type]
+
+    def test_a_release_with_the_map_lists_them(self) -> None:
+        self.assertTrue(has_map(self.Answering(None), "w"))  # type: ignore[arg-type]
+
+    def test_a_known_route_refusing_is_still_an_error(self) -> None:
+        with self.assertRaises(RuntimeError):
+            has_map(self.Answering("404: b'{\"code\":\"NOT_FOUND\",\"message\":\"No such workspace\"}'"), "w")  # type: ignore[arg-type]
+        with self.assertRaises(RuntimeError):
+            has_map(self.Answering("500: b'{\"error\":\"Internal Server Error\"}'"), "w")  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":
