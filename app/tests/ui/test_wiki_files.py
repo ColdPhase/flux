@@ -110,7 +110,8 @@ class WikiFiles(unittest.TestCase):
         context.add_init_script(f"localStorage.setItem('flux.theme', '{theme}')")
         page = context.new_page()
         errors: list[str] = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
+        # The PDF viewer's sandboxed frame has no storage of its own and says so (C-60): that is the sandbox, not a fault of the page.
+        page.on("pageerror", lambda error: None if "document is sandboxed and lacks the 'allow-same-origin' flag" in str(error) else errors.append(str(error)))
         self.addCleanup(lambda: self.assertEqual(errors, [], "no uncaught page errors"))
         page.goto(path or f"/projects/{self.project_id}/docs/{doc_id}")
         if path is None:
@@ -310,14 +311,14 @@ class WikiFiles(unittest.TestCase):
     def test_08_a_search_result_for_a_file_the_text_no_longer_refers_to_opens_its_preview_over_the_page(self) -> None:
         doc_id, stored, _, _ = self.page_with_files("Found by name")
         # The current text of this page holds none of the files (its third version); search still finds them by name and opens the page with ?file=.
-        for name, shot_name in (("shelf.png", "picture"), ("probe-v2-drawing.pdf", "pdf")):
+        for name in ("shelf.png", "probe-v2-drawing.pdf"):
             with self.subTest(file=name):
                 page = self.open(doc_id, path=f"/projects/{self.project_id}/docs/{doc_id}?file={stored[name]}")
                 dialog = page.get_by_role("dialog")
                 expect(dialog).to_be_visible()
                 page.keyboard.press("Escape")
                 expect(dialog).to_have_count(0)
-                self.assertNotIn("file=", page.url, f"closing takes the link out of the address ({shot_name})")
+                expect(page).not_to_have_url(re.compile(r"[?&]file="))  # closing takes the link out of the address
         # A file of no page of this space opens nothing.
         page = self.open(doc_id, path=f"/projects/{self.project_id}/docs/{doc_id}?file={uuid.uuid4()}")
         expect(page.locator(".wiki-page")).to_be_visible()
