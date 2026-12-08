@@ -1,0 +1,162 @@
+name: macOS screen check
+
+# On demand only (#1665: whole-screen sharing from a MacBook misbehaves, and the founder asked to emulate it, 2026-12-08). Flux's
+# exact screen capture and sending (app/apps/web/screen-check, which imports them from apps/web/src/live/media.ts) run in the installed
+# Google Chrome, Playwright's Firefox and Safari on GitHub's macOS runners, and in Chromium under Xvfb at MacBook Retina screen sizes.
+# Each run records the capture's result or error (with the words Flux shows), getSettings(), the sound track, whether the frames are
+# black, what a loopback connection with Flux's encodings sends after 10 s and the browser's CPU, also while the sharer's own preview
+# shows the shared screen. Never a PR check, never started by a push, a PR or a schedule; a read-only token and no secrets.
+# Results: the job summary (a table) and the `screen-check-*` artifacts. Start it with
+#   gh workflow run macos-screen-check.yml --ref main -f ref=<40-hex SHA>
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Full commit SHA (or branch) whose page and options to check
+        required: true
+        type: string
+      seconds:
+        description: Seconds each run sends over the loopback before it is measured
+        required: false
+        type: string
+        default: "10"
+
+run-name: screen check @ ${{ inputs.ref }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-screen-check-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # Inputs reach the shell only through env, and only values that pass these checks go on.
+      - name: Validate inputs
+        id: validate
+        shell: bash
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+        run: |
+          [[ "$INPUT_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "ref: letters, digits, . _ / - only" >&2; exit 1; }
+          [[ "$INPUT_SECONDS" =~ ^[0-9]{1,2}$ ]] || { echo "seconds: 1 to 99" >&2; exit 1; }
+          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          echo "seconds=$INPUT_SECONDS" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.validate.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the screen check page
+        shell: bash
+        working-directory: app
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@flux/web...'
+          cd apps/web && node_modules/.bin/vite build --config vite.screen-check.config.ts
+      - name: Install the browser driver
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --require-hashes -r scripts/screen-check-requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m playwright install firefox
+          sudo safaridriver --enable
+      - name: Record the machine, its screen and its Screen Recording permissions
+        shell: bash
+        run: |
+          mkdir -p out
+          {
+            sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu
+            system_profiler SPDisplaysDataType
+            /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --version || echo "no Google Chrome"
+            defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString || true
+            echo "--- user TCC: screen capture"
+            sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" \
+              "select client, auth_value, auth_reason from access where service = 'kTCCServiceScreenCapture'" || echo "unreadable"
+            echo "--- system TCC: screen capture"
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+              "select client, auth_value, auth_reason from access where service = 'kTCCServiceScreenCapture'" || echo "unreadable"
+          } > out/machine.txt 2>&1
+          cat out/machine.txt
+      - name: Share the screen in Chrome, Firefox and Safari
+        shell: bash
+        env:
+          SECONDS_EACH: ${{ steps.validate.outputs.seconds }}
+          LABEL: ${{ matrix.os }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" scripts/screen_check.py --page app/apps/web/dist/screen-check \
+            --browsers chrome,chrome+fakeui,firefox,safari --modes text,motion --mirrors none,still,live \
+            --seconds "$SECONDS_EACH" --headed --label "$LABEL" --out out/results.jsonl 2>&1 | tee out/run.log
+          "$RUNNER_TEMP/venv/bin/python" scripts/screen_check.py --table out/results.jsonl >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screen-check-${{ matrix.os }}
+          path: out/
+          retention-days: 14
+
+  retina:
+    name: Linux Chromium at Retina sizes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Validate inputs
+        id: validate
+        shell: bash
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+        run: |
+          [[ "$INPUT_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "ref: letters, digits, . _ / - only" >&2; exit 1; }
+          [[ "$INPUT_SECONDS" =~ ^[0-9]{1,2}$ ]] || { echo "seconds: 1 to 99" >&2; exit 1; }
+          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          echo "seconds=$INPUT_SECONDS" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.validate.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the screen check page
+        shell: bash
+        working-directory: app
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@flux/web...'
+          cd apps/web && node_modules/.bin/vite build --config vite.screen-check.config.ts
+      # The UI test image (pinned Playwright image with Xvfb). The whole X screen is captured through Chrome's own picker, answered by
+      # --auto-select-desktop-capture-source: a 14" MacBook Pro's 3024×1964, a 16" one's 3456×2234, and 1920×1080 to compare.
+      - name: Share a Retina-size screen
+        shell: bash
+        env:
+          SECONDS_EACH: ${{ steps.validate.outputs.seconds }}
+        run: |
+          docker build -q -f docker/ui-tests.Dockerfile -t flux-screen-check:local app
+          mkdir -p out
+          for size in 3024x1964 3456x2234 1920x1080; do
+            docker run --rm --shm-size=2g -v "$PWD/out:/out" -v "$PWD/app/apps/web/dist/screen-check:/page:ro" \
+              -v "$PWD/scripts/screen_check.py:/screen_check.py:ro" -e SIZE="$size" -e SECONDS_EACH flux-screen-check:local sh -c '
+                Xvfb :99 -screen 0 "${SIZE}x24" -nolisten tcp & sleep 2
+                DISPLAY=:99 python3 /screen_check.py --page /page --browsers chromium --modes text,motion --mirrors none,still,live \
+                  --seconds "$SECONDS_EACH" --headed --window "$(echo "$SIZE" | tr x ,)" --label "linux-xvfb-$SIZE" --out /out/results.jsonl'
+          done 2>&1 | tee out/run.log
+          python3 scripts/screen_check.py --table out/results.jsonl >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screen-check-linux-retina
+          path: out/
+          retention-days: 14
