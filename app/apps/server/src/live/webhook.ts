@@ -8,6 +8,11 @@ const MAX_BODY_BYTES = 64 * 1024;
 // SDK examples use UUIDs, so accept both signed, bounded forms.
 const EVENT_ID = /^(?:EV_[A-Za-z0-9_-]{8,64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const ROOM_ID = /^live_[A-Za-z0-9_-]{32}$/;
+/**
+ * The media protocol's `DisconnectReason.DUPLICATE_IDENTITY`: a participant replaced by the same identity joining again (a full reconnect
+ * after a failed resume). The person is not gone, so the `participant_left` of the old one must not end their Show (C-87).
+ */
+const DISCONNECT_DUPLICATE_IDENTITY = 2;
 const PRESENCE_EVENTS = new Set([
   'participant_joined', 'participant_left', 'participant_connection_aborted',
   'room_started', 'room_finished',
@@ -84,7 +89,9 @@ export const liveWebhookRoutes: FastifyPluginAsync<LiveWebhookOptions> = async (
         app.log.warn({ error, sessionId: mapped.session_id }, 'Live admission reconciliation pending'));
 
     try {
-      if (event.event === 'participant_left' && identity && options.participantLeft) await options.participantLeft(mapped.session_id, roomId, identity);
+      // A participant replaced by its own reconnect is not a leave: the one who came back keeps their Show.
+      if (event.event === 'participant_left' && identity && options.participantLeft && event.participant?.disconnectReason !== DISCONNECT_DUPLICATE_IDENTITY)
+        await options.participantLeft(mapped.session_id, roomId, identity);
       await options.requestReconcile(mapped.session_id, mapped.generation, event.event.startsWith('participant_'));
     }
     catch (error) {

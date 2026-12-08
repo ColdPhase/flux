@@ -269,7 +269,7 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
 - **The presenter sees who follows** (C-87, [#1722](https://github.com/ColdPhase/flux/issues/1722)). Their line says it:
   "Jonas and Maria are following"; three or more are "Jonas, Maria +3" (in the order they joined the call). The signal is one field per follower, **who they
   follow in this call**, and nothing else: Follow tells Flux (`POST /api/v1/live-sessions/:id/following`, the presenter's id or
-  null), which checks the caller is in the call and writes it as the caller's media participant's attribute `following`
+  null), which checks the caller's access to the space and writes it as the attribute `following` of the caller's own media participants in the call's room (none, when the caller is not in the call)
   (the media grants still turn data and metadata off for clients, so no client writes it itself). The media server sends
   an attribute change to the whole room at once, so the presenter's line changes within a second of someone starting or stopping
   to follow; the field goes with its participant when they leave. It is sent for every end of following (Stop following, a move of
@@ -278,7 +278,9 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
   does not run Flux's Leave, so the media server's `participant_left` event ends the leaver's Show through the server
   (the same rule as Stop showing: only when theirs is the current Show, and only when the person has no other window still in the
   call). A closed tab ends it within about two seconds; a connection that vanished without closing, within the media
-  server's own timeout.
+  server's own timeout. A blip does not end it: the media server keeps the participant through its own reconnect window and sends
+  no `participant_left` while the same participant resumes, and a participant replaced by its own full reconnect (the same identity
+  joining again, `DUPLICATE_IDENTITY`) is not a leave either.
 - **A follower waits for a heading just typed** (C-87, the #1720 review). A Show names a heading the presenter may have typed
   seconds ago, so a follower whose copy of the page has not yet received it waits, up to 3 seconds, for it before falling back to
   the nearest heading with the one line saying so; it lands on the heading as soon as it arrives.

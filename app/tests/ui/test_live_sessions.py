@@ -1308,6 +1308,14 @@ class LiveJourney(LiveBase):
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}”")
         theirs.get_by_role("button", name="Follow Nia").click()
         expect(self.bar(jonas).get_by_role("button", name="Stop following")).to_be_visible()
+        # A blip is not a leave: the presenter's connection drops and returns within the media server's reconnect window, as the same
+        # participant (no `participant_left`), so the Show and the follower's following stay. A closed tab ends it within a second (below).
+        nia.evaluate("window.__live.rtc.filter((s) => s.readyState === 1).forEach((s) => s.close())")
+        expect(self.bar(nia).get_by_role("status").first).to_contain_text("Reconnecting", timeout=15000)
+        expect(self.bar(nia).get_by_role("status").first).to_contain_text("Live", timeout=30000)
+        nia.wait_for_timeout(4000)
+        expect(theirs).to_be_visible()
+        expect(self.bar(jonas).get_by_role("button", name="Stop following")).to_be_visible()
         # A hard close: the page's own unload handlers do not run (a closed tab, a killed browser), so only the server can end the Show.
         started = time.monotonic()
         nia.close()

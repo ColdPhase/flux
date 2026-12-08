@@ -136,6 +136,11 @@ test('a joined participant is announced, a left one ends its Show, and only the 
     assert.equal((await post(app, left, token)).statusCode, 503, 'ending the Show failed: the media server delivers the event again');
     assert.equal((await post(app, left, token)).statusCode, 204);
     assert.deepEqual(ended, [`${session.id}:${session.roomId}:u_abc.AAAAAAAAAAAAAAAAAAAAAA`]);
+    // A participant replaced by its own reconnect (the same identity joined again) is a blip, not a leave: the Show stays.
+    const replaced = JSON.stringify({ id: randomUUID(), event: 'participant_left', room: { name: session.roomId },
+      participant: { identity: 'u_abc.CCCCCCCCCCCCCCCCCCCCCC', disconnectReason: 'DUPLICATE_IDENTITY' } });
+    assert.equal((await post(app, replaced, signed(replaced))).statusCode, 204);
+    assert.equal(ended.length, 1, 'a replaced participant does not end the Show');
     // A leave with no participant named (a room event) never reaches the hook.
     const room = JSON.stringify({ id: randomUUID(), event: 'room_finished', room: { name: session.roomId } });
     assert.equal((await post(app, room, signed(room))).statusCode, 204);

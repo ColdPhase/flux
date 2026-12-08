@@ -8,6 +8,8 @@
 .lv-entry { position: relative; display: inline-flex; align-items: center; gap: 2px; }
 .lv-entry__btn { gap: 6px; padding: 0 10px; }
 .lv-entry__btn--join { padding: 0 12px 0 10px; }
+/* The call view is open: the header's In call is pressed, as the founder's calls mockup draws it (C-87). */
+.lv-entry__btn--on[aria-pressed="true"], .phead__right .lv-entry__btn.lv-entry__btn--on[aria-pressed="true"] { background: var(--hov); color: var(--t1); }
 .lv-faces { display: inline-flex; align-items: center; }
 .lv-faces .ui-avatar { box-shadow: 0 0 0 2px var(--bg); }
 .lv-faces > * + * { margin-left: -6px; }
