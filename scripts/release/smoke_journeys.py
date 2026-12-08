@@ -200,13 +200,19 @@ def add_downloaded_language(owner: Client, company: str) -> None:
     if DOWNLOADED_LANGUAGE not in codes:
         owner.expect("PUT", path, {"languages": codes + [DOWNLOADED_LANGUAGE]}, (200,))
 
+    seen: dict[str, Any] = {}
+
     def ready() -> bool:
         now = owner.expect("GET", path)
         czech = next(language for language in now["languages"] if language["code"] == DOWNLOADED_LANGUAGE)
+        seen.update(scans=czech["scans"], downloadedBytes=czech["downloadedBytes"], search=now["search"], rereading=now["rereading"])
         if czech["scans"] == "failed":
             raise RuntimeError(f"the download of {czech['pack']} failed: {czech['error']}")
         return czech["scans"] == "ready" and not now["search"]["rebuilding"] and not now["search"]["failed"]
-    wait_for("Czech's pack downloaded and search rebuilt", ready, 300)
+    try:
+        wait_for("Czech's pack downloaded and search rebuilt", ready, 300)
+    except RuntimeError as error:  # say what was last seen: a pack that never came and an index that never swapped are different faults
+        raise RuntimeError(f"{error}; last seen {seen!r}") from error
 
 
 def send_czech_picture(owner: Client, space_id: str, name: str) -> None:
