@@ -258,8 +258,8 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
         s["map"] = {"id": sketch["id"], "thoughts": sorted(["Seedlings", "Light", "Frost"]), "links": 1}
         # A second map of seventeen thoughts (twenty with the first map's) and three tasks made from thoughts: the upgrade must keep two maps,
         # twenty thoughts and three task-thought links (C-75, #1688; smoke_artifacts.sh counts them before and after).
-        more = owner.expect("POST", f"/api/v1/workspaces/{company}/sketches", {"title": f"Journey map two {tag}", "scope": "project", "projectId": sid})
-        thought_ids = [owner.expect("POST", f"/api/v1/sketches/{more['id']}/thoughts", {"text": f"Journey thought {number} {tag}", "x": number * 30, "y": 300})["thought"]["id"]
+        second_map = owner.expect("POST", f"/api/v1/workspaces/{company}/sketches", {"title": f"Journey map two {tag}", "scope": "project", "projectId": sid})
+        thought_ids = [owner.expect("POST", f"/api/v1/sketches/{second_map['id']}/thoughts", {"text": f"Journey thought {number} {tag}", "x": number * 30, "y": 300})["thought"]["id"]
                        for number in range(17)]
         for number in range(3):
             owner.expect("POST", f"/api/v1/projects/{sid}/work", {"title": f"journeymaptask{number}{tag}", "sources": [{"type": "thought", "id": thought_ids[number]}]})
