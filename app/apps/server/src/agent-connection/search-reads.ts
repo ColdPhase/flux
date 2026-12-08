@@ -391,7 +391,7 @@ async function readFile(ctx: FluxAgentReadContext, claims: FluxMcpClaims, input:
       try { await ctx.requireProject(page.projectId); } catch (error) { throw error instanceof DomainError ? fileNotFound() : error; }
       claims.dispatch?.project(page.projectId, 'project.read');
       return pageOfFile(rows, claims, page, { fileId: page.fileId, name: page.name, projectId: page.projectId, docId: page.docId,
-        ...(page.pages !== null ? { pages: page.pages } : {}), ...(page.ocr ? { ocr: true, note: ocrNote(claims, page.pages !== null) } : {}) }, false, input.offset);
+        ...(page.pages !== null ? { pages: page.pages } : {}), ...(page.ocr ? { ocr: true, note: ocrNote(claims, page) } : {}) }, false, input.offset);
     }
     // A file sent in a direct message (#1590, C-64 (3)): read as the conversation's messages are (C-73): a run in it or its owner's private chat, AI on.
     const dm = await rows.locateDm(ctx.workspaceId, fileId);
