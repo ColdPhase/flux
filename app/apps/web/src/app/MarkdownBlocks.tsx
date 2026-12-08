@@ -64,6 +64,8 @@ function inline(node: SyntaxNode, key: string, draw: Draw, from = node.from, to 
     if (end > at) pending += draw.src.slice(at, end);
   };
   walk(node, from, to, false);
+  // A heading's underline and a paragraph's last line end the text; the newline before them is not a break.
+  pending = pending.replace(/\n+$/, '');
   flush();
   return glue(out, key);
 }

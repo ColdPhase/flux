@@ -12,10 +12,13 @@ import { GrowingTextarea } from '../ui/GrowingTextarea';
  * until the save is confirmed, so a refused or conflicting save can be tried again. On the phone's sheet a long description shows its first
  * lines with "More", so the title and the state stay in view.
  */
-export function DescriptionField({ value, editable, people, onEdit, onDraftChange, onSave }: {
+export function DescriptionField({ value: stored, editable, people, onEdit, onDraftChange, onSave }: {
   value: string; editable: boolean; people: readonly NamedPerson[];
   onEdit?: () => void; onDraftChange?: () => void; onSave: (text: string) => Promise<boolean>;
 }) {
+  // What was just saved shows at once; the stored value takes over when the panel has read it back.
+  const [saved, setSaved] = useState<{ from: string; text: string } | null>(null);
+  const value = saved && saved.from === stored ? saved.text : stored;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [original, setOriginal] = useState(value);
@@ -64,7 +67,7 @@ export function DescriptionField({ value, editable, people, onEdit, onDraftChang
     const edit = edits.current;
     const ok = await onSave(next);
     setSaving(false);
-    if (ok) { attempted.current = null; if (edits.current === edit) leave(); }
+    if (ok) { attempted.current = null; setSaved({ from: stored, text: next }); if (edits.current === edit) leave(); }
   }
   function cancel() {
     attempted.current = null;
