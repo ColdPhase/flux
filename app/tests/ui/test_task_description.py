@@ -522,7 +522,7 @@ class TaskDescription(unittest.TestCase):
     def test_14_a_description_nested_thousands_deep_still_opens(self) -> None:
         """20,000 characters of `>` or `- ` nest thousands of levels deep: the panel still opens, with the first levels drawn and the rest as typed."""
         page = self.page()
-        self.make(page, "quoted", {"title": "Quoted all the way down", "outcome": ">" * 19_990 + " the bottom"})
+        self.make(page, "quoted", {"title": "Quoted all the way down", "outcome": ">" * 19_980 + " the bottom"})
         self.make(page, "listed", {"title": "Listed all the way down", "outcome": "- " * 9_990 + "the bottom"})
         for key in ("quoted", "listed"):
             with self.subTest(key=key):
