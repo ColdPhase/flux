@@ -1930,7 +1930,7 @@ Live strip (the starter, alone)
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
 
 Conversation, an event line like a task line (reading column)
-   ── (H) Hubert started a call · (H)(M) 2 people · 4 min · [Join]                    10:42
+   ── (H) Hubert Lis started a call · (H)(M) 2 people · 4 min · [Join]                10:42
    ── Call · 12 min · Hubert, Maurycy                                                 10:54
    ── Hubert called · nobody joined                                                   11:20
 
@@ -1984,9 +1984,12 @@ Live strip, a Show (C-79): the presenter, then everyone else
   second one). After 10 minutes alone the call ends and the strip's ended
   row says "Nobody joined, so the call ended. Your work is saved." with Dismiss.
 - **The conversation line** is one line in the reading column, the size, colour and indent of a task line ("Ada created
-  #1 …"): the starter's face, "**Hubert** started a call", then while it runs the faces of who is in it, "N people",
+  #1 …"): the starter's face, "**Hubert Lis** started a call" (the starter by their full name, as every line of a
+  conversation names its author: [Naming people](#5-behaviour), founder decision 2026-11-17, #1424; #1667), then while it
+  runs the faces of who is in it, "N people",
   how long it has run and a secondary **Join** (absent while you are in it); the time at the end. Ended: "Call · 12 min ·
-  Hubert, Maurycy"; never joined: "Hubert called · nobody joined". It has no hover toolbar, no reply and no reactions. A task's
+  Hubert, Maurycy" (who was in it, by first name: a list, not an author); never joined: "Hubert Lis called · nobody
+  joined". It has no hover toolbar, no reply and no reactions. A task's
   discussion shows the same line without Join (the task's own Join is just above it), among the Activity's lines by when the
   call started, newest first like them. It
   changes in place with no motion (motion rule 5).

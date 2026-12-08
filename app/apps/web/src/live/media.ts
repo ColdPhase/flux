@@ -23,7 +23,8 @@ export type DeviceKind = 'mic' | 'camera' | 'screen';
 export type ScreenMode = 'text' | 'motion';
 
 /** Capture and publication of each screen mode. */
-const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; contentHint: 'detail' | 'motion'; publish: TrackPublishOptions }> = {
+/** How each screen mode is captured and sent; also what the screen check (`screen-check/`, #1665) sends over its loopback. */
+export const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; contentHint: 'detail' | 'motion'; publish: TrackPublishOptions }> = {
   text: {
     resolution: { width: 2560, height: 1440, frameRate: 15 },
     contentHint: 'detail',
@@ -175,6 +176,21 @@ export function screenCapture(mode: ScreenMode): ScreenShareCaptureOptions {
     selfBrowserSurface: 'exclude',
     surfaceSwitching: 'include',
   };
+}
+
+/**
+ * Captures the screen as Flux shares it, with its sound when the browser and the system can give it. When the sound cannot start
+ * (Chrome rejects the whole capture with NotReadableError "Could not start audio source" where the system has no sound to record, as in
+ * a container, seen by the screen check of #1665 on 2026-12-08), the screen is captured again without it: the share goes on, and the
+ * sharer's line says it has no sound.
+ */
+export async function captureScreen(mode: ScreenMode): Promise<LocalTrack[]> {
+  try {
+    return await createLocalScreenTracks(screenCapture(mode));
+  } catch (error) {
+    if (!(error instanceof Error || error instanceof DOMException) || error.name !== 'NotReadableError' || !/audio/i.test(error.message)) throw error;
+    return createLocalScreenTracks({ ...screenCapture(mode), audio: false, systemAudio: 'exclude' });
+  }
 }
 
 export function failure(kind: DeviceKind, error: unknown): DeviceStatus {
@@ -353,9 +369,7 @@ export class LiveMediaConnection {
       if (kind === 'mic') captured = [await this.audio.captureMic()];
       // Up to 1080p30; simulcast sends smaller layers too, and only the layers someone shows (#59 §7).
       else if (kind === 'camera') captured = [await createLocalVideoTrack({ resolution: { width: 1920, height: 1080, frameRate: 30 } })];
-      else {
-        captured = await createLocalScreenTracks(screenCapture(this.screenMode));
-      }
+      else captured = await captureScreen(this.screenMode);
       captured.forEach((track) => this.pending[kind].add(track));
       if (stale()) { captured.forEach((track) => track.stop()); return drop(stale()!); }
       const track = captured.find((item) => kind === 'mic' || item.kind === Track.Kind.Video);

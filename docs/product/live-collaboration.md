@@ -91,7 +91,8 @@ supersedes the quiet start of #59 (2026-09-27).
    grace periods for an empty room are unchanged.)
 7. **A line in the conversation.** Starting a call from a space's conversation, thread
    or task posts one compact event line in that conversation, in the style of the
-   task-update lines: "**Hubert** started a call · **Join**".
+   task-update lines: "**Hubert Lis** started a call · **Join**" (the starter by their full name, design
+   "Naming people", #1424, #1667).
    - While the call runs, the line updates live: who is in it, with faces, and how long
      it has run.
    - It is not a message: no reply, no reactions and no notification of its own (point
@@ -248,7 +249,7 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
   none (`POST /api/v1/live-sessions/:id/stop-showing`; only the person whose Show is the current one ends it).
 - **A Wiki page is shown live.** View and Follow open the page itself, where everyone in the call is writing, never an
   earlier version, at the heading the presenter has in view: the last heading above the upper third of their page (at
-  its end, the last one on screen). The Show names that heading by its number in the page's Contents (`section-N`, 0 for
+  its end, the last one on screen; a page not scrolled is its top, with the title). The Show names that heading by its number in the page's Contents (`section-N`, 0 for
   the top; `live_presentations.ref_section`, migration 0115), never by its words. When the page no longer has that
   heading, it opens at the nearest one and says so in one line ("The heading shown is no longer on this page, so it
   opens at the nearest one."). A version opened from History is shown as that version, and opens it.
@@ -281,8 +282,12 @@ direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trz
 - **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
   (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
   captured back). It is published with the screen and stops with it, and each listener hears it at that person's own
-  volume ([#1244](#call-audio-devices-and-volumes-1244)) and through Quiet. It is never played back to the sharer, also
-  not on their other tab or device. When the share has no sound (the browser or the system gives none, or the person
+  volume ([#1244](#call-audio-devices-and-volumes-1244)) and through Quiet. It is never played back to the sharer (who is in a call from one window: joining from another stops the first, and a
+  screen sound of the sharer's own that still arrives is not played). When the sound cannot start, Chrome refuses the whole capture
+  (`NotReadableError` "Could not start audio source"; observed on 2026-12-08 by the screen check, Chromium 158 on Linux
+  with no sound server and the automatic picker of `--use-fake-ui-for-media-stream`; with a person's picker Chrome offers
+  no system sound there): Flux then captures the screen again without sound, so the share goes on (the browser
+  may ask once more which screen). When the share has no sound (the browser or the system gives none, or the person
   did not tick "Share audio"), the sharer's line says so once: "Your screen is shared without sound. To share sound,
   share a Chrome tab with Share tab audio on." Firefox and Safari give no sound with a screen (WebKit
   [bug 186294](https://bugs.webkit.org/show_bug.cgi?id=186294)); Chromium gives a tab's sound everywhere and the

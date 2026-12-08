@@ -96,16 +96,18 @@ INSTRUMENT = """
       md.getDisplayMedia = async (constraints) => {
         state.gdm += 1;
         state.gdmConstraints = JSON.stringify(constraints);
-        const stream = await gdm(constraints);
-        // A test decides whether the shared screen has sound (#1665): a steady tone as its sound, or none at all.
-        if (window.__screenSound === true && !stream.getAudioTracks().length) {
+        // The screen's sound (#1665). A test chooses: by default the browser gives no sound with the screen, as when the person shares a
+        // window; `true` gives a steady tone as the sound of a shared tab; `'fails'` is a sound that cannot start, which Chrome answers by
+        // rejecting the whole capture (NotReadableError "Could not start audio source", seen by the screen check on 2026-12-08).
+        if (window.__screenSound === 'fails' && constraints && constraints.audio) throw new DOMException('Could not start audio source', 'NotReadableError');
+        const stream = await gdm({ ...constraints, audio: false });
+        if (window.__screenSound === true) {
           const context = new AudioContext();
           const tone = context.createOscillator();
           const out = context.createMediaStreamDestination();
           tone.frequency.value = 440; tone.connect(out); tone.start();
           stream.addTrack(out.stream.getAudioTracks()[0]);
         }
-        if (window.__screenSound === false) stream.getAudioTracks().forEach((track) => { track.stop(); stream.removeTrack(track); });
         stream.getTracks().forEach((track) => state.tracks.push(track));
         return stream;
       };
@@ -787,7 +789,8 @@ class LiveJourney(LiveBase):
         started = time.monotonic()
         # The starter by their full name, as every line of a conversation names its author (design "Naming people", which lists a call's
         # line; founder decision #1424, 2026-11-17). #1667: this test still expected v0.2.0's first name.
-        expect(line).to_contain_text("Lee Park started a call", timeout=2500)
+        expect(line).to_contain_text("Lee Park", timeout=2500)
+        expect(line).to_contain_text("started a call")
         self.assertLess(time.monotonic() - started, 3, "the line shows within about 2 s")
         expect(line.get_by_role("button", name="Join")).to_be_visible()
         shot(ada, "live-desktop-1440-call-line-running")
@@ -1027,8 +1030,9 @@ class LiveJourney(LiveBase):
 
     def test_00k_a_shared_screen_is_seen_small_and_heard_never_by_its_sharer(self) -> None:
         """#1665: while the stage is closed the line about a shared screen carries a small live picture of it, which opens the stage; the
-        sharer's line has a still of what goes out; the screen's sound reaches the others at their own volume and never the sharer, also not
-        on the sharer's other tab; a share without sound says so in the sharer's line."""
+        sharer's line has a still of what goes out; the screen's sound reaches the others at their own volume and never the sharer (a person
+        is in a call from one window: joining from another stops the first); a sound that cannot start leaves the screen shared without it,
+        and the sharer's line says so."""
         self.seed()
         ada = self.page("ada")
         project = self.api(ada, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": "Sound bench", "visibility": "restricted"}, status=201)
@@ -1041,11 +1045,6 @@ class LiveJourney(LiveBase):
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
-        # Kai's other tab is in the call too: the screen's sound must not come back to Kai there.
-        other = self.page("kai")
-        other.goto(f"/projects/{pid}")
-        other.locator("header.top").get_by_role("button", name="Join", exact=True).click()
-        expect(self.bar(other).get_by_role("status").first).to_contain_text("Live", timeout=30000)
         # Jonas types, so the stage stays shut and the line is the way to the screen (F-041).
         composer = jonas.get_by_label("Write a message", exact=True)
         composer.click()
@@ -1072,8 +1071,6 @@ class LiveJourney(LiveBase):
         expect(jonas.locator("[data-live-audio] audio")).to_have_count(1, timeout=20000)
         jonas.wait_for_function("() => [...document.querySelectorAll('[data-live-audio] audio')].some((a) => a.srcObject && a.srcObject.getAudioTracks().some((t) => t.readyState === 'live'))")
         expect(kai.locator("[data-live-audio] audio")).to_have_count(0)
-        other.wait_for_timeout(2000)
-        expect(other.locator("[data-live-audio] audio")).to_have_count(0)
         expect(composer).to_be_focused()
         shot(jonas, "live-desktop-1440-screen-preview")
         shot(kai, "live-desktop-1440-sharing-preview")
@@ -1088,12 +1085,17 @@ class LiveJourney(LiveBase):
         expect(line).to_have_count(0, timeout=5000)
         expect(jonas.locator("[data-live-audio] audio")).to_have_count(0, timeout=10000)
 
-        # A screen shared without sound says so, once, in the sharer's line.
-        kai.evaluate("window.__screenSound = false")
+        # A screen whose sound cannot start is shared without it, and the sharer's line says so, once.
+        kai.evaluate("window.__screenSound = 'fails'")
+        before = kai.evaluate("window.__live.gdm")
         self.bar(kai).get_by_role("button", name="Share a window, tab or screen").click()
         expect(sharing).to_contain_text("Your screen is shared without sound. To share sound, share a Chrome tab with Share tab audio on.")
+        expect(self.bar(kai).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(kai.evaluate("window.__live.gdm") - before, 2, "asked with the sound, then without it")
+        expect(line).to_contain_text("Kai is sharing a screen")
+        expect(jonas.locator("[data-live-audio] audio")).to_have_count(0)
         shot(kai, "live-desktop-1440-sharing-without-sound")
-        for leaver in (other, jonas, kai):
+        for leaver in (jonas, kai):
             self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
             expect(self.bar(leaver)).to_have_count(0)
 

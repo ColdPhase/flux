@@ -1,0 +1,10 @@
+# The screen check's browser driver (scripts/screen_check.py) on GitHub's macOS runners (.github/workflows/macos-screen-check.yml).
+# macOS wheels only, CPython 3.12 to 3.14; the Linux run uses the UI test image (app/tests/ui/requirements.txt). From PyPI, 2026-12-08.
+playwright==1.65.0 \
+    --hash=sha256:78d2bd6127463552ddd890516e5eb4cc805559af474aa5ccf5b62e907972ce16 \
+    --hash=sha256:229d6b184de3da7bf292cc38a63ee82aefb5c9f0a4233b1142f3ffb1cbd410ec \
+    --hash=sha256:17e8e46065aa1a2e2aa3c3efde37788fecd0e5e645c7020780ebe684305118ca
+greenlet==3.5.6 \
+    --hash=sha256:a5876d0a60355af98d535c47f6cd6eb0f8a432396dab26845d380b92f8412422 \
+    --hash=sha256:f96f0e30b5a95c7631b12bfe214cbc90ec8fe8cfa36920596c10514a65743519 \
+    --hash=sha256:8cddea1b8339451c2fb3388e138347b6126744f33b611bdb55b7357361cfef46

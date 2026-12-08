@@ -568,7 +568,8 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   }, [followed, cited, location.key, headings, view]);
 
   // The heading in view is this page's place in a Show (C-79): Show this sends it, and a Show that is on moves with it. It is the last
-  // heading above the upper third of the page (at its end, the last one on screen), counted as the Contents counts them (`section-N`).
+  // heading above the upper third of the page (at its end, the last one on screen), counted as the Contents counts them (`section-N`);
+  // the page not scrolled is its top (0).
   const [inView, setInView] = useState(0);
   useEffect(() => {
     const scroller = parent.current?.closest<HTMLElement>('.wiki-main');
@@ -577,6 +578,8 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     const measure = () => {
       frame = 0;
       if (!view.dom.isConnected) return;
+      // Not scrolled: the top of the page, with its title, is the place (a follower opens the page as it opens for anyone).
+      if (scroller.scrollTop < 8) { setInView(0); return; }
       const box = scroller.getBoundingClientRect();
       const atEnd = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
       const line = atEnd ? box.bottom - 24 : box.top + scroller.clientHeight / 3;

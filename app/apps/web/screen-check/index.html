@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Flux screen check</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #f4f1ea; color: #1d1b16; font: 15px/1.4 system-ui, sans-serif; }
+    main { padding: 24px; }
+    #start { font: inherit; padding: 8px 14px; }
+    /* The "hall of mirrors" case: the sent screen, live, over the whole window. */
+    #mirror { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+    #still { position: fixed; right: 16px; bottom: 16px; width: 96px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Flux screen check</h1>
+    <p>Captures the screen with Flux's own options (apps/web/src/live/media.ts) and sends it over a loopback connection. Issue #1665.</p>
+    <button id="start" type="button">Share the screen</button>
+    <pre id="out"></pre>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
