@@ -26,7 +26,7 @@ import uuid
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
-from create_window import dialog, open_create as open_new, submit_button, title_field, window
+from create_window import dialog, open_create as open_new, open_from_tasks, submit_button, title_field, window
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, UI_BROWSER, shot, start_forwarder
 
 PASSWORD = "descriptions are plain words"
@@ -484,6 +484,37 @@ class TaskDescription(unittest.TestCase):
         page.locator(".ui-toast").filter(has_text=re.compile(r"Task #\d+ created")).last.get_by_role("button", name=re.compile(r"^Undo")).click()
         expect(section.get_by_role("button", name=re.compile("Made by mistake"))).to_have_count(0)
         expect(section.get_by_role("button", name=re.compile("Level the weather station base"))).to_be_visible()
+
+    def test_13_the_panel_and_create_in_light_and_dark_on_the_computer_and_the_phone(self) -> None:
+        """Screenshots for the review: the description, the subtasks, Part of and Create's Part of in each of the four looks."""
+        self.make(self.page(), "atlas", {"title": "Check the gateway firmware", "parentId": self.ids["parent"]})
+        for dark in (False, True):
+            for phone in (False, True):
+                with self.subTest(dark=dark, phone=phone):
+                    page = self.page(dark=dark, phone=phone)
+                    look = f"{'390' if phone else '1440'}-{'dark' if dark else 'light'}"
+                    self.open_task(page, "marked")
+                    expect(self.panel(page).locator(".wd-desc__text")).to_be_visible()
+                    shot(page, f"description-{look}")
+                    self.open_task(page, "parent")
+                    section = self.panel(page).locator("[data-subtasks]")
+                    section.scroll_into_view_if_needed()
+                    expect(section.locator("h4")).to_be_visible()
+                    shot(page, f"subtasks-{look}")
+                    self.open_task(page, "atlas")
+                    row = self.panel(page).locator(".wd-row").filter(has_text="Part of")
+                    row.scroll_into_view_if_needed()
+                    expect(row).to_be_visible()
+                    shot(page, f"part-of-{look}")
+                    page.goto(f"/projects/{self.ids['project']}/tasks")
+                    open_from_tasks(page)
+                    title_field(page).fill("Level the weather station base")
+                    window(page).get_by_role("button", name="+ Part of a task").click()
+                    window(page).get_by_label("Search tasks").fill("weather")
+                    window(page).locator(".create__result").filter(has_text="Build the weather station").click()
+                    expect(window(page).locator(".create__chip--link").filter(has_text="Build the weather station")).to_be_visible()
+                    shot(page, f"create-part-of-{look}")
+                    page.keyboard.press("Escape")
 
 
 if __name__ == "__main__":

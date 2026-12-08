@@ -936,6 +936,24 @@ class TasksBoardJourney(unittest.TestCase):
         expect(blocked.locator(".tb-col__empty")).to_have_text("Nothing here yet.")
         self.assertEqual(self.task(page, "sample")["status"], "open")
 
+    def test_16_the_lane_drop_in_light_and_dark_at_1440(self) -> None:
+        """Screenshots for the review (the lit lane and the empty lane's "Drop here", light and dark); the behaviour is in test 14 and 15."""
+        for dark in (False, True):
+            with self.subTest(dark=dark):
+                page = self.page("ada", viewport={"width": 1440, "height": 900}, dark=dark)
+                page.goto(f"/projects/{self.ids['project']}/tasks")
+                expect(page.locator(".tb-board")).to_be_visible()
+                card = self.card(self.column(page, "To do"), "Dry the labelled soil samples").first
+                card.scroll_into_view_if_needed()
+                self.lift(page, card)
+                lanes = self.lane_boxes(page)
+                scroller = page.locator(".pane-scroll").first.bounding_box() or {}
+                page.mouse.move(lanes["Blocked"]["x"] + lanes["Blocked"]["width"] / 2, scroller["y"] + scroller["height"] - 60, steps=6)
+                expect(self.column(page, "Blocked").locator(".tb-col__cards")).to_have_class(re.compile("is-over"))
+                shot(page, f"tasks-board-1440-lane-drop-{'dark' if dark else 'light'}")
+                page.keyboard.press("Escape")
+                page.mouse.up()
+
 
 if __name__ == "__main__":
     unittest.main()
