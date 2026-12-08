@@ -226,6 +226,14 @@ at most two clients and writes to `perf-results/` (ignored by git); `FLUX_PERF_P
 `FLUX_PERF_IMAGE_TAG` and `FLUX_PERF_PORT` narrow or redirect a run. Method and results:
 [performance, October 2026](performance-2026-10.md).
 
+Its first phase, `phone` (#1689), measures the phone's sheets in the browser instead: on a UI stack of its own
+(`scripts/check_ui.sh phone_performance`), Chromium at 390×844 with 4× CPU throttling and the "Fast 4G" network opens and
+closes a task from a conversation card, a Board card and a List row, a thread from Replies, a message's actions, Create, the
+Owner and Due pickers and Search, 20 times each, and fails the run when one misses its budget: tap to the first frame of
+motion p75 at most 100 ms, no request between the tap and that frame, no long task (over 50 ms) within 300 ms of the tap, at
+most 5 % of frames dropped while it moves, and an interaction latency p75 of at most 200 ms. `FLUX_PERF_PHASES=phone` runs it
+alone (about 10 minutes, no API stack); the method is in `app/tests/ui/phone_performance.py`.
+
 ### Disk hygiene
 
 Each `scripts/check_*.sh` run builds images tagged with its own Compose

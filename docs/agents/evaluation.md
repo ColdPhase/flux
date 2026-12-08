@@ -277,7 +277,8 @@ contract. Verify:
   Android/iPhone/iPad installation, touch journeys and authorized push delivery,
   on emulation plus documented platform requirements (physical devices optional);
 - relevant multi-user, persistence, access, error, and recovery behavior;
-- the actual configured release suite and agreed UI acceptance scenarios;
+- the actual configured release suite and agreed UI acceptance scenarios, the phone's sheets among them
+  (`FLUX_PERF_PHASES=phone ./scripts/check_performance.sh` within its #1689 budgets, cited with its result lines);
 - distributable artifacts built from the candidate, their installation/startup
   checks, and public download verification when publication is in scope;
 - upgrades ([#1241](https://github.com/ColdPhase/flux/issues/1241)): `./scripts/check_upgrade_matrix.sh` passes on the candidate, so
