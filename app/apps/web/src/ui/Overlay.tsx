@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { duration, settle, token, type Pose } from './motion';
+import { cancelMotion, duration, settle, token, type Pose } from './motion';
 import { useBackLayer } from './backLayer';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -28,7 +28,9 @@ export function useStripOnlyModal(): boolean {
 function applyInert() {
   const root = document.getElementById('root');
   if (!root) return;
-  document.getElementById('content')?.getAnimations().forEach((animation) => animation.cancel());
+  // The work pane's own motion of ours ends before it turns inert (#151). Without `getAnimations()`, which would bring the whole page's style
+  // up to date in the frame the sheet starts in (#1689).
+  cancelMotion(document.getElementById('content'));
   for (const el of inertSiblings) el.inert = false;
   inertSiblings.clear();
   const strip = inertCount > 0 && stripKeepers === inertCount ? liveStrip() : null;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { MOTION_ID, claimInput, duration, motionAllowed, token } from './motion';
+import { MOTION_ID, claimInput, duration, motionAllowed, own, token } from './motion';
 
 /**
  * Rows that come, go and move keep the reader's place (#593 AC-4; #863 rule 8: no row animates `height`). An added row fades in where
@@ -102,6 +102,7 @@ export function useRowMotion(container: RefObject<HTMLElement | null>, rows: str
       if (unseen(row.el.getBoundingClientRect())) continue;
       const fade = row.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: inn, easing: easeOut });
       fade.id = MOTION_ID;
+      own(row.el, fade);
     }
 
     // Rows that stayed, or moved to another group, slide from where they were to where they are: read where each one is
@@ -147,6 +148,7 @@ export function useRowMotion(container: RefObject<HTMLElement | null>, rows: str
           ? el.animate([{ opacity: 0, transform: `translate(${(dx / far) * shift}px, ${(dy / far) * shift}px)` }, { opacity: 1, transform: 'none' }], { duration: duration('--dur-in'), easing: token('--ease-out') || 'ease-out' })
           : el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: ms, easing });
         slide.id = MOTION_ID;
+        own(el, slide);
       }
     });
     for (const write of writes) write();

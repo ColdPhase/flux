@@ -250,10 +250,12 @@ export function InboxView() {
 
   // A card opened from the list (a tap on its title, its Reply or Open on the phone) is the open item too, so closing what it opened (×, Esc,
   // Back) returns to the Inbox with that item open and focused (F-026 §4, personas-34 P2 1). Kept with the entry now, as it is left at once.
+  // It is not opened up here: the tap leaves the Inbox, and the card's own actions (Reply, Not now, Done) would flash up for the moment the
+  // place it opens takes to come (#1641). The return opens it from the entry.
   const cardHandlers = useMemo<CardHandlers>(() => ({ ...handlers, open: (item, reply) => {
-    if (!inboxSettling() && item.key !== currentKey) { remember('inbox.selected', item.key); setSelected(item.key); }
+    if (!inboxSettling() && item.key !== currentKey) remember('inbox.selected', item.key);
     handlers.open(item, reply);
-  } }), [handlers, currentKey, setSelected]);
+  } }), [handlers, currentKey]);
   // Put off for later and done today, said under the list; each opens its list (#1424 E).
   const later = <InboxAside queue={queue} onBack={cameBack} />;
   const list = (

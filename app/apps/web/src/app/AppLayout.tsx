@@ -4,7 +4,7 @@ import { NavigationType, Outlet, useLocation, useMatches, useNavigate, useNaviga
 import { useStreamEvents } from '../api/stream';
 import { WORKSPACE_LOCKED_DOM_EVENT, isEncryptionEvent } from '../encryption/api';
 import { useLockedPeople, useLockedPlace } from '../encryption/state';
-import { Button, Drawer, Icon, IconButton, Kreska, MEDIA, SidePanel, SizeSwap, Tabs, ViewFade, useMediaQuery, useToast, useSidePanelMode } from '../ui';
+import { Button, Drawer, Icon, IconButton, Kreska, MEDIA, SidePanel, SizeSwap, Tabs, ViewFade, useMediaQuery, useToast, useSidePanelMode, useAfterFirstFrames } from '../ui';
 import { routeView } from '../ui/motion-rules';
 import { useShellData } from './data';
 import { NoLongerIn, useNotAvailableShown } from './NotAvailable';
@@ -16,6 +16,7 @@ import { BusyNotice, OfflineNotice } from './BusyNotice';
 const ConnectAiDialog = lazy(() => import('../ai/ConnectAiDialog'));
 import { RouteProgress } from './RouteProgress';
 import { PendingView, ThreadOpening, useQuietViewKeys, useSwitching } from './PendingView';
+import { DetailsSkeleton } from './SurfaceSkeletons';
 import './pending-view.css';
 import { useInboxDot } from '../notifications/dot';
 import { useTabSignals } from '../notifications/tabSignals';
@@ -448,6 +449,8 @@ function AppLayoutContent() {
   // so its loading panel shows the real title in its own place and nothing moves when the task arrives (#863 rule 6). Kept in memory for
   // that one opening, never in the entry's state: a reload or a Back reads the task afresh.
   const addressedTitle = useRef<{ open: string; title: string } | null>(null);
+  // The object `addressFor` gave its address to, until that address arrives: its panel opened at once (#1689).
+  const addressing = useRef<string | null>(null);
   const shell = useMemo(() => ({
     openDetails(view: DetailsView = 'place', options?: { back?: 'push' | 'keep' }) {
       if (detailsScope.current !== detailsOwner) return;
@@ -455,8 +458,11 @@ function AppLayoutContent() {
       const current = now.current;
       // Also over a thread (a task card in it, a task made from a reply): the task has its address there too (persona round 30 P2 2).
       const afresh = !options?.back;
-      if (afresh && typeof next === 'object' && 'id' in next && (next.kind === 'work' || next.kind === 'decision')
-        && addressFor.current(next.kind, next.id, (next as { projectId?: string }).projectId, (next as { title?: string }).title)) return;
+      // The address is given, and the panel opens at once all the same (#1689): the navigation reaches the page as a transition, a frame or
+      // more later, and the sheet waited for it before it started to move. The `?open=` effect then finds it shown.
+      if (afresh && typeof next === 'object' && 'id' in next && (next.kind === 'work' || next.kind === 'decision')) {
+        addressFor.current(next.kind, next.id, (next as { projectId?: string }).projectId, (next as { title?: string }).title);
+      }
       // Opened from the panel, an object replaces the one shown and keeps the way back; so does anything that takes the place of a
       // thread or an agent a view owns, which has no other way back. Any other opening starts afresh.
       const covers = current.detailsOpen && isOwned(current.detailsView) && ownedRef.current && !isOwned(next);
@@ -559,6 +565,11 @@ function AppLayoutContent() {
     const params = new URLSearchParams(location.search);
     if (params.get('open') === `${kind}:${id}`) return false;
     addressedTitle.current = title ? { open: `${kind}:${id}`, title } : null;
+    addressing.current = `${kind}:${id}`;
+    // An object opened while another one has the entry (`?open=`, a card clicked with a task open) takes that entry's place, and keeps its way
+    // of closing: one × or Esc closes the panel, never walking back through every object opened before (#1660). The panel's own trail ("‹ #4")
+    // is no entry, so it is untouched.
+    const replace = params.has('open');
     params.delete('open');
     const rest = params.toString();
     // The entry's own asks (write in the composer, keep a panel, a found message) are not the object's: they would act again on its entry.
@@ -566,7 +577,8 @@ function AppLayoutContent() {
     for (const ask of ['focusComposer', 'keepPanel', 'found', 'sourceOf']) delete kept[ask];
     // `openPushed`: closing goes Back over this entry instead of leaving a second one with the same address. The flag reads as the links
     // write it (`open=work:<id>`), not encoded.
-    navigate({ pathname: location.pathname, search: `?${rest ? `${rest}&` : ''}open=${kind}:${id}`, hash: location.hash }, { defaultShouldRevalidate: false, state: { ...kept, openPushed: true } });
+    const openPushed = replace ? (location.state as { openPushed?: boolean } | null)?.openPushed === true : true;
+    navigate({ pathname: location.pathname, search: `?${rest ? `${rest}&` : ''}open=${kind}:${id}`, hash: location.hash }, { replace, defaultShouldRevalidate: false, state: { ...kept, openPushed } });
     return true;
   }; });
   const openedAt = useRef<string | null>(null);
@@ -583,7 +595,11 @@ function AppLayoutContent() {
     // entry is the link's own, as a thread opened by a link is (A-1). The place it lands on gives the focus to the object, never the composer.
     const kind = match[1]!.toLowerCase() as 'work' | 'decision';
     const id = match[2]!.toLowerCase();
+    const asked = addressing.current === `${kind}:${id}`;
+    addressing.current = null;
     if (openShown.current?.kind === kind && openShown.current.id === id) return;
+    // Its panel opened at once and was closed before the address arrived (a quick ×): the address goes again, as that close would have taken it.
+    if (asked && !now.current.detailsOpen) { closeRef.current(); return; }
     const known = addressedTitle.current?.open === `${kind}:${id}` ? addressedTitle.current.title : undefined;
     addressedTitle.current = null;
     shell.openDetails({ kind, id, ...(known ? { title: known } : {}) });
@@ -859,6 +875,7 @@ function AppLayoutContent() {
   // Esc with a panel open closes it wherever focus is (F-026 §4), the thread's loading panel included: since a press arriving at the thread's
   // composer leaves the focus outside the panel (round 28), its own Esc no longer saw the key, and the opening could not be cancelled.
   const panelShown = (detailsOpen || !!threadOpening) && panelMode !== 'sheet';
+  const sheetContent = useAfterFirstFrames(detailsOpen && panelMode === 'sheet') || panelMode !== 'sheet';
   useEffect(() => { panelShownRef.current = panelShown; });
   useLayoutEffect(() => { cancelRef.current = threadOpening ? cancelThread : null; });
   const dmId = location.pathname.match(/^\/dm\/([^/]+)/)?.[1];
@@ -1177,7 +1194,11 @@ function AppLayoutContent() {
             context={opening ? undefined : phone && typeof detailsView === 'object' && detailsView.kind === 'overview' ? <OverviewContext /> : undefined}
             focusBack={() => objectControl(now.current.detailsView)}>
             {opening ? <ThreadOpening /> : null}
-            {opening && !detailsOpen ? null : isOwned(detailsView) ? <div className="ui-panel__slot" ref={setPanelSlot} /> : <DeferredDetails view={detailsView} dm={activeDm ? { id: activeDm.id, kind: activeDm.kind, title: activeDm.title, me: me.user.name, meId: me.user.id, people: activeDm.people, peopleIds: activeDm.peopleIds, audience: activeDm.audience, aiOff: activeDm.aiOff, workspaceId: activeDm.workspaceId } : null} onBack={() => { if (activeDm) setDetailsView('place'); else closePanel(); }} />}
+            {opening && !detailsOpen ? null : isOwned(detailsView) ? <div className="ui-panel__slot" ref={setPanelSlot} />
+              // The phone's sheet starts to move from the frame after the press with the object's skeleton (its title when the card gave it), and
+              // the object mounts once it moves (#1689): a task's panel is large, and mounting it in that frame held the sheet back.
+              : !sheetContent ? <DetailsSkeleton title={typeof detailsView === 'object' && detailsView.kind === 'work' && 'title' in detailsView ? detailsView.title : undefined} />
+              : <DeferredDetails view={detailsView} dm={activeDm ? { id: activeDm.id, kind: activeDm.kind, title: activeDm.title, me: me.user.name, meId: me.user.id, people: activeDm.people, peopleIds: activeDm.peopleIds, audience: activeDm.audience, aiOff: activeDm.aiOff, workspaceId: activeDm.workspaceId } : null} onBack={() => { if (activeDm) setDetailsView('place'); else closePanel(); }} />}
           </SidePanel>
         </div>
         {/* A locked space's place keeps the tab bar on the phone (LK-2), and offers no "+" there. */}

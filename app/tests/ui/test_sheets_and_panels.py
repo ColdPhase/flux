@@ -1,0 +1,277 @@
+"""Sheets and panels open once, stay open and close once (#1660, #1651, #1641, #1642).
+
+- #1660: opening task after task on the board gives the panel one address, not one entry each. One × (or Esc) closes it, and the browser's
+  Back then leaves Tasks without opening any of them again; the panel's own "‹ back" still steps back; a task opened by its link closes and
+  stays in the space; the focus goes back to the card that opened the last one.
+- #1651: a thread closed while the conversation under it is still loading (a slow phone) and opened again at once stays open: its replies and
+  its composer are there a second later, and again on the next try.
+- #1641: tapping a notification in the Inbox on the phone goes where it leads without showing that card's actions (Reply, Not now, Done) on
+  the way, in any frame after the tap.
+- #1642: the Pinned list opens only when asked: closing it and switching the space's views (Tasks, Wiki) brings the Conversation back without it.
+
+Runs through scripts/check_ui.sh; FLUX_UI_BROWSER selects the engine.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+import uuid
+
+from playwright.sync_api import Page, expect, sync_playwright
+
+from phone_audit import call, window
+from test_app_shell import ORIGIN, UI_BROWSER, UPSTREAM, start_forwarder
+
+STAMP = uuid.uuid4().hex[:8]
+TASKS = ["Calibrate the soil probe in bed 3", "Replace the gateway battery", "Clean the rain gauge funnel", "Label the north beds"]
+PARENT, CHILD = "Rebuild the compost bay", "Cut the pallet boards"
+QUESTIONS = ["Can you check the gateway battery today?", "Is the rain gauge still reading zero?", "Do we have spare probes?"]
+PINNED = "The gateway password lives in the shed binder."
+PASSWORD = "sheets open once and close once"
+LADDER = "Are you at the garden this afternoon? I have the ladder."
+REPLY = "Thursday works"
+
+# Reads of the conversation under a thread take this long once `window.__slowConversation` is set: a phone on a slow network (#1651).
+SLOW_CONVERSATION = """
+(() => {
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+    const reply = original(input, init);
+    return window.__slowConversation && url.includes('/conversation-view') ? reply.then((r) => new Promise((done) => setTimeout(() => done(r), 1500))) : reply;
+  };
+})();
+"""
+
+# Every frame after the tap, the Inbox cards that show their actions (#1641).
+FRAMES = """
+() => {
+  window.__frames = [];
+  const step = () => {
+    window.__frames.push([...document.querySelectorAll('.nyc')].filter((card) => [...card.querySelectorAll('.nyc__actions button')].some((b) => b.getClientRects().length))
+      .map((card) => card.dataset.key));
+    if (window.__frames.length < 90) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+"""
+
+
+class SheetsAndPanels(unittest.TestCase):
+    pw = None
+    browser = None
+    world: dict = {}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if UPSTREAM:
+            start_forwarder(ORIGIN, UPSTREAM)
+        cls.pw = sync_playwright().start()
+        cls.browser = getattr(cls.pw, UI_BROWSER).launch()
+        expect.set_options(timeout=10000)
+        cls.world = world = {"states": {}, "ids": {}, "emails": {}}
+        for who, name in (("ada", "Ada Kowalska"), ("kai", "Kai Tanaka")):
+            context = cls.browser.new_context(base_url=ORIGIN, service_workers="block")
+            email = f"{who}.sheets+{STAMP}@example.test"
+            response = context.request.post("/api/auth/sign-up/email", data={"name": name, "email": email, "password": PASSWORD}, headers={"origin": ORIGIN})
+            assert response.status == 200, response.text()
+            world["ids"][who] = context.request.get("/api/v1/me").json()["user"]["id"]
+            world["emails"][who] = email
+            world["states"][who] = context.storage_state()
+            context.close()
+        ids = world["ids"]
+        contexts = []
+
+        def api(who: str):
+            context = cls.browser.new_context(base_url=ORIGIN, storage_state=world["states"][who], extra_http_headers={"origin": ORIGIN}, service_workers="block")
+            contexts.append(context)
+            return context.request
+
+        ada, kai = api("ada"), api("kai")
+        workspace = call(ada, "POST", "/api/v1/workspaces", {"name": "Riverside Makers"}, 201)
+        call(ada, "POST", f"/api/v1/workspaces/{workspace['id']}/members", {"email": world["emails"]["kai"], "role": "member"}, 201)
+        project = call(ada, "POST", f"/api/v1/workspaces/{workspace['id']}/projects", {"name": "Community garden sensors", "visibility": "workspace"}, 201)["id"]
+        ids["project"] = project
+        root = call(kai, "POST", f"/api/v1/projects/{project}/conversations", {"body": LADDER, "clientMessageId": str(uuid.uuid4())}, 201)
+        for body in ("Yes, and the spare cable.", REPLY):
+            call(ada, "POST", f"/api/v1/conversations/{root['id']}/messages", {"body": body, "clientMessageId": str(uuid.uuid4())}, 201)
+        for title in TASKS:
+            ids[title] = call(ada, "POST", f"/api/v1/projects/{project}/work", {"title": title}, 201)["id"]
+        ids[PARENT] = call(ada, "POST", f"/api/v1/projects/{project}/work", {"title": PARENT}, 201)["id"]
+        ids[CHILD] = call(ada, "POST", f"/api/v1/projects/{project}/work", {"title": CHILD, "parentId": ids[PARENT]}, 201)["id"]
+        for question in QUESTIONS:
+            call(kai, "POST", f"/api/v1/projects/{project}/conversations", {"body": f"@Ada Kowalska {question}", "clientMessageId": str(uuid.uuid4())}, 201)
+        pinned = call(ada, "POST", f"/api/v1/projects/{project}/conversations", {"body": PINNED, "clientMessageId": str(uuid.uuid4())}, 201)
+        call(ada, "PUT", f"/api/v1/projects/{project}/pins/{pinned['messages'][0]['id']}")
+        for context in contexts:
+            context.close()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.browser.close()
+        cls.pw.stop()
+
+    def page(self, *, computer: bool = False) -> Page:
+        width, height = (1440, 900) if computer else (390, 844)
+        context = window(self.pw, self.browser, UI_BROWSER, ORIGIN, self.world["states"]["ada"], width, height, kind="computer" if computer else "phone")
+        context.add_init_script(SLOW_CONVERSATION)
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    @property
+    def project(self) -> str:
+        return self.world["ids"]["project"]
+
+    def into_tasks(self, page: Page) -> None:
+        """Spaces, the space, then its Tasks: the Tasks view replaces the Conversation's entry (#1547), so Back from it is Spaces."""
+        page.goto("/projects")
+        page.get_by_role("link", name=re.compile("Community garden sensors")).first.click()
+        expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+        page.get_by_role("tab", name=re.compile("^Tasks")).first.click()
+        expect(page).to_have_url(re.compile(rf"/projects/{self.project}/tasks$"))
+        expect(page.locator(".tb-card").first).to_be_visible()
+
+    def card_button(self, page: Page, title: str):
+        return page.locator(".tb-card").filter(has_text=title).get_by_role("button", name=title, exact=True)
+
+    def heading(self, page: Page, title: str):
+        return page.locator("#details").get_by_role("heading", name=title)
+
+    def no_panel(self, page: Page) -> None:
+        expect(page.locator("#details").get_by_role("heading", name=re.compile("|".join(map(re.escape, TASKS))))).to_have_count(0)
+        expect(page).not_to_have_url(re.compile("open="))
+
+    # ---------------------------------------------------------------- #1660
+
+    def close_after_four(self, page: Page, *, phone: bool, close) -> None:
+        self.into_tasks(page)
+        for title in TASKS:
+            if phone and page.locator("#details").get_by_role("button", name="Close details").count():
+                page.locator("#details").get_by_role("button", name="Close details").click()
+                expect(page.locator("#details").get_by_role("button", name="Close details")).to_have_count(0)
+            self.card_button(page, title).click()
+            expect(self.heading(page, title)).to_be_visible()
+            expect(page).to_have_url(re.compile(rf"open=work(:|%3A){self.world['ids'][title]}"))
+        close(page)
+        self.no_panel(page)
+        expect(page).to_have_url(re.compile(rf"/projects/{self.project}/tasks$"))
+        # Nothing comes back by itself, a moment later.
+        page.wait_for_timeout(800)
+        self.no_panel(page)
+        if not phone:
+            expect(self.card_button(page, TASKS[-1])).to_be_focused()
+        page.go_back()
+        expect(page).to_have_url(re.compile(r"/projects$"))
+        expect(page.locator("#details").get_by_role("heading", name=re.compile("|".join(map(re.escape, TASKS))))).to_have_count(0)
+
+    def test_01_computer_one_close_after_four_tasks_and_back_leaves_tasks(self) -> None:
+        page = self.page(computer=True)
+        self.close_after_four(page, phone=False, close=lambda p: p.locator("#details").get_by_role("button", name="Close details").click())
+
+    def test_02_computer_esc_closes_too(self) -> None:
+        page = self.page(computer=True)
+        self.close_after_four(page, phone=False, close=lambda p: p.keyboard.press("Escape"))
+
+    def test_03_phone_one_close_after_four_tasks_and_back_leaves_tasks(self) -> None:
+        page = self.page()
+        self.close_after_four(page, phone=True, close=lambda p: p.locator("#details").get_by_role("button", name="Close details").click())
+
+    def test_04_the_panels_own_back_still_steps_back(self) -> None:
+        page = self.page(computer=True)
+        self.into_tasks(page)
+        self.card_button(page, TASKS[0]).click()
+        expect(self.heading(page, TASKS[0])).to_be_visible()
+        self.card_button(page, PARENT).click()
+        expect(self.heading(page, PARENT)).to_be_visible()
+        page.locator("#details").get_by_role("button", name=re.compile(CHILD)).first.click()
+        expect(self.heading(page, CHILD)).to_be_visible()
+        back = page.locator("#details .ui-panel__back")
+        expect(back).to_be_visible()
+        back.click()
+        expect(self.heading(page, PARENT)).to_be_visible()
+        page.locator("#details").get_by_role("button", name="Close details").click()
+        expect(self.heading(page, PARENT)).to_have_count(0)
+        self.no_panel(page)
+        page.go_back()
+        expect(page).to_have_url(re.compile(r"/projects$"))
+
+    def test_05_a_task_opened_by_its_link_closes_and_stays_in_the_space(self) -> None:
+        for computer in (True, False):
+            page = self.page(computer=computer)
+            page.goto(f"/projects/{self.project}/tasks?open=work:{self.world['ids'][TASKS[1]]}")
+            expect(self.heading(page, TASKS[1])).to_be_visible()
+            page.locator("#details").get_by_role("button", name="Close details").click()
+            expect(self.heading(page, TASKS[1])).to_have_count(0)
+            expect(page).to_have_url(re.compile(rf"/projects/{self.project}/tasks$"))
+            expect(page.locator(".tb-card").first).to_be_visible()
+
+    # ---------------------------------------------------------------- #1651
+
+    def test_06_phone_a_thread_opened_again_while_its_close_is_loading_stays_open(self) -> None:
+        page = self.page()
+        page.goto(f"/projects/{self.project}")
+        replies = page.locator(".convo-replies__open").first
+        expect(replies).to_be_visible()
+        sheet = page.locator("#details")
+        composer = page.locator("#thread-composer")
+        replies.tap()
+        expect(composer).to_be_visible()
+        page.evaluate("window.__slowConversation = true")
+        for attempt in range(2):
+            sheet.get_by_role("button", name="Close replies").tap()
+            expect(composer).to_have_count(0)
+            # The conversation under it is still being read when Replies is tapped again.
+            replies.tap()
+            page.wait_for_timeout(1000)
+            page.wait_for_timeout(1500)
+            expect(composer, f"try {attempt + 1}").to_be_visible()
+            expect(sheet.get_by_text(REPLY)).to_be_visible()
+
+    # ---------------------------------------------------------------- #1641
+
+    def test_07_phone_a_tapped_notification_shows_no_actions_on_the_way(self) -> None:
+        page = self.page()
+        page.goto("/inbox")
+        cards = page.locator(".nyc--compact")
+        expect(cards.first).to_be_visible()
+        target = cards.filter(has_text=QUESTIONS[1])
+        key = target.get_attribute("data-key")
+        self.assertTrue(key)
+        page.evaluate(FRAMES)
+        target.locator(".nyc__open").tap()
+        expect(page).to_have_url(re.compile(rf"/projects/{self.project}"))
+        page.wait_for_function("window.__frames.length >= 90")
+        frames = page.evaluate("window.__frames")
+        flashed = [index for index, shown in enumerate(frames) if key in shown]
+        self.assertEqual(flashed, [], f"the tapped card showed its actions in frames {flashed}")
+
+    # ---------------------------------------------------------------- #1642
+
+    def pinned_closed_then_views(self, page: Page, *, phone: bool) -> None:
+        page.goto(f"/projects/{self.project}")
+        expect(page.locator(".project-convo__message").first).to_be_visible()
+        if phone:
+            page.locator("header.phead").get_by_role("button", name="More").click()
+            page.get_by_role("menu", name="More").get_by_role("menuitem", name="Pinned").click()
+        else:
+            page.get_by_role("button", name=re.compile(r"^Pinned messages")).click()
+        panel = page.locator("#details")
+        expect(panel.get_by_role("heading", name="Pinned · 1")).to_be_visible()
+        panel.get_by_role("button", name="Close pinned messages").click()
+        expect(panel.get_by_role("heading", name="Pinned · 1")).to_have_count(0)
+        for view in ("Tasks", "Wiki"):
+            page.get_by_role("tab", name=re.compile(f"^{view}")).first.click()
+            expect(page.get_by_role("tab", name=re.compile(f"^{view}")).first).to_have_attribute("aria-selected", "true")
+            page.get_by_role("tab", name="Conversation").first.click()
+            expect(page.locator(".project-convo__message").first).to_be_visible()
+            page.wait_for_timeout(600)
+            expect(panel.get_by_role("heading", name="Pinned · 1"), f"after {view}").to_have_count(0)
+
+    def test_08_pinned_stays_closed_across_the_views(self) -> None:
+        self.pinned_closed_then_views(self.page(computer=True), phone=False)
+        self.pinned_closed_then_views(self.page(), phone=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
