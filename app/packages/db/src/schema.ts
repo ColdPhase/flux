@@ -751,6 +751,57 @@ export const projectMaterialVersions = pgTable('project_material_versions', {
   check('project_material_version_exact_actor', sql`num_nonnulls(${table.authorId}, ${table.authorAgentId}) = 1`),
 ]);
 
+/**
+ * 0120 (C-85, #1648): a thread of comments on a passage of a Wiki page, stored apart from its Markdown. The passage is two Yjs relative
+ * positions in a generation of the page's shared text, or two offsets into the first text of a generation a native write started (the
+ * server carried it there), or nothing once it was not found (on removed text). `quote` is sealed in an encrypted space.
+ */
+export const docComments = pgTable('doc_comments', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  docId: uuid('doc_id').notNull(),
+  authorId: text('author_id').references(() => authUsers.id, { onDelete: 'set null' }),
+  quote: text('quote').notNull(),
+  startedVersion: integer('started_version').notNull(),
+  anchorGeneration: uuid('anchor_generation'),
+  anchorStart: text('anchor_start'),
+  anchorEnd: text('anchor_end'),
+  anchorFrom: integer('anchor_from'),
+  anchorTo: integer('anchor_to'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  resolvedBy: text('resolved_by').references(() => authUsers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique('doc_comments_identity').on(table.workspaceId, table.projectId, table.docId, table.id),
+  foreignKey({ name: 'doc_comments_doc_fkey', columns: [table.workspaceId, table.projectId, table.docId], foreignColumns: [projectMaterials.workspaceId, projectMaterials.projectId, projectMaterials.id] }).onDelete('cascade'),
+  index('doc_comments_doc_idx').on(table.docId, table.createdAt.desc()),
+  index('doc_comments_author_idx').on(table.authorId),
+  index('doc_comments_resolved_by_idx').on(table.resolvedBy),
+  check('doc_comments_anchor', sql`(${table.anchorGeneration} IS NULL AND ${table.anchorStart} IS NULL AND ${table.anchorEnd} IS NULL AND ${table.anchorFrom} IS NULL AND ${table.anchorTo} IS NULL)
+        OR (${table.anchorGeneration} IS NOT NULL AND ${table.anchorStart} IS NOT NULL AND ${table.anchorEnd} IS NOT NULL AND ${table.anchorFrom} IS NULL AND ${table.anchorTo} IS NULL)
+        OR (${table.anchorGeneration} IS NOT NULL AND ${table.anchorStart} IS NULL AND ${table.anchorEnd} IS NULL AND ${table.anchorFrom} IS NOT NULL AND ${table.anchorTo} IS NOT NULL
+            AND ${table.anchorFrom} >= 0 AND ${table.anchorTo} > ${table.anchorFrom})`),
+  check('doc_comments_resolved', sql`${table.resolvedAt} IS NOT NULL OR ${table.resolvedBy} IS NULL`),
+]);
+
+/** 0120 (C-85): a message of a comment thread, by a person (`via` the local client that posted for them, LC-2); `body` sealed in an encrypted space. */
+export const docCommentMessages = pgTable('doc_comment_messages', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  docId: uuid('doc_id').notNull(),
+  commentId: uuid('comment_id').notNull(),
+  authorId: text('author_id').references(() => authUsers.id, { onDelete: 'set null' }),
+  via: text('via'),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  foreignKey({ name: 'doc_comment_messages_comment_fkey', columns: [table.workspaceId, table.projectId, table.docId, table.commentId], foreignColumns: [docComments.workspaceId, docComments.projectId, docComments.docId, docComments.id] }).onDelete('cascade'),
+  index('doc_comment_messages_comment_idx').on(table.commentId, table.createdAt, table.id),
+  index('doc_comment_messages_author_idx').on(table.authorId),
+]);
+
 export const projectMessages = pgTable('project_messages', {
   id: uuid('id').primaryKey(),
   workspaceId: uuid('workspace_id').notNull(),

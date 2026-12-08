@@ -8,7 +8,7 @@ const GROUPS: { label: string; kinds: SearchKind[] }[] = [
   { label: 'Tasks', kinds: ['work'] },
   { label: 'Decisions', kinds: ['decision'] },
   { label: 'Messages', kinds: ['message', 'dm_message'] },
-  { label: 'Wiki', kinds: ['doc'] },
+  { label: 'Wiki', kinds: ['doc', 'comment'] },
   { label: 'Files', kinds: ['file'] },
   { label: 'Spaces', kinds: ['project'] },
   { label: 'People', kinds: ['person'] },

@@ -1,0 +1,52 @@
+/* Comments on a passage of a Wiki page (C-85, #1648, board 4). Tokens only. */
+
+/* In the page: a quiet fill with a fine underline at 22 % ink, and right after it the marker with the number of messages. The open thread's
+   passage and marker are drawn active. */
+.wiki-editor .wiki-comment { background: var(--hov); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--t1) 22%, transparent); border-radius: 2px; cursor: pointer; }
+.wiki-editor .wiki-comment.is-active { background: var(--pick); text-decoration-color: var(--t3); }
+.wiki-comment-marker { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin: 0 2px 0 4px; padding: 0 6px; border-radius: var(--r-pill);
+  vertical-align: 1px; background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); color: var(--t2); font-size: var(--fs-xs); font-weight: 500;
+  line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; transition: var(--tr); }
+.wiki-comment-marker svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.wiki-comment-marker.is-active { background: var(--pick); color: var(--t1); }
+@media (hover: hover) { .wiki-comment-marker:hover { background: var(--hov); color: var(--t1); } }
+
+/* The thread in the one detail panel: the quote, the messages, and "Write a reply…" at the bottom. */
+.cthread { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; outline: none; }
+.cthread__on { color: var(--t3); }
+.cthread__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 12px; }
+.cthread__quote { margin: 0 0 16px; padding: 8px 12px; border-left: 2px solid var(--line2); border-radius: 0 6px 6px 0; background: var(--sub); }
+.cthread__quote-t { display: block; width: 100%; margin: 0; padding: 0; color: var(--t2); font: inherit; font-size: var(--fs-base); line-height: var(--lh); text-align: left;
+  overflow-wrap: anywhere; }
+button.cthread__quote-t { cursor: pointer; border-radius: 4px; }
+button.cthread__quote-t:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cthread__quote.is-removed .cthread__quote-t { color: var(--t3); }
+.cthread__removed { margin: 0 0 2px; color: var(--t3); font-size: var(--fs-xs); font-weight: 500; }
+.cthread__state { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; color: var(--t3); font-size: var(--fs-xs); }
+.cthread__msgs { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.cthread__msg { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cthread__who { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; font-size: var(--fs-sm); }
+.cthread__who b { font-weight: 600; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cthread__who time { color: var(--t3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cthread__bubble { margin-left: 26px; padding: 8px 14px; border-radius: 14px; background: var(--sub); color: var(--t1); font-size: var(--fs-base); line-height: var(--lh);
+  overflow-wrap: anywhere; }
+.cthread__bubble > :first-child { margin-top: 0; }
+.cthread__bubble > :last-child { margin-bottom: 0; }
+.cthread__problem { margin: 10px 0 0; color: var(--t1); font-size: var(--fs-sm); }
+.cthread__empty { margin: 0; color: var(--t3); font-size: var(--fs-base); }
+.cthread__composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.cthread__composer .cthread__problem { margin: 0 4px; }
+
+/* ⋯ › Comments: the page's threads, open first, then resolved ones. */
+.ccomments { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
+.ccomments__row { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 8px; border-radius: 10px; color: var(--t1); font: inherit; text-align: left;
+  transition: var(--tr); }
+@media (hover: hover) { .ccomments__row:hover { background: var(--hov); } }
+.ccomments__row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.ccomments__quote { color: var(--t2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccomments__tag { color: var(--t3); }
+.ccomments__last { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--fs-base); line-height: var(--lh); }
+.ccomments__last b { font-weight: 600; }
+.ccomments__meta { color: var(--t3); font-size: var(--fs-xs); }
+.ccomments__row.is-resolved .ccomments__last { color: var(--t2); }

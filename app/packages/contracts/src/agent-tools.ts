@@ -65,6 +65,7 @@ export const AGENT_TOOLS: readonly AgentToolEntry[] = [
   effect('flux_reply_in_conversation', 'conversation.reply'),
   effect('flux_discuss_task', 'conversation.reply'),
   effect('flux_ask_question', 'conversation.reply'),
+  effect('flux_reply_to_comment', 'doc.comment.reply'),
   effect('flux_create_unit', 'cowork.unit.create'),
   effect('flux_claim_unit', 'cowork.claim'),
   effect('flux_renew_unit', 'cowork.renew'),

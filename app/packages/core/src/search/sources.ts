@@ -55,6 +55,11 @@ export const SEARCH_SOURCES: Record<SearchKind, SearchSource> = {
     target: (row) => ({ type: 'doc', projectId: inProject(row), docId: row.objectId, version: row.version ?? 1,
       ...((row.version ?? 1) >= (row.currentVersion ?? row.version ?? 1) ? { current: true as const } : {}) }),
   },
+  // C-85: a message of a comment thread on a page; it opens the page with its thread (the thread is the object, the page its parent).
+  comment: {
+    filter: 'doc', audience: 'project', textIsTitle: true, label: () => 'Comment on a Wiki page',
+    target: (row) => ({ type: 'doc_comment', projectId: inProject(row), docId: row.parentId ?? '', commentId: row.objectId }),
+  },
   // A file someone sent (C-63): its name is the title, the matching part of its text the snippet; it opens its message with its preview open.
   // One sent in a direct message (C-64 (3), #1590) has no space: its rows carry the conversation's audience (`dm:<id>`, the parent) and open it.
   // A Wiki page's picture or file (C-85) has its page as its place, and opens the page with its preview.

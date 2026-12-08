@@ -104,6 +104,24 @@ export interface ProjectExportDoc {
   file: string;
   /** Oldest first. */
   versions: ProjectExportDocVersion[];
+  /** Present only when the page has comments (C-85, #1648): its threads, oldest first. */
+  comments?: ProjectExportDocComment[];
+}
+
+/** A thread of comments on a passage of a page (C-85). `author` and `resolved.by` are null once that person is deleted. */
+export interface ProjectExportDocComment {
+  id: string;
+  /** The passage's words when the thread started. */
+  quote: string;
+  /** The page's version then. */
+  startedOnVersion: number;
+  /** The passage was not found when the page's text was replaced: the thread is on removed text. */
+  removed: boolean;
+  author: ExportActor | null;
+  createdAt: string;
+  resolved: { by: ExportActor | null; at: string } | null;
+  /** Oldest first; `via` names the local client that posted for its author (LC-2). */
+  messages: { id: string; author: ExportActor | null; body: string; via?: string; createdAt: string }[];
 }
 
 export interface ProjectExportThought {

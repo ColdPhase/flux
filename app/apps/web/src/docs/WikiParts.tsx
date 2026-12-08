@@ -92,11 +92,13 @@ export interface PageFrameProps {
   rename?: (title: string) => Promise<void>;
   notices?: ReactNode;
   onBodyClick?: (event: MouseEvent<HTMLElement>) => void;
+  /** ⋯ › Comments: the page's comment threads (C-85), where the page has them. */
+  onComments?: () => void;
   children: ReactNode;
 }
 
 /** The page as drawn: the row above the title, the title, then the page itself. */
-export function PageFrame({ docId, title, meta, metaData, faces, headings, onHeading, shown, rename, notices, onBodyClick, children }: PageFrameProps) {
+export function PageFrame({ docId, title, meta, metaData, faces, headings, onHeading, shown, rename, notices, onBodyClick, onComments, children }: PageFrameProps) {
   const { project, docs, importError, importErrorId, treeMode, openPages, openMove } = useWiki();
   // Renaming, and what started it: a click on the title or ⋯ › Rename page.
   const [renaming, setRenaming] = useState<'title' | 'menu' | false>(false);
@@ -127,7 +129,7 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
         <p className="wiki-head__meta" {...metaData}>{meta}</p>
         {faces}
         <Contents headings={headings} onHeading={onHeading} />
-        <PageMenu buttonRef={menuButton} docId={docId} historyTo={`${base}/history`} shown={shown} linkPath={linkPath}
+        <PageMenu buttonRef={menuButton} docId={docId} historyTo={`${base}/history`} shown={shown} linkPath={linkPath} onComments={onComments}
           onRename={rename ? () => setRenaming('menu') : undefined} onMove={shown.current ? () => openMove({ id: docId, title }) : undefined}
           onDelete={rename ? () => setDeleting({ id: docId, title, version: shown.version, under: pagesUnder(docs, docId) }) : undefined}
           onCopyFailed={() => setCopyFailed(true)} />
@@ -329,9 +331,9 @@ function menuKeys(event: KeyboardEvent<HTMLElement>, surface: HTMLElement | null
   else if (event.key === 'Tab') close(false);
 }
 
-/** ⋯ Page actions: History, Copy link, Export, Import a Markdown file, and Rename page, Move to… and Delete page for the current page. */
-function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onMove, onDelete, onCopyFailed }: {
-  buttonRef: React.RefObject<HTMLButtonElement | null>; docId: string; historyTo: string; shown: ShownPage; linkPath: string; onRename?: () => void; onMove?: () => void; onDelete?: () => void; onCopyFailed(): void;
+/** ⋯ Page actions: History, Comments, Copy link, Export, Import a Markdown file, and Rename page, Move to… and Delete page for the current page. */
+function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onComments, onRename, onMove, onDelete, onCopyFailed }: {
+  buttonRef: React.RefObject<HTMLButtonElement | null>; docId: string; historyTo: string; shown: ShownPage; linkPath: string; onComments?: () => void; onRename?: () => void; onMove?: () => void; onDelete?: () => void; onCopyFailed(): void;
 }) {
   const { project, importing, importErrorId, importError, startImport } = useWiki();
   const [open, setOpen] = useState(false);
@@ -399,6 +401,7 @@ function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onMo
             <MenuRow label={busy ? 'Exporting the whole space…' : 'The whole space as .tar.gz'} run={() => void wholeSpace()} busy={busy} />
           </> : <>
             <MenuRow icon="clock" label="History" run={() => { close(false); navigate(historyTo); }} />
+            {onComments ? <MenuRow icon="comment" label="Comments" run={() => { close(false); onComments(); }} /> : null}
             <MenuRow icon="link" label="Copy link" run={() => void copy()} />
             {/* People who manage the space can also take the whole space; everyone else gets this page at once. */}
             <MenuRow icon="download" label="Export" run={() => (project.access === 'manager' ? setExporting(true) : void page())} more={project.access === 'manager'} busy={saving} />

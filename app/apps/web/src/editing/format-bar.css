@@ -1,0 +1,24 @@
+/* The format bar (#1710, board 2): the message actions' pill over selected words; on a phone the bar on the keyboard (board 5). Tokens only. */
+.wiki-format { position: absolute; z-index: var(--z-menu); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--el);
+  box-shadow: var(--sh-pop), inset 0 0 0 1px var(--line); white-space: nowrap; }
+.wiki-format__scroll, .wiki-format__group { display: flex; align-items: center; gap: 2px; }
+.wiki-format__line { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--line2); }
+.wiki-format__b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 8px;
+  color: var(--t2); font: inherit; font-size: var(--fs-sm); font-weight: 500; transition: var(--tr); }
+.wiki-format__b:not(.wiki-format__comment) { padding: 0; }
+.wiki-format__comment { color: var(--t1); }
+@media (hover: hover) { .wiki-format__b:hover { background: var(--hov); color: var(--t1); } }
+.wiki-format__b[aria-pressed="true"] { background: var(--hov); color: var(--t1); }
+.wiki-format__b:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.wiki-format [data-tip]::after { top: auto; bottom: calc(100% + 8px); left: 50%; right: auto; translate: -50% 0; }
+
+/* The phone: a 52 px bar on the keyboard (or at the bottom edge with a selection and no keyboard), 44 px buttons with 20 px icons in --t1.
+   The format buttons scroll sideways inside it when they do not fit; the end button stays at the right. */
+.wiki-format--phone { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; padding: 4px 8px; padding-bottom: 4px; gap: 0; border-radius: 0;
+  box-shadow: inset 0 1px 0 var(--line); }
+.wiki-format--phone .wiki-format__scroll { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.wiki-format--phone .wiki-format__scroll::-webkit-scrollbar { display: none; }
+.wiki-format--phone .wiki-format__group { gap: 0; }
+.wiki-format--phone .wiki-format__b { width: 44px; min-width: 44px; height: 44px; padding: 0; color: var(--t1); border-radius: 10px; }
+.wiki-format--phone .wiki-format__comment { margin-left: auto; }
+.wiki-format--phone > .wiki-format__line { margin: 0 4px; height: 24px; }

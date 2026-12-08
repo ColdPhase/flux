@@ -12,7 +12,7 @@ export const AGENT_SEARCH_KINDS = ['message', 'doc', 'file', 'task', 'decision']
 export type AgentSearchKind = typeof AGENT_SEARCH_KINDS[number];
 
 const KIND_ROWS: Record<AgentSearchKind, SearchKind[]> = {
-  message: ['message', 'dm_message'], doc: ['doc'], file: ['file'], task: ['work'], decision: ['decision'],
+  message: ['message', 'dm_message'], doc: ['doc', 'comment'], file: ['file'], task: ['work'], decision: ['decision'],
 };
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -181,7 +181,7 @@ export interface AgentHitAuthor { kind: 'human' | 'agent'; id: string; name: str
 
 /** The kind an agent is told: its own word for a task, a direct message is a message of a place that is a direct message. */
 const KIND_WORD: Record<SearchKind, string> = {
-  project: 'space', message: 'message', dm_message: 'message', doc: 'doc', file: 'file', work: 'task', decision: 'decision', person: 'person',
+  project: 'space', message: 'message', dm_message: 'message', doc: 'doc', comment: 'comment', file: 'file', work: 'task', decision: 'decision', person: 'person',
 };
 
 /** The kinds of hit an answer may cite (C-62): a message of a space, a Wiki page, a task, a decision. A direct message and a material carry none. */
@@ -235,6 +235,7 @@ export function agentHit(row: SearchRow, author: AgentHitAuthor | null): AgentHi
     ...(CITE_OF[row.kind] ? { cite: citeMark(CITE_OF[row.kind]!, row.objectId) } : {}),
     place: place.type === 'project' ? { type: 'space', id: place.id, name: place.name } : place.type === 'dm' ? { type: 'dm', id: place.id, name: place.name } : null,
     ...(row.kind === 'message' && row.parentId ? { conversationId: row.parentId } : {}),
+    ...(row.kind === 'comment' && row.parentId ? { docId: row.parentId } : {}),
     ...((row.kind === 'message' || row.kind === 'dm_message') && row.sequence != null ? { sequence: row.sequence } : {}),
     ...(row.kind === 'doc' && row.version !== null ? { version: row.version } : {}),
     ...(row.kind === 'file' && row.page ? { page: row.page } : {}),

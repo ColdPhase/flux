@@ -58,9 +58,10 @@ export async function docLoader({ params, request }: LoaderFunctionArgs): Promis
   return { doc, mode };
 }
 
-/** The open page is its own source: only a move to another page reads it again. */
+/** The open page is its own source: only a move to another page reads it again. Opening or closing a comment (`?comment=`) is not one. */
 export function docShouldRevalidate({ currentUrl, nextUrl }: ShouldRevalidateFunctionArgs) {
-  return currentUrl.pathname !== nextUrl.pathname || currentUrl.search !== nextUrl.search;
+  const rest = (url: URL) => { const params = new URLSearchParams(url.search); params.delete('comment'); return params.toString(); };
+  return currentUrl.pathname !== nextUrl.pathname || rest(currentUrl) !== rest(nextUrl);
 }
 
 /** A message citing a doc version (#36 citation) opens it in the doc reader. */

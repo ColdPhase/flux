@@ -13,7 +13,7 @@ import { youLabel } from '../docs/format';
 // words marked, and one line of where it lives, who wrote it and when. The groups are `groups.ts`.
 
 const ICONS: Record<Exclude<SearchKind, 'project' | 'message' | 'dm_message' | 'file'>, IconName> = {
-  work: 'tasks', doc: 'doc', decision: 'flag', person: 'people',
+  work: 'tasks', doc: 'doc', comment: 'comment', decision: 'flag', person: 'people',
 };
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });

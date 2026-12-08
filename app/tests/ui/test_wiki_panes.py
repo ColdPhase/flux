@@ -681,7 +681,7 @@ class WikiPanesJourney(unittest.TestCase):
         wait_until_shared(page)
         # The menu names it, and nothing is deleted before the OK.
         page.get_by_role("button", name="Page actions").click()
-        expect(page.get_by_role("menu", name="Page actions").get_by_role("menuitem")).to_have_text(["History", "Copy link", "Export", "Import a Markdown file", "Rename page", "Move to…", "Delete page"])
+        expect(page.get_by_role("menu", name="Page actions").get_by_role("menuitem")).to_have_text(["History", "Comments", "Copy link", "Export", "Import a Markdown file", "Rename page", "Move to…", "Delete page"])
         page.get_by_role("menuitem", name="Delete page").click()
         dialog = page.get_by_role("alertdialog", name="Delete Scratch notes?")
         expect(dialog).to_contain_text("will be deleted for everyone in this space")

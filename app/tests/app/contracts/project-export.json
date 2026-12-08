@@ -222,6 +222,12 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/docComment"
+            }
           }
         },
         "required": [
@@ -914,6 +920,124 @@
           "version"
         ],
         "type": "object"
+      },
+      "docComment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "author",
+          "createdAt",
+          "id",
+          "messages",
+          "quote",
+          "removed",
+          "resolved",
+          "startedOnVersion"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quote": {
+            "type": "string"
+          },
+          "startedOnVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/actor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "at",
+                  "by"
+                ],
+                "properties": {
+                  "by": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/actor"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/docCommentMessage"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "docCommentMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "author",
+          "body",
+          "createdAt",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/actor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "via": {
+            "type": "string"
+          }
+        }
       }
     },
     "properties": {

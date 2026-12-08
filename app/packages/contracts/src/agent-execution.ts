@@ -2,6 +2,8 @@
 /** Exact operations; an adapter advertises only the ones it actually implements. */
 export const AGENT_OPERATIONS = ['work.create', 'work.update', 'work.creation.revert', 'decision.propose',
   'doc.create', 'doc.update', 'doc.delete', 'doc.move', 'conversation.create', 'conversation.reply',
+  // C-85 (#1648): an answer in a comment thread on a page, posted as its owner by a local client (LC-2).
+  'doc.comment.reply',
   'cowork.claim', 'cowork.renew', 'cowork.release',
   'cowork.unit.create', 'cowork.unit.complete', 'cowork.unit.transfer', 'cowork.unit.decline',
   // #1217: a picture the server downloads and attaches to the run's answer (AG-8, C-59).
@@ -20,7 +22,7 @@ export const AGENT_OPERATION_CLASSES: Record<AgentOperation, readonly AgentPeerR
   'work.create': ['execute', 'plan'], 'work.update': ['execute', 'plan'], 'work.creation.revert': ['execute', 'plan'],
   'decision.propose': ['execute', 'plan'],
   'doc.create': ['execute', 'plan'], 'doc.update': ['execute', 'plan'], 'doc.delete': ['execute', 'plan'], 'doc.move': ['execute', 'plan'],
-  'conversation.create': ['execute', 'plan'], 'conversation.reply': ['execute', 'plan'],
+  'conversation.create': ['execute', 'plan'], 'conversation.reply': ['execute', 'plan'], 'doc.comment.reply': ['execute', 'plan'],
   'cowork.claim': ['execute', 'review', 'plan'], 'cowork.renew': ['execute', 'review', 'plan'], 'cowork.release': ['execute', 'review', 'plan'],
   'cowork.unit.create': ['execute', 'review', 'plan'],
   'cowork.unit.complete': ['execute', 'review', 'plan'], 'cowork.unit.transfer': ['execute', 'review', 'plan'],
@@ -54,6 +56,8 @@ export type AgentPostcondition =
   | { kind: 'doc_removed'; id: string }
   /** A project message is immutable: its identity is its whole produced post-state. */
   | { kind: 'message'; id: string }
+  /** A message of a comment thread on a page (C-85): immutable too, on the page the command targeted. */
+  | { kind: 'comment_message'; id: string }
   | { kind: 'cowork.claim_state'; workspaceId: string; projectId: string; connectionId: string;
       unitId: string; role: AgentPeerRequestClass; version: number; generation: number;
       state: 'pending' | 'claimed' | 'paused' | 'completed' | 'stopped'; leaseId: string | null;

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useLocation, useNavigate, useRevalidator } from 'react-router';
+import { Link, useLocation, useNavigate, useRevalidator, useSearchParams } from 'react-router';
 import * as Y from 'yjs';
-import { ChangeSet, Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
+import { ChangeSet, Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, type Extension, type Range, type TransactionSpec } from '@codemirror/state';
 import { Decoration, Direction, EditorView, RectangleMarker, drawSelection, keymap, layer, placeholder, type DecorationSet, type LayerMarker } from '@codemirror/view';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
-import { DOC_LIMITS, docRef, type Doc, type DocMention, type DocVersion, type LiveDocBootstrap, type Project } from '@flux/contracts';
+import { DOC_COMMENT_LIMITS, DOC_LIMITS, docRef, textChanges, type Doc, type DocCommentAnchor, type DocMention, type DocVersion, type LiveDocBootstrap, type Project } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { Button, MEDIA, useMediaQuery, useToast } from '../ui';
 import { CodeBar } from '../app/CodeBlock';
@@ -25,12 +25,18 @@ import { COLLABORATION_INK, shapeOfSlot, type PeerShape } from './color';
 import { RefHosts, headingsOf, livePreview, setRefData, undoStop, workRefs } from './livePreview';
 import { tableEditing, writeInCell, writingInCell } from './tables';
 import { FileHosts, PageUploads, pickFilesForPage, wikiFiles } from './wikiFiles';
-import { closeMenu, insertMenu, insertRow, replaceSlash, slashRows, type InsertRow } from './insertMenu';
+import { closeMenu, insertMenu, insertRow, opensMenu, replaceSlash, slashRows, typeSlash, type InsertRow } from './insertMenu';
 import { InsertMenu, InsertSheet, TaskPicker, type PickedTask } from './InsertMenu';
 import { LocalWiki, needsSavedLook, settleKeptCopy } from './local-wiki';
 import { SharedWiki } from './wiki';
-import { decode64 } from './wire';
+import { decode64, encode64 } from './wire';
 import { useRegisterLiveHere } from '../live/LiveProvider';
+import { toggleInline, toggleLines, type InlineFormat, type LineFormat } from './format';
+import { FormatBar } from './FormatBar';
+import { COMMENT_OPEN, commentMarks, placeComments, type CommentPlace } from '../comments/marks';
+import { CommentPanel, type CommentView } from '../comments/CommentPanel';
+import { useDocComments } from '../comments/useDocComments';
+import { replyToComment, resolveComment, startComment } from '../comments/api';
 import './editing.css';
 
 /** How long a follower's page waits for a heading the presenter just typed (C-87). */
@@ -199,15 +205,16 @@ function continueBlock(view: EditorView) {
   view.dispatch({ changes: { from: range.head, insert }, selection: { anchor: range.head + insert.length }, userEvent: 'input', scrollIntoView: true });
   return true;
 }
-/** Mod-B and Mod-I wrap the selection in bold or italic marks. */
-function wrap(mark: string) {
-  return (view: EditorView) => {
-    if (view.state.readOnly) return false;
-    const range = view.state.selection.main;
-    view.dispatch({ changes: [{ from: range.from, insert: mark }, { from: range.to, insert: mark }],
-      selection: range.empty ? { anchor: range.from + mark.length } : { anchor: range.from + mark.length, head: range.to + mark.length }, userEvent: 'input' });
-    return true;
-  };
+/**
+ * One press of the format bar, ⌘B or ⌘I (#1710): one change of the page's text, and so one Undo step of its own (the undo manager stops
+ * gathering before and after it). Only where the page can be written.
+ */
+function applyFormat(view: EditorView, change: TransactionSpec | null, undo: Y.UndoManager | null) {
+  if (view.state.readOnly || !change) return false;
+  undo?.stopCapturing();
+  view.dispatch({ ...change, scrollIntoView: true });
+  undo?.stopCapturing();
+  return true;
 }
 
 const remoteMarks = StateEffect.define<DecorationSet>();
@@ -216,9 +223,21 @@ const marked = StateField.define<DecorationSet>({
   update(value, transaction) { value = value.map(transaction.changes); for (const effect of transaction.effects) if (effect.is(remoteMarks)) value = effect.value; return value; },
   provide: (field) => EditorView.decorations.from(field),
 });
-function relativeIndex(client: SharedWiki, encoded: string) {
-  try { const position = Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(decode64(encoded)), client.document); return position?.type === client.text ? position.index : null; }
+function relativeIndex(client: SharedWiki, encoded: string, followUndone = true) {
+  try {
+    const position = Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(decode64(encoded)), client.document, followUndone);
+    return position?.type === client.text ? position.index : null;
+  }
   catch { return null; }
+}
+/**
+ * Where a comment's passage is in the open room's text, or null: on removed text, or not of this generation. Read as every replica reads it
+ * (C-85 (17)): words an Undo brings back are new characters to the others, so no replica follows them and the thread stays on removed text.
+ */
+function passageOf(client: SharedWiki, anchor: DocCommentAnchor | null): { from: number; to: number } | null {
+  if (!anchor || anchor.generation !== client.head?.generation) return null;
+  const from = relativeIndex(client, anchor.start, false), to = relativeIndex(client, anchor.end, false);
+  return from !== null && to !== null && to > from ? { from, to } : null;
 }
 function marks(client: SharedWiki) {
   const ranges: Range<Decoration>[] = [];
@@ -388,18 +407,22 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   const [earlyTyped, setEarlyTyped] = useState(false);
   const [sourceTick, setSourceTick] = useState(0);
 
+  // ⌘K and the format bar's Link: the link picker under the selection.
+  const openPicker = (target: EditorView) => {
+    if (!target.state.facet(EditorView.editable)) return false;
+    const at = target.coordsAtPos(target.state.selection.main.head);
+    const box = parent.current?.getBoundingClientRect();
+    setPicker(at && box ? { top: at.bottom - box.top + 6, left: Math.max(0, Math.min(at.left - box.left, box.width - 440)) } : { top: 0, left: 0 });
+    return true;
+  };
+  const undoRef = useRef<Y.UndoManager | null>(null);
+  useEffect(() => { undoRef.current = source?.undo ?? null; });
+
   // The view is made once, with the text the page was read with; its source is bound when it is ready.
   useEffect(() => {
     if (!parent.current) return;
     let timer = 0;
     changed.current = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setRevision((value) => value + 1), 300); };
-    const openPicker = (target: EditorView) => {
-      if (!target.state.facet(EditorView.editable)) return false;
-      const at = target.coordsAtPos(target.state.selection.main.head);
-      const box = parent.current?.getBoundingClientRect();
-      setPicker(at && box ? { top: at.bottom - box.top + 6, left: Math.max(0, Math.min(at.left - box.left, box.width - 440)) } : { top: 0, left: 0 });
-      return true;
-    };
     const initial = mode.live ? mode.head?.body ?? doc.body : doc.body;
     // Only a person who may write it: the room's head says so with the page, and this tab's own copy is always writable.
     const opensWriting = writeAtStart && (!mode.live || mode.head?.canWrite === true);
@@ -411,8 +434,11 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       state: EditorState.create({
         doc: initial,
         extensions: [
-          livePreview(hosts), tableEditing(hosts), wikiFiles(fileHosts, uploads), EditorView.lineWrapping, drawSelection(), placeholder('Write something…'), stateMovement,
-          keymap.of([{ key: 'Enter', run: (target) => continueBlock(target) || newLine(target), shift: newLine }, { key: 'Mod-b', run: wrap('**') }, { key: 'Mod-i', run: wrap('*') }, { key: 'Mod-k', run: openPicker }]),
+          livePreview(hosts), tableEditing(hosts), wikiFiles(fileHosts, uploads), commentMarks, EditorView.lineWrapping,
+          // The phone's format bar stands over the page's bottom: the caret is kept above it.
+          EditorView.scrollMargins.of(() => ({ bottom: window.matchMedia(MEDIA.phone).matches ? 64 : 0 })), drawSelection(), placeholder('Write something…'), stateMovement,
+          keymap.of([{ key: 'Enter', run: (target) => continueBlock(target) || newLine(target), shift: newLine }, { key: 'Mod-b', run: (target) => applyFormat(target, toggleInline(target.state, 'bold'), undoRef.current) },
+            { key: 'Mod-i', run: (target) => applyFormat(target, toggleInline(target.state, 'italic'), undoRef.current) }, { key: 'Mod-k', run: openPicker }]),
           insertMenu((target, row) => chooseRef.current(target, row)),
           EditorView.updateListener.of((update) => {
             const before = slashRows(update.startState), after = slashRows(update.state);
@@ -683,7 +709,14 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       try {
         if (source instanceof LocalWiki) await source.restore(restore);
         else {
-          source.document.transact(() => { source.text.delete(0, source.text.length); source.text.insert(0, restore.body); }, 'restore');
+          // Only what differs is replaced (C-85 (18)): a commented passage the earlier version shares keeps its place, and its thread its marker.
+          const changes = textChanges(source.text.toString(), restore.body);
+          source.document.transact(() => {
+            for (const change of [...changes].reverse()) {
+              if (change.to > change.from) source.text.delete(change.from, change.to - change.from);
+              if (change.insert) source.text.insert(change.from, change.insert);
+            }
+          }, 'restore');
           const receipt = await source.saveVersion({ ...(restore.title !== title ? { title: restore.title } : {}), cause: { kind: 'restore', version: restore.version } });
           if (receipt.savedDoc) setTitle(receipt.savedDoc.title);
         }
@@ -695,14 +728,14 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     })();
   }, [restore, source, source?.editable, project.id, doc.id, navigate, toast, title]);
 
-  const insert = (ref: PickedRef) => {
+  const insert = (ref: PickedRef | { address: string }) => {
     const slash = picker?.slash;
     setPicker(null);
     if (!view) return;
-    if (slash) { replaceSlash(view, slash, `[${(ref.title || 'link').replace(/([[\]\\])/g, '\\$1')}](${docRef(ref.type, ref.id)})`); view.focus(); return; }
+    if (slash && !('address' in ref)) { replaceSlash(view, slash, `[${(ref.title || 'link').replace(/([[\]\\])/g, '\\$1')}](${docRef(ref.type, ref.id)})`); view.focus(); return; }
     const range = view.state.selection.main;
-    const label = (view.state.sliceDoc(range.from, range.to).trim() || ref.title || 'link').replace(/([[\]\\])/g, '\\$1');
-    const link = `[${label}](${docRef(ref.type, ref.id)})`;
+    const label = (view.state.sliceDoc(range.from, range.to).trim() || ('address' in ref ? ref.address : ref.title) || 'link').replace(/([[\]\\])/g, '\\$1');
+    const link = `[${label}](${'address' in ref ? ref.address.replace(/[()\s]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`) : docRef(ref.type, ref.id)})`;
     view.dispatch({ changes: { from: range.from, to: range.to, insert: link }, selection: { anchor: range.from + link.length }, userEvent: 'input' });
     view.focus();
   };
@@ -755,6 +788,109 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       setTaskPick((current) => current && { ...current, busy: false, error: cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add tasks.' : 'The task could not be created. Try again.' });
     }
   };
+  // Comments on a passage (C-85, #1648): they need the page's shared text, so a page without live editing has none.
+  const commenting = mode.live && !ordinary;
+  const room = commenting && shared?.text ? shared : null;
+  const generation = shared?.head?.generation ?? null;
+  const comments = useDocComments(project.id, doc.id, userId, commenting, generation);
+  const [search, setSearch] = useSearchParams();
+  const openId = commenting ? search.get('comment') : null;
+  const [listOpen, setListOpen] = useState(false);
+  const [fromList, setFromList] = useState(false);
+  const [draft, setDraft] = useState<{ anchor: DocCommentAnchor; quote: string } | null>(null);
+  const showThread = useCallback((id: string | null) => {
+    setSearch((current) => {
+      const next = new URLSearchParams(current);
+      if (id) next.set('comment', id); else next.delete('comment');
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  }, [setSearch]);
+  const openThread = useCallback((id: string, list = false) => { setDraft(null); setListOpen(false); setFromList(list); showThread(id); }, [showThread]);
+  // The passages are read from the room's text (their Yjs positions) whenever the text or the threads change; between two reads they move with
+  // each change. A passage whose words are all gone has no place: its thread is on removed text, also after an Undo (C-85 (17)).
+  // The room's text is outside React: `revision` says when it changed.
+  const { places, placedIds } = useMemo(() => {
+    const list: CommentPlace[] = [];
+    const found = new Set<string>();
+    if (room) {
+      for (const thread of comments.threads ?? []) {
+        const range = passageOf(room, thread.anchor);
+        if (!range) continue;
+        found.add(thread.id);
+        const active = thread.id === openId;
+        if (thread.resolved && !active) continue;
+        list.push({ id: thread.id, ...range, count: thread.messages.length, active, marker: !thread.resolved });
+      }
+      const drafted = draft ? passageOf(room, draft.anchor) : null;
+      if (drafted) list.push({ id: 'new', ...drafted, count: 0, active: true, marker: false });
+    }
+    return { places: list, placedIds: found as ReadonlySet<string> };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, comments.threads, openId, draft, revision]);
+  useEffect(() => { view?.dispatch({ effects: placeComments.of(places) }); }, [view, places]);
+  // A click on a commented passage (with nothing selected) or on its marker opens its thread.
+  useEffect(() => {
+    const host = parent.current;
+    if (!host || !commenting) return;
+    const marker = (event: Event) => { const id = (event as CustomEvent<string>).detail; if (id && id !== 'new') openThread(id); };
+    const click = (event: MouseEvent) => {
+      const mark = event.target instanceof Element ? event.target.closest('.wiki-comment[data-comment]') : null;
+      const id = mark?.getAttribute('data-comment');
+      if (id && id !== 'new' && document.getSelection()?.isCollapsed !== false) openThread(id);
+    };
+    host.addEventListener(COMMENT_OPEN, marker);
+    host.addEventListener('click', click);
+    return () => { host.removeEventListener(COMMENT_OPEN, marker); host.removeEventListener('click', click); };
+  }, [commenting, openThread]);
+  const passageAt = (id: string) => {
+    const thread = comments.threads?.find((item) => item.id === id);
+    return room && thread ? passageOf(room, thread.anchor) : null;
+  };
+  const showPassage = (id: string) => {
+    const range = passageAt(id);
+    if (view && range) view.dispatch({ effects: EditorView.scrollIntoView(range.from, { y: 'center' }) });
+  };
+  // A thread the address names (a notice, a link) shows its passage once; one that is not there any more says so and closes.
+  const shownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openId || !comments.threads || shownFor.current === openId) return;
+    if (!comments.threads.some((thread) => thread.id === openId)) {
+      shownFor.current = openId;
+      toast({ message: 'That comment is not on this page any more.' });
+      showThread(null);
+      return;
+    }
+    if (!placedIds.has(openId) && !room) return;
+    shownFor.current = openId;
+    showPassage(openId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, comments.threads, placedIds, room]);
+  // The phone bar's + at a caret (Insert, #1709): a "/" is typed there, which opens the Insert sheet; inside a word a space comes first, as "/" opens nothing there.
+  const insertHere = () => {
+    if (!view) return;
+    const at = view.state.selection.main.head;
+    if (!opensMenu(view.state, at)) view.dispatch({ changes: { from: at, insert: ' ' }, selection: { anchor: at + 1 }, userEvent: 'input.type' });
+    typeSlash(view);
+    view.focus();
+  };
+  // Comment: the selected words (without spaces at their ends) become the new thread's passage, quoted at the top of its panel.
+  const comment = () => {
+    if (!view || !room?.head) return;
+    let { from, to } = view.state.selection.main;
+    const words = view.state.sliceDoc(from, to);
+    from += words.length - words.trimStart().length;
+    to -= words.length - words.trimEnd().length;
+    if (to <= from) return;
+    const at = (index: number, assoc: number) => encode64(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(room.text, index, assoc)));
+    setDraft({ anchor: { generation: room.head.generation, start: at(from, 0), end: at(to, -1) }, quote: view.state.sliceDoc(from, to).slice(0, DOC_COMMENT_LIMITS.quote) });
+    setListOpen(false);
+    showThread(null);
+  };
+  const shownThread = openId ? comments.threads?.find((thread) => thread.id === openId) ?? null : null;
+  const commentView: CommentView | null = draft ? { kind: 'draft', quote: draft.quote }
+    : shownThread ? { kind: 'thread', thread: shownThread, removed: shownThread.removed || (!!room && !placedIds.has(shownThread.id)), fromList }
+      : listOpen ? { kind: 'list' } : null;
+  const closeComments = () => { setDraft(null); setListOpen(false); setFromList(false); showThread(null); };
 
   const people = shared ? [...new Map([...shared.peers.values()].filter((peer) => peer.actor.id !== userId).map((peer) => [peer.actor.id, { id: peer.actor.id, name: peer.actor.name }])).values()] : [];
   const docTime = Date.parse(doc.createdAt);
@@ -817,6 +953,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   }
   return (
     <PageFrame docId={doc.id} title={title} headings={headings} onHeading={go} rename={rename} notices={notices} onBodyClick={onClick}
+      onComments={commenting ? () => { setDraft(null); setFromList(false); showThread(null); setListOpen(true); } : undefined}
       meta={<>{state}<span role="status">{people.length ? ` · ${hereToo(people)}` : ''}</span></>}
       metaData={{ 'data-live-status': shared?.status ?? (ordinary ? 'ordinary' : 'connecting'), 'data-live-pending': (shared?.pendingCount ?? (local?.dirty ? 1 : 0)) + (earlyTyped ? 1 : 0) }}
       faces={<Faces people={people} />}
@@ -840,9 +977,26 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       ) : null}
       {picker ? (
         <div className="wiki-picker" style={{ top: picker.top, left: picker.left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}>
-          <LinkPicker projectId={project.id} workspaceId={project.workspaceId} selfId={doc.id} onPick={insert} onClose={() => { setPicker(null); view?.focus(); }} />
+          <LinkPicker projectId={project.id} workspaceId={project.workspaceId} selfId={doc.id} onPick={insert} onAddress={(address) => insert({ address })}
+            onClose={() => { setPicker(null); view?.focus(); }} />
         </div>
       ) : null}
+      {view ? (
+        <FormatBar view={view} canFormat={!!source?.writable} canComment={!!room} hidden={!!picker || !!draft || (phone && !!commentView)} tick={revision}
+          onInline={(format: InlineFormat) => applyFormat(view, toggleInline(view.state, format), source?.undo ?? null)}
+          onLines={(format: LineFormat) => applyFormat(view, toggleLines(view.state, format), source?.undo ?? null)}
+          onLink={() => openPicker(view)} onComment={comment} onInsert={source?.writable ? insertHere : undefined} />
+      ) : null}
+      <CommentPanel docId={doc.id} pageTitle={title} meId={userId} view={commentView} threads={comments.threads} placed={placedIds}
+        onOpen={openThread} onList={() => { showThread(null); setListOpen(true); }} onClose={closeComments} onQuote={showPassage}
+        onStart={async (body) => {
+          if (!draft) return;
+          const made = await startComment(doc.id, { anchor: draft.anchor, quote: draft.quote, body });
+          comments.put(made);
+          openThread(made.id);
+        }}
+        onReply={async (id, body) => { comments.put(await replyToComment(id, body)); }}
+        onResolve={async (id, resolved) => { comments.put(await resolveComment(id, resolved)); }} />
     </PageFrame>
   );
 }
