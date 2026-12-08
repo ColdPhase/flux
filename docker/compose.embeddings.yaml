@@ -16,7 +16,7 @@
 # Remove the file (and set FLUX_EMBEDDINGS=off) to turn it off: the next worker start deletes every vector.
 services:
   embeddings:
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.0@sha256:f0a4bb206b9d4877746b5b9f638e138fe683eeb9787c14d541a12c993b562d86
     restart: unless-stopped
     # 2,048 batch tokens: with the default 8,192 the server was killed for memory while warming up (#1242). Two tokenization workers: it
     # starts one per CPU, memory grows with them, and a start on a 24-thread host with the default was killed at 6 GiB (once, 2026-11-13;

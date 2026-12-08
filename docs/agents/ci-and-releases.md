@@ -220,7 +220,9 @@ same image scan on its throwaway registry, so the release workflow's gate can be
 pnpm version of the audit are read from `docker/Dockerfile`; Trivy is pinned in the script. Findings without a fixed
 version are listed and do not fail an image scan; an advisory without a fix still needs an allowlist entry for the audit.
 Both release images run on one Node base without npm, corepack or yarn (the `node-slim` stage), so the scan sees the
-Alpine packages, Node and the application's own production dependencies. That base is pinned by digest alone, which
+Alpine packages, Node and the application's own production dependencies. That stage also takes Alpine's security updates of
+the base's packages (`apk upgrade`, as the database image runs `apt-get upgrade`), so a fix Alpine ships between two Node
+images reaches the next release build (#1702). That base is pinned by digest alone, which
 Dependabot cannot follow (in #1086 it offered the Debian `node:26` image). It is bumped by hand, to the digest of the
 current `node:24-alpine` index in every `FROM node@sha256:` line, with the tag named in the comment above them (#1179). A move to another Node major also moves the `@types/node` pin and the
 version ignore for it in `dependabot.yml` (`tests/test_security_scan.py` checks that they agree).

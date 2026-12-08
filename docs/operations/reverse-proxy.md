@@ -119,12 +119,12 @@ Choose names unused by another installation.
 ```sh
 docker run --rm --network none \
   -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro,z" \
-  caddy@sha256:4e2425f6009577e7c651010f16679c28f7d12df3e7b1914f941a7a3370746b3c \
+  caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 docker run -d --name flux-proxy --restart unless-stopped --network host \
   -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro,z" \
   -v flux-proxy-data:/data -v flux-proxy-config:/config \
-  caddy@sha256:4e2425f6009577e7c651010f16679c28f7d12df3e7b1914f941a7a3370746b3c
+  caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
 docker cp flux-proxy:/data/caddy/pki/authorities/local/root.crt ./flux-local-root.crt
 curl --cacert ./flux-local-root.crt -fsS https://localhost:19443/api/v1/health
 ```
