@@ -122,7 +122,7 @@ supersedes the quiet start of #59 (2026-09-27).
    offer. A line in the strip says "**Nia** is sharing a screen · View", and the
    sharer's face in the strip carries a screen badge while they share. A screen that
    stops sharing closes its stage and says so ("Nia stopped sharing"). The sharer's own
-   line stays: "You are sharing your screen. Everyone in the session can see it." Joining
+   line stays: "Everyone in the call sees your entire screen", with Stop sharing (C-79). Joining
    a call where a screen is already shared opens the stage as a new share does.
 
 The appearance of each piece is drawn in the [final design](../design/final/README.md#calls).
@@ -275,10 +275,14 @@ screens without forcing both into unreadable thumbnails.
 direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trzeba poprawić").**
 
 - **Previews.** While the stage is closed, the line "Nia is sharing a screen" carries a small live picture of the screen
-  (160 px wide on a computer, 112 px on a phone; the same video track, so nothing more is received); the picture and
-  View open the stage. The phone's sheet that offers a new screen shows it too. The sharer's line "You are sharing your
-  screen" carries a small picture of what goes out (96 px wide), a still taken again each second: a whole screen shows
-  that picture inside itself, and a still does not turn into a moving hall of mirrors the encoder must send.
+  (96 px wide; the same video track, so nothing more is received); the picture and View open the stage. The phone's
+  sheet that offers a new screen shows it too. The sharer's line carries a small picture of what goes out (96 px wide),
+  a still taken again each second: a whole screen shows that picture inside itself, and a still does not turn into a
+  moving hall of mirrors the encoder must send.
+- **The sharer's line is one sentence and Stop sharing** (the founder's accepted calls mockup, 2026-12-08): "Everyone in
+  the call sees your entire screen" (or "the window you chose", "the tab you chose", from the track's `displaySurface`;
+  "your screen" when the browser does not say), then "· with sound" only when the sound goes too. How the screen is sent
+  is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the stage.
 - **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
   (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
   captured back). It is published with the screen and stops with it, and each listener hears it at that person's own
@@ -288,8 +292,7 @@ direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trz
   with no sound server and the automatic picker of `--use-fake-ui-for-media-stream`; with a person's picker Chrome offers
   no system sound there): Flux then captures the screen again without sound, so the share goes on (the browser
   may ask once more which screen). When the share has no sound (the browser or the system gives none, or the person
-  did not tick "Share audio"), the sharer's line says so once: "Your screen is shared without sound. To share sound,
-  share a Chrome tab with Share tab audio on." Firefox and Safari give no sound with a screen (WebKit
+  did not tick "Share audio"), the sharer's line has no "· with sound"; no other line says so. Firefox and Safari give no sound with a screen (WebKit
   [bug 186294](https://bugs.webkit.org/show_bug.cgi?id=186294)); Chromium gives a tab's sound everywhere and the
   system's with a whole screen on Windows and ChromeOS (vendor documentation,
   [screen sharing controls](https://developer.chrome.com/docs/web-platform/screen-sharing-controls), read 2026-11-22).
@@ -446,8 +449,8 @@ but actual results depend on publication layers, codecs, clients and hardware.
 
 **Screen mode and a larger camera (agent decision, #63, 2026-10-31).** A shared screen
 is sent as **Sharp text** by default: up to 2560×1440 at 15 fps, one layer that keeps
-its resolution. While sharing, the sharing line under the live strip offers **Sharp
-text · Smooth motion**; Smooth motion sends up to 1920×1080 at 60 fps (10 Mbit/s cap,
+its resolution. ⋯ offers **Sharp text · Smooth motion** under "Share a window or screen"
+(in the sharing line until C-79 moved it there, 2026-12-08); Smooth motion sends up to 1920×1080 at 60 fps (10 Mbit/s cap,
 frame rate kept over resolution), also one layer: with simulcast layers the browser's
 software encoder delivered about 12 fps at 1080p in the #63 simulation instead of 59.
 Switching republishes the same capture: no new picker, and receivers keep
@@ -455,8 +458,8 @@ the screen in the same place. The choice is remembered for the next share on tha
 browser. Cameras capture up to 1920×1080 at 30 fps with simulcast; on the camera stage
 each tile is its own toggle that shows that camera large (pressed again, all tiles
 return), so the receiver asks for the 1080p layer only while it shows one. During a
-screen share cameras stay a side column. The controls appear only where they act (the
-sharing line, the camera tiles) and do not move other controls.
+screen share cameras stay a side column. The controls appear only where they act (⋯, the
+camera tiles) and do not move other controls.
 
 Expose measured resolution, fps and a useful reason for degradation on demand.
 Record sender/receiver bitrate, jitter/loss, latency method, interruptions,

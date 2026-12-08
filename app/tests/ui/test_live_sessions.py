@@ -916,7 +916,8 @@ class LiveJourney(LiveBase):
         wait_until_shared(nia)
         jonas_url = jonas.url
         self.bar(nia).get_by_role("button", name="Show this").click()
-        expect(mine).to_contain_text(f"You are showing “{SHOWN_DOC}” · everyone here can open it or follow you")
+        expect(mine).to_contain_text(f"You are showing “{SHOWN_DOC}” · Wiki page")
+        expect(mine).not_to_contain_text("follow you")
         expect(mine.get_by_role("button", name="Stop showing")).to_be_visible()
         expect(mine.get_by_role("button", name=re.compile("^(View|Follow)"))).to_have_count(0)
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}” · Wiki page")
@@ -1057,8 +1058,10 @@ class LiveJourney(LiveBase):
         self.assertIn('"systemAudio":"include"', kai.evaluate("window.__live.gdmConstraints"))
         self.assertIn('"echoCancellation":false', kai.evaluate("window.__live.gdmConstraints"))
         sharing = self.bar(kai).locator(".lv-line--sharing")
-        expect(sharing).to_contain_text("You are sharing your screen")
-        expect(sharing).not_to_contain_text("without sound")
+        # One sentence and Stop sharing (the founder's calls mockup, 2026-12-08); the mode is in ⋯, not in the line.
+        expect(sharing).to_contain_text(re.compile(r"Everyone in the call sees (your entire screen|the window you chose|the tab you chose|your screen) · with sound"))
+        expect(sharing.get_by_role("radiogroup")).to_have_count(0)
+        expect(sharing.get_by_role("button", name="Stop sharing", exact=True)).to_be_visible()
         sent = sharing.get_by_role("img", name="What your screen sends")
         expect(sent).to_be_visible()
         kai.wait_for_function("() => document.querySelector('canvas.lv-preview--sent')?.width === 192", timeout=10000)
@@ -1068,7 +1071,8 @@ class LiveJourney(LiveBase):
         expect(preview).to_be_visible()
         jonas.wait_for_function("() => document.querySelector('.lv-line--screen .lv-preview video')?.videoWidth > 0", timeout=20000)
         box = line.locator(".lv-preview").bounding_box()
-        self.assertLessEqual(box["width"], 161, "a small picture, not the stage")
+        self.assertLessEqual(box["width"], 97, "a small picture, not the stage")
+        self.assertNotIn("sound", line.inner_text(), "the viewer's line does not mention sound")
         # The sound: Jonas plays one stream (Kai's microphone is off), Kai's tabs play none.
         expect(jonas.locator("[data-live-audio] audio")).to_have_count(1, timeout=20000)
         jonas.wait_for_function("() => [...document.querySelectorAll('[data-live-audio] audio')].some((a) => a.srcObject && a.srcObject.getAudioTracks().some((t) => t.readyState === 'live'))")
@@ -1076,11 +1080,15 @@ class LiveJourney(LiveBase):
         expect(composer).to_be_focused()
         shot(jonas, "live-desktop-1440-screen-preview")
         shot(kai, "live-desktop-1440-sharing-preview")
-        # The picture opens the stage, as View does.
+        # The picture opens the stage, as View does; its place stays, so the strip does not move.
+        strip = self.bar(jonas).bounding_box()
         line.locator(".lv-preview").click()
         stage = jonas.get_by_role("region", name="Shared screens and cameras")
         expect(stage).to_be_visible()
-        expect(line.locator(".lv-preview")).to_have_count(0)
+        expect(line.locator(".lv-preview video")).to_have_count(0)
+        expect(line.locator(".lv-preview.is-open")).to_have_count(1)
+        self.assertEqual(self.bar(jonas).bounding_box(), strip, "the strip does not move as the stage opens")
+        expect(stage).not_to_contain_text("received")
         stage.get_by_role("button", name="Back to work").click()
         expect(stage).to_be_hidden()
         self.bar(kai).get_by_role("button", name="Stop sharing your screen").click()
@@ -1091,7 +1099,8 @@ class LiveJourney(LiveBase):
         kai.evaluate("window.__screenSound = 'fails'")
         before = kai.evaluate("window.__live.gdm")
         self.bar(kai).get_by_role("button", name="Share a window, tab or screen").click()
-        expect(sharing).to_contain_text("Your screen is shared without sound. To share sound, share a Chrome tab with Share tab audio on.")
+        expect(sharing).to_contain_text("Everyone in the call sees")
+        expect(sharing).not_to_contain_text("sound")
         expect(self.bar(kai).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
         self.assertEqual(kai.evaluate("window.__live.gdm") - before, 2, "asked with the sound, then without it")
         expect(line).to_contain_text("Kai is sharing a screen")
@@ -1126,11 +1135,15 @@ class LiveJourney(LiveBase):
         for delay in (0, 40, 80, 120, 0, 80):
             self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
             expect(sharing).to_be_visible(timeout=10000)
+            # The choice is in ⋯ (C-79, the founder's calls mockup).
+            self.bar(nia).get_by_role("button", name="Call details and more").click()
             modes.get_by_role("radio", name="Smooth motion").click()
             expect(modes.get_by_role("radio", name="Smooth motion")).to_have_attribute("aria-checked", "true")
             nia.wait_for_timeout(600)  # the switch to Smooth motion is over; the next one is what the stop meets
             modes.get_by_role("radio", name="Smooth motion").press("ArrowLeft")
             expect(modes.get_by_role("radio", name="Sharp text")).to_have_attribute("aria-checked", "true")
+            nia.keyboard.press("Escape")
+            expect(modes).to_have_count(0)
             nia.wait_for_timeout(delay)
             self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()
             self.bar(nia).get_by_role("button", name=re.compile("^Camera off")).click()
@@ -1277,7 +1290,7 @@ class LiveJourney(LiveBase):
         # External screen: explicit browser picker (auto-selected by the fake UI here).
         self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
         expect(self.bar(nia).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
-        expect(self.bar(nia)).to_contain_text("You are sharing your screen")
+        expect(self.bar(nia)).to_contain_text("Everyone in the call sees")
         self.assertEqual(nia.evaluate("window.__live.gdm"), 1)
         # F-041: Jonas's stage opens by itself on her screen, and the strip says who shares.
         stage = jonas.get_by_role("region", name="Shared screens and cameras")
@@ -1293,13 +1306,14 @@ class LiveJourney(LiveBase):
         stage.get_by_role("button", name="Zoom in").click()
         expect(stage).to_contain_text("125%")
         shot(jonas, "live-desktop-1440-stage-one-screen")
-        # Smooth motion (#63): chosen in the sharing line while sharing; the same capture is sent again, no new
+        # Smooth motion (#63): chosen in ⋯ while sharing (C-79); the same capture is sent again, no new
         # picker, and Jonas keeps seeing the screen in the same place.
+        self.bar(nia).get_by_role("button", name="Call details and more").click()
         modes = self.bar(nia).get_by_role("radiogroup", name="How your screen is sent")
         expect(modes.get_by_role("radio", name="Sharp text")).to_have_attribute("aria-checked", "true")
         modes.get_by_role("radio", name="Smooth motion").click()
         expect(modes.get_by_role("radio", name="Smooth motion")).to_have_attribute("aria-checked", "true")
-        expect(self.bar(nia).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
+        expect(self.bar(nia).locator(".lv-row").get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
         self.assertEqual(nia.evaluate("window.__live.gdm"), 1, "switching asks for no new screen")
         jonas.wait_for_function("() => { const v = document.querySelector('video.lv-stage__video'); return v && v.videoWidth > 0 && !v.paused; }", timeout=20000)
         expect(stage.locator("video.lv-stage__video")).to_have_count(1)
@@ -1308,6 +1322,8 @@ class LiveJourney(LiveBase):
         modes.get_by_role("radio", name="Smooth motion").press("ArrowLeft")
         expect(modes.get_by_role("radio", name="Sharp text")).to_have_attribute("aria-checked", "true")
         expect(modes.get_by_role("radio", name="Sharp text")).to_be_focused()
+        nia.keyboard.press("Escape")
+        expect(modes).to_have_count(0)
         jonas.keyboard.press("Escape")
         expect(stage).to_be_hidden()
         self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()

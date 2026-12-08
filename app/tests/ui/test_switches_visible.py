@@ -269,7 +269,7 @@ class SwitchesVisible(unittest.TestCase):
         for what, classes, labels, name, shot_name in (
             ("Model", "seg--wrap", ["Opus 5.5", "Sonnet 5.5", "Haiku 4.5"], "Model", "model"),
             ("Live stage", "lv-stage__pick", ["Ada’s screen", "Jonas’s screen"], "Screen to focus", "live-stage"),
-            ("Screen mode", "lv-line__seg", ["Sharp text", "Smooth motion"], "How your screen is sent", "live-mode"),
+            ("Screen mode", "lv-panel__seg", ["Sharp text", "Smooth motion"], "How your screen is sent", "live-mode"),
         ):
             self.fixture(page, self.seg_html(classes, labels), name)
             self.check(page, lambda: page.get_by_role("radiogroup", name=name), f"{what} {tag}", touch=touch)

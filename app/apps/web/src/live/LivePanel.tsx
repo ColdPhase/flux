@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Button, Icon, IconButton } from '../ui';
 import { AudioSettingsRow } from './AudioSettings';
 import { KIND_WORD, type Presentable } from './anchors';
@@ -8,7 +8,7 @@ import { audienceOf } from './LiveEntry';
 import { PersonSound } from './ParticipantVolume';
 import type { LiveValue } from './LiveProvider';
 import { canPublishScreen } from './capture';
-import type { DiagnosticRow, MediaPerson } from './media';
+import type { DiagnosticRow, MediaPerson, ScreenMode } from './media';
 
 function presence(person: MediaPerson): string {
   const parts = [person.mic ? 'microphone on' : 'microphone off'];
@@ -65,7 +65,7 @@ export function LivePanel({ live, presentable, onShow, onClose, onInvite }: {
         <div className="lv-devices">
           <DeviceRow live={live} kind="mic" label="Microphone" />
           <DeviceRow live={live} kind="camera" label="Camera" />
-          {canPublishScreen() ? <DeviceRow live={live} kind="screen" label="Share a window or screen" /> : (
+          {canPublishScreen() ? <><DeviceRow live={live} kind="screen" label="Share a window or screen" /><ScreenModeChoice live={live} /></> : (
             <p className="lv-panel__text lv-panel__note"><Icon name="screen" size={14} />This browser cannot share its screen. You can still see screens others share, and show Flux work with <b>Show this</b>.</p>
           )}
         </div>
@@ -139,6 +139,42 @@ function Diagnostics({ live }: { live: LiveValue }) {
         </div>
       ))}
       <p className="lv-panel__text">Quality adjusts automatically to each person’s connection. Hidden videos are paused.</p>
+    </div>
+  );
+}
+
+const SCREEN_MODES: { id: ScreenMode; label: string; tip: string }[] = [
+  { id: 'text', label: 'Sharp text', tip: 'Code and documents stay readable: up to 2560×1440, 15 frames a second' },
+  { id: 'motion', label: 'Smooth motion', tip: 'For a moving demo or video: up to 1920×1080, 60 frames a second' },
+];
+
+/**
+ * How your screen is sent, in ⋯ (the founder's calls mockup, 2026-12-08: the sharer's line is one sentence). Remembered for the
+ * next share on this browser; a screen being shared changes at once.
+ */
+function ScreenModeChoice({ live }: { live: LiveValue }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const labelId = useId();
+  const mode = live.media?.screenMode ?? 'text';
+  const choose = (next: ScreenMode) => { if (next !== mode) void live.setScreenMode(next); };
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    const index = SCREEN_MODES.findIndex((item) => item.id === mode);
+    const next = SCREEN_MODES[(index + delta + SCREEN_MODES.length) % SCREEN_MODES.length]!;
+    choose(next.id);
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-screen-mode="${next.id}"]`)?.focus());
+  };
+  return (
+    <div className="lv-screen-mode">
+      <span id={labelId} className="lv-screen-mode__k">How your screen is sent</span>
+      <div ref={ref} className="seg lv-panel__seg" role="radiogroup" aria-labelledby={labelId} onKeyDown={move}>
+        {SCREEN_MODES.map((item) => (
+          <button key={item.id} type="button" role="radio" className="seg__b" data-screen-mode={item.id} data-tip={item.tip}
+            aria-checked={mode === item.id} tabIndex={mode === item.id ? 0 : -1} onClick={() => choose(item.id)}>{item.label}</button>
+        ))}
+      </div>
     </div>
   );
 }

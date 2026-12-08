@@ -1936,16 +1936,16 @@ Conversation, an event line like a task line (reading column)
 
 Live strip, someone shares a screen (the stage closed: the screen's small live picture opens it, #1665)
 │ ● Live   Call in Gesture lamp      (N🖥)(J)     …                                              │
-│ ┌──────────┐                                                                                  │
-│ │ ▒ screen │  Nia is sharing a screen                                              [View]     │
-│ └──────────┘                                                                                  │
+│ ┌──────┐                                                                                      │
+│ │ ▒▒▒▒ │  Nia is sharing a screen                                                    [View]     │
+│ └──────┘                                                                                      │
 
-Live strip, the sharer (a still of what goes out, taken each second)
-│ ┌──────┐ You are sharing your screen. Everyone in the call can see it.   [Sharp text|Smooth motion]  Stop sharing │
-│ └──────┘ Your screen is shared without sound. To share sound, share a Chrome tab with Share tab audio on.        │
+Live strip, the sharer (a still of what goes out, taken each second; the founder's calls mockup, 2026-12-08)
+│ ┌──────┐ Everyone in the call sees your entire screen · with sound                  Stop sharing │
+│ └──────┘                                                                                       │
 
 Live strip, a Show (C-79): the presenter, then everyone else
-│ 👁 You are showing “Low-light test protocol” · everyone here can open it or follow you          Stop showing │
+│ 👁 You are showing “Low-light test protocol” · Wiki page                               Stop showing │
 │ 👁 Nia Okafor is showing “Low-light test protocol” · Wiki page                  [View]  ⚑ Follow Nia        │
 ```
 
@@ -2016,20 +2016,24 @@ Live strip, a Show (C-79): the presenter, then everyone else
   the stage does not open by itself: a half-height sheet offers **View Nia's screen** and Not now (not while a text field
   has focus either: the strip's View is there).
   - **A small picture of the screen** (#1665, founder request 2026-11-22): while the stage is closed, the line's icon is
-    the shared screen itself, live, 160 px wide on a computer and 112 px on a phone (16:10, `--r-sm`, the `--line` inset
-    edge, the screen fitted inside), and pressing it opens the stage as View does. The phone's sheet shows the same picture
-    above its words, full width. While the stage is open, the line has its `screen` icon again.
-  - **The sharer sees what goes out:** "You are sharing your screen" carries a 96 px still of the sent picture, taken again
-    each second (a live picture would show itself inside a whole screen, again and again). When the share has no sound,
-    the line's second row says once: "Your screen is shared without sound. To share sound, share a Chrome tab with Share
-    tab audio on."
+    the shared screen itself, live, 96 px wide (16:10, `--r-sm`, the `--line` inset edge, the screen fitted inside), and
+    pressing it opens the stage as View does. The phone's sheet shows the same picture above its words, full width. While
+    the stage is open, the picture's place holds the `screen` icon, so the strip does not move.
+  - **The sharer's line is one sentence and Stop sharing** (the founder's calls mockup, 2026-12-08): "**Everyone in the call
+    sees your entire screen**" ("the window you chose", "the tab you chose" for what the browser says was picked; "your
+    screen" when it does not say), then a quiet "· with sound" only when the screen's sound goes too. There is no line
+    about a share without sound. It starts with a 96 px still of the sent picture, taken again each second (a live
+    picture would show itself inside a whole screen, again and again). How the screen is sent (**Sharp text | Smooth
+    motion**) is chosen in ⋯ under "Share a window or screen", remembered for the next share. The screen's sound is heard
+    at the sharer's own volume, set from their face in the strip as their voice is (#1244); the viewer's line does not
+    mention sound. The stage shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
   - **A screen the system will not let the browser record** (macOS's Screen & System Audio Recording) is an `lv-line`
     with the `screen` icon and the way to allow it: "macOS does not let this browser record the screen. Turn the browser
     on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it." The screen
     button carries its "!" badge and says "Screen recording blocked by the system · try again".
 - **Show this** (C-79, [#1661](https://github.com/ColdPhase/flux/issues/1661), [#1662](https://github.com/ColdPhase/flux/issues/1662)).
   One `lv-line--shown` (the `show` icon first) for the call's one Show. The presenter's says what happened and how it
-  ends: "You are showing **“Low-light test protocol”** · everyone here can open it or follow you" with a quiet **Stop
+  ends: "You are showing **“Low-light test protocol”** · Wiki page" with a quiet **Stop
   showing**, the same button as Stop following; no toast besides it. Everyone else's: "**Nia Okafor** is showing
   **“Low-light test protocol”** · Wiki page", with a secondary **View** and a quiet **Follow Nia** (**Stop following**
   while following). Stop showing removes the line for everyone. While following, the same line's Follow Nia is Stop following, and no

@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Avatar, Button, duration, Icon, IconButton, MEDIA, Sheet, Spinner, play, useMediaQuery, useStripOnlyModal } from '../ui';
 import { anchorPath, callTitle, KIND_WORD } from './anchors';
 import { useLive, useLiveHere, type LiveValue } from './LiveProvider';
 import { canPublishScreen } from './capture';
-import type { MediaPerson, ScreenMode, VideoRef } from './media';
+import type { MediaPerson, VideoRef } from './media';
 import { LiveVideo } from './Video';
 import { MicControl } from './AudioSettings';
 import { DeviceButton } from './DeviceButton';
@@ -203,10 +203,10 @@ export function LiveBar() {
         <div className="lv-line lv-line--sharing" role="status">
           {/* What goes out, small (#1665): a whole screen shows this picture inside itself, so it is a still refreshed each second, not a stream. */}
           {me?.screen ? <SentPreview video={me.screen} /> : <span className="lv-dot lv-dot--share" aria-hidden="true" />}
-          <span className="lv-line__text">You are sharing your screen. Everyone in the call can see it.
-            {/* The browser or the person gave no sound with it (#1665): said once, in the line. */}
-            {media?.screenSound === false ? <span className="lv-line__note">Your screen is shared without sound. To share sound, share a Chrome tab with Share tab audio on.</span> : null}</span>
-          <ScreenModeChoice live={live} />
+          {/* One sentence and Stop sharing (the founder's calls mockup, 2026-12-08): what everyone sees, and "with sound" only when
+              its sound goes too. How the screen is sent is chosen in ⋯. */}
+          <span className="lv-line__text"><b>Everyone in the call sees {SURFACE_WORDS[media?.screenSurface ?? ''] ?? 'your screen'}</b>
+            {media?.screenSound ? <span className="lv-row__muted"> · with sound</span> : null}</span>
           <Button variant="quiet" onClick={() => void live.setDevice('screen', false)}>Stop sharing</Button>
         </div>
       ) : null}
@@ -221,7 +221,10 @@ export function LiveBar() {
         // Someone shares a screen (F-041): one line says who, with View while the stage is closed, and a small live picture of the
         // screen that opens it (#1665).
         <div className="lv-line lv-line--screen" role="status">
-          {live.stage.open ? <Icon name="screen" size={14} /> : (
+          {live.stage.open ? (
+            // The stage shows the screen now; the picture's place stays, so the strip does not move as the stage opens.
+            <span className="lv-preview is-open" aria-hidden="true"><Icon name="screen" size={14} /></span>
+          ) : (
             // A pointer's shortcut to the stage; View beside it is the one control for the keyboard and screen readers.
             <span className="lv-preview" aria-hidden="true" onClick={() => live.openStage(screens[0]?.key ?? null)}>
               <LiveVideo key={screens[0]!.key} video={screens[0]!} className="lv-preview__video" />
@@ -285,36 +288,8 @@ export function LiveBar() {
   );
 }
 
-const SCREEN_MODES: { id: ScreenMode; label: string; tip: string }[] = [
-  { id: 'text', label: 'Sharp text', tip: 'Code and documents stay readable: up to 2560×1440, 15 frames a second' },
-  { id: 'motion', label: 'Smooth motion', tip: 'For a moving demo or video: up to 1920×1080, 60 frames a second' },
-];
-
-/** How your screen is sent, chosen while you share; the next share starts the same way. */
-function ScreenModeChoice({ live }: { live: LiveValue }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const labelId = useId();
-  const mode = live.media?.screenMode ?? 'text';
-  const choose = (next: ScreenMode) => { if (next !== mode) void live.setScreenMode(next); };
-  const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
-    if (!delta) return;
-    event.preventDefault();
-    const index = SCREEN_MODES.findIndex((item) => item.id === mode);
-    const next = SCREEN_MODES[(index + delta + SCREEN_MODES.length) % SCREEN_MODES.length]!;
-    choose(next.id);
-    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-screen-mode="${next.id}"]`)?.focus());
-  };
-  return (
-    <div ref={ref} className="seg lv-line__seg" role="radiogroup" aria-labelledby={labelId} onKeyDown={move}>
-      <span id={labelId} className="ui-vh">How your screen is sent</span>
-      {SCREEN_MODES.map((item) => (
-        <button key={item.id} type="button" role="radio" className="seg__b" data-screen-mode={item.id} data-tip={item.tip}
-          aria-checked={mode === item.id} tabIndex={mode === item.id ? 0 : -1} onClick={() => choose(item.id)}>{item.label}</button>
-      ))}
-    </div>
-  );
-}
+/** What the sharer picked, in their line (`displaySurface`); a browser that does not say gets "your screen". */
+const SURFACE_WORDS: Record<string, string> = { monitor: 'your entire screen', window: 'the window you chose', browser: 'the tab you chose' };
 
 /** A still of what your shared screen sends, taken again each second (#1665): a live picture of a whole screen would film itself. */
 function SentPreview({ video }: { video: VideoRef }) {
@@ -359,7 +334,7 @@ function ShownLine({ live }: { live: LiveValue }) {
     <div ref={ref} className="lv-line lv-line--shown" role="status" aria-live="polite">
       <Icon name="show" size={14} />
       <span className="lv-line__text">
-        You are showing <b>“{shown.fragment.label}”</b><span className="lv-row__muted"> · everyone here can open it or follow you</span>
+        You are showing <b>“{shown.fragment.label}”</b><span className="lv-row__muted"> · {shown.fragment.what}</span>
       </span>
       <span className="lv-line__acts"><Button variant="quiet" onClick={() => void live.stopShowing()}>Stop showing</Button></span>
     </div>

@@ -111,6 +111,8 @@ export interface MediaSnapshot {
   screenMode: ScreenMode;
   /** While you share a screen: whether its sound goes with it (the browser or the person may give none). Null while you share nothing. */
   screenSound: boolean | null;
+  /** While you share: what the browser says you picked (`displaySurface`: monitor, window, browser); null when it does not say. */
+  screenSurface: string | null;
 }
 
 export interface DiagnosticRow {
@@ -244,6 +246,8 @@ export class LiveMediaConnection {
   private screenSent: ScreenMode | null = null;
   /** Whether the shared screen's sound is sent with it; null while no screen is shared. */
   private screenSound: boolean | null = null;
+  /** What was picked to share (the track's `displaySurface`), for the sharer's line. */
+  private screenSurface: string | null = null;
   /**
    * What this connection publishes changes one step at a time. Each publication and each unpublication is negotiated with the media
    * server, and three of them overlapping (a screen published again in another mode, Stop sharing, the camera turned on) left the
@@ -402,7 +406,11 @@ export class LiveMediaConnection {
           publication.track.on(TrackEvent.Ended, onEnded);
           if (publication.track instanceof LocalAudioTrack) await this.audio.attachMic(publication.track);
         } else publication.track.mediaStreamTrack.addEventListener('ended', onEnded, { once: true });
-        if (kind === 'screen') { this.screenSent = sentAs; this.screenSound = !!sound; }
+        if (kind === 'screen') {
+          this.screenSent = sentAs;
+          this.screenSound = !!sound;
+          this.screenSurface = (publication.track.mediaStreamTrack.getSettings() as { displaySurface?: string }).displaySurface ?? null;
+        }
         return this.set(kind, { state: 'on', note: null });
       });
       // The mode was chosen again while the screen was being captured or published: it is sent in the one chosen last.
@@ -589,6 +597,7 @@ export class LiveMediaConnection {
     if (kind === 'screen') {
       // The screen's sound goes with the screen.
       this.screenSound = null;
+      this.screenSurface = null;
       const sound = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track;
       if (sound) { try { await this.room.localParticipant.unpublishTrack(sound, true); } catch { sound.stop(); } }
     }
@@ -763,6 +772,7 @@ export class LiveMediaConnection {
       hearing: this.hearing,
       screenMode: this.screenMode,
       screenSound: this.devices.screen.state === 'on' ? this.screenSound : null,
+      screenSurface: this.devices.screen.state === 'on' ? this.screenSurface : null,
     };
   }
 
