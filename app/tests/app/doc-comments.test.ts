@@ -191,6 +191,32 @@ test('starting a thread never deadlocks with a save of the page: it takes the pa
   } finally { await save.query('ROLLBACK').catch(() => undefined); save.release(); writer.close(); await authority.close(); }
 });
 
+test('a thread takes the space\'s access rows before the page\'s row, as a save does: waiting for them it holds nothing of the page', { timeout: 30_000 }, async () => {
+  const f = await scene('dc-access');
+  const authority = wikiAuthority({ pool });
+  const writer = await room(authority, f.owner.id, f.doc.id);
+  const grants = await pool.connect();
+  const save = await pool.connect();
+  try {
+    const anchor = writer.anchor(PASSAGE);
+    // Someone changes who has access to the space: its row is held until they commit (a grant or a removal takes it first).
+    await grants.query('BEGIN');
+    await grants.query('SELECT 1 FROM projects WHERE id=$1 FOR NO KEY UPDATE', [f.place.id]);
+    const starting = start(f.member, f.doc.id, anchor, 'Does the deposit cover a new drill?');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    // A save of the page takes the access rows and then the page's row FOR UPDATE: the thread waiting for the access rows must not hold the page's
+    // row meanwhile (it did, and a save that had its access rows and waited for the row closed a circle with it).
+    await save.query('BEGIN');
+    await save.query('SELECT 1 FROM project_materials WHERE id=$1 FOR UPDATE NOWAIT', [f.doc.id]);
+    await save.query('ROLLBACK');
+    await grants.query('COMMIT');
+    expectStatus(await starting, 201);
+  } finally {
+    await grants.query('ROLLBACK').catch(() => undefined); await save.query('ROLLBACK').catch(() => undefined);
+    grants.release(); save.release(); writer.close(); await authority.close();
+  }
+});
+
 test('a native write carries each passage into the new text; one whose words are gone is on removed text for good', { timeout: 30_000 }, async () => {
   const f = await scene('dc-native');
   const authority = wikiAuthority({ pool });
