@@ -515,7 +515,10 @@ test('native agent owners retry failed reads, fence stale permission answers and
     // must fence the held response as well as clear the current label.
     let release!: () => void;
     let held!: () => void;
-    const gotHeld = new Promise<void>((resolve) => { held = resolve; });
+    // The held read failing (a refusal, an answer that does not name the agent) ends the phase with that cause, not with 15 s of waiting for it.
+    let failHeld!: (cause: unknown) => void;
+    const gotHeld = new Promise<void>((resolve, reject) => { held = resolve; failHeld = reject; });
+    gotHeld.catch(() => undefined);
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let currentRead!: () => void;
     const gotCurrentRead = new Promise<void>((resolve) => { currentRead = resolve; });
@@ -541,9 +544,16 @@ test('native agent owners retry failed reads, fence stale permission answers and
         return;
       }
       once = false;
-      const response = await route.fetch();
-      const originalPeople = await response.json() as { id: string }[];
-      assert.ok(originalPeople.some((person) => person.id === agent.id), 'the held wire answer was genuinely authorized before the deny');
+      let response!: Awaited<ReturnType<Route['fetch']>>;
+      try {
+        response = await route.fetch();
+        assert.equal(response.status(), 200, 'the people read that is held succeeds');
+        const originalPeople = await response.json() as { id: string }[];
+        assert.ok(originalPeople.some((person) => person.id === agent.id), 'the held wire answer was genuinely authorized before the deny');
+      } catch (cause) {
+        failHeld(cause);
+        throw cause;
+      }
       held();
       await gate;
       try {
@@ -562,9 +572,27 @@ test('native agent owners retry failed reads, fence stale permission answers and
       });
       return pending;
     };
+    // The page can be revalidating when the tab comes back: a stream event's revalidation, or the Tasks view's own refresh of a moment ago,
+    // which a loaded machine draws out. The owners hook is then not mounted and listens to nothing, and the read it makes once the
+    // revalidation ends is answered from the space read that revalidation made (#1109), so no request goes out at all. A focus sent then
+    // never produced the read this phase holds (#1624: "authorized answer held" timed out in a full run, never alone). Put the page in
+    // that state here, so every run has it, and send the focus only once the hook is live again: its label is drawn only while it is idle
+    // with an answer, and a label drawn on two frames running means its listeners are on.
+    const spaceShell = `**/api/v1/projects/${place.id}/space-shell`;
+    const slowShell = async (route: Route) => { await new Promise((resolve) => setTimeout(resolve, 1500)); await route.continue(); };
+    await page.route(spaceShell, slowShell);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.waitForFunction((id) => !document.querySelector(`[data-work-id="${id}"] .agent-for`), task.id);
+    await page.unroute(spaceShell, slowShell);
     await page.route(endpoint, peopleHandler);
     try {
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await fixturePhase(page.waitForFunction((id) => {
+        const frames = window as unknown as { labelFrames?: number };
+        frames.labelFrames = document.querySelector(`[data-work-id="${id}"] .agent-for`) ? (frames.labelFrames ?? 0) + 1 : 0;
+        if (frames.labelFrames < 2) return false;
+        window.dispatchEvent(new Event('focus'));
+        return true;
+      }, task.id), 'owners live again after the revalidation');
       await fixturePhase(gotHeld, 'authorized answer held');
       await removeFromSpace(owner, place.id, casey);
       await page.waitForFunction((id) => !document.querySelector(`[data-work-id="${id}"] .agent-for`), task.id);
