@@ -1485,6 +1485,8 @@ class LiveJourney(LiveBase):
         expect(sharing).to_be_visible()
         # Unpin: the screen is big, the line about it is not in the strip, and the strip's buttons are where they were.
         view.get_by_role("button", name="Unpin Kai").click()
+        # The button a tile has changes with Unpin; the new one keeps the focus, so the keyboard stays in the view (Escape still closes it).
+        expect(view.get_by_role("button", name="Pin Kai, only for you")).to_be_focused()
         screen = view.locator(".lv-big .lv-screen")
         expect(screen).to_be_visible()
         expect(sharing).to_have_count(0)

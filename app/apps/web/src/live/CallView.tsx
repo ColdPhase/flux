@@ -62,8 +62,9 @@ export function CallView() {
   const [zoom, setZoom] = useState<Zoom>({ mode: 'fit' });
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  // Pin moves a tile (the grid becomes Speaker): the pinned tile's button takes the focus the pressed one had.
-  const [refocus, setRefocus] = useState<string | null>(null);
+  // Pin or Unpin changes the button a tile has (an icon button, or the text button): the new one takes the focus the pressed one had, so
+  // the keyboard stays where it was and Escape still reaches this view. Pin also moves a tile (the grid becomes Speaker).
+  const [refocus, setRefocus] = useState<{ key: string; pinned: boolean } | null>(null);
   const fullscreen = useCallFullscreen();
   const [zoomFor, setZoomFor] = useState<string | null>(bigScreen?.key ?? null);
   // A different screen starts fitted again.
@@ -84,9 +85,9 @@ export function CallView() {
   useEffect(() => { if ((!open || !bigScreen) && fullscreen) void toggleCallFullscreen(); }, [open, bigScreen, fullscreen]);
 
   useEffect(() => {
-    if (!refocus || live.pinned !== refocus) return;
+    if (!refocus || (live.pinned === refocus.key) !== refocus.pinned) return;
     for (const tile of rootRef.current?.querySelectorAll<HTMLElement>('[data-tile]') ?? []) {
-      if (tile.dataset.tile === refocus) tile.querySelector<HTMLElement>('.lv-tile__unpin')?.focus({ preventScroll: true });
+      if (tile.dataset.tile === refocus.key) tile.querySelector<HTMLElement>(refocus.pinned ? '.lv-tile__unpin' : '.lv-tile__pin')?.focus({ preventScroll: true });
     }
   }, [refocus, live.pinned]);
 
@@ -105,14 +106,15 @@ export function CallView() {
     else if ((event.key === 'f' || event.key === 'F') && canFullscreenCall()) { event.preventDefault(); void toggleCallFullscreen(); }
   };
 
-  const pin = (key: string) => { setRefocus(key); live.pin(key); live.setCallMode('speaker'); };
+  const pin = (key: string) => { setRefocus({ key, pinned: true }); live.pin(key); live.setCallMode('speaker'); };
+  const unpin = (key: string) => { setRefocus({ key, pinned: false }); live.pin(null); };
   const tile = (person: MediaPerson, extra: { big?: boolean } = {}) => (
     <PersonTile key={person.userId} person={person} full={long(person.userId)} first={short(person.userId)} big={!!extra.big}
-      pinned={live.pinned === person.userId} onPin={() => pin(person.userId)} onUnpin={() => live.pin(null)} />
+      pinned={live.pinned === person.userId} onPin={() => pin(person.userId)} onUnpin={() => unpin(person.userId)} />
   );
   const screenTile = (screen: VideoRef) => (
     <ScreenTile key={screen.key} video={screen} name={screenName(screen)} pinned={live.pinned === screen.key}
-      onPin={() => pin(screen.key)} onUnpin={() => live.pin(null)} />
+      onPin={() => pin(screen.key)} onUnpin={() => unpin(screen.key)} />
   );
 
   const shape = gridShape(everyone.length, phone ? 2 : 4);
