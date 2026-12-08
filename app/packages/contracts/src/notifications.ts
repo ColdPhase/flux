@@ -199,7 +199,14 @@ export const NOTIFICATION_EMAIL_SUBJECT = 'New activity in Flux';
  */
 export const GIVEN_TASKS_URL = '/inbox';
 /**
- * How long after the first task one giver gives a person its later tasks to them join that task's notification (founder decision, Hubert,
- * 2026-12-08, #1716): 10 minutes from the first, by the tasks' creation events; a task after that starts a new notification.
+ * The link of the one notification for the tasks one giver (an agent or a local client) made wait for a person, once it is more than one
+ * (#1727): the Inbox, where each of those tasks is its own Blocked item. An `assigned` notification with this link is such a group; it is
+ * a group of its own, never one of given tasks.
+ */
+export const WAITING_TASKS_URL = '/inbox?waiting=1';
+/**
+ * How long after the first task one giver gives a person, or makes wait for them, its later tasks of that kind join that task's
+ * notification (founder decision, Hubert, 2026-12-08, #1716, #1727): 10 minutes from the first, by the tasks' events; a task after that
+ * starts a new notification.
  */
 export const GIVEN_TASKS_WINDOW_MS = 10 * 60_000;
