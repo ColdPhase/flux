@@ -9,13 +9,17 @@ ALTER TABLE public.file_page_pictures DROP CONSTRAINT file_page_pictures_page_ch
   ADD CONSTRAINT file_page_pictures_page_check CHECK (page BETWEEN 1 AND 100);
 
 ALTER TABLE public.file_text_jobs ADD COLUMN from_page integer NOT NULL DEFAULT 1 CHECK (from_page BETWEEN 1 AND 100);
+-- The claim's order: a file's first read goes before the later batches, so the PDFs queued below never hold back the files sent after the upgrade.
+DROP INDEX public.file_text_jobs_order_idx;
+CREATE INDEX file_text_jobs_order_idx ON public.file_text_jobs ((from_page > 1), queued_at, file_id);
 
 -- The PDFs v0.2.2 read without text that may have more than ten pages are read on from page 11, so they get the pictures (and, where OCR
--- read their first pages, the text) of their later pages; pages 1 to 10 stay as they are. A PDF without text is marked `no_text`, or its
--- OCR state is set when OCR read it (C-70); one whose upload could not count its pages is read on too, and ends at its last page.
+-- read their first pages, the text) of their later pages; pages 1 to 10 stay as they are. A PDF without text is marked `no_text`, or OCR
+-- found its text (C-70; `none` alone is also what a file given up after three failures gets, and such a PDF may have text); one whose upload
+-- could not count its pages is read on too, and ends at its last page. They wait behind every file's first read (the claim's order above).
 INSERT INTO file_text_jobs (file_id, from_page)
 SELECT f.id, 11 FROM project_files f
-WHERE lower(f.name) ~ '[.]pdf$' AND (f.no_text OR f.ocr_state IS NOT NULL) AND (f.page_count IS NULL OR f.page_count > 10)
+WHERE lower(f.name) ~ '[.]pdf$' AND (f.no_text OR f.ocr_state = 'text') AND (f.page_count IS NULL OR f.page_count > 10)
   AND f.state = 'ready' AND f.published_at IS NOT NULL AND f.size IS NOT NULL AND f.poster_of IS NULL
   AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR (f.agent_id IS NOT NULL AND f.run_id IS NOT NULL))
   AND NOT workspace_sealed(f.workspace_id)

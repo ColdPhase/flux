@@ -196,7 +196,7 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   more with pictures decoded and answers, beside `empty`, the PNG of the largest picture of each of its first 10 pages (at most 1,568 px
   on the long side, `png.ts`), how many pages the PDF has and the last page it read; the worker keeps them in `file_page_pictures` (they go
   with the file by the foreign key), sets `project_files.no_text` and, while the PDF has more pages up to page 100, sets the job's `from_page`
-  to the next page and queues it again behind the files queued meanwhile. A later batch is a child of its own that reads only the pictures of
+  to the next page and queues it again behind the files queued meanwhile (a first read is claimed before any later batch). A later batch is a child of its own that reads only the pictures of
   its ten pages (`PageBatch`: their pages and the bytes left, at most 20 MiB a batch and 200 MiB a file); its parts follow the earlier
   batches' (`soFar`), and a picture that does not fit in the batch's bytes ends the batch before its page. `flux_read_file` of such a file gives a caller that sees pictures the pages as image input, three a call
   (`offset` counts the pages given), and tells a run whose model does not that it cannot read it; the file's row and preview say

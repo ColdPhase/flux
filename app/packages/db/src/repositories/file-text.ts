@@ -58,7 +58,8 @@ export function fileTextRows(db: Database) {
     /**
      * The next file to read, leased for `leaseMs` (a worker that dies leaves its job to be claimed again once the lease is over), or null.
      * A job whose file is gone, no longer published or in an encrypted space is dropped here; one tried `maxAttempts` times is left alone
-     * (see `giveUp`).
+     * (see `giveUp`). A file's first read goes before the later batches of a PDF without text (#1658), so the PDFs an upgrade queues again,
+     * or one long scan, never hold back the files people send meanwhile by more than the batch being read.
      */
     async claim(leaseMs: number, maxAttempts: number): Promise<FileTextJob | null> {
       for (;;) {
@@ -66,7 +67,7 @@ export function fileTextRows(db: Database) {
           const claimed = (await tx.execute(sql`WITH next AS (
               SELECT j.file_id FROM file_text_jobs j
               WHERE j.attempts < ${maxAttempts} AND (j.claimed_at IS NULL OR j.claimed_at < now() - make_interval(secs => ${leaseMs / 1000}))
-              ORDER BY j.queued_at, j.file_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+              ORDER BY j.from_page > 1, j.queued_at, j.file_id LIMIT 1 FOR UPDATE SKIP LOCKED)
             UPDATE file_text_jobs j SET claimed_at = now(), attempts = j.attempts + 1 FROM next WHERE j.file_id = next.file_id
             RETURNING j.file_id::text AS file_id, j.attempts, j.from_page`)).rows[0] as { file_id: string; attempts: number; from_page: number } | undefined;
           if (!claimed) return 'none' as const;

@@ -383,6 +383,28 @@ describe('agents find the text inside files and read an excerpt of it (C-63)', (
     for (const row of first) assert.ok(after.find((kept) => kept.page === row.page)!.png.equals(row.png), `page ${row.page} as it was`);
   });
 
+  test('#1658: a file\'s first read is claimed before the later batches of PDFs queued earlier (an upgrade\'s or a long scan\'s), so they never hold back new files', async () => {
+    const sent = await send(lead, spaceId, [{ name: 'later-a.pdf', bytes: pdfBytes(['A']) }, { name: 'later-b.pdf', bytes: pdfBytes(['B']) }, { name: 'first.pdf', bytes: pdfBytes(['C']) }]);
+    await settled(sent.fileIds);
+    const [laterA, laterB, firstRead] = sent.fileIds as [string, string, string];
+    // Jobs the suites' workers leave alone (tried three times, in their lease): only this claim, with a higher bound and no lease, takes them.
+    const queue = (fileId: string, fromPage: number, ago: number) => pool.query(`INSERT INTO file_text_jobs (file_id, from_page, queued_at, claimed_at, attempts)
+      VALUES ($1, $2, now() - make_interval(secs => $3), now() - interval '1 second', 5)`, [fileId, fromPage, ago]);
+    try {
+      await queue(laterA, 11, 30);
+      await queue(laterB, 21, 20);
+      await queue(firstRead, 1, 10);
+      const rows = fileTextRows(db);
+      const order: (string | undefined)[] = [];
+      for (let index = 0; index < 3; index++) {
+        const job = await rows.claim(0, 10);
+        order.push(job?.fileId);
+        if (job && sent.fileIds.includes(job.fileId)) await pool.query('DELETE FROM file_text_jobs WHERE file_id = $1', [job.fileId]);
+      }
+      assert.deepEqual(order, [firstRead, laterA, laterB], 'the first read, then the later batches in the order they were queued');
+    } finally { await pool.query('DELETE FROM file_text_jobs WHERE file_id = ANY($1::uuid[])', [sent.fileIds]); }
+  });
+
   test('C-70 (#1575): OCR reads a scan and a picture in Polish; people and agents find them by a word, flux_read_file reads their text, a landscape keeps nothing', async () => {
     // Fixtures (tests/app/fixtures/ocr, rendered with ImageMagick and DejaVu Sans, 2026-11-20): five lines of Polish with diacritics, as a PNG
     // and a JPEG, and a 400×300 plasma fractal with no text.
