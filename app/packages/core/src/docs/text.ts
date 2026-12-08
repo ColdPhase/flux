@@ -38,7 +38,8 @@ const ROW_LINES = 12;
  * together: a pipe-led header whose next non-blank line is its delimiter row starts a table, the blank lines between its rows go, and in a
  * table whose header ends with "|" a row that has not (its text went on to the next lines) takes those lines' text, joined by a space, until it
  * has its header's cells and ends with "|". A row that never does within {@link ROW_LINES} lines, or that runs into a heading, a code fence or
- * another row, is left as it was written. Code blocks are never touched, and a table already whole comes back unchanged.
+ * another row, is left as it was written; after a blank line, a pipe-led line that is no row of the table ends it. Code blocks are never
+ * touched, and a table already whole comes back unchanged.
  */
 export function tablesWhole(markdown: string): string {
   const lines = markdown.split('\n');
@@ -73,21 +74,26 @@ export function tablesWhole(markdown: string): string {
       // The table ends at anything but a row of its own; a new table's header is not one.
       if (next >= lines.length || !PIPE_ROW.test(lines[next]!) || startsTable(next)) break;
       let row = lines[next]!;
-      at = next + 1;
+      let end = next + 1;
+      let mended = false;
       if (closed && !row.trim().endsWith('|')) {
         let joined = row.trimEnd();
-        let to = at;
-        let whole = false;
+        let to = end;
         for (let taken = 0; to < lines.length && taken < ROW_LINES; to++) {
           const part = lines[to]!.trim();
           if (!part) continue;
           if (FENCE.test(lines[to]!) || PIPE_ROW.test(lines[to]!) || /^ {0,3}#{1,6}\s/.test(lines[to]!)) break;
           joined = `${joined} ${part}`;
           taken++;
-          if (part.endsWith('|')) { whole = pipes(joined) === width + 1; to++; break; }
+          if (part.endsWith('|')) { mended = pipes(joined) === width + 1; to++; break; }
         }
-        if (whole) { row = joined; at = to; }
+        if (mended) { row = joined; end = to; }
       }
+      // Across a blank line only a row of this table comes back to it: one with the header's cells (ending with "|" when the header does), or
+      // a broken row made whole. Any other pipe-led line there ("|x| is the absolute value", "| Note |") is the text after the table and keeps
+      // its blank line, so valid Markdown is never pulled into a table.
+      if (next > at && !mended && !(cells(row) === width && (!closed || row.trim().endsWith('|')))) break;
+      at = end;
       out.push(row);
     }
   }

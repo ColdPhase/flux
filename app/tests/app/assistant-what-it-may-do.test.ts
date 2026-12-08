@@ -214,6 +214,26 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     assert.equal((await decide(scene.owner, skip!.id, 'apply')).status, 409, 'a skipped change cannot come back');
   });
 
+  test('a task proposal still waiting from v0.2.2 (`others`, before #1656) keeps its card after the upgrade, and Edit, Approve and Skip work on it', async () => {
+    await scene.setMayDo('ask');
+    const live = await scene.liveRun();
+    for (const title of ['Kept from v0.2.2', 'Kept and skipped'])
+      assert.match(text((await live.call('flux_create_task', { task: { title, owner: scene.peer.id } })).message), /^Waiting for /);
+    await scene.complete(live.runId);
+    // As v0.2.2 stored a task for another person under "Do it and tell me": waiting for `others`. No migration touches these rows.
+    await pool.query(`UPDATE assistant_changes SET wait_reason = 'others' WHERE run_id = $1`, [live.runId]);
+    await scene.setMayDo('act');
+    const [kept, skipped] = await changesOf(live.runId);
+    const seen = (await scene.listConversation(scene.owner)).find((change) => change.id === kept!.id)!;
+    assert.deepEqual([seen.state, seen.forPerson?.id, seen.line], ['waiting', scene.peer.id, 'Tasks for other people wait for your OK.']);
+    assert.equal((await titled('Kept from v0.2.2')).length, 0, 'still nothing made before the OK');
+    const edited = expectStatus(await decide(scene.owner, kept!.id, 'edit', { expectedVersion: kept!.version, title: 'Kept from v0.2.2, edited' }), 200) as { change: { version: number } };
+    expectStatus(await decide(scene.owner, kept!.id, 'apply', { expectedVersion: edited.change.version }), 200);
+    assert.deepEqual((await titled('Kept from v0.2.2, edited')).map((task) => task.owner_user_id), [scene.peer.id], 'approved, it is Jonas\'s task');
+    expectStatus(await decide(scene.owner, skipped!.id, 'skip', { expectedVersion: skipped!.version }), 200);
+    assert.equal((await titled('Kept and skipped')).length, 0);
+  });
+
   test('Inbox: one item per run with its count and Approve all; a run with nothing waiting and a run\'s report add none', async () => {
     const of = async (...runs: string[]) => (await ownItems()).filter((item) => runs.some((run) => item.key === `assistant:${run}`));
     const quiet = await scene.liveRun();

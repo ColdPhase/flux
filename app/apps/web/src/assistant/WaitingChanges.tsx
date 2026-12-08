@@ -143,7 +143,7 @@ function ToldWords({ change }: { change: AssistantChange }) {
   return <div className="assistant-waiting__said"><span>{peopleNamed(told)} would read:</span> <ClampedWords text={change.after} /></div>;
 }
 
-/** One waiting change as a card: a deletion asks [Delete] [Keep]; a task for another person [Approve] [Edit] [Skip]. */
+/** One waiting change as a card: a deletion asks [Delete] [Keep]; a task proposed for another person (under Ask me first, #1656) [Approve] [Edit] [Skip]. */
 function WaitingCard({ change, agent, busy, onAct, editing, onEdit }: {
   change: AssistantChange; agent: string; busy: string; onAct: (key: string, action: () => Promise<unknown>) => void;
   editing: boolean; onEdit: (open: boolean) => void;

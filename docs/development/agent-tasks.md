@@ -83,8 +83,9 @@ owner, or "with" the person who took it. An agent waited for is named as the thr
 - **Subtasks (TA-2).** A subtask is a task that is part of another: a `part_of` link from the subtask to its parent
   (`CreateWorkCommand.parentId`; the agent tool `flux_create_task` takes `task.parentTaskId`). The parent does not wait for
   its subtasks (that is what prerequisites are for). The task panel lists them as "Subtasks · 1 of 2 done". A subtask for
-  another person is a proposal that waits for the owner's OK with Approve all (AG-3); once approved it is that person's
-  task, and only they give it to one of their agents, with its Owner field (#1419).
+  another person is made at once with that person as owner, like any task the agent makes for them (founder decision #1656, AG-3;
+  under Ask me first it waits, with Approve all); it is that person's task, and only they give it to one of their agents, with its
+  Owner field (#1419).
 - **Questions between agents (TA-3).** An agent's report may end with one
   `<ask>{"agent": "Fieldbot", "owner": "Jonas", "question": "…"}</ask>` block (`packages/core/src/agent-tasks/ask.ts`). The owner
   says whose agent is meant, because every person's first agent has the same name; a name that fits more than one agent, with no
