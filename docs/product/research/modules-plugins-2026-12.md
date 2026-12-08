@@ -19,8 +19,8 @@ extract of the page, so a quoted sentence is from that extract. What I could not
 - **One concept is enough: a module.** A module is what a space turns on. Wiki and Tasks are built-in modules; a CRM an agent wrote is an
   installed one. They share one contract and differ only in where they come from. "Plugin" stays an informal word for an installed module,
   so nobody has to learn two things (the direction of [F-038](../decisions.md), "a simpler Flux"). (inference)
-- **Flux has no seam today, and the map proves it.** The map is 439 files that mention a sketch or a thought (231 source, 186 test, 22
-  migrations), about 9,900 lines in files named for it, nine tables, 10 of the 52 MCP tools, and a value in at least six closed lists in the
+- **Flux has no seam today, and the map proves it.** The map is 439 files that mention a sketch or a thought (230 source, 187 test, 22
+  migrations), about 9,600 lines in files named for it, nine tables, 10 of the 52 MCP tools, and a value in at least six closed lists in the
   shared contracts (search kinds, object link kinds, live presentation kinds, live editing kinds, the space shell and the export schema)
   (observed, [section 2](#2-what-flux-has-today-observed-at-9aa364398)). Removing it is the cost of the missing seam; bringing it back as it
   is would cost as much again.
@@ -74,7 +74,7 @@ strong and cheap. (d) The founder's appetite for a public contract that must kee
 
 ## 2. What Flux has today (observed at `9aa364398`)
 
-**Recorded positions.** Foundation F7 and 8.13 promise "public extension contracts" and "an extension that does not rework the core on every
+**Recorded positions** (the foundation is written in Polish; its quotes here are my translation). Foundation F7 and 8.13 promise "public extension contracts" and "an extension that does not rework the core on every
 update", and ask research for "extension permissions and version compatibility"; 11.3 says "code delivered by an extension or run by an
 agent needs a trust boundary matching its capabilities". The architecture's extension seam
 ([O-002](../application-architecture.md#agent-and-extension-seam)) lets extensions start as separately versioned HTTP or webhook consumers,
@@ -92,36 +92,43 @@ code, and for the rows marked SQL, a migration of a core table.
 | Surface | Observed today | What a module would need |
 | --- | --- | --- |
 | Space frame | `SpaceShell` in `packages/contracts/src/views.ts` names its parts: `people`, `sketches`, `docs`, `workSummary`, `pins`; the web router lists the views | An open list of views a module contributes, read once per screen (#1109) |
-| Search | `SearchKind` is a closed union; `SEARCH_SOURCES: Record<SearchKind, SearchSource>` (`core/src/search/sources.ts`) | A registered source with its own title, snippet, access and open target; an encrypted space's in-RAM index still applies |
+| Search | `SearchKind` is a closed union; `SEARCH_SOURCES: Record<SearchKind, SearchSource>` (`core/src/search/sources.ts`); `search_documents.kind` is a SQL `CHECK` list (migration 0107: `... sketch, thought ...`) that `schema-in-use.test.ts` requires to equal the keys of `SEARCH_SOURCES` | A registered source with its own title, snippet, access and open target; an encrypted space's in-RAM index still applies (SQL) |
 | Object links | `project_object_links.to_type` is a SQL `CHECK` list (`message, thought, material, work, decision, doc, sketch`); migration 0044 had to drop and re-add the constraint to remove "result" | An open link kind a module registers, without altering a core table (SQL) |
 | Live presentation | `live_presentations.ref_type` is a SQL `CHECK` (`message, material, work, sketch`) | A presentable-kind registry so Show this and Follow can name a module's object (SQL) |
 | Inbox | `NEEDS_YOU_KINDS` is five fixed kinds (`contracts/src/needs-you.ts`); the queue is computed from core rows | A module may contribute an item kind computed by its own reader under the same access rule, or an approval item for an admin |
 | Live editing | `kind: 'wiki' \| 'map'` in `contracts/src/editing.ts`; map editing has its own authority, journal, undo and presence (`server/src/editing/map-*`) | A live editing kind a module registers, with the engine's recovery and fan-out |
-| MCP tools | 52 `flux_*` tools in the pinned snapshot `tests/app/contracts/mcp-tools.json` (about 82 KB); one registry per capability (`agent-connection/*-actions.ts`); each tool carries an operation class that Ask me first and Undo use | Per-run tool lists that include a module's tools only where it is on, generated from the manifest or registered by code, with the same operation classes |
+| MCP tools | 52 `flux_*` tools in the pinned snapshot `tests/app/contracts/mcp-tools.json` (about 130 KB as pinned, about 80 KB as compact JSON); one registry per capability (`agent-connection/*-actions.ts`); each tool carries an operation class that Ask me first and Undo use | Per-run tool lists that include a module's tools only where it is on, generated from the manifest or registered by code, with the same operation classes |
 | Export | `flux.project-export` with a closed JSON Schema ([EXT-2](../extension-contracts.md)); backup is a whole-database dump | An open `modules` section per module, and the module's schema inside the backup |
 | Permissions | one choke point, `authorize` and `visibleFilter` in `core/src/access`; per-object rules for sketches (`sketch-access.ts`) | A module's rows belong to a space and use the space's rule; no second policy module |
 | Schema | `public` only; `schema-in-use.test.ts` fails on any table or column the code does not name unless it is on `KEPT`; an upgraded database must equal a fresh one (rules 7 and 8 in [upgrade compatibility](../../development/upgrade-compatibility.md)) | A module-owned schema outside `public`, with its own ledger |
 | Upgrade | forward-only, immutable released migrations, plain SQL, tested on v0.2.0 data and the newest release | Module migrations under the same rules, run by `./flux upgrade` |
 
-**The map as a measured case** (observed, `git grep` at `9aa364398`; "map" means sketches, thoughts and links):
+**The map as a measured case** (observed, `git grep -l -E '[Ss]ketch|[Tt]hought' -- app` at `9aa364398`; "map" means sketches, thoughts
+and links):
 
 | Part | Size |
 | --- | --- |
-| Files that mention a sketch or a thought | 439: 231 source, 186 test, 22 migrations; by area web 91, db 50, core 46, server 42, contracts 22 |
-| Files named for the map (web `sketch/`, server `sketches/` and `editing/map-*`, core `sketches/` and `editing/map-*`, db repositories, contracts `sketch.ts`, `map-actions.ts`) | about 9,900 lines |
+| Files that mention a sketch or a thought | 439: 230 source, 187 test, 22 migrations; by area web 91, db 50 (22 of them migrations), core 46, server 41, contracts 22 |
+| Files named for the map (web `sketch/`, server `sketches/` and `editing/map-*`, core `sketches/` and `editing/map-*`, db repositories, contracts `sketch.ts`, `map-actions.ts`) | 46 files, about 9,600 lines |
 | Tables | nine: `sketches`, `sketch_thoughts`, `sketch_links` and six `map_live_*` (heads, journal, object versions, undone, gestures, presence) |
 | Sealing inventory | all nine tables are listed in `packages/db/src/sealed-columns.ts`, a hand-kept list of what an encrypted space seals |
-| Rows in shared tables | task-to-thought links in `project_object_links`; `live_sessions.sketch_id`; `live_presentations.ref_type = 'sketch'`; `personal_runs.target_sketch_id` |
+| Rows in shared tables | task-to-thought links in `project_object_links`; `live_sessions.sketch_id`; `live_presentations.ref_type = 'sketch'`; `personal_runs.target_sketch_id` and the run kind `map_thought` (a SQL `CHECK` value); `search_documents` rows of kind `sketch` and `thought` |
 | MCP tools | 10 of 52 (`flux_create_map`, `flux_list_maps`, `flux_get_map`, `flux_rename_map`, and the thought tools) |
-| Dedicated tests | 34 in `tests/app`, 18 in `tests/ui` |
+| Dedicated tests | test files named for the map: 16 in `tests/app` (plus one AI-brief snapshot), 18 in `tests/ui` |
 
 **Inference.** The map was built as part of the core, so it reaches into most of the shared lists above (not the Inbox). A module contract is the set of those lists
 made open. The same reaches exist for Tasks (Inbox kinds, agent task rules AG-5 and AG-6, the board) and for the Wiki (live editing,
 decision cards, search, export), which is why section 3 treats switching them off as a question and not a default.
 
-**The conflict already visible in #1688.** Rule 8 of the upgrade rules says a redesign removes the old tables "and their rows", and the
-`schema-in-use` check enforces it by failing on a table the code no longer names. #1688 keeps the nine tables and all rows on purpose, for a
-later plugin. Until a rule for dormant module data exists, each such table needs a `KEPT` line with a reason (inference from the test's
+**The conflict already visible in #1688.** Two founder directions meet here. [C-68](../decisions.md) (Hubert, 2026-11-19,
+[#1552](https://github.com/ColdPhase/flux/issues/1552)), written as rule 8 of the [upgrade rules](../../development/upgrade-compatibility.md),
+says a redesign removes its old tables, columns and check values "and their rows" in the same pull request, and
+`app/tests/app/schema-in-use.test.ts` enforces it by failing on any table, column or function that the application's code no longer names.
+#1688 (Hubert, 2026-12-08) keeps the nine tables and all rows on purpose, for a later plugin. The test's only way to keep something is its
+`KEPT` list, "kept on purpose" with a reason per line (observed). So until a rule for dormant module data exists, every map table and
+column that no remaining code names needs its own `KEPT` line (code that stays, such as the project export that #1688 keeps or the sealing
+inventory, may still name some of them), and the same test ties the `search_documents.kind` `CHECK` to `SEARCH_SOURCES`, so taking
+`sketch` and `thought` out of search also means deleting their search rows, which are derived and can be rebuilt (inference from the test's
 code). That is the module question "what happens to a module's data when it is switched off" in miniature, and it is first answered by a
 workaround.
 
@@ -182,13 +189,13 @@ source gave them. "Isolation" means what the source says about where third-party
 | **Outline** | `plugins/<id>/plugin.json` (`id`, `name`, `priority`, `description`) with `server`, `client`, `shared` folders; hooks for `API`, `AuthProvider`, `Processor`, `SearchProvider`, `Task`, `UnfurlProvider`, `Uninstall` and others (observed in the repository) | First-party, compiled into the product; I found no documented third-party installation | Not applicable | In-repository review |
 | **AFFiNE** and **BlockSuite** | BlockSuite composes editors from block specs, widgets and "fragments" (observed docs); the AFFiNE repository has no plugin package among `packages/frontend` and `packages/common` (observed listing, 2026-12-08); third-party pages say the plugin system is "under heavy development" (search excerpt, weak) | Composition of block specs; whether that happens at build or at run time, and any sandbox, are not stated | n/a | n/a |
 | **AppFlowy** | Official plugins are Flutter editor add-ons (code block, link preview, video block); a "dynamic plugin" document is a work-in-progress proposal about over-the-air updates (search excerpt, weak) | In the app | n/a | n/a |
-| **Directus**, extensions | App extensions (interfaces, displays, layouts, panels, **modules** that add "new top-level areas", themes) and API extensions (hooks, endpoints, operations); extensions "run in the same environment as the main application" (observed) | Sandboxed extensions run in isolates with only JavaScript built-ins; they must request internal and external permissions that the project grants; `MARKETPLACE_TRUST` is `sandbox` by default, so unsandboxed API extensions are not installable from the Marketplace unless the operator sets `all`; the marketplace and sandbox SDK are beta (search excerpt of the docs; the page itself returned 404, so not fully read) | Declared and granted per project (as above) | Marketplace |
+| **Directus**, extensions | App extensions (interfaces, displays, layouts, panels, **modules**, which "are top-level areas of the Data Studio", themes) and API extensions (hooks, endpoints, operations); extensions "run within the same environment as the main application" (observed) | Sandboxed extensions run in isolates with only JavaScript built-ins; they must request internal and external permissions that the project grants; `MARKETPLACE_TRUST` is `sandbox` by default, so unsandboxed API extensions are not installable from the Marketplace unless the operator sets `all`; the marketplace and sandbox SDK are beta (search excerpt of the docs; the page itself returned 404, so not fully read) | Declared and granted per project (as above) | Marketplace |
 | **Baserow** | A Python module pip-installed into the backend plus a Vue front end; can add field types, view types and formula functions; the boilerplate is marked outdated and "compatible with 2.0.6 and lower", and the docs say the structure "might change" (search excerpt) | In the application's process | none | Not covered |
 | **Notion**, integrations | Four credential kinds (personal token, internal connection, OAuth integration, public integration); capabilities per connection; content access by sharing pages or databases with it ("permission to update pages does not grant access to every page"); webhooks; public listing "subject to review" (observed) | Outside Notion: calls the API | Capabilities plus per-page sharing | Optional Marketplace |
 | **Notion Workers**, public beta since 2026-05-13 (Business and Enterprise) | A single TypeScript file exporting a `Worker`; `ntn workers deploy`; capabilities: syncs (default every 30 minutes), tools that Custom Agents call, webhooks (observed) | "A sandboxed Node.js environment" (observed). Vercel's case study, a partner's claim: an ephemeral Firecracker microVM per execution with its own kernel, secrets injected by a proxy so they "never enter the execution environment", egress policy changeable at runtime; no benchmarks or audit (vendor claim) | Secrets as environment variables set by CLI, OAuth for third parties; a tool without a read-only hint is treated as a write tool and the Custom Agent asks the user before running it (search excerpt of the tools guide) | Human review of agent actions is the stated starting point; no marketplace for Workers read |
 | **Slack** | Manifest-defined features and scopes; Block Kit is JSON: blocks, block elements and composition objects, up to 50 blocks in a message and 100 in a modal or App Home (observed). CLI scaffolds agents with Claude Agent SDK, OpenAI Agents SDK and Pydantic AI starters (observed) | Outside Slack; Slack renders the blocks, the app cannot style them (the page does not say so; inference from the JSON-only model) | Scopes; admins approve apps, and "MCP connections go through the standard Slack app approval process, so admins stay in control" (observed) | Marketplace review criteria not read (gap) |
-| **Linear** | OAuth with `actor=app` installs an app user; scopes `app:assignable` and `app:mentionable`; agent sessions arrive by webhook; assigning sets the agent as `delegate`, so "humans keep ownership" (observed) | Outside Linear | "Workspace admins can change or revoke the team access available to the app at any time"; agents are not billable users (observed) | Directory submission to distribute |
-| **Matrix** | Application services: a registration file in the homeserver's config, "not an HTTP API", because "a compromised AS could otherwise re-register a global `*` regex"; exclusive namespaces; transactions with ids and retry backoff (observed, spec v1.19). Widgets: iframes talking through a Widget API that is "not yet in the Matrix spec" (observed) | Appservices run outside; widgets in iframes | An appservice can act as any user in its namespaces with its token: "effectively a powerful identity" (spec's own caveat) | Admin edits config |
+| **Linear** | OAuth with `actor=app` installs an app user; scopes `app:assignable` and `app:mentionable`; agent sessions arrive by webhook; assigning sets the agent as `delegate`, not the assignee, "so humans maintain ownership while agents act on their behalf" (observed) | Outside Linear | "The team access available to your app can be changed or revoked at any time by workspace admins"; agents "do not count as billable users" (observed) | Directory submission to distribute |
+| **Matrix** | Application services: a registration file in the homeserver's config; registration over HTTP "was removed as it was seen as a security risk. A compromised application service could re-register for a global `*` regex and sniff all traffic on the homeserver"; exclusive namespaces; transactions with ids and retry backoff (observed, spec v1.19). Widgets: iframes talking through a Widget API that is "not yet in the Matrix spec" (observed) | Appservices run outside; widgets in iframes | "The homeserver needs to give the application service full control over its namespace, both for users and for room aliases", and it uses "a more powerful version of the client-server API" (observed): with its token it can act as any user in its namespaces | Admin edits config |
 | **MCP Apps** (first official MCP extension, announced 2026-01-26, search excerpt) | A tool carries `_meta.ui.resourceUri` to a `ui://` HTML resource; the host renders it in a sandboxed iframe; JSON-RPC over `postMessage`; `_meta.ui.csp` and `permissions` ask for more; the host controls which tools the app may call (observed docs) | Host-controlled sandboxed iframe: no parent DOM, cookies or storage; supported by Claude, Claude Desktop, VS Code Copilot, Microsoft 365 Copilot, Goose, Postman (observed) | Declared CSP and permissions; the host decides | Per host |
 | **Airtable Omni** | An agent that builds tables, interfaces and automations from a description (vendor claim); AI-generated custom elements left beta on 2026-04-14 (community announcement, search excerpt) | The result is the platform's own objects and components, "fully auditable" and using the requester's permissions (vendor claim) | The requester's | Not stated |
 
@@ -369,7 +376,7 @@ The map is the first module that returns, and the hardest. The table asks, for e
 | **Its own view tab** | A space view `Map`, My map in the sidebar and phone menus, a Create tab "Thought", a Linked thoughts list in the task panel | A view slot in the space header and phone menu; a Create entry; a slot in a task's panel for "linked objects" | Tab and Create entry yes; the canvas no |
 | **Data tables or a store** | Nine tables; three are the content (`sketches`, `sketch_thoughts`, `sketch_links`), six are the live journal | A module-owned schema, with the live journal as part of it | Content tables yes; the journal is engine state |
 | **Live editing** | A separate authority, controller, undo stack, journal and gesture lease for the map (`server/src/editing/map-*` and `native-map-journal`, about 950 lines), its own presence table and cursor labels | A live editing kind with the engine's transport, recovery, per-object journal, undo and presence; the module supplies the document type and its merge rules | No: a document type is code |
-| **Agent tools** | 10 tools (`flux_create_map`, `flux_add_thought`, `flux_link_thoughts`, `flux_move_thoughts` ...), one executor that records post-state for retries | Tool registration with operation classes, per-space lists and the playbook text | Simple create, update, query tools yes; "move thoughts" with positions is a typed shape the manifest can express, but the map's collision and layout rules are not |
+| **Agent tools** | 10 tools (`flux_create_map`, `flux_add_thought`, `flux_link_thoughts`, `flux_move_thoughts` ...), one executor that records post-state for retries | Tool registration with operation classes, per-space lists and the playbook text; 10 tools are above the proposed cap of 6 per module (section 3), so a returning map merges some | Simple create, update, query tools yes; "move thoughts" with positions is a typed shape the manifest can express, but the map's collision and layout rules are not |
 | **Show this and Follow in calls** | `live_presentations.ref_type = 'sketch'`; map cursors and presence in a call | A presentable-kind registry; a view-state contract for Follow (what a follower reproduces) | No: Follow of a pan and zoom is the module's own state |
 | **Search** | Thought and map search adapters; `SearchKind` has `sketch` and `thought` | A search source | Yes |
 | **Export** | Maps and thoughts are in the project export schema | A `modules.map` section with a JSON Schema | Yes |
@@ -392,8 +399,8 @@ Follow across an iframe, which is more than the map ever cost inside the core. (
 1. The contract's first proof should be Wiki and Tasks, not the map. They are used daily; the map is gone from the product.
 2. The seam shows its value even if no module is ever installed: with it, #1688 would have been "turn the map off and list its tables as
    dormant" rather than a 439-file change.
-3. The dormant-data rule is needed now: #1688 already leaves nine tables with no code. Written as one rule (section 3) it replaces nine
-   `KEPT` lines with one mechanism.
+3. The dormant-data rule is needed now: #1688 already leaves nine tables with no code. Written as one rule (section 3) it replaces a
+   `KEPT` line per unnamed table and column with one mechanism.
 4. "A returning module adopts existing tables" is a real requirement: a module's first migration may be a baseline over a schema that
    exists, not a `CREATE`.
 
@@ -423,7 +430,7 @@ matching its capabilities):
 | `node:vm` in Flux's process | Node: "not a security mechanism" (observed) | Rejected |
 | V8 isolates in the Flux process (the Directus approach) | Isolates with only JavaScript built-ins and granted permissions (search excerpt) | Strong for small functions; a bug in the isolate library is a bug in Flux's own process; not for a live editor |
 | Deno subprocess with permission flags (Rocket.Chat) | Declared app permissions map to Deno permissions; `--allow-all` turns the sandbox off; `--allow-run` is a known gap (search excerpt of Deno's docs) | Cheap; weaker than a container because the kernel is shared |
-| A container per module, like the agent runtime | [RT-3](../ai-modes.md#rt-3--isolation-and-capacity) and [RT-4](../ai-modes.md#rt-4--network): read-only root, no new privileges, per-person ids, internal network, an egress proxy, memory and pid limits. Needs Linux Docker with Yama `ptrace_scope` at least 1 and is not supported on Docker Desktop; the runtime is off by default (RT-9) | The pattern already exists and is reviewed; the cost is that the runtime requirement moves from "AI needs it" to "code modules need it" |
+| A container per module, like the agent runtime | [RT-3](../ai-modes.md#rt-3--isolation-and-capacity) and [RT-4](../ai-modes.md#rt-4--network): read-only root, no new privileges, per-person ids, internal network, an egress proxy, memory and pid limits. Needs Linux Docker with Yama `ptrace_scope` at least 1 and is not supported on Docker Desktop; the runtime is off by default (RT-9). RT-3 also says no Flux service has a Docker or Podman API (observed) | The pattern already exists and is reviewed; the cost is that the runtime requirement moves from "AI needs it" to "code modules need it". Because Flux cannot start containers itself (RT-3), a code module's container is started by the operator on the host (a `./flux` step, like the runtime), or a new trust decision gives a service a Docker API, as Nextcloud's ExApp daemon does (inference) |
 | A microVM per execution (Notion Workers on Firecracker) | A partner's claim of a kernel per execution and secrets injected by a proxy (vendor claim) | Strongest; needs KVM and a vendor-grade operations layer; unrealistic on a 4 GB VPS or a shared host |
 | A sandboxed iframe for the UI (MCP Apps, Matrix widgets) | No parent DOM, cookies or storage; `postMessage` only (observed) | Right for a module's own canvas; every Flux service the canvas needs (live editing, presence, Follow) must cross a bridge |
 
@@ -472,15 +479,15 @@ release" ([upgrade compatibility](../../development/upgrade-compatibility.md)).
 ## 9. Staging and cost
 
 Costs are inference in the unit of the harness memo (one agent working a day on one slice of a PR) and are to be revised after stage 1
-shows how much of the closed lists was easy to open. The basis: the map's reach (231 source files), the harness memo's 20 to 30 agent-days
+shows how much of the closed lists was easy to open. The basis: the map's reach (230 source files), the harness memo's 20 to 30 agent-days
 for a comparable cross-cutting change, and the fixture-heavy upgrade rules.
 
 | Stage | What | Why this order | Cost | Exit test |
 | --- | --- | --- | --- | --- |
 | 0 | This memo, founder answers, independent review | No platform code before the questions are answered | done | Answers recorded as decisions |
-| 1, v0.3 | **The seam.** Module registry in core; Wiki and Tasks register through it (tools, search, link kinds, presentable kinds, export section, view); closed enums become registry-derived; per-space module state; dormant-data rule and `./flux modules`; module-owned schema and ledger in `./flux upgrade`; the manifest JSON Schema and module-API contract in `@flux/contracts` (Apache-2.0) as EXT-3 | It pays without any installed module, and makes the next removal cheap. It is the only stage that touches the core's shape | 30 to 45 agent-days, about six batches | Nothing a person sees changes; the full UI, live and API suites are green; a throwaway fixture module turns on and off with its tools, search and export; the upgrade matrix passes; the map's nine tables are adopted as dormant data by the rule, with no `KEPT` line |
+| 1, v0.3 | **The seam.** Module registry in core; Wiki and Tasks register through it (tools, search, link kinds, presentable kinds, export section, view); closed enums become registry-derived; per-space module state; dormant-data rule and `./flux modules`; module-owned schema and ledger in `./flux upgrade`; the manifest JSON Schema and module-API contract in `@flux/contracts` (Apache-2.0) as EXT-3 | It pays without any installed module, and makes the next removal cheap. It is the only stage that touches the core's shape | 30 to 45 agent-days, about six batches | Nothing a person sees changes; the full UI, live and API suites are green; a throwaway fixture module turns on and off with its tools, search and export; the upgrade matrix passes; the map's nine tables are adopted as dormant data by the rule, with no `KEPT` line for them |
 | 2, v0.3 or v0.3.x | **Declarative modules.** The manifest interpreter (tables, four view kinds, record page, tools, search, links); validation and proposal tools (`flux_validate_module`, `flux_propose_module`) and the playbook section; the approval item in the company admin's Inbox with diffs; Space settings "Modules"; install and remove; the fixture CRM | It proves the contract with something a person wants, and it needs no sandbox | 30 to 45 agent-days | The nine-step walk in section 5, run with a real model (founder key file) 3 of 3 times from one prompt; phone and computer screenshots in light and dark; removal leaves no table, row, search hit or tool |
-| 3, only on evidence | **Code modules** (the map is the candidate). Container per module; a module API; UI in a sandboxed iframe over a bridge (MCP Apps-compatible) for live editing, presence and Follow | The only stage with a sandbox and a bridge; do it when stage 2 hits a wall that data cannot cross | 60 or more agent-days, and the runtime requirement | A real module cannot be declarative; the egress and isolation checks of RT-3 and RT-4 run against a hostile fixture module; the bridge carries live editing with recovery |
+| 3, only on evidence | **Code modules** (the map is the candidate). Container per module, started by the operator because no Flux service has a Docker API (RT-3); a module API; UI in a sandboxed iframe over a bridge (MCP Apps-compatible) for live editing, presence and Follow | The only stage with a sandbox and a bridge; do it when stage 2 hits a wall that data cannot cross | 60 or more agent-days, and the runtime requirement | A real module cannot be declarative; the egress and isolation checks of RT-3 and RT-4 run against a hostile fixture module; the bridge carries live editing with recovery |
 
 **What v0.3 should build first** is stage 1's registry, the dormant-data rule and the module-owned schema with its ledger, in that order:
 the registry because every other piece reads it; dormancy because #1688 needs it now; the schema and ledger because real data forbids
@@ -495,7 +502,7 @@ switch for a choice nobody has.
   module and is allowed by the contract; the contract subsumes it.
 - *JavaScript plugins in the Flux process* (the Obsidian, Baserow and Nextcloud-PHP model): rejected by finding 2 and the foundation's
   trust-boundary rule; AI-written code beside company data is the case that rule exists for.
-- *Resurrect the map as built-in code now*: it re-adds about 9,900 lines and a canvas for a feature the founder judged not worth keeping
+- *Resurrect the map as built-in code now*: it re-adds about 9,600 lines and a canvas for a feature the founder judged not worth keeping
   today. It stays the first candidate for stage 3.
 - *No platform; ship features*: honest, and the map shows its price (a 439-file removal). Reconsider if stage 1 is judged too large for
   what it returns.
@@ -521,7 +528,9 @@ Each has my recommended default. They are the only things blocking a stage 1 tas
    or assigned tasks. *Recommended: not in v0.3; they register through the contract but have no switch until a space needs one.*
 6. **What "off" means for data.** Off keeps every row, hides the module, removes its tools and keeps it in export; Remove is a separate,
    irreversible admin action with the export offered first. This conflicts with "Undo instead of confirmations", because a removed schema
-   cannot be undone. *Recommended: off keeps; Remove asks for the module's name typed and says it cannot be undone.*
+   cannot be undone. Keeping a switched-off or dormant module's rows is also a stated exception to C-68's "nothing unused stays" (rule 8 of
+   the upgrade rules), which #1688 already needs for the map. *Recommended: off keeps; Remove asks for the module's name typed and says it
+   cannot be undone.*
 7. **Encrypted spaces.** No installed modules in an encrypted space, as for AI, until a module can prove sealing? *Recommended: yes.*
 8. **A promise to module authors.** Flux keeps the module contract working for a stated time (for example the next two minor releases) and
    turns off, never breaks, a module it cannot run. This is the first public compatibility promise since EXT-D5 deferred plugins, and it
@@ -532,7 +541,8 @@ Each has my recommended default. They are the only things blocking a stage 1 tas
    its licence is its author's (a legal check is a release item, as in [licensing](../licensing.md)). *Recommended: yes.*
 
 If these are accepted, the records that change are [EXT-D5](../extension-contracts.md) (an accepted sandbox and trust decision, and a
-migration contract), the O-002 extension seam, the F-037 and F-038 lines about a space's views, and a new decision row; the map records
+migration contract), the O-002 extension seam, the F-037 and F-038 lines about a space's views, C-68 and rule 8 of the
+[upgrade rules](../../development/upgrade-compatibility.md) (dormant module data is kept on purpose), and a new decision row; the map records
 are already being changed by #1688. This memo edits none of them.
 
 ## Gaps in the evidence
