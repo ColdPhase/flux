@@ -53,6 +53,9 @@ const system = [
   'file_text_jobs',
   // #1465: the model price lists, public prices; nothing of any person or space.
   'ai_price_lists',
+  // C-84 (#1586): the company's languages (language codes, who last changed them, the state of the index and the OCR packs): one row for the whole Flux
+  // and the downloaded packs' states; no text of any person or space, and no workspace.
+  'company_languages', 'ocr_language_packs',
 ] as const;
 const refused = [
   'github_bindings', 'github_deliveries', 'github_processing', 'github_rule_defaults', 'github_task_links',
@@ -185,7 +188,8 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
     source_author_name: 'a person\'s name (account data)' },
   sketch_links: { created_by_user_id: 'a user id' },
   project_files: { uploader_id: 'a user id', state: 'an enum', video_container: 'an enum (mp4, webm or mov): recorded only for a plain space, like the numbers read from the bytes',
-    ocr_state: 'an enum (text or none, C-70): set only by the worker, which never reads a file of an encrypted space' },
+    ocr_state: 'an enum (text or none, C-70): set only by the worker, which never reads a file of an encrypted space',
+    ocr_languages: 'language codes (C-84) OCR read the file with: set only by the worker, which never reads a file of an encrypted space' },
   doc_live_presence: { actor_id: 'a principal id', session_id: 'a session id', cursor: 'Yjs relative positions in a 5–30 s lease, no text' },
   doc_live_replicas: { owner_kind: 'an enum', actor_id: 'a principal id' },
   doc_live_updates: { actor_id: 'a principal id' },
