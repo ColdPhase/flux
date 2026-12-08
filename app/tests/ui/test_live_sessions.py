@@ -987,14 +987,14 @@ class LiveJourney(LiveBase):
         jonas.wait_for_timeout(2500)
         self.assertEqual(jonas.url, stayed)
         follow()
-        expect(jonas).to_have_url(re.compile(f"open=work:{works[0]}"))
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
         stayed = leaves_by_tab("Conversation")
         nia.get_by_text(second_task, exact=True).first.click()
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
         jonas.wait_for_timeout(2500)
         self.assertEqual(jonas.url, stayed)
         follow()
-        expect(jonas).to_have_url(re.compile(f"open=work:{works[1]}"))
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
         stayed = leaves_by_tab("Wiki")
         nia.get_by_text(first_task, exact=True).first.click()
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{first_task}” · task")
@@ -1003,7 +1003,7 @@ class LiveJourney(LiveBase):
 
         # Stop showing: the line goes for everyone; the follower stays where it took them and is told so once.
         follow()
-        expect(jonas).to_have_url(re.compile(f"open=work:{works[0]}"))
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
         followed_to = jonas.url
         mine.get_by_role("button", name="Stop showing").click()
         expect(mine).to_have_count(0)
