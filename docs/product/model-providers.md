@@ -220,7 +220,8 @@ A person connects AI once, in Settings › AI. Their connections power all of th
   with the key's own address and the same endpoint guard as every request (CA-4): one tool, `ping`, with no arguments; the system line
   "You are being checked by Flux. Call the ping tool now. Do not write anything else."; the input "ping"; at most 256 output tokens, low
   effort. The model is accepted when the answer holds a call of `ping`. An answer in words only, a refusal by the provider or the
-  model, a failure or a timeout (30 s) is the same refusal; nothing is retried. **When it is sent:** when a key is added, after its
+  model, or a failure is asked once more after 2 s, and refused when the second answer has no call either; both requests are
+  charged. A timeout (30 s) and a refused key (401, 403) are not asked again (agent decision 2026-12-08, RT-1). **When it is sent:** when a key is added, after its
   listing (the key's test), the price and the budget checks, and before it is saved, with the key being added, so a model that
   cannot call tools saves nothing; and when an agent is put on a model of a key, with the key opened for that one request, unless
   that key and model already passed (the pass is kept, so a model is never checked twice; choosing the model an agent already has

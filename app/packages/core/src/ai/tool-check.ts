@@ -3,9 +3,10 @@ import { InvalidInputError, RuleViolationError } from '../access/errors.js';
 
 // RT-1 rule 2 (#1441): only models that call tools can be agents, decided by ONE check for every provider, with no table of models and no
 // owner's switch. When a key is added in Connect AI, and when another model of a key's list is chosen for an agent, the server sends the
-// provider one small request on that model with one tool, `ping`, that the model is asked to call. Called: accepted. Not called, or the
-// request failed after it reached the model: `AI_TOOLS_REQUIRED` (422). A 401 or 403 is the key refused, not the model (#1594):
-// `AI_KEY_REFUSED`. The request is charged to the key's day like any other (CA-3).
+// provider one small request on that model with one tool, `ping`, that the model is asked to call, and asks once more when it did not pass
+// (a provider refuses a request for a moment; not after a timeout or a refused key). Called either time: accepted. Not called, or the request
+// failed after it reached the model, twice: `AI_TOOLS_REQUIRED` (422). A 401 or 403 is the key refused, not the model (#1594):
+// `AI_KEY_REFUSED`. The requests are charged to the key's day like any other (CA-3).
 
 /** The one question: the model, the provider and endpoint it is asked on, the key, and the price the request is charged at. */
 export interface ToolCheckProbe {
