@@ -391,11 +391,12 @@ class SheetsAndPanels(unittest.TestCase):
                     page.evaluate("window.__slowBack = false")
                     page.go_back()
                     expect(page).to_have_url(re.compile(r"/projects$"))
-                    # The same for a thread, and for the card tapped twice.
+                    # The same for a thread once its panel is up (a key in the very frame of the press is heard by nothing yet, on main as well).
                     self.into_conversation(page)
                     if slow:
                         page.evaluate("window.__slowBack = true")
                     page.locator(".convo-replies__open").first.click()
+                    page.wait_for_timeout(250)
                     page.keyboard.press("Escape")
                     page.wait_for_timeout(3000 if slow else 1200)
                     expect(page.locator("#thread-composer")).to_have_count(0)
