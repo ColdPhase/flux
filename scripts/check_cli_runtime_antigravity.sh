@@ -66,8 +66,11 @@ for (event, what), count in sorted(seen.items()): print(f"{count:4d}  {event} {w
       docker exec -u "$uid" "$rt" sh -c "[ -d /data/$binding/antigravity ] && find /data/$binding/antigravity -xdev \( -type f -o -type l \) -exec stat -c '%n %u %a %s' {} + || true"
       agentapi=/data/$binding/antigravity/.gemini/antigravity-cli/bin/agentapi
       if docker exec -u "$uid" "$rt" test -f "$agentapi"; then
-        echo "## bin/agentapi (first 256 bytes, shown only when it holds nothing token-like)"
-        docker exec -u "$uid" "$rt" head -c 256 "$agentapi" | grep -vE 'ya29\.|1//|eyJ|GOCSPX|refresh|token' || echo "(withheld)"
+        # What kind of file it is, never its content: an executable's format, or a script's interpreter only, and its sha256.
+        echo "## bin/agentapi"
+        docker exec -u "$uid" "$rt" sh -c 'f=$1; m=$(head -c 4 "$f" | od -An -c | tr -d " \n"); case "$m" in
+          177ELF*) echo "kind: ELF executable";; "#!"*) echo "kind: script for $(head -n 1 "$f" | cut -c3- | cut -d" " -f1 | grep -E "^/[A-Za-z0-9/._-]+$" || echo "?")";;
+          *) echo "kind: other";; esac; sha256sum "$f" | cut -d" " -f1' _ "$agentapi"
       fi
     done
     echo
