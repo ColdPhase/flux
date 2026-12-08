@@ -55,11 +55,13 @@
         "wd-due",
         "wd-came__text",
         "wd-title__text",
+        "wiki-title__edit",
         "wd-link",
         "create__result",
         "photo-grid__open",
         "doc-file__picture",
-        "pins__open"
+        "pins__open",
+        "wiki-tree__tw"
       ]
     },
     "inline": {

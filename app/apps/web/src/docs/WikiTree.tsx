@@ -205,10 +205,8 @@ function PageTree({ touch = false, query, active, onChosen, onCreated, label }: 
                 onChosen(page.id);
               }}>{page.title}</Link>
             {addable ? (
-              <button type="button" className="wiki-tree__add" tabIndex={-1} aria-label={`New page under ${page.title}`} data-tip={touch ? undefined : `New page under ${page.title}`}
-                onClick={() => { toggle(page.id, true); setAdding(page.id); }}>
-                <Icon name="plus" size={14} />
-              </button>
+              <IconButton icon="plus" size={14} label={`New page under ${page.title}`} className="wiki-tree__add" tabIndex={-1} data-tip={touch ? undefined : `New page under ${page.title}`}
+                onClick={() => { toggle(page.id, true); setAdding(page.id); }} />
             ) : null}
           </li>
           {namingAfter?.id === page.id && adding ? (

@@ -44,20 +44,19 @@
 button.wiki-tree__tw:hover { color: var(--t1); }
 .wiki-tree__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
 /* "+": a new page under this one, shown on the row under the pointer (and the one the keyboard is on). */
-.wiki-tree__add { flex: none; display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--t1); }
-.wiki-tree__add:hover { background: var(--act); }
-@media (hover: hover) { .wiki-tree__row:hover > .wiki-tree__add { display: grid; } }
-.wiki-tree__row:focus-visible > .wiki-tree__add { display: grid; }
+.ui-icon-btn.wiki-tree__add { flex: none; display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--t1); }
+.ui-icon-btn.wiki-tree__add:hover { background: var(--act); }
+@media (hover: hover) { .wiki-tree__row:hover > .ui-icon-btn.wiki-tree__add { display: grid; } }
+.wiki-tree__row:focus-visible > .ui-icon-btn.wiki-tree__add { display: grid; }
 .wiki-tree__naming { padding: 2px 0 4px calc(4px + var(--depth, 0) * 16px); }
 .wiki-tree__empty { padding: 8px 6px; color: var(--t3); }
 
 .wiki-tree__foot { flex: none; padding: 8px 0 0 6px; }
-.wiki-tree__new {
-  display: flex; align-items: center; gap: 8px; height: 32px; margin-left: -2px; padding: 0 10px 0 8px; border-radius: var(--r-sm);
+.ui-btn.wiki-tree__new {
+  display: flex; justify-content: flex-start; gap: 8px; height: 32px; margin-left: -2px; padding: 0 10px 0 8px; border-radius: var(--r-sm);
   color: var(--t1); font: inherit; transition: var(--tr-fill);
 }
 .wiki-tree__new > svg { color: var(--t2); }
-@media (hover: hover) { .wiki-tree__new:hover { background: var(--hov); } }
 .wiki-newpage--tree { flex-wrap: wrap; padding: 0; }
 .wiki-newpage--tree .wiki-newpage__field { flex-basis: 120px; }
 
@@ -80,8 +79,8 @@ button.wiki-tree__tw:hover { color: var(--t1); }
 .wiki-tree__list--touch .wiki-tree__row[aria-current="page"] { background: var(--sub); box-shadow: none; }
 /* ▸/▾ in a 44 px target whose glyph stands 13 px into the row, and the title 32 px in, as drawn; the target reaches past both edges. */
 .wiki-tree__list--touch .wiki-tree__tw { width: 44px; height: 44px; margin: 0 -9px; border-radius: var(--r-sm); }
-.wiki-tree__list--touch .wiki-tree__add { display: grid; width: 44px; height: 44px; border-radius: var(--r-sm); }
+.wiki-tree__list--touch .ui-icon-btn.wiki-tree__add { display: grid; width: 44px; height: 44px; border-radius: var(--r-sm); }
 .wiki-tree__list--touch .wiki-tree__naming { padding-left: calc(8px + var(--depth, 0) * 20px); }
-.wiki-pages-sheet .wiki-tree__new { height: 44px; gap: 12px; margin-left: 0; padding: 0 12px 0 0; }
+.wiki-pages-sheet .ui-btn.wiki-tree__new { height: 44px; gap: 12px; margin-left: 0; padding: 0 12px 0 0; }
 .wiki-pages-sheet .wiki-tree__new > svg { box-sizing: content-box; padding: 10px; border-radius: var(--r-sm); background: var(--sub); color: var(--t1); }
 .wiki-head__pages { margin-left: -12px; }

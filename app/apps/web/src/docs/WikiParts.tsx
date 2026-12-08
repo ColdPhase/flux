@@ -202,9 +202,7 @@ export function NewPage({ done, primary, parentId, start = false, onCancel, labe
   if (!naming) {
     if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>;
     return (
-      <button type="button" className="wiki-tree__new" onClick={() => { setTitle(''); setNaming(true); }}>
-        <Icon name="plus" size={16} />New page
-      </button>
+      <Button variant="quiet" icon="plus" className="wiki-tree__new" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>
     );
   }
   return (
