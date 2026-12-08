@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import type { LiveContextRef, LivePresentationRef, PresentLiveContextCommand, StartLiveSessionCommand } from '@flux/contracts';
-import { LIVE_CONTEXT_TYPES, LIVE_SECTION_MAX, LIVE_SESSIONS_PATH, liveJoinPath, liveLeavePath, livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath } from '@flux/contracts';
+import type { LiveContextRef, LivePresentationRef, PresentLiveContextCommand, SetLiveFollowingCommand, StartLiveSessionCommand } from '@flux/contracts';
+import { LIVE_CONTEXT_TYPES, LIVE_SECTION_MAX, LIVE_SESSIONS_PATH, liveJoinPath, liveLeavePath, liveFollowingPath, livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath } from '@flux/contracts';
 import { DomainError, liveUseCases, RateLimitedError, type LivePorts } from '@flux/core';
 import type { SessionResolver } from '../identity/index.js';
 import { useDomainErrors } from '../http/commands.js';
@@ -74,6 +74,16 @@ export async function liveRoutes(app: FastifyInstance, { ports, sessions, lifecy
     schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: id } } },
   }, async (request, reply) => {
     await live.stopShowing(await principal(request), request.params.sessionId);
+    return reply.code(204).send();
+  });
+
+  // C-87 (#1722): Follow tells the room who the caller follows, so the presenter's line can name them.
+  app.post<{ Params: { sessionId: string }; Body: SetLiveFollowingCommand }>(liveFollowingPath(':sessionId'), {
+    schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: id } },
+      body: { type: 'object', required: ['presenterId'], additionalProperties: false,
+        properties: { presenterId: { anyOf: [{ type: 'null' }, { type: 'string', minLength: 1, maxLength: 90 }] } } } },
+  }, async (request, reply) => {
+    await live.follow(await principal(request), request.params.sessionId, request.body.presenterId);
     return reply.code(204).send();
   });
 

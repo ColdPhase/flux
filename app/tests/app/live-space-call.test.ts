@@ -24,7 +24,7 @@ const media: LiveMedia = {
   async grant() { return { token: 'unused', expiresAt: new Date(Date.now() + 90_000) }; },
   async participants() { return []; },
   async occupancy() { return 0; },
-  async removeAdmissions() {},
+  async removeAdmissions() {}, async setFollowing() {},
   async deleteRoom() {},
 };
 

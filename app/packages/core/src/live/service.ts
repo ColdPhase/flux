@@ -116,6 +116,17 @@ export function liveUseCases(ports: LivePorts) {
       await ports.sessions.stopShowing(session.id, principal);
     },
 
+    /** C-87 (#1722): the caller follows `presenterId` in this call (null: nobody). The room's people read it; nothing is stored. */
+    async follow(principal: Principal, sessionId: string, presenterId: string | null): Promise<void> {
+      human(principal);
+      const session = await current(principal, sessionId);
+      if (session.state !== 'available') return;
+      if (presenterId !== null && (typeof presenterId !== 'string' || !presenterId || presenterId === principal.id || presenterId.length > 90
+        || Array.from(presenterId).some((char) => char.codePointAt(0)! < 32 || char.codePointAt(0)! === 127)))
+        throw new InvalidInputError('presenterId must name another person or be null');
+      await ports.media.setFollowing(session.roomId, principal.id, presenterId);
+    },
+
     async presentations(principal: Principal, sessionId: string, after: string | null = null, limit = 50) {
       human(principal);
       uuid(sessionId, 'sessionId');

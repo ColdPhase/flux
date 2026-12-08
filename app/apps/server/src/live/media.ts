@@ -1,4 +1,5 @@
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { LIVE_FOLLOWING_ATTRIBUTE } from '@flux/contracts';
 import { ServiceUnavailableError, type LiveMedia } from '@flux/core';
 
 const ROOM_ID = /^[A-Za-z0-9_-]{16,128}$/;
@@ -62,6 +63,12 @@ export interface LiveMediaAdapter extends LiveMedia {
    */
   revokeParticipant(roomId: string, identity: string): Promise<void>;
   deleteRoom(roomId: string): Promise<void>;
+  /**
+   * Asks the SFU to tell the whole room about this participant now (#1721). It batches the first sight of a participant that
+   * publishes nothing (every device off, as Flux joins) for up to 3 seconds (`subscriberUpdateInterval`, livekit-server
+   * v1.13.11); an attribute update is sent at once and carries the participant with it. Absence counts as done.
+   */
+  announceParticipant(roomId: string, identity: string): Promise<void>;
 }
 
 export interface LiveMediaConfig {
@@ -241,6 +248,22 @@ export function createLiveMedia(config: LiveMediaConfig): LiveMediaAdapter {
         if (!existing.some((candidate) => candidate.name === name)) return;
       }
       throw failure;
+    },
+    async setFollowing(roomId, userId, presenterId) {
+      const name = room(roomId);
+      try {
+        const mine = (await rooms.listParticipants(name)).filter((participant) => parseIdentity(participant.identity)?.userId === userId);
+        // An empty value removes the attribute: nobody is followed.
+        await Promise.all(mine.map((participant) => rooms.updateParticipant(name, participant.identity,
+          { attributes: { [LIVE_FOLLOWING_ATTRIBUTE]: presenterId ?? '' } })));
+      } catch { throw new ServiceUnavailableError('Live media is unavailable', 'LIVE_MEDIA_UNAVAILABLE'); }
+    },
+    async announceParticipant(roomId, identity) {
+      const name = room(roomId);
+      // An empty value deletes an attribute that was never there: nothing is kept and nothing that is (a follow set meanwhile) is touched, yet the
+      // SFU treats the call as an attribute update and sends the participant to the whole room at once.
+      try { await rooms.updateParticipant(name, identity, { attributes: { announce: '' } }); }
+      catch { /* the participant already left, or the SFU is away: the room hears of it in its own time */ }
     },
     async deleteRoom(roomId) {
       const name = room(roomId);

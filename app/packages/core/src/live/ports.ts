@@ -71,6 +71,11 @@ export interface LiveMedia {
   removeAdmissions(roomId: string, userId: string, admissionIds: readonly string[]): Promise<void>;
   /** Deletes a generation room so stale self-hosted tokens cannot rejoin it. */
   deleteRoom(roomId: string): Promise<void>;
+  /**
+   * Writes who `userId` follows in the call (`presenterId`, or null for nobody) as the `following` attribute of each of their
+   * participants in the room (C-87, #1722). The grants give a client no write access to its own attributes, so this is the only way in.
+   */
+  setFollowing(roomId: string, userId: string, presenterId: string | null): Promise<void>;
 }
 
 export interface LivePorts {

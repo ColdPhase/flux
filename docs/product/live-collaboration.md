@@ -114,16 +114,18 @@ supersedes the quiet start of #59 (2026-09-27).
      owner's Claude Code and Codex read messages through the Flux tools, which do not list
      calls.
 8. **A shared screen is seen.** When someone starts sharing, each other participant's
-   stage opens on that screen once, unless they closed the stage for that share (a
+   call view (§3, C-87) opens on that screen once, unless they closed it for that share (a
    reconnect does not open it again); on a phone a sheet offers **View Nia's screen**.
+   Cameras never open the call view by themselves.
    A screen of the person's own other device is not a share by someone else: nothing
    opens for it. While the person is typing (a text field, the composer included, has focus) nothing
-   opens: the stage would cover the field they type in, so the strip's **View** is the
-   offer. A line in the strip says "**Nia** is sharing a screen · View", and the
+   opens: the call view would cover the field they type in, so the strip's **View** is the
+   offer. A line in the strip says "**Nia** is sharing a screen · View" (it hides while the
+   call view shows that screen), and the
    sharer's face in the strip carries a screen badge while they share. A screen that
-   stops sharing closes its stage and says so ("Nia stopped sharing"). The sharer's own
+   stops sharing closes the call view it opened and says so ("Nia stopped sharing"). The sharer's own
    line stays: "Everyone in the call sees your entire screen", with Stop sharing (C-79). Joining
-   a call where a screen is already shared opens the stage as a new share does.
+   a call where a screen is already shared opens the call view as a new share does.
 
 The appearance of each piece is drawn in the [final design](../design/final/README.md#calls).
 
@@ -264,6 +266,22 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
   drag in the work or in the Details panel beside it (a task's discussion), and Stop following. It goes on
   while the follower is where it took them, also when that view tidies its own address there (an earlier version that
   is now the page itself, a page's `#section`). It never pulls anyone back.
+- **The presenter sees who follows** (C-87, [#1722](https://github.com/ColdPhase/flux/issues/1722)). Their line says it:
+  "Jonas and Maria are following"; three or more are "Jonas, Maria +3". The signal is one field per follower, **who they
+  follow in this call**, and nothing else: Follow tells Flux (`POST /api/v1/live-sessions/:id/following`, the presenter's id or
+  null), which checks the caller is in the call and writes it as the caller's media participant's attribute `following`
+  (the media grants still turn data and metadata off for clients, so no client writes it itself). The media server sends
+  an attribute change to the whole room at once, so the presenter's line changes within a second of someone starting or stopping
+  to follow; the field goes with its participant when they leave. It is sent for every end of following (Stop following, a move of
+  their own, the Show stopped) and again when the connection is rejoined. No table, no migration, nothing kept.
+- **A Show ends when its presenter's last participant leaves** (C-87, the #1720 review). A tab closed or a connection lost
+  does not run Flux's Leave, so the media server's `participant_left` event ends the leaver's Show through the server
+  (the same rule as Stop showing: only when theirs is the current Show, and only when the person has no other window still in the
+  call). A closed tab ends it within about two seconds; a connection that vanished without closing, within the media
+  server's own timeout.
+- **A follower waits for a heading just typed** (C-87, the #1720 review). A Show names a heading the presenter may have typed
+  seconds ago, so a follower whose copy of the page has not yet received it waits, up to 3 seconds, for it before falling back to
+  the nearest heading with the one line saying so; it lands on the heading as soon as it arrives.
 - The map was removed (#1688), so its selection and view are not part of this rule.
 
 **Share screen** transmits an explicitly selected external window, tab or display
@@ -271,6 +289,15 @@ for an IDE, terminal or demo. Keep source/stop indicators visible, handle browse
 stop and permission denial, avoid unnecessary local preview feedback loops, and
 let each viewer choose a screen, zoom or use 1:1 pixels. Support two simultaneous
 screens without forcing both into unreadable thumbnails.
+
+**The call view (C-87, [#1707](https://github.com/ColdPhase/flux/issues/1707); founder direction, Hubert, 2026-12-08, accepting the calls mockup).**
+Screens and cameras are one surface, opened over the work by the header's **In call** (never by a strip button, and never by cameras),
+closed by **Back to work** or Escape. Everyone in the call has a tile (a camera, or the person's face); **Grid | Speaker** is
+remembered on the device; Speaker's big tile is the person you pinned, else the shared screen, else whoever speaks for 2 s. **Pin is
+for you only**: nothing is sent or stored. A shared screen is shown big, and each viewer fits it, reads it at 1:1 pixels or zooms and
+pans it on their own: the controls are on the screen (hover, focus, or while zoomed; keys + − 0 1; pinch and double tap on a phone).
+**Full screen** exists while a screen is shared (the strip stays; iPhone Safari uses the system player). The drawing and its measures are
+in the [design's Calls](../design/final/README.md#the-call-view).
 
 **A shared screen, seen and heard (C-79, [#1665](https://github.com/ColdPhase/flux/issues/1665); founder
 direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trzeba poprawić").**

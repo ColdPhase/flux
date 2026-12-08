@@ -29,6 +29,16 @@ export interface LiveWebhookOptions {
    * signaling gate is the admission boundary; this only catches what a restart missed.
    */
   reconcileAdmissions?(roomId: string): Promise<void>;
+  /**
+   * A participant joined: asks the media server to tell the room at once, as it batches the news of a participant that publishes
+   * nothing for up to 3 seconds (#1721). Not waited for, and a failure is only logged.
+   */
+  announceJoined?(roomId: string, identity: string): Promise<void>;
+  /**
+   * A participant left, whether or not Flux's Leave ran (a closed tab does not run it): the person's Show ends with their last
+   * participant (C-87, the #1720 review). A failure asks the media server to deliver the event again.
+   */
+  participantLeft?(sessionId: string, roomId: string, identity: string): Promise<void>;
 }
 
 /** Raw-body signature verification precedes every use of an untrusted event field. */
@@ -65,11 +75,18 @@ export const liveWebhookRoutes: FastifyPluginAsync<LiveWebhookOptions> = async (
       RETURNING session_id, generation`, [event.id, roomId]);
     const mapped = inserted.rows[0];
     if (!mapped) return reply.code(204).send();
+    const identity = event.participant?.identity;
+    if (event.event === 'participant_joined' && identity && options.announceJoined)
+      void options.announceJoined(roomId, identity).catch((error: unknown) =>
+        app.log.warn({ error, sessionId: mapped.session_id }, 'Live participant announcement pending'));
     if (event.event === 'participant_joined' && options.reconcileAdmissions)
       void options.reconcileAdmissions(roomId).catch((error: unknown) =>
         app.log.warn({ error, sessionId: mapped.session_id }, 'Live admission reconciliation pending'));
 
-    try { await options.requestReconcile(mapped.session_id, mapped.generation, event.event.startsWith('participant_')); }
+    try {
+      if (event.event === 'participant_left' && identity && options.participantLeft) await options.participantLeft(mapped.session_id, roomId, identity);
+      await options.requestReconcile(mapped.session_id, mapped.generation, event.event.startsWith('participant_'));
+    }
     catch (error) {
       app.log.warn({ error, sessionId: mapped.session_id }, 'Live webhook reconciliation pending');
       // Let LiveKit retry a transient failure. A crash between the insert and
