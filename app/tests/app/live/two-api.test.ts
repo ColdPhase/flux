@@ -193,7 +193,7 @@ test('two actual API processes deliver commit NOTIFY, character edits, protected
     status(await ada.browser.request('PATCH', `/api/v1/docs/${created.id}`, { body: { body: 'Old API must not overwrite shared text' }, headers: { 'if-match': '"1"' } }), 409);
     const acknowledged = status(await kai.browser.request('GET', `/api/v1/docs/${created.id}/live`), 200) as LiveDocBootstrap;
     assert.equal(acknowledged.sequence, 2); assert.equal(acknowledged.body, a.getText('body').toString());
-    const save = { clientCommandId: randomUUID(), expectedVersion: 1, generation: first.generation, headSequence: acknowledged.sequence, headHash: acknowledged.hash, reason: 'Actual independent API process fixture' };
+    const save = { clientCommandId: randomUUID(), expectedVersion: 1, generation: first.generation, headSequence: acknowledged.sequence, headHash: acknowledged.hash };
     const receipt = status(await ada.browser.request('POST', `/api/v1/docs/${created.id}/live/save`, { body: save }), 200) as LiveReceipt;
     assert.equal(receipt.savedDoc?.version, 2); assert.equal(receipt.savedDoc?.body, acknowledged.body);
     const originalActorOnSecondApi = browser(env.second, env.origin);
