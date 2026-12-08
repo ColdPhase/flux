@@ -1,4 +1,5 @@
 import type { Doc, DocMention, SaveLiveDocCommand } from './docs.js';
+import type { MessageFile } from './files.js';
 import type { NamedPrincipal } from './work.js';
 import type { Sketch, SketchDetail, Thought, ThoughtLink } from './sketch.js';
 
@@ -36,6 +37,8 @@ export interface LiveDocBootstrap extends LiveHead {
   body: string;
   html: string;
   mentions: DocMention[];
+  /** The text's references that are files of the space now (C-85). */
+  files: MessageFile[];
   /** Bounded public Yjs v1 update/state-vector, base64; never a private recovery draft. */
   checkpoint: string;
   stateVector: string;

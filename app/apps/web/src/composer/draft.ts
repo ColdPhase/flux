@@ -194,9 +194,9 @@ const isPictureName = (name: string) => /\.(png|jpe?g|gif|webp)$/i.test(name);
  * The most a file of this name may be on this server (C-61, #1549): a video has its own cap, a picture 5 MB, any other file the operator's file
  * cap. In an encrypted space the server holds every file to 5 MB and says so.
  */
-const sizeLimit = (name: string) => isVideoName(name) ? fileLimits().videoBytes : isPictureName(name) ? FILE_LIMITS.wholeBytes : fileLimits().fileBytes;
+export const sizeLimit = (name: string) => isVideoName(name) ? fileLimits().videoBytes : isPictureName(name) ? FILE_LIMITS.wholeBytes : fileLimits().fileBytes;
 const megabytes = megabytesText;
-const tooBig = (name: string) => isVideoName(name) ? `A video can be at most ${megabytes(fileLimits().videoBytes)}.`
+export const tooBig = (name: string) => isVideoName(name) ? `A video can be at most ${megabytes(fileLimits().videoBytes)}.`
   : isPictureName(name) ? `A picture can be at most ${megabytes(FILE_LIMITS.wholeBytes)}.` : `Files can be up to ${megabytes(fileLimits().fileBytes)} on this server.`;
 /** A refusal of the file's own bytes or size: the same file again meets the same answer (400, 413, 415, but never a conflict or an access answer). */
 const refusedFile = (cause: unknown) => cause instanceof ApiError && [400, 413, 415].includes(cause.status) && !['UPLOAD_CONFLICT', 'UPLOAD_TIMEOUT'].includes(cause.code ?? '');

@@ -68,6 +68,8 @@ export interface SearchRow {
   /** A file's part of the text (C-63): the PDF page where the part begins, and the message the file was sent with. */
   page?: number | null;
   messageId?: string | null;
+  /** A Wiki page's picture or file (C-85): its page. */
+  docId?: string | null;
   title: SearchText;
   snippet: SearchText | null;
   hasBody: boolean;

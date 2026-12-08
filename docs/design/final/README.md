@@ -1165,6 +1165,18 @@ These functional rules from UI116-4 remain required:
   paperclip, tray, drop and paste: photos, videos and files go with your message to the agent, or alone. Your message shows them as any message does
   (the photo grid above the words, file rows with Preview and Download, the dark viewer and the player); nobody else sees them. The agent looks at a
   photo and reads a file's text when you ask about it; it says so in its answer like anything else it read.
+- **Files in a Wiki page** (founder direction, Hubert, 2026-12-08, [#1711](https://github.com/ColdPhase/flux/issues/1711),
+  [C-85](../../product/decisions.md)). A picture or a file is pasted, dropped on the page or chosen with “/” › Image or file (on the phone the
+  system picker: Photos, Camera, Files). It goes in at the caret, a drop where it was dropped, on a line of its own. **A picture** has no file
+  frame: at most the column's width in its own proportions, radius 16 like a message's photo, its caption under it in `--t3` at `--fs-sm`, written in
+  place under the picture (an empty caption shows “Add a caption” only while the caret is on it). A click opens the photo viewer. **Another
+  file** is the file row of a message as a card on `--sub`: its icon, its name, “type · detail · size” and Download; a click on its name opens
+  the preview (C-60), the PDF viewer or the player for a video (C-61). **A file inside a sentence** is a link with the file's name. **While it
+  uploads** the picture (or the card) stands in its place with “Uploading 42%”; offline it says “Waiting for the connection”; a failed upload
+  says why (“Files can be up to 25 MB on this server.”, the operator's number) with **Retry** and **Remove**, and leaves nothing in the text.
+  **A reference whose file is gone**, or that is not a file of this space, shows the name from the text and “Not available” in the card's
+  place, never a broken image. Everyone who can read the page sees its files; they stay while the page exists (History shows an old version
+  with its picture) and are never “sent” or staged.
 - **References** to Flux objects are cards with the object icon, the kind, the title and the
   state: task, Wiki page, decision, thought, message. In text they are inline chips aligned to
   the text baseline: `@person`, `#4`, a Wiki page.
@@ -2265,6 +2277,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   page). Contents lists the page's headings and scrolls to the one you choose; with none it says
   "No headings yet". Rename page edits the title where it is, since the title itself opens the
   switcher.
+- **⋯ › Export › This page** downloads the page as one `.md`; a page with pictures or files downloads a `.zip` instead (“This page and its
+  files as .zip”): `<title>.md`, its `flux:file/…` references written as `files/<name>`, and the `files/` folder ([C-85](../../product/decisions.md)).
 - You edit on the rendered page, and versions save by themselves. Live co-editing shows the other
   person's cursor and name.
 - **A table is written cell by cell, where it is read** ([C-78](../../product/decisions.md),
@@ -2286,6 +2300,12 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   as `\|`, so the row keeps its columns. The page's Markdown changes only by what was typed, character for character on that row's line
   (no re-padding of other cells), so two people writing in two cells of one table both keep their words, and Undo takes back the
   page's last change as anywhere else on the page. The same on the phone (a tap writes in the cell).
+- **Pictures and files in a page** ([#1711](https://github.com/ColdPhase/flux/issues/1711), [C-85](../../product/decisions.md), board 3a
+  and the phone's reading board 7). A picture is drawn in the prose as in §6 (“Files in a Wiki page”): as wide as the column at most, radius 16,
+  its caption under it; a file on its own line is the file card (56 px, `--sub`, radius `--r`, at most 420 px wide on a computer and the
+  column's width on the phone), 18 px from the block above. The editor, the reading view, History's comparison and an old version draw them
+  the same way. The caption is the picture's own line of the text: the caret writes in it under the picture, and Backspace at its start
+  selects the picture first, so a second Backspace removes it (Undo brings it back, and its file stays for History).
 - **The save line is calm** (founder check, Hubert 2026-11-17: it flickered and jumped at every key). What is typed is kept
   in the tab from the first key, so while the person writes the line keeps "Saved · just now" (its time moving on quietly) and
   never swaps to "Saving…" at a key. "Saving…" shows only once text has waited about a second with no save finished; a problem

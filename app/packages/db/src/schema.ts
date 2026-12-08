@@ -844,6 +844,11 @@ export const projectFiles = pgTable('project_files', {
   posterOf: uuid('poster_of'),
   /** C-69 (0103): a PDF the worker read and found no text in (a scan or a picture); its pages' pictures are `file_page_pictures`. */
   noText: boolean('no_text').notNull().default(false),
+  /**
+   * C-85 (0121, #1711): the Wiki page of the file's space this picture or file belongs to; published the moment it is stored, never staged,
+   * and gone with its page. Null for every other file.
+   */
+  docId: uuid('doc_id'),
 }, (table) => [
   unique().on(table.messageId, table.position),
   uniqueIndex('project_files_thought_idx').on(table.thoughtId).where(sql`${table.thoughtId} IS NOT NULL`),

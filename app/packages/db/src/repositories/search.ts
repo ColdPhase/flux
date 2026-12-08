@@ -106,6 +106,8 @@ export interface SearchRowRecord {
   /** A file's part of the text (C-63): the PDF page where the part begins, and the message the file was sent with (a direct message's file: the conversation is `parentId`, no space). */
   page?: number | null;
   messageId?: string | null;
+  /** A Wiki page's picture or file (C-85): its page. */
+  docId?: string | null;
   title: SearchText;
   snippet: SearchText | null;
   hasBody: boolean;
@@ -542,7 +544,7 @@ function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ra
     -- One result per object: of several matching versions of a material, the newest.
     hits AS (SELECT * FROM matched WHERE newest = 1)
     SELECT h.id::text AS id, h.score::text AS score, h.at::text AS at_key, h.at, h.kind, h.workspace_id, w.name AS workspace_name,
-      h.object_id, h.parent_id, h.project_id, p.name AS project_name, h.version, h.page, coalesce(pf.message_id, pf.dm_message_id) AS file_message_id, pm.current_version, h.status, sk.title AS sketch_title, wi.number AS work_number,
+      h.object_id, h.parent_id, h.project_id, p.name AS project_name, h.version, h.page, coalesce(pf.message_id, pf.dm_message_id) AS file_message_id, pf.doc_id AS file_doc_id, pm.current_version, h.status, sk.title AS sketch_title, wi.number AS work_number,
       h.author_kind, h.author_id, ${cleanName(sql`coalesce(au.name, ag.name)`)} AS author_name,
       (au.id IS NOT NULL AND EXISTS (SELECT 1 FROM workspace_removed_people r WHERE r.user_id = au.id AND r.workspace_id = coalesce(w.company_workspace_id, w.id))) AS author_removed, ${cleanName(sql`agu.name`)} AS agent_owner_name, coalesce(pmv.via, dmv.via) AS via, coalesce(pmv.via_colour, dmv.via_colour) IS NOT NULL AS via_agent, coalesce(ags.colour, pmv.via_colour, dmv.via_colour) AS agent_colour, coalesce(pmv.sequence, dmv.sequence) AS sequence,
       length(h.body) > 0 AS has_body,
@@ -575,7 +577,7 @@ function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ra
 interface PageRow {
   id: string; score: string; at_key: string; at: Date | string; kind: SearchKind; workspace_id: string; workspace_name: string | null;
   object_id: string; parent_id: string | null; project_id: string | null; project_name: string | null; version: number | null;
-  current_version: number | null; status: string | null; sequence: number | null; page: number | null; file_message_id: string | null; sketch_title: string | null; author_name: string | null; author_removed: boolean | null; agent_owner_name: string | null; has_body: boolean;
+  current_version: number | null; status: string | null; sequence: number | null; page: number | null; file_message_id: string | null; file_doc_id: string | null; sketch_title: string | null; author_name: string | null; author_removed: boolean | null; agent_owner_name: string | null; has_body: boolean;
   author_kind: 'human' | 'agent' | null; author_id: string | null; via: string | null; via_agent: boolean | null; agent_colour: AgentColour | null;
   title_headline: string | null; body_headline: string | null; dm_name: string | null; work_number: number | null;
 }
@@ -599,6 +601,7 @@ function toRecord(row: PageRow): SearchRowRecord {
     sequence: row.sequence,
     page: row.page,
     messageId: row.file_message_id,
+    docId: row.file_doc_id,
     title: highlightParts(row.title_headline ?? ''),
     snippet: row.body_headline ? highlightParts(row.body_headline) : null,
     hasBody: row.has_body,

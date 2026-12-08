@@ -502,6 +502,8 @@ interface Placeholder {
   version: number | null; status: string | null; author_kind: 'human' | 'agent' | null; author_id: string | null; at: Date; at_key: string;
 }
 interface Content { title: string; body: string; number?: number | null; hidden?: boolean }
+/** A page's text as search reads it (C-85): a picture's caption or a file's name, never its `flux:file/<id>` address (as migration 0121's trigger). */
+const pageText = (body: string) => body.replace(/!?\[((?:[^\]\\]|\\.)*)\]\(\s*flux:file\/[0-9A-Fa-f-]{36}\s*\)/g, '$1');
 
 const rowsOf = async (db: DbExecutor, table: string, statement: ReturnType<typeof sql>) =>
   openRows(db, table, (await db.execute(statement)).rows as Record<string, unknown>[]);
@@ -531,7 +533,7 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
       const versions = rows.map((row) => row.version ?? 0);
       for (const r of await rowsOf(db, 'project_material_versions', sql`SELECT v.material_id, v.version, v.workspace_id, v.title, v.body, v.url
         FROM project_material_versions v JOIN unnest(${uuids(rows.map((row) => row.object_id))}, ${sql.param(versions)}::int[]) AS k(id, version)
-        ON v.material_id = k.id AND v.version = k.version`)) found.set(`${r.material_id}:${r.version}`, { title: str(r.title), body: joined(r.body, r.url) });
+        ON v.material_id = k.id AND v.version = k.version`)) found.set(`${r.material_id}:${r.version}`, { title: str(r.title), body: joined(pageText(str(r.body)), r.url) });
       break;
     }
     case 'work':
@@ -772,10 +774,12 @@ async function hydrate(db: DbExecutor, index: SealedSearchIndex, hits: Hit[], co
   const agents = agentIds.length ? new Map((await get<{ id: string; name: string }>(sql`SELECT id::text AS id, ${cleanName(sql`name`)} AS name FROM agents WHERE id = ANY(${uuids(agentIds)})`)).map((r) => [r.id, r.name])) : new Map<string, string>();
   const materialIds = ids((doc) => (doc.kind === 'doc' ? doc.objectId : null));
   const versions = materialIds.length ? new Map((await get<{ id: string; current_version: number }>(sql`SELECT id::text AS id, current_version FROM project_materials WHERE id = ANY(${uuids(materialIds)})`)).map((r) => [r.id, Number(r.current_version)])) : new Map<string, number>();
-  // A file hit opens its message (the SQL path reads it beside the row).
+  // A file hit opens its message, or its Wiki page (C-85) (the SQL path reads them beside the row).
   const fileIds = ids((doc) => (doc.kind === 'file' ? doc.objectId : null));
-  const fileMessages = fileIds.length ? new Map((await get<{ id: string; message_id: string | null }>(sql`SELECT id::text AS id, message_id::text AS message_id FROM project_files
-    WHERE id = ANY(${uuids(fileIds)})`)).map((r) => [r.id, r.message_id])) : new Map<string, string | null>();
+  const fileRows = fileIds.length ? await get<{ id: string; message_id: string | null; doc_id: string | null }>(sql`SELECT id::text AS id, message_id::text AS message_id,
+    doc_id::text AS doc_id FROM project_files WHERE id = ANY(${uuids(fileIds)})`) : [];
+  const fileMessages = new Map(fileRows.map((r) => [r.id, r.message_id]));
+  const fileDocs = new Map(fileRows.map((r) => [r.id, r.doc_id]));
   // A DM is named by its title (sealed), else by the other people in it.
   const dmIds = ids((doc) => (doc.kind === 'dm_message' ? doc.parentId : null));
   const dmNames = new Map<string, string | null>();
@@ -806,7 +810,7 @@ async function hydrate(db: DbExecutor, index: SealedSearchIndex, hits: Hit[], co
       authorName: doc.author ? (doc.author.kind === 'human' ? people.get(doc.author.id) : agents.get(doc.author.id)) ?? null : null,
       authorRemoved: doc.author?.kind === 'human' && removed.has(doc.author.id),
       author: doc.author, at: doc.at,
-      ...(doc.kind === 'file' ? { messageId: fileMessages.get(doc.objectId) ?? null } : {}),
+      ...(doc.kind === 'file' ? { messageId: fileMessages.get(doc.objectId) ?? null, docId: fileDocs.get(doc.objectId) ?? null } : {}),
     };
   });
 }

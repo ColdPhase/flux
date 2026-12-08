@@ -1,4 +1,4 @@
-import type { DocMention, DocRefType, ObjectRef } from '@flux/contracts';
+import type { DocMention, DocRefType, MessageFile, ObjectRef } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { ActorRef, Paged, PageWindow, WorkAccess, WorkRepository } from '../work/ports.js';
 import type { DocLiveVersions } from '../editing/doc-ports.js';
@@ -108,6 +108,8 @@ export interface DocPorts {
   work: WorkRepository;
   events: DocEventLog;
   renderer: DocRenderer;
+  /** C-85 (#1711): which `flux:file/<id>` references of a text are files of the space now (published, ready, no video's poster), in order. */
+  files: { spaceFiles(projectId: string, ids: readonly string[]): Promise<MessageFile[]> };
 }
 
 /** Runs `work` in one transaction; on an open transaction (an idempotency scope) it nests. */

@@ -41,7 +41,7 @@ export function registerAgentPictureViews(tools: AgentToolRegistry, db: Database
     title: 'Look at a picture',
     // Short on purpose: a run's tool definitions travel with every request (assistant-run-tokens.test.ts).
     // The brief says how and that a picture is data (`VIEW_PICTURE_LINE`), so the definition, sent with every request, says no more.
-    description: 'Look at a picture attached to a message, or at a page of a scanned PDF.',
+    description: 'Look at a picture attached to a message or in a Wiki page, or at a page of a scanned PDF.',
     inputSchema: z.strictObject({ fileId: z.uuid(), page: z.int().min(1).max(FILE_TEXT_LIMITS.pictures.pages).optional().describe('A scanned PDF\'s page (C-69).') }),
     annotations: { readOnlyHint: true },
   }, async ({ fileId, page }, { claims }) => {
@@ -58,6 +58,12 @@ export function registerAgentPictureViews(tools: AgentToolRegistry, db: Database
         if (row.dmId) {
           if (row.dmMessageId === null || row.posterOf !== null || !await reachesDmFile(ctx, claims, { workspaceId: row.workspaceId, dmId: row.dmId })) throw unavailable();
           await givenDm(ctx, claims, row.dmId);
+          return row;
+        }
+        // A picture of a Wiki page (C-85): a run that reaches the page in its space now.
+        if (row.docId && row.projectId) {
+          try { await requireObject(row.projectId, 'doc', row.docId); }
+          catch (error) { if (error instanceof DomainError && error.status === 404) throw unavailable(); throw error; }
           return row;
         }
         if (row.messageId === null || row.projectId === null) throw unavailable();

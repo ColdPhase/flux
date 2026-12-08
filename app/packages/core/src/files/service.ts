@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { FILE_LIMITS, imageTypeOf, megabytesText, messageBytesFor, stagedBytesFor, videoContainerOf, videoNameContainer, type FileDetail, type FileLimits, type StagedFile, type ThoughtFile, type VideoContainer } from '@flux/contracts';
+import { DOC_FILES_PER_READ, FILE_LIMITS, imageTypeOf, megabytesText, messageBytesFor, stagedBytesFor, videoContainerOf, videoNameContainer, type FileDetail, type FileLimits, type MessageFile, type PageFile, type StagedFile, type ThoughtFile, type VideoContainer } from '@flux/contracts';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, PayloadTooLargeError, RateLimitedError } from '../access/errors.js';
 import { Readable } from 'node:stream';
 import type { Principal } from '../principal.js';
 import type { ActorRef } from '../work/ports.js';
-import { id } from '../work/validation.js';
+import { id, isId } from '../work/validation.js';
 import { detailReader, fileDetailOf, readsDetail } from './detail.js';
 import type { CleanPicture, PictureCanonicalizer } from './picture.js';
 import { parseRange } from './range.js';
@@ -37,13 +37,19 @@ function uploaderOf(principal: Principal): ActorRef {
   throw new ForbiddenError('Agents cannot stage or attach files yet', 'AGENT_FILES_UNAVAILABLE');
 }
 const same = (a: ActorRef, b: ActorRef) => a.kind === b.kind && a.id === b.id;
-/** Published to a message or (#252) to a map thought; unpublished files are their uploader's private staging. */
-export const isPublished = (row: Pick<StoredFileRow, 'messageId' | 'thoughtId'> & { dmMessageId?: string | null; runId?: string | null }) =>
-  row.messageId !== null || row.dmMessageId != null || row.runId != null || row.thoughtId !== null;
+/**
+ * Published to a message, (#252) to a map thought, or (C-85) stored with a Wiki page, which publishes it the moment it is ready; unpublished files
+ * are their uploader's private staging.
+ */
+export const isPublished = (row: Pick<StoredFileRow, 'messageId' | 'thoughtId'> & { dmMessageId?: string | null; runId?: string | null; docId?: string | null; state?: StoredFileRow['state'] }) =>
+  row.messageId !== null || row.dmMessageId != null || row.runId != null || row.thoughtId !== null || (row.docId != null && row.state === 'ready');
 /** The id of the place a file belongs to: its space's, its direct message's or its agent chat's (#1438 point 10, C-64). */
 export const fileScopeOf = (row: Pick<StoredFileRow, 'projectId' | 'dmId' | 'agentId'>) => (row.projectId ?? row.dmId ?? row.agentId)!;
-/** Where a file is staged: a space, a direct message, or the private chat with one of the person's agents (#1438 point 10, C-64). */
-export type Place = 'project' | 'dm' | 'chat';
+/**
+ * Where a file is staged: a space, a direct message, or the private chat with one of the person's agents (#1438 point 10, C-64); or (C-85) where
+ * it is stored at once, a Wiki page of a space.
+ */
+export type Place = 'project' | 'dm' | 'chat' | 'doc';
 const unavailable = () => new NotFoundError('File', 'FILE_UNAVAILABLE');
 const attachmentUnavailable = () => new NotFoundError('Attachment', 'ATTACHMENT_UNAVAILABLE');
 
@@ -115,6 +121,11 @@ async function canonicalUpload(bytes: AsyncIterable<Uint8Array>, canonicalizer: 
   return (async function* () { yield picture.bytes; })();
 }
 
+/** A file stored with a Wiki page (C-85), as its upload answers. */
+function pageFile(row: StoredFileRow): PageFile {
+  if (row.state !== 'ready' || row.size === null || row.sha256 === null || !row.docId || !row.projectId) throw new Error('A page\'s file must be ready and stored with its page');
+  return { id: row.id, docId: row.docId, projectId: row.projectId, uploadId: row.uploadId, name: row.name, size: row.size, sha256: row.sha256, ...storedDetail(row) };
+}
 
 function staged(row: StoredFileRow): StagedFile {
   if (row.state !== 'ready' || row.size === null || row.sha256 === null || row.readyAt === null || row.expiresAt === null)
@@ -230,7 +241,7 @@ export async function lockAttachments(files: FileRepository, storage: Pick<FileS
     if (!row || fileScopeOf(row) !== projectId || !same(row.uploader, author) || row.state !== 'ready' || row.size === null || row.posterOf)
       throw attachmentUnavailable();
     if (isPublished(row)) throw new ConflictError(row.messageId !== null || row.dmMessageId != null || row.runId != null ? 'A file is already attached to another message'
-      : 'A file is already the image of a map thought', 'ATTACHMENT_ALREADY_PUBLISHED');
+      : row.docId != null ? 'A file already belongs to a Wiki page' : 'A file is already the image of a map thought', 'ATTACHMENT_ALREADY_PUBLISHED');
     if (!row.expiresAt || row.expiresAt <= now || !row.sha256 || !await storage.present(row.id, row.size, row.keyVersion != null)) throw attachmentUnavailable();
     // A video (C-61) has its own cap and staging allowance, which already keep a message's videos within one cap. The other files together
     // are at most four at the operator's file cap (#1549).
@@ -346,8 +357,13 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
   const stagedCap = stagedBytesFor(fileCap);
   const pictures = options.pictures;
   /** The right to put a file in this place now: to write in the space, or in the direct message the person takes part in (#1438 point 10). */
-  const writeTo = async (ports: FilePorts, principal: Principal, place: Place, placeId: string, lock = false): Promise<{ workspaceId: string }> => {
+  const writeTo = async (ports: FilePorts, principal: Principal, place: Place, placeId: string, lock = false): Promise<{ workspaceId: string; projectId?: string }> => {
     if (place === 'project') return ports.access.requireProject(principal, 'write', placeId, ...(lock ? [{ lock: true as const }] : []));
+    // A Wiki page's file (C-85): the right to edit the page, which is its space's right to write.
+    if (place === 'doc') {
+      if (!ports.access.requireDoc) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
+      return ports.access.requireDoc(principal, 'write', placeId, ...(lock ? [{ lock: true as const }] : []));
+    }
     if (place === 'chat') {
       if (!ports.access.requireChat) throw new NotFoundError('Agent', 'AGENT_NOT_FOUND');
       return ports.access.requireChat(principal, placeId, ...(lock ? [{ lock: true as const }] : []));
@@ -409,10 +425,13 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
    * operator's cap, with longer to arrive. A poster is a small file that belongs to one of the caller's staged videos.
    */
   async function stageBytes(principal: Principal, projectIdInput: string, query: { uploadId?: unknown; name?: unknown },
-    bytes: AsyncIterable<Uint8Array>, declaredLength?: number, poster?: { videoId: string }, place: Place = 'project'): Promise<StagedFile> {
-    // `projectId` is the id of the place the file goes to: a space's, or a direct message's (#1438 point 10).
-    const projectId = id(projectIdInput, place === 'dm' ? 'dmId' : place === 'chat' ? 'agentId' : 'projectId').toLowerCase();
-    const where = place === 'dm' ? { dmId: projectId } : place === 'chat' ? { agentId: projectId } : { projectId };
+    bytes: AsyncIterable<Uint8Array>, declaredLength?: number, poster?: { videoId: string }, place: Place = 'project'): Promise<StoredFileRow> {
+    // `projectId` is the id of the place the file goes to: a space's, or a direct message's (#1438 point 10). A Wiki page's file (C-85) goes to
+    // the page's space, the place of its upload id and allowance, and belongs to the page (`docId`); `placeId` is then the page's id.
+    const placeId = id(projectIdInput, place === 'dm' ? 'dmId' : place === 'chat' ? 'agentId' : place === 'doc' ? 'docId' : 'projectId').toLowerCase();
+    const docId = place === 'doc' ? placeId : null;
+    const projectId = docId ? (await unit.run((ports) => writeTo(ports, principal, 'doc', docId))).projectId! : placeId;
+    const where = place === 'dm' ? { dmId: projectId } : place === 'chat' ? { agentId: projectId } : docId ? { projectId, docId } : { projectId };
     const uploadId = id(query.uploadId, 'uploadId').toLowerCase();
     const name = displayName(query.name);
     const uploader = uploaderOf(principal);
@@ -423,14 +442,15 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
     if (declaredLength === 0) throw new InvalidInputError('A file needs at least one byte', 'EMPTY_FILE');
 
     const admitted = await unit.run(async (ports) => {
-      const project = await writeTo(ports, principal, place, projectId, true);
+      const project = await writeTo(ports, principal, place, placeId, true);
       await ports.files.lockUploader(projectId, uploader);
       const now = clock();
       const existing = await ports.files.findUpload(projectId, uploader, uploadId);
       if (existing?.state === 'ready' && (isPublished(existing) || (existing.expiresAt && existing.expiresAt > now))) {
         if (await ports.files.activeReplay(existing.id, now))
           throw new ConflictError('This upload is being verified', 'UPLOAD_IN_PROGRESS');
-        const verification = await ports.files.reserve({ id: randomUUID(), workspaceId: project.workspaceId, ...where, uploader,
+        // A verification row is transient: it belongs to the space, never to a page.
+        const verification = await ports.files.reserve({ id: randomUUID(), workspaceId: project.workspaceId, ...(docId ? { projectId } : where), uploader,
           uploadId: randomUUID(), name, reservedBytes: 0, replayOf: existing.id,
           expiresAt: new Date(now.getTime() + FILE_LIMITS.reservationMinutes * MINUTE) });
         // The same bytes again, within the time a file of its size has; other bytes under the same upload id are a conflict (below).
@@ -459,7 +479,8 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
       const reserveBytes = video ? Math.max(1, Math.min(declaredLength ?? limit, limit)) : Math.min(limit, Math.max(declaredLength ?? limit, FILE_LIMITS.wholeBytes));
       const quota = video ? await ports.files.stagedVideoBytes(projectId, uploader, now) + reserveBytes > videoCap
         : await ports.files.stagedBytes(projectId, uploader, now) + reserveBytes > stagedCap;
-      if (quota) throw new ConflictError(`Too many files are waiting to be sent in this ${place === 'project' ? 'space' : place === 'dm' ? 'conversation' : 'chat'}. Send or remove some first.`, 'UPLOAD_QUOTA_EXCEEDED');
+      if (quota) throw new ConflictError(place === 'doc' ? 'Too many of your files are arriving in this space. Wait for them to finish.'
+        : `Too many files are waiting to be sent in this ${place === 'project' ? 'space' : place === 'dm' ? 'conversation' : 'chat'}. Send or remove some first.`, 'UPLOAD_QUOTA_EXCEEDED');
       const large = !!video || reserveBytes > FILE_LIMITS.wholeBytes;
       const arrival = (large ? FILE_LIMITS.largeReceiveSeconds * 1000 : 0) + FILE_LIMITS.reservationMinutes * MINUTE;
       const reserved = await ports.files.reserve({ id: randomUUID(), workspaceId: project.workspaceId, ...where, uploader, uploadId,
@@ -497,15 +518,16 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
         await received.discard();
         const original = admitted.replay;
         return await unit.run(async (ports) => {
-          await writeTo(ports, principal, place, projectId, true);
+          await writeTo(ports, principal, place, placeId, true);
           await ports.files.lockUploader(projectId, uploader);
           const current = await ports.files.findUpload(projectId, uploader, uploadId);
           if (!current || current.id !== original.id || current.state !== 'ready'
             || (!isPublished(current) && (!current.expiresAt || current.expiresAt <= clock()))
             || !await storage.present(current.id, current.size!, current.keyVersion != null)) throw unavailable();
-          if (original.size !== received.size || original.sha256 !== received.sha256 || original.name !== name)
+          // The same upload id given to another page, or to a page and a message, is another file.
+          if (original.size !== received.size || original.sha256 !== received.sha256 || original.name !== name || (current.docId ?? null) !== docId)
             throw new ConflictError('This uploadId was used for another file', 'UPLOAD_CONFLICT');
-          return staged({ ...current, expiresAt: current.expiresAt ?? new Date(current.readyAt!.getTime() + FILE_LIMITS.unpublishedDays * DAY) });
+          return docId ? current : { ...current, expiresAt: current.expiresAt ?? new Date(current.readyAt!.getTime() + FILE_LIMITS.unpublishedDays * DAY) };
         });
       } finally { await release(projectId, uploader, admitted.verification!.id); }
     }
@@ -516,7 +538,7 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
     head.chunks.length = 0;
     try {
       return await unit.run(async (ports) => {
-        await writeTo(ports, principal, place, projectId, true);
+        await writeTo(ports, principal, place, placeId, true);
         await ports.files.lockUploader(projectId, uploader);
         const live = await ports.files.findFile(reservation.id);
         if (!live || live.state !== 'receiving' || !live.expiresAt || live.expiresAt <= clock())
@@ -526,10 +548,12 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
         await received.commit(reservation.id);
         const now = clock();
         const ready = await ports.files.markReady(reservation.id, { size: received.size, sha256: received.sha256, readyAt: now,
-          expiresAt: new Date(now.getTime() + FILE_LIMITS.unpublishedDays * DAY), detail, keyVersion: 'keyVersion' in received ? received.keyVersion ?? null : null });
+          expiresAt: new Date(now.getTime() + FILE_LIMITS.unpublishedDays * DAY), detail, keyVersion: 'keyVersion' in received ? received.keyVersion ?? null : null,
+          // A page's file is published the moment it is stored: it is never staged and never expires (C-85).
+          ...(docId ? { publish: true } : {}) });
         if (ready === 'key_changed') throw new ConflictError('The space\'s key changed while the file was being sent; send it again', 'UPLOAD_KEY_CHANGED');
         if (!ready) throw new ConflictError('The upload took too long; send the file again', 'UPLOAD_EXPIRED');
-        return staged((await ports.files.findFile(reservation.id))!);
+        return (await ports.files.findFile(reservation.id))!;
       });
     } catch (error) {
       // COMMIT may have succeeded despite a lost acknowledgement. Under the same admission lock,
@@ -547,22 +571,34 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
     }
   }
 
+  /**
+   * A video or a file over `wholeBytes` may take 20 minutes to arrive, and its reservation can be as small as its declared length, so the
+   * bytes allowance alone would let one person hold any number of slow uploads open: at most {@link LARGE_ARRIVALS} of a person's large
+   * uploads arrive at once (C-61, #1549), in this API process. The page sends one file at a time.
+   */
+  async function arrive(principal: Principal, placeId: string, query: { uploadId?: unknown; name?: unknown }, bytes: AsyncIterable<Uint8Array>, declaredLength: number | undefined, place: Place) {
+    const large = (typeof query.name === 'string' && !!videoNameContainer(query.name)) || declaredLength === undefined || declaredLength > FILE_LIMITS.wholeBytes;
+    if (!large) return stageBytes(principal, placeId, query, bytes, declaredLength, undefined, place);
+    const uploader = uploaderOf(principal);
+    const key = `${uploader.kind}:${uploader.id}`;
+    const count = arriving.get(key) ?? 0;
+    if (count >= LARGE_ARRIVALS) throw new RateLimitedError(30, `${LARGE_ARRIVALS} of your large files are already arriving. Wait for one to finish.`, 'UPLOADS_BUSY');
+    arriving.set(key, count + 1);
+    try { return await stageBytes(principal, placeId, query, bytes, declaredLength, undefined, place); }
+    finally { const left = (arriving.get(key) ?? 1) - 1; if (left > 0) arriving.set(key, left); else arriving.delete(key); }
+  }
+
   return {
+    async stage(principal: Principal, projectId: string, query: { uploadId?: unknown; name?: unknown }, bytes: AsyncIterable<Uint8Array>, declaredLength?: number, place: Exclude<Place, 'doc'> = 'project'): Promise<StagedFile> {
+      return staged(await arrive(principal, projectId, query, bytes, declaredLength, place));
+    },
+
     /**
-     * A video or a file over `wholeBytes` may take 20 minutes to arrive, and its reservation can be as small as its declared length, so the
-     * bytes allowance alone would let one person hold any number of slow uploads open: at most {@link LARGE_ARRIVALS} of a person's large
-     * uploads arrive at once (C-61, #1549), in this API process. The page sends one file at a time.
+     * C-85 (#1711): stores a picture or a file with a Wiki page, for someone who may edit it: the limits, checks, pictures and videos of a
+     * space's upload, the same upload id rule, and published the moment it is stored (never staged, never expiring while the page exists).
      */
-    async stage(principal: Principal, projectId: string, query: { uploadId?: unknown; name?: unknown }, bytes: AsyncIterable<Uint8Array>, declaredLength?: number, place: Place = 'project') {
-      const large = (typeof query.name === 'string' && !!videoNameContainer(query.name)) || declaredLength === undefined || declaredLength > FILE_LIMITS.wholeBytes;
-      if (!large) return stageBytes(principal, projectId, query, bytes, declaredLength, undefined, place);
-      const uploader = uploaderOf(principal);
-      const key = `${uploader.kind}:${uploader.id}`;
-      const count = arriving.get(key) ?? 0;
-      if (count >= LARGE_ARRIVALS) throw new RateLimitedError(30, `${LARGE_ARRIVALS} of your large files are already arriving. Wait for one to finish.`, 'UPLOADS_BUSY');
-      arriving.set(key, count + 1);
-      try { return await stageBytes(principal, projectId, query, bytes, declaredLength, undefined, place); }
-      finally { const left = (arriving.get(key) ?? 1) - 1; if (left > 0) arriving.set(key, left); else arriving.delete(key); }
+    async storePageFile(principal: Principal, docId: string, query: { uploadId?: unknown; name?: unknown }, bytes: AsyncIterable<Uint8Array>, declaredLength?: number): Promise<PageFile> {
+      return pageFile(await arrive(principal, docId, query, bytes, declaredLength, 'doc'));
     },
 
     /** What this instance accepts: the operator's file and video caps (C-61, #1549) and the message total that follows from the first. */
@@ -572,7 +608,7 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
      * Gives the caller's staged video its poster (C-61): the picture the browser drew is decoded and re-encoded as a small WebP (never
      * kept as sent), and stored as a file of the same space that follows the video to its message. A second poster replaces the first.
      */
-    async stagePoster(principal: Principal, projectIdInput: string, videoIdInput: string, bytes: AsyncIterable<Uint8Array>, declaredLength?: number, place: Place = 'project'): Promise<StagedFile> {
+    async stagePoster(principal: Principal, projectIdInput: string, videoIdInput: string, bytes: AsyncIterable<Uint8Array>, declaredLength?: number, place: Exclude<Place, 'doc'> = 'project'): Promise<StagedFile> {
       const projectId = id(projectIdInput, place === 'dm' ? 'dmId' : place === 'chat' ? 'agentId' : 'projectId').toLowerCase();
       const videoId = id(videoIdInput, 'fileId').toLowerCase();
       const uploader = uploaderOf(principal);
@@ -592,7 +628,7 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
       }
       if (!raw.length) throw new InvalidInputError('A poster needs at least one byte', 'EMPTY_FILE');
       const picture = await options.poster(raw);
-      return stageBytes(principal, projectId, { uploadId: randomUUID(), name: 'poster.webp' }, Readable.from([Buffer.from(picture)]), picture.byteLength, { videoId }, place);
+      return staged(await stageBytes(principal, projectId, { uploadId: randomUUID(), name: 'poster.webp' }, Readable.from([Buffer.from(picture)]), picture.byteLength, { videoId }, place));
     },
 
     /**
@@ -600,6 +636,21 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
      * unpublished one only to its uploader. Missing or corrupt bytes are unavailable, never served. At most `FILE_LIMITS.wholeBytes`:
      * a larger file is served by `open` (#1549).
      */
+    /**
+     * C-85: which of these references of a Wiki page are files of its space now, for someone who may read the page; any other id (another space's,
+     * a staged file, a guess) is simply not in the answer, and the page draws it as “Not available”.
+     */
+    async pageFiles(principal: Principal, docIdInput: string, idsInput: unknown): Promise<MessageFile[]> {
+      const docId = id(docIdInput, 'docId').toLowerCase();
+      const ids = typeof idsInput === 'string' ? idsInput.split(',').map((one) => one.trim().toLowerCase()).filter(Boolean) : [];
+      if (ids.length > DOC_FILES_PER_READ || ids.some((one) => !isId(one))) throw new InvalidInputError(`Ask for at most ${DOC_FILES_PER_READ} file ids`, 'INVALID_FILE_IDS');
+      return unit.run(async (ports) => {
+        if (!ports.access.requireDoc) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
+        const { projectId } = await ports.access.requireDoc(principal, 'read', docId);
+        return ports.files.spaceFiles(projectId, ids);
+      });
+    },
+
     async download(principal: Principal, fileIdInput: string): Promise<{ name: string; size: number; bytes: Uint8Array }> {
       const row = await readable(principal, id(fileIdInput, 'fileId').toLowerCase());
       // Only the HTML preview reads a file whole (C-60): a larger page is offered as a download, not rewritten in memory (#1549).

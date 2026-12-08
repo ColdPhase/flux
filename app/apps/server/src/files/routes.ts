@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { Readable } from 'node:stream';
-import { FILE_LIMITS, FILE_LIMITS_PATH, VIDEO_MEDIA_TYPES, isVideoName, megabytesText, type FileLimits, type StagedFile } from '@flux/contracts';
+import { FILE_LIMITS, FILE_LIMITS_PATH, VIDEO_MEDIA_TYPES, docFilesPath, isVideoName, megabytesText, type DocFiles, type FileLimits, type StagedFile } from '@flux/contracts';
 import { type FileStorage, ForbiddenError, InvalidInputError, NotFoundError, PayloadTooLargeError, type PictureCanonicalizer } from '@flux/core';
 import type { Database } from '@flux/db';
 import type { SessionResolver } from '../identity/index.js';
@@ -55,6 +55,32 @@ export async function fileRoutes(app: FastifyInstance, { db, sessions, storage, 
         return reply.code(201).send(staged);
       });
   }
+  // A Wiki page's pictures and files (C-85, #1711): stored with the page by someone who may edit it, with the limits and checks above, and
+  // published at once (never staged). Its references are resolved for whoever may read the page.
+  app.post<{ Params: { docId: string }; Querystring: { uploadId: string; name: string }; Body: Readable | undefined }>(docFilesPath(':docId'), {
+    bodyLimit: largest,
+    schema: { querystring: { type: 'object', required: ['uploadId', 'name'], additionalProperties: false, properties: { uploadId: { type: 'string' }, name: { type: 'string' } } } },
+    onRequest: async (request) => {
+      if (!/^application\/octet-stream(?:\s*;|$)/i.test(request.headers['content-type'] ?? ''))
+        throw new InvalidInputError('Upload raw application/octet-stream bytes', 'INVALID_FILE_CONTENT_TYPE');
+      const size = Number(request.headers['content-length']);
+      if (size > largest) {
+        const name = (request.query as { name?: unknown }).name;
+        throw new PayloadTooLargeError(typeof name === 'string' && isVideoName(name) && videoBytes >= storage.fileBytes ? `A video is at most ${megabytesText(videoBytes)}`
+          : `Files can be up to ${megabytesText(storage.fileBytes)} on this server`, 'FILE_TOO_LARGE');
+      }
+    },
+    onSend: async (request, reply, payload) => { if (!request.raw.complete) reply.header('connection', 'close'); return payload; },
+    onResponse: async (request) => { if (!request.raw.complete) request.raw.destroy(); },
+  }, async (request, reply) => {
+    const principal = (await sessions.requirePrincipal(request)).principal;
+    const size = request.headers['content-length'];
+    const stored = await files.storePageFile(principal, request.params.docId, request.query, request.body ?? Readable.from([]), size === undefined ? undefined : Number(size));
+    return reply.code(201).send(stored);
+  });
+  app.get<{ Params: { docId: string }; Querystring: { ids?: string } }>(docFilesPath(':docId'), {
+    schema: { querystring: { type: 'object', additionalProperties: false, properties: { ids: { type: 'string', maxLength: 4000 } } } },
+  }, async (request): Promise<DocFiles> => ({ items: await files.pageFiles((await sessions.requirePrincipal(request)).principal, request.params.docId, request.query.ids ?? '') }));
   // Every stored file is an attachment, whole or by byte range (C-61: a resumed download), read from disk as a stream. Access is checked
   // on every request.
   // HEAD is its own route, not Fastify's automatic one, which would answer a Content-Length of 0.

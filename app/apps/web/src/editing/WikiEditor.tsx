@@ -14,11 +14,13 @@ import { ago } from '../docs/format';
 import type { PageMode } from '../docs/DocViews';
 import { Faces, PageFrame, TableMenu, hereToo, scrollPage, useNow, useReferenceClicks } from '../docs/WikiParts';
 import { RefMark, readReferences } from '../docs/WikiRead';
+import { EditorFileMarks, useEditorPageFiles } from '../docs/WikiFiles';
 import { PageGone, usePageGone } from '../docs/page-gone';
 import { takeHeldTyping } from '../docs/typeAhead';
 import { COLLABORATION_INK, shapeOfSlot, type PeerShape } from './color';
 import { RefHosts, headingsOf, livePreview, setRefData, workRefs } from './livePreview';
 import { tableEditing, writingInCell } from './tables';
+import { FileHosts, PageUploads, wikiFiles } from './wikiFiles';
 import { LocalWiki, needsSavedLook, settleKeptCopy } from './local-wiki';
 import { SharedWiki } from './wiki';
 import { decode64 } from './wire';
@@ -342,6 +344,10 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   const comparison = useRef<HTMLTextAreaElement>(null);
   const hosts = useMemo(() => new RefHosts(), []);
   const placed = useSyncExternalStore(hosts.subscribe, hosts.get);
+  // The page's pictures and files (C-85): their places, and the files on their way in. A reference is one Undo step of the text's own history.
+  const fileHosts = useMemo(() => new FileHosts(), []);
+  const uploads = useMemo(() => new PageUploads(doc.id), [doc.id]);
+  useEffect(() => () => uploads.destroy(), [uploads]);
   // Agent owners name an agent on a decision card only; the space's people are read (and re-read on its events) only
   // while the page shows one (#950: a save made every open page read them).
   const owners = useAgentOwners(placed.some(({ mark }) => mark.kind === 'decision') ? project : null);
@@ -386,7 +392,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       state: EditorState.create({
         doc: initial,
         extensions: [
-          livePreview(hosts), tableEditing(hosts), EditorView.lineWrapping, drawSelection(), placeholder('Write something…'), stateMovement,
+          livePreview(hosts), tableEditing(hosts), wikiFiles(fileHosts, uploads), EditorView.lineWrapping, drawSelection(), placeholder('Write something…'), stateMovement,
           keymap.of([{ key: 'Enter', run: (target) => continueBlock(target) || newLine(target), shift: newLine }, { key: 'Mod-b', run: wrap('**') }, { key: 'Mod-i', run: wrap('*') }, { key: 'Mod-k', run: openPicker }]),
           EditorView.contentAttributes.of({ 'aria-label': 'Page text', role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' }),
           EditorView.updateListener.of((update) => {
@@ -400,6 +406,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       }),
     });
     setView(created);
+    uploads.attach(created);
     ahead.current ??= writeAtStart ? takeHeldTyping() : '';
     if (opensWriting) {
       wantsCaret.current = false; created.focus();
@@ -407,13 +414,17 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       const typed = ahead.current, at = created.state.selection.main.head;
       if (typed) created.dispatch({ changes: { from: at, insert: typed }, selection: { anchor: at + typed.length }, userEvent: 'input.type', scrollIntoView: true });
     }
-    return () => { window.clearTimeout(timer); created.destroy(); };
+    return () => { window.clearTimeout(timer); uploads.attach(null); created.destroy(); };
     // One view for the life of the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Bind the source: the view takes its text (unchanged when the read text is already it) and edits it from now on.
   const text = source?.text;
+  // Uploads are anchored in the shared text by Yjs relative positions; their reference is one step of its Undo history.
+  useEffect(() => { uploads.bind(text ?? null, () => source?.undo.stopCapturing()); }, [uploads, source, text]);
+  // Read again whenever the page renders with other references (`revision` follows the text).
+  useEditorPageFiles(view, doc.id);
   // Someone deleted the page while it was open (#941): the room closes, what this person typed stays in this tab.
   const { gone, checking } = usePageGone(project.id, doc.id, userId, shared?.accessEnded === true || local?.missing === true);
   useEffect(() => { if (gone) shared?.pageDeleted(); }, [gone, shared]);
@@ -724,6 +735,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
         data-live-command-batches={shared ? JSON.stringify(shared.sealedBatches) : undefined} />
       {placed.map(({ key, host, mark }) => createPortal(mark.kind === 'table' ? <TableMenu controls={mark.controls} />
         : <RefMark mark={mark.kind === 'decision' ? { ...mark, source: sources.get(mark.row.id) } : mark} owners={owners} />, host, key))}
+      <EditorFileMarks hosts={fileHosts} uploads={uploads} />
       {picker ? (
         <div className="wiki-picker" style={{ top: picker.top, left: picker.left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}>
           <LinkPicker projectId={project.id} workspaceId={project.workspaceId} selfId={doc.id} onPick={insert} onClose={() => { setPicker(null); view?.focus(); }} />

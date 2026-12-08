@@ -139,7 +139,7 @@ function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice:
       shown={{ title: shown.title, body: () => shown.body, version: shown.version, current: shown.version === doc.version, url: shown.url }}
       notices={notice} onBodyClick={onClick}>
       {shown.body.trim()
-        ? <><DocProse html={shown.html} onReady={setProse} />
+        ? <><DocProse html={shown.html} files={shown.files} onReady={setProse} />
           {/* The cards and marks are portals into the page's links: their clicks bubble through React from here, so a tap on a card's text opens it in place (#763 P2-5). */}
           <span hidden>{marks}</span></>
         : <p className="doc-muted doc-empty">This version has no text.</p>}
@@ -196,12 +196,12 @@ function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
         : <>By {authorLabel(to.author, meId)} on </>}{longDate(to.createdAt)} · {to.reason}</p>
       {from && from.title !== to.title ? <ul className="doc-changes__facts"><li>Title: <del>{from.title}</del> → <ins>{to.title}</ins></li></ul> : null}
       {first ? (to.body.trim()
-        ? <section className="doc-changes__page doc-changes__page--first" aria-label="The text of the first version"><DocProse html={to.html} onClick={onClick} /></section>
+        ? <section className="doc-changes__page doc-changes__page--first" aria-label="The text of the first version"><DocProse html={to.html} files={to.files} onClick={onClick} /></section>
         : <p className="doc-muted">The page started with no text.</p>)
       : page.changed ? (
         <>
           <section className="doc-changes__page" aria-label="Changes in the text">
-            <DocProse html={page.html} onClick={onClick} />
+            <DocProse html={page.html} files={[...(from?.files ?? []), ...to.files]} onClick={onClick} />
           </section>
           <p className="doc-changes__key" aria-hidden="true"><ins>text</ins> added <del>text</del> removed</p>
         </>
