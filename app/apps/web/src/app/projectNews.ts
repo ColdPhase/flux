@@ -103,6 +103,19 @@ function useProjectReads(projectIds: readonly string[], live: boolean): { news: 
     stale.add(id);
     setPoked((count) => count + 1);
   });
+  // Home comes back to the person (the app brought forward, the window focused): what another device read meanwhile moved the return point on the
+  // server, and nothing tells this tab, so what was kept is read again (#1650). Only Home asks for this; the sidebar keeps its minute.
+  useEffect(() => {
+    if (!live) return undefined;
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const id of key ? key.split(',') : []) { known.delete(`${userId}:${id}`); reading.delete(`${userId}:${id}`); }
+      setAgain((count) => count + 1);
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
+  }, [live, key, userId]);
   useEffect(() => {
     if (!poked) return undefined;
     const timer = window.setTimeout(() => {

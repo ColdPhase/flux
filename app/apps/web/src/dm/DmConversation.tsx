@@ -2,6 +2,8 @@ import { useTyping } from '../typing/useTyping';
 import { TypingNotice } from '../typing/TypingNotice';
 import { useSpareHeight } from '../ui/spareHeight';
 import { NewBelow, UNREAD_READ_BACK, UnreadDivider, arrivedBelow, openAtUnread, useNewBelow } from '../app/unreadReading';
+import { LoadEarlier, useKeepPlace } from '../app/loadEarlier';
+import { useReading } from '../app/useReading';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLoaderData, useLocation, useNavigate, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router';
 import { NavigateWithNote } from '../app/NavigateWithNote';
@@ -24,7 +26,7 @@ import { useAskMenu } from '../assistant/useAskMenu';
 import { ComposerMenu } from '../app/ComposerMenu';
 import { useStreamEvents } from '../api/stream';
 import { useShellData } from '../app/data';
-import { Avatar, Button, Icon, MEDIA, sendsOnEnter, useArrivals, useClearOfToast, useMediaQuery, useToast } from '../ui';
+import { Avatar, Icon, MEDIA, sendsOnEnter, useArrivals, useClearOfToast, useMediaQuery, useToast } from '../ui';
 import { aiOffLine, dmTitle, othersIn } from './names';
 import { pageBackTo } from '../app/seekMessage';
 import { taskHref } from '../sketch/ThoughtTasks';
@@ -91,6 +93,8 @@ function DmContent({ initial }: { initial: Dm }) {
   // (a conversation never opened: its first message, from the very top). Later reads move it (what is seen is read), so it is kept as it was.
   const [unreadFrom, setUnreadFrom] = useState(initial.unreadFrom ?? null);
   const [olderBusy, setOlderBusy] = useState(false);
+  // A page that could not be read is asked for again by a press, not by itself (#1654).
+  const [olderFailed, setOlderFailed] = useState(false);
   // The shared composer record, kept in this tab: the draft and the messages being sent (#264).
   const composer = useComposerDraft(me.user.id, 'dm', `dm:${initial.id}`);
   const captureScope = useComposerScope(composer.key);
@@ -107,6 +111,9 @@ function DmContent({ initial }: { initial: Dm }) {
   const attachFeed = useCallback((element: HTMLDivElement | null) => { feedRef.current = element; setFeedNode(element); }, []);
   // An Undo toast never covers the last message or its Delete / Keep row (#1424).
   useClearOfToast(feedRef, feedNode);
+  useKeepPlace(feedNode, messages[0]?.id ?? null);
+  // This tab tells the server it is reading here: a message on the screen is not pushed to the phone (#1643).
+  useReading({ type: 'dm', id: initial.id });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef(messages);
   // The author edited or deleted a root here (#1006): it is replaced at once; a reply is the thread panel's.
@@ -301,6 +308,8 @@ function DmContent({ initial }: { initial: Dm }) {
   // The divider is where the conversation opens once its message is loaded; until then (and when it never loads) it opens on the latest.
   const unreadLoaded = unreadWanted && messages.some((message) => message.id === unreadFrom);
   const waitingForUnread = unreadWanted && !unreadLoaded && olderCursor !== null && !sought;
+  // Reading back to a linked message: the pages are its own, not the row's.
+  const seeking = !!seek && !sought && olderCursor !== null && !messages.some((message) => message.id === seek);
   const columnRef = useRef<HTMLDivElement>(null);
   const unreadPlaced = useRef(false);
   const stopUnread = useRef<(() => void) | null>(null);
@@ -376,18 +385,16 @@ function DmContent({ initial }: { initial: Dm }) {
     if (sendsOnEnter(event, touch)) { event.preventDefault(); void send(); }
   }
 
+  // Earlier messages join above the reader, who keeps their place (useKeepPlace); the row at the top asks for the next page by itself (#1654).
   async function loadOlder() {
     if (!olderCursor || olderBusy) return;
-    setOlderBusy(true);
-    const el = feedRef.current;
-    const before = el ? el.scrollHeight - el.scrollTop : 0;
+    setOlderBusy(true); setOlderFailed(false);
     try {
       const page = await olderDmMessages(initial.id, olderCursor);
       learn(page.people);
       setMessages((current) => merge(current, page.messages));
       setOlderCursor(page.messagePage.nextBeforeSequence);
-      requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - before; });
-    } catch (cause) { denied(cause); }
+    } catch (cause) { denied(cause); setOlderFailed(true); }
     finally { setOlderBusy(false); }
   }
 
@@ -500,7 +507,7 @@ function DmContent({ initial }: { initial: Dm }) {
               </div>
             </header>
           )}
-          {olderCursor ? <div className="dm__older"><Button variant="quiet" busy={olderBusy} onClick={() => void loadOlder()}>Show earlier messages</Button></div> : null}
+          {olderCursor ? <div className="dm__older"><LoadEarlier label="Show earlier messages" busy={olderBusy} auto={!returned.pending && !waitingForUnread && !seeking && !olderFailed} onLoad={() => void loadOlder()} /></div> : null}
           {rows.length ? (
             <ol className="dm__list" aria-label="Messages">
               {rows.flatMap(({ line, label, newDay, continued, groupLast }) => {

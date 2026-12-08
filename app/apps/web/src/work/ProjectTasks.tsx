@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { redirect, useLoaderData, useLocation, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router';
 import { decisionAppPath, type Project, type ProjectWorkViewQuery, type WorkItem, type WorkObjectType, type WorkRowProjection } from '@flux/contracts';
-import { Button, EmptyState, ErrorState, Icon, MEDIA, SearchField, useMediaQuery } from '../ui';
+import { Button, EmptyState, ErrorState, Icon, MEDIA, SearchField, useMediaQuery, useToastTop } from '../ui';
 import { useRowMotion } from '../ui/rowMotion';
 import { getProject } from '../project/api';
 import { WORK_EVENT, streamLive, useStreamEvents } from '../api/stream';
@@ -14,7 +14,7 @@ import { useStateChange } from './taskState';
 import { getProjectWorkView, workViewReadUrl } from './read-api';
 import { useProjectWorkPage } from './WorkReadContext';
 import { WorkPagination } from './WorkPagination';
-import { useWorkReadingPosition } from './useWorkReadingPosition';
+import { laidOut, useWorkReadingPosition } from './useWorkReadingPosition';
 import { useTaskFeedback } from './useTaskFeedback';
 import { TaskBoard, matchesTask } from './TaskBoard';
 import { useAgentOwners } from '../agents/owners';
@@ -161,6 +161,30 @@ export function ProjectTasks() {
   const viewKey = taskViewKey(me.user.id, project.id, status, mine);
   const readingKey = listing ? `${viewKey}:reading:${cursor ?? 'first'}` : `${taskViewKey(me.user.id, project.id, null, mine)}:board:reading`;
   const saveReading = useWorkReadingPosition(scroller, readingKey, data !== null, data?.summary.observedAt);
+  // The task the person just changed (a tap, a swipe, Undo) stays in sight on the phone (#1628): the List follows a row that moved to another
+  // group, so Undo can bring it back to a place the List has scrolled away from, under the sticky controls or out of sight. Once the read after the
+  // change is drawn the row is brought to the nearest edge of what is free: below the controls, above the toast.
+  const changedRow = useRef<string | null>(null);
+  const toast = useToastTop();
+  const toastTop = useRef(toast);
+  useLayoutEffect(() => { toastTop.current = toast; });
+  const observed = data?.summary.observedAt;
+  useLayoutEffect(() => {
+    const id = changedRow.current;
+    const pane = scroller.current;
+    if (!id || !pane || !phone || !listing) return;
+    const row = pane.querySelector<HTMLElement>(`.ws-task[data-work-id="${id}"]`);
+    if (!row) return;
+    changedRow.current = null;
+    const bounds = pane.getBoundingClientRect();
+    const controls = pane.querySelector<HTMLElement>('.ws-task-controls');
+    const top = Math.max(bounds.top, controls?.getBoundingClientRect().bottom ?? bounds.top) + 8;
+    const bottom = Math.min(bounds.bottom, toastTop.current ?? bounds.bottom) - 8;
+    const box = laidOut(row, pane);
+    if (box.top < top) pane.scrollTop += box.top - top;
+    else if (box.bottom > bottom) pane.scrollTop += Math.min(box.bottom - bottom, box.top - top);
+    saveReading();
+  }, [observed, phone, listing, saveReading]);
   // The chosen view is local state mirrored into the URL with `replaceState`: switching views is
   // instant, and back/forward or a shared link restore it. Kanban or List is a personal choice:
   // the URL names it only when it differs from that choice.
@@ -204,7 +228,7 @@ export function ProjectTasks() {
   const [boardRevision, setBoardRevision] = useState(0);
   const refreshBoard = useCallback(() => { refreshPage(); setBoardRevision((current) => current + 1); }, [refreshPage]);
   // One tap on a glyph, or the keys 1-4 on a row, change its state; the toast offers Undo (F-026 S9).
-  const shownSaved = useCallback((item: WorkItem) => setSaved((now) => ({ ...now, [item.id]: item })), []);
+  const shownSaved = useCallback((item: WorkItem) => { changedRow.current = item.id; setSaved((now) => ({ ...now, [item.id]: item })); }, []);
   const storeState = useStateChange(shownSaved, refreshPage);
   useTaskFeedback(scroller, !phone && listing, data?.summary.observedAt, saved);
   const changeState: TaskRowProps['onChange'] = (item, status) => {

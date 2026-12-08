@@ -255,12 +255,20 @@ class OneConversationJourney(unittest.TestCase):
         self.assertLessEqual(last["y"] + last["height"], feed["y"] + feed["height"] + 1, "the newest root is fully visible")
         self.no_sideways_scroll(page)
         shot(page, "one-conversation-desktop-1440-light")
-        # Earlier roots load in place, above the reader's position.
-        page.locator(".project-convo__feed").evaluate("el => { el.scrollTop = 0; }")
-        page.wait_for_timeout(200)
+        # Earlier roots load by themselves as the reader comes up to the top (#1654, no tap on the row), in place, above the reader's position.
+        # The root the reader was looking at is read before the feed reaches its top: it is the one that must not move.
         anchor = page.locator("#" + (roots.first.get_attribute("id") or ""))
+        held: list = []
+        page.route(re.compile(r".*/conversation-roots\?.*before="), lambda route: held.append(route))
+        page.locator(".project-convo__feed").evaluate("el => { el.scrollTop = 0; }")
+        for _ in range(60):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        self.assertEqual(len(held), 1, "the earlier page is asked for by itself once the reader is at the top")
         before = anchor.bounding_box()
-        stream.get_by_role("button", name="Load earlier messages").click()
+        held.pop().continue_()
+        page.unroute(re.compile(r".*/conversation-roots\?.*before="))
         expect(roots).to_have_count(FILLERS + 3)
         expect(stream.get_by_role("button", name="Load earlier messages")).to_have_count(0)
         after = anchor.bounding_box()

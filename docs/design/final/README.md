@@ -1371,6 +1371,11 @@ Community garden sensors, Rain barrel monitor and Tool library.
   row's. Like a Messages row, and unlike the other Home rows, it ends in the time and the dot and has no arrow. A click or tap opens the conversation at its first new message (S23). It has the Home card's heading
   ("New messages", with the number of conversations that have news as a quiet number, like "Waiting for you 5") and the Home rows (`home__row`) of Waiting for you,
   with no other control.
+  **A space leaves the list when its end has been read, on any device** (founder report, Hubert, 2026-11-21, [#1650](https://github.com/ColdPhase/flux/issues/1650):
+  Home kept an old message as new after the person had read far past it on the phone, because the return point was saved only when they left the
+  space, and a phone put away while reading never leaves). A space shown to its end tells the server so (S7's return point moves forward to the newest
+  message it holds while the person reads there: when they reach the end and as messages arrive at it, at most every 10 seconds), so Home, opened on any device or brought back to the front,
+  lists the space only for what came after. Home reads again when it is brought to the front.
   - **Muted places are left out** (the existing Mute space / Mute conversation in ⋯; no new setting). **A read conversation leaves Home**: the
     full list stays in Spaces (phone) and the sidebar (computer), so Home never repeats it. **Nothing new means no part at all**: no heading,
     no empty line, and Home looks as before. A new message adds or moves its row to the top, and reading the conversation removes it, on
@@ -1671,6 +1676,26 @@ built. The contract is in [mobile and PWA](../../product/mobile-pwa.md#while-flu
   divides Add to map, Copy link and Copy text from Edit and Delete. **The menu opens away from its message** (visual review
   2026-11-17): from the toolbar's far edge, to the right of someone else's message and to the left of one's own, so it never
   covers the words it acts on. In a narrow thread pane the toolbar keeps its raised container in the bubble's corner.
+- **Every card in the author column ends on one right edge** (founder report, Hubert, 2026-11-22, [#1672](https://github.com/ColdPhase/flux/issues/1672):
+  a task card stuck out about 40 px beyond the message cards above and below it). On a computer that edge is the author column's width, at
+  most 600 px, less `--acts-room`, the room the hover pill needs, so the pill never covers a card. The task or decision card, a call line's card
+  and a message whose bubble holds a card (a link card, a file, a Wiki card, a task chip) all end on it, wherever the window is wide (1280, 1440,
+  1920 px); a column too narrow to spare that room (a docked panel beside the stream) keeps the task card at 320 px, or the whole column when it is
+  narrower, so its title and state word stay readable.
+  A short text message stays as narrow as its words; one's own messages stay at the column's right without a face, as before. The phone
+  is unchanged: its cards fill the column less `--dots-room`.
+- **Earlier messages load by themselves** (founder report, Hubert, 2026-11-22, [#1654](https://github.com/ColdPhase/flux/issues/1654): "jak
+  scrollujemy w górę to nie ładuje się automatycznie"). In a space, a thread and a direct message, with its thread, the row at the top is one quiet
+  control: **Load earlier messages** (replies: **Load earlier replies**; a direct message: **Show earlier messages**, **Show earlier replies**). It shows
+  that it is loading, and a keyboard or a screen reader still presses it (Enter). When the reader scrolls up and it comes within one screen of their view the
+  older page is asked for, one page at a time (a place that opens at its top, as a conversation never opened does, waits for the reader's first move up or a press), and what the reader is looking at does not move (within 2 px, measured): the first message in view keeps its place.
+  A page that leaves the row near asks for the next one. Once nothing is older, the row is gone. A place that is still opening, or a read that
+  failed, waits for the press (a failed read is not asked again by itself). A link to a message (`#message-…`) and Back still land on their message.
+- **A message brought into view has one brief highlight and no frame** (founder report, Hubert, 2026-11-22, [#1652](https://github.com/ColdPhase/flux/issues/1652):
+  after a tap the frame around the message sat crooked on the phone and stayed). The highlight of a message reached by a link, a notice or Back is the
+  bubble's own fade (`is-arrived`, `--dur-highlight`), even around the bubble and gone after it. The address's `:target` styling is not used: it framed the whole row, its
+  empty face lane too, and nothing took it away. A tap on a message, closing its thread or its ⋯ sheet leave no ring and no frame on the phone; a
+  keyboard still gets the focus ring.
 - **One look for a conversation's pieces** (visual review 2026-11-17):
   - One divider: its words in the middle and a hairline to each edge, for the day ("Today"), **New** (stronger words and line)
     and a thread's "2 replies · Today" (in a space's thread and a direct message's alike). Two never stack (round 14): where what is
@@ -2180,6 +2205,10 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   does, as an answer shown to everyone does (#1232), so an agent's own message and a shown answer look the same (round 15 ai P2-5). Only
   while the owner is not known does the bare name carry the tag everywhere. The label sets its line's baseline: words after it in the same
   line ("Proposed · Ada's Planner · today") sit on it, not on Kreska's foot (round 15 ai P3).
+- **On the phone's List the task just changed stays in sight** (#1628, found while fixing #1627): the List follows a row that moved to another group (a tap on its
+  glyph, a swipe to Done), so Undo can bring it back to a place the List has scrolled away from, under the sticky search and filter row. Once the change is
+  drawn the row is at the nearest edge of what is free, below the sticky controls and above the Undo toast; a focus the app moves to a row far outside the view
+  scrolls nothing.
 - **The task panel**: "#4 · Rain barrel monitor", the title, its description, then Status, Owner (people, then
   Your agents), Due and "In this task" (the people and their agents), then subtasks ("1 of 2
   done"), the one discussion and "Write about this task…".

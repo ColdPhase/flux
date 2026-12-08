@@ -77,6 +77,18 @@ person's or agent's name, from the actor of the event the notification came from
 other open view ignores the kind. Nothing is announced during quiet hours, for a muted place or at the level
 Nothing, and push and email are unchanged.
 
+### No push for the place being read (#1643)
+
+A tab that shows a space or a direct message tells the API (`PUT /api/v1/reading`: `{ client, place: { type, id } | null, atEnd? }`, 204; the
+place is authorized as its own read, so one the person cannot read is a 404). The API publishes `{ userId, client, place }` on the Postgres channel
+`flux_reading` (`pg_notify`; `readingNotices` in `@flux/db`) and stores nothing; the worker listens and keeps it in memory (`apps/worker/src/push/reading.ts`):
+a tab counts for `READING_TTL_MS` (45 s) after its last report. The tab reports once the place has settled (`READING_SETTLE_MS`, 1.2 s), repeats it every `READING_BEAT_MS` (20 s), and a report that says the same as the last waits `READING_GAP_MS` (10 s) after it, so a busy conversation costs a few reports a minute; a window nobody has used (pointer, keys, touch, scroll) for `READING_IDLE_MS` (5 min) says `null` and is quiet until it is used again. It reports while the place is on screen in a visible
+window, and it says `place: null` when it goes away. `deliverPushJob` skips a `push.send` job (outcome `skipped`, reason "the recipient is reading this place") when the
+notification's reason is a message, a reply, a mention, a question or a direct message (`SEEN_WHILE_READING`) and a tab of the recipient shows its source
+(`ports.reading`). Safari has no invisible push, so the service worker cannot hide a notification: the server must not send it. Nothing else changes: the Inbox row
+and the notice on the open tab are as before, and a call, a task, a review, an approval or an invitation is still pushed. With `atEnd` a space also moves the reader's return point
+([return view](return-view.md)).
+
 ## Edited and deleted messages (#1006)
 
 A notice keeps the words it was sent with: an **edit** neither rewrites the notices already stored nor sends new ones (nobody newly

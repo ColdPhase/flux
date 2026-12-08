@@ -546,10 +546,18 @@ class TasksFinalJourney(unittest.TestCase):
                 self.assertEqual(after["version"], before["version"] + 2)
                 expect(self.row(page, LABELS).locator(".ws-task__glyph .ui-glyph--open")).to_have_count(1)
                 page.wait_for_timeout(500)
+                # The restored row is not left under the sticky controls (#1628): the List shows it between them and the toast, with no scroll of the person's.
+                place = page.evaluate("""(sel) => {
+                    const row = [...document.querySelectorAll('.ws-task')].find((el) => el.textContent.includes(sel));
+                    const controls = document.querySelector('.ws-task-controls');
+                    const toast = document.querySelector('.ui-toast');
+                    const box = row.getBoundingClientRect();
+                    return { top: box.top, bottom: box.bottom, controls: controls ? controls.getBoundingClientRect().bottom : null, toast: toast ? toast.getBoundingClientRect().top : window.innerHeight };
+                }""", LABELS)
+                self.assertIsNotNone(place["controls"], "the phone List has its sticky controls")
+                self.assertGreaterEqual(place["top"], place["controls"] - 1, f"the restored row is below the sticky controls: {place}")
+                self.assertLessEqual(place["bottom"], place["toast"] + 1, f"and above the toast: {place}")
                 # A vertical scroll is not a swipe, and a tap on a revealed row closes it instead of opening Details.
-                # The toast's room scrolled the List to keep its last title (Done, last since #1595) above the toast, which took To do's
-                # first row under the sticky controls: the finger first brings the row back into view, as a person would.
-                self.row(page, LABELS).evaluate("el => el.scrollIntoView({block: 'center'})")
                 self.swipe_left(page, self.row(page, LABELS).locator(".ws-task__fg"))
                 expect(self.row(page, LABELS).get_by_role("button", name=re.compile("^Done"))).to_be_visible()
                 self.row(page, LABELS).locator(".ws-item").tap()

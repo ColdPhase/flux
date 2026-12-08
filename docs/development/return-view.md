@@ -62,7 +62,8 @@ The #763 audit (A3) found the line never appeared: a project point was saved onl
 visits never had one. Now the stream reads the project summary when it opens and, when the person leaves it for another
 view or place inside the app, saves the project's return point at a summary read at that moment (forward-only, the
 caller's own mark). A closed tab or a reload saves nothing, so its changes still count next time: never fewer than were
-missed. The line jumps to the first unread item and the stream draws a quiet "New" divider above it (it was "Unread" until #1246). This amends
+missed (since #1650 a space shown to its end also moves the point while it is on screen: the tab's reading report, `PUT /api/v1/reading` with `atEnd`, forward-only
+like the save above, so a phone put away or closed while reading no longer leaves Home's "New messages" with what was read). The line jumps to the first unread item and the stream draws a quiet "New" divider above it (it was "Unread" until #1246). This amends
 the What matters rule below: leaving the conversation moves the project's point as well, so its default `last-visit`
 period also means "since you left"; `24h` and `7d` are unchanged.
 

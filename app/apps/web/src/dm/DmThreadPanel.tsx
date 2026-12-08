@@ -12,7 +12,7 @@ import { ComposerBox } from '../composer/ComposerBox';
 import { ComposerFiles } from '../composer/Files';
 import { outboxView, useComposerDraft, useComposerScope } from '../composer/draft';
 import { SendAnnouncer } from '../composer/Outbox';
-import { Button, Icon, MEDIA, PanelMeta, sendsOnEnter, useArrivals, useMediaQuery } from '../ui';
+import { Icon, MEDIA, PanelMeta, sendsOnEnter, useArrivals, useMediaQuery } from '../ui';
 import '../app/one-conversation.css';
 import { DmBubble } from './DmBubble';
 import { onMessageChanged } from '../conversations/messageChanges';
@@ -22,6 +22,7 @@ import { pageBackTo } from '../app/seekMessage';
 import { useMessageReadingPosition } from '../work/readingPosition';
 import { useLeftPlace, useReturnPlace } from './returnPlace';
 import { NewBelow, UnreadDivider, arrivedBelow, openAtUnread, useNewBelow } from '../app/unreadReading';
+import { LoadEarlier, useKeepPlace } from '../app/loadEarlier';
 import { focusArrival } from '../ui/keys';
 
 function merge(current: DmMessage[], incoming: DmMessage[]) {
@@ -51,6 +52,7 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
   // The cursor to earlier replies: undefined until the thread is first read, null once every earlier reply is loaded.
   const [older, setOlder] = useState<number | null | undefined>(undefined);
   const [olderBusy, setOlderBusy] = useState(false);
+  const [olderFailed, setOlderFailed] = useState(false);
   // Where the person left off (#1246), as the thread was first read: the reply the "New" divider stands above, null when none, undefined until read.
   const [unreadFrom, setUnreadFrom] = useState<string | null | undefined>(undefined);
   const feed = useRef<HTMLDivElement | null>(null);
@@ -148,6 +150,7 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
   const rootElementId = thread ? `thread-message-${thread.root.id}` : null;
   const returned = useReturnPlace({ wanted, loaded: !opening, have: (id) => id === rootElementId || shown.some((message) => `thread-message-${message.id}` === id), hasOlder: !!older, seek: seekPlace });
   useMessageReadingPosition(feed, returned.pending ? null : feedNode, !returned.pending && !opening, '', returned.restore, slot);
+  useKeepPlace(feedNode, replies[0]?.id ?? null);
   // A reader at the end follows the replies that arrive there; one who has scrolled up to read is never pulled down.
   const stick = useRef(true);
   useEffect(() => {
@@ -181,19 +184,16 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
   }, [opening, shown.length, returned.pending, returned.restore, target, unreadLoaded]);
   useEffect(() => { if (!opening && focusComposer) field.current?.focus({ preventScroll: true }); }, [opening, focusComposer]);
 
+  // Earlier replies join above what is being read, which stays where it is (useKeepPlace); the row asks for them by itself (#1654).
   async function loadOlder() {
     if (!older || olderBusy) return;
-    setOlderBusy(true);
-    // Earlier replies join above what is being read, which stays where it is.
-    const el = feed.current;
-    const before = el ? el.scrollHeight - el.scrollTop : 0;
+    setOlderBusy(true); setOlderFailed(false);
     try {
       const page = await olderDmReplies(dmId, rootId, older);
       learn(page.people);
       setReplies((current) => merge(current, page.replies));
       setOlder(page.messagePage.nextBeforeSequence);
-      requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - before; });
-    } catch (cause) { onDenied(cause); }
+    } catch (cause) { onDenied(cause); setOlderFailed(true); }
     finally { setOlderBusy(false); }
   }
 
@@ -264,7 +264,7 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
             ) : <p className="thread__hint" role="status">Opening…</p>}
             {count && firstNew ? null : <p className="thread__hint">{count ? `${count} ${count === 1 ? 'reply' : 'replies'}${firstDay ? ` · ${firstDay}` : ''}`
               : writable ? 'Reply to this message. Only the people in this conversation can read it.' : 'No replies yet.'}</p>}
-            {older ? <div className="dm__older"><Button variant="quiet" busy={olderBusy} onClick={() => void loadOlder()}>Show earlier replies</Button></div> : null}
+            {older ? <div className="dm__older"><LoadEarlier label="Show earlier replies" busy={olderBusy} auto={!opening && !returned.pending && !olderFailed} onLoad={() => void loadOlder()} /></div> : null}
             <ol className="dm__list thread__list" aria-label="Replies">
               {rows.flatMap(({ line, label: dayLabel, newDay: changesDay, continued, groupLast }, index) => {
                 const newDay = changesDay && !(index === 0 && firstDay && !firstNew);

@@ -28,6 +28,8 @@ import { useAddToMap } from '../project/addToMap';
 import { CallLineItem } from '../live/callLines';
 import { foldEntries, foldSummary, firstUnread, noticeSource, rootAuthor, sourcePhrase } from './conversationEvents';
 import { NewBelow, UnreadDivider, arrivedBelow, openAtUnread, useNewBelow } from './unreadReading';
+import { LoadEarlier } from './loadEarlier';
+import { useReading } from './useReading';
 import { ObjectNoticeItem } from './ObjectNotices';
 import { objectTarget } from './objectNotices';
 import './conversation-final.css';
@@ -258,15 +260,20 @@ export function useConversationRoots(projectId: string, window: ConversationRoot
     return () => { cancelled = true; setOlderBusy(false); };
   }, [projectId, seek]);
 
+  // One older page is asked for at a time, however often the reader flicks to the top or presses the row (#1654).
+  const loading = useRef(false);
   const loadOlder = useCallback(async () => {
     const cursor = cursorRef.current;
-    if (!cursor) return;
+    if (!cursor || loading.current) return;
+    loading.current = true;
     setOlderBusy(true);
     try {
       const page = await listConversationRoots(projectId, { before: cursor });
       setRoots((current) => mergeRoots(current, page.roots));
       setOlderCursor(page.rootPage.nextBefore);
-    } finally { setOlderBusy(false); }
+      // The next ask must see the cursor this page brought, not the one it was made with.
+      cursorRef.current = page.rootPage.nextBefore;
+    } finally { loading.current = false; setOlderBusy(false); }
   }, [projectId]);
 
   const posted = useCallback((conversation: Conversation) => {
@@ -423,6 +430,12 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
   // person ever scrolling (it opened at "New" and everything new fits): an entry that joins the end then follows them, as for a reader who
   // scrolled down (round 14: the card of a task just created stayed under the composer and the toast).
   const atEndRef = useRef(false);
+  // This tab tells the server it is reading this space, and when it shows the end (#1643, #1650): no push for what is on screen, and the space's
+  // return point moves with a reader at the end, also on a phone that never leaves the place. A stream still opening has shown nothing yet.
+  const nudgeReading = useReading({ type: 'project', id: project.id }, () => revealed && atEndRef.current);
+  const nudge = useRef(nudgeReading);
+  useEffect(() => { nudge.current = nudgeReading; });
+  useEffect(() => { if (revealed) nudgeReading(); }, [revealed, nudgeReading]);
   // A place to come back to waits here until its message is on screen; nothing is written over it meanwhile.
   const pendingRestore = useRef<StreamPlace | null>(restore);
   const [failure, setFailure] = useState('');
@@ -551,7 +564,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
     const changed = lastKey !== edge.last || firstKey !== edge.first || shownCount !== edge.count;
     edgeRef.current = { first: firstKey, last: lastKey, count: shownCount };
     if (!feed || !changed) return;
-    if (stickRef.current || (atEndRef.current && lastKey !== edge.last)) { stickRef.current = true; feed.scrollTop = feed.scrollHeight; return; }
+    if (stickRef.current || (atEndRef.current && lastKey !== edge.last)) { stickRef.current = true; feed.scrollTop = feed.scrollHeight; nudge.current(); return; }
     const anchor = anchorRef.current;
     const element = anchor ? document.getElementById(anchor.id) : null;
     const drift = anchor && element ? element.getBoundingClientRect().top - feed.getBoundingClientRect().top - anchor.offset : 0;
@@ -712,7 +725,12 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
     const unflush = onFlush(() => { record(); leavingUntil = performance.now() + 3000; });
     feed.addEventListener('scroll', onScroll, { passive: true });
     // Measured after every scroll and after the observer above has kept the reader's place (observers run in the order they were made).
-    const atEnd = () => { atEndRef.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 2; };
+    const atEnd = () => {
+      const was = atEndRef.current;
+      atEndRef.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 2;
+      // The reader reached the end: the server hears it once the scrolling is over.
+      if (!was && atEndRef.current) nudge.current();
+    };
     const ends = new ResizeObserver(atEnd);
     feed.addEventListener('scroll', atEnd, { passive: true });
     for (const name of ['wheel', 'touchmove'] as const) feed.addEventListener(name, person, { passive: true });
@@ -768,7 +786,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
       <div className="project-convo__lift" aria-hidden="true" ref={liftRef} />
       <div className="project-convo__in" ref={columnRef}>
         <section aria-label="Messages" className="project-convo__messages">
-          {stream.hasOlder ? <Button variant="quiet" busy={stream.olderBusy} onClick={() => void loadOlder()}>Load earlier messages</Button> : null}
+          {stream.hasOlder ? <LoadEarlier label="Load earlier messages" busy={stream.olderBusy} auto={revealed && !failure} onLoad={() => void loadOlder()} /> : null}
           {failure ? <p className="project-convo__error" role="alert">{failure} <Button variant="link" size="sm" onClick={() => void loadOlder()}>Retry</Button></p> : null}
           {entries.length || outbox.pending.length ? (
             <ol className="project-convo__message-list">

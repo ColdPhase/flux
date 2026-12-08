@@ -366,6 +366,23 @@ FETCH_RECORDER = """
 """
 
 
+def read_back_to(page: Page, feed: str, items, count: int) -> None:
+    """The reader scrolls up to the top of `feed` until `count` entries are in (#1654: earlier pages load by themselves). A scroll made in the
+    moment before the top row starts watching (the place has just been drawn) is not seen, as a reader's first move up is not: it is made again."""
+    for _ in range(10):
+        page.locator(feed).evaluate("""async (el) => {
+          el.scrollTop = el.scrollHeight;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          el.scrollTop = 0;
+        }""")
+        try:
+            expect(items).to_have_count(count, timeout=1500)
+            return
+        except AssertionError:
+            continue
+    expect(items).to_have_count(count)
+
+
 class AppShellJourney(unittest.TestCase):
     """One person's journey; tests run in name order and share the signed-in state."""
 
@@ -1326,9 +1343,11 @@ class AppShellJourney(unittest.TestCase):
         stream = owner.get_by_role("region", name="Messages")
         roots = stream.locator(".project-convo__message")
         expect(roots).to_have_count(50)
+        # Earlier windows load by themselves as the reader comes up to the top, with no tap on the row (#1654); one window at a time.
+        expect(stream.get_by_role("button", name="Load earlier messages")).to_have_count(1)
+        expect(owner.locator(".project-convo__feed")).not_to_have_class(re.compile("is-opening"))
         for loaded_count in (100, 101):
-            stream.get_by_role("button", name="Load earlier messages").click()
-            expect(roots).to_have_count(loaded_count)
+            read_back_to(owner, ".project-convo__feed", roots, loaded_count)
         expect(stream.get_by_role("button", name="Load earlier messages")).to_have_count(0)
         expect(roots.first).to_contain_text("Thread 000")
         self.assertEqual(roots.count(), 101)
@@ -1341,9 +1360,10 @@ class AppShellJourney(unittest.TestCase):
         # The thread beside the stream holds the replies; its root (sequence 1) sits at its top (UI116-1).
         replies = thread_of(owner).locator(".project-convo__message")
         expect(replies).to_have_count(50)
+        expect(owner.get_by_role("button", name="Load earlier replies")).to_have_count(1)
+        expect(owner.locator(".thread__feed")).not_to_have_class(re.compile("is-opening"))
         for loaded_count in (100, 120):
-            owner.get_by_role("button", name="Load earlier replies").click()
-            expect(replies).to_have_count(loaded_count)
+            read_back_to(owner, ".thread__feed", replies, loaded_count)
         expect(owner.get_by_role("button", name="Load earlier replies")).to_have_count(0)
         expect(thread_of(owner).locator(".thread__root")).to_contain_text("Thread 000")
         self.assertEqual(replies.count(), 120)

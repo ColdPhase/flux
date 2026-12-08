@@ -108,3 +108,15 @@ button.convo-notice__src:focus-visible { outline: 2px solid var(--ring); outline
   .convo-notice__card > .convo-notice__meta, .convo-notice__card > .convo-notice__meta strong { font-size: var(--fs-sm); }
 }
 @media (max-width: 680px) and (hover: none) { .project-convo__message { width: 100%; } }
+
+/* One right edge for every card of the author column (#1672, README "A space"): the task or decision card, a call line, the several-in-one fold and a
+   message whose bubble holds a card (a link preview, a file, a Wiki card, a task chip) end at the column's own width less the room beside it that the
+   hover pill needs, so the pill never covers a card. A short text message stays as narrow as its words; one's own messages stay on the right. The
+   phone has no pill and its cards already fill the column less --dots-room (message-actions.css), so it is unchanged. */
+@media (hover: hover) {
+  /* A column too narrow to spare the room (a docked panel beside the stream) keeps the task card at 320 px, or the whole column when it is narrower, so
+     its title and state word stay readable (P2-4). */
+  .convo-notice, .convo-object, .convo-fold { max-width: min(600px, max(calc(100% - var(--acts-room)), min(100%, 320px))); }
+  .project-convo__message:not(.is-mine):has(.message-bubble :is(.ws-chip, .wiki-card, .message-files, .link-preview), > .msg-tasks) { width: 100%; }
+  .project-convo__message:not(.is-mine):has(.message-bubble :is(.ws-chip, .wiki-card, .message-files, .link-preview)) > .message-bubble { width: 100%; }
+}

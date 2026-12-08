@@ -12,13 +12,14 @@ import { ObjectNoticeItem } from '../app/ObjectNotices';
 import '../app/conversation-final.css';
 import type { ShellActions } from '../app/shellContext';
 import type { AgentOwners } from '../agents/owners';
-import { Button, OpeningRows } from '../ui';
+import { OpeningRows } from '../ui';
 import { ShownObjects, shownObjects, TaskCardsUnderMessages, type useCreateWorkFromMessage } from '../work/inline';
 import type { PaneProps } from '../app/OneConversation';
 import type { FeedEntry } from './feed';
 import type { PaneCore } from './paneCore';
 import { ThreadReply } from './ThreadReply';
 import { NewBelow, UnreadDivider } from '../app/unreadReading';
+import { LoadEarlier, useKeepPlace } from '../app/loadEarlier';
 import type { ThreadReading } from './useThreadReading';
 import type { ThreadReplies } from './useThreadReplies';
 
@@ -48,6 +49,8 @@ export function ThreadFeed(props: Props) {
   const { core: { me, project, writable, composerId }, thread, reading, entries, outbox, privateAi, owners, arrived, seen } = props;
   const { assistant, changes } = privateAi;
   const { attachFeed, columnRef, revealed, messageWork, discussedRow } = reading;
+  // Earlier replies joining above the reader leave what they read where it was (#1654).
+  useKeepPlace(reading.feedNode, thread.messages[0]?.id ?? null);
   // Every entry, then every queued reply, with a day line where the day changes.
   const rows: { at: string; key: string; items: ReactNode[]; unread?: boolean }[] = [];
   const withDay = (at: string, key: string, items: ReactNode[], unread = false) => { rows.push({ at, key, items, unread }); };
@@ -94,7 +97,7 @@ export function ThreadFeed(props: Props) {
     <div className="thread__in" ref={columnRef}>
       {props.rootHeader?.({ preview: props.rootMessageId ? messageWork.previews?.get(props.rootMessageId) ?? null : null, taskRow: discussedRow, firstDay, newFirst })}
       <section aria-label="Replies to this message" className="project-convo__messages">
-        {thread.olderCursor ? <Button variant="quiet" busy={thread.olderBusy} onClick={() => void thread.loadOlder()}>Load earlier replies</Button> : null}
+        {thread.olderCursor ? <LoadEarlier label="Load earlier replies" busy={thread.olderBusy} auto={revealed && !thread.readFailure} onLoad={() => void thread.loadOlder()} /> : null}
         <ol className="thread__list">{list}
         {[...changes.byRun].filter(([runId]) => !assistant.privateAnswers.some((answered) => answered.id === runId)).map(([runId, runChanges]) => (
           <li key={`changes-${runId}`} className="project-convo__message assistant-waiting-item"><WaitingChanges changes={runChanges} onChanged={changes.refresh} meId={me.user.id} standalone /></li>
