@@ -38,7 +38,18 @@ function useTreeFolding(layout: RefObject<HTMLDivElement | null>) {
   const [folded, setFoldedNow] = useState(readFolded);
   const [fits, setFits] = useState(true);
   const [floating, setFloating] = useState(false);
-  const setFolded = useCallback((next: boolean) => { writeFolded(next); setFoldedNow(next); }, []);
+  // The column and its rail are two elements: a fold made from the keyboard, with the focus in the tree, hands the focus to the new button.
+  const keepFocus = useRef(false);
+  const setFolded = useCallback((next: boolean) => {
+    keepFocus.current = !!document.activeElement?.closest('nav.wiki-tree');
+    writeFolded(next);
+    setFoldedNow(next);
+  }, []);
+  useLayoutEffect(() => {
+    if (!keepFocus.current) return;
+    keepFocus.current = false;
+    document.querySelector<HTMLElement>('nav.wiki-tree .wiki-tree__btn')?.focus();
+  }, [folded]);
   useLayoutEffect(() => {
     const host = layout.current;
     if (!host || phone || narrow) { crowdSidebar(false); return undefined; }

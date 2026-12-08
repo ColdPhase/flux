@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { DocSummary } from '@flux/contracts';
 import { Button, Icon, IconButton, MEDIA, Overlay, SearchField, useMediaQuery } from '../ui';
@@ -71,14 +71,15 @@ function PageTree({ touch = false, query, active, onChosen, onCreated, label }: 
   }, [adding, rows]);
 
   // The current page is in view, its parents unfolded (once per page opened, so a branch the person folds stays folded).
+  // Both run before the first paint, so the tree never shows a frame with the page's parents folded or the page out of view.
   const shownFor = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!docId || shownFor.current === docId || !docs.some((doc) => doc.id === docId)) return;
     shownFor.current = docId;
     const above = ancestorsOf(docs, docId);
     if (above.some((id) => !open.has(id))) setOpen((current) => new Set([...current, ...above]));
   }, [docId, docs, open, setOpen]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!docId) return;
     const row = list.current?.querySelector<HTMLElement>(`[data-page="${CSS.escape(docId)}"]`);
     row?.scrollIntoView?.({ block: 'nearest' });
@@ -119,6 +120,8 @@ function PageTree({ touch = false, query, active, onChosen, onCreated, label }: 
         else focusRow(row.page.parentId ?? undefined);
         break;
       case 'Enter': case ' ': event.preventDefault(); onChosen(row.page.id); break;
+      // The row's "+" for the keyboard, which cannot reach a button that shows on hover: name a new page under this one.
+      case '+': if (!touch || row.page.id === docId) { event.preventDefault(); toggle(row.page.id, true); setAdding(row.page.id); } break;
       default:
     }
   };

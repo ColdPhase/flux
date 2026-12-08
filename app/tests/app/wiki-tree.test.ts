@@ -120,6 +120,39 @@ describe('the Wiki page tree (C-83, #1649)', () => {
     assert.equal((await post(owner, `/api/v1/docs/${garden.id}/move`, {}, key())).status, 400, 'parentId is required');
   });
 
+  test('moves, creates and deletes made at the same moment keep the tree whole: no loop, no lost page, no server error', async () => {
+    const parentOf = async () => new Map((await list()).map((item) => [item.id, item.parentId]));
+    const loopFree = (parents: Map<string, string | null>, id: string) => {
+      const seen = new Set<string>();
+      for (let at: string | null | undefined = id; at; at = parents.get(at)) { assert.ok(!seen.has(at), `a loop through ${at}`); seen.add(at); }
+    };
+    for (let round = 0; round < 5; round += 1) {
+      // Three pages each asked to go under the next one around a ring: the tree lock lets two of them in and refuses the one that would close it.
+      const [a, b, c] = [await page(`Ring A${round}`), await page(`Ring B${round}`), await page(`Ring C${round}`)];
+      const results = await Promise.all([move(owner, a.id, { parentId: b.id }), move(owner, b.id, { parentId: c.id }), move(owner, c.id, { parentId: a.id })]);
+      assert.deepEqual(results.map((response) => response.status).sort(), [200, 200, 422], results.map((response) => response.text).join(' | '));
+      assert.equal(code(results.find((response) => response.status === 422)!), 'PAGE_UNDER_ITSELF');
+      const parents = await parentOf();
+      for (const doc of [a, b, c]) loopFree(parents, doc.id);
+      // A page deleted while a page is made under it, and another is moved under it: each ends as one thing, never half of both.
+      const doomed = await page(`Doomed ${round}`);
+      const mover = await page(`Mover ${round}`);
+      const [removed, made, placed] = await Promise.all([
+        owner.browser.request('DELETE', `/api/v1/docs/${doomed.id}`, { headers: { 'if-match': `"${doomed.version}"`, ...key() } }),
+        post(owner, `/api/v1/projects/${library.id}/docs`, { title: `Late child ${round}`, parentId: doomed.id }),
+        move(owner, mover.id, { parentId: doomed.id })]);
+      assert.equal(removed.status, 204, removed.text);
+      assert.ok([201, 422].includes(made.status), `a page made under it is made (then lifted) or refused: ${made.status} ${made.text}`);
+      assert.ok([200, 422].includes(placed.status), `a page moved under it is moved (then lifted) or refused: ${placed.status} ${placed.text}`);
+      if (made.status === 422) assert.equal(code(made), 'PARENT_NOT_FOUND');
+      const after = await parentOf();
+      assert.ok(!after.has(doomed.id));
+      assert.equal(after.get(mover.id), null, 'the page moved under it is at the top level, whichever came first');
+      if (made.status === 201) assert.equal(after.get((made.json as Doc).id), null, 'the page made under it is at the top level');
+      for (const [id, parent] of after) assert.ok(parent === null || after.has(parent), `${id} is under a page that is gone`);
+    }
+  });
+
   test('whoever edits the space’s pages moves them; nobody else sees or moves them', async () => {
     const one = await page('Ladder safety');
     const two = await page('Ladders');
@@ -202,4 +235,11 @@ describe('the Wiki page tree (C-83, #1649)', () => {
     assert.deepEqual([refused.status, code(refused)], [422, 'PAGE_UNDER_ITSELF']);
     assert.deepEqual(await outline(space.id), ['Borrowing', '  Cables', '  Accessories']);
   });
+});
+
+test('a chain of 20,000 pages is put in order without overflowing the stack (the tree has no depth limit)', () => {
+  const pages = Array.from({ length: 20_000 }, (_, index) => ({ id: `page-${index}`, title: `Page ${index}`, parentId: index ? `page-${index - 1}` : null, position: 0 }));
+  const rows = wikiTreeOrder(pages);
+  assert.equal(rows.length, 20_000);
+  assert.deepEqual([rows[0]!.depth, rows.at(-1)!.depth, rows[0]!.children, rows.at(-1)!.children], [0, 19_999, 1, 0]);
 });

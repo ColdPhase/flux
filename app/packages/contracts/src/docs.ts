@@ -339,12 +339,17 @@ export function wikiTreeOrder<T extends WikiTreePage>(pages: readonly T[]): Wiki
   for (const list of under.values()) list.sort(compareWikiPages);
   const rows: WikiTreeRow<T>[] = [];
   const seen = new Set<string>();
+  // Depth first on a stack of its own: the tree has no depth limit, and a chain of thousands of pages must not overflow the call stack.
   const walk = (parent: string | null, depth: number) => {
-    for (const page of under.get(parent) ?? []) {
+    const open: { list: readonly T[]; at: number; depth: number }[] = [{ list: under.get(parent) ?? [], at: 0, depth }];
+    while (open.length) {
+      const level = open[open.length - 1]!;
+      const page = level.list[level.at++];
+      if (!page) { open.pop(); continue; }
       if (seen.has(page.id)) continue;
       seen.add(page.id);
-      rows.push({ page, depth, children: under.get(page.id)?.length ?? 0 });
-      walk(page.id, depth + 1);
+      rows.push({ page, depth: level.depth, children: under.get(page.id)?.length ?? 0 });
+      open.push({ list: under.get(page.id) ?? [], at: 0, depth: level.depth + 1 });
     }
   };
   walk(null, 0);

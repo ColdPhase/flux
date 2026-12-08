@@ -2306,7 +2306,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   - **Its top row:** the tree button, which folds the column (key `]`, beside the sidebar's `[`), and **Find a page**, the Wiki's 32 px
     field, which filters the tree as you type: a match shows with the pages above it, and ↑ ↓ and Enter open one.
   - **Rows:** 32 px high, 13 px text, indented 16 px per level; ▸/▾ only on a page that has pages under it. The tree is an ARIA `tree`
-    with levels, expanded states and the current page: ↑ ↓ move, ← and → fold and unfold, Enter opens.
+    with levels, expanded states and the current page: ↑ ↓ move, ← and → fold and unfold, Enter opens, and **+** names a new page under
+    the focused row (the hover "+" for the keyboard).
   - **The current page** is drawn like the sidebar's current space (an `--el` row with the small shadow). Its parents are unfolded and it is
     scrolled into view.
   - **Hover:** the row takes the `--hov` fill and a **+** with the tooltip "New page under <title>", which names the new page in place,

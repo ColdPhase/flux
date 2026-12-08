@@ -106,7 +106,7 @@ class WikiTree(unittest.TestCase):
             assert response.status == status, f"{method} {path}: {response.status} {response.text()}"
         return json.loads(response.text() or "{}")
 
-    def open(self, who="ada", size=DESKTOP, theme="light", touch=False, path=None, page_title="Late returns") -> Page:
+    def open(self, who="ada", size=DESKTOP, theme="light", touch=False, path=None, page_title="Late returns", init="") -> Page:
         """A new browser context: the tree as a newcomer to this device sees it (nothing folded, no branch kept open)."""
         options = dict(base_url=ORIGIN, viewport=size, storage_state=self.states[who], color_scheme=theme, locale="en-GB", service_workers="block")
         if touch:
@@ -114,6 +114,8 @@ class WikiTree(unittest.TestCase):
         context = self.browser.new_context(**options)
         self.addCleanup(context.close)
         context.add_init_script(f"localStorage.setItem('flux.theme', '{theme}')")
+        if init:
+            context.add_init_script(init)
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -555,6 +557,124 @@ class WikiTree(unittest.TestCase):
         toast.get_by_role("button", name=re.compile("^Undo")).tap()
         page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Deposits']}').then((r) => r.json()).then((d) => d.parentId === '{self.ids['Lending rules']}')")
 
+
+    # ---------------------------------------------------------------- the keyboard, the tablet's rail and a large tree
+
+    def test_17_the_keyboard_names_a_page_under_a_page_and_a_fold_keeps_the_focus(self) -> None:
+        page = self.open()
+        # "+" on the focused row is the hover "+" for the keyboard: it names a page under that page in place, Esc lets it go.
+        self.row(page, "Tool list").focus()
+        page.keyboard.press("+")
+        field = page.get_by_label("Name of the new page under Tool list")
+        expect(field).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(field).to_have_count(0)
+        expect(self.row(page, "Tool list")).to_be_focused()
+        page.keyboard.press("+")
+        field.fill("Weekly checks")
+        page.keyboard.press("Enter")
+        expect(page.locator(".wiki-title").get_by_role("heading", level=2, name="Weekly checks")).to_be_visible()
+        made = next(item for item in self.call(page, "GET", f"/api/v1/projects/{self.project_id}/docs?limit=100")["items"] if item["title"] == "Weekly checks")
+        self.assertEqual(made["parentId"], self.ids["Tool list"])
+        expect(self.row(page, "Weekly checks")).to_have_attribute("aria-level", "2")
+        # Folding the column from the keyboard hands the focus to the rail's button, and unfolding hands it back: the focus is never lost to the page.
+        self.row(page, "Tool list").focus()
+        page.keyboard.press("]")
+        expect(page.get_by_role("button", name="Show pages")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("button", name="Fold pages")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("button", name="Show pages")).to_be_focused()
+
+    def test_18_the_folded_trees_button_is_a_44_px_target_inside_its_rail_on_a_tablet(self) -> None:
+        for width in (768, 820, 844):
+            with self.subTest(width=width):
+                page = self.open(size={"width": width, "height": 900}, touch=True)
+                rail = page.get_by_role("navigation", name="Pages")
+                expect(rail).to_have_class(re.compile(r"\bwiki-tree--rail\b"))
+                button = rail.get_by_role("button", name="Show pages")
+                box, around = button.bounding_box(), rail.bounding_box()
+                self.assertGreaterEqual(min(box["width"], box["height"]), 43.5, f"a 44 px target at {width}")
+                self.assertGreaterEqual(box["x"], around["x"] - 0.5, "inside the rail")
+                self.assertLessEqual(box["x"] + box["width"], around["x"] + around["width"] + 0.5, "inside the rail")
+                # Each of its four edges is on the button: a tap there opens the tree over the page.
+                for dx, dy in ((1, 1), (box["width"] - 1, 1), (1, box["height"] - 1), (box["width"] - 1, box["height"] - 1)):
+                    self.assertTrue(button.evaluate("(e, p) => e.contains(document.elementFromPoint(p[0], p[1]))", [box["x"] + dx, box["y"] + dy]), f"{dx},{dy}")
+                button.tap()
+                expect(page.get_by_role("dialog", name="Pages")).to_be_visible()
+
+    def test_19_a_tree_of_300_pages_shows_at_once_holds_still_and_answers_keys(self) -> None:
+        page = self.open()
+        space = self.call(page, "GET", f"/api/v1/projects/{self.project_id}")
+        big = self.call(page, "POST", f"/api/v1/workspaces/{space['workspaceId']}/projects", {"name": "Large wiki", "visibility": "restricted"})["id"]
+
+        def make(title: str, parent: str | None = None) -> str:
+            body = {"title": title, "body": f"{title}: notes.\n", **({"parentId": parent} if parent else {})}
+            return self.call(page, "POST", f"/api/v1/projects/{big}/docs", body)["id"]
+
+        parents: list[str] = []
+        last = ""
+        for guide in range(12):  # 12 guides, each with 4 sections of 5 items: 12 + 48 + 240 = 300 pages, three levels deep
+            top = make(f"Guide {guide:02d}")
+            parents.append(top)
+            for section in range(4):
+                mid = make(f"Guide {guide:02d} section {section}", top)
+                parents.append(mid)
+                for item in range(5):
+                    last = make(f"Guide {guide:02d} section {section} item {item}", mid)
+        self.assertEqual(self.call(page, "GET", f"/api/v1/projects/{big}/docs?limit=1")["total"], 300)
+        sampler = """(() => { const log = { frames: [], first: null }; window.__tree = log;
+          const tick = () => { const rows = document.querySelectorAll('nav.wiki-tree [role=treeitem]').length;
+            if (rows) { if (log.first === null) log.first = Math.round(performance.now());
+              const box = (selector) => { const el = document.querySelector(selector); return el ? el.getBoundingClientRect() : null; };
+              const current = document.querySelector('nav.wiki-tree [role=treeitem][aria-current=page]'), scroller = box('.wiki-tree__scroll'), at = current && current.getBoundingClientRect();
+              log.frames.push({ rows, tree: Math.round(box('nav.wiki-tree').width), frame: Math.round(box('.wiki-frame')?.x ?? -1) + ':' + Math.round(box('.wiki-frame')?.width ?? -1),
+                shown: at && scroller ? at.top >= scroller.top - 1 && at.bottom <= scroller.bottom + 1 : null }); }
+            requestAnimationFrame(tick); };
+          requestAnimationFrame(tick); })()"""
+        path = f"/projects/{big}/docs/{last}"
+        # The last page, three levels down: its parents unfold and it comes into view before the first paint, and nothing moves afterwards.
+        page = self.open(path=path, init=sampler)
+        expect(page.locator(".wiki-title").get_by_role("heading", level=2, name="Guide 11 section 3 item 4")).to_be_visible(timeout=20000)
+        page.wait_for_timeout(1500)
+        log = page.evaluate("window.__tree")
+        frames = log["frames"]
+        self.assertTrue(frames, "the tree was drawn")
+        self.assertEqual({frame["rows"] for frame in frames}, {12 + 4 + 5}, "its parents were unfolded before the first paint, no row came in later")
+        self.assertEqual({frame["tree"] for frame in frames}, {240}, "the column never changed its width")
+        self.assertEqual(len({frame["frame"] for frame in frames}), 1, "the page never moved beside the tree")
+        self.assertEqual({frame["shown"] for frame in frames}, {True}, "the current page was in view in every frame")
+        # Every branch unfolded: all 300 rows in the tree at once.
+        page = self.open(path=path, init=sampler + f"; localStorage.setItem('flux.wiki-tree.open.{big}', JSON.stringify({json.dumps(parents)}))")
+        tree = page.get_by_role("tree", name="Pages in Large wiki")
+        expect(tree.get_by_role("treeitem")).to_have_count(300, timeout=20000)
+        page.wait_for_timeout(1000)
+        log = page.evaluate("window.__tree")
+        scroller = page.locator(".wiki-tree__scroll")
+        self.assertLessEqual(scroller.evaluate("e => e.scrollWidth - e.clientWidth"), 0, "no sideways scroll at three levels")
+        self.assertEqual({frame["rows"] for frame in log["frames"]}, {300}, "all 300 rows in the first frame")
+        self.assertEqual({frame["shown"] for frame in log["frames"]}, {True}, "the current page, the last row, was in view in every frame")
+        # Keys: 40 steps down the tree, one row each.
+        tree.get_by_role("treeitem").first.focus()
+        started = time.time()
+        for _ in range(40):
+            page.keyboard.press("ArrowDown")
+        walked = (time.time() - started) * 1000 / 40
+        expect(tree.get_by_role("treeitem").nth(40)).to_be_focused()
+        # Find a page: the filter's time from the typed letter to the rows drawn, measured in the page.
+        filtered = page.evaluate("""() => new Promise((resolve) => {
+          const input = document.querySelector('nav.wiki-tree input'); const started = performance.now();
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'item 3');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ms: Math.round(performance.now() - started), rows: document.querySelectorAll('nav.wiki-tree [role=treeitem]').length })));
+        })""")
+        self.assertEqual(filtered["rows"], 12 + 48 + 48, "each item 3 with its section and guide")
+        print(f"\nWIKI-TREE 300 PAGES ({os.environ.get('FLUX_UI_BROWSER', 'chromium')}): tree first drawn {log['first']} ms after the navigation started (with the list of 300 read in 3 requests), "
+              f"ArrowDown {walked:.0f} ms a key (with the test driver's round trip), Find a page: {filtered['ms']} ms to filter and draw {filtered['rows']} rows")
+        self.assertLess(walked, 250, "a key step through 300 rows is quick")
+        self.assertLess(filtered["ms"], 1000, "Find a page filters 300 pages at once")
+        self.assertLess(log["first"], 8000, "the tree is drawn with the page")
+        shot(page, "tree-1440-300-pages")
 
 if __name__ == "__main__":
     unittest.main()

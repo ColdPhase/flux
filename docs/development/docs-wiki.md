@@ -212,8 +212,8 @@ a move to where the page already is record none.
 `app/apps/web/src/docs/` is a space's **Wiki** tab, as the [final design](../design/final/README.md)
 draws it since #869 and C-83: the sidebar, the page tree (`WikiTree.tsx`, `wiki-tree.ts`, `wiki-tree.css`) and the page.
 
-- **The tree** is a 240 px column: the tree button (`]` folds it) and Find a page, the ARIA tree (↑ ↓, ← →, Enter; a row's "+" names
-  a page under it in place; a row is dragged onto a row or between two), and "+ New page" at the bottom. Folded, it is a 48 px rail;
+- **The tree** is a 240 px column: the tree button (`]` folds it) and Find a page, the ARIA tree (↑ ↓, ← →, Enter; a row's "+", or the key
+  **+** on the focused row, names a page under it in place; a row is dragged onto a row or between two), and "+ New page" at the bottom. Folded, it is a 48 px rail;
   the folded state (`flux.wiki-tree.folded`) and the unfolded branches (`flux.wiki-tree.open.<space>`) are kept in localStorage.
   `useTreeFolding` (`Wiki.tsx`) measures the room the sidebar, the tree and the page share and applies "What folds first": the tree
   folds when the page would have less than 500 px (420 px of text), then the sidebar folds to its rail (`crowdSidebar` on the shell,
@@ -289,7 +289,7 @@ retries, links and backlinks across all target types without cross-project leaks
 Add to docs with decision references, the F-034 migration, events and the workspace list filter), `app/tests/app/returns.test.ts`
 (doc items in the return view), `app/tests/app/wiki-decision-cards.test.ts` (F-034: the reference line, the live card read, proposed decisions refused, the text rules and an encrypted workspace) and, in the browser,
 `app/tests/app/wiki-tree.test.ts` (C-83: parent and place, moves with no text or version, cycles, access, delete moving pages up, search
-paths, export, the event, an encrypted space), `mcp-doc-actions.test.ts` (an agent's page under another, its move and the tree list),
+paths, export, the event, an encrypted space, moves racing each other and a delete), `mcp-doc-actions.test.ts` (an agent's page under another, its move and the tree list),
 `test_wiki_tree.py` (the column, rail, `]`, "+", Find, dragging, Move to… with Undo, the folding widths, the phone's Pages sheet),
 `app/tests/ui/test_wiki_final.py` (the page as drawn: the tree, Contents, ⋯, the
 title row in one place with one page or many, tables, the phone), `test_wiki_panes.py` (the journey:
