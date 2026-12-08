@@ -191,8 +191,7 @@ class TaskDescription(unittest.TestCase):
         # A task the agent made: its owner may undo its creation, so the panel has "Undo task creation".
         agent = AgentClient(self.pw, page.context.request, project["id"])
         self.addCleanup(agent.http.dispose)
-        made = agent.tool("flux_create_task", {"projectId": project["id"], "runtimeSessionId": agent.runtime, "clientCommandId": str(uuid.uuid4()),
-                                               "peerRequestClass": "execute", "sources": [], "task": {"title": "Sketch the mast bracket"}})
+        made = agent.tool("flux_create_task", {"projectId": project["id"], "clientCommandId": str(uuid.uuid4()), "sources": [], "task": {"title": "Sketch the mast bracket"}})
         self.ids["agent"] = str(made["workId"])
         self.assertTrue(self.work(page, "agent")["creationUndo"]["eligible"], "an agent's unchanged task can be taken back")
 

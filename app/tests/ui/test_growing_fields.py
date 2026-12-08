@@ -77,7 +77,7 @@ class GrowingFields(unittest.TestCase):
           const max = style.maxHeight === 'none' ? Infinity : parseFloat(style.maxHeight) + extra;
           const min = (parseFloat(style.minHeight) || 0) + extra;
           resolve({ height: el.getBoundingClientRect().height, client: el.clientHeight, scroll: el.scrollHeight, top: el.scrollTop, max, min,
-                    native: style.getPropertyValue('field-sizing') === 'content', box: style.boxSizing });
+                    native: style.getPropertyValue('field-sizing') === 'content', inline: el.style.height !== '', box: style.boxSizing });
         })))""")
 
     def settled(self, field, count: int) -> dict:

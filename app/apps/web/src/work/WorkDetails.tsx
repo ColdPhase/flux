@@ -304,6 +304,8 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   const titleBase = useRef<number | null>(null);
   const blockerBase = useRef<number | null>(null);
   const outcomeBase = useRef<number | null>(null);
+  // The version our own last save made: the panel shows the new words before it has read that version back, and the next edit starts from it.
+  const savedVersion = useRef({ id: '', version: 0 });
   const fieldEdits = useRef({ title: 0, blocker: 0, outcome: 0 });
   const ownerBase = useRef<number | null>(null);
   // The owner the person chose and has not yet saved: it stays shown, with a retry, when the save is refused or conflicts.
@@ -328,6 +330,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
       base.current = latest.current.version;
       if (latest.current.version <= version) rebase.current[field] = version;
     }, (stored) => {
+      if (field === 'outcome') savedVersion.current = { id: item.id, version: Math.max(savedVersion.current.id === item.id ? savedVersion.current.version : 0, stored.version) };
       delete rebase.current[field];
       if (fieldEdits.current[field] === edit) {
         base.current = null;
@@ -471,7 +474,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         <TitleField title={item.title} editable={writable} onEdit={() => { titleBase.current = item.version; }}
           onDraftChange={() => { fieldEdits.current.title++; }} onSave={(title) => saveField('title', title)} />
         <DescriptionField value={item.outcome} editable={writable} people={context.spacePeople.map((member) => ({ kind: 'human' as const, name: member.name }))}
-          onEdit={() => { outcomeBase.current = item.version; }} onDraftChange={() => { fieldEdits.current.outcome++; }} onSave={(text) => saveField('outcome', text)} />
+          onEdit={() => { outcomeBase.current = Math.max(item.version, savedVersion.current.id === item.id ? savedVersion.current.version : 0); }} onDraftChange={() => { fieldEdits.current.outcome++; }} onSave={(text) => saveField('outcome', text)} />
         {item.status === 'blocked' ? (
           <section className="wd-blocker" aria-label="Blocker">
             {/* Status already says Blocked: the card is what it waits for, then Edit and Unblock (or Done) under the words (round 14 look-b P8).
