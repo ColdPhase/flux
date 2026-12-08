@@ -9,6 +9,7 @@ keep their words. Checked at 1440x900 and 390x844 (touch), light and dark. All c
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import struct
 import time
 import unittest
 import uuid
+import zipfile
 import zlib
 
 from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
@@ -277,8 +279,9 @@ class WikiFiles(unittest.TestCase):
         expect(ben.locator(f"{TEXT} .doc-file__picture img")).to_be_visible()
         expect(ben.locator(f"{TEXT} .doc-file__missing")).to_have_count(0)
 
-    def test_05_the_old_version_the_phone_and_the_reader_show_the_picture_and_the_card(self) -> None:
-        doc_id = self.new_doc("Reader", "x")
+    def page_with_files(self, title: str) -> tuple[str, dict[str, str], str, int]:
+        """A page whose second version refers to a stored picture, a stored PDF and a file that is gone, and whose third has none of them; answers the second's number."""
+        doc_id = self.new_doc(title, "x")
         stored = {}
         for name, data in (("shelf.png", SHELF), ("probe-v2-drawing.pdf", PDF)):
             response = self.context.request.fetch(f"{ORIGIN}/api/v1/docs/{doc_id}/files?uploadId={uuid.uuid4()}&name={name}", method="POST",
@@ -290,7 +293,10 @@ class WikiFiles(unittest.TestCase):
         current = self.api("GET", f"/api/v1/docs/{doc_id}")
         self.api("PATCH", f"/api/v1/docs/{doc_id}", {"body": body}, {"if-match": f'"{current["version"]}"'})
         self.api("PATCH", f"/api/v1/docs/{doc_id}", {"body": "The shelf is empty now.\n"}, {"if-match": f'"{current["version"] + 1}"'})
-        old = current["version"] + 1
+        return doc_id, stored, body, current["version"] + 1
+
+    def test_05_the_old_version_the_phone_and_the_reader_show_the_picture_and_the_card(self) -> None:
+        doc_id, _, body, old = self.page_with_files("Reader")
         for viewport, label, touch in ((DESKTOP, "1440", False), (PHONE, "390", True)):
             for theme in ("light", "dark"):
                 with self.subTest(viewport=label, theme=theme):
@@ -326,6 +332,40 @@ class WikiFiles(unittest.TestCase):
         self.refs(page, 1)
         expect(page.locator(f"{TEXT} .doc-file__picture img")).to_be_visible()
 
+
+    def test_06_a_page_with_files_exports_as_a_zip_with_its_files_and_a_page_without_them_as_one_md(self) -> None:
+        doc_id, stored, _, old = self.page_with_files("Export")
+        # The second version has its files: ⋯ › Export › Version 2 gives its .zip (the current text has none, so the current page is one .md).
+        page = self.open(doc_id, path=f"/projects/{self.project_id}/docs/{doc_id}/versions/{old}")
+
+        def export(item: str) -> tuple[str, bytes]:
+            with page.expect_download() as info:
+                page.get_by_role("button", name="Page actions").click()
+                page.get_by_role("menu", name="Page actions").get_by_role("menuitem", name="Export").click()
+                page.get_by_role("menu", name="Page actions").get_by_role("menuitem", name=re.compile(item)).click()
+            download = info.value
+            with open(download.path(), "rb") as handle:
+                return download.suggested_filename, handle.read()
+
+        name, data = export(r"^Version \d+ and its files as \.zip")
+        self.assertTrue(name.endswith(".zip"), name)
+        with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+            self.assertIsNone(bundle.testzip())
+            names = bundle.namelist()
+            self.assertEqual(sorted(n for n in names if n.startswith("files/")), ["files/probe-v2-drawing.pdf", "files/shelf.png"])
+            markdown = bundle.read(next(n for n in names if n.endswith(".md"))).decode("utf-8")
+            # The picture is the one the server stored (a picture is written again on upload, C-59), the PDF is byte for byte.
+            self.assertEqual(bundle.read("files/shelf.png"), self.context.request.get(f"{ORIGIN}/api/v1/files/{stored['shelf.png']}").body())
+            self.assertEqual(bundle.read("files/probe-v2-drawing.pdf"), PDF)
+        self.assertIn("![The front shelf, ready at 10:00](files/shelf.png)", markdown)
+        self.assertIn("[probe-v2-drawing.pdf](files/probe-v2-drawing.pdf)", markdown)
+        self.assertNotIn("flux:file/" + stored["shelf.png"], markdown, "every address is written as the file's name in the folder")
+        # The current page of the same document has no files: one .md, as before.
+        page.goto(f"/projects/{self.project_id}/docs/{doc_id}")
+        wait_until_shared(page)
+        name, data = export(r"^This page as Markdown")
+        self.assertTrue(name.endswith(".md"), name)
+        self.assertTrue(data.decode("utf-8").startswith("# Export\n"), data[:40])
 
 if __name__ == "__main__":
     unittest.main()
