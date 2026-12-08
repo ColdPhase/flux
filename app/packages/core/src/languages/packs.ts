@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LanguageEntry } from './catalogue.js';
 
@@ -42,14 +42,18 @@ export async function packsOnDisk(filesDir: string): Promise<Map<string, string[
   return found;
 }
 
-/** The path of a pack's file with this hash, when the file is there and its bytes still have that hash; else null. */
+/**
+ * The path of a pack's file with this hash, when the file is there and its bytes still have that hash; else null. One descriptor does the
+ * checking and the reading (a symbolic link is never followed), so the file is not another between the two (CWE-367).
+ */
 export async function checkedPack(filesDir: string, pack: string, sha256: string): Promise<string | null> {
   const path = join(filesDir, OCR_PACKS_DIRECTORY, packFileName(pack, sha256));
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    const stat = await lstat(path);
-    if (!stat.isFile()) return null;
-    return sha256Of(await readFile(path)) === sha256 ? path : null;
-  } catch { return null; }
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    if (!(await handle.stat()).isFile()) return null;
+    return sha256Of(await handle.readFile()) === sha256 ? path : null;
+  } catch { return null; } finally { await handle?.close().catch(() => undefined); }
 }
 
 /**
