@@ -248,7 +248,9 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
       const args = (row.preparedCommand?.args ?? {}) as { changes?: Record<string, unknown> };
       const words = assistantChangeWords(row.operation, assistantWorkChangeArgs(args.changes ?? {}));
       const phrase = `${words.phrase} ${words.noun}`;
-      const forOther = row.operation === 'work.create' && row.waitReason === 'others' && row.otherUserId;
+      // A task for another person that waits (under Ask me first, or because it would tell a third person, since #1656; or kept from before it)
+      // is a proposal that names them. On a task for its owner that would tell someone, the other person is only the one told.
+      const forOther = row.operation === 'work.create' && !!row.otherUserId && (row.waitReason !== 'tells' || row.otherUserId !== row.toldUserId);
       const tells = (told.get(row.id) ?? []).map((id) => ({ id, name: names.get(id) ?? '' }));
       return { id: row.id, runId: changeGroup(row), agentName: row.agentName, via: row.via, projectId: row.projectId, conversationId: row.conversationId, operation: row.operation,
         objectType: row.objectType, objectId: row.objectId, objectTitle: row.objectTitle, state: row.state, waitReason: row.waitReason, phrase, verb: words.verb,

@@ -203,7 +203,7 @@ function ProposalGroup({ changes, agent, busy, onAct, editing, onEdit }: {
           </li>
         ))}
       </ul>
-      <p className="assistant-waiting__why">Tasks for other people wait for your OK.</p>
+      {changes[0]?.line ? <p className="assistant-waiting__why">{changes[0].line}</p> : null}
       <div className="assistant-proposal__actions">
         <Button variant="primary" busy={busy === 'group'} disabled={!!busy || editing !== null} onClick={() => onAct('group', async () => {
           const results: { message: string | null }[] = [];

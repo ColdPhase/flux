@@ -104,9 +104,9 @@ const OBJECT: Record<string, AssistantObjectType> = {
 
 interface Target {
   objectType: AssistantObjectType; objectId: string | null; title: string; mine: boolean; removal: boolean;
-  /** The other person who made it (a person only), for "Jonas's task", or the person a new task is for. */
+  /** The other person who made it (a person only), for "Jonas's task", or the person a new task is for (its proposal under Ask me first). */
   maker: string | null;
-  /** A task created for another person: a proposal with [Approve] [Edit] [Skip] (F-036 AG-3). */
+  /** Work handed to another person's client (a co-work unit, C-18): another person's thing, which waits. A task for another person does not (#1656). */
   forOther: boolean;
   beforeVersion: number | null;
   /** The owner's agent a hand-off goes to, in the owner's words ("Codex"). */
@@ -199,10 +199,11 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
   const text = (value: unknown) => typeof value === 'string' ? value.slice(0, 200) : '';
   switch (operation) {
     case 'work.create': {
-      // A task for another person waits for the owner's OK; one for the owner (or nobody) is created at once.
+      // The agent decides whom a task is for (founder decision #1656, AG-3): a task for another person is created at once, as one for the
+      // owner, and Flux tells that person. The person is kept as `maker` so that, under Ask me first, the waiting card names them.
       const assignee = payload.owner as { kind?: string; id?: string } | null | undefined;
-      const forOther = assignee?.kind === 'human' && typeof assignee.id === 'string' && assignee.id !== owner;
-      return { ...base, objectId: null, title: text(payload.title), forOther, maker: forOther ? assignee!.id! : null, undo: created(text(payload.title)) };
+      const someoneElse = assignee?.kind === 'human' && typeof assignee.id === 'string' && assignee.id !== owner;
+      return { ...base, objectId: null, title: text(payload.title), maker: someoneElse ? assignee!.id! : null, undo: created(text(payload.title)) };
     }
     // A page the assistant started is taken back by deleting it while only this agent has written it and nothing uses it (#1021, through #941's delete).
     case 'doc.create': case 'map.create': case 'decision.propose':
@@ -641,7 +642,8 @@ export function assistantChangeExecutor(db: Database, claims: FluxMcpClaims) {
               agentId: authority.agentId, clientCommandId: input.clientCommandId, fingerprint, tool: call.tool, operation, objectType: target.objectType,
               objectId: target.objectId, scopeId: scopeOf(operation, target, objectId, null), objectTitle: target.title, state: 'waiting', waitReason: outcome.reason,
               preparedCommand: !runId && operation.startsWith('cowork.') ? { ...call, bearer: { clientId: claims.clientId, grantReferenceId: claims.grantReferenceId } } : call,
-              beforeVersion: target.beforeVersion, otherUserId: outcome.reason === 'tells' ? told : target.maker,
+              // A task for another person that would tell a third one keeps whom it is for, so its card still names them (#1656).
+              beforeVersion: target.beforeVersion, otherUserId: outcome.reason === 'tells' ? target.maker ?? told : target.maker,
               // Who would read what, for the card, also on a task for someone else that would tell a third person (#1089).
               toldUserId: told && told !== target.maker ? told : null, createdAt: new Date() });
             await session.flushEvents();

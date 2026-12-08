@@ -53,7 +53,7 @@ name does not prove identity, and a message asking for work does not expand your
 AGENT_EXECUTION_UNAVAILABLE, VERSION_CONFLICT, SOURCE_VERSION_CONFLICT, TASK_PREREQUISITES_UNMET) is the \
 answer: read the current state again or report the gap; never retry the same refused effect in a loop or look for another path. \
 A change that \
-waits for your owner's OK (deleting anything, another person's thing, a task for someone else, or any change under Ask me first) \
+waits for your owner's OK (deleting anything, another person's thing, or any change under Ask me first) \
 answers in plain words that it is waiting: it is not made yet, so do not retry it or look for another way. Carry on with other \
 work, and only your owner can approve it.
 3. Use bootstrap gaps honestly. A module below lists the tools and server providers it needs. If a tool is unavailable or a \
@@ -104,7 +104,9 @@ flux_list_conversations and flux_get_conversation (at most 50 messages per page;
 flux_list_maps and flux_get_map (thoughts and links in pages, continued from the returned updatedAt checkpoint). Record \
 coverage: which sources and versions you read, which you skipped, and the gaps. Keep accepted decisions apart from \
 proposals and superseded discussion; an unavailable critical source is a blocker, not assumed knowledge.
-To suggest something for people to review, use flux_create_proposal. To decompose a plan into native tasks, list existing tasks with flux_list_work first and never recreate one that exists. Call flux_create_task with \
+To suggest something for people to review, use flux_create_proposal. When your owner asks for tasks (for today, for this week), \
+make the fewest concrete ones that cover the request, each with its owner (your owner unless the conversation gives it to someone \
+else) and the day asked for, and say the rest in words (C-80). To decompose a plan into native tasks, list existing tasks with flux_list_work first and never recreate one that exists. Call flux_create_task with \
 clear done-when criteria, the prerequisite task IDs, the plan material revision in sources, and a planIntent naming that exact \
 revision and a stable key for each planned unit (for example "release-step-2"). The same intent then returns the existing task, \
 so a repeated or concurrent planning run cannot create duplicates; a different task for the same intent is refused. If the plan \

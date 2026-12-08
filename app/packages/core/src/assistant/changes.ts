@@ -12,7 +12,10 @@ export interface AssistantChangeFacts {
   removal: boolean;
   /** New, or the owner's or their agents' own thing; false for another person's thing. */
   mine: boolean;
-  /** A task created for another person (its owner is someone else, or someone else's agent). */
+  /**
+   * Work handed to another person's client (a co-work unit given or transferred to it, C-18): another person's thing. A task the agent makes
+   * for another person is not: the agent decides whom a task is for, and it is made at once (founder decision #1656, AG-3).
+   */
   forOther: boolean;
   /**
    * A run's change would tell a person other than the owner something (#1089): a task that waits for them, or a decision about
@@ -25,8 +28,8 @@ export type AssistantChangeOutcome = { state: 'apply' } | { state: 'waiting'; re
 
 /**
  * F-036 AG-3. Nothing outside the owner's rights is ever possible (no suggestion is prepared for anyone). Deleting, other people's things
- * (a task for another person included) and what would tell another person always wait, whatever the switch; Ask me first on waits for
- * everything else too; off ("Do it and tell me") applies the rest at once.
+ * (a unit for another person's client included) and what would tell another person always wait, whatever the switch; Ask me first on waits
+ * for everything else too; off ("Do it and tell me") applies the rest at once, a task for another person included (#1656).
  */
 export function classifyAssistantChange(facts: AssistantChangeFacts): AssistantChangeOutcome {
   if (!facts.ownerCanWrite) return { state: 'refused', reason: 'outside_rights' };
@@ -65,6 +68,7 @@ export function assistantWaitLine(input: AssistantWaitLineInput): string | null 
   }
   switch (input.waitReason) {
     case 'removal': return 'Deleting always waits for your OK.';
+    // A task for another person waited so until #1656; a change kept from then still reads this way.
     case 'others': return input.operation === 'work.create' ? 'Tasks for other people wait for your OK.'
       : `${input.otherName ?? 'Someone else'}'s ${input.noun}: other people's things wait for your OK.`;
     case 'tells': return `It would notify ${input.otherName ?? 'someone else'}: what tells other people waits for your OK.`;

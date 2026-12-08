@@ -89,8 +89,9 @@ class AssistantChanges(unittest.TestCase):
                            phrase="remove thought", verb="Remove", line="Deleting always waits for your OK.", done="removed thought Old lux idea")
 
     def proposal(self, title: str, name: str) -> dict:
-        return self.change(operation="work.create", objectId=None, objectTitle=title, waitReason="others", phrase="add task", verb="Add",
-                           line="Tasks for other people wait for your OK.", forPerson={"id": name.lower(), "name": name}, done=f"added task {title}")
+        # A task for another person waits only under Ask me first (founder decision #1656): it is made at once otherwise.
+        return self.change(operation="work.create", objectId=None, objectTitle=title, waitReason="ask", phrase="add task", verb="Add",
+                           line="Waits for your OK: you asked it to check with you first.", forPerson={"id": name.lower(), "name": name}, done=f"added task {title}")
 
     def stub_changes(self, page: Page, changes: list[dict], calls: list[tuple[str, str]]) -> dict:
         current = {"items": changes}
@@ -171,7 +172,7 @@ class AssistantChanges(unittest.TestCase):
         self.open_conversation(page)
         card = page.locator(f'[data-change="{task["id"]}"]')
         expect(card).to_contain_text("Assistant wants to create Order 20 soil sensors for Jonas")
-        expect(card).to_contain_text("Tasks for other people wait for your OK.")
+        expect(card).to_contain_text("Waits for your OK: you asked it to check with you first.")
         shot(page, "assistant-changes-1440-light-proposal")
         card.get_by_role("button", name="Edit", exact=True).click()
         card.get_by_label("Task title").fill("Order 30 soil sensors")
@@ -190,6 +191,7 @@ class AssistantChanges(unittest.TestCase):
         group = page.locator(".assistant-waiting__card").filter(has_text="wants to create 3 tasks for others")
         expect(group).to_contain_text("for Jonas")
         expect(group.get_by_role("button", name="Edit", exact=True)).to_have_count(3)
+        expect(group.locator(".assistant-waiting__why")).to_have_text("Waits for your OK: you asked it to check with you first.")
         shot(page, "assistant-changes-1440-light-group")
         group.locator(f'[data-change="{tasks[2]["id"]}"]').get_by_role("button", name="Skip", exact=True).click()
         expect(page.locator(".assistant-waiting__card").filter(has_text="Re-check the south barrel wiring")).to_be_visible()

@@ -69,9 +69,9 @@ complicated or different").
   pull request and making a proposal are its own work on a task: they are made at once with Ask me first off, and with it on each
   waits for the person's OK like any change, because other people see them or they change shared Flux state (AG-3, #1419). A question
   to the person alone never waits (asking them is how the client gets its OK), nor does renewing a claim the person let it make.
-  Taking back its own unused task (`flux_undo_task_creation`) is a deletion, so it waits like any deletion (AG-3). Giving a unit to
-  another person's client (a new child unit or a transfer) is another person's thing: it waits like a task
-  for someone else. Approve repeats the call as the client's own, which works while the claim and session it was made under are live
+  Taking back its own unused task (`flux_undo_task_creation`) is a deletion, so it waits like any deletion (AG-3). A task it makes
+  for another person is made at once with that person as owner, as a server agent's is (#1656, C-18). Giving a unit to
+  another person's client (a new child unit or a transfer) is another person's thing: it waits. Approve repeats the call as the client's own, which works while the claim and session it was made under are live
   (a 300 second lease). A later Approve cannot apply it, and says so in plain words: "The claim this was made under has ended, so it
   can't be made now. Ask again with a live claim" (the simpler of the two options; it records that the owner's rights today are not a
   claim the client holds).

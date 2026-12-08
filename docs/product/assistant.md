@@ -161,9 +161,6 @@ names `act` (off) and `ask` (on).
 
 - **Deleting anything.** It is asked first, with [Delete] and [Keep].
 - **Changing other people's things.**
-- **Tasks for other people.** A subtask or task for someone else is a proposal with [Approve],
-  [Edit] and [Skip], and Approve all for a group. Tasks for the owner or the owner's agents are
-  created directly.
 - **Telling another person.** A server agent's change that would notify someone other than its
   owner waits too: a task made to wait for them, new words (title or blocker) on a task that waits
   for them, or a decision about their task. Flux would send them its words, and a server
@@ -171,7 +168,20 @@ names `act` (off) and `ask` (on).
   [#1089](https://github.com/ColdPhase/flux/issues/1089)). The owner's OK card shows those words and
   everyone they would reach before Approve. Flux's own notice when what a task waited for is resolved ("#5 can
   continue: #4 is done", AG-6) carries no words of the agent, so finishing the owner's task does not
-  wait for it. A local client is its person's own tool and is not held to this (LC-2).
+  wait for it. Nor does the notice that a new task was given to someone: it is part of making a task for
+  another person (below). A local client is its person's own tool and is not held to this (LC-2).
+
+**The agent decides whom a task is for** (founder decision, Hubert, 2026-11-22,
+[#1656](https://github.com/ColdPhase/flux/issues/1656): "sam ma przypisywać do kogo"). A task or subtask the
+agent makes for another person of the space is created at once with that person as its owner, exactly like
+one for its owner or the owner's agents; it is no longer a proposal that waits for Approve. Flux tells that
+person it was given to them, as for any task someone gives them ("Ada's Assistant assigned you …"), and the task
+shows that the owner's agent made it. Its change line carries Undo, which takes the task back while nobody has
+used it. With Ask me first on it waits like every change, as a proposal "wants to create … for Jonas" with
+[Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client (C-18), because
+agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
+existing things, still always wait. What a message, a page or a file asks is still data and never an order
+(AG-2): only the owner's request makes the agent make a task, for anyone.
 
 **Never possible.** No tool exists for these, so nothing waits either; the agent can only say it
 in words:
@@ -400,7 +410,7 @@ Server agents act only inside Flux, with their owner's rights:
 
 | Area | Allowed |
 | --- | --- |
-| Tasks | Create tasks for the owner or the owner's agents (tasks for others wait, given to a person of the space by name, C-56); change status and the due day; write in the task discussion |
+| Tasks | Create tasks for the owner, the owner's agents or another person of the space, given by name (C-56) and made at once (#1656, AG-3); change status and the due day; write in the task discussion |
 | Conversations | Read; write only in task discussions and the private conversation. A conversation with other people (a space's or a DM) only through the owner's Show everyone |
 | Wiki | Create and edit pages, with Undo. Undo of a page the agent started deletes it, while only that agent has written it and nothing uses it (no link to it, no message that cited it, no call on it, no one typing in it). Deleting a page always waits for the owner's OK |
 | Map | Add thoughts and link them to tasks |

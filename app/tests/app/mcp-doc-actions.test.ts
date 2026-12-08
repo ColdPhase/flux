@@ -136,3 +136,24 @@ test('a doc action refuses when its owner lost the project, with no version, eve
   await restore();
   assert.equal((await getDoc(f, docId)).version, 1);
 });
+
+test('a page an agent writes keeps its tables tables: rows parted by blank lines and a cell broken over lines are put back on one line each (C-80, #1659)', async () => {
+  const f = await actionScene(pool);
+  // As a model wrote it in real use: blank lines between the rows, and one cell's text that goes on after a blank line.
+  const broken = ['# Plan na grudzień', '', '| Etap | Co robimy | Kiedy |', '', '| --- | --- | --- |', '',
+    '| 1 | Ankieta wśród klientów', '', 'i trzy rozmowy | do piątku |', '', '| 2 | Nowy cennik **dla kawiarni** | 15 grudnia |', '',
+    'Reszta planu jest w rozmowie.'].join('\n');
+  const created = toolValue(await f.tool('flux_create_doc', { ...base(f, 'plan'), doc: { title: 'Plan na grudzień', body: broken } }));
+  assert.match(String(created.note), /holds the document only/, 'the result says where the conversation goes on');
+  const doc = await getDoc(f, String(created.docId));
+  assert.equal(doc.body, ['# Plan na grudzień', '', '| Etap | Co robimy | Kiedy |', '| --- | --- | --- |',
+    '| 1 | Ankieta wśród klientów i trzy rozmowy | do piątku |', '| 2 | Nowy cennik **dla kawiarni** | 15 grudnia |', '',
+    'Reszta planu jest w rozmowie.'].join('\n'));
+  assert.equal((doc.html.match(/<table>/g) ?? []).length, 1, doc.html);
+  assert.ok(!doc.html.includes('| ---') && !doc.html.includes('---'), 'no raw delimiter row');
+  for (const cell of ['<td>Ankieta wśród klientów i trzy rozmowy</td>', '<td>do piątku</td>', '<td>15 grudnia</td>']) assert.ok(doc.html.includes(cell), cell);
+  // The same rule for every whole text saved (a person's save through the API too), and a table already whole comes back as it was.
+  const whole = '| a | b |\n| --- | --- |\n| 1 | 2 |\n\n```\n| x |\n\n| --- |\n```';
+  const saved = expect(await f.owner.request('PATCH', `/api/v1/docs/${String(created.docId)}`, { body: { body: whole }, headers: { 'if-match': `"${doc.version}"` } }), 200) as unknown as Doc;
+  assert.equal(saved.body, whole, 'a whole table and a code block are untouched');
+});

@@ -2708,8 +2708,9 @@ standard switch row in Settings › Notifications, and the rest of the page stay
     you to check" with Mark done (Ask me first on).
 - **Waiting for your OK:**
   - A deletion is a card, "Planner wants to delete the page Old notes", with Delete / Keep.
-  - A task for another person is a proposal with Approve / Edit / Skip. Several from one run form
-    one group with Approve all.
+  - A task for another person is made at once, like one for the owner (founder decision #1656): it is
+    not a card. Under Ask me first it waits as a proposal, "Planner wants to create Order sensors for
+    Jonas", with Approve / Edit / Skip; several from one run form one group with Approve all.
   - Only the owner approves, in their own session.
 - **`/ai`** in a conversation is answered privately by Assistant in a card marked "Only you can see
   this". The card shows what you asked once, in its own words ("You asked: Catch me up", without the `/ai` that was typed), then Dismiss and Show everyone, which posts the answer as

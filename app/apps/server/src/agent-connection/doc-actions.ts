@@ -9,7 +9,13 @@ import { toolError, toolResult } from './tool-results.js';
 
 const execution = actionInput();
 const title = z.string().min(1).max(DOC_LIMITS.title);
-const body = z.string().max(DOC_LIMITS.body).describe('Markdown. [label](flux:<type>/<id>) refers to an object of this project; anything else renders as not available.');
+const body = z.string().max(DOC_LIMITS.body).describe('Markdown, the document only: a question to the people or what you will do next belongs in your answer, never in the page. '
+  + 'A table row is one line. [label](flux:<type>/<id>) refers to an object of this project; anything else renders as not available.');
+/**
+ * A Wiki page is a document, not a turn of the chat (C-80, #1659): the result of a save says where the conversation goes on, so a closing
+ * question ("Shall I prepare …?") stays out of the page.
+ */
+const SAVED = 'Saved. The page holds the document only: say anything for the people who asked (a question, what comes next) in your answer.';
 const reason = z.string().max(DOC_LIMITS.reason).describe('Why this version was made; generated from the change when omitted.');
 
 /**
@@ -30,14 +36,14 @@ export function registerAgentDocActions(tools: AgentToolRegistry, db: Database) 
 
   register('doc.create').registerTool('flux_create_doc', {
     title: 'Start a project wiki doc',
-    description: 'Start one project doc (wiki page) as the agent, with a title and Markdown text. '
+    description: 'Start one project doc (wiki page) as the agent, with a title and Markdown text: the document only, never a question to the people. '
       + `Everyone with current project access can read it. Cited source revisions must still be current.`,
     inputSchema: z.strictObject({ ...execution, doc: z.strictObject({ title, body: body.optional(), reason: reason.optional() }) }),
     annotations,
   }, ({ doc, ...input }, call) => run(() => execute(call)(input, 'doc.create', null, doc as unknown as AgentJsonValue, async ({ docs, agent, transaction, runtime }) => {
     const { reason: given, ...command } = doc;
     const created = await docs.createDoc(agent, input.projectId, command, await reasoned(call.claims, transaction, runtime.ownerUserId, given, 'started by their assistant'));
-    return { value: { docId: created.id, version: created.version },
+    return { value: { docId: created.id, version: created.version, note: SAVED },
       postconditions: [{ kind: 'doc', id: created.id, version: created.version }] };
   })));
 
@@ -56,7 +62,7 @@ export function registerAgentDocActions(tools: AgentToolRegistry, db: Database) 
       const updated = await docs.updateDoc(agent, docId, command, expectedVersion, await reasoned(call.claims, transaction, runtime.ownerUserId, given, 'edited by their assistant'));
       // The canonical command saves no version for a change that alters nothing; such a call changes nothing.
       if (updated.version === expectedVersion) throw new RuleViolationError('The change alters nothing; no version was saved', 'DOC_UNCHANGED');
-      return { value: { docId: updated.id, version: updated.version },
+      return { value: { docId: updated.id, version: updated.version, note: SAVED },
         postconditions: [{ kind: 'doc', id: updated.id, version: updated.version }] };
     })));
 

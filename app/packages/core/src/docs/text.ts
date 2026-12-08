@@ -9,11 +9,89 @@ export function title(value: unknown): string {
   return trimmed;
 }
 
-/** Markdown source. Line endings are normalized so versions and diffs compare lines. */
+/**
+ * Markdown source. Line endings are normalized so versions and diffs compare lines, and a table stays a table ({@link tablesWhole}): the one
+ * rule of every text that is saved whole by a command (an agent's page, a save or preview through the API), not a path of its own for agents.
+ * The live editor's snapshot is not such a text: it is saved byte for byte as its people see it.
+ */
 export function body(value: unknown): string {
   if (value === undefined) return '';
   if (typeof value !== 'string' || value.length > DOC_LIMITS.body) throw new InvalidInputError(`body must be at most ${DOC_LIMITS.body} characters`);
-  return value.replace(/\r\n?/g, '\n');
+  const kept = tablesWhole(value.replace(/\r\n?/g, '\n'));
+  if (kept.length > DOC_LIMITS.body) throw new InvalidInputError(`body must be at most ${DOC_LIMITS.body} characters`);
+  return kept;
+}
+
+const PIPE_ROW = /^ {0,3}\|/;
+/** The pipes that part cells: not escaped (`\|`). */
+const pipes = (line: string) => (line.match(/(?<!\\)\|/g) ?? []).length;
+/** A header's cells, as GFM counts them: leading and trailing pipes are no cells of their own. */
+const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).length;
+const isDelimiter = (line: string) => /(?<!\\)\|/.test(line)
+  && line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').every((cell) => /^\s*:?-+:?\s*$/.test(cell));
+/** How far a row broken over lines may reach for the rest of its cells: a row is never longer than this many lines. */
+const ROW_LINES = 12;
+
+/**
+ * A Markdown table stays a table (C-80, #1659). A GFM table ends at a blank line and its rows are one line each, so a table written with blank
+ * lines between its rows, or with a row's cell text broken over lines, shows raw "| --- |" lines instead. Here such a table is put back
+ * together: a pipe-led header whose next non-blank line is its delimiter row starts a table, the blank lines between its rows go, and in a
+ * table whose header ends with "|" a row that has not (its text went on to the next lines) takes those lines' text, joined by a space, until it
+ * has its header's cells and ends with "|". A row that never does within {@link ROW_LINES} lines, or that runs into a heading, a code fence or
+ * another row, is left as it was written. Code blocks are never touched, and a table already whole comes back unchanged.
+ */
+export function tablesWhole(markdown: string): string {
+  const lines = markdown.split('\n');
+  const out: string[] = [];
+  const nextFilled = (from: number) => { let at = from; while (at < lines.length && !lines[at]!.trim()) at++; return at; };
+  const startsTable = (at: number) => {
+    if (at >= lines.length || !PIPE_ROW.test(lines[at]!)) return false;
+    const delimiter = nextFilled(at + 1);
+    return delimiter < lines.length && isDelimiter(lines[delimiter]!) && cells(lines[delimiter]!) === cells(lines[at]!);
+  };
+  let fence: string | null = null;
+  let at = 0;
+  while (at < lines.length) {
+    const line = lines[at]!;
+    const fenced = FENCE.exec(line);
+    if (fence !== null || fenced) {
+      if (fence === null) fence = fenced![1]!;
+      else if (fenced && fenced[1]![0] === fence[0] && fenced[1]!.length >= fence.length && !line.trim().slice(fenced[1]!.length).trim()) fence = null;
+      out.push(line);
+      at++;
+      continue;
+    }
+    if (!startsTable(at)) { out.push(line); at++; continue; }
+    const header = line;
+    const delimiter = nextFilled(at + 1);
+    const width = cells(header);
+    const closed = header.trim().endsWith('|');
+    out.push(header, lines[delimiter]!);
+    at = delimiter + 1;
+    for (;;) {
+      const next = nextFilled(at);
+      // The table ends at anything but a row of its own; a new table's header is not one.
+      if (next >= lines.length || !PIPE_ROW.test(lines[next]!) || startsTable(next)) break;
+      let row = lines[next]!;
+      at = next + 1;
+      if (closed && !row.trim().endsWith('|')) {
+        let joined = row.trimEnd();
+        let to = at;
+        let whole = false;
+        for (let taken = 0; to < lines.length && taken < ROW_LINES; to++) {
+          const part = lines[to]!.trim();
+          if (!part) continue;
+          if (FENCE.test(lines[to]!) || PIPE_ROW.test(lines[to]!) || /^ {0,3}#{1,6}\s/.test(lines[to]!)) break;
+          joined = `${joined} ${part}`;
+          taken++;
+          if (part.endsWith('|')) { whole = pipes(joined) === width + 1; to++; break; }
+        }
+        if (whole) { row = joined; at = to; }
+      }
+      out.push(row);
+    }
+  }
+  return out.join('\n');
 }
 
 /**

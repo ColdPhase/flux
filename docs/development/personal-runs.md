@@ -453,7 +453,8 @@ The run's change tools go through `assistantChangeExecutor`
 recorded in `assistant_changes` in the same transaction. `classifyAssistantChange`
 (`packages/core/src/assistant/changes.ts`) decides from the agent's Ask me first and the facts of the
 change, in this order: a change the owner cannot make is refused and prepares nothing; a
-deletion waits (`removal`); something of another person's, or a task for another person, waits (`others`); Ask
+deletion waits (`removal`); something of another person's, or a co-work unit for another person's client, waits (`others`); a task
+for another person is made at once (#1656); Ask
 me first waits (`ask`); anything else is made at once. "Yours" is what you or any of your agents made and nobody
 else edited. Nothing that waits ever expires.
 
