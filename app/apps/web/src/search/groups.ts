@@ -1,7 +1,7 @@
 import type { SearchKind, SearchResult } from '@flux/contracts';
 
 /**
- * The kinds a group lists under one name (a map with the thoughts, a saved source with the Wiki pages, #1419 item 20). A decision is
+ * The kinds a group lists under one name (project and direct messages together, #1419 item 20). A decision is
  * listed as a decision, under Decisions, as it is named everywhere else: under Tasks it opened over a Tasks view that could not find it.
  */
 const GROUPS: { label: string; kinds: SearchKind[] }[] = [
@@ -10,7 +10,6 @@ const GROUPS: { label: string; kinds: SearchKind[] }[] = [
   { label: 'Messages', kinds: ['message', 'dm_message'] },
   { label: 'Wiki', kinds: ['doc'] },
   { label: 'Files', kinds: ['file'] },
-  { label: 'Thoughts', kinds: ['thought', 'sketch'] },
   { label: 'Spaces', kinds: ['project'] },
   { label: 'People', kinds: ['person'] },
 ];

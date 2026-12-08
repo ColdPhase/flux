@@ -79,7 +79,7 @@ async function club(name: string, admins: string[], others: Record<string, 'memb
   return { ws: workspace.id, owner, ownerPw, recovery: recoveryCode, people };
 }
 
-/** A project, a conversation with `count` messages, a DM, a decision and a map, each with a canary. */
+/** A project, a conversation with `count` messages, a DM, a decision and a map kept from before C-75, each with a canary. */
 async function seed(c: Club, count: number) {
   const canary = (kind: string) => `canary-${kind}-${randomUUID()}`;
   const post = async (path: string, body: unknown) => expectStatus(await c.owner.browser.request('POST', path, { body, headers: key() }), 201, path) as Record<string, unknown>;
@@ -97,8 +97,13 @@ async function seed(c: Club, count: number) {
   const dm = await post(`/api/v1/workspaces/${c.ws}/dms`, { participantIds: Object.values(c.people).map((p) => p.who.id).slice(0, 1) });
   await post(`/api/v1/dms/${dm.id}/messages`, { body: texts.dm, clientMessageId: randomUUID() });
   const decision = await post(`/api/v1/projects/${project.id}/decisions`, { title: texts.decision, rationale: canary('rationale') });
-  const map = await post(`/api/v1/workspaces/${c.ws}/sketches`, { title: texts.map, scope: 'project', projectId: project.id });
-  return { texts, ids: { project: project.id as string, conversation: conversation.id as string, dm: dm.id as string, decision: decision.id as string, map: map.id as string } };
+  // Nothing makes a map since C-75 (#1688), but a kept one is rotated with everything else: its title is sealed as the server sealed it then.
+  const version = (await keysOf(c.ws)).current_version;
+  const sealed = WorkspaceKey.fromDek(c.ws, version, (await ownerDeks(c)).get(version)!);
+  const map = randomUUID();
+  await pool.query(`INSERT INTO sketches (id, workspace_id, scope, project_id, title, created_by_user_id) VALUES ($1, $2, 'project', $3, $4, $5)`,
+    [map, c.ws, project.id, sealField(sealed, { workspaceId: c.ws, field: 'sketches.title', identity: [map] }, texts.map), c.owner.id]);
+  return { texts, ids: { project: project.id as string, conversation: conversation.id as string, dm: dm.id as string, decision: decision.id as string, map } };
 }
 
 /** What a person removed could have kept: their holder row and wraps, and the DEKs their password opens. */
@@ -141,6 +146,14 @@ async function ownerDeks(c: Club) {
   return deksOf(holder, privateKey, await wrapRows(c.ws));
 }
 
+/** The kept map's title (C-75), opened offline with the owner's DEK of `version`. */
+async function mapTitleAt(c: Club, id: string, version: number) {
+  const key = WorkspaceKey.fromDek(c.ws, version, (await ownerDeks(c)).get(version)!);
+  const [row] = (await pool.query('SELECT title FROM sketches WHERE id = $1', [id])).rows as { title: string }[];
+  const { openField } = await import('@flux/core');
+  return openField((v) => (v === version ? key : undefined), { workspaceId: c.ws, field: 'sketches.title', identity: [id] }, row!.title);
+}
+
 async function bodiesAt(c: Club, version: number) {
   const dek = (await ownerDeks(c)).get(version)!;
   const key = WorkspaceKey.fromDek(c.ws, version, dek);
@@ -175,7 +188,7 @@ describe('F-030 S2c key rotation (AC-13)', () => {
     assert.ok(conversation.messages.length > 0 && conversation.messages.every((m) => texts.messages.includes(m.body)));
     assert.deepEqual(new Set(await bodiesAt(c, 2)), new Set(texts.messages), 'every message exactly once, none lost');
     assert.equal((expectStatus(await c.owner.browser.request('GET', `/api/v1/decisions/${ids.decision}`), 200) as { title: string }).title, texts.decision);
-    assert.equal((expectStatus(await c.owner.browser.request('GET', `/api/v1/sketches/${ids.map}`), 200) as { title: string }).title, texts.map);
+    assert.equal(await mapTitleAt(c, ids.map, 2), texts.map, 'the kept map is re-encrypted, not lost');
     assert.deepEqual((expectStatus(await c.owner.browser.request('GET', `/api/v1/dms/${ids.dm}`), 200) as { messages: { body: string }[] }).messages.map((m) => m.body), [texts.dm]);
     const after = await readWorkspace(c.owner.browser, c.ws);
     assert.equal(after.encryption?.rotation, null);

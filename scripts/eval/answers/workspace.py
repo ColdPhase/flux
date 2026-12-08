@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The answer-accuracy evaluation's workspace (#1295): the retrieval bench's 10,000 messages (scripts/eval/retrieval/seed.py) plus
-workspace.json (Wiki pages, tasks with discussions, decisions, maps, files and messages at ages relative to the run) and the questions
+workspace.json (Wiki pages, tasks with discussions, decisions, files and messages at ages relative to the run) and the questions
 of questions.json, written as one JSON file that app/tests/app/ai-eval.check.ts loads into a real Flux.
 
 Dates: the bench's messages keep their dates moved forward by whole weeks since 2026-11-13 (the day the evaluation was written), so a
@@ -206,11 +206,10 @@ def build(today, now):
     # Every source a gold names must exist, and nothing in the workspace may answer a no-answer question.
     known = {f"message:{m['key']}" for m in messages if m["key"] and not m["key"].startswith("file:")}
     known |= {f"doc:{d['key']}" for d in spec["docs"]} | {f"task:{t['key']}" for t in spec["tasks"]} | {f"decision:{d['key']}" for d in spec["decisions"]}
-    known |= {f"thought:{th['key']}" for m in spec["maps"] for th in m["thoughts"]} | {f"file:{k}" for k in files}
+    known |= {f"file:{k}" for k in files}
     known |= {f"message:{d['key']}" for t in tasks for d in t["discussion"]}
     texts = [m["body"] for m in messages] + [d["title"] + " " + d["body"] for d in spec["docs"]] + [t["title"] for t in tasks]
     texts += [d["body"] for t in tasks for d in t["discussion"]] + [d["title"] + " " + d["rationale"] for d in spec["decisions"]]
-    texts += [th["text"] for m in spec["maps"] for th in m["thoughts"]] + [m["title"] for m in spec["maps"]]
     texts += [base64.b64decode(f["base64"]).decode("utf-8", "replace") for f in files.values() if not f["contentType"].endswith("document")]
     folded = [fold(t) for t in texts]
     in_window = {f"message:{m['key']}" for m in messages if m.get("inWindow") and m["key"]}
@@ -228,7 +227,7 @@ def build(today, now):
     return {
         "generatedFor": "#1295 answer-accuracy evaluation", "today": today.isoformat(), "now": iso(now), "shiftDays": shift.days, "window": WINDOW,
         "workspace": {"name": bench["workspace"]["name"]}, "people": people, "spaces": spaces, "conversations": conversations,
-        "messages": messages, "docs": spec["docs"], "tasks": tasks, "decisions": spec["decisions"], "maps": spec["maps"], "files": files,
+        "messages": messages, "docs": spec["docs"], "tasks": tasks, "decisions": spec["decisions"], "files": files,
         "questions": questions,
     }
 
@@ -249,7 +248,7 @@ def main():
     for q in data["questions"]:
         counts[q["category"]] = counts.get(q["category"], 0) + 1
     print(f"today {data['today']} · shift {data['shiftDays']} days · messages {len(data['messages'])} · docs {len(data['docs'])} · tasks {len(data['tasks'])} · "
-          f"decisions {len(data['decisions'])} · maps {len(data['maps'])} · files {len(data['files'])} · questions {len(data['questions'])} {counts} · out {args.out}")
+          f"decisions {len(data['decisions'])} · files {len(data['files'])} · questions {len(data['questions'])} {counts} · out {args.out}")
 
 
 if __name__ == "__main__":

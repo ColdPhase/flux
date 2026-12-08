@@ -15,7 +15,7 @@ import { join, relative, sep } from 'node:path';
  * - connections: the page's own origin, written out as ws:/wss: too because Safari does not match `'self'` for sockets everywhere. Live
  *   editing, the event stream, typing and the call's signalling (`<origin>/media`, docs/development/live-sessions.md) all go there; no
  *   other site is ever contacted from the browser.
- * - images `data:` (Kreska's SVG and inline icons) and `blob:` (a photo before it is sent, a thought's image); media `blob:` (a voice
+ * - images `data:` (Kreska's SVG and inline icons) and `blob:` (a photo before it is sent); media `blob:` (a voice
  *   message); workers `blob:` (the call library) and Flux's service worker.
  * - no plugins; frames only of Flux's own origin, which only a file preview allows (C-60, #1252: a sandboxed, opaque-origin
  *   page); `<base>` and forms only to Flux itself, and no framing of Flux (`frame-ancestors`, #287).

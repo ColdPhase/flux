@@ -22,7 +22,6 @@ not the test one. The key is made up and no model was called.
 | `highlight-task.webp` | The Tasks board of the space: every state, and a person, an agent or nobody as the owner | [README](../../../README.md#highlights) | crop of 1200 × 560 |
 | `highlight-home.webp` | Home: Waiting for you and Continue where you left off | [README](../../../README.md#highlights) | crop of 1440 × 900 |
 | `highlight-agent.webp` | Settings › AI: Connect AI, Your agents (Assistant, Planner, Reviewer) and Your agent app with Claude Code connected | [README](../../../README.md#highlights), [Administration](../../operations/administration.md#agents-and-connections) | crop of 1440 × 900 |
-| `highlight-map.webp` | The space's Map: seven linked thoughts under the space's views | [README](../../../README.md#highlights) | crop of 1440 × 900 |
 | `highlight-wiki.webp` | A Wiki page of the space, with its table | [README](../../../README.md#highlights) | crop of 1440 × 900 |
 | `highlight-phone.webp` | The space's conversation (the task made from the shared answer, and a new answer only Ada sees), and the "+" sheet that makes a task, thought, decision, page or space, side by side on a phone | [README](../../../README.md#highlights) | 2 × 390 × 844 at device scale 2, scaled to 75% |
 

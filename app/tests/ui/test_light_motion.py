@@ -1032,7 +1032,7 @@ class LightMotionJourney(unittest.TestCase):
               const committed = { pictures: [...document.body.children].filter((el) => el.hasAttribute('data-dissolve')).length,
                 queries: [document.querySelectorAll('.project-convo').length, document.querySelectorAll('.composer').length] };
               requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ...committed, reach: {
-                tabs: reach("nav[aria-label='Space views'] a[href*='/map']"), side: reach('.app__side a, .app__side button'), top: reach('header.top button, header.top a') } })));
+                tabs: reach("nav[aria-label='Space views'] a[href*='/docs']"), side: reach('.app__side a, .app__side button'), top: reach('header.top button, header.top a') } })));
             });
             watch.observe(document.querySelector('#content'), { childList: true, subtree: true });
             setTimeout(() => { watch.disconnect(); resolve(null); }, 4000);

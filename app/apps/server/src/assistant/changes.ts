@@ -16,7 +16,6 @@ import { assistantCallFingerprint } from '../agent-connection/assistant-changes.
 import type { FluxMcpClaims } from '../agent-connection/context.js';
 import type { AgentToolRegistry } from '../agent-connection/tool-registry.js';
 import { registerAgentWorkActions } from '../agent-connection/work-actions.js';
-import { registerAgentMapActions } from '../agent-connection/map-actions.js';
 import { registerAgentDocActions } from '../agent-connection/doc-actions.js';
 import { registerAgentConversationActions } from '../agent-connection/conversation-actions.js';
 import { registerAgentCoworkActions } from '../agent-connection/cowork-actions.js';
@@ -52,7 +51,7 @@ type SavedTool = (args: Record<string, unknown>, call: { claims: FluxMcpClaims }
 function savedTools(db: Database, github: GithubProvider | null): Map<string, SavedTool> {
   const callbacks = new Map<string, SavedTool>();
   const registry = { forAccess: () => ({ registerTool: (name: string, _config: unknown, callback: SavedTool) => { callbacks.set(name, callback); } }) };
-  for (const register of [registerAgentWorkActions, registerAgentMapActions, registerAgentDocActions, registerAgentConversationActions, registerAgentPictureActions, registerAgentFileActions])
+  for (const register of [registerAgentWorkActions, registerAgentDocActions, registerAgentConversationActions, registerAgentPictureActions, registerAgentFileActions])
     register(registry as unknown as AgentToolRegistry, db);
   // The hand-off tool of the same registry: only its run-private view is ever stored, and Approve decodes exactly that (below).
   // (Its recovery-cursor secret serves tools a saved change never calls; the registration only needs a well-formed one.)
@@ -147,8 +146,8 @@ const runStateOf = (run: { status: string; stopRequestedAt: Date | null } | unde
   if (run.status === 'stopped' || run.stopRequestedAt) return 'stopped';
   return run.status === 'completed' || run.status === 'truncated' ? 'done' : 'failed';
 };
-/** The change kinds a task, a Wiki page and a map show (#868): a map shows its thoughts and links too. */
-const SCOPE_TYPES: Record<string, readonly AssistantObjectType[] | undefined> = { work: ['work'], doc: ['doc'], map: ['map', 'thought', 'link'] };
+/** The change kinds a task and a Wiki page show (#868). */
+const SCOPE_TYPES: Record<string, readonly AssistantObjectType[] | undefined> = { work: ['work'], doc: ['doc'] };
 const statusOf = (row: AssistantChangeRow) => {
   const changes = (row.preparedCommand?.args as { changes?: Record<string, unknown> } | undefined)?.changes;
   return typeof changes?.status === 'string' ? changes.status : null;
@@ -201,7 +200,7 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
         || (await evaluateProject(principal, 'project.write', row.projectId, accessReader(db))).allowed));
     }
     // Taking back a task's creation is the creating agent's owner's alone (#238, the work domain's own rule), so it is no one else's Undo.
-    // Likewise the map, decision and message no person can remove (#68): only the person whose agent made them takes them back.
+    // Likewise the decision and message no person can remove (#68): only the person whose agent made them takes them back.
     return (row) => principal?.kind === 'human' && (row.operation !== 'work.create' || row.ownerUserId === principal.id)
       && (!REMOVAL_OPERATIONS.has(row.operation) || principal.id === row.ownerUserId) && (principal.id === row.ownerUserId || projects.get(row.projectId) === true);
   }
@@ -252,13 +251,15 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
       // is a proposal that names them. On a task for its owner that would tell someone, the other person is only the one told.
       const forOther = row.operation === 'work.create' && !!row.otherUserId && (row.waitReason !== 'tells' || row.otherUserId !== row.toldUserId);
       const tells = (told.get(row.id) ?? []).map((id) => ({ id, name: names.get(id) ?? '' }));
+      // A map's rows (`map`, `thought`, `link`) never reach a view: the rows' reads leave them out (C-75).
+      const objectType = row.objectType as AssistantObjectType;
       return { id: row.id, runId: changeGroup(row), agentName: row.agentName, via: row.via, projectId: row.projectId, conversationId: row.conversationId, operation: row.operation,
-        objectType: row.objectType, objectId: row.objectId, objectTitle: row.objectTitle, state: row.state, waitReason: row.waitReason, phrase, verb: words.verb,
+        objectType, objectId: row.objectId, objectTitle: row.objectTitle, state: row.state, waitReason: row.waitReason, phrase, verb: words.verb,
         line: threadLineRemoved(row, names) ?? (hideState(row) ? null : handoffLine(row, units)) ?? assistantWaitLine({ state: row.state, waitReason: row.waitReason, noun: words.noun, operation: row.operation,
           otherName: row.waitReason === 'tells' && tells.length ? joinedNames(tells.map((person) => person.name)) : row.otherUserId ? names.get(row.otherUserId) ?? null : null, refusal: row.refusal,
           decidedByName: (row.state === 'applied_after_wait' || row.state === 'undone') && row.decidedBy ? names.get(row.decidedBy) ?? null : null }),
         forPerson: forOther ? { id: row.otherUserId!, name: names.get(row.otherUserId!) ?? '' } : null, tells,
-        done: assistantDoneWords({ operation: row.operation, objectType: row.objectType, objectTitle: row.objectTitle, status: statusOf(row), phrase }),
+        done: assistantDoneWords({ operation: row.operation, objectType, objectTitle: row.objectTitle, status: statusOf(row), phrase }),
         runState: runStateOf(row.runId ? states.get(row.runId) : undefined), before: tells.length ? null : undoOf(row)?.before ?? null, after: tells.length ? toldWords(row) : undoOf(row)?.after ?? null,
         owner: { id: row.ownerUserId, name: names.get(row.ownerUserId) ?? '' },
         undoable: (row.state === 'applied' || row.state === 'applied_after_wait') && !!undoOf(row) && mayUndo(row) && !kept.has(row.id),
@@ -295,7 +296,7 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
   }
   /**
    * The owner's own removal is theirs to take back only while they can still write where it was made: an owner who was removed from the
-   * space, or made a reader, has no say in it any more (#961). Undo of a removal (a line in a task's thread, a map, a result) writes
+   * space, or made a reader, has no say in it any more (#961). Undo of a removal (a line in a task's thread, a result) writes
    * without asking the domain for rights, so the check is made here. Any other change asks the domain, which answers a refused Undo in
    * its own words ("Changed since. Open it"), so it is not turned into a "not found" here.
    */
@@ -410,7 +411,7 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
       return { items: await view(list, await undoers(principal, list)) };
     },
     /**
-     * A local client's changes to one task, Wiki page or map, for everyone who can read it (#868, mcp-cowork LC-2): what was done, with
+     * A local client's changes to one task or Wiki page, for everyone who can read it (#868, mcp-cowork LC-2): what was done, with
      * its change line, taken back with the same Undo as the client's messages (the owner, or anyone who may edit it). A waiting change
      * is in the owner's Inbox, never here, and neither is a run's change. A space the caller cannot read answers as one that does not
      * exist, as the conversation's list does.
@@ -418,7 +419,7 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
     async forObject(principal: Principal, projectId: string, scope: unknown, id: unknown): Promise<{ items: AssistantChange[] }> {
       owner(principal);
       const types = typeof scope === 'string' && Object.hasOwn(SCOPE_TYPES, scope) ? SCOPE_TYPES[scope] : undefined;
-      if (!isUuid(projectId) || !types || !isUuid(id)) throw new InvalidInputError('Name a task, doc or map and its ID');
+      if (!isUuid(projectId) || !types || !isUuid(id)) throw new InvalidInputError('Name a task or doc and its ID');
       if (!(await evaluateProject(principal, 'project.read', projectId, accessReader(db))).allowed) throw missing();
       const list = (await rows().forScope(projectId, id, types)).filter(isDone);
       return { items: await view(list, await undoers(principal, list)) };

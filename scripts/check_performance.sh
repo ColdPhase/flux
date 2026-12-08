@@ -113,7 +113,7 @@ while [ "$stable" -lt 3 ]; do
   previous=$current
 done
 psql -c "SELECT 'messages', count(*) FROM project_messages UNION ALL SELECT 'conversations', count(*) FROM project_conversations
-  UNION ALL SELECT 'tasks', count(*) FROM project_work_items UNION ALL SELECT 'thoughts', count(*) FROM sketch_thoughts
+  UNION ALL SELECT 'tasks', count(*) FROM project_work_items
   UNION ALL SELECT 'docs', count(*) FROM project_materials
   UNION ALL SELECT 'doc versions', count(*) FROM project_material_versions
   UNION ALL SELECT 'notifications ' || u.name, count(*) FROM notifications n JOIN auth_users u ON u.id = n.user_id GROUP BY u.name

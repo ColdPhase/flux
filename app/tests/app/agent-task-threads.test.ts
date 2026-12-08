@@ -7,6 +7,7 @@ import { agentLabel, answerLines, askableLines, MAX_EXCHANGE_TURNS, resolveAsked
 import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { taskDiscussionUseCases } from '../../apps/server/src/work/task-discussions.js';
 import { db, pool } from './support/db.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { eventNow, withFault } from './support/db-faults.js';
 import { assistantScene, text, result, type AssistantScene } from './support/assistant-scene.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, workspace as createWorkspace, type Person } from './support/people.js';
@@ -407,8 +408,9 @@ describe('an answer uses only what the task\'s people can all see (TA-4, #841, #
       const elsewhere = await createProject(lead, ws.id, 'Ada elsewhere', 'restricted');
       await grant(lead, elsewhere.id, owner, 'manager');
       const elsewhereDoc = await post(owner, `/api/v1/projects/${elsewhere.id}/docs`, { title: 'Elsewhere', body: ELSEWHERE });
-      const privateMap = await post(owner, `/api/v1/workspaces/${ws.id}/sketches`, { title: PRIVATE_MAP, scope: 'private' });
-      await post(owner, `/api/v1/sketches/${privateMap.id}/thoughts`, { text: PRIVATE_MAP, x: 0, y: 0 });
+      // Ada's own map kept from before C-75 (#1688).
+      const privateMap = await oldMap({ workspaceId: ws.id, userId: owner.id, title: PRIVATE_MAP });
+      await oldThought({ workspaceId: ws.id, sketchId: privateMap.id, userId: owner.id, text: PRIVATE_MAP });
       const opened = await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [lead.id] } });
       assert.ok(opened.status === 201 || opened.status === 200, `open DM: ${opened.status}`);
       await post(owner, `/api/v1/dms/${(opened.json as { id: string }).id}/messages`, { body: DM, clientMessageId: randomUUID() });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ASSISTANT_RUN_CHANGED_EVENT, type AssistantChange, type AssistantRun, type AssistantRunKind, type PersonalAssistantStatus } from '@flux/contracts';
+import { ASSISTANT_RUN_CHANGED_EVENT, type AssistantChange, type AssistantRun, type InvokeAssistantRunCommand, type PersonalAssistantStatus } from '@flux/contracts';
 import { streamLive, useStreamEvents } from '../api/stream';
 import {
   askAssistant, dismissAnswer, getAssistantStatus, getRun, listPlaceRuns, retryRun, showAnswer, stopRun,
@@ -36,7 +36,7 @@ export interface ConversationAssistant {
   stopBehind(): Promise<void>;
   /** Changes whenever the stream resynced: the conversation's runs were read again. */
   tick: number;
-  ask(prompt: string, options?: { kind?: AssistantRunKind; continuesRunId?: string; clientRunId?: string }): Promise<AssistantRun>;
+  ask(prompt: string, options?: { kind?: InvokeAssistantRunCommand['kind']; continuesRunId?: string; clientRunId?: string }): Promise<AssistantRun>;
   stop(): Promise<void>;
   retry(runId: string): Promise<void>;
   /** Puts the line of a run that ended away. */

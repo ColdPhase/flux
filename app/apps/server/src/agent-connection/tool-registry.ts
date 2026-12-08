@@ -27,14 +27,6 @@ const RUN_EFFECT_DESCRIPTIONS: Record<string, string> = {
   flux_create_doc: 'Start one Wiki page in this project. Its text is the document only: a question to the people or what you will do next goes in your answer, never in the page.',
   flux_update_doc: 'Save the next version of one Wiki page at the version you last read (the complete new text, the document only).',
   flux_delete_doc: 'Delete one Wiki page for everyone (deleting always waits for your owner\'s OK).',
-  flux_create_map: 'Create one shared map in this project.',
-  flux_rename_map: 'Rename one map at the version you last read.',
-  flux_add_thought: 'Add one thought to a map, optionally linked from another thought.',
-  flux_update_thought: 'Change one thought at the version you last read.',
-  flux_remove_thought: 'Remove one thought (deleting always waits for your owner\'s OK).',
-  flux_move_thoughts: 'Move thoughts on a map, each at the version you last read.',
-  flux_link_thoughts: 'Link two thoughts of one map.',
-  flux_unlink_thoughts: 'Remove one link (deleting always waits for your owner\'s OK).',
   flux_create_unit: 'Hand one task to one of your owner\'s own agents (execute, review or plan) at the task version you last read. The authority is this run: '
     + 'there is no bootstrap. The agent still has to claim it itself. It may need your owner\'s OK first; the result then says so.',
 };

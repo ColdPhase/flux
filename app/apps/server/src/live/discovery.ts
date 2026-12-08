@@ -30,7 +30,7 @@ export interface LiveDiscoveryPage {
 
 /**
  * Lists active sessions for one currently readable project. Each anchor is checked again:
- * a sketch may have become private since the session started. A cursor must itself still be
+ * a task or a page may have gone since the session started. A cursor must itself still be
  * visible, so it cannot reveal the position or identity of a hidden session.
  */
 export async function discoverLiveSessions(
@@ -139,7 +139,7 @@ const CALL_LINES = 50;
 
 /**
  * The newest calls of a space's conversation (calls of the space itself), or of one task's discussion (F-041 point 6), for a reader who
- * can read the space (and the task) now. A call at a map or a page has no line.
+ * can read the space (and the task) now. A call at a page has no line.
  */
 export async function listCallLines(db: Database, media: Pick<LiveMedia, 'participants'>, principal: Principal, projectId: string,
   taskId: string | null): Promise<LiveCallLinesResponse> {
@@ -151,7 +151,7 @@ export async function listCallLines(db: Database, media: Pick<LiveMedia, 'partic
   }
   const sessions = schema.liveSessions;
   const place: SQL = taskId !== null ? eq(sessions.workId, taskId)
-    : and(isNull(sessions.conversationId), isNull(sessions.workId), isNull(sessions.sketchId), isNull(sessions.docId))!;
+    : and(isNull(sessions.conversationId), isNull(sessions.workId), isNull(sessions.docId))!;
   const rows = await db.select().from(sessions).where(and(eq(sessions.projectId, projectId), place))
     .orderBy(desc(sessions.createdAt), desc(sessions.id)).limit(CALL_LINES);
   const items = await Promise.all(rows.map(async (row): Promise<LiveCallLine> => {

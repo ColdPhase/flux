@@ -25,7 +25,6 @@ import { LinkPreviews, MessageText } from './MessageText';
 import { onSent, outboxView, useComposerDraft, type PendingSend } from '../composer/draft';
 import { getReturnSummary, saveReturnPoint } from '../returns/api';
 import { useProjectShell } from '../project/data';
-import { useAddToMap } from '../project/addToMap';
 import { CallLineItem } from '../live/callLines';
 import { foldEntries, foldSummary, firstUnread, noticeSource, rootAuthor, sourcePhrase } from './conversationEvents';
 import { NewBelow, UnreadDivider, arrivedBelow, openAtUnread, useNewBelow } from './unreadReading';
@@ -849,7 +848,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
           {/* Only an empty conversation asks where to start: a task or a decision card is already a start (v0.2.1 audit), and so is the person's own
               agent at work or its private answer (founder check, Hubert 2026-11-17: the empty state stood under the answer card and touched it). */}
           {entries.length || stream.hasOlder || outbox.pending.length || end ? null
-            : <EmptyState icon="chat" mascot="hello" title="Where do we start?"><p>Write anything to start. {audience === 'You' && project.visibility !== 'workspace' ? 'The people you add to this space will see it too. ' : ''}Any message can later become a task, a decision or a thought on the map.</p></EmptyState>}
+            : <EmptyState icon="chat" mascot="hello" title="Where do we start?"><p>Write anything to start. {audience === 'You' && project.visibility !== 'workspace' ? 'The people you add to this space will see it too. ' : ''}Any message can later become a task or a decision.</p></EmptyState>}
         </section>
       </div>
     </div>
@@ -1000,8 +999,6 @@ const RootItem = memo(function RootItem(props: RootItemProps | QueuedRootProps) 
   const message = stored?.root.message;
   const name = stored && message ? stored.author(message) : '';
   const writable = !!stored;
-  const mapDraft = useAddToMap(stored?.project ?? null);
-  const addToMap = stored && message ? () => mapDraft({ messageId: message.id, body: message.body }) : undefined;
   // Edit and Delete are the author's, on a message that is still there (#1006).
   const own = useOwnMessage(stored && message && message.authorId === stored.meId && !message.removedAt ? {
     body: message.body, hasFiles: !!message.files?.length, focusId: `message-${message.id}`,
@@ -1009,7 +1006,7 @@ const RootItem = memo(function RootItem(props: RootItemProps | QueuedRootProps) 
   } : null);
   const actions = stored && message ? {
     projectId: stored.project.id, message, writable, onCreateWork: () => void stored.makeWork.create(message),
-    onReply: () => stored.onOpen(stored.root, true), onAddToMap: addToMap, onEdit: own.onEdit, onDelete: own.onDelete, removed: !!message.removedAt,
+    onReply: () => stored.onOpen(stored.root, true), onEdit: own.onEdit, onDelete: own.onDelete, removed: !!message.removedAt,
   } : null;
   // The same hooks run for the queued root and the stored one, so the stored root keeps the queued root's list item.
   const touch = useTouchActions(actions);

@@ -1,47 +1,41 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
-import type { Conversation, ConversationMessage, ConversationRootWindow, CreatedThought, Dm, DmMessage, Project, Sketch, Workspace } from '@flux/contracts';
+import type { Conversation, ConversationMessage, ConversationRootWindow, Dm, DmMessage, Project, Workspace } from '@flux/contracts';
 import { pool } from './support/db.js';
+import { oldMap, oldReferences, oldThought } from './support/old-map.js';
 import { addMember, expectStatus, grant, removeFromSpace, person, project, workspace, type Person } from './support/people.js';
 
-// Message references (#469, F-026 §6): a message cites a map thought (a message was citable too until #867 removed Cite). Only the kind and
-// the id are stored; the card (title, author, place, where it opens) is made for each reader after that reader's own access to the target is
-// decided, so a reference never reveals a thought its reader cannot read, whether the sketch is in another project, a direct message or private.
+// Message references (#469, F-026 §6) after C-75 (#1688) removed the map: nothing new cites a map thought, and a message that cited one
+// before keeps its rows (only the kind and the id). Its card is the thought's first line and its map's title, as plain words that open
+// nothing, made for each reader after that reader's own access to the thought is decided, so a card never shows a thought its reader may not read.
 
-const REFUSED = { code: 'REFERENCE_UNAVAILABLE', status: 404 };
-
-describe('message references', () => {
+describe('message references kept from before the map was removed', () => {
   let ada: Person;       // owns the workspace; reads everything below
-  let jonas: Person;     // contributor on the open project; no grant on the restricted one
+  let jonas: Person;     // member of the workspace; no grant on the restricted project
   let marek: Person;     // member with a contributor grant on the restricted project only
   let kai: Person;       // member of the workspace, in no DM and on no restricted project
-  let dave: Person;      // owner of another workspace
   let ws: Workspace;
-  let other: Workspace;
   let open: Project;       // workspace-visible: every member reads and writes it
   let secret: Project;     // restricted: Ada and Marek
   let dmAdaJonas: Dm;
 
-  const sketch = async (who: Person, body: Record<string, unknown>, workspaceId = ws.id) =>
-    expectStatus(await who.browser.request('POST', `/api/v1/workspaces/${workspaceId}/sketches`, { body }), 201, 'create sketch') as Sketch;
-  const thought = async (who: Person, sketchId: string, text: string) =>
-    (expectStatus(await who.browser.request('POST', `/api/v1/sketches/${sketchId}/thoughts`, { body: { text, x: 10, y: 10 } }), 201, 'add thought') as CreatedThought).thought;
-  const start = async (who: Person, projectId: string, body: string, references?: unknown[]) =>
-    who.browser.request('POST', `/api/v1/projects/${projectId}/conversations`, { body: { body, clientMessageId: randomUUID(), ...(references ? { references } : {}) } });
-  const reply = async (who: Person, conversationId: string, body: string, references?: unknown[], clientMessageId = randomUUID()) =>
-    who.browser.request('POST', `/api/v1/conversations/${conversationId}/messages`, { body: { body, clientMessageId, ...(references ? { references } : {}) } });
-  const started = async (who: Person, projectId: string, body: string, references?: unknown[]) =>
-    expectStatus(await start(who, projectId, body, references), 201, 'start') as Conversation;
+  const map = (who: Person, title: string, projectId?: string) => oldMap({ workspaceId: ws.id, userId: who.id, title, projectId });
+  const thought = async (who: Person, sketchId: string, text: string) => (await oldThought({ workspaceId: ws.id, sketchId, userId: who.id, text })).id;
+  const started = async (who: Person, projectId: string, body: string) =>
+    expectStatus(await who.browser.request('POST', `/api/v1/projects/${projectId}/conversations`, { body: { body, clientMessageId: randomUUID() } }), 201, 'start') as Conversation;
   const read = async (who: Person, conversationId: string) =>
     expectStatus(await who.browser.request('GET', `/api/v1/conversations/${conversationId}`), 200, 'read') as Conversation;
-  const say = async (who: Person, dmId: string, body: string, references?: unknown[]) =>
-    who.browser.request('POST', `/api/v1/dms/${dmId}/messages`, { body: { body, clientMessageId: randomUUID(), ...(references ? { references } : {}) } });
+  /** A conversation whose opening message cited these thoughts. */
+  const citing = async (who: Person, projectId: string, body: string, thoughtIds: string[]) => {
+    const conversation = await started(who, projectId, body);
+    await oldReferences({ workspaceId: ws.id, projectMessageId: conversation.messages[0]!.id, thoughtIds });
+    return conversation;
+  };
 
   before(async () => {
-    [ada, jonas, marek, kai, dave] = await Promise.all(['ref-ada', 'ref-jonas', 'ref-marek', 'ref-kai', 'ref-dave'].map(person));
+    [ada, jonas, marek, kai] = await Promise.all(['ref-ada', 'ref-jonas', 'ref-marek', 'ref-kai'].map(person));
     ws = await workspace(ada, 'Community garden');
-    other = await workspace(dave, 'Elsewhere');
     for (const member of [jonas, marek, kai]) await addMember(ada, ws.id, member, 'member');
     open = await project(ada, ws.id, 'Garden sensors', 'workspace');
     secret = await project(ada, ws.id, 'Board matters', 'restricted');
@@ -49,147 +43,78 @@ describe('message references', () => {
     dmAdaJonas = expectStatus(await ada.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [jonas.id] } }), 201) as Dm;
   });
 
-  test('a message cites a thought: the card is made for the reader, with its title, author, place and where it opens', async () => {
-    const map = await sketch(ada, { title: 'Enclosure ideas', scope: 'project', projectId: open.id });
-    const idea = await thought(ada, map.id, 'Solar panel on the enclosure?\nSecond line stays out of the title');
-    const conversation = await started(jonas, open.id, 'What about this one?', [{ kind: 'thought', id: idea.id }]);
-    const card = conversation.messages[0]!.references![0]!;
+  test('a kept reference is a card of words for the reader: the first line, its author and its map, and nothing to open', async () => {
+    const enclosure = await map(ada, 'Enclosure ideas', open.id);
+    const idea = await thought(ada, enclosure.id, 'Solar panel on the enclosure?\nSecond line stays out of the title');
+    const conversation = await citing(jonas, open.id, 'What about this one?', [idea]);
+    const card = (await read(jonas, conversation.id)).messages[0]!.references![0]!;
     assert.deepEqual(card, { kind: 'thought', state: 'available', title: 'Solar panel on the enclosure?', author: 'ref-ada', at: card.state === 'available' ? card.at : '',
-      place: 'Enclosure ideas', target: { type: 'thought', sketchId: map.id, thoughtId: idea.id } });
-    // The same card in the project's stream and the thread, for another reader of the project.
+      place: 'Enclosure ideas' }, 'no target: the card opens nothing');
+    // The same card in the space's stream and the thread, for another reader of the space.
     const roots = expectStatus(await kai.browser.request('GET', `/api/v1/projects/${open.id}/conversation-roots`), 200) as ConversationRootWindow;
     assert.deepEqual(roots.roots.find((root) => root.conversationId === conversation.id)!.message.references, [card]);
     assert.deepEqual((await read(kai, conversation.id)).messages[0]!.references, [card]);
-    const stored = await pool.query('SELECT kind, target_id, position FROM message_references WHERE project_message_id = $1', [conversation.messages[0]!.id]);
-    assert.deepEqual(stored.rows, [{ kind: 'thought', target_id: idea.id, position: 0 }], 'only the kind and the id are stored, nothing of the target');
+    const plain = await started(ada, open.id, 'Plain');
+    assert.equal('references' in plain.messages[0]!, false, 'no empty list is added to a message that cites nothing');
   });
 
-  test('the sender must be able to read the target now: every other answer is the same 404, so it tells nothing about the target', async () => {
-    const boardMap = await sketch(ada, { title: 'Board sketch', scope: 'project', projectId: secret.id });
-    const boardIdea = await thought(ada, boardMap.id, 'Only the board reads this');
-    const map = await sketch(ada, { title: 'Private notes', scope: 'private' });
-    const mine = await thought(ada, map.id, 'My own private thought');
-    const body = (references: unknown[]) => ({ body: 'Trying to cite', clientMessageId: randomUUID(), references });
-    const refused: string[] = [];
-    // Jonas has no grant on the restricted project: a thought of its sketch, a thought of someone else's private sketch and an id that does not exist.
-    for (const reference of [{ kind: 'thought', id: boardIdea.id }, { kind: 'thought', id: mine.id }, { kind: 'thought', id: randomUUID() }]) {
-      const response = await jonas.browser.request('POST', `/api/v1/projects/${open.id}/conversations`, { body: body([reference]) });
-      assert.equal(response.status, REFUSED.status, response.text);
-      assert.equal((response.json as { code: string }).code, REFUSED.code);
-      refused.push(response.text);
+  test('nothing new cites a thought: a message, a reply, a task\'s discussion and a direct message with references are refused, and nothing is written', async () => {
+    const enclosure = await map(ada, 'Refused map', open.id);
+    const idea = await thought(ada, enclosure.id, 'Not citable now');
+    const references = [{ kind: 'thought', id: idea }];
+    const root = await started(ada, open.id, 'Thread for refusals');
+    const task = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${open.id}/work`, { body: { title: 'Check the vent' } }), 201) as { id: string };
+    const attempts: [string, string, Record<string, unknown>][] = [
+      ['start', `/api/v1/projects/${open.id}/conversations`, {}],
+      ['reply', `/api/v1/conversations/${root.id}/messages`, {}],
+      ['discussion', `/api/v1/work/${task.id}/discussion`, { kind: 'text' }],
+      ['direct message', `/api/v1/dms/${dmAdaJonas.id}/messages`, {}],
+    ];
+    for (const [name, path, extra] of attempts) {
+      const response = await ada.browser.request('POST', path, { body: { body: 'Citing the map', clientMessageId: randomUUID(), ...extra, references } });
+      assert.equal(response.status, 400, `${name}: ${response.text.slice(0, 160)}`);
     }
-    assert.equal(new Set(refused).size, 1, 'the three answers are identical');
-    assert.equal(refused[0]!.includes(boardIdea.id), false);
-    // Another workspace's thought is not citable either, even by its own reader.
-    const elsewhere = await sketch(dave, { title: 'Elsewhere map', scope: 'private' }, other.id);
-    const foreign = await thought(dave, elsewhere.id, 'Another workspace');
-    const absentAnswer = (await start(jonas, open.id, 'Cite absent', [{ kind: 'thought', id: randomUUID() }])).text;
-    for (const reference of [{ kind: 'thought', id: foreign.id }]) {
-      const response = await start(jonas, open.id, 'Cite foreign', [reference]);
-      assert.equal(response.status, 404);
-      assert.equal(response.text, absentAnswer, 'another workspace\'s id answers exactly like an absent one');
-    }
-    assert.equal((await start(dave, open.id, 'Dave is not in this workspace', [])).status, 404);
-    const own = mine;
-    // A person cites their own private thought; nobody else sees it.
-    const sent = await started(ada, open.id, 'Thinking about this one', [{ kind: 'thought', id: own.id }]);
-    assert.equal(sent.messages[0]!.references![0]!.state, 'available');
-    const forKai = await read(kai, sent.id);
-    assert.deepEqual(forKai.messages[0]!.references, [{ kind: 'thought', state: 'unavailable' }]);
-    assert.equal(JSON.stringify(forKai).includes('Mine'), false);
-    assert.equal(JSON.stringify(forKai).includes(own.id), false);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM message_references WHERE target_id = $1', [idea])).rows[0].n, 0);
   });
 
-  test('access is decided again at every read: a revoked grant and a removed thought turn the card unavailable', async () => {
-    const map = await sketch(ada, { title: 'Board sketch', scope: 'project', projectId: secret.id });
-    const idea = await thought(ada, map.id, 'Raise the fee by 5%');
+  test('access is decided at every read: another space\'s thought, someone\'s own map, a revoked grant and a removed thought are the same unavailable card', async () => {
+    const board = await map(ada, 'Board sketch', secret.id);
+    const fee = await thought(ada, board.id, 'Raise the fee by 5%');
+    const hold = await thought(ada, board.id, 'Hold the fee');
+    const own = await map(ada, 'Private notes');
+    const mine = await thought(ada, own.id, 'My own private thought');
+    // A message of the open space cited the board's thought and Ada's own: Kai reads the space but neither of them.
+    const cited = await citing(ada, open.id, 'Thinking about these', [fee, mine]);
+    assert.deepEqual((await read(ada, cited.id)).messages[0]!.references!.map((card) => card.state), ['available', 'available']);
+    const forKai = await read(kai, cited.id);
+    assert.deepEqual(forKai.messages[0]!.references, [{ kind: 'thought', state: 'unavailable' }, { kind: 'thought', state: 'unavailable' }]);
+    for (const hidden of ['Raise the fee', 'Board sketch', 'private thought', 'Private notes', fee, mine]) assert.equal(JSON.stringify(forKai).includes(hidden), false, hidden);
+    // A reply in the restricted space, in the order it cited them.
     const root = await started(ada, secret.id, 'Fee discussion');
-    const second = await thought(ada, map.id, 'Hold the fee');
-    const sent = expectStatus(await reply(marek, root.id, 'Citing the sketch twice', [{ kind: 'thought', id: idea.id }, { kind: 'thought', id: second.id }]), 201) as ConversationMessage;
-    assert.deepEqual(sent.references!.map((card) => card.state), ['available', 'available']);
-    assert.deepEqual((await read(ada, root.id)).messages.at(-1)!.references!.map((card) => card.kind), ['thought', 'thought'], 'in the order attached');
-    // Marek's access goes: he no longer reads the project at all.
+    const sent = expectStatus(await marek.browser.request('POST', `/api/v1/conversations/${root.id}/messages`, { body: { body: 'Citing the sketch twice', clientMessageId: randomUUID() } }), 201) as ConversationMessage;
+    await oldReferences({ workspaceId: ws.id, projectMessageId: sent.id, thoughtIds: [fee, hold] });
+    assert.deepEqual((await read(marek, root.id)).messages.at(-1)!.references!.map((card) => card.state === 'available' && card.title), ['Raise the fee by 5%', 'Hold the fee']);
+    // Marek's access goes: he no longer reads the space at all.
     await removeFromSpace(ada, secret.id, marek);
     expectStatus(await marek.browser.request('GET', `/api/v1/conversations/${root.id}`), 404);
-    // The thought is removed from its map: the card is unavailable, the one beside it is not.
-    await pool.query('DELETE FROM sketch_thoughts WHERE id = $1', [idea.id]);
+    // The thought is removed from its map: its card is unavailable, the one beside it is not.
+    await pool.query('DELETE FROM sketch_thoughts WHERE id = $1', [fee]);
     assert.deepEqual((await read(ada, root.id)).messages.at(-1)!.references!.map((card) => card.state), ['unavailable', 'available']);
     // The citing message owns its rows.
     await pool.query('DELETE FROM project_conversations WHERE id = $1', [root.id]);
-    const left = await pool.query('SELECT count(*)::int AS n FROM message_references WHERE project_message_id = $1', [sent.id]);
-    assert.equal(left.rows[0].n, 0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM message_references WHERE project_message_id = $1', [sent.id])).rows[0].n, 0);
   });
 
-  test('a direct message may cite a thought too, and a thought of a DM\'s sketch is read by its participants only', async () => {
-    const map = await sketch(ada, { title: 'Enclosure ideas', scope: 'project', projectId: open.id });
-    const idea = await thought(ada, map.id, 'Vent on the north wall');
-    const sent = expectStatus(await say(jonas, dmAdaJonas.id, 'This one', [{ kind: 'thought', id: idea.id }]), 201) as DmMessage;
-    assert.deepEqual(sent.references!.map((item) => item.state), ['available']);
+  test('a direct message that cited a thought shows its card to the DM\'s participants, in the DM and its thread', async () => {
+    const enclosure = await map(ada, 'Enclosure ideas', open.id);
+    const idea = await thought(ada, enclosure.id, 'Vent on the north wall');
+    const sent = expectStatus(await jonas.browser.request('POST', `/api/v1/dms/${dmAdaJonas.id}/messages`, { body: { body: 'This one', clientMessageId: randomUUID() } }), 201) as DmMessage;
+    await oldReferences({ workspaceId: ws.id, dmMessageId: sent.id, thoughtIds: [idea] });
     const page = expectStatus(await ada.browser.request('GET', `/api/v1/dms/${dmAdaJonas.id}`), 200) as Dm;
-    assert.deepEqual(page.messages.find((item) => item.id === sent.id)!.references, sent.references);
-    // Marek reads none of the DM; and a reply thread in the DM carries cards too.
-    expectStatus(await marek.browser.request('GET', `/api/v1/dms/${dmAdaJonas.id}`), 404);
-    const threadReply = expectStatus(await ada.browser.request('POST', `/api/v1/dms/${dmAdaJonas.id}/threads/${sent.id}/replies`,
-      { body: { body: 'In the thread', clientMessageId: randomUUID(), references: [{ kind: 'thought', id: idea.id }] } }), 201) as DmMessage;
-    assert.equal(threadReply.references![0]!.state, 'available');
+    const card = page.messages.find((item) => item.id === sent.id)!.references;
+    assert.deepEqual(card?.map((item) => item.state === 'available' && [item.title, item.place]), [['Vent on the north wall', 'Enclosure ideas']]);
+    expectStatus(await marek.browser.request('GET', `/api/v1/dms/${dmAdaJonas.id}`), 404, 'Marek reads none of the DM');
     const thread = expectStatus(await jonas.browser.request('GET', `/api/v1/dms/${dmAdaJonas.id}/threads/${sent.id}`), 200) as { root: DmMessage; replies: DmMessage[] };
-    assert.equal(thread.root.references!.length, 1);
-    assert.equal(thread.replies[0]!.references![0]!.state, 'available');
-  });
-
-  test('a task\'s discussion cites too, with the same rules, and its bound conversation shows the card', async () => {
-    const map = await sketch(ada, { title: 'Task map', scope: 'project', projectId: open.id });
-    const idea = await thought(ada, map.id, 'Vent on the north wall');
-    const task = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${open.id}/work`, { body: { title: 'Check the vent' } }), 201) as { id: string };
-    const contribute = (who: Person, references: unknown[], clientMessageId = randomUUID()) =>
-      who.browser.request('POST', `/api/v1/work/${task.id}/discussion`, { body: { body: 'See the map idea', clientMessageId, kind: 'text', references } });
-    const first = expectStatus(await contribute(jonas, [{ kind: 'thought', id: idea.id }]), 201) as ConversationMessage;
-    assert.deepEqual(first.references!.map((card) => [card.kind, card.state]), [['thought', 'available']]);
-    const conversation = await read(ada, first.conversationId);
-    assert.deepEqual(conversation.messages.at(-1)!.references, first.references, 'the bound conversation reads the same card');
-    // The same refusal as everywhere else: Jonas cannot cite the board's thought.
-    const boardMap = await sketch(ada, { title: 'Board notes', scope: 'project', projectId: secret.id });
-    const boardIdea = await thought(ada, boardMap.id, 'Board-only note');
-    const refused = await contribute(jonas, [{ kind: 'thought', id: boardIdea.id }]);
-    assert.equal(refused.status, 404);
-    assert.equal((refused.json as { code: string }).code, 'REFERENCE_UNAVAILABLE');
-    // A retry replays the stored message with its card.
-    const retryId = randomUUID();
-    const sent = expectStatus(await contribute(jonas, [{ kind: 'thought', id: idea.id }], retryId), 201) as ConversationMessage;
-    const again = expectStatus(await contribute(jonas, [{ kind: 'thought', id: idea.id }], retryId), 201) as ConversationMessage;
-    assert.equal(again.id, sent.id);
-    assert.deepEqual(again.references, sent.references);
-  });
-
-  test('a retry repeats the same message with its cards; another set of references under the same id is a conflict', async () => {
-    const map = await sketch(ada, { title: 'Retry map', scope: 'project', projectId: open.id });
-    const one = await thought(ada, map.id, 'First');
-    const two = await thought(ada, map.id, 'Second');
-    const root = await started(ada, open.id, 'Thread for retries');
-    const clientMessageId = randomUUID();
-    const first = expectStatus(await reply(ada, root.id, 'Cites one', [{ kind: 'thought', id: one.id }], clientMessageId), 201) as ConversationMessage;
-    const again = expectStatus(await reply(ada, root.id, 'Cites one', [{ kind: 'thought', id: one.id.toUpperCase() }], clientMessageId), 201) as ConversationMessage;
-    assert.equal(again.id, first.id);
-    assert.deepEqual(again.references, first.references);
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM message_references WHERE project_message_id = $1', [first.id])).rows[0].n, 1);
-    assert.equal((await reply(ada, root.id, 'Cites one', [{ kind: 'thought', id: two.id }], clientMessageId)).status, 409);
-    assert.equal((await reply(ada, root.id, 'Cites one', undefined, clientMessageId)).status, 409);
-  });
-
-  test('the list is bounded, distinct and exact', async () => {
-    const map = await sketch(ada, { title: 'Bounds', scope: 'project', projectId: open.id });
-    const ideas = [];
-    for (let index = 0; index < 5; index++) ideas.push(await thought(ada, map.id, `Idea ${index}`));
-    const refs = ideas.map((idea) => ({ kind: 'thought', id: idea.id }));
-    assert.equal((await start(ada, open.id, 'Five is too many', refs)).status, 400);
-    assert.equal((await start(ada, open.id, 'Four is the limit', refs.slice(0, 4))).status, 201);
-    assert.equal((await start(ada, open.id, 'Twice', [refs[0]!, refs[0]!])).status, 400);
-    assert.equal((await start(ada, open.id, 'Wrong kind', [{ kind: 'task', id: ideas[0]!.id }])).status, 400);
-    assert.equal((await start(ada, open.id, 'A message is not citable (#867)', [{ kind: 'message', id: ideas[0]!.id }])).status, 400);
-    assert.equal((await start(ada, open.id, 'Not an id', [{ kind: 'thought', id: 'nope' }])).status, 400);
-    assert.equal((await start(ada, open.id, 'Extra key', [{ kind: 'thought', id: ideas[0]!.id, title: 'forged' }])).status, 400);
-    assert.equal((await start(ada, open.id, 'Not a list', undefined)).status, 201, 'a message without references is unchanged');
-    const plain = await started(ada, open.id, 'Plain');
-    assert.equal('references' in plain.messages[0]!, false, 'no empty list is added to a message that cites nothing');
+    assert.deepEqual(thread.root.references, card);
   });
 });

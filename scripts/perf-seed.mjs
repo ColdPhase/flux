@@ -6,8 +6,8 @@
 // deployment people use.
 //
 // Volume (#298): one workspace with 3 people and 10 projects; 2,000 messages in 100 threads of
-// one project; 500 tasks (300 in that project, 200 across the others) with owners; a project map
-// of 200 linked thoughts; 50 docs with 3 versions each; 20 source pages; notifications follow from
+// one project; 500 tasks (300 in that project, 200 across the others) with owners (no map since
+// C-75, #1688); 50 docs with 3 versions each; 20 source pages; notifications follow from
 // the replies, mentions and assignments. The content is deterministic; ids are not.
 //
 // Input (environment): FLUX_PERF_API (default http://127.0.0.1:8080), FLUX_PUBLIC_ORIGIN,
@@ -22,7 +22,6 @@ const THREADS = 100;
 const MESSAGES_PER_THREAD = 20;
 const MAIN_TASKS = 300;
 const OTHER_TASKS = 200;
-const THOUGHTS = 200;
 const DOCS = 50;
 const DOC_VERSIONS = 3;
 const MATERIALS = 20;
@@ -183,23 +182,6 @@ await lanes(MAIN_TASKS + OTHER_TASKS, async (index) => {
 });
 console.log(`  ${MAIN_TASKS + OTHER_TASKS} tasks (${Date.now() - started} ms)`);
 
-// A project map with 200 thoughts, each linked to an earlier one.
-const sketch = await ada.session.expect('POST', `/api/v1/workspaces/${ws.id}/sketches`, { title: 'Where the sensors go', scope: 'project', projectId: main.id });
-const thoughtIds = [];
-const first = await ada.session.expect('POST', `/api/v1/sketches/${sketch.id}/thoughts`, { text: 'Six sensors for twelve beds', x: 0, y: 0 });
-thoughtIds.push(first.thought.id);
-for (let index = 1; index < THOUGHTS; index++) {
-  const person = people[index % 3];
-  const parent = thoughtIds[Math.floor((index - 1) / 3)];
-  const created = await person.session.expect('POST', `/api/v1/sketches/${sketch.id}/thoughts`, {
-    text: `Thought ${index + 1}: ${topics[index % topics.length]}`,
-    x: 260 * (1 + Math.floor(Math.log(index + 1) / Math.log(3))), y: 90 * (index % 40) - 1800,
-    linkFrom: { thoughtId: parent, label: index % 4 === 0 ? 'because' : null },
-  });
-  thoughtIds.push(created.thought.id);
-}
-console.log(`  map with ${THOUGHTS} thoughts (${Date.now() - started} ms)`);
-
 // 50 docs with 3 versions each, edited by different people.
 const docIds = [];
 await lanes(DOCS, async (index) => {
@@ -232,7 +214,7 @@ await lanes(MATERIALS, async (index) => {
 console.log(`  ${MATERIALS} source pages (${Date.now() - started} ms)`);
 
 console.log(`FLUX_PERF_SEED ${JSON.stringify({
-  workspaceId: ws.id, mainProjectId: main.id, projectIds: projects.map((p) => p.id), sketchId: sketch.id,
-  threads: threadIds.length, tasks: taskIds.length, thoughts: thoughtIds.length, docs: docIds.length,
+  workspaceId: ws.id, mainProjectId: main.id, projectIds: projects.map((p) => p.id),
+  threads: threadIds.length, tasks: taskIds.length, docs: docIds.length,
   people: people.map(({ name, email, id }) => ({ name, email, id })), seconds: Math.round((Date.now() - started) / 1000),
 })}`);

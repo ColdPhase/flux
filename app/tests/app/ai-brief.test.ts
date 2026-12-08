@@ -60,7 +60,7 @@ const base: BriefInput = {
   kind: 'ask', tools: [...READS, ...CHANGES, ...WEB], webSearch: true, agentName: 'Assistant', agentId: AGENT_ID, ownerName: OWNER, now: NOW, timeZone: 'Europe/Warsaw',
   place: space(THREAD_ID), task: null, scheduleTitle: null,
   agent: { name: 'Assistant', instructions: 'Answer briefly. Use metric units.', memory: ['The north barrel is the reference barrel.'] },
-  prompt: 'Co ustaliliśmy w sprawie kamery?', requestedAt: new Date('2026-11-08T09:01:30Z'), messages: [], leftOut: false, turns: [], earlier: null, thought: null,
+  prompt: 'Co ustaliliśmy w sprawie kamery?', requestedAt: new Date('2026-11-08T09:01:30Z'), messages: [], leftOut: false, turns: [], earlier: null,
 };
 const dm = { ...base, place: { kind: 'dm' as const, others: ['Kai Weber'], thread: false }, tools: DM_TOOLS, messages: DM_MESSAGES, prompt: 'Help me answer Kai politely in German.' };
 /** A direct message with the four messages the fence tests read. */
@@ -77,7 +77,6 @@ const CASES: Record<string, BriefInput> = {
   'runtime-space-thread': base,
   'runtime-space-thread-no-search': { ...base, webSearch: false },
   'runtime-space-main-conversation': { ...base, place: space(null), prompt: 'What is new since Friday?' },
-  'runtime-space-map-thought': { ...base, kind: 'map_thought', thought: { sketchId: 'k-1', thoughtId: 't-1' }, prompt: 'Is this worth a test?' },
   'runtime-dm': dm,
   'runtime-dm-thread': { ...dm, place: { kind: 'dm', others: ['Kai Weber'], thread: true }, leftOut: true },
   'runtime-chat': chat,

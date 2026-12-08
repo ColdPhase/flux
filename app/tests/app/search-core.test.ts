@@ -73,13 +73,12 @@ test('an unknown type is refused with INVALID_TYPE and a known one is kept', () 
   assert.equal(normalizeSearch({ q: 'a', type: '' as never }).type, null);
 });
 
-test('a bad place is refused with INVALID_PLACE; project, dm and private are accepted', () => {
-  for (const place of ['project:not-a-uuid', 'folder:' + UUID, 'private-ish', 'project:']) {
+test('a bad place is refused with INVALID_PLACE; project and dm are accepted, and private (a person\'s own map) is gone with the map (C-75)', () => {
+  for (const place of ['project:not-a-uuid', 'folder:' + UUID, 'private-ish', 'private', 'project:']) {
     assert.throws(() => normalizeSearch({ q: 'a', place }), refusal('INVALID_PLACE'), place);
   }
   assert.deepEqual(normalizeSearch({ q: 'a', place: `project:${UUID}` }).place, { type: 'project', id: UUID });
   assert.deepEqual(normalizeSearch({ q: 'a', place: `dm:${UUID.toUpperCase()}` }).place, { type: 'dm', id: UUID });
-  assert.deepEqual(normalizeSearch({ q: 'a', place: 'private' }).place, { type: 'private' });
 });
 
 test('a bad author is refused with INVALID_AUTHOR; human and agent are accepted', () => {
@@ -127,7 +126,7 @@ test('the words a query names are marked in any longer form, with or without acc
 const reader: Principal = { kind: 'human', id: 'ari' };
 const message = (text: string): SearchRow => ({
   position: { score: '0.5', at: '2026-11-01 10:00:00+00', id: '1' }, kind: 'message', workspaceId: 'w', workspaceName: 'W', objectId: 'm1', parentId: 'c1',
-  projectId: 'p1', projectName: 'Lamp', dmName: null, sketchTitle: null, workNumber: null, version: null, currentVersion: null, status: null,
+  projectId: 'p1', projectName: 'Lamp', dmName: null, workNumber: null, version: null, currentVersion: null, status: null,
   title: [], snippet: [{ text, match: false }], hasBody: true, authorName: 'Ada', author: null, at: new Date('2026-11-01T10:00:00Z'),
 });
 

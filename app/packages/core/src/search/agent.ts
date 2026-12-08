@@ -7,12 +7,12 @@ import { searchPlaceOf, SEARCH_SOURCES } from './sources.js';
 // the query's meaning and what a hit is told as; the server decides, on every call, which audiences the caller may read (never this file) and
 // labels each author as people see them (#1160).
 
-/** The kinds an agent may ask for. A map covers its thoughts, a message a direct message too (in a run in that DM). Not people, not a space's own row. */
-export const AGENT_SEARCH_KINDS = ['message', 'doc', 'file', 'task', 'decision', 'map'] as const;
+/** The kinds an agent may ask for. A message covers a direct message too (in a run in that DM). Not people, not a space's own row. */
+export const AGENT_SEARCH_KINDS = ['message', 'doc', 'file', 'task', 'decision'] as const;
 export type AgentSearchKind = typeof AGENT_SEARCH_KINDS[number];
 
 const KIND_ROWS: Record<AgentSearchKind, SearchKind[]> = {
-  message: ['message', 'dm_message'], doc: ['doc'], file: ['file'], task: ['work'], decision: ['decision'], map: ['sketch', 'thought'],
+  message: ['message', 'dm_message'], doc: ['doc'], file: ['file'], task: ['work'], decision: ['decision'],
 };
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -179,12 +179,12 @@ export function markedText(parts: SearchText | null): string {
 /** Who wrote a hit, as the server labelled them for this space (#1160). */
 export interface AgentHitAuthor { kind: 'human' | 'agent'; id: string; name: string }
 
-/** The kind an agent is told: its own words for a task and a map, a direct message is a message of a place that is a direct message. */
+/** The kind an agent is told: its own word for a task, a direct message is a message of a place that is a direct message. */
 const KIND_WORD: Record<SearchKind, string> = {
-  project: 'space', message: 'message', dm_message: 'message', doc: 'doc', file: 'file', work: 'task', decision: 'decision', sketch: 'map', thought: 'thought', person: 'person',
+  project: 'space', message: 'message', dm_message: 'message', doc: 'doc', file: 'file', work: 'task', decision: 'decision', person: 'person',
 };
 
-/** The kinds of hit an answer may cite (C-62): a message of a space, a Wiki page, a task, a decision. A direct message, a material, a map and a thought carry none. */
+/** The kinds of hit an answer may cite (C-62): a message of a space, a Wiki page, a task, a decision. A direct message and a material carry none. */
 const CITE_OF: Partial<Record<SearchKind, CiteKind>> = { message: 'message', doc: 'doc', work: 'task', decision: 'decision' };
 
 export interface AgentHit {
@@ -223,7 +223,7 @@ export interface AgentHit {
 /** One row as the model is told it: compact, with only what it can use. The author is the server's label, never the raw name. */
 export function agentHit(row: SearchRow, author: AgentHitAuthor | null): AgentHit {
   const source = SEARCH_SOURCES[row.kind];
-  // A message or a thought is its text: the matching part is the hit. Any other kind has a title and, when it has a body, a snippet of it.
+  // A message is its text: the matching part is the hit. Any other kind has a title and, when it has a body, a snippet of it.
   const text = markedText(source.textIsTitle && !row.snippet?.length ? row.title : row.snippet);
   const title = source.textIsTitle ? '' : markedText(row.title).replace(/\*\*/g, '');
   const place = searchPlaceOf(row);
@@ -249,7 +249,7 @@ export function agentHit(row: SearchRow, author: AgentHitAuthor | null): AgentHi
   };
 }
 
-/** The audiences of the agent kinds only: spaces and their maps (people and a person's own places are not searched for an agent). */
+/** The audiences of the agent kinds only: spaces (people and a person's own places are not searched for an agent). */
 export function agentSearchAudiences<C>(audiences: readonly SearchAudience<C>[]): SearchAudience<C>[] {
-  return audiences.filter((audience) => audience.type === 'project' || audience.type === 'sketch');
+  return audiences.filter((audience) => audience.type === 'project');
 }

@@ -1,9 +1,8 @@
 #!/bin/sh
-# TEST ONLY (#228): the enabled live map/wiki candidate in its own Compose project.
+# TEST ONLY (#228): the enabled live Wiki candidate in its own Compose project.
 #
 #   ./scripts/check_live_editing.sh [module ...]
-#       Live-mode browser modules (default: test_live_editing test_live_map_projection
-#       test_live_map_selection test_live_map_delivery_order) against an API with live editing and
+#       Live-mode browser modules (default: test_live_editing) against an API with live editing and
 #       diagnostic instrumentation on.
 #   ./scripts/check_live_editing.sh --two-api
 #       The Gate 3 cross-process fixture (app/tests/app/live/two-api.test.ts) against two API
@@ -104,8 +103,8 @@ $compose up -d --wait api
 $compose run --rm --no-deps -w /work/tests/ui ui-test python3 company_setup.py
 
 if [ -z "$latency" ]; then
-  [ "$#" -gt 0 ] || set -- test_live_editing test_live_map_projection test_live_map_selection test_live_map_delivery_order
-  # FLUX_LIVE_EDITING_SHOTS=/absolute/dir keeps the modules' screenshots (the cursor module writes them).
+  [ "$#" -gt 0 ] || set -- test_live_editing
+  # FLUX_LIVE_EDITING_SHOTS=/absolute/dir keeps the modules' screenshots.
   shots=""
   if [ -n "${FLUX_LIVE_EDITING_SHOTS:-}" ]; then mkdir -p "$FLUX_LIVE_EDITING_SHOTS"; shots="-v $FLUX_LIVE_EDITING_SHOTS:/screenshots:z -e FLUX_UI_SCREENSHOTS=/screenshots"; fi
   # shellcheck disable=SC2086

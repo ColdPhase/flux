@@ -473,7 +473,7 @@ function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onDe
 }
 
 function MenuRow({ label, run, busy, more, describedBy, icon }: { label: string; run(): void; busy?: boolean; more?: boolean; describedBy?: string; icon?: IconName }) {
-  // A menu's rows lead with their icon, as the maps' and the "…" menus' do (founder direction 2026-11-17 visual review).
+  // A menu's rows lead with their icon, as the "…" menus' do (founder direction 2026-11-17 visual review).
   return (
     <button type="button" role="menuitem" className={`wiki-menu__row${icon ? ' wiki-menu__row--icon' : ''}`} onClick={run} aria-busy={busy || undefined} aria-haspopup={more ? 'menu' : undefined}
       aria-describedby={describedBy}>{icon ? <Icon name={icon} size={15} /> : null}<span className="wiki-menu__t">{label}</span>{more ? <Icon name="chevron-right" size={14} /> : null}</button>

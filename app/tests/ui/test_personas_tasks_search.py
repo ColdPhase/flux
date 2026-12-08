@@ -202,7 +202,7 @@ class PersonasTasksSearch(unittest.TestCase):
         expect(page.get_by_role("button", name="Search", exact=True)).to_be_visible()
         page.keyboard.press("Control+k")
         dialog = page.get_by_role("dialog", name="Search", exact=True)
-        expect(dialog).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(dialog).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
         dialog.get_by_role("combobox", name="Search", exact=True).fill("December")
         option = dialog.locator("[role=option].sr", has_text=DECISION)
         expect(option).to_be_visible()

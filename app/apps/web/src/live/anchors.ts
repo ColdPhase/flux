@@ -1,7 +1,6 @@
 import { plainMessageText, type LiveContextRef, type LivePresentationRef } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { getConversation } from '../conversations/api';
-import { getSketch } from '../api/sketches';
 import { getDoc } from '../docs/api';
 import { getWork } from '../work/api';
 import { getProject } from '../project/api';
@@ -24,7 +23,7 @@ export interface LiveAnchor {
 export interface Presentable {
   ref: LivePresentationRef;
   label: string;
-  /** "task", "doc v4", "3 thoughts on the map". */
+  /** "task", "doc v4". */
   what: string;
 }
 
@@ -32,7 +31,6 @@ export const KIND_WORD: Record<AnchorKind, string> = {
   space: 'space',
   conversation: 'conversation',
   work: 'task',
-  sketch: 'map',
   doc: 'doc',
 };
 
@@ -47,7 +45,6 @@ export function anchorPath(anchor: Pick<LiveAnchor, 'projectId' | 'context'>): s
     case 'space': return `/projects/${projectId}`;
     case 'conversation': return `/projects/${projectId}/conversations/${context.id}`;
     case 'work': return `/projects/${projectId}/tasks?open=work:${context.id}`;
-    case 'sketch': return `/projects/${projectId}/map/${context.id}`;
     case 'doc': return `/projects/${projectId}/docs/${context.id}`;
   }
 }
@@ -68,7 +65,6 @@ export async function anchorLabel(projectId: string, context: LiveContextRef, si
       case 'space': return context.id === projectId ? (await getProject(context.id, signal)).name : null;
       case 'conversation': return excerpt(plainMessageText((await getConversation(context.id, signal)).firstMessageBody));
       case 'work': return (await getWork(context.id, signal)).title;
-      case 'sketch': return (await getSketch(context.id, signal)).title;
       case 'doc': {
         const doc = await getDoc(context.id, signal);
         return doc.projectId === projectId ? doc.title : null;
@@ -85,8 +81,6 @@ export interface ResolvedFragment {
   what: string;
   /** Where the recipient reads it; null when it cannot be opened in Flux any more. */
   path: string | null;
-  /** Sketch thoughts the presenter pointed at. */
-  selected?: string[];
   /** The heading of a live Wiki page the presenter has in view (`section-N`; 0: the top), C-79. */
   section?: number;
 }
@@ -112,15 +106,6 @@ export async function resolveFragment(projectId: string, ref: LivePresentationRe
         // A saved version, shown from History (every saved source is a page since #1508).
         const latest = doc.version === ref.version;
         return { label: doc.title, what: latest ? 'Wiki page' : `Wiki page · earlier version ${ref.version}`, path: latest ? page : `${page}/versions/${ref.version}` };
-      }
-      case 'sketch': {
-        const sketch = await getSketch(ref.id, signal);
-        const present = new Set(sketch.thoughts.map((thought) => thought.id));
-        const selected = (ref.selectedThoughtIds ?? []).filter((id) => present.has(id));
-        const count = selected.length;
-        const what = count === 0 ? 'map' : count === 1 ? `1 thought on the map` : `${count} thoughts on the map`;
-        const first = count === 1 ? sketch.thoughts.find((thought) => thought.id === selected[0])?.text : null;
-        return { label: first ? excerpt(first, 60) : sketch.title, what: first ? `thought on “${excerpt(sketch.title, 40)}”` : what, path: `/projects/${projectId}/map/${sketch.id}`, selected };
       }
       case 'message':
         // Messages have no location endpoint yet; Flux does not offer showing one (#62 notes).

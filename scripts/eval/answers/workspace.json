@@ -1,5 +1,5 @@
 {
-  "_about": "What the answer-accuracy evaluation (#1295) adds to the retrieval bench's 10,000-message space (scripts/eval/retrieval): a ninth person, a handbook space, Wiki pages, tasks with discussions, decisions, maps, files whose facts are only inside the file, and messages placed at ages relative to the day of the run (the relative-date category, founder request 2026-11-13). Times: `days_ago` (that many days before the run, at `time`), `month_offset`+`day` (that day of the month `month_offset` months before the run's month), `last_week_day` (0 = Monday of the week before the run's week). Every fact here is invented.",
+  "_about": "What the answer-accuracy evaluation (#1295) adds to the retrieval bench's 10,000-message space (scripts/eval/retrieval): a ninth person, a handbook space, Wiki pages, tasks with discussions, decisions, files whose facts are only inside the file, and messages placed at ages relative to the day of the run (the relative-date category, founder request 2026-11-13). Times: `days_ago` (that many days before the run, at `time`), `month_offset`+`day` (that day of the month `month_offset` months before the run's month), `last_week_day` (0 = Monday of the week before the run's week). Every fact here is invented.",
   "people": {"maurycy": ["Maurycy Lis", "member"]},
   "spaces": {"firma": ["Firma", "workspace", {}]},
   "timed_messages": [
@@ -62,16 +62,6 @@
   "decisions": [
     {"key": "d_warranty", "space": "gdansk", "author": "ada", "title": "Gwarancja 36 miesięcy dla klientów samorządowych", "rationale": "Przetargi wymagają co najmniej 36 miesięcy gwarancji; rezerwa na naprawy to 2% ceny."},
     {"key": "d_usbc", "space": "czujniki", "author": "jonas", "title": "USB-C as the only service port from hardware revision D", "rationale": "Fewer cables for installers; micro-USB broke in 4% of field returns."}
-  ],
-  "maps": [
-    {"key": "m_2027", "space": "czujniki", "author": "ada", "title": "Pomysły na 2027", "thoughts": [
-      {"key": "m_2027_orchard", "text": "Stacja dla sadowników z czujnikiem zwilżenia liści"},
-      {"key": "m_2027_subscription", "text": "Abonament na dane: 9 zł miesięcznie za stację"},
-      {"key": "m_2027_imgw", "text": "Partnerstwo z IMGW na wymianę danych"}]},
-    {"key": "m_web", "space": "www", "author": "sarah", "title": "Website ideas", "thoughts": [
-      {"key": "m_web_livemap", "text": "Live map of every public station, refreshed every 10 minutes"},
-      {"key": "m_web_blog", "text": "Blog in Polish and English"},
-      {"key": "m_web_stories", "text": "Customer stories: irrigation in Sopot"}]}
   ],
   "files": [
     {"key": "f_plastmet_offer", "conv": "czujniki-main", "author": "bogdan", "when": {"days_ago": 25, "time": "12:40"}, "message": "Oferta od Plastmetu na obudowy w załączniku.", "name": "Oferta_Plastmet_obudowy.pdf", "type": "pdf",

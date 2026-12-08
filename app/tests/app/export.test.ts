@@ -23,12 +23,13 @@ import { pool as connectionPool } from './support/db.js';
 import { Browser, type ClientResponse } from './support/http.js';
 import { createConnection } from './support/mcp-actions.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { editPage, savePage } from './support/pages.js';
 
 // Project export (issue #123): only a manager exports; the document and bundle hold the
 // project's conversation, Wiki pages with versions, project sketches with thoughts and
-// links, work, decisions with links, members and provenance, and never another
-// project, a DM or a private sketch (checked with distinctive tokens).
+// links (kept from before C-75 removed the map), work, decisions with links, members and provenance,
+// and never another project, a DM or a private sketch (checked with distinctive tokens).
 
 const post = (someone: Person, path: string, body: unknown, headers?: Record<string, string>) => someone.browser.request('POST', path, { body, headers });
 const json = <T>(response: ClientResponse, status: number, label?: string) => expectStatus(response, status, label) as T;
@@ -112,20 +113,24 @@ describe('project export', () => {
     json(await post(partner, `/api/v1/conversations/${conversation.id}/messages`,
       { body: token('MESSAGE-two'), clientMessageId: randomUUID(), source: { materialId, version: 1 } }), 201, 'reply');
 
-    const sketch = json<{ id: string }>(await post(owner, `/api/v1/workspaces/${ws.id}/sketches`, { title: token('SKETCH-title'), scope: 'project', projectId: lamp.id }), 201, 'sketch');
-    sketchId = sketch.id;
-    const root = json<{ thought: { id: string } }>(await post(owner, `/api/v1/sketches/${sketchId}/thoughts`, { text: token('THOUGHT-root'), x: 0, y: 0 }), 201, 'thought');
-    const leaf = json<{ thought: { id: string } }>(await post(partner, `/api/v1/sketches/${sketchId}/thoughts`,
-      { text: token('THOUGHT-leaf'), x: 240, y: 0, linkFrom: { thoughtId: root.thought.id, label: 'because' } }), 201, 'linked thought');
-    thoughtIds = [root.thought.id, leaf.thought.id];
+    // A map of the space with two linked thoughts, kept from before C-75 (#1688) removed the map: the export keeps it.
+    sketchId = (await oldMap({ workspaceId: ws.id, userId: owner.id, title: token('SKETCH-title'), projectId: lamp.id })).id;
+    const root = await oldThought({ workspaceId: ws.id, sketchId, userId: owner.id, text: token('THOUGHT-root') });
+    const leaf = await oldThought({ workspaceId: ws.id, sketchId, userId: partner.id, text: token('THOUGHT-leaf'), x: 240 });
+    await connectionPool.query(`INSERT INTO sketch_links (id, workspace_id, sketch_id, from_id, to_id, label, created_by_user_id) VALUES ($1, $2, $3, $4, $5, 'because', $6)`,
+      [randomUUID(), ws.id, sketchId, root.id, leaf.id, partner.id]);
+    thoughtIds = [root.id, leaf.id];
     // A private sketch: never exported.
-    const secret = json<{ id: string }>(await post(owner, `/api/v1/workspaces/${ws.id}/sketches`, { title: token('PRIVATESKETCH-title'), scope: 'private' }), 201, 'private sketch');
-    json(await post(owner, `/api/v1/sketches/${secret.id}/thoughts`, { text: token('PRIVATESKETCH-thought'), x: 0, y: 0 }), 201, 'private thought');
+    const secret = await oldMap({ workspaceId: ws.id, userId: owner.id, title: token('PRIVATESKETCH-title') });
+    await oldThought({ workspaceId: ws.id, sketchId: secret.id, userId: owner.id, text: token('PRIVATESKETCH-thought') });
 
     const messages = json<{ messages: { id: string }[] }>(await owner.browser.request('GET', `/api/v1/conversations/${conversation.id}`), 200).messages;
     work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, {
-      title: token('WORK-title'), owner: { kind: 'human', id: partner.id }, sources: [{ type: 'message', id: messages[0]!.id }, { type: 'thought', id: thoughtIds[0]! }],
+      title: token('WORK-title'), owner: { kind: 'human', id: partner.id }, sources: [{ type: 'message', id: messages[0]!.id }],
     }), 201, 'work');
+    // The task was made from a thought too, before C-75.
+    await connectionPool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
+      VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, work.id, thoughtIds[0], owner.id]);
     decision = json<Decision>(await post(partner, `/api/v1/projects/${lamp.id}/decisions`, { title: token('DECISION-title'), rationale: token('DECISION-rationale'), affects: [work.id] }), 201, 'decision');
     decision = json<Decision>(await post(owner, `/api/v1/decisions/${decision.id}/accept`, {}, { 'if-match': `"${decision.version}"` }), 200, 'accept');
     // The task is finished with the one line of what came of it (#868): the line opens the task's own thread (#154).

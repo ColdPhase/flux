@@ -30,9 +30,7 @@ class NativeDetailsJourney(unittest.TestCase):
         api(cls.ctx,"PATCH",f"/api/v1/docs/{cls.material}",{"title":"Shield measurement notes, revised","body":"Second cable run","expectedVersion":1})
         convo=api(cls.ctx,"POST",cls.root+"/conversations",{"body":"Compare the earliest measurements before ordering another sensor.","clientMessageId":str(uuid.uuid4())},201)
         cls.conversation=convo["id"];cls.message=convo["messages"][0]["id"]
-        sketch=api(cls.ctx,"POST",f"/api/v1/workspaces/{ws}/sketches",{"title":"Sensing options","scope":"project","projectId":cls.project},201)["id"]
-        cls.sketch=sketch;cls.thought=api(cls.ctx,"POST",f"/api/v1/sketches/{sketch}/thoughts",{"text":"Try the same shield with both low-light runs","x":0,"y":0},201)["thought"]["id"]
-        sources=[{"type":"message","id":cls.message},{"type":"material","id":cls.material,"version":1},{"type":"material","id":cls.material,"version":2},{"type":"thought","id":cls.thought}]
+        sources=[{"type":"message","id":cls.message},{"type":"material","id":cls.material,"version":1},{"type":"material","id":cls.material,"version":2}]
         cls.target=api(cls.ctx,"POST",cls.root+"/work",{"title":"Compare both shielded sensor runs","outcome":"A measured comparison of both low-light shielded runs, with original evidence.","owner":{"kind":"human","id":cls.user},"sources":sources,"related":[sources[0]]},201)
         cls.target=api(cls.ctx,"PATCH",f"/api/v1/work/{cls.target['id']}",{"status":"blocked","blocker":"Waiting for the same camera firmware","expectedVersion":cls.target["version"]})
         cls.works=[cls.target]
@@ -96,7 +94,6 @@ class NativeDetailsJourney(unittest.TestCase):
                 expect(panel).to_contain_text(self.target["outcome"]);expect(panel.get_by_role("button",name="Owner",exact=True)).to_contain_text("Ada Kowalska")
                 expect(panel.get_by_role("region",name="Also linked").get_by_role("link")).to_have_attribute("href",f"/projects/{self.project}/conversations/{self.conversation}#message-{self.message}")
                 for version in (1,2):expect(panel.locator(f'a[href="/materials/{self.material}/versions/{version}"]')).to_have_count(1)
-                expect(panel.locator(f'a[href="/projects/{self.project}/map/{self.sketch}#thought-{self.thought}"]')).to_have_count(1)
                 nav=panel.get_by_role("navigation",name="Object relationship pages");union=set()
                 while True:
                     self.ready(panel);stamp=panel.locator("[data-detail-relations-observed-at]").get_attribute("data-detail-relations-observed-at")

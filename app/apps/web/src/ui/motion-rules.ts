@@ -52,18 +52,18 @@ export function cssTimeToMs(value: string): number {
 /**
  * What the content area is showing, for deciding whether a navigation switched it (#593 AC-3, #863). A project view, a
  * top-level place and a Settings section are each one view; opening a thread beside the conversation, a page inside
- * the Wiki, a sketch inside the Map or a message's link inside the Inbox stays in the view it is in. Search and hash
+ * the Wiki or a message's link inside the Inbox stays in the view it is in. Search and hash
  * never matter. Another project's view is a different view.
  */
 export function routeView(pathname: string): string {
   const path = pathname.replace(/\/+$/, '') || '/';
-  const project = /^\/projects\/([^/]+)(?:\/(tasks|map|docs|agents|github|live))?(?:\/|$)/.exec(path);
+  const project = /^\/projects\/([^/]+)(?:\/(tasks|docs|agents|github|live))?(?:\/|$)/.exec(path);
   if (project) return `/projects/${project[1]}/${project[2] ?? 'conversation'}`;
   const dm = /^\/dm\/(?!new$)([^/]+)(?:\/|$)/.exec(path);
   if (dm) return `/dm/${dm[1]}`;
   const material = /^\/materials\/([^/]+)/.exec(path);
   if (material) return `/materials/${material[1]}`;
-  const place = /^\/(tasks|map|docs|inbox|dm|projects)(?:\/|$)/.exec(path);
+  const place = /^\/(tasks|docs|inbox|dm|projects)(?:\/|$)/.exec(path);
   if (place && !path.startsWith('/dm/new')) return `/${place[1]}`;
   return path;
 }

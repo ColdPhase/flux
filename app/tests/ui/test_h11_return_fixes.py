@@ -13,7 +13,7 @@ phone (390 x 844, touch):
   another page (Inbox); Back brings it back.
 * H11-9: a decision proposed and accepted together is one card with a line under it, not two
   identical cards; the owner's face in the task panel shows her initials, not "M(" from "(you)".
-* A phone's long press is one level: Reply in thread, Create task, Add to map and Copy link (#867).
+* A phone's long press is one level: Reply in thread, Create task, Copy link, Copy text and Pin (#867; no Add to map since C-75).
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ TASK = "Design the reminder email"
 DUE = "4 Nov 2026"
 OPEN_RULE = "Drop shift swapping"
 DECIDED = "Launch on 21 November"
-PHONE_MENU = ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin"]
+PHONE_MENU = ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin"]
 
 
 class ReturnFixes(unittest.TestCase):
@@ -199,7 +199,7 @@ class ReturnFixes(unittest.TestCase):
 
     # ---------------------------------------------------------------- phone message menu
 
-    def test_04_a_phone_long_press_is_one_level_and_add_to_map_leads_to_the_map(self) -> None:
+    def test_04_a_phone_long_press_is_one_level(self) -> None:
         page = self.page(phone=True)
         page.goto(f"/projects/{self.ids['project']}")
         bubble = page.locator(f"#message-{self.ids['message']} .message-bubble > .message-body")
@@ -209,13 +209,11 @@ class ReturnFixes(unittest.TestCase):
         menu = page.get_by_role("menu", name="Message actions")
         expect(menu).to_be_visible()
         names = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
-        self.assertEqual(names, PHONE_MENU, "one level (#867): the computer's two toolbar actions, then Add to map and Copy link")
+        self.assertEqual(names, PHONE_MENU, "one level (#867): the computer's two toolbar actions, then the copies and Pin")
         self.assertEqual(menu.get_by_role("menuitem", name="More…").count(), 0)
         for box in menu.get_by_role("menuitem").evaluate_all("items => items.map(el => el.getBoundingClientRect().height)"):
             self.assertGreaterEqual(box, 44, "a touch target")
         shot(page, "h11-phone-menu")
-        menu.get_by_role("menuitem", name="Add to map").click()
-        expect(page).to_have_url(re.compile(f"/projects/{self.ids['project']}/map/"))
 
 if __name__ == "__main__":
     unittest.main()

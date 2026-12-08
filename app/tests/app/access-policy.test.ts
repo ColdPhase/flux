@@ -23,12 +23,24 @@ import {
   revokeProjectGrant,
   type Principal,
 } from '@flux/core';
-import { sketchUseCases } from '../../apps/server/src/sketches/adapters.js';
+import { workUseCases } from '../../apps/server/src/work/adapters.js';
 import { db, insertedHuman, pool } from './support/db.js';
+import { oldMap } from './support/old-map.js';
 import { interleave as interleaveOn } from './support/locks.js';
 
 // Policy contract and agent principals exercised directly against PostgreSQL (issue #29).
-// Agent authentication is a later task, so agents are driven through core methods here.
+// Agent authentication is a later task, so agents are driven through core methods here. The object they write is a task in a
+// space (it was a map until C-75 removed the map, #1688).
+
+/** Tasks through the core use cases: made, renamed at a version, and read. */
+function tasksOf(conn: Database) {
+  const work = workUseCases(conn);
+  return {
+    create: (who: Principal, projectId: string, title: string) => work.createWork(who, projectId, { title }),
+    rename: (who: Principal, id: string, title: string, expected: number) => work.updateWork(who, id, { title }, expected),
+    get: (who: Principal, id: string) => work.getWork(who, id),
+  };
+}
 function agentPrincipal(id: string): Principal {
   return { id, kind: 'agent' };
 }
@@ -50,29 +62,27 @@ describe('an agent has exactly its owner\'s rights', () => {
     const board = await createProject(admin, ws.id, { name: 'Board', visibility: 'restricted' }, db, accessPorts);
     const hidden = await createProject(admin, ws.id, { name: 'Hidden', visibility: 'restricted' }, db, accessPorts);
     await grantProject(admin, board.id, { principal: { kind: 'human', id: human.id }, role: 'contributor' }, db, accessPorts);
-    const maps = sketchUseCases(db);
-    const inOpen = await maps.create(admin, ws.id, { title: 'in open', scope: 'project', projectId: open.id });
-    const minutes = await maps.create(admin, ws.id, { title: 'Board minutes', scope: 'project', projectId: board.id });
-    const secret = await maps.create(admin, ws.id, { title: 'hidden', scope: 'project', projectId: hidden.id });
-    const adminOwn = await maps.create(admin, ws.id, { title: 'admin private', scope: 'private' });
+    const tasks = tasksOf(db);
+    const inOpen = await tasks.create(admin, open.id, 'in open');
+    const minutes = await tasks.create(admin, board.id, 'Board minutes');
+    const secret = await tasks.create(admin, hidden.id, 'hidden');
 
     const agent = await createAgent(human, ws.id, { name: 'Personal helper' }, db, accessPorts);
     assert.deepEqual(agent.owner, { kind: 'human', id: human.id });
     const bot = agentPrincipal(agent.id);
     assert.deepEqual((await listProjects(bot, ws.id, {}, db, accessPorts)).items.map((p) => [p.name, p.access]).sort(),
       [['Board', 'contributor'], ['Open', 'contributor']], 'the owner\'s projects at the owner\'s levels, and nothing else');
-    assert.equal((await maps.get(bot, minutes.id)).id, minutes.id);
-    assert.equal((await maps.rename(bot, minutes.id, { title: 'x', expectedVersion: minutes.version })).title, 'x', 'the owner writes here, so its agent does');
-    assert.equal((await maps.rename(bot, inOpen.id, { title: 'agent edit', expectedVersion: inOpen.version })).title, 'agent edit');
-    for (const id of [secret.id, adminOwn.id]) await assert.rejects(maps.get(bot, id), NotFoundError);
+    assert.equal((await tasks.get(bot, minutes.id)).id, minutes.id);
+    assert.equal((await tasks.rename(bot, minutes.id, 'x', minutes.version)).title, 'x', 'the owner writes here, so its agent does');
+    assert.equal((await tasks.rename(bot, inOpen.id, 'agent edit', inOpen.version)).title, 'agent edit');
+    await assert.rejects(tasks.get(bot, secret.id), NotFoundError);
     await assert.rejects(getProject(bot, hidden.id, db, accessPorts), NotFoundError, 'never more than its owner');
-    const own = await maps.create(bot, ws.id, { title: 'agent map', scope: 'project', projectId: open.id });
+    const own = await tasks.create(bot, open.id, 'agent task');
     assert.equal(own.createdBy.id, agent.id);
-    await assert.rejects(maps.create(bot, ws.id, { title: 'agent private', scope: 'private' }), ForbiddenError, 'agents never own a private map');
     await assert.rejects(createWorkspace(bot, { name: 'Agent workspace' }, db, accessPorts), ForbiddenError);
 
     await revokeAgent(human, agent.id, db, accessPorts);
-    await assert.rejects(maps.get(bot, inOpen.id), NotFoundError, 'revoked agent');
+    await assert.rejects(tasks.get(bot, inOpen.id), NotFoundError, 'revoked agent');
     assert.deepEqual(await listWorkspaces(bot, db, accessPorts), []);
   });
 
@@ -109,18 +119,18 @@ describe('an agent has exactly its owner\'s rights', () => {
       await addMember(admin, ws.id, { userId: human.id, role: 'member' }, db, accessPorts);
       const open = await createProject(admin, ws.id, { name: 'Open', visibility: 'restricted' }, db, accessPorts);
       await grantProject(admin, open.id, { principal: { kind: 'human', id: human.id }, role: 'contributor' }, db, accessPorts);
-      const maps = sketchUseCases(db);
-      const item = await maps.create(admin, ws.id, { title: 'Plan', scope: 'project', projectId: open.id });
+      const tasks = tasksOf(db);
+      const item = await tasks.create(admin, open.id, 'Plan');
       const bot = agentPrincipal((await createAgent(human, ws.id, { name: 'Helper' }, db, accessPorts)).id);
-      const own = await maps.create(bot, ws.id, { title: 'agent own', scope: 'project', projectId: open.id });
-      assert.equal((await maps.rename(bot, item.id, { title: 'before', expectedVersion: item.version })).title, 'before');
+      const own = await tasks.create(bot, open.id, 'agent own');
+      assert.equal((await tasks.rename(bot, item.id, 'before', item.version)).title, 'before');
 
       await lose(admin, ws.id, open.id, human.id);
-      await assert.rejects(maps.rename(bot, item.id, { title: 'after', expectedVersion: item.version + 1 }), NotFoundError, 'it no longer sees the project at all');
-      await assert.rejects(maps.get(bot, own.id), NotFoundError, 'not even its own map');
+      await assert.rejects(tasks.rename(bot, item.id, 'after', item.version + 1), NotFoundError, 'it no longer sees the project at all');
+      await assert.rejects(tasks.get(bot, own.id), NotFoundError, 'not even its own task');
       assert.deepEqual(await authorize(bot, 'project.read', { type: 'project', id: open.id }, accessReader(db)), { allowed: false, visible: false });
       assert.equal((await listProjects(bot, ws.id, {}, db, accessPorts).catch(() => ({ items: [] }))).items.length, 0);
-      assert.equal((await sketchRow(item.id)).title, 'before', 'nothing was written after the loss');
+      assert.equal((await taskRow(item.id)).title, 'before', 'nothing was written after the loss');
     });
   }
 
@@ -131,41 +141,41 @@ const interleave = <A, B>(first: (tx: Database) => Promise<A>, second: () => Pro
 
 interface RaceCase {
   writer: Principal;
-  sketchId: string;
+  workId: string;
   change: (db: Database) => Promise<unknown>;
   refused: typeof NotFoundError | typeof ForbiddenError;
 }
 
-async function sketchRow(id: string) {
-  const [row] = await db.select().from(schema.sketches).where(eq(schema.sketches.id, id));
+async function taskRow(id: string) {
+  const [row] = await db.select().from(schema.projectWorkItems).where(eq(schema.projectWorkItems.id, id));
   return row!;
 }
 
 /** Access change committed while the write had already decided: the write commits, the change waits. */
-async function writeThenChange({ writer, sketchId, change, refused }: RaceCase) {
-  const { version } = await sketchRow(sketchId);
+async function writeThenChange({ writer, workId, change, refused }: RaceCase) {
+  const { version } = await taskRow(workId);
   const { firstResult, secondResult } = await interleave(
-    (tx) => sketchUseCases(tx).rename(writer, sketchId, { title: 'decided under the old access', expectedVersion: version }),
+    (tx) => tasksOf(tx).rename(writer, workId, 'decided under the old access', version),
     () => change(db));
   assert.equal(firstResult.title, 'decided under the old access');
   assert.equal(secondResult.error, null, 'the access change completes after the write');
-  assert.equal((await sketchRow(sketchId)).title, 'decided under the old access');
-  await assert.rejects(sketchUseCases(db).rename(writer, sketchId, { title: 'after the change', expectedVersion: version + 1 }), refused, 'the next write sees the change');
+  assert.equal((await taskRow(workId)).title, 'decided under the old access');
+  await assert.rejects(tasksOf(db).rename(writer, workId, 'after the change', version + 1), refused, 'the next write sees the change');
 }
 
 /** Access change uncommitted when the write starts: the write waits and is then refused. */
-async function changeThenWrite({ writer, sketchId, change, refused }: RaceCase) {
-  const before = await sketchRow(sketchId);
+async function changeThenWrite({ writer, workId, change, refused }: RaceCase) {
+  const before = await taskRow(workId);
   const { secondResult } = await interleave(
     (tx) => change(tx),
-    () => sketchUseCases(db).rename(writer, sketchId, { title: 'must not commit', expectedVersion: before.version }));
+    () => tasksOf(db).rename(writer, workId, 'must not commit', before.version));
   assert.ok(secondResult.error instanceof refused, `the write is refused with ${refused.name}, got ${String(secondResult.error)}`);
-  const after = await sketchRow(sketchId);
+  const after = await taskRow(workId);
   assert.equal(after.title, before.title);
   assert.equal(after.version, before.version, 'no write committed under stale access');
 }
 
-describe('access changes are serialized with map writes (two connections)', () => {
+describe('access changes are serialized with task writes (two connections)', () => {
   /** A member's agent writes in a restricted project through its owner's grant: changing the owner's access is what changes the agent's. */
   async function agentCase(label: string) {
     const owner = await insertedHuman(`${label}-owner`);
@@ -176,42 +186,42 @@ describe('access changes are serialized with map writes (two connections)', () =
     const grant = await grantProject(owner, room.id, { principal: { kind: 'human', id: member.id }, role: 'contributor' }, db, accessPorts);
     const agent = await createAgent(member, ws.id, { name: 'Racer' }, db, accessPorts);
     const bot = agentPrincipal(agent.id);
-    const item = await sketchUseCases(db).create(bot, ws.id, { title: 'race', scope: 'project', projectId: room.id });
+    const item = await tasksOf(db).create(bot, room.id, 'race');
     return { owner, member, ws, room, bot, grant, item };
   }
 
-  /** A member edits an owner's project map through implicit contributor access (no grant row). */
+  /** A member edits an owner's task through implicit contributor access (no grant row). */
   async function memberCase(label: string) {
     const owner = await insertedHuman(`${label}-owner`);
     const member = await insertedHuman(`${label}-member`);
     const ws = await createWorkspace(owner, { name: label }, db, accessPorts);
     await addMember(owner, ws.id, { userId: member.id, role: 'member' }, db, accessPorts);
     const open = await createProject(owner, ws.id, { name: 'Open', visibility: 'workspace' }, db, accessPorts);
-    const item = await sketchUseCases(db).create(owner, ws.id, { title: 'member race', scope: 'project', projectId: open.id });
-    assert.equal((await sketchUseCases(db).rename(member, item.id, { title: 'implicit access works', expectedVersion: item.version })).version, item.version + 1);
+    const item = await tasksOf(db).create(owner, open.id, 'member race');
+    assert.equal((await tasksOf(db).rename(member, item.id, 'implicit access works', item.version)).version, item.version + 1);
     return { owner, member, ws, open, item };
   }
 
   for (const [order, run] of [['write first', writeThenChange], ['change first', changeThenWrite]] as const) {
     test(`(a) revoking the agent's owner's contributor grant — ${order}`, async () => {
       const { owner, room, bot, grant, item } = await agentCase(`revoke-${order}`);
-      await run({ writer: bot, sketchId: item.id, refused: NotFoundError, change: (tx) => revokeProjectGrant(owner, room.id, grant.id, tx, accessPorts) });
-      await assert.rejects(sketchUseCases(db).get(bot, item.id), NotFoundError);
+      await run({ writer: bot, workId: item.id, refused: NotFoundError, change: (tx) => revokeProjectGrant(owner, room.id, grant.id, tx, accessPorts) });
+      await assert.rejects(tasksOf(db).get(bot, item.id), NotFoundError);
     });
 
     test(`(c) removing the agent's owner from the workspace — ${order}`, async () => {
       const { owner, member, ws, bot, item } = await agentCase(`agent-remove-${order}`);
-      await run({ writer: bot, sketchId: item.id, refused: NotFoundError, change: (tx) => removeMember(owner, ws.id, member.id, tx, accessPorts) });
+      await run({ writer: bot, workId: item.id, refused: NotFoundError, change: (tx) => removeMember(owner, ws.id, member.id, tx, accessPorts) });
     });
 
     test(`(c) changing a member to guest removes default project access — ${order}`, async () => {
       const { owner, member, ws, item } = await memberCase(`guest-${order}`);
-      await run({ writer: member, sketchId: item.id, refused: NotFoundError, change: (tx) => changeRole(owner, ws.id, member.id, { role: 'guest' }, tx, accessPorts) });
+      await run({ writer: member, workId: item.id, refused: NotFoundError, change: (tx) => changeRole(owner, ws.id, member.id, { role: 'guest' }, tx, accessPorts) });
     });
 
     test(`(c) removing the member — ${order}`, async () => {
       const { owner, member, ws, item } = await memberCase(`remove-${order}`);
-      await run({ writer: member, sketchId: item.id, refused: NotFoundError, change: (tx) => removeMember(owner, ws.id, member.id, tx, accessPorts) });
+      await run({ writer: member, workId: item.id, refused: NotFoundError, change: (tx) => removeMember(owner, ws.id, member.id, tx, accessPorts) });
     });
   }
 });
@@ -225,8 +235,9 @@ describe('policy contract', () => {
     await addMember(owner, ws.id, { userId: reader.id, role: 'member' }, db, accessPorts);
     const room = await createProject(owner, ws.id, { name: 'Room', visibility: 'restricted' }, db, accessPorts);
     await grantProject(owner, room.id, { principal: { kind: 'human', id: reader.id }, role: 'contributor' }, db, accessPorts);
-    const item = await sketchUseCases(db).create(owner, ws.id, { title: 'Contract map', scope: 'project', projectId: room.id });
-    const mine = await sketchUseCases(db).create(owner, ws.id, { title: 'owner private', scope: 'private' });
+    // A former map and its author's own one (C-75 keeps their rows; a message that cited a thought still reads them).
+    const item = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'Contract map', projectId: room.id });
+    const mine = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'owner private' });
 
     assert.deepEqual(await authorize(stranger, 'sketch.read', { type: 'sketch', id: item.id }, accessReader(db)), { allowed: false, visible: false });
     assert.deepEqual(await authorize(reader, 'sketch.read', { type: 'sketch', id: item.id }, accessReader(db)), { allowed: true, visible: true });
@@ -257,7 +268,7 @@ describe('database integrity', () => {
     const projectB = await createProject(owner, b.id, { name: 'B project' }, db, accessPorts);
     // F-037: the creator's own admin grant would answer the inserts below with a duplicate first; only the keys are tested.
     await pool.query('DELETE FROM project_grants WHERE project_id = $1', [projectB.id]);
-    const sketchA = await sketchUseCases(db).create(owner, a.id, { title: 'A map', scope: 'private' });
+    const sketchA = await oldMap({ workspaceId: a.id, userId: owner.id, title: 'A map' });
     const projectA = await createProject(owner, a.id, { name: 'A project' }, db, accessPorts);
     const agentB = await createAgent(owner, b.id, { name: 'B agent' }, db, accessPorts);
 

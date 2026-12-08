@@ -107,18 +107,14 @@ async function discover(session) {
   for (const group of ['open', 'in_progress', 'blocked', 'finished']) {
     groups[group] = await session.expect('GET', `/api/v1/projects/${p}/work-view?${query({ purpose: 'tasks', group, mine: false, limit: 50 })}`);
   }
-  const sketches = await session.expect('GET', `/api/v1/workspaces/${ws}/sketches?limit=50&offset=0&projectId=${p}`);
-  const sketchId = sketches.items[0].id;
-  const sketch = await session.expect('GET', `/api/v1/sketches/${sketchId}`);
   const docs = await session.expect('GET', `/api/v1/projects/${p}/docs?limit=100&offset=0`);
   const taskIds = Object.values(groups).flatMap((page) => (page.items ?? page.rows ?? []).map((row) => row.id ?? row.work?.id)).filter(Boolean);
   return {
-    workspaceId: ws, projectId: p, sketchId, docId: docs.items[0].id,
+    workspaceId: ws, projectId: p, docId: docs.items[0].id,
     conversationId: roots.roots.at(-1).conversationId,
     rootMessageIds: roots.roots.map((root) => root.message.id),
     noticeRefs: [...notices.items.map((notice) => `work:${notice.workId}`), ...roots.roots.flatMap((root) => root.task ? [`work:${root.task.workId}`] : [])],
     taskRefs: taskIds.map((id) => `work:${id}`),
-    thoughtIds: (sketch.thoughts ?? []).map((thought) => thought.id),
   };
 }
 
@@ -127,7 +123,7 @@ const get = (label, path) => ({ label, method: 'GET', path });
 /**
  * The views and their requests (#298), from the web app's own loaders and effects (apps/web/src:
  * app/data.ts, project/data.ts, conversations/loader.ts, work/ProjectTasks.tsx and TaskBoard.tsx,
- * sketch/, docs/Wiki.tsx and DocViews.tsx, notifications/, search/). Each inner array is one group
+ * docs/Wiki.tsx and DocViews.tsx, notifications/, search/). Each inner array is one group
  * the app sends at the same time; groups run one after another, as the app's waterfalls do.
  * Cold loads run the shell loader beside the view's own; it is listed once per view here.
  */
@@ -143,7 +139,6 @@ function viewPlan(ids) {
   const projectShell = [
     [get('project', `/api/v1/projects/${p}`)],
     [get('project people', `/api/v1/projects/${p}/people`),
-      get('project sketches', `/api/v1/workspaces/${ws}/sketches?limit=20&offset=0&projectId=${p}`),
       get('project docs', `/api/v1/projects/${p}/docs?limit=100&offset=0`)],
     [get('work summary', `/api/v1/projects/${p}/work-summary`),
       get('needs you', `/api/v1/return?${query({ place: 'project', id: p })}`)],
@@ -151,7 +146,6 @@ function viewPlan(ids) {
   const [associations] = chunks(ids.rootMessageIds);
   const [references] = chunks(ids.noticeRefs);
   const relations = chunks(ids.taskRefs);
-  const thoughts = chunks(ids.thoughtIds);
   return [
     { view: 'Home', groups: [...shell,
       [get('since you left', '/api/v1/return?place=home'), get('assistant', '/api/v1/personal-assistant')]] },
@@ -168,10 +162,6 @@ function viewPlan(ids) {
       ['open', 'in_progress', 'blocked', 'finished'].map((group) =>
         get(`work view ${group}`, `/api/v1/projects/${p}/work-view?${query({ purpose: 'tasks', group, mine: false, limit: 50 })}`)),
       relations.map((objects, index) => get(`work relations ${index + 1}`, `/api/v1/projects/${p}/work-relations?${query({ objects, role: 'source', limit: 100 })}`))] },
-    { view: 'Map', groups: [...shell, ...projectShell,
-      [get('sketch list', `/api/v1/workspaces/${ws}/sketches?limit=50&offset=0&projectId=${p}`)],
-      [get('sketch', `/api/v1/sketches/${ids.sketchId}`)],
-      thoughts.map((thoughtIds, index) => get(`thought tasks ${index + 1}`, `/api/v1/projects/${p}/work-thought-tasks?${query({ thoughtIds })}`))] },
     { view: 'Wiki', groups: [...shell, ...projectShell,
       [get('doc', `/api/v1/docs/${ids.docId}`)]] },
     { view: 'Inbox', groups: [...shell, [get('inbox', '/api/v1/inbox?limit=100')]] },

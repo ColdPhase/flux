@@ -2,7 +2,7 @@
 
 Not a test: scripts/record_demo.sh runs it first, in the Compose stack that `./flux demo` data was just seeded into
 (scripts/flux-demo.mjs: Ada Kowalska the owner, Jonas Berg a member, the space "Community garden sensors" with a
-conversation, a Map and a Wiki page). Everything is made through the public API as the people it belongs to, so access,
+conversation and a Wiki page). Everything is made through the public API as the people it belongs to, so access,
 undo and the domain events behave as for real use, and nothing is drawn over:
 
 * the company is named Riverside Makers, with Basia Wrona (admin) and Tomasz Lis (guest), so People shows four roles;
@@ -10,7 +10,7 @@ undo and the domain events behave as for real use, and nothing is drawn over:
   which makes her Assistant, and adds Planner and Reviewer;
 * the conversation has an update from Jonas, a question from Basia, a question from Jonas (and a last one from Basia in Rain barrel monitor), tasks in every state (three
   made from messages, one that is Planner's), an accepted decision and two that wait for Ada, and a post from Ada's Claude
-  Code ("via Claude Code", through a real OAuth bearer and MCP call); the Map has seven thoughts and the Wiki three pages;
+  Code ("via Claude Code", through a real OAuth bearer and MCP call); the Wiki has three pages;
 * two more spaces, so the sidebar reads like a company's.
 
 The `/ai` answer shared with Show everyone ("Ada's Assistant") is made by the recorded journey (record_demo.py), live, last.
@@ -187,17 +187,6 @@ def build(browser: Browser, admin: BrowserContext) -> dict:
     # The last thing that happened: Basia asks Ada in the other space.
     call(people["basia"], "POST", f"/api/v1/projects/{barrel}/conversations", {"body": PIPE_QUESTION, "clientMessageId": str(uuid.uuid4())})
 
-    # The Map: three more thoughts on the one the demo made.
-    sketch = next(item for item in call(ada, "GET", f"/api/v1/workspaces/{ws}/sketches")["items"] if item["title"] == "Where the sensors go")
-    detail = call(ada, "GET", f"/api/v1/sketches/{sketch['id']}")
-    thoughts = {item["text"]: item["id"] for item in detail.get("thoughts", [])}
-    add = lambda text, x, y, parent, label: call(ada, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts",  # noqa: E731
-                                                  {"text": text, "x": x, "y": y, "linkFrom": {"thoughtId": parent, "label": label}})["thought"]["id"]
-    far = thoughts["Far beds: test LoRa range first"]
-    gateway = add("Gateway on the shed roof", 520, 0, far, "result")
-    add("Second antenna for the far east bed?", 520, 110, gateway, "option")
-    add("Volunteers water on Mondays and Thursdays", 520, -110, thoughts["Raised beds by the fence: overwatered"], "idea")
-
     # The Wiki: two more pages next to the one the demo made.
     rota = None
     for title, body in (("Sensor placement", PLACEMENT_PAGE), ("Volunteer rota", ROTA_PAGE)):
@@ -211,4 +200,4 @@ def build(browser: Browser, admin: BrowserContext) -> dict:
     for request in (people["jonas"], people["basia"]):
         request.dispose()
     return {"workspace": ws, "project": pid, "conversation": root["id"], "tasks": {key: item["id"] for key, item in made.items()},
-            "numbers": {key: item["number"] for key, item in made.items()}, "decision": rule["id"], "sketch": sketch["id"], "doc": rota["id"], "ids": ids}
+            "numbers": {key: item["number"] for key, item in made.items()}, "decision": rule["id"], "doc": rota["id"], "ids": ids}

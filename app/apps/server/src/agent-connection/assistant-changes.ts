@@ -1,13 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ASSISTANT_CHANGE_LIMITS, assistantChangeWords, assistantWorkChangeArgs, plainPreviewText, type AgentJsonValue, type AgentMayDo, type AgentOperation, type AgentPostcondition,
   type AssistantObjectType, type AuthenticatedAgentRuntime } from '@flux/contracts';
-import { agentExecutionRows, agentProjectObjectRows, assistantChangeRows, assistantRemovalRows, eventRepository, sketchRows, taskDiscussionRows, type AssistantChangeRow, type DbExecutor, loadActor, accessReader, type Database, type Transaction } from '@flux/db';
+import { agentExecutionRows, agentProjectObjectRows, assistantChangeRows, assistantRemovalRows, eventRepository, taskDiscussionRows, type AssistantChangeRow, type DbExecutor, loadActor, accessReader, type Database, type Transaction } from '@flux/db';
 import { ASSISTANT_REFUSALS, changedParagraphs, classifyAssistantChange, DomainError, fieldWords, principalKey, type UndoRecord, evaluateProject, redactSecrets, requireSpaceAi, SpaceAiOffError, WAITING_CHANGE_EVENT } from '@flux/core';
 import { nativeConversationsInEventSession } from '../conversation/store.js';
 import { agentFileStorage } from './file-storage.js';
 import { nativeDocsInEventSession } from '../docs/adapters.js';
-import { nativeMapRoomExists, prepareNativeMap } from '../editing/native-map-journal.js';
-import { nativeCapacityRefusal, nativeSketchInEventSession } from '../sketches/adapters.js';
 import { nativeWorkInEventSession } from '../work/adapters.js';
 import { transactionEventSession } from '../work/transaction-events.js';
 import type { ActionInput, NativeActions, Produced } from './action-execution.js';
@@ -61,7 +59,7 @@ export function redactCall<T>(value: T): T {
 }
 
 const created = (title: string): UndoRecord => ({ plan: { kind: 'created' }, before: null, after: title || null });
-/** A map, a decision, a message or a page the assistant made, which only the assistant's Undo can take back (a page also by its owner's delete) while nobody used it (#68, #1021). */
+/** A decision, a message or a page the assistant made, which only the assistant's Undo can take back (a page also by its owner's delete) while nobody used it (#68, #1021). */
 const removal = (title: string, plan: Omit<Extract<UndoRecord['plan'], { kind: 'removal' }>, 'kind'> = {}): UndoRecord => ({ plan: { kind: 'removal', ...plan }, before: null, after: title || null });
 /** A message's words in its change line: its plain text on one line, never a cut-off "**W" of its formatting (v0.2.1 release gate, row 23). */
 const plainExcerpt = (body: string) => {
@@ -95,8 +93,7 @@ const isVersionConflict = (error: unknown) => error instanceof DomainError && er
 
 const OBJECT: Record<string, AssistantObjectType> = {
   'work.create': 'work', 'work.update': 'work', 'decision.propose': 'decision', 'doc.create': 'doc',
-  'doc.update': 'doc', 'doc.delete': 'doc', 'map.create': 'map', 'map.rename': 'map', 'map.thought.create': 'thought', 'map.thought.update': 'thought',
-  'map.thought.delete': 'thought', 'map.positions.update': 'thought', 'map.link.create': 'link', 'map.link.delete': 'link',
+  'doc.update': 'doc', 'doc.delete': 'doc',
   'conversation.create': 'message', 'conversation.reply': 'message', 'cowork.unit.create': 'work', 'cowork.unit.transfer': 'work', 'work.creation.revert': 'work', 'answer.picture.attach': 'picture',
   // #1437: a file on the run's answer, its own object type (migration 0077).
   'answer.file.attach': 'file',
@@ -124,7 +121,7 @@ const workField = (work: WorkView, key: string): unknown =>
   key === 'waitingFor' ? work.waitingForUserId : ((work as unknown as Record<string, unknown>)[key] ?? null);
 
 /**
- * What taking back a just-made map, decision or message needs, read from what the change really wrote (a trimmed title and the
+ * What taking back a just-made page, decision or message needs, read from what the change really wrote (a trimmed title and the
  * version it has now). Null for any other change, and for a message in a task's discussion.
  */
 async function removalUndo(tx: Transaction, operation: string, value: Record<string, unknown>, postconditions: AgentPostcondition[], target: Target,
@@ -133,10 +130,6 @@ async function removalUndo(tx: Transaction, operation: string, value: Record<str
   const made = producedId(value);
   if (!made) return null;
   switch (operation) {
-    case 'map.create': {
-      const map = await rows.map(made);
-      return map ? removal(map.title, { title: map.title }) : null;
-    }
     case 'doc.create': {
       // The page as it was made (a trimmed title): Undo deletes it only while it is still this agent's and unused.
       const doc = await rows.doc(made);
@@ -156,31 +149,16 @@ async function removalUndo(tx: Transaction, operation: string, value: Record<str
   }
 }
 
-/** The thoughts a change names besides its map: they must be on that map. */
-function namedThoughts(operation: string, payload: Record<string, unknown>): string[] {
-  switch (operation) {
-    case 'map.thought.update': case 'map.thought.delete': return [String(payload.thoughtId)];
-    case 'map.link.create': return [String(payload.fromId), String(payload.toId)];
-    case 'map.positions.update': return ((payload.moves ?? []) as { id: string }[]).map((move) => move.id);
-    default: return [];
-  }
-}
-
 /**
  * Whether every object a change names is in the run's place, on every change kind. This is the same boundary as a read's
  * `requireObject`, and it comes before anything about the target is read or recorded: an agent's rights are its owner's, but one
  * run reaches only the place it was asked in, so a prompt-injected run reaches one space, not all of them.
  */
-async function withinRunPlace(tx: Transaction, operation: AgentOperation, objectId: string | null, payload: Record<string, unknown>,
+async function withinRunPlace(tx: Transaction, operation: AgentOperation, objectId: string | null,
   place: { workspaceId: string; projectId: string }): Promise<boolean> {
   const objects = agentProjectObjectRows(tx as DbExecutor);
-  const rows = assistantChangeRows(tx as DbExecutor);
   const kind = agentOperationTarget(operation);
-  if (kind && (!objectId || !await objects.scopeOf(kind, objectId, place, false))) return false;
-  const thoughts = [...new Set(namedThoughts(operation, payload))];
-  const found = await rows.thoughts(thoughts);
-  if (found.length !== thoughts.length || found.some((thought) => thought.sketchId !== objectId)) return false;
-  return operation !== 'map.link.delete' || (await rows.link(String(payload.linkId)))?.sketchId === objectId;
+  return !kind || (!!objectId && !!await objects.scopeOf(kind, objectId, place, false));
 }
 
 /** Who made the target and how the change reads, read inside the change's transaction. */
@@ -191,9 +169,6 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
   const agents = await rows.agentIdsOf(owner);
   const ours = (maker: { userId: string | null; agentId: string | null } | null) => !!maker && (maker.userId === owner || (!!maker.agentId && agents.includes(maker.agentId)));
   const otherPerson = (maker: { userId: string | null; agentId: string | null } | null) => maker?.userId && maker.userId !== owner ? maker.userId : null;
-  // A map or thought stays yours only while nobody else has edited it (F-036 Terms), as a page does through `docEditedByOthers`.
-  const stillOurs = (object: { userId: string | null; agentId: string | null; editedBy: string[] } | null) => ours(object)
-    && !!object && object.editedBy.every((editor) => editor === `human:${owner}` || agents.some((agent) => editor === `agent:${agent}`));
   const base = { objectType: OBJECT[operation] ?? 'work', objectId, title: '', mine: true, removal: false, maker: null, forOther: false, beforeVersion: null,
     undo: null as UndoRecord | null, words: assistantChangeWords(operation) } satisfies Target;
   const text = (value: unknown) => typeof value === 'string' ? value.slice(0, 200) : '';
@@ -206,7 +181,7 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       return { ...base, objectId: null, title: text(payload.title), maker: someoneElse ? assignee!.id! : null, undo: created(text(payload.title)) };
     }
     // A page the assistant started is taken back by deleting it while only this agent has written it and nothing uses it (#1021, through #941's delete).
-    case 'doc.create': case 'map.create': case 'decision.propose':
+    case 'doc.create': case 'decision.propose':
       return { ...base, objectId: null, title: text(payload.title), undo: null };
     case 'work.update': {
       const work = objectId ? await rows.work(objectId) : null;
@@ -249,41 +224,6 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       const doc = objectId ? await rows.doc(objectId) : null;
       return { ...base, undo: null, title: doc?.title ?? '', mine: ours(doc ?? null), maker: otherPerson(doc ?? null), removal: true,
         beforeVersion: typeof payload.expectedVersion === 'number' ? payload.expectedVersion : doc?.version ?? null };
-    }
-    case 'map.rename': {
-      const map = objectId ? await rows.map(objectId) : null;
-      const fields = map && typeof payload.title === 'string' ? { title: { before: map.title, after: payload.title } } : null;
-      return { ...base, title: map?.title ?? '', mine: stillOurs(map), maker: otherPerson(map), beforeVersion: map?.version ?? null,
-        undo: fields ? { plan: { kind: 'fields', fields }, ...fieldWords(fields) } : null };
-    }
-    case 'map.thought.create': case 'map.link.create': {
-      const map = objectId ? await rows.map(objectId) : null;
-      return { ...base, objectId: null, title: operation === 'map.thought.create' ? text(payload.text) : (await rows.thoughts([String(payload.fromId), String(payload.toId)])).map((thought) => thought.text.slice(0, 70)).join(' → ') || map?.title || '', undo: created(operation === 'map.thought.create' ? text(payload.text) : '') };
-    }
-    case 'map.thought.update': case 'map.thought.delete': {
-      const [thought] = await rows.thoughts([String(payload.thoughtId)]);
-      const changes = (payload.changes ?? {}) as Record<string, unknown>;
-      const fields = thought ? Object.fromEntries((['text', 'x', 'y'] as const).filter((key) => key in changes && changes[key] !== thought[key])
-        .map((key) => [key, { before: thought[key], after: changes[key] }])) : {};
-      const undo: UndoRecord | null = operation === 'map.thought.update' && Object.keys(fields).length && Object.keys(changes).every((key) => key in fields)
-        ? { plan: { kind: 'fields', fields }, ...fieldWords(fields) } : null;
-      return { ...base, undo, objectId: thought?.id ?? null, title: thought?.text.slice(0, 200) ?? '', mine: stillOurs(thought ?? null), maker: otherPerson(thought ?? null),
-        removal: operation === 'map.thought.delete', beforeVersion: thought?.version ?? null };
-    }
-    case 'map.positions.update': {
-      const moves = (payload.moves ?? []) as { id: string }[];
-      const thoughts = await rows.thoughts(moves.map((move) => move.id));
-      const others = thoughts.filter((thought) => !stillOurs(thought));
-      const undo: UndoRecord | null = thoughts.length === moves.length ? { plan: { kind: 'positions', moves: moves.map((move) => {
-        const old = thoughts.find((item) => item.id === move.id)!; const to = move as unknown as { x: number; y: number };
-        return { id: move.id, before: { x: old.x, y: old.y }, after: { x: to.x, y: to.y } };
-      }) }, before: null, after: `${moves.length} moved` } : null;
-      return { ...base, undo, objectId: null, title: `${moves.length} thought${moves.length === 1 ? '' : 's'}`,
-        mine: thoughts.length === moves.length && !others.length, maker: others.map(otherPerson).find(Boolean) ?? null };
-    }
-    case 'map.link.delete': {
-      const link = await rows.link(String(payload.linkId));
-      return { ...base, objectId: String(payload.linkId), mine: ours(link), maker: otherPerson(link), removal: true };
     }
     case 'conversation.create': case 'conversation.reply':
       return { ...base, objectId: null, title: plainExcerpt(text((payload as { body?: unknown }).body)) };
@@ -391,8 +331,7 @@ async function toldPerson(tx: Transaction, operation: string, objectId: string |
 }
 
 /** What makes or changes a person's things. Coordination (claims, releases, units) touches none, so the waiting rule does not read it. */
-const CHANGES_THINGS: ReadonlySet<string> = new Set(['work.create', 'work.update', 'doc.update', 'doc.delete', 'map.rename', 'map.thought.create',
-  'map.thought.update', 'map.thought.delete', 'map.positions.update', 'map.link.create', 'map.link.delete']);
+const CHANGES_THINGS: ReadonlySet<string> = new Set(['work.create', 'work.update', 'doc.update', 'doc.delete']);
 
 /** Whether this change always waits for the owner's OK (F-036 AG-3): a deletion, or something of another person's. Read inside the change's transaction. */
 export async function alwaysWaits(tx: Transaction, operation: string, objectId: string | null, payload: Record<string, unknown>, owner: string): Promise<boolean> {
@@ -402,17 +341,10 @@ export async function alwaysWaits(tx: Transaction, operation: string, objectId: 
 }
 
 /** The run's change tools use the canonical native commands, as the assistant agent, in this one transaction. */
-function natives(tx: Transaction, session: ReturnType<typeof transactionEventSession>, runtime: AuthenticatedAgentRuntime, live: boolean,
-  commandId: string, operation: string, fingerprint: string, releases: Set<() => void>): NativeActions {
+function natives(tx: Transaction, session: ReturnType<typeof transactionEventSession>, runtime: AuthenticatedAgentRuntime): NativeActions {
   return { work: nativeWorkInEventSession(tx, session),
-    maps: nativeSketchInEventSession(tx, session, { prepared: live, commandId, operation: `native-agent:${operation}`, fingerprint, retainUntil: (release) => releases.add(release) }),
     docs: nativeDocsInEventSession(tx, session), conversations: nativeConversationsInEventSession(tx, session, agentFileStorage()),
-    transaction: tx, events: session, agent: { kind: 'agent', id: runtime.agentId }, runtime,
-    async mapCheckpoint(mapId) {
-      const map = await sketchRows(tx).findSketch(mapId);
-      if (!map) throw new Error('A changed map vanished inside its transaction');
-      return { kind: 'map_checkpoint', id: map.id, updatedAt: map.updatedAt.toISOString() };
-    } };
+    transaction: tx, events: session, agent: { kind: 'agent', id: runtime.agentId }, runtime };
 }
 
 const afterVersion = (postconditions: AgentPostcondition[]) => {
@@ -420,19 +352,18 @@ const afterVersion = (postconditions: AgentPostcondition[]) => {
   return null;
 };
 const producedId = (value: Record<string, unknown>) => {
-  for (const key of ['workId', 'docId', 'mapId', 'thoughtId', 'linkId', 'decisionId', 'messageId', 'fileId'])
+  for (const key of ['workId', 'docId', 'decisionId', 'messageId', 'fileId'])
     if (typeof value[key] === 'string') return value[key] as string;
   return null;
 };
 
 /**
- * The task, Wiki page or map a change is about, so its line shows there (#868): the map for a thought, a link or a move on it, whose own
- * ids are gone once they are deleted or undone. None for a message, a decision and a unit's transfer (it names a unit, not the task).
+ * The task or Wiki page a change is about, so its line shows there (#868). None for a message, a decision and a unit's transfer (it names a
+ * unit, not the task).
  */
 function scopeOf(operation: string, target: Target, objectId: string | null, madeId: string | null): string | null {
   if (target.objectType === 'work') return operation === 'cowork.unit.transfer' ? null : target.objectId ?? madeId ?? objectId;
-  if (target.objectType === 'doc' || target.objectType === 'map') return target.objectId ?? madeId ?? objectId;
-  return target.objectType === 'thought' || target.objectType === 'link' ? objectId : null;
+  return target.objectType === 'doc' ? target.objectId ?? madeId ?? objectId : null;
 }
 
 type RunRow = NonNullable<Awaited<ReturnType<ReturnType<typeof assistantChangeRows>['lockRun']>>>;
@@ -560,12 +491,6 @@ export function assistantChangeExecutor(db: Database, claims: FluxMcpClaims) {
     if (claims.run && input.projectId !== claims.run.projectId) throw outsideRunPlace();
     const source = runId ? { runId } : { connectionId: claims.connectionId };
     const fingerprint = assistantCallFingerprint(call);
-    const live = operation.startsWith('map.') && objectId !== null && await nativeMapRoomExists(db as DbExecutor, objectId);
-    const releases = new Set<() => void>();
-    // The live room's admission charges the context this change keeps while it waits: its plain facts, never the claims object, whose
-    // request dispatch (functions, maps) the charge refuses as unbounded. Passing it made every agent change on a map someone had open fail (#1555).
-    if (live) releases.add(await prepareNativeMap({ who: { ownerUserId: claims.ownerUserId, connectionId: claims.connectionId, runId: claims.run?.id ?? null },
-      command: { operation, objectId, payload } }).catch((error: unknown) => { throw nativeCapacityRefusal(error); }));
     let described: Target | null = null; let authority: Authority | null = null;
     try {
       return await db.transaction(async (tx) => {
@@ -607,7 +532,7 @@ export function assistantChangeExecutor(db: Database, claims: FluxMcpClaims) {
         }
         authority = await currentAuthority(tx, claims, input.projectId, call.tool, runRow, clientRow, context, approval, prepared);
         // Objects stay in their space: on Approve a miss means the target is gone, which reads "Changed since you asked".
-        if (!await withinRunPlace(tx, operation, objectId, (payload ?? {}) as Record<string, unknown>, { workspaceId: authority.workspaceId, projectId: input.projectId }))
+        if (!await withinRunPlace(tx, operation, objectId, { workspaceId: authority.workspaceId, projectId: input.projectId }))
           throw approval || !authority.run ? new DomainError(404, 'OBJECT_NOT_FOUND', 'Project object not found') : outsideRunPlace();
         // The exact revisions the change cites are the current ones, and in this space: a private draft or another space's page is never a source.
         const sourceRows = agentExecutionRows(tx);
@@ -657,16 +582,14 @@ export function assistantChangeExecutor(db: Database, claims: FluxMcpClaims) {
         }
         // The owner's Approve is a person's decision: a line it writes in a task's discussion is not refused by the five-in-a-row limit (C-51, #1094).
         if (approval) await taskDiscussionRows(tx as DbExecutor).markOwnerApproval();
-        const produced = await effect(natives(tx, session, authority.runtime, live, input.clientCommandId, operation, fingerprint, releases));
+        const produced = await effect(natives(tx, session, authority.runtime));
         // What the change really wrote (a redacted text differs from the call), so Undo compares with the truth.
         let undo = target.undo;
-        // A map, a decision, a message and a page are the agent's own to take back (#68, #1021).
+        // A decision, a message and a page are the agent's own to take back (#68, #1021).
         undo = await removalUndo(tx, operation, produced.value as Record<string, unknown>, produced.postconditions, target, authority.agentId) ?? undo;
         if (undo?.plan.kind === 'fields' && objectId) {
           const fields = undo.plan.fields;
-          const read: ((key: string) => unknown) | null = operation === 'work.update' ? await rows.work(objectId).then((work) => work && ((key: string) => workField(work, key)))
-            : operation === 'map.rename' ? await rows.map(objectId).then((map) => map && ((key: string) => (map as Record<string, unknown>)[key] ?? null))
-            : await rows.thoughts([target.objectId ?? objectId]).then(([thought]) => thought && ((key: string) => (thought as unknown as Record<string, unknown>)[key] ?? null));
+          const read: ((key: string) => unknown) | null = operation === 'work.update' ? await rows.work(objectId).then((work) => work && ((key: string) => workField(work, key))) : null;
           if (read) undo = { ...undo, plan: { kind: 'fields', fields: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, { before: value.before, after: read(key) }])) } };
         }
         // A hand-off is taken back by cancelling exactly the unit it opened, and only if this change opened it.
@@ -716,6 +639,6 @@ export function assistantChangeExecutor(db: Database, claims: FluxMcpClaims) {
         throw new DomainError(409, SKIPPED, refusal);
       }
       throw error;
-    } finally { for (const release of releases) release(); }
+    }
   };
 }

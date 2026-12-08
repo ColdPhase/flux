@@ -321,7 +321,7 @@ function neighbours(from: Element, forward: boolean, count: number): HTMLElement
 
 /**
  * Never the page itself (F-026 §4 "After an action removes what had focus", persona round 27): when what had focus goes away under it (Add
- * people, Undo in a toast, Z, Propose decision, New map, Esc from a panel opened with the mouse) and nothing else took the focus, it goes to
+ * people, Undo in a toast, Z, Propose decision, Esc from a panel opened with the mouse) and nothing else took the focus, it goes to
  * the next control where it was (the next row of the same list), else the one before it, else back to where the person was before (a toast's
  * Undo gives it back to the control that made the change), else the nearest place still there. A press elsewhere, a new page, or a window
  * that is open is left alone. Returns the cleanup.

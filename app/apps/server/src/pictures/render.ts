@@ -85,7 +85,7 @@ async function canonical(input: Uint8Array): Promise<CleanPicture> {
 }
 
 async function render(bytes: Uint8Array): Promise<Renditions> {
-  // The bytes say what they are, never a name or a declared type; GIF is a picture Flux shows on a map, not a photo.
+  // The bytes say what they are, never a name or a declared type; a GIF is not a photo.
   const type = imageTypeOf(bytes);
   if (!type || type === 'image/gif') throw new InvalidInputError('Choose a PNG, JPEG or WebP picture', 'UNSUPPORTED_PICTURE');
   // The walk every stored picture takes first (review of #1343): one picture to a file, within the pixels, and a JPEG of at most 100 scans

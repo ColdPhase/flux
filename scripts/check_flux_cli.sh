@@ -154,13 +154,14 @@ partner_pw=$(printf '%s\n' "$out" | sed -n 's/.*jonas@demo\.flux\.test *\(demo-[
 [ -n "$owner_pw" ] && [ -n "$partner_pw" ] || fail "demo did not print both logins"
 printf '%s\n' "$out" | grep -q "Flux demo is ready:  $base" || fail "demo did not print the URL"
 printf '%s\n' "$out" | grep -q 'seeded  conversation with 4 messages' || fail "conversation not seeded"
-printf '%s\n' "$out" | grep -Eq 'seeded  map "Where the sensors go" with 4 connected thoughts|skipped map' || fail "map neither seeded nor skipped"
+# C-75 (#1688): the map was removed, so the demo makes none and says nothing of one.
+if printf '%s\n' "$out" | grep -q -E 'seeded +map|skipped map|thought'; then fail "the demo still mentions a map: $out"; fi
 printf '%s\n' "$out" | grep -q 'seeded  direct message between Ada Kowalska and Jonas Berg with 4 messages' || fail "direct message not seeded"
 printf '%s\n' "$out" | grep -q 'seeded  Wiki page "How the garden sensors work" with 2 versions' || fail "Wiki page with two versions not seeded"
 # #1419 item 20: the source the conversation cites is a Wiki page, not a separate kind of content.
 printf '%s\n' "$out" | grep -q 'seeded  Wiki page "Sensor shortlist" for a message to cite' || fail "the cited Wiki page 'Sensor shortlist' not seeded"
 printf '%s\n' "$out" | grep -q 'one citing the Wiki page' || fail "no message cites the Wiki page"
-# #1172: the demo says what the app says (Wiki page, Map, Thought, source), never a v0.1 word.
+# #1172: the demo says what the app says (Wiki page, source), never a v0.1 word.
 if printf '%s\n' "$out" | grep -q -i -E 'sketch|material|seeded  doc |seeded  source'; then fail "the demo output still uses a v0.1 word: $out"; fi
 
 jar="$work/jar"

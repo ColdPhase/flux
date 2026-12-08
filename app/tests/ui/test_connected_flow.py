@@ -2,18 +2,17 @@
 
 Runs through scripts/check_ui.sh against the running Compose application, on the engine named by
 FLUX_UI_BROWSER (run it with chromium and with webkit). Ola owns "Meal box pickup": a brainstorm message
-about a 4-digit SMS code, a map "Pickup ideas" whose thought came from that message, two accepted
-decisions, task #1 with three done-when criteria, and the Wiki page "How pickup
-works". Lena joins afterwards as a contributor. On a computer (1440 x 900) and a phone (390 x 844, touch):
+about a 4-digit SMS code, two accepted decisions, task #1 with three done-when criteria, and the Wiki page
+"How pickup works", which still mentions a map and a thought from before C-75 (#1688). Lena joins afterwards
+as a contributor. On a computer (1440 x 900) and a phone (390 x 844, touch):
 
-* CW-1: the phone's long press puts a message on the map, source kept; `/map` does it from the composer.
-* CW-2: the thought's "Open message" opens the message in its thread; the message shows an "On the map" chip.
+* CW-1, CW-2 went with the map (C-75): a message is no longer put on a map, and no thought opens a message.
 * CW-4: the Wiki editor shows a reference's kind, never `flux:decision/<id>`.
 * CW-5: a toast never lies over a sheet's buttons on the phone.
 * CW-6: a task lists its done-when criteria, each unchecked.
 * CW-7: one word per object; a decision opens with its kind and state.
 * CW-9: "Add to a Wiki page" puts a card under the heading the person picks.
-* CW-14 / CW-16: a Wiki thought link selects the thought; a decision card names the message it came from.
+* CW-16: a decision card names the message it came from; an old mention of a map or a thought is its words, with no link (C-75).
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ import uuid
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from app_select import choose
-from message_gestures import long_press
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder
 
 PASSWORD = "connected work flow study"
@@ -84,9 +82,8 @@ class ConnectedFlow(unittest.TestCase):
         talk = call("ola", "POST", f"/api/v1/projects/{pid}/conversations", {"body": SMS, "clientMessageId": str(uuid.uuid4())})
         lockers = call("ola", "POST", f"/api/v1/projects/{pid}/conversations", {"body": LOCKERS, "clientMessageId": str(uuid.uuid4())})
         message = talk["messages"][0]["id"]
-        sketch = call("ola", "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Pickup ideas", "scope": "project", "projectId": pid})
-        thought = call("ola", "POST", f"/api/v1/sketches/{sketch['id']}/thoughts",
-                       {"id": str(uuid.uuid4()), "text": "SMS code", "x": 200, "y": 160, "sourceProjectMessageId": message})["thought"]
+        # What a page written before C-75 held: a map's and a thought's mention (the map and the thought are not this test's to make).
+        sketch, thought = {"id": str(uuid.uuid4())}, {"id": str(uuid.uuid4())}
         decisions = []
         for title in (D_SMS, D_SAT):
             decision = call("ola", "POST", f"/api/v1/projects/{pid}/decisions",
@@ -103,7 +100,7 @@ class ConnectedFlow(unittest.TestCase):
         for context in contexts.values():
             context.close()
         cls.ids.update(project=pid, workspace=ws["id"], conversation=talk["id"], message=message, lockers=lockers["messages"][0]["id"],
-                       sketch=sketch["id"], thought=thought["id"], d_sms=decisions[0], d_sat=decisions[1], task=task["id"], doc=doc["id"])
+                       d_sms=decisions[0], d_sat=decisions[1], task=task["id"], doc=doc["id"])
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -124,66 +121,9 @@ class ConnectedFlow(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(errors, [], "no uncaught page errors"))
         return page
 
-    def thoughts(self, page: Page) -> list[dict]:
-        return page.request.get(f"/api/v1/sketches/{self.ids['sketch']}").json()["thoughts"]
-
-    def save_draft(self, page: Page, text: str) -> None:
-        draft = page.get_by_role("form", name="New thought draft")
-        expect(draft.get_by_role("textbox", name="Thought text")).to_have_value(text)
-        before = len(self.thoughts(page))
-        draft.get_by_role("button", name="Save thought", exact=True).click()
-        deadline = time.time() + 10
-        while len(self.thoughts(page)) == before and time.time() < deadline:
-            time.sleep(0.2)
-
     # ---------------------------------------------------------------- CW-2: the thought and its message
 
-    def test_02_a_thought_opens_its_message_and_the_message_names_its_thought(self) -> None:
-        page = self.page()
-        page.goto(f"/projects/{self.ids['project']}")
-        chip = page.locator(f"#message-{self.ids['message']} .ws-chip[data-work-kind='thought']")
-        expect(chip).to_contain_text("SMS code")
-        expect(chip).to_contain_text("On the map · Pickup ideas")
-        chip.click()
-        expect(page).to_have_url(re.compile(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}"))
-        node = page.locator(f".sk-node[data-id='{self.ids['thought']}']")
-        expect(node).to_have_attribute("aria-pressed", "true")
-        toolbar = page.get_by_role("toolbar", name="Selection actions")
-        toolbar.get_by_role("link", name=re.compile("^Open the message")).click()
-        expect(page).to_have_url(re.compile(f"/projects/{self.ids['project']}/conversations/{self.ids['conversation']}#message-{self.ids['message']}$"))
-        expect(page.locator(f"#thread #message-{self.ids['message']}, #message-{self.ids['message']}").first).to_be_visible()
-
-    def test_03_phone_thought_actions_open_the_message(self) -> None:
-        page = self.page(phone=True)
-        page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}#thought-{self.ids['thought']}")
-        node = page.locator(f".sk-node[data-id='{self.ids['thought']}']")
-        expect(node).to_be_visible()
-        node.tap()
-        options = page.get_by_role("button", name=re.compile("^(More actions|Thought actions)"))
-        if options.count():
-            options.first.tap()
-        sheet = page.get_by_role("dialog", name="Thought actions")
-        expect(sheet).to_be_visible()
-        sheet.get_by_role("link", name="Open message").tap()
-        expect(page).to_have_url(re.compile(f"/conversations/{self.ids['conversation']}#message-{self.ids['message']}$"))
-
     # ---------------------------------------------------------------- CW-1: a message onto the map
-
-    def test_04_phone_more_add_to_map_keeps_the_source(self) -> None:
-        page = self.page(phone=True)
-        page.goto(f"/projects/{self.ids['project']}")
-        bubble = page.locator(f"#message-{self.ids['lockers']} .message-bubble > .message-body")
-        expect(bubble).to_be_visible()
-        bubble.scroll_into_view_if_needed()
-        long_press(bubble)
-        menu = page.get_by_role("menu", name="Message actions")
-        menu.get_by_role("menuitem", name="Add to map").click()
-        expect(page).to_have_url(re.compile(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}"))
-        self.save_draft(page, LOCKERS)
-        made = [thought for thought in self.thoughts(page) if thought["text"] == LOCKERS]
-        self.assertEqual(len(made), 1)
-        self.assertEqual((made[0]["source"] or {}).get("projectMessageId"), self.ids["lockers"], "the phone keeps the source")
-        shot(page, "cw1-phone-add-to-map")
 
     def test_06_a_task_lists_its_criteria_unchecked(self) -> None:
         for phone in (False, True):
@@ -253,8 +193,9 @@ class ConnectedFlow(unittest.TestCase):
         card = page.locator("a.doc-decision", has_text=D_SMS)
         expect(card).to_be_visible()
         expect(card.locator(".doc-decision__from")).to_contain_text(SMS)
-        link = page.locator(".doc-prose a", has_text="SMS thought")
-        expect(link).to_have_attribute("href", f"/projects/{self.ids['project']}/map/{self.ids['sketch']}#thought-{self.ids['thought']}")
+        # An old mention of a map or a thought is its words alone (C-75): no link leads to a map.
+        expect(page.locator(".doc-prose a", has_text="SMS thought")).to_have_count(0)
+        expect(page.locator(".doc-prose a[href*='/map']")).to_have_count(0)
         # Written where it is read (#869): on the line being written a reference reads as its label and its kind, never its id.
         editor = page.locator(".wiki-editor")
         expect(editor.locator(".cm-content")).to_have_attribute("contenteditable", "true")

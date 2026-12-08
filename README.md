@@ -41,8 +41,7 @@ running application on the fictional <code>./flux demo</code> data. The <a href=
 walks the same journey (<a href="docs/assets/readme/README.md">how these were made</a>).</sub></p>
 
 Flux keeps a company's conversations and the work that comes out of them in one place: tasks,
-decisions with their reasons, a Wiki and maps of connected thoughts, each linked to the message it
-came from. One Flux is one company, and the company works in **spaces**: a team, a department or a
+decisions with their reasons and a Wiki, each linked to the message it came from. One Flux is one company, and the company works in **spaces**: a team, a department or a
 project. The people and their AI agents, and the Claude Code or Codex on their own computers, work
 in the same spaces, and an agent can do exactly what its owner can and no more. You run it on your
 own server.
@@ -69,8 +68,7 @@ what needs you, so you do not have to ask around.
   your computer, with your own model account. Flux never sees it.
 - **What needs you, in one place.** The Inbox holds what waits for you: questions, tasks handed
   back, and changes an agent asks you to approve. Home shows its top three.
-- **Wiki and Map.** Pages you edit where you read them, with versions saved by themselves, and
-  maps of connected thoughts, plus **My map**, your own private one.
+- **Wiki.** Pages you edit where you read them, with versions saved by themselves.
 - **Everywhere you are.** One calm design on the computer and the phone, installable as a PWA, with
   Web Push notifications.
 - **Yours to run.** One Docker Compose stack started with `./flux up`, with backups, restore,
@@ -84,11 +82,10 @@ what needs you, so you do not have to ask around.
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="docs/assets/screens/highlight-agent.webp" width="100%" alt="Settings, AI: Connect AI with one API key, Your agents (Assistant, Planner and Reviewer, each with what it may do and its model), and Your agent app with Claude Code connected."><br><sub><b>Everything is an agent.</b> Connect AI once and you get an Assistant; add more agents, and connect your own Claude Code or Codex.</sub></td>
-    <td width="50%" valign="top"><img src="docs/assets/screens/highlight-map.webp" width="100%" alt="The Map view of the Community garden sensors space: the thought Six sensors for twelve beds linked to three thoughts, which branch on to Volunteers water on Mondays and Thursdays, Gateway on the shed roof and Second antenna for the far east bed, under the space's Conversation, Tasks, Map and Wiki views."><br><sub><b>A Map for thinking out loud.</b> Thoughts link to each other, and nothing on a Map has to become a task.</sub></td>
+    <td width="50%" valign="top"><img src="docs/assets/screens/highlight-wiki.webp" width="100%" alt="A Wiki page of the space, How the garden sensors work, with a list of the sensors, a Radio section and a table of beds, distances and signal."><br><sub><b>A Wiki you edit where you read.</b> Pages of the space, with versions saved by themselves.</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/assets/screens/highlight-wiki.webp" width="100%" alt="A Wiki page of the space, How the garden sensors work, with a list of the sensors, a Radio section and a table of beds, distances and signal."><br><sub><b>A Wiki you edit where you read.</b> Pages of the space, with versions saved by themselves.</sub></td>
-    <td width="50%" valign="top"><img src="docs/assets/screens/highlight-phone.webp" width="100%" alt="Two phone screens side by side: a space's conversation with a task made from Ada's answer and a new answer from her Assistant that only she sees, with a Show everyone button; and Home with the Create sheet open: Task, Thought, Decision, Page and Space."><br><sub><b>Everywhere you are.</b> The same space on a 390&nbsp;px phone, and the + that makes a task, thought, decision, page or space; installable as a PWA.</sub></td>
+    <td width="50%" valign="top"><img src="docs/assets/screens/highlight-phone.webp" width="100%" alt="Two phone screens side by side: a space's conversation with a task made from Ada's answer and a new answer from her Assistant that only she sees, with a Show everyone button; and Home with the Create sheet open: Task, Thought, Decision, Page and Space."><br><sub><b>Everywhere you are.</b> The same space on a 390&nbsp;px phone, and the + that makes a task, decision, page or space; installable as a PWA.</sub></td>
   </tr>
 </table>
 
@@ -100,7 +97,7 @@ what needs you, so you do not have to ask around.
 | Instead of | Flux gives you |
 | --- | --- |
 | A chat where decisions scroll away | Decisions and tasks made from messages, linked back to them, and an Inbox that tells you what needs you |
-| A separate tracker, wiki and whiteboard | A space's conversation, tasks, Wiki and Map in one place, with one search |
+| A separate tracker and wiki | A space's conversation, tasks and Wiki in one place, with one search |
 | Agents that see everything, or nothing | Each agent has exactly its owner's rights, in spaces where AI is on; deleting and other people's things wait for the owner's OK |
 | A hosted service holding your team's work | Your server, your database, open formats: [project export](docs/operations/export.md) is JSON plus files |
 

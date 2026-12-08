@@ -1,8 +1,8 @@
 import { EditingOutputBudget, EditingOutputError, type EditingOutputQueue } from './output.js';
 import { editingResourcesChanged } from './resource-observation.js';
 interface Request { ticket: number; releaseInput: () => void; resolve: (release: () => void) => void; reject: (error: unknown) => void; timeout: NodeJS.Timeout }
-type QueueKind='http'|'native'|'wiki';
-const actualQueued:Record<QueueKind,number>={http:0,native:0,wiki:0};
+type QueueKind='http'|'wiki';
+const actualQueued:Record<QueueKind,number>={http:0,wiki:0};
 export const editingHTTPQueued=()=>({...actualQueued});
 /** Request input/context is charged globally before waiting; only one bounded worst-case response is prepared at a time. */
 export class EditingHTTPAdmission implements EditingOutputQueue {

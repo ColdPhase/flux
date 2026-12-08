@@ -17,9 +17,8 @@ const id = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F
 const context = { type: 'object', required: ['type', 'id'], additionalProperties: false,
   properties: { type: { type: 'string', enum: [...LIVE_CONTEXT_TYPES] }, id } } as const;
 const presentation = { type: 'object', required: ['type', 'id', 'version'], additionalProperties: false,
-  properties: { type: { type: 'string', enum: ['message', 'material', 'work', 'sketch'] }, id,
-    version: { type: 'integer', minimum: 1 }, selectedThoughtIds: { type: 'array', maxItems: 100, uniqueItems: true, items: id },
-    section: { type: 'integer', minimum: 0, maximum: LIVE_SECTION_MAX } } } as const;
+  properties: { type: { type: 'string', enum: ['message', 'material', 'work'] }, id,
+    version: { type: 'integer', minimum: 1 }, section: { type: 'integer', minimum: 0, maximum: LIVE_SECTION_MAX } } } as const;
 
 /** API policy runs before transport grants; the browser starts with all devices off. */
 export async function liveRoutes(app: FastifyInstance, { ports, sessions, lifecycle, revocation, joinLimiter }: Options) {

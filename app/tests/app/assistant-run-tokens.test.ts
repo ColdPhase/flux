@@ -10,6 +10,7 @@ import { personalRunTokenRows } from '@flux/db';
 import { personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { agentSettings } from './support/agent-settings.js';
 import { db, pool } from './support/db.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { apiUrl, publicOrigin } from './support/http.js';
 import { mcp } from './support/mcp.js';
 import { addMember, expectStatus, person, project as createProject, workspace as createWorkspace, type Person } from './support/people.js';
@@ -93,8 +94,9 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
     for (let i = 1; i < 10; i += 1)
       expectStatus(await owner.browser.request('POST', `/api/v1/conversations/${bigThreadId}/messages`, { body: { body: 'long message. '.repeat(300), clientMessageId: randomUUID() } }), 201);
     otherDocId = (expectStatus(await owner.browser.request('POST', `/api/v1/projects/${other.id}/docs`, { body: { title: 'Elsewhere', body: OTHER_CANARY } }), 201) as { id: string }).id;
-    const privateMap = expectStatus(await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/sketches`, { body: { title: PRIVATE_CANARY, scope: 'private' } }), 201) as { id: string };
-    expectStatus(await owner.browser.request('POST', `/api/v1/sketches/${privateMap.id}/thoughts`, { body: { text: PRIVATE_CANARY, x: 0, y: 0 } }), 201);
+    // A person's own map kept from before C-75 (#1688): no agent ever reads it.
+    const privateMap = await oldMap({ workspaceId: ws.id, userId: owner.id, title: PRIVATE_CANARY });
+    await oldThought({ workspaceId: ws.id, sketchId: privateMap.id, userId: owner.id, text: PRIVATE_CANARY });
     const peer = await person('rt-peer');
     await addMember(owner, ws.id, peer, 'member');
     const opened = await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [peer.id] } });

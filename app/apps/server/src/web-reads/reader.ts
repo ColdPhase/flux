@@ -1,6 +1,6 @@
 import { fetchPage, FETCH_LIMITS, literalRefusal, PRODUCTION_RULES, type FetchFailure, type FetchHooks, type FetchKind, type FetchResult, type FetchRules } from '../link-previews/safe-fetch.js';
 import { cleanPicture, PICTURE_LIMITS, ServiceUnavailableError, type CleanPicture, type PictureCanonicalizer, type PictureRefusal } from '@flux/core';
-import type { ThoughtImageType } from '@flux/contracts';
+import type { ImageType } from '@flux/contracts';
 import { readablePage, type ReadablePage } from './readable.js';
 
 // An agent reads a web page (#918, F-036 AG-8): the server fetches it, never the agent's own process, with the same guard as a link
@@ -35,7 +35,7 @@ export const PICTURE_KIND: FetchKind = { accept: 'image/png,image/jpeg,image/web
   types: /^(image\/|application\/octet-stream\b|binary\/octet-stream\b)/, binary: true };
 export type PictureFailure = Exclude<WebReadFailure, 'empty'> | PictureRefusal;
 export type PictureResult =
-  | { ok: true; url: string; finalUrl: string; type: ThoughtImageType; bytes: Uint8Array; width: number; height: number; requested: string[] }
+  | { ok: true; url: string; finalUrl: string; type: ImageType; bytes: Uint8Array; width: number; height: number; requested: string[] }
   | { ok: false; reason: PictureFailure; requested: string[] };
 
 /** What each refusal of a picture says to the agent, in plain words, which it passes on to its owner. */

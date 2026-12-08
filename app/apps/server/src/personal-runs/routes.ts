@@ -75,12 +75,10 @@ const updateAgentBody = { type: 'object', additionalProperties: false, propertie
 } } as const;
 const memoryBody = { type: 'object', required: ['body'], additionalProperties: false, properties: { body: { type: 'string', minLength: 1, maxLength: AGENT_LIMITS.memoryItem } } } as const;
 const invoke = { type: 'object', required: ['clientRunId', 'kind', 'prompt'], additionalProperties: false, properties: {
-  clientRunId: { type: 'string' }, kind: { type: 'string', enum: ['ask', 'summarize', 'map_thought'] },
+  clientRunId: { type: 'string' }, kind: { type: 'string', enum: ['ask', 'summarize'] },
   // The words may be empty only with files, in an agent's chat (#1438, C-64): core decides.
   prompt: { type: 'string', maxLength: PERSONAL_RUN_LIMITS.prompt },
   attachmentIds: { type: 'array', maxItems: FILE_LIMITS.messageFiles, items: { type: 'string' } },
-  target: { type: 'object', required: ['type', 'sketchId', 'thoughtId'], additionalProperties: false,
-    properties: { type: { type: 'string', enum: ['thought'] }, sketchId: { type: 'string' }, thoughtId: { type: 'string' } } },
   continuesRunId: { type: 'string' },
   // Accepted only to refuse them: they never select an owner, agent or connection.
   ownerId: { type: 'string' }, connectionId: { type: 'string' }, agentId: { type: 'string' },

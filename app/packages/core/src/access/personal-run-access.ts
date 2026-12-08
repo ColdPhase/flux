@@ -1,5 +1,5 @@
 import type { PersonalRunAccess } from '../personal-runs/ports.js';
-import { accessName, enforce, evaluateAgent, evaluateDm, evaluateProject, evaluateSketch, requireSpaceAi } from './policy.js';
+import { accessName, enforce, evaluateAgent, evaluateDm, evaluateProject, requireSpaceAi } from './policy.js';
 import type { AccessReader } from './ports.js';
 
 /**
@@ -38,11 +38,6 @@ export function policyPersonalRunAccess(access: AccessReader): PersonalRunAccess
 
     async canInvoke(principal, agentId, options) {
       const evaluation = await evaluateAgent(principal, 'agent.invoke', agentId, access, { lock: options?.lock });
-      return evaluation.visible && evaluation.allowed;
-    },
-
-    async canReadSketch(principal, sketchId, options) {
-      const evaluation = await evaluateSketch(principal, 'sketch.read', sketchId, access, { lock: options?.lock });
       return evaluation.visible && evaluation.allowed;
     },
 

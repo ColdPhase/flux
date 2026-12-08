@@ -1,6 +1,6 @@
 """A switch of project view shows the new screen at once (#863, docs/design/motion.md rule 2; supersedes #719's held picture).
 
-Every ordered pair of the four views (Conversation, Tasks, Map and Wiki, in that order in the header) is switched, light and dark, on a computer and on a phone, and a recorder
+Every ordered pair of the three views (Conversation, Tasks and Wiki, in that order in the header; the Map went with C-75) is switched, light and dark, on a computer and on a phone, and a recorder
 that runs on every animation frame (in the page itself, so it is the same in Chromium and WebKit) writes down what the content
 area is made of on each one. From those frames:
 
@@ -26,8 +26,8 @@ from light_motion_fixture import LightMotion, clear, numbers, ready, recorded
 from project_views import project_view
 from test_app_shell import ORIGIN, UI_BROWSER, UPSTREAM, start_forwarder
 
-VIEWS = ["Conversation", "Map", "Tasks", "Wiki"]
-PATH = {"Conversation": r"/projects/[^/]+/?$", "Map": r"/map$", "Tasks": r"/tasks$", "Wiki": r"/docs$"}
+VIEWS = ["Conversation", "Tasks", "Wiki"]
+PATH = {"Conversation": r"/projects/[^/]+/?$", "Tasks": r"/tasks$", "Wiki": r"/docs$"}
 EASE_OUT = [0.22, 1, 0.36, 1]
 # The wait after which a navigation shows its "Opening …" row, and how long the row stays once shown (app/RouteProgress.tsx).
 ROUTE_PROGRESS_AFTER_MS = 200
@@ -198,7 +198,7 @@ class ViewSwitch(unittest.TestCase):
     def test_05_reduced_motion_switches_in_one_frame_with_no_animation(self):
         page = self.page(reduced=True)
         clear(page)
-        for name in ("Tasks", "Map", "Wiki", "Conversation"):
+        for name in ("Tasks", "Wiki", "Conversation"):
             frames = self.go(page, name, False)
             self.assertTrue(all(frame["pictures"] == 0 for frame in frames), f"{name}: no picture at any frame")
             self.assertTrue(all(frame["ink"] for frame in frames), f"{name}: no blank frame")
@@ -245,15 +245,15 @@ class ViewSwitch(unittest.TestCase):
 
     def test_08_a_longer_wait_shows_it_after_the_delay_and_it_stays_its_minimum_once_shown(self):
         page = self.page()
-        held = self.hold_chunk(page, "ProjectViews")
+        held = self.hold_chunk(page, "Wiki")
         page.evaluate(self.ROW_FRAMES, 1400)
-        project_view(page, "Map")
+        project_view(page, "Wiki")
         page.wait_for_timeout(260)
-        self.assertEqual(len(held), 1, "the code of the Map is held")
+        self.assertEqual(len(held), 1, "the code of the Wiki is held")
         # The pending row is the same 44 px Cancel row over the work (test_route_chunks holds that it moves nothing).
         expect(page.locator(".route-progress").get_by_role("button", name="Cancel", exact=True)).to_be_enabled()
         held.pop().continue_()
-        expect(page.locator("nav[aria-label='Space views'] a[href*='/map']")).to_have_attribute("aria-current", "page")
+        expect(page.locator("nav[aria-label='Space views'] a[href$='/docs']")).to_have_attribute("aria-current", "page")
         page.wait_for_function("() => window.__rows[window.__rows.length - 1][0] >= 1350")
         rows = page.evaluate("window.__rows")
         shown = [t for t, on in rows if on]

@@ -73,7 +73,6 @@ export interface ReturnConversation {
   /** The decision this conversation is the discussion of (#1424): its title, and who its questions ask (`threadAskee`). */
   decision?: { title: string; askee: string | null } | null;
 }
-export interface ReturnSketch { id: string; workspaceId: string; projectId: string | null; title: string }
 /** A project doc (#112) as it reads now: its current version and that version's reason. */
 export interface ReturnDoc { id: string; projectId: string; title: string; version: number; reason: string }
 
@@ -95,7 +94,7 @@ export interface ReturnRepository {
   restore(userId: string, key: string): Promise<StoredReturnPoint | null>;
   /**
    * The recipient's audience rows after `afterSeq` (and before `beforeSeq`, when given), newest first. With `place`, only the rows about
-   * that space (its own events and its sketches') or that conversation (its messages), so a space's summary does not read every other
+   * that space (its own events) or that conversation (its messages), so a space's summary does not read every other
    * space's rows to find its own (#1178).
    */
   audienceAfter(recipient: string, afterSeq: number, limit: number, beforeSeq?: number | null, place?: AudiencePlace | null, of?: AudienceKinds | null): Promise<AudienceEvent[]>;
@@ -115,7 +114,6 @@ export interface ReturnRepository {
   conversations(ids: string[]): Promise<Map<string, ReturnConversation>>;
   /** The time of the user's latest message per conversation (participation and replies). */
   lastPosts(userId: string, conversationIds: string[]): Promise<Map<string, Date>>;
-  sketches(ids: string[]): Promise<Map<string, ReturnSketch>>;
   docs(ids: string[]): Promise<Map<string, ReturnDoc>>;
   /**
    * Display names keyed by `<kind>:<id>`: a person's name, an agent's one label ("Planner · Ada's agent"). Someone who left the company of

@@ -92,7 +92,6 @@ export function stepWords(tool: string | null): string | null {
   if (/search/.test(tool)) return 'Searching…';
   if (/^flux_(list|get)_work/.test(tool)) return 'Looking at the tasks…';
   if (/^flux_(list|get)_doc/.test(tool)) return 'Reading the Wiki…';
-  if (/^flux_(list|get)_map/.test(tool)) return 'Looking at the map…';
   if (/^flux_(list|get)_decision/.test(tool)) return 'Looking at the decisions…';
   if (/^flux_(list|read)_material/.test(tool)) return 'Reading the files…';
   if (/^flux_(list|get)_/.test(tool)) return 'Reading…';

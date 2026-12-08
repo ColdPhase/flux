@@ -90,7 +90,7 @@ def main():
         'network': {'condition': 'healthy-local',
                     'setup': 'One Docker Compose bridge network on one host: the Playwright container opens a loopback origin whose forwarder reaches api:8080; no induced loss, delay or WAN.'},
         'server_queue_evidence': {'path': 'actual-queue.jsonl', 'format': 'jsonl', 'source_sha': args.source_sha,
-                                  'meaning': 'Bounded FLUX_LIVE_QUEUE records from the inventoried API stdout: initial, sampled wiki/map receipts and the terminal final with resource gauges and peaks.',
+                                  'meaning': 'Bounded FLUX_LIVE_QUEUE records from the inventoried API stdout: initial, sampled wiki receipts and the terminal final with resource gauges and peaks.',
                                   'complete': False, 'api_instances': ['api-one']},
     }
     for name, value in (('queue-inventory.json', inventory), ('runtime.json', runtime)):

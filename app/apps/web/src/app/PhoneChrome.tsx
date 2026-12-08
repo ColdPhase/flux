@@ -11,7 +11,7 @@ import { Avatar, BottomNav, FluxLogo, Icon, IconButton, publishTopEdge, type Bot
 
 /** The places of the tab capsule; Messages live inside Projects. */
 export function phonePlaces(pathname: string, inboxUnread: number): BottomNavItem[] {
-  // Only Home itself is Home (#763 NV-1); My tasks and My map are pages reached from its rows, with "‹ Home".
+  // Only Home itself is Home (#763 NV-1); My tasks is a page reached from its row, with "‹ Home".
   const home = pathname === '/';
   const inbox = /^\/inbox(\/|$)/.test(pathname);
   const projects = /^\/(projects|dm)(\/|$)/.test(pathname);
@@ -28,22 +28,21 @@ export function phoneHidesDock(pathname: string): boolean {
   if (/^\/agents\/[^/]+$/.test(pathname)) return true;
   if (/^\/projects\/[^/]+(\/conversations\/[^/]+)?$/.test(pathname)) return true;
   // Spokój (rule 7): a project's views keep the header's Search, not the capsule.
-  if (/^\/projects\/[^/]+\/(tasks|map|docs|agents)(\/|$)/.test(pathname)) return true;
+  if (/^\/projects\/[^/]+\/(tasks|docs|agents)(\/|$)/.test(pathname)) return true;
   return /^\/dm\/[^/]+$/.test(pathname);
 }
 
 /**
- * The places that offer "+": lists and views, not editors, sketches, settings or Search. The Messages list is not one: its one "+" is its own
+ * The places that offer "+": lists and views, not editors, settings or Search. The Messages list is not one: its one "+" is its own
  * "+ New message", so a "+" never means two things on one screen (#1419).
  */
 export function phoneOffersCreate(pathname: string): boolean {
-  // A space's Map tab is the map itself, empty or not (its one "Thought" is the phone's add, #1424), so it has no second "+".
-  return /^\/(inbox|projects|tasks|map)?$/.test(pathname) || /^\/projects\/[^/]+\/(tasks|docs|agents)$/.test(pathname);
+  return /^\/(inbox|projects|tasks)?$/.test(pathname) || /^\/projects\/[^/]+\/(tasks|docs|agents)$/.test(pathname);
 }
 
 /**
- * The floating capsule (places and round Search) and the "+" above it, which opens the Create window straight on Task (#1438 point 8). Inside a project's views and a direct
- * message's sketches (Spokój rule 7) the capsule steps aside: Search is in the header, and only the "+" floats.
+ * The floating capsule (places and round Search) and the "+" above it, which opens the Create window straight on Task (#1438 point 8). Inside a project's views
+ * (Spokój rule 7) the capsule steps aside: Search is in the header, and only the "+" floats.
  */
 export function PhoneDock({ places, onSearch, onCreate, create, capsule = true }: { places: BottomNavItem[]; onSearch: () => void; onCreate: () => void; create: boolean; capsule?: boolean }) {
   const fab = useRef<HTMLButtonElement>(null);

@@ -99,8 +99,6 @@ describe('return view: since you left', () => {
     const blocked = json<WorkItem>(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Order the lens' }), 201);
     json(await patch(ari, `/api/v1/work/${blocked.id}`, { status: 'blocked' }, { 'if-match': '"1"' }), 200);
     const material = json<{ id: string }>(await post(ari, `/api/v1/projects/${lamp.id}/docs`, { title: 'Low-light test plan', body: '5 lux, 20 gestures' }), 201);
-    const sketch = json<{ id: string }>(await post(ari, `/api/v1/workspaces/${ws.id}/sketches`, { title: 'Sensing options', scope: 'project', projectId: lamp.id }), 201);
-    const secret = json<{ id: string }>(await post(ari, `/api/v1/workspaces/${ws.id}/sketches`, { title: 'Ari private ideas', scope: 'private' }), 201);
 
     const back = await summary(nia, { type: 'project', id: lamp.id });
     const list = texts(back.items);
@@ -113,17 +111,15 @@ describe('return view: since you left', () => {
     const lens = back.items.find((item) => item.text === 'Blocked: Order the lens')!;
     assert.equal(lens.detail, 'No reason was recorded.');
     assert.ok(list.includes('Ari started a Wiki page: Low-light test plan'));
-    assert.ok(list.includes('Ari started a sketch: Sensing options'));
-    assert.equal(JSON.stringify(back).includes(secret.id), false, 'a private sketch of someone else never appears');
-    assert.equal(JSON.stringify(back).includes('Ari private ideas'), false);
-    assert.equal(list.length, 7, list.join('\n'));
+    // No map line: C-75 (#1688) removed the map.
+    assert.equal(list.some((line) => /sketch|map/i.test(line)), false);
+    assert.equal(list.length, 6, list.join('\n'));
 
     // Every item links to its source.
     const sources = new Map(back.items.map((item) => [item.text, item.source]));
     assert.deepEqual(sources.get('Ari asked you: “Nia, can you check the camera at 5 lux before Friday?”'), { type: 'message', projectId: lamp.id, conversationId: thread.id, messageId: reply.id });
     assert.deepEqual(changed.source, { type: 'decision', id: replacement.id, projectId: lamp.id });
     assert.deepEqual(sources.get('Ari started a Wiki page: Low-light test plan'), { type: 'doc', projectId: lamp.id, docId: material.id, version: 1, since: null });
-    assert.deepEqual(sources.get('Ari started a sketch: Sensing options'), { type: 'sketch', sketchId: sketch.id, projectId: lamp.id });
     for (const item of back.items) assert.deepEqual(item.project, { id: lamp.id, name: 'Gesture lamp' });
 
     // What needs Nia comes first; the counts are only of what she can see.

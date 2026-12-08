@@ -115,12 +115,6 @@ export function fileRows(db: DbExecutor) {
       return (await open(await db.select().from(f).where(and(isNull(f.publishedAt), lte(f.expiresAt, now)))
         .orderBy(asc(f.expiresAt), asc(f.id)).limit(limit))).map(wire);
     },
-    /** #252: publishes a ready, unpublished file as the image of one map thought; false when it is not both. */
-    async publishToThought(id: string, thoughtId: string, publishedAt: Date) {
-      const rows = await db.update(f).set({ thoughtId, publishedAt, expiresAt: null })
-        .where(and(eq(f.id, id), eq(f.state, 'ready'), isNull(f.publishedAt))).returning({ id: f.id });
-      return rows.length === 1;
-    },
     /**
      * C-85: a ready, unsent file staged in this page's space becomes the page's (an agent's file for a page, made or approved as its change);
      * false when it is not one. The page is of the file's space, or the foreign key refuses it.
@@ -143,16 +137,6 @@ export function fileRows(db: DbExecutor) {
         const row = rows.get(id);
         return row ? [{ id: row.id, name: row.name, size: row.size!, ...fileDetail(row) }] : [];
       });
-    },
-    /** The images of these thoughts in one project, by thought id. */
-    async thoughtFiles(projectId: string, thoughtIds: readonly string[]) {
-      const files = new Map<string, MessageFile>();
-      for (let start = 0; start < thoughtIds.length; start += MESSAGE_ID_BATCH) {
-        for (const row of await openRows(db, 'project_files', await db.select({ id: f.id, workspaceId: f.workspaceId, name: f.name, size: f.size, thoughtId: f.thoughtId }).from(f)
-          .where(and(eq(f.projectId, projectId), inArray(f.thoughtId, thoughtIds.slice(start, start + MESSAGE_ID_BATCH))))))
-          files.set(row.thoughtId!, { id: row.id, name: row.name, size: row.size! });
-      }
-      return files;
     },
     async messageFiles(ids: readonly string[]) {
       const grouped = new Map<string, MessageFile[]>();

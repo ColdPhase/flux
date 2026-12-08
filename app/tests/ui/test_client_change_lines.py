@@ -1,7 +1,7 @@
-"""Browser checks of #868 (mcp-cowork LC-2): a local client's task, Wiki page and map changes show their change line and Undo on
-the task, page or map they are about, as the assistant's changes do.
+"""Browser checks of #868 (mcp-cowork LC-2): a local client's task and Wiki page changes show their change line and Undo on
+the task or page they are about, as the assistant's changes do. (The map's went with the map, C-75 #1688.)
 
-Ada's own client (Claude Code, a real OAuth bearer over MCP, as in test_scenarios) changes a task, a page and a map in a space she
+Ada's own client (Claude Code, a real OAuth bearer over MCP, as in test_scenarios) changes a task and a page in a space she
 shares with Jonas. Each page, at 1440 px and at 390 px, then shows:
 
 - the change line ("Moved #4 to Doing") with "Ada · via Claude Code" and Undo, arriving live while the page is open;
@@ -35,7 +35,7 @@ def shot(page: Page, name: str) -> None:
 
 
 class ClientChangeLines(unittest.TestCase):
-    """Tests run in name order on one shared scene; each uses its own task, page and map."""
+    """Tests run in name order on one shared scene; each uses its own task and page."""
 
     pw = None
     browser: Browser
@@ -253,51 +253,6 @@ class ClientChangeLines(unittest.TestCase):
 
     def test_04_wiki_390(self) -> None:
         self.check_doc(True)
-
-    # ---------------------------------------------------------------- a map
-
-    def check_map(self, phone: bool) -> None:
-        label = "390" if phone else "1440"
-        sketch = self.api("ada", "POST", f"/api/v1/workspaces/{self.ids['workspace']}/sketches",
-                          {"title": f"Soil depth options ({label})", "scope": "project", "projectId": self.ids["project"]}, status=201)
-        thought = f"Probe at 10 cm ({label})"
-        self.agent.tool("flux_add_thought", self.command(mapId=sketch["id"], thought={"text": thought, "x": 0, "y": 0}))
-        page = self.page(phone=phone)
-        page.goto(f"/projects/{self.ids['project']}/map/{sketch['id']}")
-        line = self.line(page, "map")
-        expect(line).to_contain_text(f"Added thought {thought}")
-        expect(line).to_contain_text("Ada · via Claude Code")
-        expect(line.get_by_role("button", name="Undo", exact=True)).to_be_visible()
-        self.no_sideways_scroll(page)
-        # The line stands in the map's dock: no thought lies under it.
-        box, thought_box = line.bounding_box(), page.locator(".sk-node").first.bounding_box()
-        self.assertTrue(box and thought_box and (box["y"] >= thought_box["y"] + thought_box["height"] or box["x"] >= thought_box["x"] + thought_box["width"]
-                                                 or box["x"] + box["width"] <= thought_box["x"] or box["y"] + box["height"] <= thought_box["y"]),
-                        f"the change line {box} does not cover the thought {thought_box}")
-        shot(page, f"map-line-{label}")
-        if not phone:
-            # The List keeps the line, above its thoughts.
-            page.get_by_role("radio", name="List", exact=True).click()
-            expect(page.locator(".sk-list-scroll .client-changes[data-client-changes='map']")).to_contain_text(f"Added thought {thought}")
-            shot(page, f"map-list-line-{label}")
-            page.get_by_role("radio", name="Map", exact=True).click()
-            expect(line).to_be_visible()
-
-        jonas = self.page("jonas", phone=phone)
-        jonas.goto(f"/projects/{self.ids['project']}/map/{sketch['id']}")
-        expect(self.line(jonas, "map")).to_contain_text(f"Added thought {thought}")
-
-        line.get_by_role("button", name="Undo", exact=True).click()
-        expect(line).to_contain_text("Undone by Ada")
-        texts = [item["text"] for item in self.api("ada", "GET", f"/api/v1/sketches/{sketch['id']}", status=200)["thoughts"]]
-        self.assertNotIn(thought, texts, "the thought the client added is gone")
-        shot(page, f"map-undone-{label}")
-
-    def test_05_map_1440(self) -> None:
-        self.check_map(False)
-
-    def test_06_map_390(self) -> None:
-        self.check_map(True)
 
 
 if __name__ == "__main__":

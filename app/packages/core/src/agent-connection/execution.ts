@@ -81,9 +81,6 @@ export function agentOutcomeFingerprint(outcome: AgentExecutionOutcome): string 
 
 const POSTCONDITIONS: Record<AgentExecutionCommand['operation'], readonly AgentPostcondition['kind'][]> = {
   'work.create': ['work'], 'work.update': ['work'], 'work.creation.revert': ['work'], 'decision.propose': ['decision'],
-  'map.create': ['map'], 'map.rename': ['map'], 'map.thought.create': ['thought', 'map_checkpoint'],
-  'map.thought.update': ['thought', 'map_checkpoint'], 'map.thought.delete': ['map_checkpoint'],
-  'map.positions.update': ['thought', 'map_checkpoint'], 'map.link.create': ['map_checkpoint'], 'map.link.delete': ['map_checkpoint'],
   'doc.create': ['doc'], 'doc.update': ['doc'], 'doc.delete': ['doc_removed'], 'conversation.create': ['message'], 'conversation.reply': ['message'],
   'cowork.claim': ['cowork.claim_state'], 'cowork.renew': ['cowork.claim_state'], 'cowork.release': ['cowork.claim_state'],
   'cowork.unit.create': ['cowork.unit_state'],
@@ -130,10 +127,7 @@ export function validateAgentPostconditions(operation: AgentExecutionCommand['op
     } else {
       if (!isUuid(condition.id)) postconditionInvalid();
       if (condition.kind === 'message' || condition.kind === 'doc_removed') fields = ['kind', 'id'];
-      else if (condition.kind === 'map_checkpoint') {
-        fields = ['kind', 'id', 'updatedAt'];
-        if (!iso(condition.updatedAt)) postconditionInvalid();
-      } else {
+      else {
         fields = ['kind', 'id', 'version'];
         if (!integer(condition.version)) postconditionInvalid();
       }
@@ -142,7 +136,7 @@ export function validateAgentPostconditions(operation: AgentExecutionCommand['op
   }
   for (const kind of POSTCONDITIONS[operation]) {
     const count = counts.get(kind) ?? 0;
-    if (operation === 'map.positions.update' && kind === 'thought' ? count > 200 : count !== 1) postconditionInvalid();
+    if (count !== 1) postconditionInvalid();
   }
 }
 

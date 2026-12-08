@@ -9,8 +9,8 @@ Each case has 30 warm-ups and 240 scheduled samples spaced 250ms, over 60 second
 Inputs continue between samples. Deadline is 1000ms including two requestAnimationFrames.
 Every failure/timeout stays in the denominator with infinite latency. No overhead subtraction.
 Wiki samples require the exact original UUID's real server ACK and a peer applied/rendered
-sequence that covers that receipt, rather than a text-only marker. Map samples require the
-same generation and gesture with a preview sequence covering that trusted pointer input.
+sequence that covers that receipt, rather than a text-only marker. (The map's drag cases went
+with the map, C-75 #1688.)
 """
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ import uuid
 from pathlib import Path
 
 from test_live_editing import LiveFixture
-from live_editing_identity import map_input_identity
 
 INTERVAL = .250
 DEADLINE = 1.000
@@ -44,9 +43,8 @@ HANDOFF_BYTES = 4096
 SEAL_WAIT_SECONDS = 15
 QUEUE_GAUGES = (
     'gatePending','gateConnected','wikiConnections','wikiReading','wikiWriting','wikiCursorActive','wikiCursorPending',
-    'assemblyCount','assemblyBytes','httpQueued','nativeQueued','wikiOutputQueued','admissionQueued',
-    'codecLeases','codecWaiting','codecActive','wikiSqlActive','mapQueued','mapActive','mapSqlActive',
-    'mapConnections','mapOperations','mapPendingMovement','mapPendingPresence','externalInputBytes','externalOutputBytes',
+    'assemblyCount','assemblyBytes','httpQueued','wikiOutputQueued','admissionQueued',
+    'codecLeases','codecWaiting','codecActive','wikiSqlActive','externalInputBytes','externalOutputBytes',
 )
 QUEUE_PEAKS = tuple('peak'+field[0].upper()+field[1:] for field in QUEUE_GAUGES)
 QUEUE_RECORD_COUNTERS = ('attemptedRecords','retainedRecords','droppedRecords')
@@ -287,8 +285,6 @@ def queue_evidence(metadata, directory, planned, finished_raw, seal_raw):
             return None
         if canonical_uuid(identity.get('commandId')):
             return (resource,generation,'wiki',identity['commandId'])
-        if canonical_uuid(identity.get('gestureId')) and exact_integer(coverage.get('publication_sequence')):
-            return (resource,generation,'map',identity['gestureId'],coverage.get('publication_sequence'))
         return None
     rows_by_case, requested, matched_records = {}, set(), {}
     for case in planned:
@@ -311,7 +307,7 @@ def queue_evidence(metadata, directory, planned, finished_raw, seal_raw):
     incomplete, budget_violations = False, {}
     for line in lines:
         record = strict_json(line)
-        if not isinstance(record,dict) or not required.issubset(record) or set(record)-required-optional or type(record['schema']) is not int or record['schema'] != 1 or record['apiInstance'] not in expected or record['kind'] not in ('initial','wiki','map','final') or any(not exact_integer(record[field]) for field in numeric) or type(record['backpressured']) is not bool:
+        if not isinstance(record,dict) or not required.issubset(record) or set(record)-required-optional or type(record['schema']) is not int or record['schema'] != 1 or record['apiInstance'] not in expected or record['kind'] not in ('initial','wiki','final') or any(not exact_integer(record[field]) for field in numeric) or type(record['backpressured']) is not bool:
             raise ValueError('Closed primitive actual queue record/counters required')
         instance = record['apiInstance']
         if instance in finals or instance not in previous and record['kind'] != 'initial' or instance in previous and record['kind'] == 'initial':
@@ -349,7 +345,7 @@ def queue_evidence(metadata, directory, planned, finished_raw, seal_raw):
             finals[instance] = record
         elif 'finalDrained' in record:
             raise ValueError('Only the terminal record can certify producer drain')
-        if record['kind'] in ('wiki','map'):
+        if record['kind'] == 'wiki':
             key = correlation_key(record['resourceId'],record['generation'],{'commandId':record.get('commandId'),'gestureId':record.get('interactionId')},{'publication_sequence':record.get('inputSequence')})
             if key in requested:
                 matched_records[key] = record
@@ -498,7 +494,7 @@ async def cohort(fixture, case, owner, peer, producer, observer, local_observer,
     observation_end = time.perf_counter()
     ledger = publication_ledger(fixture, schedule, observation_end)
     publications = [row for row in ledger if row["direction"] == "sent" and (
-        row["header"].get("type") in ("map-move", "cursor") or row["header"].get("operation") == "text" and row["header"].get("index") == 0)]
+        row["header"].get("type") == "cursor" or row["header"].get("operation") == "text" and row["header"].get("index") == 0)]
     publication_times = [row["at"] for row in publications]
     scheduled_inputs = [at for at in input_times if schedule <= at < schedule + SAMPLES * INTERVAL]
     socket_errors = [row for key in ("ada", "kai") for row in fixture.frames[key]
@@ -517,8 +513,8 @@ async def cohort(fixture, case, owner, peer, producer, observer, local_observer,
         "continuous_input": {"count": len(scheduled_inputs), "requested_sleep_ms": 16,
             "interval_distribution": distribution([(b-a)*1000 for a,b in zip(scheduled_inputs, scheduled_inputs[1:])])},
         "publications": {"count": len(publications), "interval_distribution": distribution([(b-a)*1000 for a,b in zip(publication_times, publication_times[1:])]),
-            "by_type": {kind: sum(row["header"].get("type",row["header"].get("operation")) == kind for row in publications) for kind in ("map-move", "cursor", "text")},
-            "cadence_by_type": {kind:distribution([(b-a)*1000 for a,b in zip(times,times[1:])]) for kind in ('map-move','cursor','text') for times in [[row['at'] for row in publications if row['header'].get('type',row['header'].get('operation')) == kind]]}},
+            "by_type": {kind: sum(row["header"].get("type",row["header"].get("operation")) == kind for row in publications) for kind in ("cursor", "text")},
+            "cadence_by_type": {kind:distribution([(b-a)*1000 for a,b in zip(times,times[1:])]) for kind in ('cursor','text') for times in [[row['at'] for row in publications if row['header'].get('type',row['header'].get('operation')) == kind]]}},
         "local_render_control": {"samples": len(local_control), "distribution": distribution([row["latency_ms"] if row["latency_ms"] is not None else math.inf for row in local_control]), "subtracted": False},
         "queue_depth": {"client": "Per-row observed pending command count where the current UI exposes it",
                         "server": "External actual-runtime evidence required; no invented zero", "evidence": fixture.runtime_metadata.get("server_queue_evidence")},
@@ -653,121 +649,10 @@ async def wiki(fixture, units, reader):
                         local_observe, {"resource_id": fixture.doc_id, "body_units": units, "actions": "continuous native keyboard replace-one-character; length constant; changed final character stays in both viewports", "receiver": "CodeMirror Yjs editor, open without writing" if reader else "CodeMirror Yjs editor"})
 
 
-async def map_drag(fixture, count, selected):
-    await fixture.create_map(count)
-    owner, peer = fixture.pages["ada"], fixture.pages["kai"]
-    selected_thoughts = fixture.thoughts[:selected]
-    for thought in selected_thoughts:
-        await owner.locator(f'.sk-node[data-id="{thought["id"]}"]').click(modifiers=["Shift"])
-    target = selected_thoughts[-1]
-    node = owner.locator(f'.sk-node[data-id="{target["id"]}"]')
-    peer_node = peer.locator(f'.sk-node[data-id="{target["id"]}"]')
-    await node.scroll_into_view_if_needed()
-    await peer_node.scroll_into_view_if_needed()
-    camera_preparation = []
-    if selected == 200:
-        # The unchanged positive pointer excursion needs room beyond the entire target.
-        # Visibility alone leaves this last-column card at the clipped right edge.
-        for page, target_node in ((owner, node), (peer, peer_node)):
-            prepared_left = await target_node.evaluate("""el => {
-              const canvas=el.closest('.sk-canvas'), box=el.getBoundingClientRect(), clip=canvas.getBoundingClientRect();
-              canvas.scrollLeft += (box.left+box.right-clip.left-clip.right)/2;
-              return canvas.scrollLeft;
-            }""")
-            # Settle native scroll/ResizeObserver bookkeeping before any timed input.
-            await page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-            preparation = await target_node.evaluate("""el => {
-              const canvas=el.closest('.sk-canvas'), box=el.getBoundingClientRect(), clip=canvas.getBoundingClientRect();
-              return {scroll_left:canvas.scrollLeft,scroll_top:canvas.scrollTop,
-                target:{left:box.left,right:box.right,top:box.top,bottom:box.bottom},
-                clip:{left:clip.left,right:clip.right,top:clip.top,bottom:clip.bottom},
-                right_margin:Math.min(innerWidth,clip.right)-box.right};
-            }""")
-            fixture.assertAlmostEqual(preparation['scroll_left'], prepared_left, delta=1,
-                msg='Native preparation scroll must survive camera bookkeeping')
-            fixture.assertGreaterEqual(preparation['right_margin'], 45,
-                'The original maximum43px pointer excursion needs full target visibility')
-            camera_preparation.append(preparation)
-    box = await node.bounding_box()
-    x, y = box["x"] + 20, box["y"] + 20
-    await owner.mouse.move(x, y)
-    await owner.mouse.down()
-    counter = 0
-    async def produce():
-        nonlocal counter
-        counter += 1
-        await owner.mouse.move(x + 25 + 18 * math.sin(counter / 10), y + 20 + 12 * math.cos(counter / 10))
-        identity = await map_input_identity(owner)
-        if not identity.get("gestureId") or identity["sequence"] < 1 or identity['visibility'] != 'visible':
-            raise RuntimeError("Trusted drag has no current authorized gesture/input sequence")
-        return identity
-    async def observe(identity):
-        expression = """({id,thoughts,gestureId,generation,sequence}) => {
-          if(document.visibilityState!=='visible')return false;
-          let dx=null,dy=null,lease=null,preview=null;const positions=[];
-          for(const base of thoughts){const el=document.querySelector('.sk-node[data-id="'+base.id+'"]');
-            if(!el||el.dataset.liveGeneration!==generation||el.dataset.liveGesture!==gestureId||Number(el.dataset.livePreviewSequence)<sequence||Number(el.dataset.thoughtVersion)!==base.version)return false;
-            const current=Number(el.dataset.livePreviewSequence),x=Number(el.dataset.thoughtX)-base.x,y=Number(el.dataset.thoughtY)-base.y;
-            if(!Number.isFinite(x)||!Number.isFinite(y)||!el.dataset.liveLease)return false;
-            if(dx!==null&&(dx!==x||dy!==y||lease!==el.dataset.liveLease||preview!==current))return false;
-            dx=x;dy=y;lease=el.dataset.liveLease;preview=current;positions.push({id:base.id,x:Number(el.dataset.thoughtX),y:Number(el.dataset.thoughtY),version:Number(el.dataset.thoughtVersion)});
-          }
-          const target=document.querySelector('.sk-node[data-id="'+id+'"]'),canvas=document.querySelector('.sk-canvas');
-          if(!target||!canvas)return false;const box=target.getBoundingClientRect(),clip=canvas.getBoundingClientRect();
-          if(!(box.width>0&&box.height>0&&box.left>=Math.max(0,clip.left)&&box.right<=Math.min(innerWidth,clip.right)&&box.top>=Math.max(0,clip.top)&&box.bottom<=Math.min(innerHeight,clip.bottom)))return false;
-          return {generation,gestureId,leaseId:lease,sequence:preview,positions,dx,dy,targetRect:{left:box.left,top:box.top,right:box.right,bottom:box.bottom}};
-        }"""
-        observed = {"id": target["id"], "thoughts": [{"id": thought["id"], "version": thought["version"], "x": thought["x"], "y": thought["y"]} for thought in selected_thoughts], **identity}
-        result = await painted(peer, expression, observed)
-        render = result['render']
-        def matches(header, sequence):
-            return header.get('type') == 'map-move' and header.get('generation') == identity['generation'] and header.get('gestureId') == identity['gestureId'] and header.get('leaseId') == render['leaseId'] and header.get('sequence') == sequence
-        publication = frame_match(fixture, 'ada', 'sent', lambda h: matches(h,render['sequence']))
-        receipt = frame_match(fixture, 'kai', 'received', lambda h: matches(h,render['sequence']))
-        first_receipt = frame_match(fixture, 'kai', 'received', lambda h: matches(h,result['first_render']['sequence']))
-        if not publication or not receipt or not first_receipt or receipt['header'].get('actor', {}).get('id') != fixture.ada_id:
-            raise RuntimeError('Rendered group lacks its exact own publication and current server-named peer receipt')
-        expected = {position['id']: (position['x'], position['y']) for position in publication['header']['positions']}
-        authorized = {position['id']: (position['x'], position['y']) for position in receipt['header']['positions']}
-        rendered = {position['id']: (position['x'], position['y']) for position in render['positions']}
-        if len(expected) != selected or expected != authorized or authorized != rendered:
-            raise RuntimeError('Every selected rendered position must equal the exact authorized publication')
-        result.update(superseded=render['sequence'] > identity['sequence'],
-            coverage={"kind": 'replaceable-same-gesture-preview', "generation": identity['generation'], "gesture_id": identity['gestureId'],
-                      "lease_id": render['leaseId'], "input_sequence": identity['sequence'], "publication_sequence": publication['header']['sequence'],
-                      "receipt_sequence": receipt['header']['sequence'], "render_sequence": render['sequence'], "selected_count": selected},
-            publication_at=publication['at'], receipt_at=receipt['at'], commit_ack=None,
-            segments={"input_to_covering_publication_ms": (publication['at']-identity['input_at'])*1000,
-                      "publication_to_peer_receipt_ms": (receipt['at']-publication['at'])*1000,
-                      "first_peer_receipt_to_render_condition_ms": (result['condition_at']-first_receipt['at'])*1000,
-                      "covering_peer_receipt_to_painted_ms": (result['painted_at']-receipt['at'])*1000,
-                      "two_raf_and_recheck_ms": result['two_raf_and_recheck_ms']},
-            queue_depth={"client_pending_commands": None, "server": None, "meaning": 'Preview is replaceable; server queue depth is separate actual telemetry'})
-        return result
-    async def local_observe(identity):
-        expression = """({generation,gestureId,sequence,thoughts,id}) => {
-          if(document.visibilityState!=='visible')return false;
-          const canvas=document.querySelector('.sk-canvas');if(!canvas||canvas.dataset.liveGeneration!==generation||canvas.dataset.liveOwnGesture!==gestureId||Number(canvas.dataset.liveOwnSequence)<sequence)return false;
-          let dx=null,dy=null;for(const base of thoughts){const el=document.querySelector('.sk-node[data-id="'+base.id+'"]');if(!el||Number(el.dataset.thoughtVersion)!==base.version)return false;
-            const x=Number(el.dataset.thoughtX)-base.x,y=Number(el.dataset.thoughtY)-base.y;if(!Number.isFinite(x)||!Number.isFinite(y)||dx!==null&&(dx!==x||dy!==y))return false;dx=x;dy=y;}
-          const target=document.querySelector('.sk-node[data-id="'+id+'"]');if(!target)return false;const rect=target.getBoundingClientRect(),clip=canvas.getBoundingClientRect();
-          if(!(rect.width>0&&rect.height>0&&rect.left>=Math.max(0,clip.left)&&rect.right<=Math.min(innerWidth,clip.right)&&rect.top>=Math.max(0,clip.top)&&rect.bottom<=Math.min(innerHeight,clip.bottom)))return false;
-          return {generation,gestureId,sequence:Number(canvas.dataset.liveOwnSequence),dx,dy};
-        }"""
-        return await painted(owner, expression, {**identity,"id":target['id'],"thoughts":[{"id":thought['id'],"version":thought['version'],"x":thought['x'],"y":thought['y']} for thought in selected_thoughts]})
-    try:
-        return await cohort(fixture, f"map-{count}-drag-{selected}", owner, peer, produce, observe,
-                            local_observe, {"resource_id": fixture.map_id, "thoughts": count, "selected": selected,
-                                           "camera_preparation": camera_preparation, "selected_bases": [{"id": thought['id'], "version": thought['version'], "x": thought['x'], "y": thought['y']} for thought in selected_thoughts],
-                                           "actions": "continuous trusted pointer movement; pointer remains down for local control and all 30+240 samples"})
-    finally:
-        await owner.mouse.up()
-
-
 async def main():
     if os.environ.get("FLUX_LIVE_EDITING_TEST") != "1" or not os.environ.get("FLUX_LIVE_SOURCE_SHA") or not os.environ.get("FLUX_LIVE_EVIDENCE"):
         raise SystemExit("Explicit isolated-enabled candidate, source SHA and evidence directory required")
-    planned = [f"map-{count}-drag-{selected}" for count, selected in ((50, 1), (50, 50), (500, 1), (500, 50), (500, 200))] + [f"wiki-{units}-{receiver}" for units in (10_000, 100_000) for receiver in ("editor", "reader")]
+    planned = [f"wiki-{units}-{receiver}" for units in (10_000, 100_000) for receiver in ("editor", "reader")]
     directory = Path(os.environ["FLUX_LIVE_EVIDENCE"])
     directory.mkdir(parents=True, exist_ok=True)
     if any((directory/name).exists() or (directory/name).is_symlink() for name in ('planned.json','summary.json',MEASUREMENT_FINISHED_NAME,QUEUE_SEAL_NAME)) or any(directory.glob('*-rows.json')):
@@ -781,12 +666,6 @@ async def main():
     try:
         await fixture.asyncSetUp()
         # Each case retains its entire sample set even if its p95 or correctness assertion fails.
-        for count, selected in ((50, 1), (50, 50), (500, 1), (500, 50), (500, 200)):
-            try:
-                summaries.append(await map_drag(fixture, count, selected))
-            except Exception as error:
-                failures.append({"case": f"map-{count}-drag-{selected}", "error": str(error)})
-            fixture.frames = {"ada": [], "kai": []}
         for units in (10_000, 100_000):
             for reader in (False, True):
                 try:

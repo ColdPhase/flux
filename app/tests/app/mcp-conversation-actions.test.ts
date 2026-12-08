@@ -6,6 +6,7 @@ import type { Conversation, ConversationMessage, Doc, TaskDiscussion } from '@fl
 import { conversationUseCases, InvalidInputError } from '@flux/core';
 import { conversationStore } from '../../apps/server/src/conversation/store.js';
 import { db, pool } from './support/db.js';
+import { oldMap } from './support/old-map.js';
 import { register, uniqueEmail } from './support/http.js';
 import { expect, toolValue } from './support/mcp.js';
 import { actionScene, agentConnection, toolFailure } from './support/mcp-actions.js';
@@ -84,7 +85,8 @@ test('conversation actions never post into a direct message, a private map, some
   expect(await f.owner.request('POST', `/api/v1/workspaces/${f.workspaceId}/members`, { body: { email: peerEmail, role: 'member' } }), 201);
   const dm = expect(await f.owner.request('POST', `/api/v1/workspaces/${f.workspaceId}/dms`, { body: { participantIds: [peer.id] } }), 201);
   expect(await f.owner.request('POST', `/api/v1/dms/${dm.id}/messages`, { body: { body: 'Just between us', clientMessageId: randomUUID() } }), 201);
-  const draft = expect(await f.owner.request('POST', `/api/v1/workspaces/${f.workspaceId}/sketches`, { body: { title: 'Private plan', scope: 'private' } }), 201);
+  // The owner's own map, kept from before C-75 (#1688).
+  const draft = await oldMap({ workspaceId: f.workspaceId, userId: (expect(await f.owner.request('GET', '/api/v1/me'), 200).user as { id: string }).id, title: 'Private plan' });
   // Another person's space: the client has its owner's rights and no more, so it is neither readable nor a destination.
   const stranger = await actionScene(pool);
   const elsewhere = { id: stranger.projectId };

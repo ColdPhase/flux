@@ -36,8 +36,8 @@ BUDGET = {
     "Inbox → Home": (4, 0),
     "Home → a space (Conversation)": (8, 0),
     "Conversation → Tasks": (8, 0),
-    "Tasks → Map": (5, 0),
-    "Map → Wiki": (5, 0),
+    # The map went with C-75 (#1688); Tasks → Wiki keeps the budget Map → Wiki had.
+    "Tasks → Wiki": (5, 0),
     "Wiki → Conversation": (7, 0),
     "Conversation → another space": (8, 0),
     "another space → My tasks": (5, 0),
@@ -98,7 +98,6 @@ class NavigationRequests(unittest.TestCase):
             self.api(page, "POST", f"/api/v1/projects/{first['id']}/work", {"title": f"Calibrate probe {index + 1}", "status": ("open", "in_progress", "blocked")[index % 3],
                                                                          **({"blocker": "waiting for sizes"} if index % 3 == 2 else {})}, 201)
         doc = self.api(page, "POST", f"/api/v1/projects/{first['id']}/docs", {"title": "How the barrels fill", "body": "Rain fills barrel one first.", "state": "published", "reason": "First page"}, 201)
-        self.api(page, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Where the sensors go", "scope": "project", "projectId": first["id"]}, 201)
         # A busy space: a few messages, then more tasks than one page of announcements, all newer than every message (as the perf seed's).
         busy = self.api(page, "POST", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Seed library", "visibility": "workspace"}, 201)
         for index in range(3):
@@ -170,7 +169,7 @@ class NavigationRequests(unittest.TestCase):
         places.get_by_role("link", name="Inbox", exact=True).click()
         page.get_by_role("navigation", name="Spaces").get_by_role("link", name=re.compile("^Rain barrel monitor")).click()
         expect(page.locator(".project-convo__message").first).to_be_visible()
-        for tab in ("Tasks", "Map", "Wiki", "Conversation"):
+        for tab in ("Tasks", "Wiki", "Conversation"):
             view_tab(page, tab)
             page.wait_for_timeout(600)
         places.get_by_role("link", name="Home", exact=True).click()
@@ -181,8 +180,7 @@ class NavigationRequests(unittest.TestCase):
             ("Inbox → Home", lambda: places.get_by_role("link", name="Home", exact=True).click()),
             ("Home → a space (Conversation)", lambda: page.get_by_role("navigation", name="Spaces").get_by_role("link", name=re.compile("^Rain barrel monitor")).click()),
             ("Conversation → Tasks", lambda: view_tab(page, "Tasks")),
-            ("Tasks → Map", lambda: view_tab(page, "Map")),
-            ("Map → Wiki", lambda: view_tab(page, "Wiki")),
+            ("Tasks → Wiki", lambda: view_tab(page, "Wiki")),
             ("Wiki → Conversation", lambda: view_tab(page, "Conversation")),
             ("Conversation → another space", lambda: page.get_by_role("navigation", name="Spaces").get_by_role("link", name=re.compile("^Tool library")).click()),
             ("another space → My tasks", lambda: places.get_by_role("link", name="My tasks", exact=True).click()),
@@ -215,7 +213,7 @@ class NavigationRequests(unittest.TestCase):
         project = self.ids["project"]
         window = float(os.environ.get("FLUX_IDLE_WINDOW_S", "60"))
         views = [("Home", "/"), ("Inbox", "/inbox"), ("Conversation", f"/projects/{project}"), ("Tasks", f"/projects/{project}/tasks"),
-                 ("Map", f"/projects/{project}/map"), ("Wiki", f"/projects/{project}/docs")]
+                 ("Wiki", f"/projects/{project}/docs")]
         failures = []
         print(f"\nAPI requests of an untouched tab in {window:.0f} s (#862):", flush=True)
         for name, path in views:

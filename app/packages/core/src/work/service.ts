@@ -89,7 +89,7 @@ export async function linkReader(repo: Pick<WorkRepository, 'links' | 'titles'>,
     refs.push({ type: link.fromType, id: link.fromId } as ObjectRef, target(link));
     byProject.set(link.projectId, refs);
   }
-  const titles = new Map<string, { title: string; conversationId?: string; sketchId?: string }>();
+  const titles = new Map<string, { title: string; conversationId?: string }>();
   for (const [projectId, refs] of byProject) for (const [ref, title] of await repo.titles(projectId, refs)) titles.set(ref, title);
   return (id: string): ObjectLink[] => links.filter((link) => link.fromId === id || link.toId === id).map((link) => {
     const to = target(link);
@@ -97,7 +97,7 @@ export async function linkReader(repo: Pick<WorkRepository, 'links' | 'titles'>,
     return {
       id: link.id, projectId: link.projectId, role: link.role, from: { type: link.fromType, id: link.fromId }, to,
       fromTitle: titles.get(`${link.fromType}:${link.fromId}`)?.title ?? '', toTitle: toTitle?.title ?? '',
-      conversationId: toTitle?.conversationId ?? null, sketchId: toTitle?.sketchId ?? null, createdAt: iso(link.createdAt),
+      conversationId: toTitle?.conversationId ?? null, createdAt: iso(link.createdAt),
     };
   });
 }
@@ -192,9 +192,9 @@ async function authorized(ports: WorkPorts, principal: Principal, type: WorkObje
 
 /**
  * Whether the cited objects exist in this project. Every write that cites one calls it again right after taking the project graph
- * lock: the assistant's Undo of a decision, map or message it made holds that lock while it looks for use and removes the
+ * lock: the assistant's Undo of a decision or message it made holds that lock while it looks for use and removes the
  * object, so a citation is either committed before that look or finds the object gone (#68). No row is locked for this, so it cannot
- * cross a writer that locks the object's own row first (a map's thoughts, for instance).
+ * cross a writer that locks the object's own row first.
  */
 async function requireTargets(ports: WorkPorts, projectId: string, targets: ObjectRef[]) {
   for (const target of targets) {
@@ -1001,7 +1001,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (inserted.length) await ports.events.record(principal, workspaceId, 'project.link_created.v1', project, { from: from.id });
         return { id: link.id, projectId: project, role: link.role, from, to, fromTitle: titles.get(valid.refKey(from))?.title ?? '',
           toTitle: titles.get(valid.refKey(to))?.title ?? '', conversationId: titles.get(valid.refKey(to))?.conversationId ?? null,
-          sketchId: titles.get(valid.refKey(to))?.sketchId ?? null, createdAt: iso(link.createdAt) };
+          createdAt: iso(link.createdAt) };
       });
     },
   };

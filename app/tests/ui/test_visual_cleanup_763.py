@@ -114,7 +114,7 @@ class VisualCleanup763(unittest.TestCase):
 
     def test_03_views_fit_the_header_at_1024(self) -> None:
         page = self.page(LAPTOP)
-        for view in ("", "/tasks", "/map", "/wiki"):
+        for view in ("", "/tasks", "/wiki"):
             with self.subTest(view=view or "conversation"):
                 page.goto(f"/projects/{self.project}{view}")
                 header = page.locator("header.top")
@@ -142,7 +142,7 @@ class VisualCleanup763(unittest.TestCase):
     def test_04_without_a_media_server_there_is_no_call_to_look_disabled(self) -> None:
         """#1424: this test server has no media server, so Call is in no view: no greyed button and no popover that explains it."""
         page = self.page(DESKTOP)
-        for path in ("", "/tasks", "/map"):
+        for path in ("", "/tasks", "/docs"):
             page.goto(f"/projects/{self.project}{path}")
             expect(page.locator("header.top").get_by_role("button", name="More", exact=True)).to_be_visible()
             expect(page.locator("header.top").get_by_role("button", name="Call", exact=True)).to_have_count(0)
@@ -160,7 +160,7 @@ class VisualCleanup763(unittest.TestCase):
         self.assertEqual(together.evaluate("(el) => getComputedStyle(el).opacity"), "1", "not greyed out")
         together.click()
         dialog = page.get_by_role("dialog", name="Call")
-        expect(dialog).to_contain_text("Open a conversation, task, map or page to start a call there.")
+        expect(dialog).to_contain_text("Open a conversation, task or page to start a call there.")
         page.keyboard.press("Escape")
         expect(dialog).to_have_count(0)
         expect(together).to_be_focused()

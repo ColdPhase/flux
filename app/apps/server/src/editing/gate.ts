@@ -13,7 +13,7 @@ const SOCKET_LIMIT = 32;
 const ADMISSION_TIMEOUT_MS = 5_000;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface EditingTarget { kind: 'map' | 'wiki'; id: string }
+export interface EditingTarget { kind: 'wiki'; id: string }
 export interface EditingContext {
   target: EditingTarget;
   session: SessionContext;
@@ -76,7 +76,7 @@ export function editingGate(options: EditingGateOptions): EditingGate {
       if (request.headers.origin !== options.publicOrigin) { refuse(socket, 403, 'Forbidden'); return true; }
       const kind = url.searchParams.get('kind');
       const id = url.searchParams.get('id');
-      if ((kind !== 'map' && kind !== 'wiki') || !id || !ID.test(id)
+      if (kind !== 'wiki' || !id || !ID.test(id)
         || url.searchParams.getAll('kind').length !== 1 || url.searchParams.getAll('id').length !== 1
         || [...url.searchParams.keys()].some((key) => key !== 'kind' && key !== 'id')) {
         refuse(socket, 400, 'Invalid resource'); return true;
@@ -99,7 +99,7 @@ export function editingGate(options: EditingGateOptions): EditingGate {
           let admitted: Awaited<ReturnType<typeof options.authorize>>;
           try { admitted = await options.authorize(context); }
           catch (error) {
-            // F-030: a reader of a locked encrypted workspace's doc or map learns that it is waiting to be unlocked (it is still opaque to everyone else).
+            // F-030: a reader of a locked encrypted workspace's doc learns that it is waiting to be unlocked (it is still opaque to everyone else).
             if ((error as { code?: unknown }).code === 'WORKSPACE_LOCKED') refuse(socket, 423, 'Locked');
             else refuse(socket, 404, 'Not Found');
             return;

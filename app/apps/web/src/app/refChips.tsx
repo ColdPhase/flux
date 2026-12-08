@@ -5,7 +5,7 @@ import { useFollow } from '../place/origin';
 import { useToast } from '../ui';
 import { useShellActions } from './shellContext';
 
-// `#12` and `[[Wiki page]]` in a message open what they name (v0.2.1 real-model gate, train 37 row 9), as a thought's chip and a link do. The
+// `#12` and `[[Wiki page]]` in a message open what they name (v0.2.1 real-model gate, train 37 row 9), as a link does. The
 // message keeps only the number or the title, so the chip finds it when it is pressed, with the reader's own search: in the space the message is
 // read in, or among everything the reader can open where there is no space (an agent's chat, a direct message). Nothing is read before the
 // press, so a page of messages costs no request for its chips; what the reader may not open is not found.

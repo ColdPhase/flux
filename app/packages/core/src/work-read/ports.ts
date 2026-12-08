@@ -1,4 +1,4 @@
-import type { NativeWorkRow, ObjectLink, ThoughtTaskRow, PrincipalRef, ProjectAccess, ProjectWorkSummary, SourceAssociationCounts, SourceThought, WorkDetailProjection } from '@flux/contracts';
+import type { NativeWorkRow, ObjectLink, PrincipalRef, ProjectAccess, ProjectWorkSummary, SourceAssociationCounts, WorkDetailProjection } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { TaskCreationUndoFacts } from '../work/creation-undo.js';
 import type { WorkReadCursor } from '@flux/contracts';
@@ -13,15 +13,6 @@ export type WorkSummaryObservation = Omit<ProjectWorkSummary, 'access'>;
 /** A task detail also carries the facts its reader's Undo eligibility is decided from (#238); they are not returned. */
 export type WorkDetailObservation = Omit<WorkDetailProjection, 'access'> & { undo?: TaskCreationUndoFacts };
 export interface WorkReferenceObservation { items: NativeWorkRow[]; unavailable: WorkReadObject[] }
-/** Selected project thoughts and their linked tasks: exact counts and one window of <=100 pairs. */
-export interface WorkThoughtTasksObservation {
-  /** The selected ids that are thoughts of this project's project-scoped sketches, sorted. */
-  visible: string[];
-  counts: { thoughtId: string; tasks: number }[];
-  links: { thoughtId: string; workId: string }[];
-  linkTotal: number;
-  items: ThoughtTaskRow[];
-}
 export interface WorkReadRepository {
   /** Fixed-size digest covering ALL relevant native endpoint visibility, including counted unseen sources. */
   sourceVisibilityFingerprint(projectId: string, sources?: WorkAssociationSelection): Promise<string>;
@@ -39,10 +30,6 @@ export interface WorkReadRepository {
   associationSources(projectId: string, selection: WorkAssociationSelection, cursor?: WorkReadCursor): Promise<WorkReadSlice<SourceAssociationCounts>>;
   associationEdges(projectId: string, selection: WorkAssociationSelection, objects: readonly WorkReadObject[], limit: number, cursor?: WorkReadCursor): Promise<WorkReadSlice<ObjectLink>>;
   associationEdgeTotal(projectId: string, selection: WorkAssociationSelection): Promise<number>;
-  /** Thoughts on the project's own maps made from the selected messages (CW-2), at most 100. */
-  associationThoughts?(projectId: string, selection: WorkAssociationSelection): Promise<SourceThought[]>;
-  /** Thoughts are validated structurally; missing/foreign ones are simply not visible. */
-  thoughtTasks(projectId: string, thoughtIds: readonly string[]): Promise<WorkThoughtTasksObservation>;
   observedAt(): Promise<string>;
   /** `observedAt` and `sourceVisibilityFingerprint` in one statement (#1429). Optional: without it the read asks for each. */
   observation?(projectId: string, sources?: WorkAssociationSelection): Promise<{ observedAt: string; fingerprint: string }>;
@@ -56,8 +43,6 @@ export interface WorkReadRequirements {
   objects?: readonly WorkReadObject[];
   /** The selected found/marker partition must remain unchanged before release. */
   references?: { objects: readonly WorkReadObject[]; available: readonly WorkReadObject[] };
-  /** The selected thoughts that are this project's thoughts must remain exactly these. */
-  thoughts?: { requested: readonly string[]; visible: readonly string[] };
 }
 
 /** Outside that observation: require the SAME exact session, current project policy and source digest.

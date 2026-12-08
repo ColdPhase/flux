@@ -7,15 +7,14 @@ people in them would, in the browser:
 
 1. Idea to collaboration (test_1): Ada signs up, starts Riverside Makers with a four-person
    "Marketplace stall" project and adds the people. In a DM, Ada and Jonas discuss a gesture-controlled
-   lamp; Ada makes a separate two-person "Gesture lamp" project with a map of the camera, sensor and privacy
-   thoughts. Jonas signs in and writes there; Ada replies in the
+   lamp; Ada makes a separate two-person "Gesture lamp" project and posts the camera, sensor, privacy and
+   low-light ideas in its conversation. Jonas signs in and writes there; Ada replies in the
    thread with no audience checkbox. Mia and Lee, who share Marketplace, see none of it.
 2. Thinking and execution inform each other (test_2): a person proposes and accepts the first rule; one
-   experiment is created from several thoughts on the map; Jonas posts the low-light run with an
+   experiment is created from several of the ideas' messages; Jonas posts the low-light run with an
    attachment; Ada finishes the experiment with one line of what came of it, reaches the same thread from
-   the task and from the map, adds the sensor alternative as a new thought, and writes a wiki page that
-   cites the experiment. A task created first is linked to the map later; a removed map
-   placement keeps its task; Tasks shows only committed work.
+   the task, posts the sensor alternative, and writes a wiki page that cites the experiment. Tasks shows
+   only committed work. (The map's steps went with the map, C-75 #1688.)
 3. An agent proposes a replacing decision as its owner and a person accepts it (test_3; O-009): Ada connects
    her MCP connection; the agent (a real OAuth bearer) proposes
    "Switch to a ToF distance sensor"; Jonas reaches it from his inbox and accepts it. The camera decision is
@@ -24,12 +23,12 @@ people in them would, in the browser:
    direction and the previous decision, and her tasks as they were, with no AI.
 5. Inbox, search and the wiki (test_5): the inbox and Search find the items; the wiki
    page gets a second version citing the new rule, and its first version stays as written.
-6. Export and audience (test_6): Ada's project export holds the conversation, the attachment, the map,
+6. Export and audience (test_6): Ada's project export holds the conversation, the attachment,
    the work with what came of the experiment, both rules, the page and their links, and nothing private. A member reads the
-   project but not Ada's private thought or the DM and cannot export it; a non-member gets 404.
+   project but not the DM and cannot export it; a non-member gets 404.
 
 Where the product cannot do a step yet, that step is its own small method marked
-@unittest.expectedFailure with the reason (test_2a, test_2b, test_4a), and the scenario continues through
+@unittest.expectedFailure with the reason (test_4a), and the scenario continues through
 the API so that the later steps still run; an unexpected success fails the run once the product is fixed. Every outcome is read back from the API. Screenshots
 (scenario-*.png) go to FLUX_UI_SCREENSHOTS when it is set.
 """
@@ -58,7 +57,7 @@ from app_select import choose
 from create_window import create_other, linked_labels, open_from_tasks, propose_decision, submit_button
 from message_gestures import open_message_menu
 from message_gestures import open_message_menu
-from test_app_shell import show_map_as, DESKTOP, ORIGIN, PHONE, UPSTREAM, open_details, shot, start_forwarder
+from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, open_details, shot, start_forwarder
 from inbox_items import open_item
 from wiki_text import existing_text, has_text, type_at_end, wait_until_shared
 
@@ -83,10 +82,9 @@ DM = [
 CAMERA, SENSOR, PRIVACY, LEFT_OUT = DM[1][1], DM[2][1], DM[3][1], DM[4][1]
 LOW_LIGHT = "Low light: below 10 lux the camera has to guess"
 VARIANT_B = "Variant B: a VL53L1X sensor behind the shade"
-GONE_THOUGHT = "Variant A: a photodiode, dropped before the review"
 # A button's background and scale, as the press check reads them (#863: a press is colour; rows never scale).
 PRESS_STYLE = "el => { const s = getComputedStyle(el); return { background: s.backgroundColor, scale: s.scale }; }"
-JONAS_ROOT = "Copied our lamp sketch here. Tonight I test the camera in a dark bedroom."
+JONAS_ROOT = "Read the lamp ideas. Tonight I test the camera in a dark bedroom."
 ADA_REPLY = "Good, note the lux level so we can compare later."
 D1, WHY1 = "Use the camera for gesture detection", "It recognises the richest set of gestures"
 CAMERA_TASK = "Mount the camera in the lamp head"
@@ -97,13 +95,10 @@ CSV = b"lux,gesture,recognised\n5,swipe,no\n5,hold,yes\n5,wave,no\n50,swipe,yes\
 CAME_OF_IT = "Camera misses 13 of 20 gestures at 5 lux"
 DOC_TITLE = "How the lamp senses hands"
 DOC_BODY = "We started with a camera. The low-light run showed why it fails at night: "
-MARKET_THOUGHT = "Ask market visitors what they think about privacy"
-MARKET_TASK = "Collect privacy comments at the stall"
 D2 = "Switch to a ToF distance sensor"
 WHY2 = "The camera missed 13 of 20 gestures at 5 lux. A ToF sensor works in the dark and stores no image."
 D3 = "Offer a warm-white shade option"
 QUESTION = "Ada, can you solder the VL53L1X board on Thursday?"
-DRAFT = "Price the lamp at 89 EUR? Ask Jonas after the market."
 REDIRECT = "http://127.0.0.1:19737/callback"
 
 
@@ -328,14 +323,6 @@ class ScenarioJourney:
         self.assertEqual(len(found), 1, f"one root says {body!r}")
         return found[0]
 
-    def sketch(self, who: str, sketch_id: str) -> dict:
-        return self.api(who, "GET", f"/api/v1/sketches/{sketch_id}", status=200)
-
-    def thought_id(self, sketch: dict, text: str) -> str:
-        found = [thought["id"] for thought in sketch["thoughts"] if thought["text"] == text]
-        self.assertEqual(len(found), 1, f"one thought reads {text!r}: {[t['text'] for t in sketch['thoughts']]}")
-        return found[0]
-
     def work_items(self, who: str) -> list[dict]:
         return self.api(who, "GET", f"/api/v1/projects/{self.s['lamp']}/work?limit=100", status=200)["items"]
 
@@ -355,37 +342,6 @@ class ScenarioJourney:
 
     def inbox_titles(self, who: str) -> list[str]:
         return [item["title"] for item in self.api(who, "GET", "/api/v1/inbox?limit=100", status=200)["items"]]
-
-    def open_map(self, page: Page) -> None:
-        """The project map; the phone uses the List route, where every thought is a tappable row."""
-        page.goto(f"/projects/{self.s['lamp']}/map/{self.s['map']}")
-        expect(page.get_by_role("group", name=re.compile("^Map: ")).or_(page.locator(".sk-outline-list"))).to_be_visible()
-        if self.phone:
-            show_map_as(page, "List", touch=True)
-            expect(page.locator(".sk-outline-list")).to_be_visible()
-
-    def thought(self, page: Page, thought_id: str):
-        return page.locator(f'.sk-li-t[data-id="{thought_id}"]') if self.phone else page.locator(f'.sk-node[data-id="{thought_id}"]')
-
-    def add_connected_thought(self, page: Page, sketch_id: str, parent_id: str, text: str) -> str:
-        before = len(self.sketch("ada", sketch_id)["thoughts"])
-        self.tap(self.thought(page, parent_id))
-        if self.phone:
-            row = page.locator(f'.sk-outline-list li[data-id="{parent_id}"]').first
-            row.get_by_role("button", name="Add a child thought", exact=True).first.tap()
-        else:
-            page.get_by_role("button", name=re.compile("^Add a thought connected to")).click()
-        editor = page.get_by_label("Thought text")
-        expect(editor).to_be_focused()
-        editor.fill(text)
-        editor.press("Enter")
-        stored = self.wait_for(f"the thought {text!r}", lambda: (lambda s: s if len(s["thoughts"]) == before + 1 else None)(self.sketch("ada", sketch_id)))
-        new_id = self.thought_id(stored, text)
-        if self.phone:
-            self.assertFalse(any(new_id in (link["fromId"], link["toId"]) for link in stored["links"]), "the phone adds a plain thought even with a parent selected")
-        else:
-            self.assertTrue(any({link["fromId"], link["toId"]} == {parent_id, new_id} for link in stored["links"]), "the new thought is connected to its parent")
-        return new_id
 
     def give_access(self, page: Page, key: str) -> None:
         # F-037: the space's people are added in its settings: Add people, tick the person, Add.
@@ -413,7 +369,7 @@ class ScenarioJourney:
         page.keyboard.press("Control+k")
         picker = page.get_by_role("dialog", name="Link to something in this space")
         choose(picker.get_by_label("Reference type"), kind)
-        query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True)
+        query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True)
         query.fill(title[:40])
         option = picker.get_by_role("listbox", name="Matches").get_by_role("option").first
         expect(option).to_contain_text(title[:40])
@@ -507,31 +463,24 @@ class ScenarioJourney:
         message_ids = [m["id"] for m in stored["messages"]]
         s.update(dm=dm)
 
-        # Ada makes a two-person space for the lamp and puts the camera, sensor and privacy thoughts on its map. A direct message has no
-        # maps of its own (#866): the conversation stays a conversation, and the space is made from the Create window's data here.
+        # Ada makes a two-person space for the lamp and posts the camera, sensor and privacy ideas in its conversation, then the low
+        # light one: the camera's weak spot. The DM stays a conversation of two; only what she posts here is in the space.
         workspace_id = s["workspace"]
         lamp = self.api("ada", "POST", f"/api/v1/workspaces/{workspace_id}/projects", {"name": LAMP, "visibility": "restricted"}, status=201)["id"]
         self.api("ada", "POST", f"/api/v1/projects/{lamp}/grants", {"principal": {"kind": "human", "id": self.ids["jonas"]}, "role": "contributor"}, status=201)
-        copy = self.api("ada", "POST", f"/api/v1/workspaces/{workspace_id}/sketches", {"title": "Lamp ideas", "scope": "project", "projectId": lamp}, status=201)["id"]
-        for index, text in enumerate((CAMERA, SENSOR, PRIVACY)):
-            self.api("ada", "POST", f"/api/v1/sketches/{copy}/thoughts", {"text": text, "x": 40 + 240 * index, "y": 40}, status=201)
-        page.goto(f"/projects/{lamp}/map/{copy}")
-        sketch = self.sketch("ada", copy)
-
-        # Ada thinks further on the map: low light is the camera's weak spot.
-        if self.phone:
-            show_map_as(page, "List", touch=True)
-        camera = self.thought_id(sketch, CAMERA)
-        self.add_connected_thought(page, copy, camera, LOW_LIGHT)
-        self.shot(page, "1-project-map")
+        ideas = {}
+        for text in (CAMERA, SENSOR, PRIVACY, LOW_LIGHT):
+            posted = self.api("ada", "POST", f"/api/v1/projects/{lamp}/conversations", {"body": text, "clientMessageId": str(uuid.uuid4())}, status=201)
+            ideas[text] = posted["messages"][0]["id"]
+        page.goto(f"/projects/{lamp}")
+        expect(page.locator(f"#message-{ideas[LOW_LIGHT]}")).to_contain_text(LOW_LIGHT)
+        self.shot(page, "1-project-ideas")
         project = self.api("ada", "GET", f"/api/v1/projects/{lamp}", status=200)
         self.assertEqual((project["name"], project["visibility"]), (LAMP, "restricted"))
         people = self.api("ada", "GET", f"/api/v1/projects/{lamp}/people", status=200)
         self.assertEqual({person["id"] for person in people}, {self.ids["ada"], self.ids["jonas"]})
-        mapped = self.sketch("ada", copy)
-        self.assertEqual(sorted(t["text"] for t in mapped["thoughts"]), sorted([CAMERA, SENSOR, PRIVACY, LOW_LIGHT]))
-        self.assertNotIn(LEFT_OUT, json.dumps(mapped))
-        s.update(lamp=lamp, map=copy)
+        self.assertNotIn(LEFT_OUT, json.dumps(self.roots("ada", lamp)))
+        s.update(lamp=lamp, ideas=ideas)
 
         # Jonas signs in, finds the new project and writes there; the composer names its audience, no checkbox.
         jonas = self.page(None)
@@ -579,8 +528,7 @@ class ScenarioJourney:
 
         # Mia and Lee share Marketplace with them, and see nothing of the DM or the new project.
         for key in ("mia", "lee"):
-            for path in (f"/api/v1/projects/{lamp}", f"/api/v1/conversations/{s['c1']}", f"/api/v1/dms/{dm}",
-                         f"/api/v1/sketches/{copy}"):
+            for path in (f"/api/v1/projects/{lamp}", f"/api/v1/conversations/{s['c1']}", f"/api/v1/dms/{dm}"):
                 self.assertEqual(self.status(key, path), 404, f"{key} {path}")
             found = self.api(key, "GET", "/api/v1/search?q=gestures", status=200)
             self.assertEqual(found["items"], [], f"{key} finds nothing about the lamp")
@@ -601,11 +549,9 @@ class ScenarioJourney:
     # ---------------------------------------------------------------- scenario 2: thinking and execution
 
     def test_2_thinking_and_execution(self) -> None:
-        self.need("lamp", "map", "m1")
+        self.need("lamp", "ideas", "m1")
         s, lamp = self.s, self.s["lamp"]
-        sketch = self.sketch("ada", s["map"])
-        thoughts = {text: self.thought_id(sketch, text) for text in (CAMERA, SENSOR, PRIVACY, LOW_LIGHT)}
-        s["thoughts"] = thoughts
+        ideas = s["ideas"]
 
         # A person proposes the first rule and accepts it.
         page = self.page("ada")
@@ -627,28 +573,15 @@ class ScenarioJourney:
         camera_task = self.api("ada", "POST", f"/api/v1/projects/{lamp}/work", {"title": CAMERA_TASK, "owner": {"kind": "human", "id": self.ids["jonas"]}}, status=201)
         s["camera_task"] = camera_task["id"]
 
-        # One experiment from several thoughts: camera, low light and privacy.
-        self.open_map(page)
-        if self.phone:
-            # Touch selects one thought at a time (test_2a); the other two are linked through the API below.
-            self.tap(self.thought(page, thoughts[CAMERA]))
-        else:
-            self.thought(page, thoughts[CAMERA]).click()
-            for text in (LOW_LIGHT, PRIVACY):
-                self.thought(page, thoughts[text]).click(modifiers=["Shift"])
-            expect(page.locator(".sk-node[aria-pressed='true']")).to_have_count(3)
-        # #867: the Map has no Create task: the experiment is a task that has the three thoughts as its sources.
-        expect(page.get_by_role("button", name="Create task from selected thoughts", exact=True)).to_have_count(0)
+        # One experiment from several ideas: the camera, low light and privacy messages are its sources.
         experiment = self.api("ada", "POST", f"/api/v1/projects/{lamp}/work", {"title": f"Explore: {CAMERA}, {LOW_LIGHT}, {PRIVACY}",
-                                                                              "sources": [{"type": "thought", "id": thoughts[text]} for text in (CAMERA, LOW_LIGHT, PRIVACY)]}, status=201)
+                                                                              "sources": [{"type": "message", "id": ideas[text]} for text in (CAMERA, LOW_LIGHT, PRIVACY)]}, status=201)
         s["experiment"] = experiment["id"]
-        page.goto(f"/projects/{lamp}/map/{s['map']}?open=work:{experiment['id']}")
+        page.goto(f"/projects/{lamp}/tasks?open=work:{experiment['id']}")
         expect(page.locator(f".wd[data-detail-kind='work'][data-detail-id='{experiment['id']}']")).to_be_visible()
-        self.assertTrue(page.url.split("?")[0].endswith(f"/map/{s['map']}"), "the task opens beside the map")
         stored = self.api("ada", "GET", f"/api/v1/work/{experiment['id']}", status=200)
-        linked = {link["to"]["id"] for link in stored["links"] if link["to"]["type"] == "thought"}
-        self.assertEqual(linked, {thoughts[CAMERA], thoughts[LOW_LIGHT], thoughts[PRIVACY]}, "one experiment investigates three thoughts")
-        self.assertEqual(len(self.sketch("ada", s["map"])["thoughts"]), 4, "the thoughts stay on the map")
+        linked = {link["to"]["id"] for link in stored["links"] if link["to"]["type"] == "message"}
+        self.assertEqual(linked, {ideas[CAMERA], ideas[LOW_LIGHT], ideas[PRIVACY]}, "one experiment investigates three ideas")
         s["experiment_title"] = stored["title"]
         self.close_details(page)
 
@@ -677,7 +610,7 @@ class ScenarioJourney:
         finished = self.api("ada", "PATCH", f"/api/v1/work/{experiment['id']}", {"status": "done", "cameOfIt": CAME_OF_IT, "expectedVersion": current["version"]}, status=200)
         self.assertEqual((finished["status"], finished["cameOfIt"]), ("done", CAME_OF_IT))
 
-        # The same task thread from the task and from the map.
+        # The same task thread from the task.
         page.goto(f"/projects/{lamp}/tasks?open=work:{experiment['id']}")
         discussion = page.get_by_role("region", name="Discussion")
         expect(discussion).to_contain_text(CAME_OF_IT)
@@ -686,25 +619,9 @@ class ScenarioJourney:
         expect(thread).to_contain_text(CAME_OF_IT)
         task_thread = self.api("ada", "GET", f"/api/v1/work/{experiment['id']}/discussion", status=200)
         expect(page).to_have_url(re.compile(rf"/conversations/{task_thread['conversationId']}"))
-        self.open_map(page)
-        badge = (page.locator(f'.sk-outline-list li[data-id="{thoughts[CAMERA]}"] .sk-work').first if self.phone
-                 else page.locator(f'.sk-node[data-id="{thoughts[CAMERA]}"] + .sk-work-slot .sk-work'))
-        # The map shows a count; the List a chip with the task's number and state (#510 AC-3). Both name it.
-        expect(badge).to_have_accessible_name(re.compile(r"^1 task linked to "))
-        self.tap(badge)
-        chooser_dialog = page.get_by_role("dialog").filter(has_text="linked to this thought")
-        task_link = chooser_dialog.locator(f'a[data-work-id="{experiment["id"]}"]')
-        expect(task_link).to_contain_text("Done")
-        self.tap(task_link)
-        expect(page.locator(".details__title")).to_have_text(stored["title"])
-        self.close_details(page)
 
-        # The sensor alternative joins the map; the camera reasoning stays.
-        self.open_map(page)
-        s["variant_b"] = self.add_connected_thought(page, s["map"], thoughts[SENSOR], VARIANT_B)
-        after = self.sketch("ada", s["map"])
-        self.assertEqual(sorted(t["text"] for t in after["thoughts"]), sorted([CAMERA, SENSOR, PRIVACY, LOW_LIGHT, VARIANT_B]))
-        self.shot(page, "2-map")
+        # The sensor alternative is posted in the space; the camera reasoning stays.
+        s["variant_b"] = self.api("ada", "POST", f"/api/v1/projects/{lamp}/conversations", {"body": VARIANT_B, "clientMessageId": str(uuid.uuid4())}, status=201)["messages"][0]["id"]
 
         # The wiki page cites the experiment.
         page.goto(f"/projects/{lamp}/docs")
@@ -729,7 +646,7 @@ class ScenarioJourney:
         s["doc_v1"] = doc["body"]
         s["doc_v1_version"] = doc["version"]
 
-        # Task first, map later: Jonas adds the order in Tasks and links it to Variant B from its Details (test_2b).
+        # Jonas adds the order in Tasks.
         jonas.goto(f"/projects/{lamp}/tasks?view=list")
         open_from_tasks(jonas).fill(ORDER_TASK)
         self.tap(submit_button(jonas))
@@ -737,24 +654,14 @@ class ScenarioJourney:
         order = next(item for item in self.work_items("jonas") if item["title"] == ORDER_TASK)
         s["order_task"] = order["id"]
 
-        # Removing a placement from the map keeps its task.
-        market = self.api("jonas", "POST", f"/api/v1/sketches/{s['map']}/thoughts", {"text": MARKET_THOUGHT, "x": 40, "y": 520}, status=201)["thought"]["id"]
-        market_task = self.api("jonas", "POST", f"/api/v1/projects/{lamp}/work", {"title": MARKET_TASK, "sources": [{"type": "thought", "id": market}]}, status=201)
-        self.open_map(page)
-        self.tap(self.thought(page, market))
-        self.tap(page.get_by_role("button", name="Remove from map", exact=True))
-        self.wait_for("the placement to go", lambda: all(t["id"] != market for t in self.sketch("ada", s["map"])["thoughts"]))
-        kept = self.api("ada", "GET", f"/api/v1/work/{market_task['id']}", status=200)
-        self.assertEqual((kept["title"], kept["status"]), (MARKET_TASK, "open"), "the task outlives its map placement")
-
-        # Tasks shows the committed work only: four tasks, not the six thoughts.
+        # Tasks shows the committed work only: three tasks, not the ideas.
         page.goto(f"/projects/{lamp}/tasks?view=list")
         rows = page.locator('.ws-tasks [data-work-kind="work"][data-work-id]')
-        expect(rows).to_have_count(4)
-        for title in (CAMERA_TASK, ORDER_TASK, MARKET_TASK, stored["title"]):
+        expect(rows).to_have_count(3)
+        for title in (CAMERA_TASK, ORDER_TASK, stored["title"]):
             expect(page.locator(".ws-tasks")).to_contain_text(title[:60])
         expect(page.locator(".ws-tasks")).not_to_contain_text(VARIANT_B)
-        self.assertEqual(len(self.work_items("ada")), 4)
+        self.assertEqual(len(self.work_items("ada")), 3)
         self.shot(page, "2-tasks")
 
         # Ada has the context now; the next scenario happens while she is away.
@@ -766,123 +673,6 @@ class ScenarioJourney:
             self.api("ada", "PUT", "/api/v1/return-points", {"place": {"type": "home"}, "mark": home["mark"]}, status=200)
         self.wait_for("Home's return point", lambda: not self.api("ada", "GET", "/api/v1/return?place=home", status=200)["items"])
         s["thinking_done"] = True
-
-    @unittest.expectedFailure
-    def test_2a_touch_selects_several_thoughts(self) -> None:
-        """#44 scenario 2 (multi-selection with click/tap alternatives): on a touch phone, tapping a second thought
-        should add it to the selection so one experiment can come from several thoughts. Today a tap replaces the
-        selection (SketchView pick(): additive only with Shift/Meta/Ctrl, Space on a focused thought); there is no
-        touch control. Draft issue: "Select several thoughts on a touch phone" (see the R-9 report)."""
-        if not self.phone:
-            self.skipTest("touch selection is a phone check")
-        self.need("map", "thoughts")
-        page = self.page("ada")
-        self.open_map(page)
-        thoughts = self.s["thoughts"]
-        self.tap(self.thought(page, thoughts[CAMERA]))
-        self.tap(self.thought(page, thoughts[LOW_LIGHT]))
-        expect(page.locator('.sk-li-t[aria-selected="true"]')).to_have_count(2, timeout=3000)
-
-    def test_2b_an_existing_task_links_to_a_thought_in_the_browser(self) -> None:
-        """#44 scenario 2, "repeat with task creation preceding the map link" (#289): a task made first in Tasks is
-        linked to a map thought from its Details. A phone taps the controls; a computer uses the keyboard alone, and
-        Escape or Cancel closes the picker without a change, and Cancel leaves Details open with no relation stored.
-        The link is stored once, and the map counts the task on that
-        thought and lists it in the chooser for its other editors too. A thought choice presses like any button (HIG-16),
-        and a thought deleted while the chooser is open is refused with a message to choose another (422)."""
-        self.need("order_task", "variant_b", "map")
-        s, lamp = self.s, self.s["lamp"]
-        gone_thought = self.api("jonas", "POST", f"/api/v1/sketches/{s['map']}/thoughts", {"text": GONE_THOUGHT, "x": 40, "y": 640}, status=201)["thought"]
-        jonas = self.page("jonas")
-        jonas.goto(f"/projects/{lamp}/tasks?open=work:{s['order_task']}")
-        card = jonas.locator(f".wd[data-detail-kind='work'][data-detail-id='{s['order_task']}']")
-        expect(card).to_be_visible()
-        section = card.get_by_role("region", name="Linked thoughts")
-        # Nothing is linked, so there is no Linked thoughts section yet: the action is in the one row of actions.
-        expect(section).to_have_count(0)
-        control = card.get_by_role("button", name="Add to a thought")
-        picker = card.get_by_role("group", name=re.compile("^Thoughts to link to "))
-        if self.phone:
-            self.tap(control)
-        else:
-            control.focus()
-            jonas.keyboard.press("Enter")
-            expect(picker).to_be_visible()
-            jonas.keyboard.press("Escape")
-            expect(picker).to_have_count(0)
-            expect(control).to_be_focused()
-            jonas.keyboard.press("Enter")
-        expect(picker).to_be_visible()
-        map_field = picker.get_by_label("Map", exact=True)
-        choose(map_field, s["map"])
-        # The map field is the accepted field surface in both engines: the app's own select (no native chrome), the field corners, and its chevron inside it.
-        self.assertEqual(map_field.evaluate("el => el.tagName"), "BUTTON", "the map field is the app's select, not the system's")
-        look = map_field.evaluate("el => { const s = getComputedStyle(el); return { radius: s.borderRadius }; }")
-        self.assertEqual(look["radius"], "14px", "and takes the field corners (--r)")
-        chevron = map_field.locator(".ui-select__chev")
-        expect(chevron).to_be_visible()
-        field_box, chevron_box = map_field.bounding_box(), chevron.bounding_box()
-        self.assertTrue(field_box["x"] <= chevron_box["x"] and chevron_box["x"] + chevron_box["width"] <= field_box["x"] + field_box["width"],
-                        "the chevron sits inside the map field")
-        choice = picker.get_by_role("button", name=VARIANT_B)
-        dropped = picker.get_by_role("button", name=GONE_THOUGHT)
-        expect(dropped).to_be_visible()
-        self.shot(jonas, "2b-chooser")
-        jonas.emulate_media(color_scheme="dark")
-        self.shot(jonas, "2b-chooser-dark")
-        jonas.emulate_media(color_scheme="light")
-        # Cancel closes only this choice: Details stays open, nothing is linked, and the picker opens again.
-        cancel = picker.get_by_role("button", name="Cancel", exact=True)
-        if self.phone:
-            self.assertGreaterEqual(cancel.bounding_box()["height"], 44, "the phone's Cancel is a 44 px target")
-        self.tap(cancel)
-        expect(picker).to_have_count(0)
-        expect(control).to_be_focused()
-        expect(section).to_have_count(0)
-        cancelled = self.api("jonas", "GET", f"/api/v1/work/{s['order_task']}", status=200)
-        self.assertEqual([link for link in cancelled["links"] if link["to"]["type"] == "thought"], [], "Cancel stores no relation")
-        self.tap(control)
-        expect(picker).to_be_visible()
-        expect(dropped).to_be_visible()
-        self.api("jonas", "DELETE", f"/api/v1/sketches/{s['map']}/thoughts/{gone_thought['id']}", status=204,
-                 headers={"if-match": f'"{gone_thought["version"]}"'})
-        rest, pressed = self.press_changes(jonas, choice)
-        self.assertEqual(rest["scale"], "none", "a thought choice rests unscaled")
-        self.assertEqual(pressed["scale"], "none", "a pressed thought choice is a row: it never scales (#863)")
-        self.assertNotEqual(pressed["background"], rest["background"], "and takes the pressed fill")
-        if self.phone:
-            self.tap(dropped)
-        else:
-            dropped.focus()
-            jonas.keyboard.press("Enter")
-        expect(section.get_by_role("alert")).to_contain_text("Choose another thought.")
-        expect(picker).to_be_visible()
-        # The refused choice reads the map again: the deleted thought leaves the chooser and the rest stay usable.
-        expect(dropped).to_have_count(0)
-        expect(choice).to_be_visible()
-        if self.phone:
-            self.tap(choice)
-        else:
-            choice.focus()
-            jonas.keyboard.press("Enter")
-        expect(section.get_by_role("status")).to_contain_text("Linked")
-        expect(picker).to_have_count(0)
-        expect(section.get_by_role("link", name=VARIANT_B)).to_be_visible()
-        self.shot(jonas, "2b-linked-in-details")
-
-        order = self.api("jonas", "GET", f"/api/v1/work/{s['order_task']}", status=200)
-        thought_links = [(link["role"], link["to"]["id"]) for link in order["links"] if link["to"]["type"] == "thought"]
-        self.assertEqual(thought_links, [("related", s["variant_b"])], "one stored link, made from the task's Details")
-
-        ada = self.page("ada")
-        self.open_map(ada)
-        badge = (ada.locator(f'.sk-outline-list li[data-id="{s["variant_b"]}"] .sk-work').first if self.phone
-                 else ada.locator(f'.sk-node[data-id="{s["variant_b"]}"] + .sk-work-slot .sk-work'))
-        # The map shows a count; the List a chip with the task's number and state (#510 AC-3). Both name it.
-        expect(badge).to_have_accessible_name(re.compile(r"^1 task linked to "))
-        self.tap(badge)
-        expect(ada.locator(".sk-tasks__list")).to_contain_text(ORDER_TASK[:60])
-        self.shot(ada, "2b-map-count")
 
     # ---------------------------------------------------------------- scenario 3: agent proposes a replacement, a person accepts
 
@@ -1029,7 +819,7 @@ class ScenarioJourney:
         page.goto(f"/inbox/{note['id']}")
         expect(page).to_have_url(re.compile(rf"/dm/{s['dm']}#message-"))
 
-        # Search finds the run, the experiment, the page and the map, in groups by kind (#870).
+        # Search finds the run, the experiment, the page and the ideas, in groups by kind (#870).
         page.goto(f"/projects/{lamp}")
         if self.phone:
             page.get_by_role("button", name="More", exact=True).tap()
@@ -1043,12 +833,12 @@ class ScenarioJourney:
         # One tool on both devices: the sheet and the dialog are the whole answer, with no "See all results" and no chips.
         expect(dialog.get_by_role("option", name=re.compile("See all results"))).to_have_count(0)
         self.assertEqual(dialog.get_by_role("group").count(), 0)
-        for group in ("Messages", "Wiki", "Tasks", "Thoughts"):
+        for group in ("Messages", "Wiki", "Tasks"):
             self.assertIn(group, dialog.locator(".jump__sh").all_inner_texts())
         self.shot(page, "5-search")
         kinds = lambda q: {item["kind"] for item in self.api("ada", "GET", f"/api/v1/search?q={urllib.parse.quote(q)}&limit=50", status=200)["items"]}  # noqa: E731
-        self.assertTrue({"message", "work", "doc", "thought"} <= kinds("lux"), kinds("lux"))
-        self.assertTrue({"work", "thought"} <= kinds("VL53L1X"), kinds("VL53L1X"))
+        self.assertTrue({"message", "work", "doc"} <= kinds("lux"), kinds("lux"))
+        self.assertTrue({"work", "message"} <= kinds("VL53L1X"), kinds("VL53L1X"))
         self.assertIn("dm_message", kinds("wave of the hand"))
         self.assertIn("decision", kinds("ToF distance sensor"))
 
@@ -1072,17 +862,7 @@ class ScenarioJourney:
     def test_6_export_and_audience(self) -> None:
         self.need("pivoted", "doc", "file")
         s, lamp = self.s, self.s["lamp"]
-        # Ada keeps a private thought on My map; it stays hers.
         page = self.page("ada")
-        my_map = self.api("ada", "POST", f"/api/v1/workspaces/{s['workspace']}/sketches", {"title": "My map", "scope": "private"}, status=201)
-        self.api("ada", "POST", f"/api/v1/sketches/{my_map['id']}/thoughts", {"text": DRAFT, "x": 0, "y": 0}, status=201)
-        page.goto(f"/map/{my_map['id']}")
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
-        expect(page.get_by_text(DRAFT)).to_be_visible()
-        private = self.api("ada", "GET", "/api/v1/search?q=89+EUR&place=private", status=200)["items"]
-        self.assertEqual(len(private), 1, private)
-        draft_id = my_map["id"]
-
         # Mia is a member of the lamp project too.
         page.goto(f"/projects/{lamp}")
         if self.phone:
@@ -1099,29 +879,26 @@ class ScenarioJourney:
         self.shot(member, "6-member")
         for path in (f"/api/v1/conversations/{s['c1']}", f"/api/v1/docs/{s['doc']}", f"/api/v1/files/{s['file']}"):
             self.assertEqual(self.status("mia", path), 200, f"the member reads {path}")
-        for path in (f"/api/v1/sketches/{draft_id}", f"/api/v1/dms/{s['dm']}"):
-            self.assertEqual(self.status("mia", path), 404, f"the member cannot open the private {path}")
+        self.assertEqual(self.status("mia", f"/api/v1/dms/{s['dm']}"), 404, "the member cannot open the private DM")
         self.assertEqual(self.fetch("mia", "GET", f"/api/v1/projects/{lamp}/export").status, 403, "a member cannot export")
-        # Neither Ada's private draft nor her DM with Jonas reaches Mia's search. Plain words match any word and the last
-        # one as a prefix (#1293), so "Saturday market" may find what Mia shares (Marketplace stall, the lamp's market
-        # thought), never the DM: the DM's own word finds nothing for her, while it finds the DM for Ada.
+        # Ada's DM with Jonas does not reach Mia's search. Plain words match any word and the last one as a prefix (#1293), so
+        # "Saturday market" may find what Mia shares (Marketplace stall), never the DM: the DM's own word finds nothing for her,
+        # while it finds the DM for Ada.
         search = lambda who, q: self.api(who, "GET", f"/api/v1/search?q={urllib.parse.quote(q)}&limit=50", status=200)["items"]  # noqa: E731
         self.assertIn(("dm_message", s["dm"]), {(i["kind"], i["place"].get("id")) for i in search("ada", "Saturday")})
-        for query in ("89 EUR", "Saturday"):
-            self.assertEqual(search("mia", query), [], query)
+        self.assertEqual(search("mia", "Saturday"), [], "Saturday")
         found = search("mia", "Saturday market")
         # A space is found under its company (place "workspace", target the project); everything else under its space.
         space = lambda i: i["place"].get("id") if i["place"]["type"] == "project" else i["target"].get("projectId")  # noqa: E731
         self.assertEqual({space(i) for i in found} - {s["market"], lamp}, set(), found)
         self.assertNotIn(LEFT_OUT, json.dumps(found))
-        # Highlighting splits a title into parts, so the ids prove it too: neither the DM nor the private map is anywhere in the answer.
-        for hidden in (s["dm"], draft_id):
-            self.assertNotIn(hidden, json.dumps(found), found)
+        # Highlighting splits a title into parts, so the id proves it too: the DM is nowhere in the answer.
+        self.assertNotIn(s["dm"], json.dumps(found), found)
         self.assertEqual(self.api("ada", "GET", f"/api/v1/decisions/{d3['id']}", status=200)["status"], "proposed")
 
         # Lee shares only Marketplace: every lamp address is 404 for him.
         for path in (f"/api/v1/projects/{lamp}", f"/api/v1/conversations/{s['c1']}", f"/api/v1/decisions/{s['d2']}",
-                     f"/api/v1/docs/{s['doc']}", f"/api/v1/files/{s['file']}", f"/api/v1/sketches/{s['map']}", f"/api/v1/work/{s['experiment']}",
+                     f"/api/v1/docs/{s['doc']}", f"/api/v1/files/{s['file']}", f"/api/v1/work/{s['experiment']}",
                      f"/api/v1/projects/{lamp}/export"):
             self.assertEqual(self.status("lee", path), 404, f"lee {path}")
         self.assertEqual(self.fetch("lee", "POST", f"/api/v1/decisions/{d3['id']}/accept", {"expectedVersion": 1}).status, 404)
@@ -1154,7 +931,9 @@ class ScenarioJourney:
         for body in (JONAS_ROOT, ADA_REPLY, RUN_ROOT, RUN_REPLY):
             self.assertIn(body, bodies)
         self.assertEqual([f["name"] for f in exported["files"]], ["lux-readings.csv"])
-        self.assertEqual(sorted(t["text"] for t in exported["sketches"][0]["thoughts"]), sorted([CAMERA, SENSOR, PRIVACY, LOW_LIGHT, VARIANT_B]))
+        for idea in (CAMERA, SENSOR, PRIVACY, LOW_LIGHT, VARIANT_B):
+            self.assertIn(idea, bodies)
+        self.assertEqual(exported["sketches"], [], "the space has no map")
         work = {w["title"]: w for w in exported["work"]}
         self.assertEqual((work[self.s["experiment_title"]]["status"], work[self.s["experiment_title"]]["cameOfIt"]), ("done", CAME_OF_IT))
         self.assertNotIn("parked", work[CAMERA_TASK], "a task has no parked state (#1039)")
@@ -1164,10 +943,10 @@ class ScenarioJourney:
         self.assertNotIn("results", exported)
         self.assertEqual([len(d["versions"]) for d in exported["docs"]], [self.api("ada", "GET", f"/api/v1/docs/{s['doc']}", status=200)["version"]])
         roles = {(link["role"], link["from"]["type"], link["to"]["type"]) for link in exported["links"]}
-        for expected in (("source", "work", "thought"), ("mentions", "doc", "work")):
+        for expected in (("source", "work", "message"), ("mentions", "doc", "work")):
             self.assertIn(expected, roles)
         raw = json.dumps(exported)
-        for hidden in (LEFT_OUT, DM[0][1], DRAFT, MARKET_NOTE, MARKET, self.emails["ada"], s["dm"]):
+        for hidden in (LEFT_OUT, DM[0][1], MARKET_NOTE, MARKET, self.emails["ada"], s["dm"]):
             self.assertNotIn(hidden, raw, f"the export leaves out {hidden!r}")
         self.shot(page, "6-export")
 

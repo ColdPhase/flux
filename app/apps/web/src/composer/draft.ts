@@ -230,8 +230,7 @@ async function deliver(projectId: string, context: string, command: SendMessageC
   if (context.startsWith('dm:')) {
     // `dm:<dmId>` posts to the conversation, `dm:<dmId>/<rootId>` is a private reply in that message's thread (#536).
     const [dmId, rootId] = context.slice('dm:'.length).split('/');
-    const body = { body: command.body, clientMessageId: command.clientMessageId, ...(command.attachmentIds?.length ? { attachmentIds: command.attachmentIds } : {}),
-      ...(command.references ? { references: command.references } : {}) };
+    const body = { body: command.body, clientMessageId: command.clientMessageId, ...(command.attachmentIds?.length ? { attachmentIds: command.attachmentIds } : {}) };
     // A reply in a direct message answers what its author was asked or mentioned there, as in a space thread (#1249).
     const { answered, ...message } = rootId ? await sendDmReply(dmId!, rootId, body) : await sendDmMessage(dmId!, body);
     return { id: command.clientMessageId, message: message as ConversationMessage, ...(answered?.length ? { answered } : {}) };

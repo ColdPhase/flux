@@ -1,13 +1,15 @@
 import type { LiveContextRef } from '@flux/contracts';
 import type { schema } from '@flux/db';
 
-type SessionRow = Pick<typeof schema.liveSessions.$inferSelect, 'projectId' | 'conversationId' | 'workId' | 'sketchId' | 'docId'>;
+type SessionRow = Pick<typeof schema.liveSessions.$inferSelect, 'projectId' | 'conversationId' | 'workId' | 'docId'>;
 
-/** Where a session belongs, from its row: the one object it names, or the space itself when it names none (F-041, migration 0055). */
+/**
+ * Where a session belongs, from its row: the one object it names, or the space itself when it names none (F-041, migration 0055). A call held
+ * on a map before the map was removed (C-75) keeps its `sketch_id`, and is a call of its space.
+ */
 export function liveContextOf(row: SessionRow): LiveContextRef {
   if (row.conversationId) return { type: 'conversation', id: row.conversationId };
   if (row.workId) return { type: 'work', id: row.workId };
-  if (row.sketchId) return { type: 'sketch', id: row.sketchId };
   if (row.docId) return { type: 'doc', id: row.docId };
   return { type: 'space', id: row.projectId };
 }
@@ -17,7 +19,6 @@ export function liveContextColumns(context: LiveContextRef) {
   return {
     conversationId: context.type === 'conversation' ? context.id : null,
     workId: context.type === 'work' ? context.id : null,
-    sketchId: context.type === 'sketch' ? context.id : null,
     docId: context.type === 'doc' ? context.id : null,
   };
 }

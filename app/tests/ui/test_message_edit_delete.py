@@ -27,10 +27,11 @@ PEOPLE = {
     "kai": ("Kai Tanaka", f"kai.ed+{STAMP}@example.test"),
     "lee": ("Lee Moreno", f"lee.ed+{STAMP}@example.test"),
 }
-OWN_MENU = ["Add to map", "Copy link", "Copy text", "Pin", "Edit", "Delete"]
-OTHER_MENU = ["Add to map", "Copy link", "Copy text", "Pin"]
-PHONE_OWN = ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin", "Edit", "Delete"]
-PHONE_OTHER = ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin"]
+# No "Add to map" (C-75, #1688): the map went, and the menu keeps its order without it.
+OWN_MENU = ["Copy link", "Copy text", "Pin", "Edit", "Delete"]
+OTHER_MENU = ["Copy link", "Copy text", "Pin"]
+PHONE_OWN = ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin", "Edit", "Delete"]
+PHONE_OTHER = ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin"]
 
 
 def words(label: str) -> str:
@@ -135,10 +136,10 @@ class MessageEditDelete(unittest.TestCase):
         own = page.locator(f"#message-{mine['id']}")
         self.assertEqual(self.menu_of(page, own), OWN_MENU)
         menu = page.get_by_role("menu", name="Message actions")
-        # One line divides Add to map, Copy link and Copy text from Edit and Delete.
+        # One line divides Copy link, Copy text and Pin from Edit and Delete.
         expect(menu.get_by_role("separator")).to_have_count(1)
         order = menu.evaluate("el => [...el.children].map((child) => child.getAttribute('role') === 'separator' ? '---' : child.textContent.trim())")
-        self.assertEqual(order, ["Add to map", "Copy link", "Copy text", "Pin", "---", "Edit", "Delete"])
+        self.assertEqual(order, ["Copy link", "Copy text", "Pin", "---", "Edit", "Delete"])
         shot(page, "edit-delete-menu-desktop")
         page.keyboard.press("Escape")
         self.assertEqual(self.menu_of(page, page.locator(f"#message-{theirs['id']}")), OTHER_MENU, "someone else's message has neither")

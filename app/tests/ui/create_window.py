@@ -20,7 +20,7 @@ def submit_button(page: Page) -> Locator:
 
 
 def linked_labels(page: Page) -> Locator:
-    """The window's "Link" chips: what the task comes from (a message, or the thoughts of a Map selection, #509)."""
+    """The window's "Link" chips: the message the task comes from (#509)."""
     return dialog(page).locator(".create__chip--link")
 
 
@@ -49,8 +49,8 @@ def add_task(page: Page, title: str) -> None:
 
 
 def window(page: Page) -> Locator:
-    """The Create window whichever tab it shows: its name follows the tab ("New task", "New thought", "New decision", "New page", "New space")."""
-    return page.get_by_role("dialog", name=re.compile(r"^New (task|thought|decision|page|space)$"))
+    """The Create window whichever tab it shows: its name follows the tab ("New task", "New decision", "New page", "New space")."""
+    return page.get_by_role("dialog", name=re.compile(r"^New (task|decision|page|space)$"))
 
 
 def kind_tab(page: Page, name: str) -> Locator:
@@ -76,7 +76,7 @@ def open_new_space(page: Page) -> Locator:
 
 
 def create_other(page: Page, name: str) -> None:
-    """From the open Create window: one of its other tabs (Thought, Decision or Page, #521, #867), or "Space", which opens the New space
+    """From the open Create window: one of its other tabs (Decision or Page, #521, #867), or "Space", which opens the New space
     window (F-037). With no project yet the window opens on New space (#763 FR-2), so any window may be showing."""
     if name == "Space":
         # The window's code comes with it (#1428): wait for whichever window opens before asking which one it is.

@@ -13,7 +13,7 @@ import { youLabel } from '../docs/format';
 // words marked, and one line of where it lives, who wrote it and when. The groups are `groups.ts`.
 
 const ICONS: Record<Exclude<SearchKind, 'project' | 'message' | 'dm_message' | 'file'>, IconName> = {
-  work: 'tasks', doc: 'doc', decision: 'flag', sketch: 'map', thought: 'map', person: 'people',
+  work: 'tasks', doc: 'doc', decision: 'flag', person: 'people',
 };
 
 const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -71,10 +71,10 @@ function Tile({ result }: { result: SearchResult }) {
 const plainTitle = (result: SearchResult) => result.title.map((part) => part.text).join('');
 
 /**
- * The title as it reads: a message's or a thought's matching words are a slice of its Markdown, so they read as the message does, a Wiki
+ * The title as it reads: a message's matching words are a slice of its Markdown, so they read as the message does, a Wiki
  * page's `[[Opening checklist]]` as its title and no other mark (round 15 new k).
  */
-const shownTitle = (result: SearchResult): SearchText => (result.kind === 'message' || result.kind === 'dm_message' || result.kind === 'thought'
+const shownTitle = (result: SearchResult): SearchText => (result.kind === 'message' || result.kind === 'dm_message'
   ? plainSnippet(result.title) ?? result.title : result.title);
 
 /** A space's tile in its result: the icon the shell knows for it (F-040), or its letter. */
@@ -120,7 +120,6 @@ function pieces(result: SearchResult): Array<Line | null> {
       const page = result.target.type === 'file' || result.target.type === 'dm_file' || result.target.type === 'page_file' ? result.target.page : undefined;
       return snippet ? [author, where, written(result), page ? `Page ${page}` : null, quoted(snippet)] : [author, where, written(result)];
     }
-    case 'thought': case 'sketch': return place.type === 'private' ? ['My map', 'only you'] : [result.label, where];
     case 'project': return [];
     case 'person': return result.label.endsWith('Guest') ? ['Guest'] : [];
     default: return [result.label, where];

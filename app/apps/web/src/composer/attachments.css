@@ -221,16 +221,11 @@ span.photo-grid__open { cursor: default; }
 .msg-glue { white-space: nowrap; }
 .msg-glue > .msg-code { white-space: pre-wrap; }
 .ref-chip svg { align-self: center; flex: none; }
-/* A map thought's own address (#1376): a chip that opens the map with the thought selected; one the reader may not read says so. */
-a.ref-chip--thought { text-decoration: none; cursor: pointer; }
-a.ref-chip--thought:hover { background: var(--hov); }
-a.ref-chip--thought:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* A task's or a Wiki page's chip opens it (train 37 row 9): a button that reads as the chip. */
 button.ref-chip--open { border: 0; font: inherit; font-weight: 500; line-height: 1.35; cursor: pointer; }
 button.ref-chip--open:hover { background: var(--hov); }
 button.ref-chip--open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 button.ref-chip--open[aria-busy] { cursor: progress; }
-.ref-chip--thought.is-unavailable { color: var(--t2); font-weight: 400; }
 /* An address of this Flux (#1647): the chip of what it opens, its title ending in "…" at the text's width; one the reader may not open is
    its kind alone ("Wiki page"), quiet and not a link. */
 a.ref-chip--own { max-width: 100%; text-decoration: none; cursor: pointer; }
@@ -276,15 +271,19 @@ a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 
 .is-mine > .message-bubble .wiki-card__glyph { background: rgba(255, 255, 255, .14); color: inherit; }
 .is-mine > .message-bubble .wiki-card small { color: inherit; opacity: .78; }
 
-/* References to Flux objects (#469, F-026 §6): a map thought or a cited message is the Wiki card's shape with the object's kind above its
-   title and one line of context at the right. A target the reader may not open is the same card, muted, with nothing of it. */
+/* A message's old reference to a map thought (#469; the map was removed, C-75): the Wiki card's shape with its kind and the thought's
+   title as plain text, never a link. A thought the reader may not read is the same card, muted, with nothing of it. */
 .ref-card .wiki-card__text { flex: 1 1 auto; }
 .ref-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The title is what identifies the target: it wraps to two lines before it is cut, on every width. */
 .ref-card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 .ref-card__ctx { flex: none; max-width: 42%; margin-left: auto; padding-left: 8px; color: var(--t3); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-card.is-unavailable, .message-bubble > .ref-card.is-unavailable:hover, .is-mine > .message-bubble .ref-card.is-unavailable:hover { background: var(--sub); color: var(--t3); cursor: default; }
-.ref-card.is-unavailable::after { content: none; }
+.ref-card.is-unavailable::after, .ref-card.is-plain::after { content: none; }
+/* An old reference opens nothing: its card keeps one fill, with no hover and no pointer, on every bubble. */
+.ref-card.is-plain { cursor: default; }
+.message-bubble > .ref-card.is-plain:hover { background: var(--sub); }
+.is-mine > .message-bubble .ref-card.is-plain:hover { background: var(--el); }
 .ref-card.is-unavailable strong { font-weight: 500; }
 .is-mine > .message-bubble .ref-card__ctx, .is-mine > .message-bubble .ref-card small { color: var(--t3); opacity: 1; }
 
@@ -305,7 +304,7 @@ a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 
    as stray spaces round its words ("( ≔ #2 )", round 15); the face inside is --sub. */
 .is-mine > .message-bubble .ref-chip, .is-mine > .message-bubble .wiki-card { background: var(--el); color: var(--t1); }
 .is-mine > .message-bubble .ref-chip__face, .is-mine > .message-bubble .wiki-card__glyph { background: var(--sub); color: var(--t1); }
-.is-mine > .message-bubble :is(a.ref-chip--thought, button.ref-chip--open, .wiki-card):hover { background: var(--hov); }
+.is-mine > .message-bubble :is(button.ref-chip--open, .wiki-card):hover { background: var(--hov); }
 .thread__root > .message-bubble { padding: 9px 13px; border-radius: var(--r-lg); background: var(--el); box-shadow: inset 0 0 0 1px var(--line); }
 .thread__root.is-mine > .message-bubble { background: var(--own); box-shadow: none; }
 

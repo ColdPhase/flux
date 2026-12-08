@@ -60,6 +60,11 @@ export async function settleWaitingNotices(db: DbExecutor, ownerUserIds: readonl
  * ended it, neither Done nor handed back; once it is decided (approved, skipped or refused) the run's end is noted again, and the drain finishes
  * the task by what became of the change: Blocked with the agent, or Done or back with its owner by the agent's Ask me first.
  */
+/**
+ * What an agent did to a map before the map was removed (C-75, #1688): the rows are kept, but no view lists them and nothing waits on them, since
+ * nothing can open, approve or take back a change to a map now.
+ */
+const NOT_MAP = sql`${c.operation} NOT LIKE 'map.%'`;
 const SETS_BLOCKED = sql`${c.operation} = 'work.update' AND ${c.preparedCommand} -> 'args' -> 'changes' ->> 'status' = 'blocked'`;
 async function noteBlockDecided(db: DbExecutor, row: AssistantChangeRow) {
   const status = (row.preparedCommand?.args as { changes?: { status?: unknown } } | undefined)?.changes?.status;
@@ -74,7 +79,7 @@ export function assistantChangeRows(db: DbExecutor) {
   const viewRows = async (where: ReturnType<typeof and>, newest?: number): Promise<AssistantChangeInView[]> => {
     const r = schema.personalRuns; const k = schema.agentConnections;
     const query = db.select({ change: c, conversationId: sql<string | null>`COALESCE(${r.conversationId}, ${c.conversationId})`, clientName: k.name, clientDesignation: k.clientDesignation })
-      .from(c).leftJoin(r, eq(r.id, c.runId)).leftJoin(k, eq(k.id, c.connectionId)).where(where);
+      .from(c).leftJoin(r, eq(r.id, c.runId)).leftJoin(k, eq(k.id, c.connectionId)).where(and(where, NOT_MAP));
     // The newest `newest` rows, still oldest first.
     const rows = newest ? (await query.orderBy(desc(c.createdAt), desc(c.id)).limit(newest)).reverse() : await query.orderBy(asc(c.createdAt), asc(c.id)).limit(500);
     return rows.map((row) => ({ ...row.change, conversationId: row.conversationId ?? '', agentName: row.clientName ?? 'Assistant',
@@ -148,7 +153,7 @@ export function assistantChangeRows(db: DbExecutor) {
     },
     /** Whether something of this run, or of this local client, already waits for its owner's OK (one Inbox item, one notification). */
     async waits(source: { runId: string } | { connectionId: string }): Promise<boolean> {
-      const [row] = await db.select({ id: c.id }).from(c).where(and(eq(c.state, 'waiting'),
+      const [row] = await db.select({ id: c.id }).from(c).where(and(eq(c.state, 'waiting'), NOT_MAP,
         'runId' in source ? eq(c.runId, source.runId) : and(eq(c.connectionId, source.connectionId), isNull(c.runId)))).limit(1);
       return !!row;
     },
@@ -196,9 +201,8 @@ export function assistantChangeRows(db: DbExecutor) {
       return viewRows(conversationMatch(conversationId));
     },
     /**
-     * The local clients' changes to one task, Wiki page or map of a space, oldest first, the newest 50 (#868): the change line and Undo shown on
-     * that page. A run's are not here: its owner sees them in the conversation it was asked in. `types` are the change kinds the page shows
-     * (a map shows its thoughts and links too).
+     * The local clients' changes to one task or Wiki page of a space, oldest first, the newest 50 (#868): the change line and Undo shown on
+     * that page. A run's are not here: its owner sees them in the conversation it was asked in. `types` are the change kinds the page shows.
      */
     async forScope(projectId: string, scopeId: string, types: readonly AssistantChangeRow['objectType'][]): Promise<AssistantChangeInView[]> {
       return viewRows(and(eq(c.projectId, projectId), eq(c.scopeId, scopeId), isNotNull(c.connectionId), inArray(c.objectType, [...types])), 50);
@@ -250,22 +254,6 @@ export function assistantChangeRows(db: DbExecutor) {
       const rows = await db.select({ id: r.id, status: r.status, stopRequestedAt: r.stopRequestedAt }).from(r).where(inArray(r.id, runIds));
       return new Map(rows.map((row) => [row.id, { status: row.status, stopRequestedAt: row.stopRequestedAt }]));
     },
-    async lockedMapSnapshot(id: string): Promise<string | null> {
-      const row = await first<{ snapshot: string }>(db, sql`SELECT (version::text || ':' || updated_at::text) AS snapshot FROM sketches WHERE id=${id} FOR UPDATE`);
-      return row?.snapshot ?? null;
-    },
-    async map(id: string) {
-      return first<{ id: string; title: string; version: number; userId: string | null; agentId: string | null; editedBy: string[] }>(db, sql`
-        SELECT id, title, version, created_by_user_id AS "userId", created_by_agent_id AS "agentId", edited_by AS "editedBy" FROM sketches WHERE id = ${id}`);
-    },
-    async thoughts(ids: string[]): Promise<{ id: string; sketchId: string; text: string; x: number; y: number; version: number; userId: string | null; agentId: string | null; editedBy: string[] }[]> {
-      if (!ids.length) return [];
-      const t = schema.sketchThoughts;
-      return db.select({ id: t.id, sketchId: t.sketchId, text: t.text, x: t.x, y: t.y, version: t.version, userId: t.createdByUserId, agentId: t.createdByAgentId, editedBy: t.editedBy }).from(t).where(inArray(t.id, ids));
-    },
-    async link(id: string): Promise<(ObjectMaker & { sketchId: string }) | null> {
-      return first<ObjectMaker & { sketchId: string }>(db, sql`SELECT sketch_id AS "sketchId", created_by_user_id AS "userId", created_by_agent_id AS "agentId" FROM sketch_links WHERE id = ${id}`);
-    },
     /** Who last changed an object: a page's current version author, otherwise the latest event about it (a day back at most). */
     async lastActor(objectId: string): Promise<{ id: string; name: string } | null> {
       const author = await first<{ id: string; name: string }>(db, sql`SELECT COALESCE(u.id, a.id::text) AS id, ${cleanName(sql`COALESCE(u.name, a.name)`)} AS name
@@ -274,8 +262,8 @@ export function assistantChangeRows(db: DbExecutor) {
       if (author?.name) return author;
       return first<{ id: string; name: string }>(db, sql`SELECT split_part(e.actor_id, ':', 2) AS id, ${cleanName(sql`COALESCE(u.name, a.name)`)} AS name FROM events e
         LEFT JOIN auth_users u ON e.actor_id = 'human:' || u.id LEFT JOIN agents a ON e.actor_id = 'agent:' || a.id::text
-        WHERE e.created_at > now() - interval '1 day' AND (e.object_id = ${objectId} OR e.data->>'workId' = ${objectId}::text OR e.data->>'docId' = ${objectId}::text
-          OR e.data->>'thoughtId' = ${objectId}::text) AND COALESCE(u.name, a.name) IS NOT NULL ORDER BY e.seq DESC LIMIT 1`);
+        WHERE e.created_at > now() - interval '1 day' AND (e.object_id = ${objectId} OR e.data->>'workId' = ${objectId}::text OR e.data->>'docId' = ${objectId}::text)
+          AND COALESCE(u.name, a.name) IS NOT NULL ORDER BY e.seq DESC LIMIT 1`);
     },
     /** Every agent of one person: what they made counts as the person's own ("Yours", F-036 Terms). */
     async agentIdsOf(ownerUserId: string): Promise<string[]> {

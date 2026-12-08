@@ -2,10 +2,10 @@
 
 Runs with the other tests/ui journeys through scripts/check_ui.sh against the running Compose
 application. Three people share a restricted project with a realistic conversation, a cited
-source, work, a current rule, a proposed decision, a project sketch and a doc.
-The tests cover the header (title, truthful audience, Conversation · Tasks · Map · Docs), the
-one-line current state, the Details overview of linked context, creating a project sketch from
-the Map tab, and the phone. Every change is checked against the API.
+source, work, a current rule, a proposed decision and a doc.
+The tests cover the header (title, truthful audience, Conversation · Tasks · Wiki; the Map went with
+C-75, #1688), the one-line current state, the Details overview of linked context, and the phone.
+Every change is checked against the API.
 """
 
 from __future__ import annotations
@@ -169,13 +169,9 @@ class ProjectSurfaceJourney(unittest.TestCase):
         rule = self.api(ada, "POST", f"{base}/decisions", {"title": "Use a ToF sensor, not the camera, for gestures", "rationale": "It works in the dark and stores no images", "sources": [{"type": "message", "id": messages["m2"]}]}, status=201)
         self.api(ada, "POST", f"/api/v1/decisions/{rule['id']}/accept", {"expectedVersion": 1}, status=200)
         proposal = self.api(nia, "POST", f"{base}/decisions", {"title": "Keep a manual off switch on the base", "rationale": "Children should not have to wave to turn it off", "sources": [{"type": "message", "id": messages["m4"]}]}, status=201)
-        sketch = self.api(jonas, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Sensing options", "scope": "project", "projectId": pid}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        idea = self.api(jonas, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "React to gestures in the dark", "x": 0, "y": 0}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        for index, text in enumerate(("Camera", "ToF distance sensor", "PIR presence")):
-            self.api(jonas, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": text, "x": -260 + index * 260, "y": 160, "linkFrom": {"thoughtId": idea["thought"]["id"]}}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
         doc = self.api(ada, "POST", f"{base}/docs", {"title": "What we learned about low light", "from": {"type": "decision", "id": rule["id"]}}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
         type(self).ids = {"workspace": ws["id"], "project": pid, "bike": bike["id"], "conversation": cid, "long_project": long_project["id"], "work": work["id"], "rule": rule["id"],
-                          "proposal": proposal["id"], "sketch": sketch["id"], "doc": doc["id"], "material": material["id"], **messages}
+                          "proposal": proposal["id"], "doc": doc["id"], "material": material["id"], **messages}
 
     # ---------------------------------------------------------------- header
 
@@ -191,7 +187,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         self.api(outsider, "GET", f"/api/v1/projects/{self.ids['project']}/people", status=404)
         tabs = page.get_by_role("navigation", name="Space views")
         # Studio 11.6 order and vocabulary (#136); quiet tabs without visible counts.
-        self.assertEqual([text.split("\n")[0] for text in tabs.get_by_role("tab").all_inner_texts()[:4]], ["Conversation", "Tasks", "Map", "Wiki"])
+        self.assertEqual([text.split("\n")[0] for text in tabs.get_by_role("tab").all_inner_texts()[:3]], ["Conversation", "Tasks", "Wiki"])
         expect(tabs.get_by_role("tab", name="Tasks, 2 open")).to_be_visible()
         expect(header.get_by_role("button", name="More", exact=True)).to_be_visible()
         # One project conversation (UI116-1): the sidebar lists no threads; the stream shows the root
@@ -301,14 +297,8 @@ class ProjectSurfaceJourney(unittest.TestCase):
         expect(page.get_by_role("region", name=re.compile("^Doing"))).to_contain_text("Test the camera in low light")
         expect(tabs.get_by_role("tab", name=re.compile("^Tasks"))).to_have_attribute("aria-current", "page")
         shot(page, "project-tasks-desktop-1440")
-        # The Map tab opens the map (#189, #1438 point 7); the title is the switcher between the space's maps, as the Wiki's is.
-        tabs.get_by_role("tab", name=re.compile("^Map")).click()
-        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/map/{self.ids['sketch']}$"))
-        expect(tabs.get_by_role("tab", name=re.compile("^Map"))).to_have_attribute("aria-current", "page")
-        expect(page.get_by_role("link", name="Maps", exact=True)).to_have_count(0)
-        page.get_by_role("button", name=re.compile("Sensing options")).click()
-        expect(page.get_by_role("dialog", name="Maps in this space").get_by_role("list", name="Maps").get_by_role("link", name=re.compile("Sensing options"))).to_be_visible()
-        page.keyboard.press("Escape")
+        # There is no Map tab (C-75, #1688).
+        expect(tabs.get_by_role("tab", name=re.compile("^Map"))).to_have_count(0)
         tabs.get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(page).to_have_url(re.compile(rf"/docs/{self.ids['doc']}$"))
         # The Wiki is the page alone (F-026 Wiki): its title is the page switcher, not a link in a pages column (#869, #946).
@@ -316,9 +306,9 @@ class ProjectSurfaceJourney(unittest.TestCase):
         tabs.get_by_role("tab", name=re.compile("^Conversation")).click()
         expect(page, "Conversation returns to the open conversation").to_have_url(conversation_url)
         expect(page.locator(f"#message-{self.ids['m_camera']}")).to_be_visible()
-        # The header stays with the project on every tab, and Map opens the map (#1438 point 7).
-        tabs.get_by_role("tab", name=re.compile("^Map")).click()
-        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/map/{self.ids['sketch']}$"))
+        # The header stays with the project on every tab.
+        tabs.get_by_role("tab", name=re.compile("^Tasks")).click()
+        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/tasks$"))
         expect(page.locator("header.top").get_by_role("heading", level=1, name="Gesture lamp")).to_be_visible()
         # At 320px the tab strip scrolls sideways; the current tab is brought into view.
         page.set_viewport_size({"width": 320, "height": 640})
@@ -402,40 +392,6 @@ class ProjectSurfaceJourney(unittest.TestCase):
                 expect(page.get_by_role("heading", name="Space settings")).to_be_visible()
                 shot(page, f"project-settings-{'phone-390' if phone else 'desktop-1440'}")
 
-    # ---------------------------------------------------------------- Map tab
-
-    def test_06_map_tab_creates_a_project_sketch(self) -> None:
-        page = self.page("nia")
-        page.goto(f"/projects/{self.ids['project']}/map")
-        # The Map tab opens the space's newest map at once; "New map" is a row of the title's switcher (#1438 point 7).
-        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/map/{self.ids['sketch']}$"))
-        shot(page, "project-map-desktop-1440")
-        page.get_by_role("button", name=re.compile("Sensing options")).click()
-        page.get_by_role("dialog", name="Maps in this space").get_by_role("button", name="New map").click()
-        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/map/(?!{self.ids['sketch']})[0-9a-f-]+$"))
-        sketch_id = page.url.rsplit("/", 1)[-1]
-        # A new map opens with its name ready to type (as it always did): keep "Untitled map" for now.
-        page.get_by_role("textbox", name="Map name").press("Enter")
-        stored = self.api(page, "GET", f"/api/v1/sketches/{sketch_id}", status=200)
-        self.assertEqual((stored["scope"], stored["projectId"]), ("project", self.ids["project"]))
-        # A map made in a space is read by the space, the default, so the map says nothing about its audience (#871).
-        expect(page.locator(".sk-aud")).to_have_count(0)
-        expect(page.get_by_text("Everyone in Gesture lamp")).to_have_count(0)
-        page.get_by_role("button", name=re.compile("Untitled")).click()
-        # The switcher lists the open map (it is new and empty, which the space's list leaves out, #508 AC-3) and the space's other map.
-        expect(page.get_by_role("dialog", name="Maps in this space").get_by_role("list", name="Maps").get_by_role("link")).to_have_count(2)
-        # Rename is a row of the same menu (the title itself opens the switcher).
-        page.get_by_role("dialog", name="Maps in this space").get_by_role("button", name="Rename map").click()
-        rename = page.get_by_role("textbox", name="Map name")
-        expect(rename).to_be_focused()
-        rename.fill("Probe layout")
-        rename.press("Enter")
-        expect(page.get_by_role("button", name=re.compile("^Probe layout"))).to_be_visible()
-        # Everyone in the project sees it; nobody else does.
-        listed = self.api(self.page("jonas"), "GET", f"/api/v1/workspaces/{self.ids['workspace']}/sketches?projectId={self.ids['project']}&limit=50", status=200)
-        self.assertIn(sketch_id, [item["id"] for item in listed["items"]])
-        self.api(self.page("outsider"), "GET", f"/api/v1/sketches/{sketch_id}", status=404)
-
     # ---------------------------------------------------------------- phone
 
     def test_07_phone_has_no_state_row_and_keeps_the_people_in_the_title(self) -> None:
@@ -443,7 +399,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         # Nothing sits under a message on the phone: its actions are a swipe left and a long press (F-026 S6).
         message = page.locator(f"#message-{self.ids['m4']}")
         expect(message.locator(".msg-acts")).to_have_count(0)
-        # The long press shows one level (#867): Reply in thread, Create task, Add to map and Copy link; there is no Details.
+        # The long press shows one level (#867): Reply in thread, Create task and Copy link; there is no Details.
         menu = open_message_menu(message, phone=True)
         expect(menu.get_by_role("menuitem", name="Details")).to_have_count(0)
         expect(menu.get_by_role("menuitem", name="More…")).to_have_count(0)
@@ -455,18 +411,6 @@ class ProjectSurfaceJourney(unittest.TestCase):
         expect(page.locator("header").get_by_label("Current state")).to_have_count(0)
         self.assertLessEqual(page.locator("body").evaluate("el => el.scrollWidth"), PHONE["width"])
         shot(page, "project-conversation-phone-390")
-        view_tab(page, "Map", tap=True)
-        # The Map tab opens a map, never a list of maps (#1438 point 7); a map's title is the switcher, with 44 px rows on a phone.
-        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/map/[0-9a-f-]+$"))
-        page.goto(f"/projects/{self.ids['project']}/map")
-        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/map/[0-9a-f-]+$"))
-        page.locator(".sk-switch .wiki-switch").tap()
-        switcher = page.get_by_role("dialog", name="Maps in this space")
-        expect(switcher).to_be_visible()
-        self.assertGreaterEqual(round(switcher.locator(".wiki-menu__row").first.bounding_box()["height"], 2), 44)  # sub-pixel layout (43.99998)
-        self.assertLessEqual(switcher.bounding_box()["x"] + switcher.bounding_box()["width"], PHONE["width"])
-        shot(page, "project-map-phone-390")
-        page.keyboard.press("Escape")
 
         # A title too long for the phone wraps to two lines and then ends in an ellipsis (#1239); the people stay in the line under it.
         page.goto(f"/projects/{self.ids['long_project']}")
@@ -554,23 +498,6 @@ class ProjectSurfaceJourney(unittest.TestCase):
         if ring["labelLeft"] is not None:
             self.assertLessEqual(ring["inner"], ring["labelLeft"] - 2, f"the ring does not touch the label: {ring}")
 
-    # ---------------------------------------------------------------- the Map route is bound to its project
-
-    def test_08_a_sketch_never_shows_under_another_projects_frame(self) -> None:
-        page = self.page("ada")
-        other = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/sketches", {"title": "Bike light beam angles", "scope": "project", "projectId": self.ids["bike"]}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        private = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/sketches", {"title": "My private lamp doodles", "scope": "private"}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        page.goto(f"/projects/{self.ids['project']}/map/{other['id']}")
-        expect(page).to_have_url(f"{ORIGIN}/projects/{self.ids['bike']}/map/{other['id']}")
-        expect(page.locator("header.top h1")).to_have_text("Bike light")
-        expect(page.get_by_role("button", name=re.compile("^Bike light beam angles"))).to_be_visible()  # the title is the switcher; Rename is a row of its menu
-        page.goto(f"/projects/{self.ids['project']}/map/{private['id']}")
-        expect(page).to_have_url(f"{ORIGIN}/map/{private['id']}")
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()  # a private map is My map (#866)
-        expect(page.locator(".sk-aud")).to_contain_text("Only you")
-        expect(page.get_by_role("navigation", name="Space views")).to_have_count(0)
-        expect(page.locator("header.top h1")).not_to_have_text("Gesture lamp")
-
 
     # ---------------------------------------------------------------- private native work drafts (#155), in the Create window (#345)
 
@@ -654,7 +581,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         newest = "Newer text despite full browser storage"
         field.fill(newest)
         self.close_create(page)
-        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         self.tasks(page)
         field = open_from_tasks(page)
         expect(field).to_have_value(newest)
@@ -664,7 +591,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         submit_button(page).click()
         expect(dialog(page)).to_have_count(0)
         expect(self.details(page).get_by_role("heading", name=newest)).to_be_visible()
-        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         self.tasks(page)
         field = open_from_tasks(page)
         expect(field).to_have_value("")
@@ -694,7 +621,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         expect(dialog(page).get_by_role("alert")).to_have_text("The native response was lost")
         expect(field).to_have_value(draft)
         self.close_create(page)
-        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         self.tasks(page)
         field = open_from_tasks(page)
         expect(field).to_have_value(draft)
@@ -723,7 +650,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         submit_button(page).click()
         expect(field).to_be_disabled()
         self.close_create(page)
-        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         self.tasks(page)
         field = open_from_tasks(page)
         field.fill("A different private draft after returning")
@@ -736,7 +663,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         # Execute another real navigation after completion, not a fixed sleep.
         expect(field).to_have_value(newest)
         self.close_create(page)
-        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         self.tasks(page)
         field = open_from_tasks(page)
         expect(field).to_have_value(newest)
@@ -833,7 +760,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         submit_button(page).click()
         expect(field).to_be_disabled()
         self.close_create(page)
-        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+        page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         self.tasks(page)
         field = open_from_tasks(page)
         expect(field).to_have_value(title)
@@ -868,7 +795,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
                 expect(field).to_be_disabled()
                 if unmounted:
                     self.close_create(page)
-                    page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Map")).click()
+                    page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
                 page.evaluate("""key => { window.observedDraftWrites = 0;
                   window.addEventListener('storage', event => { if(event.key === key) window.observedDraftWrites++; });
                 }""", key)

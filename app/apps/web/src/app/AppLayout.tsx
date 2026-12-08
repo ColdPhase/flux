@@ -49,6 +49,7 @@ import { DmUnreadProvider } from '../dm/dmUnread';
 import { aiOffLine } from '../dm/names';
 import { PlaceMutesProvider, notificationsChanged, useMuteRow } from '../notifications/mutes';
 import { PhotosContext } from '../people/photos';
+import { startsSpaces } from '../people/api';
 import { PinsScope, usePinList } from '../pins/pins';
 import { PhoneAvatar, PhoneBack, PhoneDock, PhoneHomeLead, phoneHidesDock, phoneOffersCreate, phonePlaces } from './PhoneChrome';
 import { isTyping, stopAwaitingField, watchConversationLinks, watchLostFocus, windowOrMenuOpen } from '../ui/keys';
@@ -56,14 +57,6 @@ import { isTyping, stopAwaitingField, watchConversationLinks, watchLostFocus, wi
 const lastConversationPath = (userId: string, projectId: string) => remembered('conversation', userId, projectId) ?? `/projects/${projectId}`;
 /** The Tasks view last chosen in this project (#136), e.g. `?status=blocked&show=mine`. */
 const lastTasksSearch = (userId: string, projectId: string) => remembered('tasks', userId, projectId) ?? '';
-/**
- * The Map's last place in this project (#189): its list or the sketch that was open; before any, a
- * project's only sketch opens directly.
- */
-function lastMapPath(userId: string, projectId: string, sketches: { items: { id: string }[]; total: number } | null | undefined) {
-  const only = sketches?.total === 1 ? sketches.items[0] : undefined;
-  return remembered('map', userId, projectId) ?? (only ? `/projects/${projectId}/map/${only.id}` : `/projects/${projectId}/map`);
-}
 
 /**
  * Esc in a composer (F-026 §4): focus goes to the newest message of the conversation the composer writes to, the draft stays, and the single
@@ -103,14 +96,14 @@ const SIDEBAR_KEY = 'flux.sidebar';
 /** The lists that show a conversation's newest line: Messages and the phone's Spaces. */
 const DM_PREVIEW_LISTS = new Set(['/dm', '/projects']);
 /** The views of a space, drawn inactive in a locked space's header (F-026 §7 Spaces). */
-const LOCKED_VIEWS = [{ id: 'conversation', label: 'Conversation' }, { id: 'tasks', label: 'Tasks' }, { id: 'map', label: 'Map' }, { id: 'docs', label: 'Wiki' }];
+const LOCKED_VIEWS = [{ id: 'conversation', label: 'Conversation' }, { id: 'tasks', label: 'Tasks' }, { id: 'docs', label: 'Wiki' }];
 /** The width the sidebar settles at when it is full and when it is the rail (tokens.css). */
 const SIDE_WIDTHS = { full: '--side-w', rail: '--rail-w' } as const;
 
 /** A view that takes the panel's whole content: opening another one over it leaves "‹ back" (Spokój rule 2). */
-const REPLACING = new Set(['owned', 'thought-tasks', 'work', 'decision']);
+const REPLACING = new Set(['owned', 'work', 'decision']);
 const replaces = (view: DetailsView) => typeof view === 'object' && REPLACING.has(view.kind);
-const KIND_LABEL: Record<string, string> = { work: 'Task', decision: 'Decision', 'thought-tasks': 'Tasks' };
+const KIND_LABEL: Record<string, string> = { work: 'Task', decision: 'Decision' };
 /**
  * The heading of a panel that has no kind chip is the label of what opened it (#1058; #871 one label per thing): "People and privacy" for a
  * direct message's own panel (a space has no panel of its own, #1419), "Linked objects" for a message's, the button's own words for the rest.
@@ -163,7 +156,7 @@ const panelScrollSeen = () => {
   return seenScroll.top;
 };
 /**
- * What is kept of a panel view (#592): ids only. A message's text, a thought's text or the fields of a form (Add to docs,
+ * What is kept of a panel view (#592): ids only. A message's text or the fields of a form (Add to docs,
  * Make it a project) are never written to storage; a view that is not kept shows as a closed panel.
  */
 const KEPT_VIEWS = new Set(['work', 'decision', 'overview', 'people', 'owned']);
@@ -750,35 +743,35 @@ function AppLayoutContent() {
   // Home's computer layout has no header row; keep its name available to assistive technology.
   const homeRoot = where === 'home' && location.pathname === '/';
   const activeProject = reachableSpaces.find((project) => project.id === projectId);
-  // The Conversation tab returns to the conversation that was open before any other page of the space (Tasks, Map, Wiki,
-  // its settings, #1169), and the Map tab to the sketch (or list) that was open there. Only the conversation's own addresses
-  // count as the conversation, so a page outside the four views never becomes where Conversation leads.
+  // The Conversation tab returns to the conversation that was open before any other page of the space (Tasks, Wiki,
+  // its settings, #1169). Only the conversation's own addresses count as the conversation, so a page outside the three views never
+  // becomes where Conversation leads.
   const onConversation = /^\/projects\/[^/]+(\/conversations\/[^/]+)?\/?$/.test(location.pathname);
-  const onMap = /^\/projects\/[^/]+\/map(\/|$)/.test(location.pathname);
   const onWiki = /^\/projects\/[^/]+\/docs(\/|$)/.test(location.pathname);
   useEffect(() => {
-    if (!projectId || (!onConversation && !onMap)) return;
+    if (!projectId || !onConversation) return;
     // The view's place, not the object open over it: a task's `?open=` is the panel's entry (persona round 29), and the panel goes with the
-    // person across the space's views by itself. Kept here, the tab would open a task again that was closed on another view, and the Map tab
-    // would not open the map alone (#1438 point 7); the Tasks view remembers only its own view too.
+    // person across the space's views by itself. Kept here, the tab would open a task again that was closed on another view; the Tasks view
+    // remembers only its own view too.
     const search = new URLSearchParams(location.search);
     search.delete('open');
     const rest = search.toString();
-    remember(onMap ? 'map' : 'conversation', me.user.id, projectId, `${location.pathname}${rest ? `?${rest}` : ''}`);
-  }, [me.user.id, projectId, onConversation, onMap, location.pathname, location.search]);
+    remember('conversation', me.user.id, projectId, `${location.pathname}${rest ? `?${rest}` : ''}`);
+  }, [me.user.id, projectId, onConversation, location.pathname, location.search]);
   const shellProject = useProjectShell();
   const project = shellProject && shellProject.project.id === projectId ? shellProject : undefined;
   const workSummary = useProjectWorkSummary();
   const openWork = project ? workSummary.summary?.unfinishedTotal : undefined;
-  // Conversation · Tasks · Map · Wiki, every space from the start (#873); quiet tabs without
+  // Conversation · Tasks · Wiki, every space from the start (#873, C-75); quiet tabs without
   // counts. The unfinished work count stays readable to assistive technology on the Tasks tab.
   const projectViews = projectId ? [
     { id: 'conversation', label: 'Conversation', to: onConversation ? `${location.pathname}${location.search}` : lastConversationPath(me.user.id, projectId) },
     { id: 'tasks', label: 'Tasks', to: `/projects/${projectId}/tasks${lastTasksSearch(me.user.id, projectId)}`, ...(openWork ? { countLabel: `, ${openWork} open` } : {}) },
-    { id: 'map', label: 'Map', to: onMap ? location.pathname : lastMapPath(me.user.id, projectId, project?.sketches), end: false },
     { id: 'docs', label: 'Wiki', to: `/projects/${projectId}/docs`, end: false },
   ] : null;
   const places = phonePlaces(location.pathname, inboxUnread);
+  // The phone's "+" where its place offers one, for someone who can make something: a guest in no space makes nothing (C-75).
+  const phoneCreate = (startsSpaces(workspace) || projects.length > 0) && phoneOffersCreate(location.pathname);
   const audience = project ? audienceLine(project.people, me.user.id) : 'People with space access';
   // The audience line leads to the space's settings, where its people are and its admins change them (F-037, #874).
   const openAudience = () => { if (projectId) void navigate(`/projects/${projectId}/settings`); };
@@ -957,10 +950,6 @@ function AppLayoutContent() {
     : activeProject
     // A space has no panel of its own (#1419): a place panel left open from a direct message closes here, never an empty "People and privacy".
     ? { crumb: null, title: activeProject.name, noDetails: true }
-    // My map (#866) is named in the header at its own address too; its privacy line is the first thing in the map's head.
-    : /^\/map(\/|$)/.test(location.pathname)
-    // On the phone the map's own head is not drawn, so "Only you" (README §7 My map) stands under the title; the computer's head says it.
-    ? { crumb: null, title: 'My map', ...(phone ? { topic: 'Only you' } : {}), noDetails: true }
     : where === 'inbox'
       ? location.pathname.startsWith('/settings/')
         ? { crumb: null, title: 'Notification settings', noDetails: true }
@@ -1035,7 +1024,7 @@ function AppLayoutContent() {
     ...(activeDm ? [{ label: 'People and privacy', icon: 'people' as const, run: () => shell.openDetails('place') }] : []),
     // No sidebar row: the sidebar folds with its own control and `[`, and the rail and the navigation button open it (README §4, #1376).
   ];
-  // The same conditions as the rows above: My tasks, My map, an agent's chat and Settings have none, and then no ⋯ is shown (#1424).
+  // The same conditions as the rows above: My tasks, an agent's chat and Settings have none, and then no ⋯ is shown (#1424).
   const hasMoreRows = offersBulkRead || !!project?.people || !!activeProject || !!placeMute || !('noDetails' in place);
 
   // The phone's header (F-026 §4 Phone): inside a space the title row is Back, the space's plain title (two lines at most) with who is here
@@ -1095,7 +1084,7 @@ function AppLayoutContent() {
     { label: 'People and privacy', icon: 'people', run: () => shell.openDetails('place') },
   ] : [];
   const mainPlace = ['/projects', '/inbox', '/dm', '/settings'].includes(location.pathname) || /^\/inbox\//.test(location.pathname);
-  const homePage = /^\/(tasks|map|docs)(\/|$)/.test(location.pathname);
+  const homePage = /^\/(tasks|docs)(\/|$)/.test(location.pathname);
   const backOnly = settingsPage || dmId === 'new' || homePage;
   const spaceHeader = !!activeProject && !!projectViews && !backOnly;
   const phoneHeader = (
@@ -1160,7 +1149,7 @@ function AppLayoutContent() {
     {/* One live session per tab, above the routes, so navigation keeps it (#62). */}
     <LiveProvider meId={me.user.id}>
     <OwnWorkingAgentsProvider>
-    <div className={`app${phone && !detailsOpen && !lockedHere && phoneOffersCreate(location.pathname) ? ' app--fab' : ''}`} ref={appRef}>
+    <div className={`app${phone && !detailsOpen && !lockedHere && phoneCreate ? ' app--fab' : ''}`} ref={appRef}>
       <a className="ui-skip" href="#content">Skip to content</a>
       {phone ? null : navDrawer ? (
         <Drawer open={navOpen && navDrawer} onClose={() => setNavOpen(false)} labelledBy={drawerTitleId} id="nav-drawer" className="nav-drawer">
@@ -1207,7 +1196,7 @@ function AppLayoutContent() {
             {project?.people ? <HeaderFaces people={project.people} meId={me.user.id} audience={audience} projectId={projectId} onOpen={openAudience} />
               : lockedHere && lockedPeople ? <HeaderFaces people={lockedPeople} meId={me.user.id} audience={audienceLine(lockedPeople, me.user.id)} onOpen={() => shell.openDetails({ kind: 'people', workspaceId: lockedSpace.id })} /> : null}
             {activeProject ? <LiveEntry /> : null}
-            {/* ⋯ is there only where it has rows: My tasks, My map and an agent's chat have none, so no empty menu opens (#1424). */}
+            {/* ⋯ is there only where it has rows: My tasks and an agent's chat have none, so no empty menu opens (#1424). */}
             {hasMoreRows ? <MoreMenu items={moreItems} cue={activeProject ? (id, buttonId) => <LiveCue id={id} buttonId={buttonId} /> : undefined} /> : null}
           </div>
         </header>
@@ -1240,8 +1229,8 @@ function AppLayoutContent() {
           </SidePanel>
         </div>
         {/* A locked space's place keeps the tab bar on the phone (LK-2), and offers no "+" there. */}
-        {phone && !detailsOpen && (lockedHere || notAvailable || !phoneHidesDock(location.pathname) || phoneOffersCreate(location.pathname)) ? (
-          <PhoneDock places={places} onSearch={shell.openSearch} onCreate={() => shell.openCreate()} create={!lockedHere && !notAvailable && !!workspace && phoneOffersCreate(location.pathname)} capsule={lockedHere || notAvailable || !phoneHidesDock(location.pathname)} />
+        {phone && !detailsOpen && (lockedHere || notAvailable || !phoneHidesDock(location.pathname) || phoneCreate) ? (
+          <PhoneDock places={places} onSearch={shell.openSearch} onCreate={() => shell.openCreate()} create={!lockedHere && !notAvailable && !!workspace && phoneCreate} capsule={lockedHere || notAvailable || !phoneHidesDock(location.pathname)} />
         ) : null}
       </div>
 

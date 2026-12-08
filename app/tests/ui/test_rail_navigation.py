@@ -88,21 +88,21 @@ class RailNavigation(unittest.TestCase):
             rect = locator.bounding_box()
             self.assertTrue(has_minimum_touch_size(rect["width"]) and has_minimum_touch_size(rect["height"]), str(rect))
 
-    def test_01_my_map_and_settings_keep_native_routes_in_the_rail(self):
+    def test_01_my_tasks_and_settings_keep_native_routes_in_the_rail(self):
         for engine in self.browsers:
             for coarse in (False, True):
                 with self.subTest(engine=engine, coarse=coarse):
                     page, ids = self.setup_owner(engine, coarse=coarse)
                     rail = page.locator(".side--rail")
-                    my_map = rail.get_by_role("link", name="My map", exact=True)
-                    self.assertEqual(my_map.count(), 1, "the rail must preserve My map")
-                    self.assert_native_target(page, my_map, coarse)
-                    my_map.press("Enter")
-                    expect(page).to_have_url(re.compile(r"/map/[0-9a-f-]{36}$"))  # My map opens at its own address (#866)
-                    expect(my_map).to_have_attribute("aria-current", "page")
-                    # The map has drawn its page: while it still loads (`.sk-page--center`) nothing after the rail can take focus, so a Tab
-                    # from the face leaves the document and Shift+Tab comes back to the page's last control, not to the face.
-                    expect(page.locator(".sk-page--map")).to_be_visible()
+                    # My map went with the map (C-75, #1688): the rail's places are Home, Inbox and My tasks.
+                    expect(rail.get_by_role("link", name="My map", exact=True)).to_have_count(0)
+                    my_tasks = rail.get_by_role("link", name="My tasks", exact=True)
+                    self.assertEqual(my_tasks.count(), 1, "the rail must preserve My tasks")
+                    self.assert_native_target(page, my_tasks, coarse)
+                    my_tasks.press("Enter")
+                    expect(page).to_have_url(re.compile(r"/tasks$"))
+                    expect(my_tasks).to_have_attribute("aria-current", "page")
+                    expect(page.get_by_role("heading", level=1, name="My tasks", exact=True)).to_be_visible()
                     # The face is the one way to Settings, on the rail as in the sidebar (#1419): there is no gear beside it.
                     settings = rail.get_by_role("link", name=re.compile(r"^Ada Kowalska, Settings$"))
                     self.assertEqual(settings.count(), 1, "the rail must preserve Settings")
@@ -391,7 +391,7 @@ class RailNavigation(unittest.TestCase):
 
     def test_09_at_200_percent_the_places_stay_pinned_and_the_open_space_is_in_view(self):
         """Round 14 P2 (look-a A11, round-37 admin V6): at 200 % (1440×900 is 720×450) the rail scrolled as one band, so on a space page Home was
-        above the window and Search's neighbour was cut. Home, Inbox, My tasks and My map stay pinned under Search, whole and in the window; only
+        above the window and Search's neighbour was cut. Home, Inbox and My tasks stay pinned under Search, whole and in the window; only
         the spaces and messages scroll, and they bring the open space into view (personas-36: nothing half under Search)."""
         for engine in self.browsers:
             with self.subTest(engine=engine):
@@ -408,7 +408,7 @@ class RailNavigation(unittest.TestCase):
                     expect(page.locator(".side--rail .side__rail-project.is-open")).to_be_visible()
                     page.wait_for_timeout(700)
                     seen = page.evaluate(check)
-                    self.assertEqual(seen["found"], [], f"Home, Inbox, My tasks and My map are whole under Search on the space page: {seen}")
+                    self.assertEqual(seen["found"], [], f"Home, Inbox and My tasks are whole under Search on the space page: {seen}")
                     self.assertEqual(seen["band"], 0, f"the places do not scroll away: {seen}")
                     self.assertGreater(seen["list"], 0, f"the spaces' list brought the open space into view: {seen}")
                     shown = page.locator(".side--rail .side__rail-project.is-open").evaluate(

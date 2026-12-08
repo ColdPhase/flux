@@ -84,7 +84,7 @@ const clip = (text: string) => (text.length > 280 ? `${text.slice(0, 279)}…` :
 
 /**
  * What one message is connected to (#117, direction C "overview"), each one step away: the tasks and decisions made from it, and their
- * sources, thoughts and Wiki pages. It opens from a message's "view linked objects". A space has no panel of its own (#1419): who is in it,
+ * sources and Wiki pages. It opens from a message's "view linked objects". A space has no panel of its own (#1419): who is in it,
  * its AI switch and its GitHub are in its settings.
  */
 export function ProjectOverview({ messageId, selection }: { messageId: string; selection?: OverviewView['selection'] }) {
@@ -111,7 +111,6 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
     ? selection.message : null;
   const message = read.page ? conversation?.messages.find((item) => item.id === messageId)
     ?? open?.roots?.roots.find((root) => root.message.id === messageId)?.message ?? selected : null;
-  const base = `/projects/${project.id}`;
 
   // One native row window for every matching role, including Related-only objects.
   // Conversation scope covers all native messages, independently of its source-count window.
@@ -130,7 +129,6 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
     const key = `${message.source.materialId}:${message.source.version}`;
     sources.set(key, { key, icon: 'doc', kind: `Wiki page · v${message.source.version}`, title: 'Wiki page', sub: 'Cited in this message', to: `/materials/${message.source.materialId}/versions/${message.source.version}` });
   }
-  const thoughts = new Map<string, Row>();
   for (const link of relationItems) {
     const object = byRef.get(`${link.from.type}:${link.from.id}`);
     if (!object) continue;
@@ -138,11 +136,7 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
       const key = `${link.to.id}:${link.to.version}`;
       sources.set(key, { key, icon: 'doc', kind: `Wiki page · v${link.to.version}`, title: link.toTitle, sub: sources.get(key)?.sub ?? `Used by “${object.title}”`, to: `/materials/${link.to.id}/versions/${link.to.version}` });
     }
-    if (link.to.type === 'thought' && link.sketchId && !thoughts.has(link.to.id)) {
-      thoughts.set(link.to.id, { key: link.to.id, icon: 'map', kind: 'Thought on a map', title: link.toTitle, sub: `Linked to “${object.title}”`, to: `${base}/map/${link.sketchId}#thought-${link.to.id}` });
-    }
   }
-  const sketchRows: Row[] = [...thoughts.values()];
 
   // Docs that include or mention what is linked here.
   const docRows = new Map<string, Row>();
@@ -170,12 +164,11 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
         </> : undefined}
         empty={read.page?.total === 0 ? 'Nothing linked yet. Any message can become a task or a decision.' : read.page && !rows.length ? 'No linked objects on this page. Return to the previous page or refresh.' : undefined} />
       {rows.length ? <div className="ov-relations">
-        <p className="ov-note">Sources, thoughts and Wiki pages linked to the {rows.length} shown {rows.length === 1 ? 'object' : 'objects'}.</p>
+        <p className="ov-note">Sources and Wiki pages linked to the {rows.length} shown {rows.length === 1 ? 'object' : 'objects'}.</p>
         {read.relations.phase === 'unavailable' ? <p className="wd-error" role="alert">Object links could not be loaded. <button type="button" className="ui-link" onClick={read.refreshRelations}>Refresh object links</button></p> : null}
         {multiPage(read.links) ? <WorkPagination page={read.links} busy={read.relationBusy} label="Overview relation pages" noun="links" onCursor={read.moveRelations} onRefresh={read.refreshRelations} /> : null}
       </div> : null}
       <Rows label="Sources" rows={[...sources.values()]} />
-      <Rows label="On a map" rows={sketchRows} />
       <Rows label="Wiki" rows={[...docRows.values()]} />
     </div>
   );

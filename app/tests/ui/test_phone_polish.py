@@ -8,7 +8,7 @@ journey is the audit's own, on a phone with touch (390 and 360 wide, light and d
   steps as it was, the address has no `?connect=1`, and a reload never opens the window again. Settings › AI's own Connect AI button closes onto
   Settings › AI.
 - #1568: a thread opened from an Inbox item starts at the top of the message the item is about; Quiet hours › Change and Muted spaces and
-  messages › Change open into view above the tab bar; the thought chooser has no row of its own for Cancel and names Escape only with a keyboard;
+  messages › Change open into view above the tab bar (the thought chooser's check went with the map, C-75 #1688);
   the "Task #N created" toast stands above the task's sheet and not across its top edge; Settings › Appearance has the same title row as the
   other Settings pages.
 
@@ -36,7 +36,6 @@ PEOPLE = {
 QUESTION = ("@Ada Kowalska can you check the far-east bed reading? It looks off since Tuesday. "
             "https://example.org/a/very/long/path/that/keeps/going/and/going/without/any/spaces/sensor-readings-2026-11-20.csv")
 TASK = "Order six probes"
-THOUGHTS = ("Variant B: a sensor behind the shade", "Low light: below 10 lux the camera has to guess")
 SMALL = {"width": 360, "height": 800}
 
 
@@ -52,7 +51,6 @@ class PhonePolish(unittest.TestCase):
     contexts: dict[str, BrowserContext] = {}
     workspace = ""
     project = ""
-    sketch = ""
     task = ""
 
     @classmethod
@@ -77,9 +75,6 @@ class PhonePolish(unittest.TestCase):
         cls.workspace = cls.post("ada", "/api/v1/workspaces", {"name": "Riverside Makers"})["id"]
         cls.post("ada", f"/api/v1/workspaces/{cls.workspace}/members", {"email": PEOPLE["jonas"][1], "role": "member"})
         cls.project = cls.post("ada", f"/api/v1/workspaces/{cls.workspace}/projects", {"name": "Community garden sensors", "visibility": "workspace"})["id"]
-        cls.sketch = cls.post("ada", f"/api/v1/workspaces/{cls.workspace}/sketches", {"title": "Where the sensors go", "scope": "project", "projectId": cls.project})["id"]
-        for index, text in enumerate(THOUGHTS):
-            cls.post("ada", f"/api/v1/sketches/{cls.sketch}/thoughts", {"text": text, "x": 60 + index * 360, "y": 80})
         cls.task = cls.post("ada", f"/api/v1/projects/{cls.project}/work", {"title": TASK})["id"]
         cls.post("jonas", f"/api/v1/projects/{cls.project}/conversations", {"body": QUESTION, "clientMessageId": str(uuid.uuid4())})
         for key, context in cls.contexts.items():
@@ -232,34 +227,6 @@ class PhonePolish(unittest.TestCase):
         header = page.locator("header").first.bounding_box()
         self.assertGreaterEqual(box["y"], header["y"] + header["height"] - 1, "not under the header")
         self.assertLessEqual(box["y"] + box["height"], dock["y"] + 1, f"not behind the tab bar: {box} {dock}")
-
-    def test_05_the_thought_chooser_has_no_row_for_cancel_and_names_escape_only_with_a_keyboard(self) -> None:
-        for phone, dark, small in ((True, True, False), (True, False, True), (False, False, False)):
-            with self.subTest(phone=phone, dark=dark, small=small):
-                page = self.page(phone=phone, dark=dark, small=small)
-                page.goto(f"/projects/{self.project}/tasks?open=work:{self.task}")
-                card = page.locator(f".wd[data-detail-kind='work'][data-detail-id='{self.task}']")
-                expect(card).to_be_visible()
-                self.press(card.get_by_role("button", name="Add to a thought"), phone)
-                picker = card.get_by_role("group", name=re.compile("^Thoughts to link to "))
-                expect(picker).to_be_visible()
-                page.wait_for_timeout(500)
-                head = picker.locator(".wd-pick__head")
-                expect(head.get_by_text("Map", exact=True)).to_be_visible()
-                cancel = head.get_by_role("button", name="Cancel")
-                expect(cancel).to_be_visible()
-                label_box, cancel_box, head_box = head.get_by_text("Map", exact=True).bounding_box(), cancel.bounding_box(), head.bounding_box()
-                self.assertLessEqual(abs((label_box["y"] + label_box["height"] / 2) - (cancel_box["y"] + cancel_box["height"] / 2)), 2, "Map and Cancel share one row")
-                self.assertLessEqual(head_box["height"], cancel_box["height"] + 1, "the row is as tall as Cancel: there is no empty row around it")
-                hint = picker.locator(".wd-pick__keys")
-                if phone:
-                    expect(hint).to_have_text("Choose a thought to link it.")
-                    expect(hint).not_to_contain_text("Escape")
-                else:
-                    expect(hint).to_contain_text("Escape")
-                shot(page, f"1568-thought-chooser-{'1440' if not phone else ('360' if small else '390')}-{'dark' if dark else 'light'}")
-                self.press(cancel, phone)
-                expect(picker).to_have_count(0)
 
     def test_06_the_task_created_toast_stands_above_the_tasks_sheet(self) -> None:
         for dark, small in ((True, False), (False, True)):

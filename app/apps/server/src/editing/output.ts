@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
-import { EDITING_LIMITS, type LiveMapDeltaChunk, type LivePreviewChunk, type LiveUpdateChunk } from '@flux/contracts';
+import { EDITING_LIMITS, type LivePreviewChunk, type LiveUpdateChunk } from '@flux/contracts';
 import { editingResourcesChanged } from './resource-observation.js';
 
 export class EditingOutputError extends Error {
@@ -17,9 +17,9 @@ export class EditingOutputBudget {
   private tickets = 0;
   onCapacity(callback: () => void) { this.capacity.add(callback); return () => { this.capacity.delete(callback); }; }
   /**
-   * The queues waiting on this budget (HTTP and read preparations, the map authority) take their
+   * The queues waiting on this budget (HTTP and read preparations) take their
    * turns in arrival order. Otherwise whichever queue a release notifies first takes the capacity
-   * an older waiter elsewhere needs: live reads starved enrollment renewals and map bootstraps into
+   * an older waiter elsewhere needs: live reads starved enrollment renewals and bootstraps into
    * ten-second refusals (#228 Gate 4).
    */
   join(queue: EditingOutputQueue) { this.queues.add(queue); return () => { this.queues.delete(queue); }; }
@@ -49,7 +49,7 @@ export class EditingOutputBudget {
   }
   reserve(bytes: number) { return this.lease(bytes).release; }
 }
-type Header = Omit<LiveUpdateChunk, 'deliveryId' | 'index' | 'count'> | Omit<LivePreviewChunk, 'deliveryId' | 'index' | 'count'> | Omit<LiveMapDeltaChunk, 'deliveryId' | 'index' | 'count'>;
+type Header = Omit<LiveUpdateChunk, 'deliveryId' | 'index' | 'count'> | Omit<LivePreviewChunk, 'deliveryId' | 'index' | 'count'>;
 interface Delivery {
   id: string; header: Header; payload: Uint8Array; release: () => void; count: number; next: number;
   pending: Map<number, { release: () => void; size: number }>; acknowledged: Set<number>; completed: () => void;

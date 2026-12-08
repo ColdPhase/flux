@@ -61,8 +61,6 @@ export * from './conversation/service.js';
 export * from './agent-connection/connections.js';
 export * from './agent-connection/oauth.js';
 export * from './agent-connection/reads.js';
-export * from './sketches/index.js';
-export { policySketchAccess } from './access/sketch-access.js';
 export * from './work/index.js';
 export * from './work-read/index.js';
 export { liveUseCases } from './live/service.js';
@@ -106,10 +104,6 @@ export type { DocLiveVersions, LiveDocHead } from './editing/doc-ports.js';
 
 export * from './editing/wiki-ports.js';
 export * from './editing/wiki.js';
-
-export * from './editing/map-ports.js';
-
-export * from './editing/map-journal.js';
 export * from './agent-connection/agent-stops.js';
 export * from './agent-connection/agent-questions.js';
 

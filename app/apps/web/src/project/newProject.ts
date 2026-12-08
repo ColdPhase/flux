@@ -10,7 +10,7 @@ import { AccountChangedError, assertSignedInAs } from '../app/personalSpace';
 
 /**
  * Making a space (F-037, #874), shared by the New space window and its phone page: a name, the people and the AI switch, in the company.
- * Every space starts with Conversation, Tasks, Map and Wiki; there are no templates and no goal, and its creator is its first admin.
+ * Every space starts with Conversation, Tasks and Wiki; there are no templates and no goal, and its creator is its first admin.
  * One key per intent (the name, the people and the switch), so a retry after a lost answer never makes a second space and a changed
  * form never replays the first. `create` resolves to the new space, or null after it has said why not.
  */

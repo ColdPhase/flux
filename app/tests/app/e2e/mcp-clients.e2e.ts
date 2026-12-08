@@ -35,7 +35,7 @@ const specs: Spec[] = [
 // Names every personal connection must offer: the shared domain tools of the same owner-visible project data.
 const sharedTools = ['flux_bootstrap', 'flux_list_contexts', 'flux_list_materials', 'flux_read_material', 'flux_create_proposal',
   'flux_list_work', 'flux_get_work', 'flux_create_task', 'flux_update_task', 'flux_propose_decision',
-  'flux_list_docs', 'flux_create_doc', 'flux_list_maps', 'flux_create_map', 'flux_list_conversations', 'flux_start_conversation',
+  'flux_list_docs', 'flux_create_doc', 'flux_list_conversations', 'flux_start_conversation',
   'flux_create_unit', 'flux_claim_unit', 'flux_renew_unit', 'flux_release_unit', 'flux_complete_unit'];
 
 interface ToolCall { tool: string; text: string }

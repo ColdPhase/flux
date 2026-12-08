@@ -8,7 +8,7 @@ import { listObjectChanges } from './api';
 import { WaitingChanges } from './WaitingChanges';
 import './assistant.css';
 
-// What a local client changed on a task, a Wiki page or a map, on that page (#868, mcp-cowork LC-2): the same change line with Undo as the
+// What a local client changed on a task or a Wiki page, on that page (#868, mcp-cowork LC-2): the same change line with Undo as the
 // assistant's messages, one per change, so an Undo takes back that change and never the client's earlier work (C-18). The newest three
 // show; the earlier ones are one quiet button away. Everyone who can read the page sees the line, a guest of the company too (LC-2: "Everyone
 // who can read the object sees it", and the server lists what was done to them as it does for a conversation); Undo is the owner's, or anyone
@@ -17,7 +17,7 @@ import './assistant.css';
 const SHOWN = 3;
 /** The events that say the page's changes may have moved: the object's own changes, and an Undo by anyone. */
 const MOVED: Record<AssistantChangeScope, RegExp> = {
-  work: /^project\.(work_|assistant_change_undone\.)/, doc: /^project\.(doc_|assistant_change_undone\.)/, map: /^project\.assistant_change_undone\./,
+  work: /^project\.(work_|assistant_change_undone\.)/, doc: /^project\.(doc_|assistant_change_undone\.)/,
 };
 
 export function ClientChanges({ projectId, kind, id, refreshKey, onChanges }: {
@@ -45,8 +45,8 @@ export function ClientChanges({ projectId, kind, id, refreshKey, onChanges }: {
     return () => controller.abort();
   }, [projectId, kind, id, aiOff, tick, refreshKey]);
   useStreamEvents(me.user.id, (event) => {
-    // A map's own changes arrive as its sketch's events; a task's, a page's and anyone's Undo as the space's.
-    if (event.objectType === 'sketch' ? kind === 'map' && event.objectId === id : event.objectType === 'project' && event.objectId === projectId && MOVED[kind].test(event.kind)) reread();
+    // A task's, a page's and anyone's Undo arrive as the space's events.
+    if (event.objectType === 'project' && event.objectId === projectId && MOVED[kind].test(event.kind)) reread();
   }, reread);
 
   useEffect(() => { onChanges?.(aiOff ? [] : changes); }, [changes, aiOff, onChanges]);

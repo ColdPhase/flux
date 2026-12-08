@@ -27,7 +27,7 @@ export interface StoredFileRow {
   /** The message of a direct message a file is attached to (#1438 point 10); `messageId` names a space's. */
   dmMessageId?: string | null;
   position: number | null;
-  /** #252: the map thought this file is the image of. A file is published to a message or a thought, never both. */
+  /** #252: the map thought this file was the image of, before the map was removed (C-75). A file was published to a message or a thought, never both. */
   thoughtId: string | null;
   publishedAt: Date | null;
   /** #469: what the bytes said at upload; null (or absent) when the kind is not read or they did not say. */
@@ -87,8 +87,6 @@ export interface FileRepository {
   pendingGarbage(limit: number): Promise<string[]>;
   forgetGarbage(ids: readonly string[]): Promise<void>;
   messageFiles(messageIds: readonly string[]): Promise<Map<string, MessageFile[]>>;
-  /** #252: publishes a ready, unpublished file as the image of one map thought; false when it is not both. */
-  publishToThought(id: string, thoughtId: string, publishedAt: Date): Promise<boolean>;
   /**
    * C-85: which of these ids are files of this space a page may show now (published and ready, never a video's poster), whatever page or message
    * they belong to; in the order asked, each once.

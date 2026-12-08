@@ -8,7 +8,7 @@ look-1 and look-3) and fails on the commit before its fix:
 - look-1 P2-1, look-3 F2: the phone's sheet of a blocked task scrolled to show the "Waiting for" card and put the title under its header.
 - look-1 P2-2, look-3 F3: at 200 % a decision's panel opened at the end of its discussion, its title 341 px above the view.
 - look-3 F1: beside the open panel, an own card with a due day read "#11 Due 25 Nov AK (you)" and "(you)" ran past the card.
-- look-3 F4: at 200 % the selected thought's actions lay under the map's header, Edit and Connect hidden.
+- look-3 F4 (the selected thought's actions under the map's header at 200 %) went with the map (C-75, #1688).
 - look-3 F5: a saved source was not in the space's Wiki page switcher, and its page named no space (since #1508 it is an ordinary page).
 - new P2-4: the Wiki's current version by its address read "You are reading a saved version" instead of opening the page.
 """
@@ -59,11 +59,6 @@ CARD_OWNER = """(card) => {
   const name = card.querySelector('.tb-card__name .ui-name__n'); const mark = card.querySelector('.tb-card__name .ui-name__m');
   return { name: Math.round(name.getBoundingClientRect().width), past: Math.round(mark.getBoundingClientRect().right - (inner.right - pad)) };
 }"""
-
-# The element under the middle of `sel` is that element (or inside it): nothing floats over it.
-ON_TOP = """(sel) => { const el = document.querySelector(sel); if (!el) return 'missing';
-  const box = el.getBoundingClientRect(); const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-  return hit && (el === hit || el.contains(hit)) ? 'on top' : `covered by ${hit ? hit.className || hit.tagName : 'nothing'}`; }"""
 
 
 class Round15Work(unittest.TestCase):
@@ -207,28 +202,6 @@ class Round15Work(unittest.TestCase):
         self.assertGreaterEqual(owner["name"], 20, f"some of the name shows, never only the face and (you): {owner}")
         shot(page, f"r15-board-due-you-{ENGINE}")
 
-    # ---------------------------------------------------------------- look-3 F4
-
-    def test_05_at_200_percent_a_new_thoughts_actions_are_not_under_the_map_header(self) -> None:
-        page = self.page("ada", zoom=2)
-        page.goto(f"/projects/{self.ids['project']}/map")
-        page.get_by_role("toolbar", name="Map tools").get_by_role("button", name="Thought", exact=True).click()
-        draft = page.get_by_role("form", name="New thought draft").get_by_label("Thought text")
-        draft.fill("Overflow pipe needs a mesh")
-        draft.press("Enter")
-        node = page.locator(".sk-node").filter(has_text="Overflow pipe needs a mesh")
-        expect(node).to_have_count(1)
-        if node.get_attribute("aria-pressed") != "true":
-            node.click()
-        expect(node).to_have_attribute("aria-pressed", "true")
-        bar = page.get_by_role("toolbar", name="Selection actions")
-        expect(bar).to_be_visible()
-        page.wait_for_timeout(500)
-        edit = bar.get_by_role("button", name=re.compile("^Edit "))
-        edit.evaluate("el => el.setAttribute('data-r15-edit', '')")
-        self.assertEqual(page.evaluate(ON_TOP, "[data-r15-edit]"), "on top", "Edit is not under the map's header")
-        shot(page, f"r15-z200-map-selected-{ENGINE}")
-
     # ---------------------------------------------------------------- look-3 F5
 
     def test_06_a_saved_source_is_a_page_of_its_spaces_wiki(self) -> None:
@@ -244,7 +217,7 @@ class Round15Work(unittest.TestCase):
         expect(page.locator(".wiki-title")).to_contain_text(SOURCE)
         expect(page.get_by_role("heading", level=1)).to_have_text("Community garden sensors")
         views = page.locator("nav[aria-label='Space views']")
-        expect(views.get_by_role("tab")).to_have_text(["Conversation", "Tasks", "Map", "Wiki"])
+        expect(views.get_by_role("tab")).to_have_text(["Conversation", "Tasks", "Wiki"])
         expect(views.get_by_role("tab", name="Wiki")).to_have_attribute("aria-current", "page")
         expect(page.locator(".wiki-source")).to_have_count(0)
         shot(page, f"r15-source-page-{ENGINE}")

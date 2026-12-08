@@ -396,7 +396,7 @@ export const STREAM_CLOSE_UNAUTHENTICATED = 4401;
 export const STREAM_CLOSE_SLOW_CONSUMER = 1013;
 
 /** `assistant_run`: a person's own assistant run (#68); its events reach only that person. `person`: the person themself (#1250); their events reach only them. */
-export type StreamObjectType = 'workspace' | 'project' | 'agent' | 'sketch' | 'dm' | 'assistant_run' | 'person';
+export type StreamObjectType = 'workspace' | 'project' | 'agent' | 'dm' | 'assistant_run' | 'person';
 
 /**
  * One authorized change. It carries identifiers and kind only; the client refetches the

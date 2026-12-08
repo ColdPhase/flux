@@ -11,7 +11,8 @@ import { decisionAppPath, projectObjectNoticesPath, type Project } from '@flux/c
 import { connectionString, pool } from './support/db.js';
 import { sealedNotificationTitle } from '@flux/core';
 import { apiUrl, Browser, publicOrigin } from './support/http.js';
-import { createSealed, lock, passphrase, unlock } from './support/encryption.js';
+import { createSealed, installTestSeals, lock, passphrase, unlock } from './support/encryption.js';
+import { oldMap, oldReferences, oldThought } from './support/old-map.js';
 import { addMember, expectStatus, person, workspace, type Person } from './support/people.js';
 
 // F-030 S2a-1 (#655; docs/product/encrypted-workspaces.md#enforcement): the repositories of S2a-1 seal what they write
@@ -24,7 +25,7 @@ let ada: Person; let ben: Person; let cy: Person;
 let A: string; let B: string;
 const pw = passphrase();
 const kinds = ['project', 'message', 'reply', 'large', 'dmTitle', 'dmMessage', 'decision', 'rationale', 'cameOfIt', 'task', 'outcome', 'criterion', 'blocker', 'taskRename',
-  'docTitle', 'docBody', 'docEdit', 'materialTitle', 'materialBody', 'mapTitle', 'thought', 'linkLabel', 'fileName', 'mention'] as const;
+  'docTitle', 'docBody', 'docEdit', 'materialTitle', 'materialBody', 'mapTitle', 'thought', 'fileName', 'mention'] as const;
 type Kind = typeof kinds[number];
 const canaries: Record<'A' | 'B', Record<Kind, string>> = { A: {} as Record<Kind, string>, B: {} as Record<Kind, string> };
 for (const side of ['A', 'B'] as const) {
@@ -32,7 +33,7 @@ for (const side of ['A', 'B'] as const) {
   // Over 8 KiB of repetitive text, so PostgreSQL TOASTs and compresses it (the dump decompresses; the scan reads values).
   canaries[side].large = `${canaries[side].large} ${'garden '.repeat(1500).trim()}`;
 }
-const ids: Record<'A' | 'B', { project: string; conversation: string; dm: string; decision: string; finished: string; task: string; doc: string; material: string; sketch: string; thought: string }> = {} as never;
+const ids: Record<'A' | 'B', { project: string; conversation: string; dm: string; decision: string; finished: string; task: string; doc: string; material: string; sketch: string }> = {} as never;
 const key = () => ({ 'idempotency-key': randomUUID() });
 
 async function post(who: Person, path: string, body: unknown, status: number, headers: Record<string, string> = {}) {
@@ -43,10 +44,12 @@ async function writeEverything(side: 'A' | 'B', ws: string) {
   const c = canaries[side];
   const project = await post(ada, `/api/v1/workspaces/${ws}/projects`, { name: c.project, visibility: 'workspace' }, 201) as unknown as Project;
   const conversation = await post(ada, `/api/v1/projects/${project.id}/conversations`, { body: c.message, clientMessageId: randomUUID() }, 201);
-  // #469: the reply cites a map thought, so the cards of a sealed workspace are covered by the same canary scan.
-  const sketch = await post(ada, `/api/v1/workspaces/${ws}/sketches`, { title: c.mapTitle, scope: 'project', projectId: project.id }, 201);
-  const one = await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: c.thought, x: 0, y: 0 }, 201);
-  await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: c.reply, clientMessageId: randomUUID(), references: [{ kind: 'thought', id: (one.thought as { id: string }).id }] }, 201);
+  // #469: the reply cited a map thought before C-75 (#1688) removed the map; the kept map, its thought and the card of a sealed workspace
+  // are sealed as v0.2.2 sealed them and covered by the same canary scan.
+  const sketch = await oldMap({ workspaceId: ws, userId: ada.id, title: c.mapTitle, projectId: project.id });
+  const one = await oldThought({ workspaceId: ws, sketchId: sketch.id, userId: ada.id, text: c.thought });
+  const reply = await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: c.reply, clientMessageId: randomUUID() }, 201);
+  await oldReferences({ workspaceId: ws, projectMessageId: String(reply.id), thoughtIds: [one.id] });
   await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: c.large, clientMessageId: randomUUID() }, 201);
   const dm = await post(ada, `/api/v1/workspaces/${ws}/dms`, { participantIds: [ben.id, cy.id], title: c.dmTitle }, 201);
   await post(ada, `/api/v1/dms/${dm.id}/messages`, { body: c.dmMessage, clientMessageId: randomUUID() }, 201);
@@ -62,16 +65,14 @@ async function writeEverything(side: 'A' | 'B', ws: string) {
     headers: { ...key(), 'if-match': `"${task.version}"` } }), 200, 'task rename') as { version: number };
   expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { status: 'blocked', blocker: c.blocker },
     headers: { ...key(), 'if-match': `"${renamed.version}"` } }), 200, 'task blocked');
-  // S2a-2b: a doc with a PATCH and an added section, a second page a message could cite (a saved source until #1508), and a map with a thought and a labelled link.
+  // S2a-2b: a doc with a PATCH and an added section, and a second page a message could cite (a saved source until #1508).
   const doc = await post(ada, `/api/v1/projects/${project.id}/docs`, { title: c.docTitle, body: c.docBody }, 201);
   const patched = expectStatus(await ada.browser.request('PATCH', `/api/v1/docs/${doc.id}`, { body: { body: `${c.docBody}\n\n${c.docEdit}` },
     headers: { ...key(), 'if-match': `"${doc.currentVersion ?? doc.version}"` } }), 200, 'doc PATCH') as { currentVersion?: number; version?: number };
   await post(ada, `/api/v1/docs/${doc.id}/sections`, { from: { type: 'decision', id: decision.id } }, 200, { 'if-match': `"${patched.currentVersion ?? patched.version}"` });
   const material = await post(ada, `/api/v1/projects/${project.id}/docs`, { title: c.materialTitle, body: c.materialBody }, 201);
-  const two = await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: `${c.thought} two`, x: 200, y: 0 }, 201);
-  await post(ada, `/api/v1/sketches/${sketch.id}/links`, { fromId: (one.thought as { id: string }).id, toId: (two.thought as { id: string }).id, label: c.linkLabel.slice(0, 60) }, 201);
   ids[side] = { project: project.id, conversation: String(conversation.id), dm: String(dm.id), decision: String(decision.id), finished: String(finished.id),
-    task: String(task.id), doc: String(doc.id), material: String(material.id), sketch: String(sketch.id), thought: String((one.thought as { id: string }).id) };
+    task: String(task.id), doc: String(doc.id), material: String(material.id), sketch: sketch.id };
 }
 
 /** Every row of every table of the public schema, as text. */
@@ -88,6 +89,7 @@ const encodings = (value: string) => [value, JSON.stringify(value).slice(1, -1),
   Buffer.from(value).toString('base64'), Buffer.from(value).toString('hex')];
 
 before(async () => {
+  await installTestSeals();
   [ada, ben, cy] = [await person('Ada'), await person('Ben'), await person('Cy')];
   A = (await createSealed(ada, 'Garden club', pw)).workspace.id;
   B = (await workspace(ada, 'Book club')).id;
@@ -155,7 +157,7 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
       const read = async () => expectStatus(await ben.browser.request('GET', `/api/v1/conversations/${id.conversation}`), 200) as { messages: { id: string; references?: { kind: string; state: string; title?: string; place?: string; author?: string }[] }[] };
       const reply = (await read()).messages[1]!;
       assert.deepEqual(reply.references?.map(({ kind, state, title, place, author }) => ({ kind, state, title, place, author })),
-        [{ kind: 'thought', state: 'available', title: c.thought, place: c.mapTitle, author: 'Ada' }], `${side}: the card opens the sealed thought and sketch title`);
+        [{ kind: 'thought', state: 'available', title: c.thought, place: c.mapTitle, author: 'Ada' }], `${side}: the card shows the sealed thought and its map's title`);
       const stored = (await pool.query(`SELECT kind, target_id FROM message_references WHERE project_message_id = $1`, [reply.id])).rows;
       assert.equal(stored.length, 1, side);
       assert.deepEqual(Object.keys(stored[0]).sort(), ['kind', 'target_id'], `${side}: a reference row is a kind and an id`);
@@ -164,35 +166,6 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
     assert.equal((await ben.browser.request('GET', `/api/v1/conversations/${ids.A.conversation}`)).status, 423, 'locked: nothing of A is read, cards included');
     expectStatus(await unlock(ada.browser, A, { password: pw }), 200);
     assert.equal((await ben.browser.request('GET', `/api/v1/conversations/${ids.A.conversation}`)).status, 200);
-  });
-
-  test('citing an id of a locked sealed workspace answers exactly like citing an id that does not exist (#469)', async () => {
-    // Ben is a member of both workspaces. Nothing of A may be learned from B by citing A's ids, locked or not.
-    const opening = (expectStatus(await ben.browser.request('GET', `/api/v1/conversations/${ids.A.conversation}`), 200) as { messages: { id: string }[] }).messages[0]!.id;
-    const dmMessage = (expectStatus(await ben.browser.request('GET', `/api/v1/dms/${ids.A.dm}`), 200) as { messages: { id: string }[] }).messages[0]!.id;
-    const attempt = async (path: string, reference: { kind: string; id: string }) => {
-      const response = await ben.browser.request('POST', path, { body: { body: 'Citing from B', clientMessageId: randomUUID(), references: [reference] } });
-      return { status: response.status, body: response.text };
-    };
-    const places = [`/api/v1/projects/${ids.B.project}/conversations`, `/api/v1/dms/${ids.B.dm}/messages`];
-    const check = async (label: string) => {
-      for (const path of places) {
-        const absent = await attempt(path, { kind: 'thought', id: randomUUID() });
-        assert.equal(absent.status, 404, `${label}: an absent id`);
-        assert.match(absent.body, /REFERENCE_UNAVAILABLE/);
-        for (const reference of [{ kind: 'thought', id: ids.A.thought }, { kind: 'thought', id: opening }, { kind: 'thought', id: dmMessage }]) {
-          assert.deepEqual(await attempt(path, reference), absent, `${label}: ${path} ${reference.kind} of A answers like an absent id`);
-        }
-      }
-    };
-    await check('unlocked');
-    expectStatus(await lock(ada.browser, A), 200);
-    try {
-      await check('locked');
-      assert.equal(JSON.stringify(await attempt(places[0]!, { kind: 'thought', id: ids.A.thought })).includes('Garden club'), false, 'the answer never names the locked workspace');
-    } finally {
-      expectStatus(await unlock(ada.browser, A, { password: pw }), 200);
-    }
   });
 
   test('the reads computed in the application open sealed titles: chooser search, Since-you-left and task notices (S2a-2a review)', async () => {
@@ -219,7 +192,7 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
     }
   });
 
-  test('docs, a page by its id and maps read back opened; live Wiki and live maps are offered for A as for B (S2b)', async () => {
+  test('docs and a page by its id read back opened; the live Wiki is offered for A as for B (S2b)', async () => {
     for (const side of ['A', 'B'] as const) {
       const c = canaries[side]; const id = ids[side];
       const doc = expectStatus(await ben.browser.request('GET', `/api/v1/docs/${id.doc}`), 200, `${side}: doc`) as { title: string; body: string };
@@ -229,32 +202,26 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
       assert.ok(versions.includes(c.docTitle), `${side}: versions list opened titles`);
       const material = expectStatus(await ben.browser.request('GET', `/api/v1/materials/${id.material}`), 200, `${side}: page by id`) as { title: string; body: string; url: string | null };
       assert.deepEqual([material.title, material.body, material.url], [c.materialTitle, c.materialBody, null]);
-      const map = JSON.stringify(expectStatus(await ben.browser.request('GET', `/api/v1/sketches/${id.sketch}`), 200, `${side}: map`));
-      for (const text of [c.mapTitle, c.thought, c.linkLabel.slice(0, 60)]) assert.ok(map.includes(text), `${side}: the map shows ${text.slice(0, 20)}`);
-      for (const text of [doc.title, map]) assert.equal(/fx1\.[1-9]/.test(text), false, `${side}: no envelope reaches a reader`);
-      for (const path of [`/api/v1/docs/${id.doc}/live`, `/api/v1/sketches/${id.sketch}/live`]) {
-        const response = await ben.browser.request('GET', path);
-        assert.equal(response.status, 200, `${side}: ${path} ${response.text.slice(0, 120)}`);
-        assert.equal(/fx1\.[1-9]/.test(response.text), false, `${side}: no envelope reaches a reader`);
-      }
+      assert.equal(/fx1\.[1-9]/.test(doc.title), false, `${side}: no envelope reaches a reader`);
+      const live = await ben.browser.request('GET', `/api/v1/docs/${id.doc}/live`);
+      assert.equal(live.status, 200, `${side}: live ${live.text.slice(0, 120)}`);
+      assert.equal(/fx1\.[1-9]/.test(live.text), false, `${side}: no envelope reaches a reader`);
     }
   });
 
-  test('a live room for A\'s doc or map opens for a reader and answers 404 to an outsider, as B\'s does (S2b)', async () => {
+  test('a live room for A\'s doc opens for a reader and answers 404 to an outsider, as B\'s does (S2b)', async () => {
     const outsider = await person('Room outsider');
-    const join = (who: Person, kind: 'wiki' | 'map', id: string) => new Promise<string>((resolve) => {
-      const url = new URL(`/api/v1/editing?kind=${kind}&id=${id}`, apiUrl); url.protocol = 'ws:';
+    const join = (who: Person, id: string) => new Promise<string>((resolve) => {
+      const url = new URL(`/api/v1/editing?kind=wiki&id=${id}`, apiUrl); url.protocol = 'ws:';
       const socket = new WebSocket(url, { headers: { origin: publicOrigin, host: new URL(publicOrigin).host, cookie: who.browser.cookieHeader() }, perMessageDeflate: false });
       const timer = setTimeout(() => { socket.terminate(); resolve('timeout'); }, 8000);
       socket.once('open', () => { clearTimeout(timer); socket.terminate(); resolve('open'); });
       socket.once('unexpected-response', (_request, response) => { clearTimeout(timer); resolve(`refused ${response.statusCode}`); socket.terminate(); });
       socket.once('error', (error) => { clearTimeout(timer); resolve(`error ${error.message}`); });
     });
-    for (const [kind, key] of [['wiki', 'doc'], ['map', 'sketch']] as const) {
-      assert.equal(await join(ben, kind, ids.A[key]), 'open', `A ${kind}: a reader opens it`);
-      assert.equal(await join(outsider, kind, ids.A[key]), 'refused 404', `A ${kind}: an outsider learns nothing`);
-      assert.equal(await join(ben, kind, ids.B[key]), 'open', `B ${kind} opens`);
-    }
+    assert.equal(await join(ben, ids.A.doc), 'open', 'A: a reader opens it');
+    assert.equal(await join(outsider, ids.A.doc), 'refused 404', 'A: an outsider learns nothing');
+    assert.equal(await join(ben, ids.B.doc), 'open', 'B opens');
     // Over HTTP too, the answer follows the session and access checks.
     assert.equal((await new Browser().request('GET', `/api/v1/docs/${ids.A.doc}/live`)).status, 401, 'no session: 401 first');
     assert.equal((await outsider.browser.request('GET', `/api/v1/docs/${ids.A.doc}/live`)).status, 404, 'an outsider: 404');
@@ -591,9 +558,9 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
         FROM project_material_versions v WHERE v.workspace_id = $1`, [ws])).rows[0];
       assert.ok(docRows.n >= 4, `${side}: doc and material versions`);
       assert.deepEqual({ title: docRows.title, body: docRows.body }, { title: sealed, body: sealed }, `${side}: doc and material versions`);
-      const map = await one(`SELECT flux_is_sealed(s.title) AS title, bool_and(flux_is_sealed(t.text)) AS text, bool_and(flux_is_sealed(l.label)) AS label
-        FROM sketches s JOIN sketch_thoughts t ON t.sketch_id = s.id JOIN sketch_links l ON l.sketch_id = s.id WHERE s.id = $1 GROUP BY s.title`, [ids[side].sketch]);
-      assert.deepEqual(map, { title: sealed, text: sealed, label: sealed }, `${side}: map`);
+      const map = await one(`SELECT flux_is_sealed(s.title) AS title, bool_and(flux_is_sealed(t.text)) AS text
+        FROM sketches s JOIN sketch_thoughts t ON t.sketch_id = s.id WHERE s.id = $1 GROUP BY s.title`, [ids[side].sketch]);
+      assert.deepEqual(map, { title: sealed, text: sealed }, `${side}: the kept map`);
       const keys = (await pool.query(`SELECT bool_and(flux_is_sealed(response_body)) AS body, bool_and(flux_is_sealed(request_hash)) AS hash, count(*)::int AS n
         FROM idempotency_keys WHERE workspace_id = $1 AND response_body IS NOT NULL`, [ws])).rows[0];
       assert.ok(keys.n >= 5, `${side}: scoped idempotency rows (${keys.n})`);

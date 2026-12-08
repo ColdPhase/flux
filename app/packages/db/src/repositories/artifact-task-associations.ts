@@ -6,7 +6,7 @@ import { taskGraphRows } from './task-graph.js';
 import { taskUseRows, TaskUseRefusal } from './task-use.js';
 
 export interface ArtifactScope { workspaceId: string; projectId: string }
-export interface CanonicalArtifact { kind: 'doc'|'material'|'decision'|'thought'; id: string; version?: number }
+export interface CanonicalArtifact { kind: 'doc'|'material'|'decision'; id: string; version?: number }
 /** Direct scoped persisted relations only. This does NOT change the Undo reference resolver. */
 export async function canonicalArtifactTaskIds(tx: DbExecutor, scope: ArtifactScope, artifact: CanonicalArtifact) {
   const l=schema.projectObjectLinks,w=schema.projectWorkItems;
@@ -14,8 +14,7 @@ export async function canonicalArtifactTaskIds(tx: DbExecutor, scope: ArtifactSc
   const outgoing=artifact.kind==='decision' ? and(eq(l.fromType,'decision'),eq(l.fromId,artifact.id),eq(l.toType,'work'),eq(l.role,'affects'))
     : artifact.kind==='doc' ? and(eq(l.fromType,'doc'),eq(l.fromId,artifact.id),eq(l.toType,'work'),inArray(l.role,['mentions','source'])) : undefined;
   const incoming=material ? and(eq(l.fromType,'work'),eq(l.toId,artifact.id),inArray(l.toType,['doc','material']),inArray(l.role,['source','related']),
-    or(isNull(l.toVersion),artifact.version===undefined?undefined:eq(l.toVersion,artifact.version)))
-    : artifact.kind==='thought' ? and(eq(l.fromType,'work'),eq(l.toId,artifact.id),eq(l.toType,'thought'),inArray(l.role,['source','related'])) : undefined;
+    or(isNull(l.toVersion),artifact.version===undefined?undefined:eq(l.toVersion,artifact.version))) : undefined;
   const incomingRows=incoming?await tx.select({id:w.id}).from(l).innerJoin(w,eq(w.id,l.fromId)).where(and(incoming,
     eq(l.workspaceId,scope.workspaceId),eq(l.projectId,scope.projectId),eq(w.workspaceId,scope.workspaceId),eq(w.projectId,scope.projectId),isNull(w.creationRevertedAt))):[];
   const outgoingRows=outgoing?await tx.select({id:w.id}).from(l).innerJoin(w,eq(w.id,l.toId)).where(and(outgoing,
@@ -29,7 +28,7 @@ export async function prepareCanonicalArtifactTaskUse(tx: DbExecutor, scope: Art
   return prepareCanonicalArtifactTasks(tx,scope,artifact?[artifact]:[],safetyRefs);
 }
 
-/** Several actual source identities share ONE complete graph/task pass, before any thought/rule locks. */
+/** Several actual source identities share ONE complete graph/task pass, before any rule locks. */
 export async function prepareCanonicalArtifactTasks(tx: DbExecutor, scope: ArtifactScope, artifacts:readonly CanonicalArtifact[],
   safetyRefs: readonly {type:string;id:string}[]) {
   const projectsOf=async(ids:readonly string[])=>ids.length?(await tx.select({id:schema.projectWorkItems.projectId}).from(schema.projectWorkItems)

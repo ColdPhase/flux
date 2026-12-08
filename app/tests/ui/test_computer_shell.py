@@ -91,7 +91,7 @@ class ComputerShell(unittest.TestCase):
             expect(side.get_by_role("button", name=re.compile("^New"))).to_have_attribute("aria-keyshortcuts", "C")
             expect(side.get_by_role("button", name="Search", exact=True)).to_be_visible()
             places = side.get_by_role("navigation", name="Places")
-            self.assertEqual([text.strip() for text in places.get_by_role("link").all_inner_texts()], ["Home", "Inbox", "My tasks", "My map"])
+            self.assertEqual([text.strip() for text in places.get_by_role("link").all_inner_texts()], ["Home", "Inbox", "My tasks"])
             projects = side.get_by_role("navigation", name="Spaces")
             # Each project is a letter tile and its name, in the order the sidebar lists them.
             labels = projects.locator(".side__label").all_inner_texts()

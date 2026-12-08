@@ -3,19 +3,19 @@ import { forgetPin } from './message-pins.js';
 import type { DbExecutor } from './push.js';
 
 /**
- * What the assistant's Undo may take back of the things it can create that no person can remove: a map,
- * a proposed decision and a posted message (F-027 AST-6, #68 closeout, founder direction 2026-10-29), and a page it started (#1021). Each function runs inside
+ * What the assistant's Undo may take back of the things it can create that no person can remove: a proposed decision and a posted
+ * message (F-027 AST-6, #68 closeout, founder direction 2026-10-29), and a page it started (#1021). Each function runs inside
  * the Undo's transaction, locks the object, and removes it only if the assistant made it and nobody has used it since. No person
  * has a delete for any of them: this is reachable only through the Undo of a change-log row.
  *
  * "Used" means a trace of anyone else: an edit, a decision, a reply or later activity in the thread (a message the assistant itself
- * took back is none), or a citation (an object link, a thought started from it). The reason comes back in
- * plain words for the run's message. Maps are never copied (only a direct message's map is copied into a project), so copies are not checked.
- * The caller holds the project's task-graph lock first (a map's own row before that, see `lockMap`), and every work path that cites one of
+ * took back is none), or a citation (an object link, or a thought started from it before the map was removed, C-75). The reason comes
+ * back in plain words for the run's message.
+ * The caller holds the project's task-graph lock first, and every work path that cites one of
  * these re-checks its targets after taking the same lock. So a citation is either committed before the checks below or finds the object gone.
  * (A message could once be cited by another message, with its own lock; that citation went with the Cite action, #867.)
- * A message keeps its row as a tombstone (its place in the conversation, its sequence and the ids events carry stay); a map and a
- * decision leave with the objects that only they owned (their links and the notices about them).
+ * A message keeps its row as a tombstone (its place in the conversation, its sequence and the ids events carry stay); a decision
+ * leaves with the objects that only it owned (its links and the notices about it).
  * A page is the exception in two ways: a person can delete one (#941), and its Undo goes through that delete, so `untouchedDoc` only
  * checks, under the page's row lock, and the graph lock is taken by the delete after the page, never before it.
  */
@@ -43,9 +43,6 @@ export const REMOVAL_REASONS = {
   cited: 'Used since. Open it',
   changed: 'Changed since. Open it',
   decided: 'Decided since. Open it',
-  renamed: 'Renamed since. Open it',
-  filled: 'It has thoughts now. Open it',
-  open: 'Someone has it open. Open it',
 } as const;
 
 const first = async <T>(db: DbExecutor, query: ReturnType<typeof sql>) => ((await db.execute(query)).rows[0] as T | undefined) ?? null;
@@ -57,7 +54,7 @@ const inUse = (error: unknown) => {
 };
 
 export function assistantRemovalRows(db: DbExecutor) {
-  /** Something other than the object's own creation points at it: an object link or a thought started from it. */
+  /** Something other than the object's own creation points at it: an object link or (before C-75) a thought started from it. */
   const cited = (id: string, kind: 'message' | 'other') => yes(db, sql`SELECT (
     EXISTS (SELECT 1 FROM project_object_links WHERE to_id = ${id})
     ${kind === 'message' ? sql`OR EXISTS (SELECT 1 FROM sketch_thoughts WHERE source_project_message_id = ${id})` : sql``}
@@ -113,14 +110,6 @@ export function assistantRemovalRows(db: DbExecutor) {
           AND later.removed_at IS NULL AND NOT (later.id = ANY(${sql.param([...undoing])}::uuid[])))`)).rows as { id: string }[]) kept.add(row.id);
       return kept;
     },
-    /**
-     * A map's row, `FOR NO KEY UPDATE`, taken before anything else: the strength and the order every writer of a map's thoughts and links
-     * uses (the row, then the project graph), so the Undo of a map queues behind them and never crosses them. It does not wait for key-shares.
-     */
-    async lockMap(mapId: string): Promise<void> {
-      await db.execute(sql`SELECT id FROM sketches WHERE id = ${mapId} FOR NO KEY UPDATE`);
-    },
-
     /** Whether a posted message is the assistant's own, in a people's conversation: only then does its change offer an Undo. */
     async messageIsUndoable(messageId: string, agentId: string): Promise<boolean> {
       return yes(db, sql`SELECT EXISTS (SELECT 1 FROM project_messages m JOIN project_conversations c ON c.id = m.conversation_id
@@ -135,23 +124,6 @@ export function assistantRemovalRows(db: DbExecutor) {
 
     async removeMessage(input: { messageId: string; agentId: string; byOwner?: boolean }): Promise<Removal> {
       return tombstone(input.messageId, input.agentId, input.byOwner ?? false);
-    },
-
-    /** A map the assistant created: empty, not renamed, not cited, and not open in a live session (the server checks that). */
-    async removeMap(input: { mapId: string; agentId: string; title: string }): Promise<Removal> {
-      const map = await first<{ id: string; scope: string; title: string; agentId: string | null; projectId: string | null }>(db, sql`
-        SELECT id, scope, title, created_by_agent_id AS "agentId", project_id AS "projectId" FROM sketches WHERE id = ${input.mapId} FOR UPDATE`);
-      if (!map) return gone();
-      if (map.scope !== 'project' || map.agentId !== input.agentId || !map.projectId) return foreign();
-      if (map.title !== input.title) return used(REMOVAL_REASONS.renamed);
-      if (await yes(db, sql`SELECT (EXISTS (SELECT 1 FROM sketch_thoughts WHERE sketch_id = ${map.id}) OR EXISTS (SELECT 1 FROM sketch_links WHERE sketch_id = ${map.id})) AS found`))
-        return used(REMOVAL_REASONS.filled);
-      if (await cited(map.id, 'other')) return used(REMOVAL_REASONS.cited);
-      try {
-        await db.execute(sql`DELETE FROM sketches WHERE id = ${map.id}`);
-      } catch (error) { if (inUse(error)) return used(REMOVAL_REASONS.cited); throw error; }
-      await forgetNotices(map.projectId, map.id);
-      return { ok: true, snapshot: { projectId: map.projectId } };
     },
 
     /**

@@ -422,7 +422,7 @@ outside tests.
 
 ## Web app and browser tests
 
-Map/wiki collaboration uses `FLUX_LIVE_EDITING` on the API: missing, empty or `on` enables it;
+Wiki collaboration uses `FLUX_LIVE_EDITING` on the API: missing, empty or `on` enables it;
 `off` is an operator opt-out and other values fail startup. Both source and release Compose pass
 the same setting. `FLUX_DEVELOPMENT_LIVE_EDITING=true` is only an isolated diagnostic marker;
 queue telemetry needs live editing, that marker and its separate telemetry opt-in. Ordinary

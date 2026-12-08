@@ -152,7 +152,7 @@ class RouteChunksJourney(unittest.TestCase):
             page.get_by_role("link", name=re.compile(rf"{self.name}, Settings$")).click()
 
     def direct_message(self, page: Page):
-        """A place whose header has a panel of its own in its More menu: a direct message, as People and privacy (#871: Home and My map have none, and a space has none, #1419)."""
+        """A place whose header has a panel of its own in its More menu: a direct message, as People and privacy (#871: Home has none, and a space has none, #1419)."""
         page.goto(f"/dm/{self.dm_id}")
         expect(page.get_by_role("heading", level=1, name="Jonas Route", exact=True)).to_be_visible()
 

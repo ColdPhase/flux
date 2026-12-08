@@ -716,17 +716,13 @@ export function workRows(db: DbExecutor) {
           found = await db.select({ id: schema.projectMessages.id }).from(schema.projectMessages)
             .where(and(eq(schema.projectMessages.projectId, projectId), eq(schema.projectMessages.id, ref.id), isNull(schema.projectMessages.removedAt)));
           break;
-        case 'thought':
-          found = await db.select({ id: schema.sketchThoughts.id }).from(schema.sketchThoughts)
-            .innerJoin(schema.sketches, eq(schema.sketches.id, schema.sketchThoughts.sketchId))
-            .where(and(projectSketch(projectId), eq(schema.sketchThoughts.id, ref.id)));
+        // C-75 (#1688): the map was removed, so nothing new links to a thought or a map.
+        case 'thought': case 'sketch':
+          found = [];
           break;
         case 'doc':
           found = await db.select({ id: schema.projectMaterials.id }).from(schema.projectMaterials)
             .where(and(eq(schema.projectMaterials.projectId, projectId), eq(schema.projectMaterials.id, ref.id)));
-          break;
-        case 'sketch':
-          found = await db.select({ id: schema.sketches.id }).from(schema.sketches).where(and(projectSketch(projectId), eq(schema.sketches.id, ref.id)));
           break;
         case 'material':
           found = await db.select({ id: schema.projectMaterialVersions.materialId }).from(schema.projectMaterialVersions)
@@ -742,7 +738,7 @@ export function workRows(db: DbExecutor) {
 
     /** Titles keyed like core's `refKey`: `<type>:<id>`, or `material:<id>:<version>`. */
     async titles(projectId: string, refs: Ref[]) {
-      const titles = new Map<string, { title: string; conversationId?: string; sketchId?: string }>();
+      const titles = new Map<string, { title: string; conversationId?: string }>();
       const of = (type: Ref['type']) => [...new Set(refs.filter((ref) => ref.type === type).map((ref) => ref.id))];
       if (!refs.length) return titles;
       // F-030: one project, so one workspace and one seal; every title below is opened before it is used.
@@ -758,9 +754,9 @@ export function workRows(db: DbExecutor) {
       const thoughts = of('thought');
       if (thoughts.length) {
         const t = schema.sketchThoughts;
-        const rows = await db.select({ id: t.id, text: t.text, sketchId: t.sketchId }).from(t).innerJoin(schema.sketches, eq(schema.sketches.id, t.sketchId))
+        const rows = await db.select({ id: t.id, text: t.text }).from(t).innerJoin(schema.sketches, eq(schema.sketches.id, t.sketchId))
           .where(and(projectSketch(projectId), inArray(t.id, thoughts)));
-        for (const row of rows) titles.set(`thought:${row.id}`, { title: excerpt(open('sketch_thoughts', 'text', [row.id], row.text)), sketchId: row.sketchId });
+        for (const row of rows) titles.set(`thought:${row.id}`, { title: excerpt(open('sketch_thoughts', 'text', [row.id], row.text)) });
       }
       const materials = refs.filter((ref): ref is Extract<Ref, { type: 'material' }> => ref.type === 'material');
       if (materials.length) {
@@ -781,7 +777,7 @@ export function workRows(db: DbExecutor) {
       const sketchIds = of('sketch');
       if (sketchIds.length) {
         for (const row of await db.select({ id: schema.sketches.id, title: schema.sketches.title }).from(schema.sketches).where(and(projectSketch(projectId), inArray(schema.sketches.id, sketchIds))))
-          titles.set(`sketch:${row.id}`, { title: open('sketches', 'title', [row.id], row.title), sketchId: row.id });
+          titles.set(`sketch:${row.id}`, { title: open('sketches', 'title', [row.id], row.title) });
       }
       for (const [type, table] of [['work', w], ['decision', d]] as const) {
         const wanted = of(type);

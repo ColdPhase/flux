@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { DOC_FILES_PER_READ, FILE_LIMITS, imageTypeOf, megabytesText, messageBytesFor, stagedBytesFor, videoContainerOf, videoNameContainer, type FileDetail, type FileLimits, type MessageFile, type PageFile, type StagedFile, type ThoughtFile, type VideoContainer } from '@flux/contracts';
+import { DOC_FILES_PER_READ, FILE_LIMITS, imageTypeOf, megabytesText, messageBytesFor, stagedBytesFor, videoContainerOf, videoNameContainer, type FileDetail, type FileLimits, type MessageFile, type PageFile, type StagedFile, type VideoContainer } from '@flux/contracts';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, PayloadTooLargeError, RateLimitedError } from '../access/errors.js';
 import { Readable } from 'node:stream';
 import type { Principal } from '../principal.js';
@@ -38,7 +38,7 @@ function uploaderOf(principal: Principal): ActorRef {
 }
 const same = (a: ActorRef, b: ActorRef) => a.kind === b.kind && a.id === b.id;
 /**
- * Published to a message, (#252) to a map thought, or (C-85) stored with a Wiki page, which publishes it the moment it is ready; unpublished files
+ * Published to a message, (#252, before C-75) to a map thought, or (C-85) stored with a Wiki page, which publishes it the moment it is ready; unpublished files
  * are their uploader's private staging.
  */
 export const isPublished = (row: Pick<StoredFileRow, 'messageId' | 'thoughtId'> & { dmMessageId?: string | null; runId?: string | null; docId?: string | null; state?: StoredFileRow['state'] }) =>
@@ -241,7 +241,7 @@ export async function lockAttachments(files: FileRepository, storage: Pick<FileS
     if (!row || fileScopeOf(row) !== projectId || !same(row.uploader, author) || row.state !== 'ready' || row.size === null || row.posterOf)
       throw attachmentUnavailable();
     if (isPublished(row)) throw new ConflictError(row.messageId !== null || row.dmMessageId != null || row.runId != null ? 'A file is already attached to another message'
-      : row.docId != null ? 'A file already belongs to a Wiki page' : 'A file is already the image of a map thought', 'ATTACHMENT_ALREADY_PUBLISHED');
+      : row.docId != null ? 'A file already belongs to a Wiki page' : 'A file is already published elsewhere', 'ATTACHMENT_ALREADY_PUBLISHED');
     if (!row.expiresAt || row.expiresAt <= now || !row.sha256 || !await storage.present(row.id, row.size, row.keyVersion != null)) throw attachmentUnavailable();
     // A video (C-61) has its own cap and staging allowance, which already keep a message's videos within one cap. The other files together
     // are at most four at the operator's file cap (#1549).
@@ -268,39 +268,6 @@ export async function verifyAttachmentBytes(files: Pick<FileRepository, 'findFil
       || row.posterOf || isPublished(row)) continue;
     if (!await storage.has(row.id, row.size, row.sha256)) throw attachmentUnavailable();
   }
-}
-
-/**
- * #252: makes `fileId` the image of the map thought `thoughtId` of a project sketch, inside the thought's transaction
- * (after the sketch lock). The file must be the caller's own ready, unexpired, unpublished file of `projectId`, with its
- * exact stored bytes, which must be a PNG, JPEG, GIF or WebP image by signature. A file already published to this same
- * thought id (Undo re-creating a removed thought) is accepted as it is; any other published file is refused.
- */
-export async function prepareThoughtImage(files: FileRepository, storage: Pick<FileStorage, 'read'>, principal: Principal,
-  input: { projectId: string; fileId: string; thoughtId: string }, clock: () => Date = () => new Date()): Promise<()=>Promise<ThoughtFile>> {
-  const author = uploaderOf(principal);
-  const fileId = id(input.fileId, 'fileId').toLowerCase();
-  const [row] = await files.lockFiles([fileId]);
-  // Another project's file, a reservation or a guessed id are all the same unknown file.
-  if (!row || row.projectId !== input.projectId || row.state !== 'ready' || row.size === null || row.sha256 === null) throw attachmentUnavailable();
-  const view={id:row.id,name:row.name,size:row.size};
-  if (row.thoughtId === input.thoughtId) return async()=>view;
-  if (isPublished(row)) throw new ConflictError(row.messageId !== null ? 'A file is already attached to a message'
-    : 'A file is already the image of another map thought', 'ATTACHMENT_ALREADY_PUBLISHED');
-  if (!same(row.uploader, author) || !row.expiresAt || row.expiresAt <= clock()) throw attachmentUnavailable();
-  const bytes = await storage.read(row.id);
-  if (!bytes || bytes.byteLength !== row.size || createHash('sha256').update(bytes).digest('hex') !== row.sha256) throw attachmentUnavailable();
-  if (!imageTypeOf(bytes)) throw new InvalidInputError('Only a PNG, JPEG, GIF or WebP image can be placed on a map', 'UNSUPPORTED_IMAGE');
-  return async()=>{
-    if (!await files.publishToThought(row.id, input.thoughtId, clock())) throw attachmentUnavailable();
-    return view;
-  };
-}
-
-/** Existing callers retain the same verified publication behavior. Composing callers prepare before task fences. */
-export async function placeThoughtImage(files: FileRepository, storage: Pick<FileStorage, 'read'>, principal: Principal,
-  input: { projectId: string; fileId: string; thoughtId: string }, clock: () => Date = () => new Date()): Promise<ThoughtFile> {
-  return(await prepareThoughtImage(files,storage,principal,input,clock))();
 }
 
 /**

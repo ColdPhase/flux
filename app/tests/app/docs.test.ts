@@ -5,6 +5,7 @@ import { DomainError, type Principal } from '@flux/core';
 import type { Agent, Conversation, Decision, Doc, DocPreview, DocSummary, DocVersion, DocVersionSummary, MaterialVersion, Page, Project, ProjectExport, Workspace, WorkItem } from '@flux/contracts';
 import { docUseCases } from '../../apps/server/src/docs/adapters.js';
 import { db, pool } from './support/db.js';
+import { oldMap } from './support/old-map.js';
 import type { ClientResponse } from './support/http.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
 import { StreamClient } from './support/stream.js';
@@ -213,11 +214,12 @@ describe('project docs with immutable versions, links and backlinks', () => {
     assert.equal(rows.rows[0].n, 1);
   });
 
-  test('links reach work, decisions, messages, sketches and docs; backlinks are visible; other projects never leak', async () => {
+  test('links reach work, decisions, messages and docs; a kept map is its words; backlinks are visible; other projects never leak', async () => {
     const work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, { title: 'Test the ToF sensor' }), 201);
     const decision = json<Decision>(await post(owner, `/api/v1/projects/${lamp.id}/decisions`, { title: 'Use ToF for gestures' }), 201);
-    const sketch = json<{ id: string }>(await post(owner, `/api/v1/workspaces/${ws.id}/sketches`, { title: 'Sensor options', scope: 'project', projectId: lamp.id }), 201);
-    const privateSketch = json<{ id: string }>(await post(owner, `/api/v1/workspaces/${ws.id}/sketches`, { title: 'Secret plan', scope: 'private' }), 201);
+    // Maps kept from before C-75 (#1688): a page may still name one, and it reads as its words with nothing to open.
+    const sketch = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'Sensor options', projectId: lamp.id });
+    const privateSketch = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'Secret plan' });
     const message = conversation.messages[0]!;
     const target = json<Doc>(await post(partner, `/api/v1/projects/${lamp.id}/docs`, { title: 'Sensor comparison' }), 201);
     const foreignDoc = json<Doc>(await post(owner, `/api/v1/projects/${other.id}/docs`, { title: 'Hidden elsewhere' }), 201);
@@ -230,8 +232,11 @@ describe('project docs with immutable versions, links and backlinks', () => {
     const doc = json<Doc>(await post(owner, `/api/v1/projects/${lamp.id}/docs`, { title: 'Sensing plan', body }), 201);
 
     const mentions = doc.links.filter((link) => link.role === 'mentions').map((link) => `${link.to.type}:${link.toTitle}`).sort();
-    assert.deepEqual(mentions, ['decision:Use ToF for gestures', 'doc:Sensor comparison', `message:${message.body}`, 'sketch:Sensor options', 'work:Test the ToF sensor']);
-    assert.equal(doc.mentions.filter((item) => item.path === null).length, 3);
+    assert.deepEqual(mentions, ['decision:Use ToF for gestures', 'doc:Sensor comparison', `message:${message.body}`, 'work:Test the ToF sensor']);
+    assert.equal(doc.mentions.filter((item) => item.path === null).length, 4);
+    const kept = doc.mentions.find((item) => item.type === 'sketch' && item.id === sketch.id);
+    assert.equal(kept?.title, 'Sensor options'); assert.equal(kept?.path, null);
+    assert.ok(doc.html.includes('<span class="doc-ref doc-ref--missing">options</span>'), 'the kept map is its words, with no link');
     // A decision's reference opens it where it opens from everywhere: over its space's conversation (contracts `decisionAppPath`).
     assert.equal(doc.mentions.find((item) => item.type === 'decision')?.path, `/projects/${lamp.id}?open=decision:${decision.id}`);
     assert.ok(!doc.html.includes('Secret plan') && !doc.html.includes('Hidden elsewhere'), 'nothing of other audiences is shown');

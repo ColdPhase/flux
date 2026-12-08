@@ -267,17 +267,11 @@ export interface PersonalAssistantStatus {
 }
 
 /**
- * What started a run. `scheduled` is started by Flux's own tick for the owner's schedules (F-027 A8); only the first three
- * can be asked for through the API.
+ * What started a run. `scheduled` is started by Flux's own tick for the owner's schedules (F-027 A8); only `ask` and `summarize`
+ * can be asked for through the API. `map_thought` was a question about a map thought: a run asked before the map was removed (C-75)
+ * keeps it, and none starts now.
  */
 export type AssistantRunKind = 'ask' | 'summarize' | 'map_thought' | 'scheduled' | 'task' | 'task_answer';
-
-/** A map thought on a project sketch of the conversation's project. */
-export interface AssistantRunTarget {
-  type: 'thought';
-  sketchId: string;
-  thoughtId: string;
-}
 
 /**
  * `POST /api/v1/conversations/:conversationId/assistant-runs` (202). `ownerId`, `connectionId`
@@ -286,9 +280,8 @@ export interface AssistantRunTarget {
  */
 export interface InvokeAssistantRunCommand {
   clientRunId: string;
-  kind: AssistantRunKind;
+  kind: 'ask' | 'summarize';
   prompt: string;
-  target?: AssistantRunTarget;
   /** An earlier committed run of the caller in the same conversation; its answer is passed as input. */
   continuesRunId?: string;
   /**
@@ -333,7 +326,6 @@ export interface AssistantRun {
   agentId: string;
   kind: AssistantRunKind;
   prompt: string;
-  target: AssistantRunTarget | null;
   continuesRunId: string | null;
   retryOfRunId: string | null;
   status: AssistantRunStatus;
@@ -403,7 +395,8 @@ export type AssistantRunAuthority = 'owner_request' | 'owner_schedule';
 export interface AssistantRunBehind { runId: string; authority: AssistantRunAuthority; label: string | null }
 
 /**
- * What an answer cites, in the order its `[1]`, `[2]` marks stand: a message, task or map thought the run was given (`[S3]`), or an object its
+ * What an answer cites, in the order its `[1]`, `[2]` marks stand: a message or task the run was given (`[S3]`; a map thought, in an answer
+ * given before the map was removed, C-75), or an object its
  * tools read and it cited with a mark that carries the id (`[doc:ID#2]`, C-62). The tool-read kinds also name where the object is: a `projectId`
  * (the chip of a private chat has no space of its own), a message's `conversationId`, and the Wiki page's or decision's title and a page's
  * section (its heading's number as the page's Contents numbers it, its words, and the version it was numbered in, which the chip opens), so the

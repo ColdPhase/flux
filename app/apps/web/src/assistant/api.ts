@@ -46,7 +46,7 @@ export const retryRun = (runId: string, clientRunId: string) => request<Assistan
 // signed-in session, approves, edits or skips a waiting change.
 export const listConversationChanges = (conversationId: string, signal?: AbortSignal) =>
   request<{ items: AssistantChange[] }>(conversationAssistantChangesPath(conversationId), { signal });
-/** A local client's changes to one task, Wiki page or map, with their change line and Undo (#868). */
+/** A local client's changes to one task or Wiki page, with their change line and Undo (#868). */
 export const listObjectChanges = (projectId: string, kind: AssistantChangeScope, id: string, signal?: AbortSignal) =>
   request<{ items: AssistantChange[] }>(`${projectAssistantChangesPath(projectId)}?kind=${kind}&id=${id}`, { signal });
 /** Approve one waiting change (Delete, for a deletion). */

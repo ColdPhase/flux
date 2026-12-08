@@ -23,10 +23,8 @@
 # not a model's answers.
 #
 # Scenarios (app/tests/app/ai-real-model.check.ts), each on Claude Code (Ada), Codex (Bogdan), pi (Celina) and the Anthropic key (Ewa), with
-# "Ask me first" off and on where it applies: map (#1555: adds thoughts and links to a space map people have open, Approve and Undo), mapedit
-# (renames, moves and removes thoughts, renames the map, makes a task from a thought, on a map people have open; removing waits for Delete),
-# tasks (makes tasks with title, owner and due day from a conversation, Undo, Approve; moves a due day on request; never changes who a task
-# is for), task (a task given to the agent goes Doing to Done with a report, or back to its owner), blocked (a task it cannot finish ends
+# "Ask me first" off and on where it applies (the map's two scenarios went with the map, C-75 #1688): tasks (makes tasks with title, owner
+# and due day from a conversation, Undo, Approve; moves a due day on request; never changes who a task is for), task (a task given to the agent goes Doing to Done with a report, or back to its owner), blocked (a task it cannot finish ends
 # Blocked with a reason), wiki (starts a page and saves its next version, Undo and Approve; answers from an old page and from a saved source
 # as the upgrade converted it), decision (proposes one, answers in its discussion, Skip), files (a PDF's text, and a scan read by OCR:
 # FLUX_FILE_OCR=on in the check stack), dm (C-73: finds a word in the owner's DM from the private chat with the "used AI here" line; with AI
@@ -106,7 +104,7 @@ installer="flux-agent-runtime-install:$project"
 network="${project}_default"
 model_started=""
 model_attached=""
-scenarios="${FLUX_AI_SCENARIOS:-map mapedit tasks today task blocked wiki plan decision files dm pins summary link search injection schedule ask others picture vision}"
+scenarios="${FLUX_AI_SCENARIOS:-tasks today task blocked wiki plan decision files dm pins summary link search injection schedule ask others picture vision}"
 engines="${FLUX_AI_ENGINES:-claude codex pi}"
 has_engine() { case " $engines " in *" $1 "*) return 0;; esac; return 1; }
 

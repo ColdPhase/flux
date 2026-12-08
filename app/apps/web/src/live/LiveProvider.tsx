@@ -16,7 +16,7 @@ import type { DeviceKind, LiveMediaConnection, MediaSnapshot, ScreenMode } from 
 
 /**
  * One live session per tab (#59 §2): it lives above the routes, so moving between the
- * conversation, a task, the map and a doc keeps the same connection. Starting or joining
+ * conversation, a task and a doc keeps the same connection. Starting or joining
  * never asks for a device. Nothing here changes work: saved results stay in their objects.
  */
 
@@ -147,8 +147,7 @@ function placeless(ref: LivePresentationRef): LivePresentationRef {
 /** The same Show: the same object, version and place. A live Wiki page is the page as it is now, whatever version it was loaded at. */
 function sameRef(a: LivePresentationRef, b: LivePresentationRef) {
   const live = (ref: LivePresentationRef) => ref.type === 'material' && ref.section !== undefined;
-  const key = (ref: LivePresentationRef) => JSON.stringify([ref.type, ref.id, live(ref) ? null : ref.version, ref.type === 'material' ? ref.section ?? null : null,
-    ref.type === 'sketch' ? [...(ref.selectedThoughtIds ?? [])].sort() : null]);
+  const key = (ref: LivePresentationRef) => JSON.stringify([ref.type, ref.id, live(ref) ? null : ref.version, ref.type === 'material' ? ref.section ?? null : null]);
   return key(a) === key(b);
 }
 
@@ -356,7 +355,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     // A move within the page you are on replaces its entry, so Back leaves the page rather than stepping through its headings.
     if (fresh && followingRef.current === last.createdBy && fragment.path) {
       const target = fragment.path.split('#')[0]!;
-      navigate(fragment.path, { replace: placeOf(target) === placeOf(pathRef.current), state: { liveSelect: fragment.selected ?? null, liveFollow: true } });
+      navigate(fragment.path, { replace: placeOf(target) === placeOf(pathRef.current), state: { liveFollow: true } });
     }
   }, [meId, navigate, names, toast]);
 
@@ -640,7 +639,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
 
   const view = useCallback((item: ShownFragment) => {
     if (!item.fragment.path) return;
-    navigate(item.fragment.path, { state: { liveSelect: item.fragment.selected ?? null, liveFollow: true } });
+    navigate(item.fragment.path, { state: { liveFollow: true } });
     setShown({ ...item, fresh: false });
   }, [navigate]);
 

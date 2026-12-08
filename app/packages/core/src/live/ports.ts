@@ -13,7 +13,7 @@ export interface LiveAdmissionRequest {
 }
 
 export interface LiveAccess {
-  /** Resolves the current anchor, checks its read policy, and rejects a private sketch. */
+  /** Resolves the current anchor and checks its read policy. */
   resolveContext(principal: Principal, ref: LiveContextRef): Promise<{ projectId: string }>;
   /** Checks the current project membership/grants on every discovery, join and present. */
   requireProject(principal: Principal, projectId: string): Promise<void>;

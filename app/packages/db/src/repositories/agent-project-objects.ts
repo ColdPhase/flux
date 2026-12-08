@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 
-type Kind = 'work' | 'decision' | 'doc' | 'conversation' | 'sketch';
+type Kind = 'work' | 'decision' | 'doc' | 'conversation';
 
 /** Implements core's metadata-only AgentProjectObjectPort; policy stays in core/composition. */
 export function agentProjectObjectRows(tx: DbExecutor) {
@@ -14,14 +14,6 @@ export function agentProjectObjectRows(tx: DbExecutor) {
           .where(and(eq(table.id, id), eq(table.workspaceId, within.workspaceId), eq(table.projectId, within.projectId)));
         const [row] = await (lock ? query.for('share') : query);
         return row ?? null;
-      }
-      if (kind === 'sketch') {
-        const table = schema.sketches;
-        const query = tx.select({ workspaceId: table.workspaceId, projectId: table.projectId }).from(table)
-          .where(and(eq(table.id, id), eq(table.scope, 'project'), eq(table.workspaceId, within.workspaceId),
-            eq(table.projectId, within.projectId)));
-        const [row] = await (lock ? query.for('share') : query);
-        return row?.projectId ? { workspaceId: row.workspaceId, projectId: row.projectId } : null;
       }
       const table = kind === 'work' ? schema.projectWorkItems : kind === 'decision' ? schema.projectDecisions
         : schema.projectConversations;

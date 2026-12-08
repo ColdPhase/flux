@@ -114,7 +114,7 @@ export function liveEditingRows<Codec extends State>(db: DbExecutor, decodeState
       await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'flux.editing.intent:' + actorId + ':' + commandId}, 0))`);
     },
     intent: intents.find,
-    async insertIntent(intent: { actorId: string; commandId: string; workspaceId: string; kind: 'wiki' | 'map'; resourceId: string;
+    async insertIntent(intent: { actorId: string; commandId: string; workspaceId: string; kind: 'wiki'; resourceId: string;
       generation: string; operation: string; fingerprint: string; byteLength: number; receipt: LiveReceipt }) {
       await intents.insert({ ...intent, receipt: { ...intent.receipt } });
     },

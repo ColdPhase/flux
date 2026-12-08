@@ -196,7 +196,7 @@ describe('what the brief says of the Wiki', () => {
     kind: 'ask', tools: ['flux_search', 'flux_get_doc', 'flux_list_docs'], agentName: 'Assistant', agentId: 'a-1', ownerName: 'Ada Nowak',
     now: new Date('2026-11-13T09:00:00Z'), timeZone: 'Europe/Warsaw', place: { kind: 'space', spaceId: SPACE, spaceName: 'Field sensors', conversationId: null, task: null },
     task: null, scheduleTitle: null, agent: null, prompt: 'Why do we keep the lamp on?', requestedAt: new Date('2026-11-13T09:00:00Z'), messages: [], leftOut: false, turns: [],
-    earlier: null, thought: null,
+    earlier: null,
   };
   const both = (input: BriefInput) => { const { system, request } = buildBrief(input); return `${system}\n${request}`; };
 
@@ -212,15 +212,15 @@ describe('what the brief says of the Wiki', () => {
 describe('what a result carries to be cited (C-62)', () => {
   const row = (fields: Partial<SearchRow>): SearchRow => ({
     position: { score: '1', at: '2026-03-15 10:00:00+00', id: '1' }, kind: 'doc', workspaceId: 'w', workspaceName: 'Company', objectId: DOC, parentId: null, projectId: SPACE,
-    projectName: 'Lamp sensor', dmName: null, sketchTitle: null, workNumber: null, version: 3, currentVersion: 3, status: null, sequence: null,
+    projectName: 'Lamp sensor', dmName: null, workNumber: null, version: 3, currentVersion: 3, status: null, sequence: null,
     title: [{ text: 'Calibration', match: false }], snippet: [], hasBody: true, authorName: null, author: null, at: new Date('2026-03-15T10:00:00Z'), ...fields,
   });
-  test('a search hit of a page, task, decision or message carries its mark; a map, thought, material and direct message carry none', () => {
+  test('a search hit of a page, task, decision or message carries its mark; a direct message carries none', () => {
     assert.equal(agentHit(row({}), null).cite, `[doc:${DOC}]`);
     assert.equal(agentHit(row({ kind: 'work', objectId: TASK, workNumber: 12, status: 'open' }), null).cite, `[task:${TASK}]`);
     assert.equal(agentHit(row({ kind: 'decision', objectId: DECISION, status: 'accepted' }), null).cite, `[decision:${DECISION}]`);
     assert.equal(agentHit(row({ kind: 'message', objectId: MESSAGE, parentId: CONVERSATION, sequence: 4 }), null).cite, `[message:${MESSAGE}]`);
-    for (const kind of ['sketch', 'thought', 'dm_message'] as const) assert.equal('cite' in agentHit(row({ kind }), null), false, kind);
+    assert.equal('cite' in agentHit(row({ kind: 'dm_message' }), null), false);
   });
   test('the mark of an object is the one the answer is read by', () => {
     for (const kind of ['doc', 'task', 'decision', 'message'] as const) assert.deepEqual(fluxMarks(`See ${citeMark(kind, DOC)}.`).map((mark) => mark.key), [`${kind}:${DOC}`]);
