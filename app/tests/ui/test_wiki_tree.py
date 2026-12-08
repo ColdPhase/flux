@@ -608,8 +608,8 @@ class WikiTree(unittest.TestCase):
                 self.assertGreaterEqual(min(box["width"], box["height"]), 43.5, f"a 44 px target at {width}")
                 self.assertGreaterEqual(box["x"], around["x"] - 0.5, "inside the rail")
                 self.assertLessEqual(box["x"] + box["width"], around["x"] + around["width"] + 0.5, "inside the rail")
-                # Each of its four edges is on the button: a tap there opens the tree over the page.
-                for dx, dy in ((1, 1), (box["width"] - 1, 1), (1, box["height"] - 1), (box["width"] - 1, box["height"] - 1)):
+                # Each of its four edges is on the button, 1 px in from the middle of the edge (its corners are rounded): a tap there opens the tree.
+                for dx, dy in ((box["width"] / 2, 1), (box["width"] / 2, box["height"] - 1), (1, box["height"] / 2), (box["width"] - 1, box["height"] / 2)):
                     self.assertTrue(button.evaluate("(e, p) => e.contains(document.elementFromPoint(p[0], p[1]))", [box["x"] + dx, box["y"] + dy]), f"{dx},{dy}")
                 button.tap()
                 expect(page.get_by_role("dialog", name="Pages")).to_be_visible()
