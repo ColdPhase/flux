@@ -233,11 +233,66 @@ someone back repeatedly. A presenter entering a private project does not change
 what the session sees. Revalidate every later presented target; previous access
 to one map does not authorize another map or project.
 
+**One Show, moving with its presenter, until they stop it (C-79;
+[#1661](https://github.com/ColdPhase/flux/issues/1661), [#1662](https://github.com/ColdPhase/flux/issues/1662);
+founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as following someone in Figma).**
+
+- **One Show at a time.** Show this (computer) makes what the person is looking at the call's Show. Everyone else gets
+  one line, "Nia Okafor is showing “Low-light test protocol” · Wiki page", with **View** and **Follow Nia**; nobody is
+  moved. A newer Show, the same person's or another's, replaces it: there is one line.
+- **The presenter's line says what happened:** "You are showing “Low-light test protocol” · everyone here can open it or
+  follow you", with a quiet **Stop showing**. There is no toast besides it.
+- **Stop showing** ends the Show for everyone: the line goes, and whoever followed it stays where they are, told once
+  ("Nia Okafor stopped showing. You stay where you are."). Leaving the call stops the leaver's Show too. The server
+  keeps no ended Show: Stop showing removes the call's presentations of its current generation, so the next read finds
+  none (`POST /api/v1/live-sessions/:id/stop-showing`; only the person whose Show is the current one ends it).
+- **A Wiki page is shown live.** View and Follow open the page itself, where everyone in the call is writing, never an
+  earlier version, at the heading the presenter has in view: the last heading above the upper third of their page (at
+  its end, the last one on screen). The Show names that heading by its number in the page's Contents (`section-N`, 0 for
+  the top; `live_presentations.ref_section`, migration 0115), never by its words. When the page no longer has that
+  heading, it opens at the nearest one and says so in one line ("The heading shown is no longer on this page, so it
+  opens at the nearest one."). A version opened from History is shown as that version, and opens it.
+- **While a Show is on, it moves with its presenter:** the heading in view as they scroll (a move within the page waits a
+  second after the last, so scrolling sends a few calm updates), and the next Wiki page or task they open, at once.
+  Opening what cannot be shown (the conversation, a list) leaves the Show where it was. Within one page a move replaces
+  the presenter's previous place on the server, so a long call keeps one row per page shown. Followers move with it
+  within about a second (a follower reads the Show every 0.7 s, everyone else every 2.5 s); a move within the page
+  replaces their history entry, so Back leaves the page rather than stepping through its headings.
+- **Following ends on the follower's own move:** another address (a space's tab, a link, Back, whether the router
+  pushes or replaces it, #1667), a click, a key, a scroll wheel or a drag in the work, and Stop following. It goes on
+  while the follower is where it took them, also when that view tidies its own address there (an earlier version that
+  is now the page itself, a page's `#section`). It never pulls anyone back.
+- The map was removed (#1688), so its selection and view are not part of this rule.
+
 **Share screen** transmits an explicitly selected external window, tab or display
 for an IDE, terminal or demo. Keep source/stop indicators visible, handle browser
 stop and permission denial, avoid unnecessary local preview feedback loops, and
 let each viewer choose a screen, zoom or use 1:1 pixels. Support two simultaneous
 screens without forcing both into unreadable thumbnails.
+
+**A shared screen, seen and heard (C-79, [#1665](https://github.com/ColdPhase/flux/issues/1665); founder
+direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trzeba poprawić").**
+
+- **Previews.** While the stage is closed, the line "Nia is sharing a screen" carries a small live picture of the screen
+  (160 px wide on a computer, 112 px on a phone; the same video track, so nothing more is received); the picture and
+  View open the stage. The phone's sheet that offers a new screen shows it too. The sharer's line "You are sharing your
+  screen" carries a small picture of what goes out (96 px wide), a still taken again each second: a whole screen shows
+  that picture inside itself, and a still does not turn into a moving hall of mirrors the encoder must send.
+- **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
+  (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
+  captured back). It is published with the screen and stops with it, and each listener hears it at that person's own
+  volume ([#1244](#call-audio-devices-and-volumes-1244)) and through Quiet. It is never played back to the sharer, also
+  not on their other tab or device. When the share has no sound (the browser or the system gives none, or the person
+  did not tick "Share audio"), the sharer's line says so once: "Your screen is shared without sound. To share sound,
+  share a Chrome tab with Share tab audio on." Firefox and Safari give no sound with a screen (WebKit
+  [bug 186294](https://bugs.webkit.org/show_bug.cgi?id=186294)); Chromium gives a tab's sound everywhere and the
+  system's with a whole screen on Windows and ChromeOS (vendor documentation,
+  [screen sharing controls](https://developer.chrome.com/docs/web-platform/screen-sharing-controls), read 2026-11-22).
+- **macOS's permission.** When the system refuses the capture (Chrome: `NotAllowedError` "Permission denied by system",
+  macOS's Screen & System Audio Recording has no switch for the browser), the strip says, by the error's own words and
+  not by a guess: "macOS does not let this browser record the screen. Turn the browser on in System Settings › Privacy &
+  Security › Screen & System Audio Recording, then quit and reopen it." (on another system: "The system does not let
+  this browser record the screen…"). A cancelled picker stays the calm "nothing is shared".
 
 Browser capture requires a fresh user gesture/selection; permission cannot be
 silently reused. Audio-source support varies by browser and OS.

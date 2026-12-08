@@ -22,6 +22,7 @@ import { tableEditing, writingInCell } from './tables';
 import { LocalWiki, needsSavedLook, settleKeptCopy } from './local-wiki';
 import { SharedWiki } from './wiki';
 import { decode64 } from './wire';
+import { useRegisterLiveHere } from '../live/LiveProvider';
 import './editing.css';
 
 /**
@@ -551,6 +552,46 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     go(cited);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cited, location.key, headings, view]);
+  // Following a Show of this page (C-79, #1662): a Show of its top brings the page to its top; a heading that is no longer there (the page
+  // changed since) opens the nearest one, and the page says so in one line.
+  const followed = (location.state as { liveFollow?: boolean } | null)?.liveFollow === true;
+  useEffect(() => {
+    const scroller = parent.current?.closest<HTMLElement>('.wiki-main');
+    if (!followed || !view || !scroller || landed.current === `${location.key}${cited}`) return;
+    if (cited && headings.some((item) => item.id === cited)) return;
+    landed.current = `${location.key}${cited}`;
+    const nearest = cited ? headings[Math.min(Number(cited.slice('section-'.length)), headings.length) - 1] : undefined;
+    if (nearest) go(nearest.id);
+    else { landing.current(); landing.current = scrollPage(scroller, () => 0); }
+    if (cited) toast({ message: 'The heading shown is no longer on this page, so it opens at the nearest one.' });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followed, cited, location.key, headings, view]);
+
+  // The heading in view is this page's place in a Show (C-79): Show this sends it, and a Show that is on moves with it. It is the last
+  // heading above the upper third of the page (at its end, the last one on screen), counted as the Contents counts them (`section-N`).
+  const [inView, setInView] = useState(0);
+  useEffect(() => {
+    const scroller = parent.current?.closest<HTMLElement>('.wiki-main');
+    if (!view || !scroller) return undefined;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      if (!view.dom.isConnected) return;
+      const box = scroller.getBoundingClientRect();
+      const atEnd = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      const line = atEnd ? box.bottom - 24 : box.top + scroller.clientHeight / 3;
+      let found = 0;
+      headings.forEach((heading, index) => {
+        if (view.documentTop + view.lineBlockAt(Math.min(heading.at, view.state.doc.length)).top <= line) found = index + 1;
+      });
+      setInView(found);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    measure();
+    return () => { scroller.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  }, [view, headings]);
+  useRegisterLiveHere(null, { ref: { type: 'material', id: doc.id, version: doc.version, section: inView }, label: title, what: 'Wiki page' });
 
   // Someone renamed the page: its title follows the saved version, which the room names with each save (#950: no read).
   const savedVersion = shared?.head?.savedVersion ?? doc.version;

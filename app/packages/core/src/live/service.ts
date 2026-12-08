@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { LIVE_CONTEXT_TYPES, type LiveContextRef, type LiveJoinGrant, type LivePresentationRef, type LiveSession } from '@flux/contracts';
+import { LIVE_CONTEXT_TYPES, LIVE_SECTION_MAX, type LiveContextRef, type LiveJoinGrant, type LivePresentationRef, type LiveSession } from '@flux/contracts';
 import { InvalidInputError, NotFoundError, RuleViolationError } from '../access/errors.js';
 import type { Principal } from '../principal.js';
 import type { LivePorts, LiveSessionRecord } from './ports.js';
@@ -105,8 +105,19 @@ export function liveUseCases(ports: LivePorts) {
         throw new InvalidInputError('A presentation may select at most 100 thoughts');
       if (ref.type === 'sketch' && ref.selectedThoughtIds)
         for (const thoughtId of ref.selectedThoughtIds) uuid(thoughtId, 'selectedThoughtIds[]');
+      const section = (ref as { section?: unknown }).section;
+      if (section !== undefined && (ref.type !== 'material' || !Number.isInteger(section) || (section as number) < 0 || (section as number) > LIVE_SECTION_MAX))
+        throw new InvalidInputError('section names a heading of a Wiki page');
       await ports.access.requirePresentation(principal, session.projectId, ref);
       await ports.sessions.present(session.id, principal, ref, clientEventId);
+    },
+
+    /** C-79 (#1661): Stop showing. Only the person whose Show is the session's current one ends it. */
+    async stopShowing(principal: Principal, sessionId: string): Promise<void> {
+      human(principal);
+      const session = await current(principal, sessionId);
+      if (session.state !== 'available') return;
+      await ports.sessions.stopShowing(session.id, principal);
     },
 
     async presentations(principal: Principal, sessionId: string, after: string | null = null, limit = 50) {

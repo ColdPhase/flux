@@ -1,6 +1,6 @@
 import {
   LIVE_CAPABILITIES_PATH, LIVE_INVITATIONS_PATH, LIVE_SESSIONS_PATH, LIVE_SPACES_PATH, projectCallsPath, type LiveCallLinesResponse, projectLiveSessionsPath, liveInvitationReplyPath, liveInvitePath, liveJoinPath, liveLeavePath,
-  livePresentPath, livePresentationsPath, liveSessionPath,
+  livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath,
   type LiveContextRef, type LiveJoinGrant, type LiveSpacesResponse, type LivePresentationPage, type LivePresentationRef, type LiveSession,
 } from '@flux/contracts';
 import { request } from '../api/client';
@@ -41,6 +41,9 @@ export const leaveSession = (id: string) => request<void>(liveLeavePath(id), { m
 
 export const presentInSession = (id: string, ref: LivePresentationRef, clientEventId: string) =>
   request<void>(livePresentPath(id), { method: 'POST', body: { ref, clientEventId } });
+
+/** C-79 (#1661): ends your Show for everyone in the call. */
+export const stopShowingInSession = (id: string) => request<void>(liveStopShowingPath(id), { method: 'POST' });
 
 export const listPresentations = (id: string, after: string | null, signal?: AbortSignal) =>
   request<LivePresentationPage>(`${livePresentationsPath(id)}?limit=50${after ? `&after=${after}` : ''}`, { signal });

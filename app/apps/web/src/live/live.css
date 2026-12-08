@@ -298,3 +298,17 @@
 /* A shared screen offered on a phone (F-041): the sentence, then View and Not now, full width as the sheet's other actions. */
 .lv-offer { display: grid; gap: 8px; padding: 4px 16px 16px; }
 .lv-offer__text { margin: 0 0 4px; font-size: var(--fs-base); color: var(--t1); }
+
+/* A shared screen's small picture in its line (#1665, design README "A shared screen"): the viewer's live picture opens the stage; the
+   sharer's is a still of what goes out, taken again each second. */
+.lv-preview {
+  flex: none; display: block; width: 160px; aspect-ratio: 16 / 10; padding: 0; border-radius: var(--r-sm); overflow: hidden;
+  background: var(--sub); box-shadow: inset 0 0 0 1px var(--line); cursor: zoom-in;
+}
+.lv-preview:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.lv-preview__video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lv-preview--sent { width: 96px; height: auto; aspect-ratio: auto; cursor: default; }
+.lv-line--screen:has(.lv-preview), .lv-line--sharing:has(.lv-preview) { padding-top: 8px; padding-bottom: 8px; }
+.lv-line__note { display: block; color: var(--t2); }
+.lv-offer__video { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--r-card); background: var(--sub); }
+@media (max-width: 640px) { .lv-preview { width: 112px; } }

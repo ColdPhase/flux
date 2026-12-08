@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { schema, prepareReferencedTaskUse, accessReader, type Database, type Executor } from '@flux/db';
 import {
   ConflictError,
@@ -50,7 +50,13 @@ type PresentationRow = typeof schema.livePresentations.$inferSelect;
 function presentationRef(row: PresentationRow): LivePresentationRef {
   if (row.refType === 'sketch') return { type: 'sketch', id: row.refId,
     version: row.refVersion, selectedThoughtIds: row.selectedThoughtIds };
+  if (row.refType === 'material' && row.refSection !== null) return { type: 'material', id: row.refId, version: row.refVersion, section: row.refSection };
   return { type: row.refType, id: row.refId, version: row.refVersion };
+}
+
+/** A live Wiki page's heading (C-79); null for every other reference. */
+function section(ref: LivePresentationRef): number | null {
+  return ref.type === 'material' && ref.section !== undefined ? ref.section : null;
 }
 
 function presentationView(row: PresentationRow): LivePresentation {
@@ -212,7 +218,8 @@ export function liveSessionStore(db: Database): LiveRepository {
         const receiptCondition = and(eq(presentations.sessionId, sessionId), eq(presentations.createdBy, principal.id),
           eq(presentations.clientEventId, clientEventId));
         const conflicts = (existing: PresentationRow) => existing.refType !== ref.type || existing.refId !== ref.id ||
-          existing.refVersion !== ref.version || JSON.stringify(existing.selectedThoughtIds) !== JSON.stringify(ids);
+          existing.refVersion !== ref.version || JSON.stringify(existing.selectedThoughtIds) !== JSON.stringify(ids) ||
+          existing.refSection !== section(ref);
         // Immutable command identity conflicts before interpreting a changed source/version.
         // Exact retries still go through current source validation and the complete task fence below.
         const [earlier] = await tx.select().from(presentations).where(receiptCondition);
@@ -232,21 +239,49 @@ export function liveSessionStore(db: Database): LiveRepository {
           return;
         }
 
+        // The Show moving with its presenter inside one live page (C-79): the place they had a moment ago is no longer anyone's Show, so it
+        // goes with this one and a long call keeps one row per page, not one per heading. A reader whose next read starts after that row
+        // reads the Show again from the start (`LIVE_PRESENTATION_NOT_FOUND`).
+        const [latest] = section(ref) === null ? [] : await tx.select().from(presentations)
+          .where(and(eq(presentations.sessionId, sessionId), eq(presentations.generation, row.generation)))
+          .orderBy(desc(presentations.createdAt), desc(presentations.id)).limit(1);
         const [inserted] = await tx.insert(presentations).values({
           id: randomUUID(), workspaceId: row.workspaceId, projectId: row.projectId,
           sessionId, generation: row.generation, createdBy: principal.id, clientEventId,
-          refType: ref.type, refId: ref.id, refVersion: ref.version, selectedThoughtIds: ids,
+          refType: ref.type, refId: ref.id, refVersion: ref.version, selectedThoughtIds: ids, refSection: section(ref),
         }).onConflictDoNothing({ target: [presentations.sessionId, presentations.createdBy, presentations.clientEventId] }).returning();
-        if (inserted) { await taskFence.mark(); return; }
+        if (inserted) {
+          if (latest && latest.createdBy === principal.id && latest.refType === 'material' && latest.refId === ref.id && latest.refSection !== null)
+            await tx.delete(presentations).where(eq(presentations.id, latest.id));
+          await taskFence.mark();
+          return;
+        }
         const [raced] = await tx.select().from(presentations).where(and(
           eq(presentations.sessionId, sessionId), eq(presentations.createdBy, principal.id),
           eq(presentations.clientEventId, clientEventId),
         ));
-        if (!raced || raced.refType !== ref.type || raced.refId !== ref.id ||
+        if (!raced || raced.refType !== ref.type || raced.refId !== ref.id || raced.refSection !== section(ref) ||
             raced.refVersion !== ref.version || JSON.stringify(raced.selectedThoughtIds) !== JSON.stringify(ids))
           throw new ConflictError('This clientEventId was used for another presentation', 'IDEMPOTENCY_CONFLICT');
         // The source was checked under this transaction. Receivers still reauthorize
         // through the ordinary object API because a source can change later.
+      });
+    },
+
+    async stopShowing(sessionId, principal) {
+      await db.transaction(async (tx) => {
+        const [located] = await tx.select().from(sessions).where(eq(sessions.id, sessionId));
+        if (!located) throw new NotFoundError('Live session', 'LIVE_SESSION_NOT_FOUND');
+        enforce(await evaluateProject(principal, 'project.read', located.projectId, accessReader(tx), { lock: true }), 'project');
+        await requireLiveContext(principal, record(located).context, located.projectId, tx, false);
+        // The session row orders this stop with any Show being written now: one of them is the latest when the other reads.
+        const [row] = await tx.select().from(sessions).where(eq(sessions.id, sessionId)).for('update');
+        if (!row || row.state !== 'available') return;
+        const [latest] = await tx.select().from(presentations)
+          .where(and(eq(presentations.sessionId, sessionId), eq(presentations.generation, row.generation)))
+          .orderBy(desc(presentations.createdAt), desc(presentations.id)).limit(1);
+        if (!latest || latest.createdBy !== principal.id) return;
+        await tx.delete(presentations).where(and(eq(presentations.sessionId, sessionId), eq(presentations.generation, row.generation)));
       });
     },
 

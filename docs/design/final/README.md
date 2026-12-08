@@ -1934,9 +1934,19 @@ Conversation, an event line like a task line (reading column)
    ── Call · 12 min · Hubert, Maurycy                                                 10:54
    ── Hubert called · nobody joined                                                   11:20
 
-Live strip, someone shares a screen
+Live strip, someone shares a screen (the stage closed: the screen's small live picture opens it, #1665)
 │ ● Live   Call in Gesture lamp      (N🖥)(J)     …                                              │
-│ 🖥 Nia is sharing a screen · [View]                                                            │
+│ ┌──────────┐                                                                                  │
+│ │ ▒ screen │  Nia is sharing a screen                                              [View]     │
+│ └──────────┘                                                                                  │
+
+Live strip, the sharer (a still of what goes out, taken each second)
+│ ┌──────┐ You are sharing your screen. Everyone in the call can see it.   [Sharp text|Smooth motion]  Stop sharing │
+│ └──────┘ Your screen is shared without sound. To share sound, share a Chrome tab with Share tab audio on.        │
+
+Live strip, a Show (C-79): the presenter, then everyone else
+│ 👁 You are showing “Low-light test protocol” · everyone here can open it or follow you          Stop showing │
+│ 👁 Nia Okafor is showing “Low-light test protocol” · Wiki page                  [View]  ⚑ Follow Nia        │
 ```
 
 - **Join in the header.** Any call of the space with someone in it takes Call's slot on every view of the space: the
@@ -2002,6 +2012,27 @@ Live strip, someone shares a screen
   stage closes and the line reads "Nia stopped sharing" for a few seconds. On a phone
   the stage does not open by itself: a half-height sheet offers **View Nia's screen** and Not now (not while a text field
   has focus either: the strip's View is there).
+  - **A small picture of the screen** (#1665, founder request 2026-11-22): while the stage is closed, the line's icon is
+    the shared screen itself, live, 160 px wide on a computer and 112 px on a phone (16:10, `--r-sm`, the `--line` inset
+    edge, the screen fitted inside), and pressing it opens the stage as View does. The phone's sheet shows the same picture
+    above its words, full width. While the stage is open, the line has its `screen` icon again.
+  - **The sharer sees what goes out:** "You are sharing your screen" carries a 96 px still of the sent picture, taken again
+    each second (a live picture would show itself inside a whole screen, again and again). When the share has no sound,
+    the line's second row says once: "Your screen is shared without sound. To share sound, share a Chrome tab with Share
+    tab audio on."
+  - **A screen the system will not let the browser record** (macOS's Screen & System Audio Recording) is an `lv-line`
+    with the `screen` icon and the way to allow it: "macOS does not let this browser record the screen. Turn the browser
+    on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it." The screen
+    button carries its "!" badge and says "Screen recording blocked by the system · try again".
+- **Show this** (C-79, [#1661](https://github.com/ColdPhase/flux/issues/1661), [#1662](https://github.com/ColdPhase/flux/issues/1662)).
+  One `lv-line--shown` (the `show` icon first) for the call's one Show. The presenter's says what happened and how it
+  ends: "You are showing **“Low-light test protocol”** · everyone here can open it or follow you" with a quiet **Stop
+  showing**, the same button as Stop following; no toast besides it. Everyone else's: "**Nia Okafor** is showing
+  **“Low-light test protocol”** · Wiki page", with a secondary **View** and a quiet **Follow Nia** (**Stop following**
+  while following). Stop showing removes the line for everyone. While following, the same line's Follow Nia is Stop following, and no
+  second line repeats it (before C-79 a "Following Nia Okafor" line stood under it with a second Stop following); the
+  line "Following Nia Okafor: you move with what they show. Moving on your own stops it." is there only while the Show
+  on screen is someone else's. The Show moving within a page does not make the line arrive again (no fade).
 
 ### Create
 

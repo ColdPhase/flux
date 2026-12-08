@@ -41,6 +41,11 @@ export interface LiveRepository {
   endAdmissions(sessionId: string, principal: Principal, authSessionId: string): Promise<string[]>;
   /** Idempotent on (session, creator, clientEventId); a changed ref must conflict. */
   present(sessionId: string, principal: Principal, ref: LivePresentationRef, clientEventId: string): Promise<void>;
+  /**
+   * Ends the caller's Show (C-79, #1661): when the session's latest presentation is theirs, every presentation of the current generation
+   * goes, so each person's next read finds no Show. A Show someone else made since has already replaced theirs: nothing changes then.
+   */
+  stopShowing(sessionId: string, principal: Principal): Promise<void>;
   /** One transaction rechecks project, anchor, session generation and every returned source. */
   pagePresentations(principal: Principal, sessionId: string, after: string | null, limit: number): Promise<LivePresentationPage>;
 }

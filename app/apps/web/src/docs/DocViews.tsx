@@ -69,9 +69,11 @@ export function DocPage() {
   const { doc, mode } = useLoaderData() as PageData;
   const { project } = useWiki();
   const { me } = useShellData();
-  useRegisterLiveHere({ projectId: project.id, context: { type: 'doc', id: doc.id }, label: doc.title },
-    { ref: { type: 'material', id: doc.id, version: doc.version }, label: doc.title, what: `doc · version ${doc.version}` });
   const Editor = editorModule?.PageEditor;
+  // The page is shown live (C-79): the editor says which heading is in view, so the Show this page is comes from it; the page read as saved
+  // (its editor could not load) is shown at its top.
+  useRegisterLiveHere({ projectId: project.id, context: { type: 'doc', id: doc.id }, label: doc.title },
+    Editor ? null : { ref: { type: 'material', id: doc.id, version: doc.version, section: 0 }, label: doc.title, what: 'Wiki page' });
   if (!Editor) return <ReadPage doc={doc} shown={doc} notice={<p className="doc-notice" role="alert"><Icon name="alert" size={14} />The editor could not load. Reload to write on this page.</p>} />;
   return <Editor key={`${me.user.id}:${doc.id}`} doc={doc} project={project} userId={me.user.id} mode={mode} />;
 }
@@ -92,7 +94,7 @@ export function VersionPage() {
   const { project } = useWiki();
   const base = docUrl(project.id, doc.id);
   useRegisterLiveHere({ projectId: project.id, context: { type: 'doc', id: doc.id }, label: doc.title },
-    { ref: { type: 'material', id: doc.id, version: shown.version }, label: shown.title, what: `doc · earlier version ${shown.version}` });
+    { ref: { type: 'material', id: doc.id, version: shown.version }, label: shown.title, what: `Wiki page · earlier version ${shown.version}` });
   const earlier = shown.version !== doc.version;
   const location = useLocation();
   // The current version is the page itself (round 15 new P2-4: Search's Wiki result opened "/versions/4", "You are reading a saved

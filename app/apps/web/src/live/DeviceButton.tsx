@@ -13,7 +13,8 @@ function deviceLabel(kind: DeviceKind, status: DeviceStatus, sending: boolean) {
   const name = DEVICE[kind].name;
   if (status.state === 'starting') return `${name} is starting`;
   if (sending) return kind === 'screen' ? 'Stop sharing your screen' : `${name} on · turn off`;
-  if (status.state === 'denied') return `${name} blocked by the browser · try again`;
+  // A screen is refused by the system, not the browser (macOS's Screen & System Audio Recording, #1665): the strip's line says how to allow it.
+  if (status.state === 'denied') return kind === 'screen' ? 'Screen recording blocked by the system · try again' : `${name} blocked by the browser · try again`;
   if (status.state === 'missing') return `No ${name.toLowerCase()} found`;
   if (status.state === 'busy') return `${name} is in use elsewhere · try again`;
   if (status.state === 'failed') return `${name} failed · try again`;
