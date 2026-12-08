@@ -75,10 +75,10 @@ export function toolPaths(call: Record<string, unknown>): string[] {
   const input = isObject(call.rawInput) ? call.rawInput : isObject(call.args) ? call.args : {};
   for (const [key, value] of Object.entries(input)) {
     if (!PATH_ARGUMENTS.has(key.toLowerCase())) continue;
-    // A value that is not a path (a number, an object) is judged as an empty path, which is never inside.
-    for (const one of Array.isArray(value) ? value : [value]) paths.push(typeof one === 'string' ? one : '');
+    // An empty or absent one names nothing; any other value that is not text (a number, an object) is never inside.
+    for (const one of Array.isArray(value) ? value : [value]) if (one !== '' && one !== null && one !== undefined) paths.push(typeof one === 'string' ? one : '\0');
   }
-  return paths.length ? paths.map((path) => path || '\0') : [];
+  return paths.filter(Boolean);
 }
 
 /**
@@ -168,6 +168,8 @@ export function usageVerdict(exitCode: number | null, stdout: string, stderr: st
 
 /** The CLI's own read of the signed-in account, once: its verdict and the plan's remaining usage. */
 export async function antigravityUsage(config: SupervisorConfig, dir: string, person: Person): Promise<{ verdict: UsageVerdict; usage: RunUsage | null }> {
+  // Outside Flux's sandbox too: its home holds only the login first (a home that cannot be emptied confirms nothing either way).
+  if (!(await resetAntigravityHome(dir, person))) return { verdict: 'unreachable', usage: null };
   const run = await runFixed(config.cliPaths.antigravity, STATUS_TEMPLATES.antigravity, { env: cliEnvironment('antigravity', dir, config.egressHost),
     cwd: join(dir, 'tmp'), timeoutMs: config.cliTimeoutMs, readStderr: true, person });
   if (run.timedOut) return { verdict: 'unreachable', usage: null };
