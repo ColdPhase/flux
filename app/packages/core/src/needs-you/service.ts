@@ -277,8 +277,9 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
     await prefetch(inbox.items.flatMap((note) => (note.reason === 'assigned' && note.group ? note.group
       : note.reason === 'assigned' && note.given && unread(note) ? [note.given] : [])));
     for (const note of inbox.items) {
-      // The tasks one agent run gave you (#1716) are one item, from the run's one notification, read or not (its link opens the Inbox):
-      // those still open and yours, each opened on its own. Done and Not now put the item away; a later task of the run brings it back.
+      // The tasks one giver (an agent or a local client) gave you within 10 minutes (#1716) are one item, from their one notification, read
+      // or not (its link opens the Inbox): those still open and yours, each opened on its own. Done and Not now put the item away; a later
+      // task of the same 10 minutes brings it back.
       if (note.reason === 'assigned' && note.group && note.createdAt.getTime() >= since) {
         const open: WorkRecord[] = [];
         for (const workId of note.group) {

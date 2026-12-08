@@ -76,13 +76,14 @@ export interface Candidate {
    */
   where: string;
   /**
-   * A task an agent run gave the person (#1716): the run, and the words of its one notification for all of the run's tasks to them, "Ada's
-   * Planner gave you 3 tasks". When the person has that notification already, it takes these words instead of a new one being made.
+   * A task an agent or a local client gave the person (#1716): the words of the one notification for the tasks that giver gave them in 10
+   * minutes, "Ada's Planner gave you 3 tasks", and that notification when the person has it already: it takes these words instead of a new
+   * one being made.
    */
-  run?: { id: string; title: string };
+  group?: { title: string; notice: { id: string; title: string; body: string; url: string | null } | null };
 }
 
-/** "Ada's Planner gave you 3 tasks": who and how many, never a task's title (#1716), so a run cannot write to a person through it. */
+/** "Ada's Planner gave you 3 tasks": who and how many, never a task's title (#1716), so an agent cannot write to a person through it. */
 export const givenTasksTitle = (giver: string, count: number) => `${giver} gave you ${count === 1 ? 'a task' : `${count} tasks`}`;
 
 /**
@@ -273,16 +274,18 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
       if (assignee && reachable(assignee) && work.ownerUserId === assignee) {
         // An agent that changes who owns an existing task can only be handing it back to its owner (#856, AG-7): it is ready to check.
         const handedBack = event.kind === 'project.work_updated.v1' && isAgentActor(event.actorId);
-        // The tasks one agent run gives a person are one notification (founder decision #1716): the first says its task as any does, and
-        // with more it says "Ada's Planner gave you 3 tasks" and opens the Inbox, where its one item lists them.
-        const gift = event.kind === 'project.work_created.v1' && isAgentActor(event.actorId) ? await facts.givenInRun?.(work, assignee) ?? null : null;
+        // The tasks one giver (an agent, or a local client's agent) gives a person within 10 minutes are one notification (founder decision,
+        // Hubert, 2026-12-08, #1716): the first says its task as any does, and with more it says "Ada's Planner gave you 3 tasks" and opens
+        // the Inbox, where its one item lists them. A task a person gives is not grouped.
+        const giverId = event.kind === 'project.work_created.v1' && isAgentActor(event.actorId) ? event.actorId.slice('agent:'.length) : null;
+        const gift = giverId ? await facts.givenTasks?.(event.id, giverId, assignee) ?? null : null;
         const giver = gift ? agentWords(gift.agentName, ownerName((await facts.names([gift.ownerId])).get(gift.ownerId), gift.ownerRemoved)) : who;
         const grouped = gift ? givenTasksTitle(giver, gift.count) : null;
         result.push({
           userId: assignee, reason: 'assigned', source: { type: 'project', id: work.projectId },
           title: handedBack ? `${quote(excerpt(work.title, 80))} is ready for you to check` : gift && gift.count > 1 ? grouped! : `${giver} assigned you ${quote(excerpt(work.title, 80))}`,
           body: `Work in ${work.projectName}`, url: gift && gift.count > 1 ? GIVEN_TASKS_URL : `/projects/${work.projectId}/tasks?open=work:${work.id}`, who,
-          where: work.projectName, ...(gift ? { run: { id: gift.runId, title: grouped! } } : {}),
+          where: work.projectName, ...(gift ? { group: { title: grouped!, notice: gift.notice } } : {}),
         });
       }
       // Someone named you as the one a blocked task waits for (#550); not if it was unblocked or re-pointed since.
@@ -402,11 +405,12 @@ async function deliver(ports: GeneratorPorts, event: GeneratorEvent, candidate: 
   const sealed = (await ports.facts.sealedWorkspace?.(event.workspaceId)) ?? null;
   // Who and where, in fixed words: what a push says under "Hide previews" (#1346), and what a sealed workspace stores as its title.
   const hiddenTitle = hiddenNotificationTitle(candidate.reason, candidate.who, sealed ? sealed.name : candidate.where);
-  // Another task of a run that already told the person (#1716): its one notification takes the run's words and is unread and newest
-  // again; its push goes again under the same tag, which replaces it on the device, and no email or open tab's notice is added.
-  const held = candidate.run && ports.runNotice && ports.regroupNotice ? await ports.runNotice(candidate.userId, candidate.run.id) : null;
+  // Another task from a giver that told the person within the last 10 minutes (#1716): that one notification takes the new words and is
+  // unread and newest again; its push goes again under the same tag, which replaces it on the device, and no email or open tab's notice is
+  // added.
+  const held = ports.regroupNotice ? candidate.group?.notice ?? null : null;
   if (held) {
-    const words = { title: sealed ? hiddenTitle : candidate.run!.title, body: sealed ? '' : candidate.body, url: GIVEN_TASKS_URL };
+    const words = { title: sealed ? hiddenTitle : candidate.group!.title, body: sealed ? '' : held.body, url: GIVEN_TASKS_URL };
     if (held.title === words.title && held.body === words.body && held.url === words.url) return false;
     await ports.regroupNotice!(held.id, candidate.userId, words);
     if (inQuietHours(preferences, options.now?.() ?? new Date())) return true;

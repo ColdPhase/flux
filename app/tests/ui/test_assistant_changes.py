@@ -458,8 +458,8 @@ class AssistantChanges(unittest.TestCase):
         self.assertEqual(calls, [("run", "refused"), ("run", "undo")])
 
 
-    def test_12_the_tasks_one_run_gave_you_are_one_item_that_lists_them(self) -> None:
-        """#1716: one Inbox item for the tasks an agent run gave you, its open form listing each task, which opens on its own."""
+    def test_12_the_tasks_one_giver_gave_you_are_one_item_that_lists_them(self) -> None:
+        """#1716: one Inbox item for the tasks one giver gave you in 10 minutes, its open form listing each task, which opens in its own space."""
         titles = [(12, "Count the spare probes"), (13, "Order a replacement lamp head with the longer cable for the north bench"), (14, "Write the calibration notes")]
         for phone, dark in ((False, False), (False, True), (True, False), (True, True)):
             page = self.page(phone=phone, dark=dark)

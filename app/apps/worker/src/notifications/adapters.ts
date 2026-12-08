@@ -42,7 +42,6 @@ function generatorPorts(tx: Transaction, boss: PgBoss): GeneratorPorts {
     preferences: preferenceRepository(notificationPreferenceRows(tx)),
     authorizer: policySourceReader(accessReader(tx)),
     insertNotification: (notification) => rows.insertNotification(notification),
-    runNotice: (userId, runId) => rows.runNotice(userId, runId),
     async regroupNotice(id, userId, words) {
       await rows.regroupNotice(id, words);
       await needsYouRows(tx).deleteStates(userId, [`note:${id}`]);

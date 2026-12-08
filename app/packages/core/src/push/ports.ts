@@ -48,8 +48,8 @@ export interface NotificationRecord {
    */
   given?: string;
   /**
-   * An agent run's one notification of the tasks it gave its recipient (#1716): those tasks, in the order the run made them, every one the run
-   * made that is now theirs (undone ones too). Absent on every other notification. Read with `from` only.
+   * A giver's one notification of the tasks it gave its recipient within 10 minutes (#1716): those tasks, in the order they were made, every
+   * one that is now theirs (undone ones too). Absent on every other notification. Read with `from` only.
    */
   group?: string[];
 }

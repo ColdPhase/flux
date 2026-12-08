@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assistantChangeWords, assistantWorkChangeArgs, DM_NOTIFICATIONS_CHANGED_EVENT, messagePreview, PROJECT_NOTIFICATIONS_CHANGED_EVENT } from '@flux/contracts';
+import { assistantChangeWords, assistantWorkChangeArgs, DM_NOTIFICATIONS_CHANGED_EVENT, GIVEN_TASKS_WINDOW_MS, messagePreview, PROJECT_NOTIFICATIONS_CHANGED_EVENT } from '@flux/contracts';
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import { openRows } from '../sealing.js';
@@ -97,20 +97,7 @@ export function notificationGeneratorRows(db: DbExecutor) {
       }).onConflictDoNothing({ target: [n.userId, n.eventId], where: sql`${n.eventId} IS NOT NULL` }).returning({ id: n.id });
       return inserted.length > 0;
     },
-    /**
-     * The person's one notification of the tasks an agent run gave them (#1716): the newest `assigned` one made from the creation of a task
-     * the run made. Read from the person's notifications since the run's first change, so it never walks their older ones.
-     */
-    async runNotice(userId: string, runId: string) {
-      const rows = (await db.execute(sql`SELECT n.id, n.title, n.body, n.url FROM notifications n JOIN events e ON e.id = n.event_id
-        WHERE n.user_id = ${userId} AND n.reason = 'assigned' AND e.kind = 'project.work_created.v1'
-          AND n.created_at >= (SELECT min(c.created_at) FROM assistant_changes c WHERE c.run_id = ${runId}::uuid)
-          AND e.data->>'workId' IN (SELECT c.scope_id::text FROM assistant_changes c
-            WHERE c.run_id = ${runId}::uuid AND c.operation = 'work.create' AND c.scope_id IS NOT NULL)
-        ORDER BY n.created_at DESC, n.id DESC LIMIT 1`)).rows as { id: string; title: string; body: string; url: string | null }[];
-      return rows[0] ?? null;
-    },
-    /** The run's notification says its new words, and is unread and the newest again (#1716). */
+    /** The giver's one notification says its new words, and is unread and the newest again (#1716). */
     async regroupNotice(id: string, words: { title: string; body: string; url: string }) {
       await db.update(n).set({ title: words.title, body: words.body, url: words.url, readAt: null, createdAt: sql`now()` }).where(eq(n.id, id));
     },
@@ -391,22 +378,34 @@ export function notificationFactRows(db: DbExecutor) {
     },
 
     /**
-     * The agent run that made this task (#1716): its `work.create` change, found by the task as the change's scope, and its agent; and how
-     * many of the run's tasks are now `userId`'s and not undone. Null for a task a person or a local client made.
+     * The tasks the agent `agentId` (a server agent, or the one behind a local client's connection) gave `userId` in 10 minutes (#1716): the
+     * agent's name and owner; the person's notification of the creation of a task by that agent whose event is at most 10 minutes before this
+     * one (`eventId`), the newest; and how many of the agent's tasks made from that notification's event, or from this one when there is none,
+     * to 10 minutes after it are the person's now and not undone. Every read is bounded by time: the person's notifications since 10 minutes
+     * before this event, and the company's events in those 10 minutes (`events_workspace_idx`). Null when the agent is not found.
      */
-    async givenInRun(work: { id: string; projectId: string }, userId: string) {
-      const made = (await db.execute(sql`SELECT c.run_id AS "runId", a.name AS "agentName", a.owner_user_id AS "ownerId",
+    async givenTasks(eventId: string, agentId: string, userId: string) {
+      const window = sql`(${GIVEN_TASKS_WINDOW_MS} * interval '1 millisecond')`;
+      const actor = `agent:${agentId}`;
+      const [row] = (await db.execute(sql`WITH me AS (SELECT created_at, workspace_id FROM events WHERE id = ${eventId}::uuid AND workspace_id IS NOT NULL),
+        notice AS (SELECT n.id, n.title, n.body, n.url, e.created_at AS start FROM notifications n JOIN events e ON e.id = n.event_id, me
+          WHERE n.user_id = ${userId} AND n.reason = 'assigned' AND n.created_at >= me.created_at - ${window}
+            AND e.kind = 'project.work_created.v1' AND e.actor_id = ${actor} AND e.workspace_id = me.workspace_id
+            AND e.created_at >= me.created_at - ${window} AND e.created_at <= me.created_at
+          ORDER BY e.created_at DESC, e.seq DESC LIMIT 1),
+        span AS (SELECT coalesce((SELECT start FROM notice), me.created_at) AS start, me.workspace_id FROM me)
+        SELECT a.name AS "agentName", a.owner_user_id AS "ownerId",
           EXISTS (SELECT 1 FROM workspaces w JOIN workspace_removed_people r ON r.workspace_id = coalesce(w.company_workspace_id, w.id)
-            WHERE w.id = c.workspace_id AND r.user_id = a.owner_user_id) AS "ownerRemoved"
-        FROM assistant_changes c JOIN agents a ON a.id = c.agent_id
-        WHERE c.project_id = ${work.projectId}::uuid AND c.scope_id = ${work.id}::uuid AND c.operation = 'work.create' AND c.run_id IS NOT NULL
-          AND c.state IN ('applied', 'applied_after_wait')
-        ORDER BY c.created_at LIMIT 1`)).rows[0] as { runId: string; agentName: string; ownerId: string; ownerRemoved: boolean } | undefined;
-      if (!made) return null;
-      const [counted] = (await db.execute(sql`SELECT count(*)::int AS count FROM assistant_changes c JOIN project_work_items w ON w.id = c.scope_id
-        WHERE c.run_id = ${made.runId}::uuid AND c.operation = 'work.create' AND c.state IN ('applied', 'applied_after_wait')
-          AND w.owner_user_id = ${userId} AND w.creation_reverted_at IS NULL`)).rows as { count: number }[];
-      return { ...made, count: counted?.count ?? 0 };
+            WHERE w.id = a.workspace_id AND r.user_id = a.owner_user_id) AS "ownerRemoved",
+          (SELECT json_build_object('id', id, 'title', title, 'body', body, 'url', url) FROM notice) AS notice,
+          (SELECT count(*)::int FROM span, events g JOIN project_work_items w ON w.id = (g.data->>'workId')::uuid
+            WHERE g.workspace_id = span.workspace_id AND g.created_at >= span.start AND g.created_at <= span.start + ${window}
+              AND g.kind = 'project.work_created.v1' AND g.actor_id = ${actor}
+              AND w.owner_user_id = ${userId} AND w.creation_reverted_at IS NULL) AS count
+        FROM me JOIN agents a ON a.id = ${agentId}::uuid`)).rows as {
+          agentName: string; ownerId: string; ownerRemoved: boolean; count: number;
+          notice: { id: string; title: string; body: string; url: string | null } | null }[];
+      return row ?? null;
     },
     /**
      * What the run (or local client) of this change still has waiting for its owner's OK (#1186): its oldest waiting change, with the

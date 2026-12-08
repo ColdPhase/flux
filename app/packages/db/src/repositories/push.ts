@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { GIVEN_TASKS_URL, removedName } from '@flux/contracts';
-import { assignmentNotificationActive, assignmentNotificationsReverted, runGroupTasks } from './notification-lifecycle.js';
+import { assignmentNotificationActive, assignmentNotificationsReverted, givenGroupTasks } from './notification-lifecycle.js';
 import * as schema from '../schema.js';
 import { hiddenNotice, notificationHiddenWhileAiOff } from './space-ai.js';
 
@@ -181,7 +181,7 @@ export function notificationRows(db: DbExecutor) {
       if (!options.from) return records;
       const senders = await sendersOf(db, rows.map((row) => row.notification));
       const given = await givenTasks(db, rows.map((row) => row.notification));
-      const groups = await runGroupTasks(db, rows.map((row) => row.notification));
+      const groups = await givenGroupTasks(db, rows.map((row) => row.notification));
       return records.map((record, at) => {
         const id = rows[at]!.notification.id;
         const from = senders.get(id);
@@ -193,8 +193,8 @@ export function notificationRows(db: DbExecutor) {
      * The notifications that can be items of the Inbox's "Needs you" queue (#342), newest first, however many other notifications are newer
      * (an ordinary message never pushes a question out): mentions and invitations since `since` that are unread or in `keep` (done today),
      * questions since `since` read or not (an agent question finds the notification that announced it), and `assigned` ones that are unread or
-     * in `keep`. With each unread `assigned` one come the read ones that gave the same task later (the newest gives the item). An agent run's
-     * one notification of the tasks it gave (#1716, its link the Inbox) comes since `since` read or not, with the run's tasks (`group`). Read
+     * in `keep`. With each unread `assigned` one come the read ones that gave the same task later (the newest gives the item). A giver's one
+     * notification of the tasks it gave in 10 minutes (#1716, its link the Inbox) comes since `since` read or not, with those tasks (`group`). Read
      * from the partial index `notifications_needs_idx` (migration 0094), which holds only these four reasons, with who each row comes from and
      * its task.
      */
@@ -227,7 +227,7 @@ export function notificationRows(db: DbExecutor) {
       }
       const records = await withHistories(rows);
       const senders = await sendersOf(db, rows.map((row) => row.notification));
-      const groups = await runGroupTasks(db, rows.map((row) => row.notification));
+      const groups = await givenGroupTasks(db, rows.map((row) => row.notification));
       return records.map((record, at) => {
         const id = rows[at]!.notification.id;
         const from = senders.get(id);

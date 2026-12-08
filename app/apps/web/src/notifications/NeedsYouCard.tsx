@@ -22,7 +22,7 @@ export interface CardHandlers {
   unblock(item: NeedsYouItem): void;
   /** Approve all: everything one agent run waits for (F-036 AG-7), in the owner's own session. */
   applyChanges(item: NeedsYouItem): void;
-  /** Opens one of the tasks an agent run gave you (#1716), in its space. */
+  /** Opens one of the tasks one giver gave you in 10 minutes (#1716), in its space. */
   openTask?(item: NeedsYouItem, workId: string): void;
   /** Answers an agent's question with one of its ready-made answers (S14); Undo holds it back for a moment. */
   answer?(item: NeedsYouItem, optionIndex: number): void;
@@ -269,7 +269,7 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
                 the words when the row is narrow, so long names never squeeze the words away (#1102). */}
             {change.forPerson ? <span className="nyc__waits-for">{change.forPerson.name}</span> : null}
             {(change.tells ?? []).length ? <span className="nyc__waits-for">tells {peopleNamed(change.tells)}</span> : null}</li>))}</ul> : null}
-        {/* The tasks one agent run gave you (#1716), each opening on its own, as a task given to you does. */}
+        {/* The tasks one giver gave you in 10 minutes (#1716), each opening on its own, as a task given to you does. */}
         {full && item.tasks?.length ? <ul className="nyc__waits nyc__given" aria-label="Tasks it gave you">{item.tasks.map((task) => (
           <li key={task.workId}><Button variant="link" size="sm" className="nyc__given-task" onClick={() => handlers.openTask?.(item, task.workId)}>
             {`#${task.number} ${task.title}`}</Button></li>))}</ul> : null}

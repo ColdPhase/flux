@@ -181,7 +181,7 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
       else void navigate(item.url, { state: { openPushed: true } });
     }, false),
 
-    // One of the tasks an agent run gave you (#1716): it opens in its own space (a run may give tasks in several) as a task given to you
+    // One of the tasks one giver gave you in 10 minutes (#1716): it opens in its own space (they may be in several) as a task given to you
     // does, and the item stays for the others.
     openTask: once((item: NeedsYouItem, workId: string) => {
       const task = item.tasks?.find((given) => given.workId === workId);

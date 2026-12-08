@@ -158,15 +158,17 @@ export interface WaitingChangeFacts {
 }
 
 /**
- * The agent run that made a task (#1716): the run, its agent's name and owner (marked when removed from the company), and how many of the
- * run's tasks are now the person's and not undone. A task a person or a local client made has none.
+ * The tasks one giver gave a person within 10 minutes (#1716, `GIVEN_TASKS_WINDOW_MS`). The giver is the agent that made the task, a server
+ * agent or the agent behind a local client's connection. It comes with its name and owner (marked when removed from the company), the
+ * person's notification whose window this task is in, if there is one, and how many of that window's tasks are the person's now and not
+ * undone. The window starts at that notification's event, or at this task's when there is none.
  */
-export interface RunGiftFacts {
-  runId: string;
+export interface GivenTasksFacts {
   agentName: string;
   ownerId: string;
   ownerRemoved: boolean;
   count: number;
+  notice: { id: string; title: string; body: string; url: string | null } | null;
 }
 
 /** Current domain rows the generator needs to explain an event. No access decisions. */
@@ -183,8 +185,8 @@ export interface NotificationFacts {
   liveSession(sessionId: string): Promise<LiveSessionFacts | null>;
   /** Null unless the change still waits for its owner's OK (#1186). */
   waitingChange(changeId: string): Promise<WaitingChangeFacts | null>;
-  /** The agent run that made this task, if one did, with how many of its tasks are `userId`'s now (#1716). Absent: no task is grouped. */
-  givenInRun?(work: { id: string; projectId: string }, userId: string): Promise<RunGiftFacts | null>;
+  /** The tasks the agent `agentId` gave `userId` in the 10 minutes this task's creation event is in (#1716). Absent: no task is grouped. */
+  givenTasks?(eventId: string, agentId: string, userId: string): Promise<GivenTasksFacts | null>;
   names(userIds: string[]): Promise<Map<string, string>>;
   /**
    * Of these people, who chose the level "Everything": only they get a `message` notification (C-65, #1550), which `channelsOf` gives no
@@ -266,12 +268,7 @@ export interface GeneratorPorts {
   /** Inserts once per (recipient, event); false when it already exists. */
   insertNotification(notification: GeneratedNotification): Promise<boolean>;
   /**
-   * The person's one notification of the tasks this agent run gave them (#1716): the notification of one of the run's tasks, the newest.
-   * Absent with `regroupNotice` for callers that group nothing.
-   */
-  runNotice?(userId: string, runId: string): Promise<{ id: string; title: string; body: string; url: string | null } | null>;
-  /**
-   * Writes that notification's new words: it is unread and the newest again, and the person's Done or Not now of its Inbox item is
+   * Writes the new words of the one notification of the tasks a giver gave a person (#1716, `GivenTasksFacts.notice`): it is unread and the newest again, and the person's Done or Not now of its Inbox item is
    * forgotten, so the item is there again with the new task.
    */
   regroupNotice?(id: string, userId: string, words: { title: string; body: string; url: string }): Promise<void>;

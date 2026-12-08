@@ -1,4 +1,4 @@
-import { GIVEN_TASKS_URL } from '@flux/contracts';
+import { GIVEN_TASKS_URL, GIVEN_TASKS_WINDOW_MS } from '@flux/contracts';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
@@ -9,27 +9,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface AssignmentNote { id?: string; reason: string | null; eventId: string | null; url?: string | null }
 
-/** An agent run's one notification of the tasks it gave a person, once they are more than one (#1716). */
+/** A giver's one notification of the tasks it gave a person within 10 minutes, once they are more than one (#1716). */
 export const givenGroup = (note: { reason: string | null; url?: string | null }) => note.reason === 'assigned' && note.url === GIVEN_TASKS_URL;
 
 /**
- * The tasks each of these grouped notifications (#1716) stands for, by notification id, in the order the run made them: every task its run
- * made that is now the notification's person's, undone ones too. The run is the one whose `work.create` change made the task of the
- * notification's own event. One read for any number of notifications.
+ * The tasks each of these grouped notifications (#1716) stands for, by notification id, in the order they were made: every task its giver
+ * (the agent of the notification's own event, a server agent or a local client's) made from that event to 10 minutes after it that is now
+ * the notification's person's, undone ones too, from any run or client action. One read for any number of notifications, through the
+ * company's events of those 10 minutes (`events_workspace_idx`).
  */
-export async function runGroupTasks(db: DbExecutor, notes: readonly { id?: string; reason: string | null; url?: string | null }[]): Promise<Map<string, string[]>> {
+export async function givenGroupTasks(db: DbExecutor, notes: readonly { id?: string; reason: string | null; url?: string | null }[]): Promise<Map<string, string[]>> {
   const ids = [...new Set(notes.flatMap((note) => (note.id && givenGroup(note) && UUID.test(note.id) ? [note.id] : [])))];
   const found = new Map<string, string[]>();
   if (!ids.length) return found;
-  const rows = (await db.execute(sql`SELECT n.id AS note, made.scope_id AS work FROM notifications n
-    JOIN events e ON e.id = n.event_id AND e.kind = 'project.work_created.v1'
-    JOIN assistant_changes c ON c.project_id = e.object_id AND c.scope_id = (e.data->>'workId')::uuid AND c.operation = 'work.create'
-      AND c.run_id IS NOT NULL
-    JOIN assistant_changes made ON made.run_id = c.run_id AND made.operation = 'work.create' AND made.scope_id IS NOT NULL
-      AND made.state IN ('applied', 'applied_after_wait', 'undone')
-    JOIN project_work_items w ON w.id = made.scope_id AND w.owner_user_id = n.user_id
+  const rows = (await db.execute(sql`SELECT n.id AS note, w.id AS work FROM notifications n
+    JOIN events e ON e.id = n.event_id AND e.kind = 'project.work_created.v1' AND e.actor_id LIKE 'agent:%' AND e.workspace_id IS NOT NULL
+    JOIN events g ON g.workspace_id = e.workspace_id AND g.created_at >= e.created_at
+      AND g.created_at <= e.created_at + (${GIVEN_TASKS_WINDOW_MS} * interval '1 millisecond') AND g.kind = 'project.work_created.v1' AND g.actor_id = e.actor_id
+    JOIN project_work_items w ON w.id = (g.data->>'workId')::uuid AND w.owner_user_id = n.user_id
     WHERE n.id = ANY(${sql.param(ids)}::uuid[])
-    ORDER BY made.created_at, made.id`)).rows as { note: string; work: string }[];
+    ORDER BY g.created_at, g.seq`)).rows as { note: string; work: string }[];
   for (const row of rows) found.set(row.note, [...(found.get(row.note) ?? []), row.work]);
   return found;
 }
@@ -37,7 +36,7 @@ export async function runGroupTasks(db: DbExecutor, notes: readonly { id?: strin
 /**
  * The task each assignment notification points at, by event id: two reads for any number of notifications (a page of the Inbox, #828),
  * one for their events and one for the tasks those name. A notification that is not an assignment, has no event, or whose event names
- * no task that exists is absent. A run's group (#1716) stands for its tasks: it is undone when every one of them is.
+ * no task that exists is absent. A giver's group (#1716) stands for its tasks: it is undone when every one of them is.
  */
 async function assignmentWorks(db: DbExecutor, notifications: readonly AssignmentNote[]) {
   const works = new Map<string, { reverted: Date | null }>();
@@ -55,7 +54,7 @@ async function assignmentWorks(db: DbExecutor, notifications: readonly Assignmen
   const reverted = new Map(rows.map((row) => [row.id, row.reverted]));
   for (const [eventId, workId] of workOf) if (reverted.has(workId)) works.set(eventId, { reverted: reverted.get(workId) ?? null });
   const groups = notifications.filter((note) => note.eventId && givenGroup(note));
-  const tasks = groups.length ? await runGroupTasks(db, groups) : new Map<string, string[]>();
+  const tasks = groups.length ? await givenGroupTasks(db, groups) : new Map<string, string[]>();
   const all = [...new Set([...tasks.values()].flat())];
   const states = all.length ? new Map((await db.select({ id: schema.projectWorkItems.id, reverted: schema.projectWorkItems.creationRevertedAt })
     .from(schema.projectWorkItems).where(inArray(schema.projectWorkItems.id, all))).map((row) => [row.id, row.reverted])) : new Map<string, Date | null>();
@@ -93,8 +92,8 @@ export async function assignmentDeliveryAdmission<T>(db: Database, notificationI
         url: schema.notifications.url }).from(schema.notifications).where(eq(schema.notifications.id, notificationId));
       if (!notification) return null;
       if (givenGroup(notification)) {
-        // A run's group of tasks (#1716) is sent while one of its tasks still stands, read with the task graph held as for one task.
-        const tasks = (await runGroupTasks(tx, [notification])).get(notification.id) ?? [];
+        // A giver's group of tasks (#1716) is sent while one of its tasks still stands, read with the task graph held as for one task.
+        const tasks = (await givenGroupTasks(tx, [notification])).get(notification.id) ?? [];
         if (!tasks.length) return null;
         const located = await tx.selectDistinct({ projectId: schema.projectWorkItems.projectId }).from(schema.projectWorkItems)
           .where(inArray(schema.projectWorkItems.id, tasks));
