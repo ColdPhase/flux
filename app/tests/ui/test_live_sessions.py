@@ -22,6 +22,7 @@ import re
 import time
 import unittest
 import uuid
+from urllib.parse import unquote
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
@@ -914,14 +915,14 @@ class LiveJourney(LiveBase):
         ntabs.get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
         wait_until_shared(nia)
-        jonas_url = jonas.url
+        jonas_url = unquote(jonas.url)
         self.bar(nia).get_by_role("button", name="Show this").click()
         expect(mine).to_contain_text(f"You are showing “{SHOWN_DOC}” · Wiki page")
         expect(mine).not_to_contain_text("follow you")
         expect(mine.get_by_role("button", name="Stop showing")).to_be_visible()
         expect(mine.get_by_role("button", name=re.compile("^(View|Follow)"))).to_have_count(0)
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}” · Wiki page")
-        self.assertEqual(jonas.url, jonas_url, "a Show never moves anyone by itself")
+        self.assertEqual(unquote(jonas.url), jonas_url, "a Show never moves anyone by itself")
         shot(nia, "live-desktop-1440-showing-own-line")
         theirs.get_by_role("button", name="Follow Nia").click()
         expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}$"))
@@ -960,12 +961,12 @@ class LiveJourney(LiveBase):
         jonas.mouse.wheel(0, 400)
         expect(stop_following).to_have_count(0)
         expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor.").last).to_be_visible()
-        before = jonas.url
+        before = unquote(jonas.url)
         nia.get_by_role("button", name="Contents").click()
         nia.get_by_role("menu", name="Contents").get_by_role("menuitem", name="Results").click()
         expect(theirs).to_be_visible()
         jonas.wait_for_timeout(3000)
-        self.assertEqual(jonas.url, before, "nobody is pulled back after moving on their own")
+        self.assertEqual(unquote(jonas.url), before, "nobody is pulled back after moving on their own")
 
         # #1667: each of the space's tabs is the follower's own move (they replace their history entry), and a later Show moves nobody.
         def follow() -> None:
@@ -976,7 +977,7 @@ class LiveJourney(LiveBase):
             jtabs.get_by_role("tab", name=re.compile(f"^{tab}")).click()
             expect(stop_following).to_have_count(0)
             expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor: you moved on your own.").last).to_be_visible()
-            return jonas.url
+            return unquote(jonas.url)
 
         follow()
         expect(jonas).to_have_url(page_url)
@@ -986,32 +987,32 @@ class LiveJourney(LiveBase):
         expect(mine).to_contain_text(f"You are showing “{first_task}”")  # opening a task moves her Show to it
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{first_task}” · task")
         jonas.wait_for_timeout(2500)
-        self.assertEqual(jonas.url, stayed)
+        self.assertEqual(unquote(jonas.url), stayed)
         follow()
         expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
         stayed = leaves_by_tab("Conversation")
         nia.get_by_text(second_task, exact=True).first.click()
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
         jonas.wait_for_timeout(2500)
-        self.assertEqual(jonas.url, stayed)
+        self.assertEqual(unquote(jonas.url), stayed)
         follow()
         expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
         stayed = leaves_by_tab("Wiki")
         nia.get_by_text(first_task, exact=True).first.click()
         expect(theirs).to_contain_text(f"Nia Okafor is showing “{first_task}” · task")
         jonas.wait_for_timeout(2500)
-        self.assertEqual(jonas.url, stayed)
+        self.assertEqual(unquote(jonas.url), stayed)
 
         # Stop showing: the line goes for everyone; the follower stays where it took them and is told so once.
         follow()
         expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
-        followed_to = jonas.url
+        followed_to = unquote(jonas.url)
         mine.get_by_role("button", name="Stop showing").click()
         expect(mine).to_have_count(0)
         expect(theirs).to_have_count(0, timeout=5000)
         expect(stop_following).to_have_count(0)
         expect(jonas.locator(".ui-toast__msg").filter(has_text="Nia Okafor stopped showing. You stay where you are.")).to_be_visible()
-        self.assertEqual(jonas.url, followed_to)
+        self.assertEqual(unquote(jonas.url), followed_to)
         # The next Show of the call is one line; another one replaces it.
         ntabs.get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()

@@ -177,6 +177,8 @@ async function run(options: Options) {
   const stop = mirror(video.mediaStreamTrack, options.mirror);
   try {
     report.sent = await loopback(video.mediaStreamTrack, options.mode, options.seconds);
+    // The picture again after the measured window: a first frame can be black while the capture starts; a later one should not be.
+    report.framesLater = await frames(video.mediaStreamTrack);
   } finally {
     stop();
     for (const track of tracks) track.stop();

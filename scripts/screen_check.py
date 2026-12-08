@@ -232,7 +232,8 @@ def table(path: str) -> str:
             first = f" (first asked: {res['askedFailed']['name']} {res['askedFailed']['message']})" if res.get("askedFailed") else ""
             rows.append(
                 f"| {where} | {browser} | {mode} | ok in {res['ms']} ms{first} | {got['width']}×{got['height']} @ {got['frameRate']} ({got['displaySurface']}) "
-                f"| {'yes' if res['audio']['present'] else 'no'} | {'black' if res['frames']['black'] else 'picture'} (luma {res['frames']['meanLuma']}) "
+                f"| {'yes' if res['audio']['present'] else 'no'} | {'black' if res['frames']['black'] else 'picture'} (luma {res['frames']['meanLuma']})"
+                f"{'' if not res.get('framesLater') else ', later ' + ('black' if res['framesLater']['black'] else 'picture') + ' (luma ' + str(res['framesLater']['meanLuma']) + ')'} "
                 f"| {sent.get('frameWidth')}×{sent.get('frameHeight')} · {sent.get('encodedFps')} fps · {sent.get('kbps')} kbit/s · "
                 f"limit {sent.get('qualityLimitationReason')} · {sent.get('msPerFrame')} ms/frame ({sent.get('encoderImplementation')})"
                 f"{' · ICE ' + str((sent.get('connection') or {}).get('ice')) if sent.get('connection') else ''} "
