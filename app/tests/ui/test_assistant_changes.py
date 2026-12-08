@@ -469,7 +469,8 @@ class AssistantChanges(unittest.TestCase):
                     "at": NOW, "url": f"/projects/{self.ids['project']}/tasks", "decision": None, "blocked": None, "reason": None, "snoozeTask": None,
                     "tasks": [{"workId": str(uuid.uuid4()), "number": n, "title": t} for n, t in titles]}
             queue = {"items": [item], "count": 1, "later": 0, "doneToday": 0}
-            page.route(re.compile(r".*/api/v1/needs-you(\?.*)?$"), lambda route, queue=queue: route.fulfill(status=200, content_type="application/json", body=json.dumps(queue)))
+            body = json.dumps(queue)
+            page.route(re.compile(r".*/api/v1/needs-you(\?.*)?$"), (lambda payload: lambda route: route.fulfill(status=200, content_type="application/json", body=payload))(body))
             page.goto("/inbox")
             row = page.locator(f'.nyc[data-key="{item["key"]}"]')
             expect(row).to_contain_text("Gave you 3 tasks")
