@@ -49,7 +49,18 @@ export function addMonths(value: string, months: number): string {
 }
 export const today = () => dayOf(new Date());
 
-const fullFormat = () => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// One formatter per form, made once for the browser's language (#1689): a calendar names each of its 42 days, and making a formatter for
+// each took most of a picker's opening on a phone.
+const formats = new Map<string, Intl.DateTimeFormat>();
+const format = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => {
+  const key = JSON.stringify(options);
+  let made = formats.get(key);
+  if (!made) { made = new Intl.DateTimeFormat(undefined, options); formats.set(key, made); }
+  return made;
+};
+if (typeof window !== 'undefined') window.addEventListener('languagechange', () => formats.clear());
+
+const fullFormat = () => format({ day: 'numeric', month: 'short', year: 'numeric' });
 /** "14 Nov 2026" (the language's own order), as the app names a day everywhere. */
 export function formatDay(value: string): string {
   const date = dateOf(value);
@@ -57,15 +68,15 @@ export function formatDay(value: string): string {
 }
 /** "Saturday, 14 November 2026", for a screen reader. */
 export function spokenDay(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(dateOf(value));
+  return format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(dateOf(value));
 }
 export function monthTitle(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(dateOf(value));
+  return format({ month: 'long', year: 'numeric' }).format(dateOf(value));
 }
 /** The weekday names, short and long, from the first day of the week (1 Monday … 7 Sunday). */
 export function weekdays(firstDay: number): { short: string; long: string }[] {
-  const short = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-  const long = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+  const short = format({ weekday: 'short' });
+  const long = format({ weekday: 'long' });
   return Array.from({ length: 7 }, (_, index) => {
     // 2000-01-03 was a Monday.
     const date = new Date(2000, 0, 3 + ((firstDay - 1 + index) % 7), 12);
@@ -92,8 +103,8 @@ function monthNames(): string[][] {
   const english = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   const names = english.map((name) => [name]);
   try {
-    const alone = new Intl.DateTimeFormat(undefined, { month: 'long' });
-    const withDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' });
+    const alone = format({ month: 'long' });
+    const withDay = format({ day: 'numeric', month: 'long' });
     for (let index = 0; index < 12; index += 1) {
       const date = new Date(2000, index, 15);
       names[index]!.push(alone.format(date).toLowerCase());
@@ -116,7 +127,7 @@ const monthOf = (word: string): number => {
 /** Whether the language writes the month before the day ("11/14/2026"), for numbers like "5/6". */
 function monthFirst(): boolean {
   try {
-    const parts = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'numeric' }).formatToParts(new Date(2000, 10, 25));
+    const parts = format({ day: 'numeric', month: 'numeric' }).formatToParts(new Date(2000, 10, 25));
     return parts.findIndex((part) => part.type === 'month') < parts.findIndex((part) => part.type === 'day');
   } catch { return false; }
 }
