@@ -9,7 +9,7 @@ look-1 and look-3) and fails on the commit before its fix:
 - look-1 P2-2, look-3 F3: at 200 % a decision's panel opened at the end of its discussion, its title 341 px above the view.
 - look-3 F1: beside the open panel, an own card with a due day read "#11 Due 25 Nov AK (you)" and "(you)" ran past the card.
 - look-3 F4 (the selected thought's actions under the map's header at 200 %) went with the map (C-75, #1688).
-- look-3 F5: a saved source was not in the space's Wiki page switcher, and its page named no space (since #1508 it is an ordinary page).
+- look-3 F5: a saved source was not in the space's Wiki pages, and its page named no space (since #1508 it is an ordinary page; C-83 lists it in the tree).
 - new P2-4: the Wiki's current version by its address read "You are reading a saved version" instead of opening the page.
 """
 
@@ -207,13 +207,12 @@ class Round15Work(unittest.TestCase):
     # ---------------------------------------------------------------- look-3 F5
 
     def test_06_a_saved_source_is_a_page_of_its_spaces_wiki(self) -> None:
-        """#1508: a saved source is an ordinary page of its space's Wiki: in the page switcher with the others, opened as a page."""
+        """#1508: a saved source is an ordinary page of its space's Wiki: in the page tree with the others (C-83), opened as a page."""
         page = self.page("ada")
         page.goto(f"/projects/{self.ids['project']}/docs/{self.ids['doc']}")
-        page.locator(".wiki-switch").click()
-        pages = page.get_by_role("dialog", name=re.compile("^Pages in ")).get_by_role("list", name="Pages")
-        row = pages.get_by_role("link", name=SOURCE)
-        expect(row).to_have_attribute("href", f"/projects/{self.ids['project']}/docs/{self.ids['source']}")
+        pages = page.get_by_role("tree", name=re.compile("^Pages in "))
+        row = pages.get_by_role("treeitem", name=SOURCE)
+        expect(row.get_by_role("link")).to_have_attribute("href", f"/projects/{self.ids['project']}/docs/{self.ids['source']}")
         row.click()
         expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/docs/{self.ids['source']}$"))
         expect(page.locator(".wiki-title")).to_contain_text(SOURCE)

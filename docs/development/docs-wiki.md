@@ -38,12 +38,13 @@ migration `0107` and the kind is gone (#1508, C-71).
 
 | Method and path | Notes |
 | --- | --- |
-| `GET/POST /api/v1/projects/:projectId/docs` | List (most recently changed first; `limit`/`offset`) or create `{ title, body?, cause?, from? }` (`cause` is only `import`). |
+| `GET/POST /api/v1/projects/:projectId/docs` | List (most recently changed first; `limit`/`offset`; each with `parentId` and `position`) or create `{ title, body?, cause?, from?, parentId? }` (`cause` is only `import`; `parentId` a page of the same space, else `422 PARENT_NOT_FOUND`). |
 | `POST /api/v1/projects/:projectId/docs/preview` | `{ body }` → `{ html, mentions }`, rendered exactly as a saved version (project read access). |
 | `GET/PATCH /api/v1/docs/:docId` | `PATCH { title?, body?, cause? }` (`cause`: `restore`, `keep_mine` or `page_left`) needs `If-Match: "<version>"` (or `expectedVersion`): 428 without, `409 VERSION_CONFLICT` with the latest doc (`current`) when stale. A save that changes nothing returns the doc without a new version. |
 | `GET /api/v1/docs/:docId/versions`, `GET /api/v1/docs/:docId/versions/:version` | Newest first, each `{ version, title, reason, author, createdAt }`; one version adds `body`, `html` and `mentions`. |
 | `DELETE /api/v1/docs/:docId` | Deletes the page for everyone with access (#941, [below](#deleting-a-page-941)). Needs `If-Match: "<version>"` like an edit: 428 without, `409 VERSION_CONFLICT` with the latest doc when stale. `204`. A page that is gone, or that the caller cannot see, is `404 DOC_NOT_FOUND`; so a retry after the answer was lost is 404. |
 | `POST /api/v1/docs/:docId/sections` | "Add to docs": `{ from: { type: 'decision', id } }`, with `If-Match`. |
+| `POST /api/v1/docs/:docId/move` | A move in the page tree ([below](#the-page-tree-c-83-1649)): `{ parentId, after? }` → `{ docId, projectId, parentId, position }`. No `If-Match`: no text or version changes. |
 
 Every POST/PATCH accepts `Idempotency-Key` through the shared runner in
 `app/apps/server/src/http/commands.ts`; a replay rechecks current project read access. Responses with
@@ -137,6 +138,34 @@ holds that line, nothing changes and no version is made.
   or data anywhere, so no page holds a section copied by the earlier "Add to docs" and there is no
   conversion job, migration or schema change. The card needs only the decision's existing fields.
 
+## The page tree (C-83, #1649)
+
+Founder decision (Hubert, 2026-12-08): a space's pages are a tree, shown in a collapsible column ([design guide, Wiki](../design/final/README.md#wiki)).
+Migration `0118` adds `project_materials.parent_id` (a page of the same space: the key names workspace, space and page; never the page itself)
+and `position` (its place among the pages under the same parent). Both live beside the page, never in its Markdown or versions, so a
+move changes no text, makes no version and leaves a live room as it is (the shared text is untouched).
+
+- **Order.** Siblings read by `position`, then by title (one fixed collator, `compareWikiPages` in `@flux/contracts`), then by id;
+  `wikiTreeOrder` lists the tree depth first. Titles may be sealed, so the order is made where they are open, never in SQL.
+- **Create.** `parentId` puts the new page after its parent's last page; without it, after the last top-level page.
+- **Move.** `POST /api/v1/docs/:docId/move { parentId, after? }`: under `parentId` (null: the top level), right after the page `after`
+  (null: first; absent, or a page no longer under that parent: last). The new siblings are numbered again from 0. A page never goes under
+  itself or one of its own pages: `422 PAGE_UNDER_ITSELF`. Whoever may edit the space's pages may move them; a page or parent outside the
+  caller's spaces is `404`/`422 PARENT_NOT_FOUND`. A move to where the page already is changes nothing and records nothing.
+- **Locks.** Every tree change (create, move, delete) takes the space's tree lock (`docRows.lockTree`, an advisory transaction lock)
+  before any page row, so two moves cannot make a loop and no lock order can deadlock; edits and live saves never take it.
+- **Delete.** A deleted page's pages move up one level, into its place among its siblings, in the same transaction; nothing else is
+  deleted with it (a coordinator default where the issue was silent). The key's `ON DELETE SET NULL (parent_id)` is only the backstop.
+- **Upgrade.** v0.2.0 to v0.2.2 pages become top-level pages at place 0, so they read by title as the old switcher listed them; no row,
+  version or text changes (`released-databases.test.ts` checks every released dump).
+- **Search** names the pages above a found page (`SearchResult.path`, the top first), read from the tree of each space in the answer;
+  the result row shows "Lending rules › Deposits". **The export** keeps `parentId` and `position` on each doc, and its README lists the
+  pages as the tree.
+- **Agents** (MCP): `flux_create_doc` takes `doc.parentId`; `flux_move_doc` (operation `doc.move`, postcondition `doc` at its unchanged
+  version) moves one page and has an Undo in the owner's change log (back under its old parent, after the page it followed, while it is
+  still where the agent put it); `flux_list_docs` lists the Wiki in the tree's order with `parentId` and `depth`.
+- **Live.** A move records `project.doc_moved.v1` with `{ docId }` on the space; the open Wikis of everyone in it read their list again.
+
 ## Deleting a page (#941)
 
 ⋯ › **Delete page** (desktop and phone) asks for an OK in the space's own dialog ("Delete <title>?": it says the page goes for
@@ -156,6 +185,7 @@ one transaction with the page's row and its shared text locked, and removes the 
 | A live room on it (`live_sessions.doc_id`) | An open room becomes `ending`, which the live lifecycle finishes at the media server; an ended session keeps the page's id as history, so the column has no foreign key. The trigger `live_sessions_doc_in_space` (migration 0030) keeps what the key held: a new session, or a changed `doc_id`, must name a page of the session's own space (`foreign_key_violation` otherwise). Ending a room is a state change and does not fire it. |
 | The people with it open | The shared-text connections are told on commit (`pg_notify`), find the page gone, and receive `revoked`; unsaved shared text goes with the page. The space's `project.doc_deleted.v1` event also reaches them, and the Wiki reads its list of pages again. An open page that learns it (the event, or the room closing) asks the server whether the space still answers and the page does not; if so it shows **This page was deleted** with a way back to the Wiki, and no editor. Text the person typed during the visit stays in the tab, in a read-only box with Copy my text, with live editing or without it, and also when a version already held it (#1202). If the space does not answer either, it says access ended instead. |
 
+Its pages move up one level, into its place in the tree ([above](#the-page-tree-c-83-1649)), and the dialog says so.
 It records one event, `project.doc_deleted.v1` with `{ docId, version }` (ids only). **Agents** propose it with `flux_delete_doc`
 (operation `doc.delete`, postcondition `doc_removed`): the call always waits for the owner's OK in both modes that change anything (F-036
 AG-3), shows as "Delete / Keep" in the owner's change log, and has no Undo, since nothing can be put back. A person-facing route refuses an
@@ -174,12 +204,22 @@ A committed create, edit or section records exactly one project event in its tra
 `data: { docId, version }` (identifiers only). The stream reaches current project readers; the
 return view (#106) shows "Ari started a doc: …" or "Doc updated: …" with the versions made and
 the latest reason, and links to the history from the version before them. A deleted page records
-`project.doc_deleted.v1` (see above). Idempotent replays and refused changes record none.
+`project.doc_deleted.v1` (see above) and a move `project.doc_moved.v1` with `{ docId }`. Idempotent replays, refused changes and
+a move to where the page already is record none.
 
 ## Web
 
 `app/apps/web/src/docs/` is a space's **Wiki** tab, as the [final design](../design/final/README.md)
-draws it since #869: two columns only, the sidebar and the page.
+draws it since #869 and C-83: the sidebar, the page tree (`WikiTree.tsx`, `wiki-tree.ts`, `wiki-tree.css`) and the page.
+
+- **The tree** is a 240 px column: the tree button (`]` folds it) and Find a page, the ARIA tree (↑ ↓, ← →, Enter; a row's "+" names
+  a page under it in place; a row is dragged onto a row or between two), and "+ New page" at the bottom. Folded, it is a 48 px rail;
+  the folded state (`flux.wiki-tree.folded`) and the unfolded branches (`flux.wiki-tree.open.<space>`) are kept in localStorage.
+  `useTreeFolding` (`Wiki.tsx`) measures the room the sidebar, the tree and the page share and applies "What folds first": the tree
+  folds when the page would have less than 500 px (420 px of text), then the sidebar folds to its rail (`crowdSidebar` on the shell,
+  whose expand control and `[` then open the drawer); at 1000 px and under the tree is the rail and opens over the page. On the phone it
+  is the **Pages** sheet, opened from the tree button at the start of the row above the title. A move shows at once, then a toast
+  with Undo; `project.doc_*` events read the list again.
 
 - **The page** (`…/docs/:docId`) is edited where it is read (`editing/WikiEditor.tsx`). Its text
   stays the Markdown the server stores and renders; `editing/livePreview.ts` draws it as the page
@@ -211,10 +251,10 @@ draws it since #869: two columns only, the sidebar and the page.
 - **The row above the title**: "Saved · just now" (or "Saving…"), "Jonas is here too" and the faces
   of the people writing, **Contents** (≡: the headings, levels 1–3; choosing one scrolls to it,
   smoothly unless motion is reduced; "No headings yet" without any) and **⋯** (History, Copy link,
-  Export, Import a Markdown file, Rename page, Delete page). The title is the **page switcher**: "Find a page",
-  the space's pages by name with the open one checked, and "+ New page", which names the page in
-  place and opens it with the caret in its text. `/projects/:id/docs` opens the page last open in
-  this tab, else the latest change; a space without pages offers New page and the import.
+  Export, Import a Markdown file, Rename page, Move to…, Delete page). The title is only the title: a click
+  edits it in place, as Rename page does. "+ New page" names the page in place and opens it with the caret in
+  its text. `/projects/:id/docs` opens the page last open in this tab, else the latest change; a space
+  without pages offers New page and the import, and has no tree.
   The save state is not a live region, so a screen reader does not hear "Saving…" and "Saved" at
   every pause; who joins ("Jonas is here too") is announced, and a failed save is an alert (#950).
 - **Quiet while open (#862, #950).** A writer's unchanged caret is renewed every 2.5 s (the server
@@ -248,7 +288,10 @@ access, version immutability and citations, If-Match 428/409 and a concurrent ra
 retries, links and backlinks across all target types without cross-project leaks, sanitization,
 Add to docs with decision references, the F-034 migration, events and the workspace list filter), `app/tests/app/returns.test.ts`
 (doc items in the return view), `app/tests/app/wiki-decision-cards.test.ts` (F-034: the reference line, the live card read, proposed decisions refused, the text rules and an encrypted workspace) and, in the browser,
-`app/tests/ui/test_wiki_final.py` (the page as drawn: two columns, the switcher, Contents, ⋯, the
+`app/tests/app/wiki-tree.test.ts` (C-83: parent and place, moves with no text or version, cycles, access, delete moving pages up, search
+paths, export, the event, an encrypted space), `mcp-doc-actions.test.ts` (an agent's page under another, its move and the tree list),
+`test_wiki_tree.py` (the column, rail, `]`, "+", Find, dragging, Move to… with Undo, the folding widths, the phone's Pages sheet),
+`app/tests/ui/test_wiki_final.py` (the page as drawn: the tree, Contents, ⋯, the
 title row in one place with one page or many, tables, the phone), `test_wiki_panes.py` (the journey:
 writing and automatic versions, New page, Import with its refusals, History, Restore, Rename,
 exports compared byte for byte, Copy link, phone 390 and 320, tablet 820, contrast),

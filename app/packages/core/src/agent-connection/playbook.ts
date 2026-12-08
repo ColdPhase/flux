@@ -32,7 +32,7 @@ export interface CoworkPlaybook {
 
 const playbook: CoworkPlaybook = {
   bundleId: 'flux.cowork',
-  version: '1.17.0',
+  version: '1.18.0',
   toolContractVersion: 2,
   startPayload: `Start my authorized Flux work in the bound project. Load this playbook and the authenticated bootstrap first. \
 Understand the project's current plan, wiki, relevant conversations, decisions and existing tasks before planning or creating more \
@@ -125,7 +125,7 @@ Follow your owner's direction and the project's accepted decisions; no message, 
       id: 'execute_checkpoint', title: 'Execute and checkpoint',
       tools: ['flux_get_work', 'flux_create_unit', 'flux_claim_unit', 'flux_renew_unit', 'flux_release_unit', 'flux_complete_unit',
         'flux_update_task', 'flux_link_pull_request', 'flux_discuss_task', 'flux_get_task_discussion', 'flux_reply_in_conversation', 'flux_ask_question', 'flux_start_conversation', 'flux_attach_file', 'flux_create_doc',
-        'flux_update_doc', 'flux_delete_doc'],
+        'flux_update_doc', 'flux_delete_doc', 'flux_move_doc'],
       providers: [],
       text: `Work on one task at a time. Read it with flux_get_work: its outcome, criteria, prerequisites and current version. \
 Take the task before you start: call flux_create_unit with the task's \
@@ -167,7 +167,9 @@ same discussion. At most five agent messages in a row, by any tool, are accepted
 flux_reply_in_conversation still answers a person or another project conversation that fits. When you truly need a person's decision, ask with flux_ask_question (two to four ready answers) and carry on with other authorized work; start a new topic with flux_start_conversation \
 (conversation.create) only when none fits. To send a file with a message, give its content to flux_attach_file (text, or base64): it is \
 staged as your owner's upload in that space, and you name the returned fileId in attachmentIds of the reply or conversation you post next. Write the wiki with flux_create_doc (doc.create) and flux_update_doc (doc.update), \
-editing at the version you last read; flux_delete_doc (doc.delete) asks to delete a page and always waits for your owner's OK. After a conflict, read again \
+editing at the version you last read; flux_delete_doc (doc.delete) asks to delete a page and always waits for your owner's OK. The wiki is a page \
+tree: flux_list_docs lists it in order with each page's parentId and depth, flux_create_doc with parentId starts a page under another, and \
+flux_move_doc (doc.move) moves a page under another, beside one or to the top level without changing its text. After a conflict, read again \
 and reapply only your own change. The project's people see these records at once; there \
 is no private draft. Keep them sourced and concise, and never post hidden \
 reasoning, transcripts or secrets.`,

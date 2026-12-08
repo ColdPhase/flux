@@ -5,6 +5,7 @@ import {
   PROJECT_EXPORT_FORMAT_VERSION,
   PROJECT_EXPORT_JSON_SCHEMA,
   PROJECT_EXPORT_SCHEMA_ID,
+  wikiTreeOrder,
   type ExportActor,
   type ProjectExport,
   type ProjectExportDoc,
@@ -59,8 +60,10 @@ function readme(data: ProjectExport) {
     '',
   ];
   if (data.docs.length) {
+    // The Wiki as its page tree (C-83): each page indented under the page it is under.
     lines.push('## Docs', '');
-    for (const doc of data.docs) lines.push(`- [${doc.versions.at(-1)?.title ?? doc.id}](${doc.file})`);
+    const pages = wikiTreeOrder(data.docs.map((doc) => ({ ...doc, title: doc.versions.at(-1)?.title ?? doc.id })));
+    for (const { page, depth } of pages) lines.push(`${'  '.repeat(depth)}- [${page.title}](${page.file})`);
     lines.push('');
   }
   return lines.join('\n');

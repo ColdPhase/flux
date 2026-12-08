@@ -59,6 +59,8 @@ export const AGENT_TOOLS: readonly AgentToolEntry[] = [
   effect('flux_create_doc', 'doc.create'),
   effect('flux_update_doc', 'doc.update'),
   effect('flux_delete_doc', 'doc.delete'),
+  // #1649, C-83: a page under another, beside one or at the top level of its space's Wiki tree.
+  effect('flux_move_doc', 'doc.move'),
   effect('flux_start_conversation', 'conversation.create'),
   effect('flux_reply_in_conversation', 'conversation.reply'),
   effect('flux_discuss_task', 'conversation.reply'),

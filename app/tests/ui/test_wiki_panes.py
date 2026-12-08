@@ -83,7 +83,7 @@ WIRING_BODY = """Power the strip from the 12 V supply and the board from USB. Th
 """
 IMPORTED = "# Sensor bench notes\n\nThe ToF sensor caught **96%** of gestures at 5 lux.\n\n- Camera: 38%\n- ToF: 96%\n"
 
-# The open page in the switcher is marked by its tint, weight, a check and aria-current (#431): no generated ::before box.
+# The open page in the tree is marked by its raised row and aria-current (#431, C-83): no generated ::before box.
 DOT = r"""(selector) => {
   const el = document.querySelector(selector);
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
@@ -174,10 +174,18 @@ class WikiPanesJourney(unittest.TestCase):
         page.get_by_role("button", name="Page actions").click()
         page.get_by_role("menu", name="Page actions").get_by_role("menuitem", name=item).click()
 
-    def switcher(self, page: Page):
-        """Opens the title's page switcher."""
-        page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button").click()
-        return page.get_by_role("dialog", name=f"Pages in {PROJECT}")
+    def tree(self, page: Page):
+        """The space's page tree (C-83): its column beside the page, the tree over the page from its rail (1000 px and under), or the
+        phone's Pages sheet, which the tree button above the title opens."""
+        sheet = page.locator(".wiki-head").get_by_role("button", name="Pages")
+        if sheet.count():
+            sheet.click()
+            return page.get_by_role("dialog", name="Pages")
+        rail = page.get_by_role("button", name="Show pages")
+        if rail.count():
+            rail.click()
+            return page.get_by_role("dialog", name="Pages")
+        return page.get_by_role("navigation", name="Pages")
 
     def measure(self, page: Page, selector: str, minimum: float = 4.5, **spec) -> dict:
         # Check opacity and measure in the same browser task: a separate evaluation can land
@@ -238,22 +246,23 @@ class WikiPanesJourney(unittest.TestCase):
 
     # ---------------------------------------------------------------- the page
 
-    def test_02_wiki_tab_opens_a_page_and_the_title_switches_pages(self) -> None:
+    def test_02_wiki_tab_opens_a_page_and_the_tree_switches_pages(self) -> None:
         page = self.page("owner")
         page.goto(f"/projects/{self.project_id}/docs")
         expect(page).to_have_url(re.compile(re.escape(self.url("lamp")) + "$"))
         expect(page.get_by_role("heading", level=2, name=LAMP)).to_be_visible()
         expect(page.get_by_role("navigation", name="Wiki pages")).to_have_count(0)
-        pages = self.switcher(page)
-        expect(pages.get_by_role("link")).to_have_text([WIRING, LAMP, PARTS])
-        expect(pages.get_by_role("link", name=LAMP)).to_have_attribute("aria-current", "page")
-        self.assertEqual(page.evaluate(DOT, '.wiki-menu__row[aria-current="page"]')["content"], "none", "no pseudo-element dot beside the open page (#431)")
+        pages = self.tree(page)
+        # The pages in their places: as they were made, every one at the top level.
+        expect(pages.get_by_role("treeitem")).to_have_text([WIRING, PARTS, LAMP])
+        expect(pages.get_by_role("treeitem", name=LAMP)).to_have_attribute("aria-current", "page")
+        self.assertEqual(page.evaluate(DOT, '.wiki-tree__row[aria-current="page"]')["content"], "none", "no pseudo-element dot beside the open page (#431)")
         pages.get_by_label("Find a page").fill("zzz")
         expect(pages).to_contain_text("No page matches “zzz”.")
         pages.get_by_label("Find a page").fill("parts")
-        pages.get_by_role("link", name=PARTS).click()
+        pages.get_by_role("treeitem", name=PARTS).click()
         expect(page.get_by_role("heading", level=2, name=PARTS)).to_be_visible()
-        expect(pages).to_have_count(0)
+        expect(pages.get_by_role("treeitem", name=PARTS)).to_have_attribute("aria-current", "page")
         # The Wiki tab comes back to the page last open in this tab.
         page.goto(f"/projects/{self.project_id}/tasks")
         page.goto(f"/projects/{self.project_id}/docs")
@@ -282,10 +291,10 @@ class WikiPanesJourney(unittest.TestCase):
         wait_until_shared(page)
         expect(text).to_contain_text("The spare sensor stays in the drawer.")
 
-    def test_04_new_page_from_the_switcher(self) -> None:
+    def test_04_new_page_from_the_tree(self) -> None:
         page = self.page("owner")
         page.goto(self.url("lamp"))
-        pages = self.switcher(page)
+        pages = self.tree(page)
         pages.get_by_role("button", name="New page").click()
         pages.get_by_label("Name of the new page").fill("Bench test log")
         page.keyboard.press("Enter")
@@ -301,9 +310,9 @@ class WikiPanesJourney(unittest.TestCase):
         doc = saved_version(page, created["id"], "38% of gestures")
         self.assertEqual(doc["body"], "## Monday\n\n- 38% of gestures at 5 lux with the camera")
         expect(page.locator(".cm-md-h2")).to_have_text("Monday")
-        pages = self.switcher(page)
-        expect(pages.get_by_role("link", name="Bench test log")).to_have_attribute("aria-current", "page")
-        expect(pages.get_by_role("link")).to_have_count(4)
+        pages = self.tree(page)
+        expect(pages.get_by_role("treeitem", name="Bench test log")).to_have_attribute("aria-current", "page")
+        expect(pages.get_by_role("treeitem")).to_have_count(4)
 
     def typed_ahead_is_kept(self, page: Page, title: str, typed: str) -> None:
         """The new page `title` holds exactly `typed`: in its editor, which has the caret, in its saved version and after a reload."""
@@ -613,12 +622,12 @@ class WikiPanesJourney(unittest.TestCase):
                     box = control.bounding_box()
                     self.assertGreaterEqual(box["height"], 44)
                     self.assertLessEqual(box["x"] + box["width"], size["width"])
-                pages = self.switcher(page)
-                expect(pages.get_by_role("link", name=LAMP)).to_have_attribute("aria-current", "page")
+                pages = self.tree(page)
+                expect(pages.get_by_role("treeitem", name=LAMP)).to_have_attribute("aria-current", "page")
                 box = pages.bounding_box()
                 self.assertGreaterEqual(box["x"], 0)
                 self.assertLessEqual(box["x"] + box["width"], size["width"])
-                shot(page, f"wiki-switcher-{size['width']}")
+                shot(page, f"wiki-pages-{size['width']}")
                 page.keyboard.press("Escape")
                 page.get_by_role("button", name="Contents").click()
                 expect(page.get_by_role("menu", name="Contents").get_by_role("menuitem")).to_have_text(["What we want", "What we test", "Running it", "Privacy"])
@@ -632,16 +641,16 @@ class WikiPanesJourney(unittest.TestCase):
                 page.goto(self.url("lamp"))
                 expect(page.locator("html")).to_have_attribute("data-theme", theme)
                 wait_until_shared(page)
-                for selector in (".wiki-head__meta", ".wiki-switch__t", ".wiki-editor .cm-line", ".wiki-editor .cm-md-h2", ".wiki-editor .cm-md-pre"):
+                for selector in (".wiki-head__meta", ".wiki-title__edit", ".wiki-editor .cm-line", ".wiki-editor .cm-md-h2", ".wiki-editor .cm-md-pre"):
                     self.measure(page, selector)
                 self.measure(page, ".wiki-head__btn", 3)
-                self.measure(page, ".wiki-switch svg", 3)
+                self.measure(page, ".wiki-tree__btn", 3)
                 page_ref = page.locator(".wiki-editor a.doc-page").first
                 expect(page_ref.locator("svg")).to_have_count(1)
                 expect(page_ref).not_to_have_css("background-color", "rgba(0, 0, 0, 0)")
                 self.measure(page, ".wiki-editor a.doc-page")
-                self.switcher(page)
-                for selector in (".wiki-menu__row:not([aria-current])", '.wiki-menu__row[aria-current="page"]', ".wiki-find input"):
+                self.tree(page)
+                for selector in (".wiki-tree__row:not([aria-current]) .wiki-tree__t", '.wiki-tree__row[aria-current="page"] .wiki-tree__t', ".wiki-tree__find input"):
                     self.measure(page, selector)
                 shot(page, f"wiki-desktop-1440-{theme}")
                 page.keyboard.press("Escape")
@@ -672,7 +681,7 @@ class WikiPanesJourney(unittest.TestCase):
         wait_until_shared(page)
         # The menu names it, and nothing is deleted before the OK.
         page.get_by_role("button", name="Page actions").click()
-        expect(page.get_by_role("menu", name="Page actions").get_by_role("menuitem")).to_have_text(["History", "Copy link", "Export", "Import a Markdown file", "Rename page", "Delete page"])
+        expect(page.get_by_role("menu", name="Page actions").get_by_role("menuitem")).to_have_text(["History", "Copy link", "Export", "Import a Markdown file", "Rename page", "Move to…", "Delete page"])
         page.get_by_role("menuitem", name="Delete page").click()
         dialog = page.get_by_role("alertdialog", name="Delete Scratch notes?")
         expect(dialog).to_contain_text("will be deleted for everyone in this space")
@@ -736,7 +745,7 @@ class WikiPanesJourney(unittest.TestCase):
                 return
         self.fail("the page kept changing")
 
-    def test_14_a_page_deleted_while_it_is_open_says_so_and_leaves_the_switcher(self) -> None:
+    def test_14_a_page_deleted_while_it_is_open_says_so_and_leaves_the_tree(self) -> None:
         owner = self.page("owner")
         typed = self.scratch_page(owner, "Shared scratch")
         watched = self.scratch_page(owner, "Watched scratch")
@@ -759,7 +768,7 @@ class WikiPanesJourney(unittest.TestCase):
         for doc in (typed, watched):
             self.delete_page(owner, doc["id"])
         self.delete_page(writing, racing["id"])
-        # The page says it was deleted: no "access ended", no editor, and no switcher entry. The text Marek typed is his to copy.
+        # The page says it was deleted: no "access ended", no editor, and no row in the tree. The text Marek typed is his to copy.
         gone = writing.locator("[data-page-gone]")
         expect(gone.get_by_role("heading", name="This page was deleted")).to_be_visible()
         expect(gone).to_contain_text("Shared scratch")
@@ -774,30 +783,30 @@ class WikiPanesJourney(unittest.TestCase):
         expect(hubert.locator("[data-page-gone]").get_by_role("heading", name="This page was deleted")).to_be_visible()
         expect(hubert.get_by_role("alertdialog")).to_have_count(0)
         expect(hubert.get_by_text("That didn’t work")).to_have_count(0)
-        # Back to the Wiki lands on another page, and the switcher does not list the deleted ones.
+        # Back to the Wiki lands on another page, and the tree does not list the deleted ones.
         writing.get_by_role("link", name="Back to the Wiki").click()
         expect(writing.locator("[data-page-gone]")).to_have_count(0)
         expect(writing.get_by_role("heading", level=2).first).to_be_visible()
-        pages = self.switcher(writing)
-        expect(pages.get_by_role("link").first).to_be_visible()
+        pages = self.tree(writing)
+        expect(pages.get_by_role("treeitem").first).to_be_visible()
         for title in ("Shared scratch", "Watched scratch", "Racing scratch"):
-            expect(pages.get_by_role("link", name=title)).to_have_count(0)
+            expect(pages.get_by_role("treeitem", name=title)).to_have_count(0)
         for doc in (typed, watched, racing):
             self.api(writing, "GET", f"/api/v1/docs/{doc['id']}", status=404)
 
-    def test_15_a_page_deleted_while_the_switcher_is_open_leaves_it_at_once(self) -> None:
+    def test_15_a_page_deleted_while_the_tree_is_open_leaves_it_at_once(self) -> None:
         owner = self.page("owner")
         going = self.scratch_page(owner, "Going scratch")
         staying = self.scratch_page(owner, "Staying scratch")
         reading = self.page("partner")
         reading.goto(f"/projects/{self.project_id}/docs/{staying['id']}")
         wait_until_shared(reading)
-        pages = self.switcher(reading)
-        expect(pages.get_by_role("link", name="Going scratch")).to_be_visible()
-        # Someone else deletes a page while the list is open: the list drops it without being closed or opened again (#1021).
+        pages = self.tree(reading)
+        expect(pages.get_by_role("treeitem", name="Going scratch")).to_be_visible()
+        # Someone else deletes a page while the tree is open: it drops it without a reload (#1021, C-83 live).
         self.delete_page(owner, going["id"])
-        expect(pages.get_by_role("link", name="Going scratch")).to_have_count(0)
-        expect(pages.get_by_role("link", name="Staying scratch")).to_have_attribute("aria-current", "page")
+        expect(pages.get_by_role("treeitem", name="Going scratch")).to_have_count(0)
+        expect(pages.get_by_role("treeitem", name="Staying scratch")).to_have_attribute("aria-current", "page")
         expect(pages).to_be_visible()
 
 

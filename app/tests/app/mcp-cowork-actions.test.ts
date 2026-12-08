@@ -74,7 +74,7 @@ test('the co-work tools are registered as changes, listed with their operation a
   for (const { name } of COWORK_TOOLS) assert.ok(COWORK_PLAYBOOK.modules.some((module) => module.tools.includes(name)), `${name} is declared`);
   const catalog = capabilities.map((item) => item.name);
   assert.deepEqual(coworkPlaybookTools().filter((name) => !catalog.includes(name)), []);
-  assert.equal(COWORK_PLAYBOOK.version, '1.17.0');
+  assert.equal(COWORK_PLAYBOOK.version, '1.18.0');
   assert.ok(!(codex.bootstrap.gaps as string[]).includes('coordination_unavailable'), 'unit creation, claims and completion exist');
 
   // An agent with Ask me first on (#1419) is told its change tools are available: a change waits for its owner's OK, it is never hidden.

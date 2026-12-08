@@ -23,7 +23,8 @@ test('standing doc grants start and edit a project doc as the agent at the read 
   assert.deepEqual(capabilities.filter((item) => item.operation?.startsWith('doc.')).map(({ name, operation, classes, available }) => ({ name, operation, classes, available })),
     [{ name: 'flux_create_doc', operation: 'doc.create', classes: ['execute', 'plan'], available: true },
       { name: 'flux_update_doc', operation: 'doc.update', classes: ['execute', 'plan'], available: true },
-      { name: 'flux_delete_doc', operation: 'doc.delete', classes: ['execute', 'plan'], available: true }]);
+      { name: 'flux_delete_doc', operation: 'doc.delete', classes: ['execute', 'plan'], available: true },
+      { name: 'flux_move_doc', operation: 'doc.move', classes: ['execute', 'plan'], available: true }]);
   const first = randomUUID();
   const started = { ...base(f, 'plan', first), sources: [f.source],
     doc: { title: 'Battery notes', body: 'Measured **four hours** against [the plan](flux:doc/00000000-0000-4000-8000-000000000000).' } };
@@ -158,4 +159,33 @@ test('a page an agent writes keeps its tables tables: rows parted by blank lines
   const whole = '| a | b |\n| --- | --- |\n| 1 | 2 |\n\n```\n| x |\n\n| --- |\n```';
   const saved = expect(await f.owner.request('PATCH', `/api/v1/docs/${String(created.docId)}`, { body: { body: whole }, headers: { 'if-match': `"${doc.version}"` } }), 200) as unknown as Doc;
   assert.equal(saved.body, whole, 'a whole table and a code block are untouched');
+});
+
+test('an agent works in the page tree: a page under another, a move that changes no text, and the Wiki listed as the tree (C-83, #1649)', async () => {
+  const f = await actionScene(pool);
+  const rules = toolValue(await f.tool('flux_create_doc', { ...base(f, 'plan'), doc: { title: 'Lending rules', body: 'How we lend tools.' } }));
+  const deposits = toolValue(await f.tool('flux_create_doc', { ...base(f, 'plan'), doc: { title: 'Deposits', body: 'Ten euro a tool.', parentId: String(rules.docId) } }));
+  assert.equal((await getDoc(f, String(deposits.docId))).parentId, rules.docId, 'made under the page it named');
+  assert.equal(toolFailure(await f.tool('flux_create_doc', { ...base(f, 'plan'), doc: { title: 'Stray', parentId: randomUUID() } })).code, 'PARENT_NOT_FOUND');
+
+  // The list is the tree: each page after the page it is under, with its parent and depth.
+  type Listed = { id: string; title: string; parentId: string | null; depth: number };
+  const listed = () => f.tool('flux_list_docs', { projectId: f.projectId }).then((answer) => toolValue(answer).items as Listed[]);
+  const tree = (items: Listed[]) => items.filter((item) => item.id === rules.docId || item.id === deposits.docId).map((item) => [item.title, item.parentId, item.depth]);
+  assert.deepEqual(tree(await listed()), [['Lending rules', null, 0], ['Deposits', rules.docId, 1]]);
+  const order = (await listed()).map((item) => item.id);
+  assert.equal(order.indexOf(String(deposits.docId)), order.indexOf(String(rules.docId)) + 1, 'a page comes right after the page it is under');
+
+  // A move: the place only, no text, no version; a retry with its command id is the same move; a page never goes under its own pages.
+  const move = { ...base(f, 'execute'), docId: String(rules.docId), parentId: String(deposits.docId) };
+  assert.equal(toolFailure(await f.tool('flux_move_doc', move)).code, 'PAGE_UNDER_ITSELF');
+  const up = { ...base(f, 'execute'), docId: String(deposits.docId), parentId: null };
+  const done = toolValue(await f.tool('flux_move_doc', up));
+  assert.deepEqual([done.docId, done.parentId, done.version, done.replayed], [deposits.docId, null, 1, false]);
+  assert.deepEqual(toolValue(await f.tool('flux_move_doc', up)), { ...done, replayed: true });
+  const doc = await getDoc(f, String(deposits.docId));
+  assert.deepEqual([doc.parentId, doc.version, doc.body], [null, 1, 'Ten euro a tool.']);
+  assert.equal(await versions(String(deposits.docId)), 1, 'no version');
+  assert.equal((await pool.query(`SELECT count(*)::int AS n FROM events WHERE kind = 'project.doc_moved.v1' AND data->>'docId' = $1`, [deposits.docId])).rows[0].n, 1);
+  assert.deepEqual(tree(await listed()).map(([title, , depth]) => [title, depth]).sort(), [['Deposits', 0], ['Lending rules', 0]]);
 });

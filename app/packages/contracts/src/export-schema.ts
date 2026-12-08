@@ -47,7 +47,7 @@ const baseExportSchema = {
     },
     conversation: object({ id, createdBy: ref('actor'), createdAt: time, messages: list(ref('message')) }),
     docVersion: object({ version: count, title: text, body: text, url: nullable(text), reason: text, author: ref('actor'), createdAt: time }),
-    doc: object({ id, createdBy: ref('actor'), createdAt: time, currentVersion: count, file: { type: 'string', pattern: '^docs/[^/]+\\.md$' }, versions: { ...list(ref('docVersion')), minItems: 1 } }),
+    doc: object({ id, createdBy: ref('actor'), createdAt: time, currentVersion: count, parentId: nullable(id), position: { type: 'integer', minimum: 0 }, file: { type: 'string', pattern: '^docs/[^/]+\\.md$' }, versions: { ...list(ref('docVersion')), minItems: 1 } }),
     thought: object({
       id, text, x: { type: 'integer' }, y: { type: 'integer' }, width: { type: 'integer' }, height: { type: 'integer' },
       shape: { enum: ['card', 'pill', 'circle'] }, createdBy: ref('actor'), version: count, createdAt: time,

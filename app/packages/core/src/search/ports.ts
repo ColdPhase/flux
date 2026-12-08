@@ -141,4 +141,6 @@ export interface SearchPorts<C> {
   cursors: SearchCursors;
   /** C-74 (#1615): which of a page's messages are pinned in their conversation. Absent, no row is marked. */
   pins?: { pinnedAmong(messageIds: readonly string[]): Promise<Set<string>> };
+  /** C-83 (#1649): the titles of the pages above each Wiki page found, the top first; a top-level page has none. Absent, no path is shown. */
+  docPaths?: { pathsOf(pages: readonly { id: string; projectId: string }[]): Promise<Map<string, string[]>> };
 }

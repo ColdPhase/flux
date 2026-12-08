@@ -715,6 +715,12 @@ export const projectMaterials = pgTable('project_materials', {
   currentVersion: integer('current_version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * The page tree (C-83, #1649, migration 0118): the page this one is under (a page of the same space; null at the top level) and its place
+   * among its siblings. Beside the page, never in its text: a move makes no version. Siblings read by place, then title, then id.
+   */
+  parentId: uuid('parent_id'),
+  position: integer('position').notNull().default(0),
 }, (table) => [
   unique().on(table.workspaceId, table.projectId, table.id),
   foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),

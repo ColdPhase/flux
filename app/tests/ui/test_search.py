@@ -497,8 +497,8 @@ class SearchJourney(unittest.TestCase):
                 assert row is not None
                 self.assertGreaterEqual(tasks.locator("xpath=..").bounding_box()["y"], row["y"] + row["height"], "the Tasks search is on its own line, under Board | List and Mine")
                 page.goto(f"/projects/{lamp}/docs/{self.ids['doc']}")
-                page.locator(".wiki-switch__t").first.click()
-                self.assert_pill(page.get_by_label("Find a page"), f"Find a page at {width}")
+                page.locator(".wiki-head").get_by_role("button", name="Pages").click()
+                self.assert_pill(page.get_by_role("dialog", name="Pages").get_by_label("Find a page"), f"Find a page at {width}")
                 page.goto("/dm/new")
                 self.assert_pill(page.get_by_placeholder("Find people by name or email"), f"Find people at {width}")
                 if width == 390:

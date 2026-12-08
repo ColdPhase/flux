@@ -203,7 +203,8 @@
   }
 }
 @media (min-width: 1600px) { :root { --space-page: 44px; } }
-/* Spokój: large screens keep the panel at 480 px; the extra width is margin, never a third column. */
+/* Spokój: large screens keep the panel at 480 px; the extra width is margin, never a third column. The Wiki is its one exception: its page
+   tree is a column between the sidebar and the page (C-83, #1649). */
 @media (min-width: 1920px) { :root { --panel-w: 480px; } }
 
 @media (pointer: coarse) {

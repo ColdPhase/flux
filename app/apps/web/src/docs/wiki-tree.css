@@ -1,0 +1,85 @@
+/* The Wiki's page tree (C-83, #1649; design guide "Wiki"): a 240 px column inside the space's card, on its background with a hairline on
+   its right; a 48 px rail when folded; over the page when the rules folded it; the "Pages" sheet on the phone. Rows are 32 px of 13 px text,
+   16 px further in per level; the current page is drawn as the sidebar's current space. */
+
+.wiki-layout { position: relative; flex: 1; min-height: 0; display: flex; }
+.wiki-tree {
+  position: relative; flex: none; display: flex; flex-direction: column; width: 240px; min-height: 0;
+  padding: 12px 10px 12px 8px; border-right: 1px solid var(--line); font-size: var(--fs-md);
+}
+.wiki-tree--rail { width: 48px; padding: 12px 8px; }
+/* Opened over the page from the rail (1000 px and under, or no room beside the page): it lies over the rail, as the drawer does. */
+.wiki-tree--float { position: absolute; z-index: var(--z-menu); top: 0; bottom: 0; left: 0; background: var(--bg); box-shadow: var(--sh-pop); border-right: 0; }
+
+.wiki-tree__top { flex: none; display: flex; align-items: center; gap: 6px; }
+/* The tree button is drawn bare whether the column is open or folded (the open column says it); it fills only under the pointer. */
+.wiki-tree__btn, .wiki-tree__btn[aria-expanded="true"] { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-sm); background: none; color: var(--t2); }
+@media (hover: hover) { .wiki-tree__btn:hover { background: var(--hov); color: var(--t1); } }
+.wiki-find.wiki-tree__find { flex: 1; min-width: 0; margin: 0; }
+.wiki-tree__scroll { flex: 1; min-height: 0; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; }
+
+.wiki-tree__list { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.wiki-tree__row {
+  position: relative; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 calc(4px + var(--depth, 0) * 16px);
+  border-radius: var(--r-sm); color: var(--t1); cursor: pointer; outline: none; -webkit-user-select: none; user-select: none;
+}
+@media (hover: hover) { .wiki-tree__row:hover { background: var(--hov); } }
+.wiki-tree__row:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+.wiki-tree__row[aria-current="page"] { background: var(--el); box-shadow: var(--sh-raise); }
+.wiki-tree__row[aria-current="page"]:focus-visible { box-shadow: var(--sh-raise), inset 0 0 0 2px var(--ring); }
+/* The match ↑ ↓ point at while finding: Enter opens it. */
+.wiki-tree__row.is-active { background: var(--hov); }
+.wiki-tree__row.is-dragged { opacity: .5; }
+/* Where a dragged page lands: under the row (its fill), or beside it (a line before or after it). */
+.wiki-tree__row.is-drop-onto { background: var(--hov); box-shadow: inset 0 0 0 1px var(--line2); }
+.wiki-tree__row:is(.is-drop-before, .is-drop-after)::after {
+  content: ""; position: absolute; left: calc(4px + var(--depth, 0) * 16px); right: 4px; height: 2px; border-radius: 1px; background: var(--t1); pointer-events: none;
+}
+.wiki-tree__row.is-drop-before::after { top: -1.5px; }
+.wiki-tree__row.is-drop-after::after { bottom: -1.5px; }
+
+.wiki-tree__tw { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 6px; color: var(--t3); }
+button.wiki-tree__tw:hover { color: var(--t1); }
+.wiki-tree__t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+/* "+": a new page under this one, shown on the row under the pointer (and the one the keyboard is on). */
+.wiki-tree__add { flex: none; display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--t1); }
+.wiki-tree__add:hover { background: var(--act); }
+@media (hover: hover) { .wiki-tree__row:hover > .wiki-tree__add { display: grid; } }
+.wiki-tree__row:focus-visible > .wiki-tree__add { display: grid; }
+.wiki-tree__naming { padding: 2px 0 4px calc(4px + var(--depth, 0) * 16px); }
+.wiki-tree__empty { padding: 8px 6px; color: var(--t3); }
+
+.wiki-tree__foot { flex: none; padding: 8px 0 0 6px; }
+.wiki-tree__new {
+  display: flex; align-items: center; gap: 8px; height: 32px; margin-left: -2px; padding: 0 10px 0 8px; border-radius: var(--r-sm);
+  color: var(--t1); font: inherit; transition: var(--tr-fill);
+}
+.wiki-tree__new > svg { color: var(--t2); }
+@media (hover: hover) { .wiki-tree__new:hover { background: var(--hov); } }
+.wiki-newpage--tree { flex-wrap: wrap; padding: 0; }
+.wiki-newpage--tree .wiki-newpage__field { flex-basis: 120px; }
+
+/* ⋯ › Move to…: the tree as a picker with "Top level" first. */
+.wiki-move__list { display: flex; flex-direction: column; max-height: min(420px, 56vh); overflow-y: auto; margin: 0 -6px; font-size: var(--fs-md); }
+.wiki-move__row { padding-left: calc(10px + var(--depth, 0) * 16px); }
+.wiki-move__row:disabled { color: var(--t3); cursor: not-allowed; }
+@media (hover: hover) { .wiki-move__row:disabled:hover { background: none; } }
+.wiki-move__row[aria-current="true"] { font-weight: 500; }
+
+/* The phone's "Pages" sheet: a grabber, "Pages" and ×, Find a page, the tree in 44 px rows, New page at the bottom. */
+.ui-overlay--bottom .ui-overlay__surface.wiki-pages-sheet { display: flex; flex-direction: column; height: min(72dvh, calc(100dvh - env(safe-area-inset-top) - 12px)); overflow: hidden; padding-top: 0; padding-bottom: 0; }
+/* "Pages" and × sit beside the grabber's 44 px target, as drawn: the title row starts under the grabber's bar. */
+.wiki-pages-sheet__head { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: -12px -4px 8px 4px; }
+.wiki-pages-sheet__head h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; color: var(--t1); }
+.wiki-pages-sheet .wiki-tree__find { flex: none; }
+.wiki-pages-sheet__tree { flex: 1; min-height: 0; margin: 12px -2px 0; overflow-y: auto; overscroll-behavior: contain; }
+.wiki-pages-sheet__foot { flex: none; margin: 0 -16px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.wiki-tree__list--touch .wiki-tree__row { height: 44px; padding-left: calc(var(--depth, 0) * 20px); padding-right: 0; font-size: var(--fs-base); }
+.wiki-tree__list--touch .wiki-tree__row[aria-current="page"] { background: var(--sub); box-shadow: none; }
+/* ▸/▾ in a 44 px target whose glyph stands 13 px into the row, and the title 32 px in, as drawn; the target reaches past both edges. */
+.wiki-tree__list--touch .wiki-tree__tw { width: 44px; height: 44px; margin: 0 -9px; border-radius: var(--r-sm); }
+.wiki-tree__list--touch .wiki-tree__add { display: grid; width: 44px; height: 44px; border-radius: var(--r-sm); }
+.wiki-tree__list--touch .wiki-tree__naming { padding-left: calc(8px + var(--depth, 0) * 20px); }
+.wiki-pages-sheet .wiki-tree__new { height: 44px; gap: 12px; margin-left: 0; padding: 0 12px 0 0; }
+.wiki-pages-sheet .wiki-tree__new > svg { box-sizing: content-box; padding: 10px; border-radius: var(--r-sm); background: var(--sub); color: var(--t1); }
+.wiki-head__pages { margin-left: -12px; }

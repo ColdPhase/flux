@@ -96,6 +96,10 @@ export interface ProjectExportDoc {
   createdBy: ExportActor;
   createdAt: string;
   currentVersion: number;
+  /** The page it is under in the space's tree (C-83), null at the top level. */
+  parentId: string | null;
+  /** Its place among the pages under the same parent; equal places read by title. */
+  position: number;
   /** Bundle path of the current text as Markdown. */
   file: string;
   /** Oldest first. */

@@ -301,7 +301,8 @@ class ProjectSurfaceJourney(unittest.TestCase):
         expect(tabs.get_by_role("tab", name=re.compile("^Map"))).to_have_count(0)
         tabs.get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(page).to_have_url(re.compile(rf"/docs/{self.ids['doc']}$"))
-        # The Wiki is the page alone (F-026 Wiki): its title is the page switcher, not a link in a pages column (#869, #946).
+        # The Wiki is the page beside its page tree (C-83, #1649): the open page is current in the tree, and the title is only the title.
+        expect(page.get_by_role("tree", name="Pages in Gesture lamp").get_by_role("treeitem", name=re.compile("What we learned about low light"))).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("heading", level=2).get_by_role("button", name=re.compile("What we learned about low light"))).to_be_visible()
         tabs.get_by_role("tab", name=re.compile("^Conversation")).click()
         expect(page, "Conversation returns to the open conversation").to_have_url(conversation_url)
@@ -315,12 +316,12 @@ class ProjectSurfaceJourney(unittest.TestCase):
         view_tab(page, "Wiki")
         expect(page).to_have_url(re.compile(rf"/docs/{self.ids['doc']}$"))
         expect(page.get_by_role("button", name="Page actions", exact=True)).to_be_visible()
-        # The space's pages are in the switcher the title opens: the notes page and the two sources saved before it (#1508).
-        page.get_by_role("heading", level=2).get_by_role("button", name=re.compile("What we learned about low light")).click()
-        switcher = page.get_by_role("dialog", name="Pages in Gesture lamp")
-        expect(switcher.get_by_role("list", name="Pages").get_by_role("link")).to_have_count(3)
+        # On a phone the space's pages are in the Pages sheet the tree button opens: the notes page and the two sources saved before it (#1508).
+        page.locator(".wiki-head").get_by_role("button", name="Pages").click()
+        sheet = page.get_by_role("dialog", name="Pages")
+        expect(sheet.get_by_role("treeitem")).to_have_count(3)
         page.keyboard.press("Escape")
-        expect(switcher).to_have_count(0)
+        expect(sheet).to_have_count(0)
         # At 320px the four views still fit in their row under the title (#873): the current one is marked there.
         current = page.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki"))
         expect(current).to_have_attribute("aria-current", "page")

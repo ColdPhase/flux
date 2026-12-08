@@ -11,7 +11,7 @@ import type { MessageFile } from './files.js';
  */
 export const ASSISTANT_RUN_EFFECT_TOOLS = [
   'flux_create_task', 'flux_update_task', 'flux_propose_decision', 'flux_create_unit',
-  'flux_create_doc', 'flux_update_doc', 'flux_delete_doc',
+  'flux_create_doc', 'flux_update_doc', 'flux_delete_doc', 'flux_move_doc',
   'flux_attach_image',
   // #1437: a file the run made or wrote, attached to its answer like its asker's own upload.
   'flux_attach_file',
@@ -157,6 +157,7 @@ const PHRASES: Record<string, { phrase: string; verb: string; noun: string }> = 
   'doc.create': { phrase: 'add', verb: 'Add', noun: 'page' },
   'doc.update': { phrase: 'edit', verb: 'Edit', noun: 'page' },
   'doc.delete': { phrase: 'delete', verb: 'Delete', noun: 'page' },
+  'doc.move': { phrase: 'move', verb: 'Move', noun: 'page' },
   'conversation.create': { phrase: 'post', verb: 'Post', noun: 'message' },
   'conversation.reply': { phrase: 'post', verb: 'Post', noun: 'message' },
   'cowork.unit.create': { phrase: 'hand off', verb: 'Hand off', noun: 'task' },
@@ -233,6 +234,7 @@ export function assistantDoneWords(change: { operation: string; objectType: Assi
   if (change.operation === 'doc.update') return `updated ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'doc.create') return `added ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'doc.delete') return `deleted ${DONE_NOUNS.doc} ${title}`.trim();
+  if (change.operation === 'doc.move') return `moved ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'answer.picture.attach') return `attached ${DONE_NOUNS.picture} ${title}`.trim();
   if (change.operation === 'answer.file.attach') return `attached ${title || 'a file'}`.trim();
   const past = assistantPastPhrase(change.phrase);

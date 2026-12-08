@@ -200,6 +200,30 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
       });
     });
 
+    test(`${tag}: every Wiki page becomes a top-level page of the tree, with its versions and text, and the tree takes new pages (C-83, #1649)`, async () => {
+      await withReleasedDatabase(release, async (url) => {
+        const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
+        try {
+          const count = async (sql: string) => (await pool.query(sql)).rows[0].n as number;
+          const before = { pages: await count('SELECT count(*)::int AS n FROM project_materials'), versions: await count('SELECT count(*)::int AS n FROM project_material_versions'),
+            spaces: await count('SELECT count(DISTINCT project_id)::int AS n FROM project_materials') };
+          assert.ok(before.pages >= 2 && before.versions > before.pages, `the dump of ${tag} holds pages with history: ${JSON.stringify(before)}`);
+          assert.equal((await migrator(url)).code, 0);
+          const after = { pages: await count('SELECT count(*)::int AS n FROM project_materials'), versions: await count('SELECT count(*)::int AS n FROM project_material_versions'),
+            spaces: await count('SELECT count(DISTINCT project_id)::int AS n FROM project_materials'),
+            topLevel: await count('SELECT count(*)::int AS n FROM project_materials WHERE parent_id IS NULL AND position = 0') };
+          // The counts, as the upgrade evidence prints them.
+          console.log(`${tag} wiki tree upgrade: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
+          assert.deepEqual(after, { ...before, topLevel: before.pages }, 'every page is a top-level page at place 0; no page or version is lost');
+          // The upgraded tree takes a page under one of its pages, and refuses a page under itself.
+          const { id, project_id: projectId, workspace_id: workspaceId } = (await pool.query('SELECT id, project_id, workspace_id FROM project_materials LIMIT 1')).rows[0];
+          await pool.query('UPDATE project_materials SET parent_id = $1 WHERE project_id = $2 AND id <> $1 AND workspace_id = $3 AND id IN (SELECT id FROM project_materials WHERE project_id = $2 AND id <> $1 LIMIT 1)',
+            [id, projectId, workspaceId]);
+          await assert.rejects(pool.query('UPDATE project_materials SET parent_id = id WHERE id = $1', [id]), /project_materials_parent_not_self/);
+        } finally { await pool.end(); }
+      });
+    });
+
     test(`${tag}: a migration that works on an empty database and fails on this data is caught (negative control)`, async () => {
       const breaking = 'ALTER TABLE project_messages ADD CONSTRAINT upgrade_check_no_messages CHECK (false)';
       await withReleasedDatabase(null, async (emptyUrl) => {

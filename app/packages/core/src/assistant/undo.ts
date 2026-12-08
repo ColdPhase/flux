@@ -17,7 +17,12 @@ export type UndoPlan =
     /** A line a run put in a task's thread (#923, #938): its agent's owner can always delete it (TA-3), whoever answered it since. */
     thread?: boolean }
   /** A hand-off to the owner's agent: Undo cancels exactly this unit while it is untouched and was never claimed. */
-  | { kind: 'handoff'; unitId: string; taskId: string; creationVersion: number };
+  | { kind: 'handoff'; unitId: string; taskId: string; creationVersion: number }
+  /**
+   * A page the agent moved in its space's tree (C-83): Undo puts it back under `from.parentId`, after `from.after`, while it is still under
+   * `parentId`, where the agent put it.
+   */
+  | { kind: 'place'; parentId: string | null; from: { parentId: string | null; after: string | null } };
 
 export interface UndoRecord { plan: UndoPlan; before: string | null; after: string | null }
 

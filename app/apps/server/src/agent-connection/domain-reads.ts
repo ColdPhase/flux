@@ -119,8 +119,9 @@ export function registerAgentDomainReads(server: AgentToolRegistrar, db: Databas
   }));
 
   server.registerTool('flux_list_docs', { title: 'List project wiki',
-    description: 'The space\'s Wiki: a page of titles, versions and states, newest change first. For how, what or why in the space, look here before you say you do not know.',
-    inputSchema: projectPage, annotations }, ({ projectId, ...query }, call) => result(call, projectId, async ({ tx, principal }) => citedItems('doc', await docUseCases(tx).listProjectDocs(principal, projectId, capped(call, query)))));
+    description: 'The space\'s Wiki as its page tree (C-83): titles, versions and states in the tree\'s order, each page after the page it is under, '
+      + 'with parentId (null at the top level) and depth (0 at the top level). For how, what or why in the space, look here before you say you do not know.',
+    inputSchema: projectPage, annotations }, ({ projectId, ...query }, call) => result(call, projectId, async ({ tx, principal }) => citedItems('doc', await docUseCases(tx).listTree(principal, projectId, capped(call, query)))));
   server.registerTool('flux_get_doc', { title: 'Read project wiki text',
     description: 'Read a Wiki page in 20,000-character pages; continue with nextOffset and the same version. For a how, what or why question about the space, read the page that fits, '
       + 'not only a search snippet. To cite it, copy its cite, or with a section from its sections (first page, in order) [doc:ID#2].',

@@ -78,6 +78,15 @@ export async function undoChange(db: Database, row: AssistantChangeRow, by: Prin
           if (restored > current.version) restoredVersion = restored;
           break;
         }
+        case 'doc.move': {
+          // Back where it was (C-83), while it is still where the agent put it and the page it was under is still there.
+          if (plan.kind !== 'place') throw new Since(NOT_UNDOABLE);
+          const page = gone(await rows.doc(id!)) as { parentId: string | null };
+          if ((page.parentId ?? null) !== plan.parentId) throw new Since();
+          if (plan.from.parentId && !await rows.doc(plan.from.parentId)) throw new Since('Already gone');
+          await docs.moveDoc(owner, id!, { parentId: plan.from.parentId, after: plan.from.after });
+          break;
+        }
         case 'cowork.unit.create': {
           if (plan.kind !== 'handoff') throw new Since(NOT_UNDOABLE);
           const cancelled = await cancelOwnerAssistantUnitInTransaction(tx, by, { workspaceId: row.workspaceId, projectId: row.projectId,
