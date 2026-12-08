@@ -18,6 +18,8 @@ export type MdInline = string
   | { tag: 'a'; href: string; children: MdInline[] }
   /** A `flux:` reference of a Wiki page's text: the renderer draws it from the page's mentions, as a chip or a quiet missing word. */
   | { tag: 'ref'; type: string; id: string; children: MdInline[] }
+  /** A picture or file of the page (`![caption](flux:file/<id>)`, `[name](flux:file/<id>)`, C-85): the renderer draws it from the files its version resolved. */
+  | { tag: 'file'; id: string; picture: boolean; children: MdInline[] }
   /** What History's comparison marks: words added and removed. */
   | { tag: 'ins' | 'del'; children: MdInline[] }
   | { tag: 'br' };
@@ -53,6 +55,8 @@ const referenceKey = (label: string) => label.replace(/^\[|\]$/g, '').trim().rep
 const SAFE = /^(https?:\/\/|mailto:)/i;
 /** A path of this Flux (never `//host` or `/\host`, which a browser opens as another site) or a place on the page. */
 const OWN_PATH = /^(\/(?![/\\])|#)/;
+/** A page's picture or file (C-85, #1711): `flux:file/<id>`, read only in a Wiki page's text. */
+const FILE = /^flux:file\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const REF = /^flux:(doc|work|decision|message|thought|sketch)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 /** A callout's first line: GitHub's alert marker alone on it. */
 const CALLOUT = /^\[!(NOTE|WARNING)\][ \t]*$/i;
@@ -172,6 +176,8 @@ class Reader {
           return;
         }
         const raw = this.slice(url.from, url.to).trim();
+        const file = this.options.wiki ? FILE.exec(raw) : null;
+        if (file) { push(out, { tag: 'file', id: file[1]!.toLowerCase(), picture: node.name === 'Image', children: label }); return; }
         const ref = node.name === 'Link' && this.options.wiki ? REF.exec(raw) : null;
         if (ref) { push(out, { tag: 'ref', type: ref[1]!.toLowerCase(), id: ref[2]!.toLowerCase(), children: label }); return; }
         const href = safeHref(raw) ?? (this.options.wiki && node.name === 'Link' && OWN_PATH.test(raw) ? raw : null);

@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { and, eq, inArray } from 'drizzle-orm';
-import { AGENT_OPERATION_CLASSES, FILE_LIMITS, PICTURE_RUN_KINDS, type AgentJsonValue, type StagedFile } from '@flux/contracts';
+import { AGENT_OPERATION_CLASSES, FILE_LIMITS, PICTURE_RUN_KINDS, docFileMarkdown, looksLikePicture, type AgentJsonValue, type PageFile, type StagedFile } from '@flux/contracts';
 import { DomainError, derivedUuid, receiveRunOwnFile, type FileStorage, type FileUseCaseOptions } from '@flux/core';
 import { assistantChangeRows, fileRows, runPictureRows, schema, type Database, type DbExecutor } from '@flux/db';
 import { fetchRunFile, type RunFileError } from '@flux/runtime-protocol';
@@ -26,6 +26,10 @@ import { toolError, toolResult } from './tool-results.js';
  * Attaching is a change of AG-3, through the same executor as every other: under "Do it and tell me" it is made at once, with its line and
  * Undo; under "Ask me first" the file is staged now (the scratch is gone once the run ends) and joins the answer only on the owner's
  * Approve. Never in an encrypted space. A refusal comes back as plain words.
+ *
+ * With `docId` (C-85, #1711) the file goes into that Wiki page of the space instead of the answer: the same upload and the same change, which
+ * when made (at once, or on the owner's Approve) makes the staged file the page's. The answer gives the Markdown that shows it, which the agent
+ * places with `flux_update_doc`; until the text refers to it, the page does not show it.
  */
 
 interface FileServices { storage: FileStorage; options: FileUseCaseOptions; manager: { url: string; secret: string } | null }
@@ -58,11 +62,12 @@ export function registerAgentFileActions(tools: AgentToolRegistry, db: Database)
   tools.forAccess('write', { operation: OPERATION, classes: AGENT_OPERATION_CLASSES[OPERATION] }).registerTool('flux_attach_file', {
     title: 'Attach a file to your answer',
     // Short on purpose: a run's tool definitions travel with every request.
-    description: 'Attach a file to your answer, as your asker would attach one: `path` of a file you made in your working directory, or a text file\'s `content` with its `name`. HTML, PDF, CSV, Markdown, JSON, text, pictures and more: at most 5 MB in your private chat, in a space up to the server\'s file limit. Your asker sees it and can show it to everyone.',
+    description: 'Attach a file to your answer, as your asker would attach one: `path` of a file you made in your working directory, or a text file\'s `content` with its `name`. HTML, PDF, CSV, Markdown, JSON, text, pictures and more: at most 5 MB in your private chat, in a space up to the server\'s file limit. Your asker sees it and can show it to everyone. With `docId` it goes into that Wiki page instead: place the `markdown` it returns with flux_update_doc.',
     inputSchema: z.strictObject({ ...actionInput(),
       path: z.string().min(1).max(512).optional(),
       content: z.string().min(1).max(FILE_LIMITS.wholeBytes).optional(),
-      name: z.string().min(1).max(FILE_LIMITS.nameChars).optional().describe('The file name people see, with its extension.') }),
+      name: z.string().min(1).max(FILE_LIMITS.nameChars).optional().describe('The file name people see, with its extension.'),
+      docId: z.uuid().optional().describe('A Wiki page of this space to put the file in, instead of your answer.') }),
     annotations,
   }, async (args, call) => {
     const input = args as typeof args & { assistantCall?: AssistantCall };
@@ -164,11 +169,13 @@ function registerClientFile(tools: AgentToolRegistry, db: Database) {
     title: 'Attach a file to your next message',
     description: 'Stage a file for the message you post next in this project: its `name` with the extension and its `content` (the text, or with '
       + '`encoding` "base64" the bytes of any other file, at most 5 MB). It is checked as your owner\'s own upload. The result gives its `fileId`: '
-      + 'name it in `attachmentIds` of flux_start_conversation or flux_reply_in_conversation within 7 days. Until then only your owner sees it.',
+      + 'name it in `attachmentIds` of flux_start_conversation or flux_reply_in_conversation within 7 days. Until then only your owner sees it. '
+      + 'With `docId` the file goes into that Wiki page instead, for everyone who reads it: place the `markdown` it returns with flux_update_doc.',
     inputSchema: z.strictObject({ ...actionInput(),
       content: z.string().min(1).max(Math.ceil(FILE_LIMITS.wholeBytes / 3) * 4 + 4),
       encoding: z.enum(['text', 'base64']).optional().describe('How `content` is written: text (the default) or base64.'),
-      name: z.string().min(1).max(FILE_LIMITS.nameChars).describe('The file name people see, with its extension.') }),
+      name: z.string().min(1).max(FILE_LIMITS.nameChars).describe('The file name people see, with its extension.'),
+      docId: z.uuid().optional().describe('A Wiki page of this project to put the file in, instead of your next message.') }),
     annotations,
   }, async (args, { claims }) => {
     try {
@@ -183,6 +190,15 @@ function registerClientFile(tools: AgentToolRegistry, db: Database) {
       } else bytes = Buffer.from(args.content, 'utf8');
       const uploadId = derivedUuid('flux.client-file.v1', claims.connectionId.toLowerCase(), args.clientCommandId.toLowerCase());
       const files = fileUseCases(db, current!.storage, current!.options);
+      // A file for a Wiki page of this project (C-85): stored with the page as the owner's own upload, which anyone who reads the page sees.
+      if (args.docId) {
+        if (!await pageOf(db, args.docId, args.projectId)) refuse('There is no such page in this project.');
+        let stored: PageFile;
+        try { stored = await files.storePageFile({ kind: 'human', id: claims.ownerUserId }, args.docId, { uploadId, name: args.name.trim() }, Readable.from([bytes]), bytes.length); }
+        catch (error) { if (error instanceof DomainError) refuse(error.message); throw error; }
+        return toolResult({ fileId: stored!.id, name: stored!.name, size: stored!.size, docId: stored!.docId, markdown: pageMarkdown(stored!),
+          note: 'The file is in the page now. Place `markdown` where it belongs with flux_update_doc; until the text refers to it, the page does not show it.' });
+      }
       let staged: StagedFile;
       try { staged = await files.stage({ kind: 'human', id: claims.ownerUserId }, args.projectId, { uploadId, name: args.name.trim() }, Readable.from([bytes]), bytes.length); }
       catch (error) { if (error instanceof DomainError) refuse(error.message); throw error; }
@@ -195,8 +211,17 @@ function registerClientFile(tools: AgentToolRegistry, db: Database) {
   });
 }
 
+/** Whether this Wiki page is a page of this space (C-85). */
+async function pageOf(db: Database, docId: string, projectId: string) {
+  const m = schema.projectMaterials;
+  const [page] = await db.select({ id: m.id }).from(m).where(and(eq(m.id, docId.toLowerCase()), eq(m.projectId, projectId.toLowerCase())));
+  return !!page;
+}
+/** The Markdown that shows a page's file: a picture with an empty caption, any other file as its card (C-85). */
+const pageMarkdown = (file: { id: string; name: string }) => docFileMarkdown(file, looksLikePicture(file.name));
+
 async function attach(db: Database, input: { projectId: string; clientCommandId: string; sources: { materialId: string; version: number }[]; path?: string | undefined;
-  content?: string | undefined; name?: string | undefined; assistantCall?: AssistantCall }, { claims }: ToolCall) {
+  content?: string | undefined; name?: string | undefined; docId?: string | undefined; assistantCall?: AssistantCall }, { claims }: ToolCall) {
   const current = services;
   if (!current) refuse('Files cannot be attached on this server.');
   const runId = claims.run?.id ?? claims.approval?.runId ?? null;
@@ -229,7 +254,8 @@ async function attach(db: Database, input: { projectId: string; clientCommandId:
   // "No AI in encrypted spaces": a file never joins a sealed space through an agent.
   if (facts.encrypted) refuse('This space is encrypted, so no file can be attached here.');
   if (!PICTURE_RUN_KINDS.has(facts.kind)) refuse('Only an answer to /ai in a space can carry a file.');
-  if (facts.shownAt || facts.dismissedAt) refuse('The answer was already posted or put away, so no file can be added to it.');
+  if (!input.docId && (facts.shownAt || facts.dismissedAt)) refuse('The answer was already posted or put away, so no file can be added to it.');
+  if (input.docId && !await pageOf(db, input.docId, input.projectId)) refuse('There is no such page in this space.');
   const uploadId = derivedUuid('flux.agent-file.v1', runId!, input.clientCommandId.toLowerCase());
   const files = fileUseCases(db, current!.storage, current!.options);
   let staged: StagedFile | null = null;
@@ -254,6 +280,14 @@ async function attach(db: Database, input: { projectId: string; clientCommandId:
       const upload = await rows.findUpload(input.projectId, { kind: 'human', id: claims.ownerUserId }, uploadId);
       const [row] = upload ? await rows.lockFiles([upload.id]) : [];
       if (!row || row.state !== 'ready' || row.messageId !== null || row.uploader.id !== claims.ownerUserId) throw new DomainError(409, 'FILE_NOT_KEPT', 'The file was not kept; attach it again.');
+      // For a Wiki page (C-85): the staged file becomes the page's now that the change is made.
+      if (input.docId) {
+        const docId = input.docId.toLowerCase();
+        if (row.docId !== docId && (row.docId || !await rows.publishToPage(row.id, docId, new Date())))
+          throw new DomainError(409, 'FILE_NOT_KEPT', 'The file was not kept; attach it again.');
+        made = true;
+        return { value: { fileId: row.id, name: row.name, size: row.size }, postconditions: [] };
+      }
       made = true;
       return { value: { fileId: row.id, name: row.name, size: row.size }, postconditions: [] };
     });
@@ -264,6 +298,8 @@ async function attach(db: Database, input: { projectId: string; clientCommandId:
       return toolResult(value);
     }
     if (value.replayed) made = true;
+    if (input.docId) return toolResult({ attached: value.name, size: value.size, fileId: value.fileId, docId: input.docId.toLowerCase(), markdown: pageMarkdown({ id: String(value.fileId), name: String(value.name) }),
+      note: 'The file is in the page now. Place `markdown` where it belongs with flux_update_doc; until the text refers to it, the page does not show it.' });
     return toolResult({ attached: value.name, size: value.size,
       note: 'The file is attached to your answer. Your asker sees it with the answer and can show both to everyone.' });
   } finally {

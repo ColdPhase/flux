@@ -1,4 +1,4 @@
-import { agentChatFilesPath, decisionDiscussionPath, dmFilesPath, projectFilesPath, taskDiscussionPath, type DecisionDiscussion, type SendMessageCommand, type SentConversationMessage, type StagedFile, type TaskContributionCommand, type TaskDiscussion } from '@flux/contracts';
+import { agentChatFilesPath, decisionDiscussionPath, dmFilesPath, docFilesPath, projectFilesPath, taskDiscussionPath, type DecisionDiscussion, type PageFile, type SendMessageCommand, type SentConversationMessage, type StagedFile, type TaskContributionCommand, type TaskDiscussion } from '@flux/contracts';
 import { ApiError, NetworkError, request } from '../api/client';
 
 /** Every view sends the same task command through this operation, including conversation replies. */
@@ -32,16 +32,24 @@ export type FilePlace = string | { dmId: string } | { agentId: string };
 const filesPath = (place: FilePlace) => typeof place === 'string' ? projectFilesPath(place) : 'dmId' in place ? dmFilesPath(place.dmId) : agentChatFilesPath(place.agentId);
 
 export function stageFile(place: FilePlace, uploadId: string, file: File, onProgress?: (fraction: number) => void): Promise<StagedFile> {
-  return new Promise<StagedFile>((resolve, reject) => {
+  return sendFile<StagedFile>(filesPath(place), uploadId, file, onProgress);
+}
+
+/** A picture or file stored with a Wiki page (C-85): the same upload, published at once for everyone who reads the page. */
+export const storePageFile = (docId: string, uploadId: string, file: File, onProgress?: (fraction: number) => void) =>
+  sendFile<PageFile>(docFilesPath(docId), uploadId, file, onProgress);
+
+function sendFile<T>(path: string, uploadId: string, file: File, onProgress?: (fraction: number) => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${filesPath(place)}?${new URLSearchParams({ uploadId, name: file.name })}`);
+    xhr.open('POST', `${path}?${new URLSearchParams({ uploadId, name: file.name })}`);
     xhr.setRequestHeader('accept', 'application/json');
     xhr.setRequestHeader('content-type', 'application/octet-stream');
     if (onProgress) xhr.upload.onprogress = (event) => { if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total); };
     xhr.onerror = () => reject(new NetworkError());
     xhr.ontimeout = () => reject(new NetworkError());
     xhr.onload = () => {
-      type Answer = StagedFile & { code?: string; message?: string; error?: string };
+      type Answer = T & { code?: string; message?: string; error?: string };
       let data: Answer;
       try { data = JSON.parse(xhr.responseText) as Answer; } catch { reject(new ApiError(xhr.status, null, xhr.statusText)); return; }
       // The server says why in `error` ("A video is at most 200 MB"), which is what the person should read.

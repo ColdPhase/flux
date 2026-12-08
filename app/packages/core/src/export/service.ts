@@ -45,7 +45,7 @@ function readme(data: ProjectExport) {
     '',
     `- \`project.json\`: the whole project, format \`${data.format}\` version ${data.formatVersion}; its JSON Schema is \`schema/project-export.v1.schema.json\`.`,
     '- `docs/<id>.md`: the current text of each doc (every version is in `project.json`).',
-    '- `files/<id>`: exact published attachment bytes; names, hashes and message relationships are in `project.json`.',
+    '- `files/<id>`: exact bytes of the files sent with messages and of the Wiki pages\' pictures and files; names, hashes, and the message or page each belongs to are in `project.json` (a page\'s Markdown keeps `flux:file/<id>`).',
     '- `manifest.json`: size and SHA-256 of every other file.',
     '',
     `Contents: ${data.conversations.length} people conversations, ${data.docs.length} docs, ${data.sketches.length} sketches, `

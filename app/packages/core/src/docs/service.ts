@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   DOC_LIMITS,
+  docFileIds,
   removedName,
   decisionAppPath,
   type AddDocSectionCommand,
@@ -132,9 +133,13 @@ function summaryOf(version: DocVersionRecord, named: (actor: ActorRef) => NamedP
 }
 
 async function presentVersion(ports: DocPorts, version: DocVersionRecord, workspaceId: string | null = null): Promise<DocVersion> {
-  const [{ mentions, map }, named] = await Promise.all([resolve(ports, version.projectId, version.body), names(ports, [version.author, ...(version.contributors ?? [])], workspaceId)]);
-  return { ...summaryOf(version, named), projectId: version.projectId, body: version.body, url: version.url, html: ports.renderer.render(version.body, map), mentions };
+  const [{ mentions, map }, named, files] = await Promise.all([resolve(ports, version.projectId, version.body), names(ports, [version.author, ...(version.contributors ?? [])], workspaceId),
+    filesOf(ports, version.projectId, version.body)]);
+  return { ...summaryOf(version, named), projectId: version.projectId, body: version.body, url: version.url, html: ports.renderer.render(version.body, map), mentions, files };
 }
+
+/** The pictures and files a text refers to that are files of its space now (C-85); any other reference is drawn as “Not available”. */
+const filesOf = (ports: DocPorts, projectId: string, body: string) => ports.files.spaceFiles(projectId, docFileIds(body));
 
 async function present(ports: DocPorts, row: DocWithCurrent): Promise<Doc> {
   const [view, linksOf, named] = await Promise.all([presentVersion(ports, row.current, row.doc.workspaceId), linkReader(ports.work, [row.doc.id]), names(ports, [row.doc.createdBy], row.doc.workspaceId)]);
@@ -288,8 +293,8 @@ export function createDocUseCases(uow: DocUnitOfWork, options: DocUseCaseOptions
       const markdown = text.body(command?.body);
       return uow.run(async (ports) => {
         await ports.access.requireProject(principal, 'read', project);
-        const { mentions, map } = await resolve(ports, project, markdown);
-        return { html: ports.renderer.render(markdown, map), mentions };
+        const [{ mentions, map }, files] = await Promise.all([resolve(ports, project, markdown), filesOf(ports, project, markdown)]);
+        return { html: ports.renderer.render(markdown, map), mentions, files };
       });
     },
 
@@ -298,8 +303,8 @@ export function createDocUseCases(uow: DocUnitOfWork, options: DocUseCaseOptions
       if (typeof body !== 'string' || body.length > DOC_LIMITS.body) throw new InvalidInputError('The shared text exceeds the doc limit');
       return uow.run(async (ports) => {
         const { projectId, id } = await authorized(ports, principal, docId, 'read');
-        const { mentions, map } = await resolve(ports, projectId, body, id);
-        return { html: ports.renderer.render(body, map), mentions };
+        const [{ mentions, map }, files] = await Promise.all([resolve(ports, projectId, body, id), filesOf(ports, projectId, body)]);
+        return { html: ports.renderer.render(body, map), mentions, files };
       });
     },
 

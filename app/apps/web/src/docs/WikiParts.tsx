@@ -10,7 +10,9 @@ import { Button, EmptyState, Icon, prefersReducedMotion, SearchField, usePop, us
 import { useShellActions } from '../app/shellContext';
 import { createDoc, docUrl, fetchProjectExport, listProjectDocs } from './api';
 import { DeletePageDialog, type DeletablePage } from './DeletePage';
-import { pageFileName, pageMarkdown, saveBlob } from './markdown-file';
+import { saveBlob } from './markdown-file';
+import { exportPage, hasPageFiles } from './pageExport';
+import { UnshownFileLink } from './WikiFiles';
 import { landOn } from './WikiRead';
 import { holdTyping } from './typeAhead';
 import { ClientChanges } from '../assistant/ClientChanges';
@@ -116,7 +118,7 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
         <p className="wiki-head__meta" {...metaData}>{meta}</p>
         {faces}
         <Contents headings={headings} onHeading={onHeading} />
-        <PageMenu buttonRef={menuButton} historyTo={`${base}/history`} shown={shown} linkPath={linkPath}
+        <PageMenu buttonRef={menuButton} docId={docId} historyTo={`${base}/history`} shown={shown} linkPath={linkPath}
           onRename={rename ? () => setRenaming(true) : undefined} onDelete={rename ? () => setDeleting({ id: docId, title, version: shown.version }) : undefined}
           onCopyFailed={() => setCopyFailed(true)} />
       </div>
@@ -136,6 +138,7 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
       {/* A former saved source's link (#1508), under the title and above the text: a short text leaves the editor's room below it. */}
       {shown.url ? <p className="wiki-source"><a className="ui-link" href={shown.url} target="_blank" rel="noreferrer">Open source link</a></p> : null}
       <div className="wiki-body" onClick={onBodyClick}>{children}</div>
+      <UnshownFileLink docId={docId} body={shown.body()} />
     </article>
   );
 }
@@ -385,8 +388,8 @@ function menuKeys(event: KeyboardEvent<HTMLElement>, surface: HTMLElement | null
 }
 
 /** ⋯ Page actions: History, Copy link, Export, Import a Markdown file, and Rename page and Delete page for the current page. */
-function PageMenu({ buttonRef, historyTo, shown, linkPath, onRename, onDelete, onCopyFailed }: {
-  buttonRef: React.RefObject<HTMLButtonElement | null>; historyTo: string; shown: ShownPage; linkPath: string; onRename?: () => void; onDelete?: () => void; onCopyFailed(): void;
+function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onDelete, onCopyFailed }: {
+  buttonRef: React.RefObject<HTMLButtonElement | null>; docId: string; historyTo: string; shown: ShownPage; linkPath: string; onRename?: () => void; onDelete?: () => void; onCopyFailed(): void;
 }) {
   const { project, importing, importErrorId, importError, startImport } = useWiki();
   const [open, setOpen] = useState(false);
@@ -402,12 +405,24 @@ function PageMenu({ buttonRef, historyTo, shown, linkPath, onRename, onDelete, o
   useFitInWindow(open, surface, buttonRef);
   useAway(open, () => close(false), surface, buttonRef);
   useEffect(() => { if (open) surface.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(); }, [open, exporting]);
-  const fileName = pageFileName(shown.title, shown.current ? undefined : shown.version);
-  const page = () => {
-    saveBlob(new Blob([pageMarkdown(shown.title, shown.body(), shown.url)], { type: 'text/markdown;charset=utf-8' }), fileName);
-    close();
-    toast({ message: `Downloaded ${fileName}.`, tone: 'success' });
+  // A page with pictures or files goes as a .zip with them (C-85); any other page as its one .md.
+  const withFiles = open && hasPageFiles(shown.body());
+  const [saving, setSaving] = useState(false);
+  const page = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const file = await exportPage(docId, { title: shown.title, body: shown.body(), url: shown.url ?? null, ...(shown.current ? {} : { version: shown.version }) });
+      saveBlob(file.blob, file.fileName);
+      close();
+      toast({ message: `Downloaded ${file.fileName}.`, tone: 'success' });
+    } catch {
+      close();
+      toast({ message: 'The page and its files could not be downloaded. Check the connection and try again.' });
+    } finally { setSaving(false); }
   };
+  const pageLabel = shown.current ? (withFiles ? 'This page and its files as .zip' : 'This page as Markdown')
+    : (withFiles ? `Version ${shown.version} and its files as .zip` : `Version ${shown.version} as Markdown`);
   async function wholeSpace() {
     if (busy) return;
     setBusy(true);
@@ -438,13 +453,13 @@ function PageMenu({ buttonRef, historyTo, shown, linkPath, onRename, onDelete, o
         <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end wiki-actions" role="menu" aria-label="Page actions"
           onKeyDown={(event) => menuKeys(event, surface.current, close)}>
           {exporting ? <>
-            <MenuRow label={shown.current ? 'This page as Markdown' : `Version ${shown.version} as Markdown`} run={page} />
+            <MenuRow label={saving ? 'Downloading the page…' : pageLabel} run={() => void page()} busy={saving} />
             <MenuRow label={busy ? 'Exporting the whole space…' : 'The whole space as .tar.gz'} run={() => void wholeSpace()} busy={busy} />
           </> : <>
             <MenuRow icon="clock" label="History" run={() => { close(false); navigate(historyTo); }} />
             <MenuRow icon="link" label="Copy link" run={() => void copy()} />
             {/* People who manage the space can also take the whole space; everyone else gets this page at once. */}
-            <MenuRow icon="download" label="Export" run={() => (project.access === 'manager' ? setExporting(true) : page())} more={project.access === 'manager'} />
+            <MenuRow icon="download" label="Export" run={() => (project.access === 'manager' ? setExporting(true) : void page())} more={project.access === 'manager'} busy={saving} />
             <MenuRow icon="doc" label={importing ? 'Importing…' : 'Import a Markdown file'} run={() => { close(); startImport(); }} busy={importing}
               describedBy={importError ? importErrorId : undefined} />
             {onRename ? <MenuRow icon="edit" label="Rename page" run={() => { close(false); onRename(); }} /> : null}

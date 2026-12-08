@@ -204,6 +204,8 @@ export interface AgentHit {
   /** A file's page (a PDF's, where the match is) and the message it was sent with, for `flux_read_around`; its id is what `flux_read_file` takes. */
   page?: number;
   messageId?: string;
+  /** A Wiki page's picture or file (C-85): the page it is in, read with `flux_get_doc`. */
+  docId?: string;
   /** A task's number and status; a decision's status. */
   number?: number;
   status?: string;
@@ -237,6 +239,7 @@ export function agentHit(row: SearchRow, author: AgentHitAuthor | null): AgentHi
     ...(row.kind === 'doc' && row.version !== null ? { version: row.version } : {}),
     ...(row.kind === 'file' && row.page ? { page: row.page } : {}),
     ...(row.kind === 'file' && row.messageId ? { messageId: row.messageId } : {}),
+    ...(row.kind === 'file' && row.docId ? { docId: row.docId } : {}),
     ...(row.kind === 'work' && row.workNumber !== null ? { number: row.workNumber } : {}),
     ...(status ? { status } : {}),
     ...(title ? { title } : {}),

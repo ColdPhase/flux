@@ -32,8 +32,27 @@ function chatFileAccess(tx: Transaction): NonNullable<FilePorts['access']['requi
   };
 }
 
+/**
+ * A Wiki page's files (C-85, #1711) are its space's: reading or adding one is the right to read or write the page's space, checked on every
+ * request. Another space's page, a removed one and a guessed id are the same "not there". `lock` keeps the page from going until the end.
+ */
+function docFileAccess(tx: Transaction): NonNullable<FilePorts['access']['requireDoc']> {
+  const access = policyWorkAccess(tx);
+  return async (principal, action, docId, options) => {
+    const notFound = () => new NotFoundError('Doc', 'DOC_NOT_FOUND');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(docId)) throw notFound();
+    const pages = tx.select({ projectId: schema.projectMaterials.projectId }).from(schema.projectMaterials).where(eq(schema.projectMaterials.id, docId.toLowerCase()));
+    const [page] = options?.lock ? await pages.for('key share') : await pages;
+    if (!page) throw notFound();
+    try {
+      const { workspaceId } = await access.requireProject(principal, action, page.projectId, ...(options?.lock ? [{ lock: true as const }] : []));
+      return { workspaceId, projectId: page.projectId };
+    } catch (error) { if (error instanceof NotFoundError) throw notFound(); throw error; }
+  };
+}
+
 export function fileUnitOfWork(db: Database): FileUnitOfWork {
-  return { run: (action) => db.transaction((tx) => action({ access: { ...policyWorkAccess(tx), requireDm: dmFileAccess(tx), requireChat: chatFileAccess(tx) },
+  return { run: (action) => db.transaction((tx) => action({ access: { ...policyWorkAccess(tx), requireDm: dmFileAccess(tx), requireChat: chatFileAccess(tx), requireDoc: docFileAccess(tx) },
     files: fileRows(tx), runPictures: runPictureRows(tx) })) };
 }
 /**

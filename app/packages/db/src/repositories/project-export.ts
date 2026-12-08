@@ -91,8 +91,14 @@ export function projectExportRows(db: DbExecutor) {
         .orderBy(asc(schema.projectFiles.id));
       const opened = await openRows(db, 'project_files', read.map((row) => row.file));
       const rows = read.map((row, index) => ({ ...row, file: opened[index]! }));
-      return rows.map(({ file, conversationId }) => ({ id: file.id, name: file.name, size: file.size!, sha256: file.sha256!,
+      const sent = rows.map(({ file, conversationId }) => ({ id: file.id, name: file.name, size: file.size!, sha256: file.sha256!,
         messageId: file.messageId!, conversationId, position: file.position!, path: `files/${file.id}` }));
+      // A Wiki page's pictures and files (C-85), with their page: its Markdown keeps `flux:file/<id>`, which finds the bytes here by id.
+      const paged = await openRows(db, 'project_files', await db.select().from(schema.projectFiles)
+        .where(and(eq(schema.projectFiles.projectId, projectId), sql`${schema.projectFiles.docId} IS NOT NULL`, sql`${schema.projectFiles.publishedAt} IS NOT NULL`))
+        .orderBy(asc(schema.projectFiles.id)));
+      const pages = paged.map((file) => ({ id: file.id, name: file.name, size: file.size!, sha256: file.sha256!, docId: file.docId!, path: `files/${file.id}` }));
+      return [...sent, ...pages].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
     async project(projectId: string) {
       const [row] = await db.select({ project: schema.projects, workspaceName: schema.workspaces.name }).from(schema.projects)

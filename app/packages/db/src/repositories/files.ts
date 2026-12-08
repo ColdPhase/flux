@@ -56,7 +56,7 @@ export function fileRows(db: DbExecutor) {
     async postersOf(videoId: string) {
       return (await open(await db.select().from(f).where(eq(f.posterOf, videoId)))).map(wire);
     },
-    async reserve(input: { id: string; workspaceId: string; projectId?: string; dmId?: string; agentId?: string; uploader: ActorRef; uploadId: string; name: string; reservedBytes: number; expiresAt: Date; replayOf?: string; videoContainer?: VideoContainer; posterOf?: string }) {
+    async reserve(input: { id: string; workspaceId: string; projectId?: string; dmId?: string; agentId?: string; docId?: string; uploader: ActorRef; uploadId: string; name: string; reservedBytes: number; expiresAt: Date; replayOf?: string; videoContainer?: VideoContainer; posterOf?: string }) {
       const { uploader, ...fields } = input;
       const seal = await sealOf(db, fields.workspaceId, { write: true });
       const [row] = await open(await db.insert(f).values(await sealFor(db, 'project_files', fields.workspaceId, { ...fields, state: 'receiving' as const,
@@ -72,8 +72,13 @@ export function fileRows(db: DbExecutor) {
       if (!ids.length) return [];
       return (await open(await db.select().from(f).where(inArray(f.id, [...ids])))).map(wire);
     },
-    async markReady(id: string, input: { size: number; sha256: string; readyAt: Date; expiresAt: Date; detail?: FileDetail; keyVersion?: number | null }): Promise<boolean | 'key_changed'> {
-      const { detail, keyVersion, ...plain } = input;
+    /**
+     * `publish` (a Wiki page's file, C-85): the file is published the moment it is ready, with no expiry; any other file is staged until
+     * `expiresAt`.
+     */
+    async markReady(id: string, input: { size: number; sha256: string; readyAt: Date; expiresAt: Date; detail?: FileDetail; keyVersion?: number | null; publish?: boolean }): Promise<boolean | 'key_changed'> {
+      const { detail, keyVersion, publish, ...given } = input;
+      const plain = publish ? { ...given, expiresAt: null, publishedAt: given.readyAt } : given;
       const [located] = await db.select({ workspaceId: f.workspaceId }).from(f).where(eq(f.id, id));
       // Sealing takes the workspace's key share lock (F-030 writer invariant), so a rotation's start and finish are
       // ordered before or after this commit. An object sealed under a version the finish already dropped is refused;
@@ -115,6 +120,29 @@ export function fileRows(db: DbExecutor) {
       const rows = await db.update(f).set({ thoughtId, publishedAt, expiresAt: null })
         .where(and(eq(f.id, id), eq(f.state, 'ready'), isNull(f.publishedAt))).returning({ id: f.id });
       return rows.length === 1;
+    },
+    /**
+     * C-85: a ready, unsent file staged in this page's space becomes the page's (an agent's file for a page, made or approved as its change);
+     * false when it is not one. The page is of the file's space, or the foreign key refuses it.
+     */
+    async publishToPage(id: string, docId: string, publishedAt: Date) {
+      const rows = await db.update(f).set({ docId, publishedAt, expiresAt: null })
+        .where(and(eq(f.id, id), eq(f.state, 'ready'), isNull(f.publishedAt), isNull(f.messageId), isNull(f.posterOf), isNotNull(f.projectId),
+          sql`EXISTS (SELECT 1 FROM project_materials pm WHERE pm.id = ${docId}::uuid AND pm.project_id = ${f.projectId})`)).returning({ id: f.id });
+      return rows.length === 1;
+    },
+    /**
+     * C-85: which of these ids are files of this space a page may show now (published and ready, never a video's poster), whatever page or
+     * message they belong to; in the order asked, each once.
+     */
+    async spaceFiles(projectId: string, ids: readonly string[]): Promise<MessageFile[]> {
+      if (!ids.length) return [];
+      const rows = new Map((await open(await db.select().from(f).where(and(eq(f.projectId, projectId), inArray(f.id, [...ids]), eq(f.state, 'ready'),
+        isNotNull(f.publishedAt), isNull(f.posterOf))))).map((row) => [row.id, row]));
+      return [...new Set(ids)].flatMap((id) => {
+        const row = rows.get(id);
+        return row ? [{ id: row.id, name: row.name, size: row.size!, ...fileDetail(row) }] : [];
+      });
     },
     /** The images of these thoughts in one project, by thought id. */
     async thoughtFiles(projectId: string, thoughtIds: readonly string[]) {

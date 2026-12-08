@@ -189,6 +189,8 @@ export async function undoChange(db: Database, row: AssistantChangeRow, by: Prin
           const [file] = await files.lockFiles([id!]);
           if (!file) throw new Since('Already gone');
           if (file.messageId !== null) throw new Since('Already posted with Show everyone. Delete or edit that message instead');
+          // A file an agent put in a Wiki page (C-85) is the page's: History may show it, so it stays while the page does.
+          if (file.docId) throw new Since('It is part of the page now. Remove it from the page\'s text instead');
           if (!await files.removeUnpublished(id!)) throw new Since('Already gone');
           break;
         }

@@ -1,4 +1,4 @@
-import { docLiveVersions, docRows, type DbExecutor, type Database, type Transaction } from '@flux/db';
+import { docLiveVersions, docRows, fileRows, type DbExecutor, type Database, type Transaction } from '@flux/db';
 import { createDocUseCases, recordEvent, type DocPorts, type DocRepository, type DocUnitOfWork } from '@flux/core';
 import { policyWorkAccess, workRepository } from '../work/adapters.js';
 import type { TransactionEventSession } from '../work/transaction-events.js';
@@ -21,6 +21,7 @@ export function docPorts(tx: DbExecutor, events?: DocPorts['events']): DocPorts 
     work: workRepository(tx),
     events: events ?? { record: async (principal, workspaceId, kind, projectId, data) => { await recordEvent(eventPorts(tx), principal, workspaceId, kind, projectId, data); } },
     renderer: markdownRenderer,
+    files: fileRows(tx),
   };
 }
 

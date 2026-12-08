@@ -50,7 +50,7 @@ async function live(t: { after: (fn: () => void) => void }) {
   const workspaceId = randomUUID(), docId = randomUUID(), generation = randomUUID(), userId = randomUUID();
   const server = new Y.Doc(); server.getText('body').insert(0, 'Shared starting text');
   const bootstrap: LiveDocBootstrap = { kind: 'wiki', workspaceId, resourceId: docId, generation, sequence: 0, hash: 'h0',
-    savedVersion: 1, savedSequence: 0, body: 'Shared starting text', html: '<p>Shared starting text</p>', mentions: [],
+    savedVersion: 1, savedSequence: 0, body: 'Shared starting text', html: '<p>Shared starting text</p>', mentions: [], files: [],
     checkpoint: encode64(Y.encodeStateAsUpdate(server)), stateVector: encode64(Y.encodeStateVector(server)), canWrite: true,
     actor: { kind: 'human', id: userId, name: 'Ada North' } };
   globals.WebSocket = FakeSocket;

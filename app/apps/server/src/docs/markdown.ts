@@ -10,9 +10,13 @@ import type { DocReference, DocRenderer } from '@flux/core';
 // 2. sanitize-html on the output with an allowlist of tags, attributes, classes and schemes.
 // `flux:<type>/<id>` links become app links to objects of the project, or quiet plain text
 // when the object is missing or outside the project.
+// `flux:file/<id>` (C-85, #1711) is a picture or file of the page: `![caption](flux:file/<id>)` a picture, a link on a line of its own a file
+// card, a link inside a sentence a link. Each becomes a `span.doc-file` placeholder holding its caption or name, which the web draws with
+// the file (or as "Not available" when the page's space has no such file); never an `<img>`.
 
 const REF = new RegExp(`^flux:(${DOC_REF_TYPES.join('|')})/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`, 'i');
 const SAFE_LINK = /^(https?:\/\/|mailto:|flux:|\/(?!\/)|#)/i;
+const FILE_REF = /^flux:file\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 function parseRef(href: string): DocReference | null {
   const match = REF.exec(href.trim());
@@ -37,9 +41,10 @@ const SANITIZE: sanitizeHtml.IOptions = {
     'a', 'span', 'hr', 'br', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
   allowedAttributes: {
     a: ['href', 'class', 'data-ref-type', 'data-ref-id', 'target', 'rel'],
-    span: ['class'], code: ['class'], ol: ['start'], th: ['style'], td: ['style'],
+    span: ['class', 'data-file-id'], code: ['class'], ol: ['start'], th: ['style'], td: ['style'],
   },
-  allowedClasses: { a: ['doc-ref'], span: ['doc-ref', 'doc-ref--missing'], code: [/^language-[a-z0-9_+-]{1,32}$/] },
+  allowedClasses: { a: ['doc-ref'], span: ['doc-ref', 'doc-ref--missing', 'doc-file', 'doc-file--picture', 'doc-file--card', 'doc-file--link'],
+    code: [/^language-[a-z0-9_+-]{1,32}$/] },
   allowedStyles: { th: { 'text-align': [/^(left|right|center)$/] }, td: { 'text-align': [/^(left|right|center)$/] } },
   allowedSchemes: ['http', 'https', 'mailto'],
   allowedSchemesByTag: {},
@@ -54,13 +59,46 @@ const SANITIZE: sanitizeHtml.IOptions = {
   },
 };
 
-/** Rewrites `flux:` links for one render: resolved ones to app links, missing ones to plain text. */
+const isBreak = (token: Token | undefined) => !token || token.type === 'softbreak' || token.type === 'hardbreak';
+
+/**
+ * A page's picture or file (C-85): the link becomes its placeholder. A `!` just before it makes it a picture (images stay disabled, so the
+ * parser left the `!` as text); a link alone on its line is a card; any other is a link in the sentence. The line break beside a picture or a
+ * card goes, as the block stands on its own line.
+ */
+function rewriteFile(tokens: Token[], index: number, fileId: string) {
+  const token = tokens[index]!;
+  const closeAt = tokens.findIndex((item, at) => at > index && item.type === 'link_close');
+  const before = tokens[index - 1];
+  const picture = before?.type === 'text' && before.content.endsWith('!');
+  if (picture) before.content = before.content.slice(0, -1);
+  const alone = (picture ? before!.content === '' && isBreak(tokens[index - 2]) : isBreak(before)) && isBreak(tokens[closeAt + 1]);
+  const kind = picture ? 'picture' : alone ? 'card' : 'link';
+  token.tag = 'span';
+  token.attrs = [['class', `doc-file doc-file--${kind}`], ['data-file-id', fileId]];
+  if (closeAt >= 0) tokens[closeAt]!.tag = 'span';
+  if (kind === 'link') return;
+  // The breaks around a block on its own line are the block's edges, not empty lines.
+  if (closeAt >= 0 && tokens[closeAt + 1]?.type === 'softbreak') tokens.splice(closeAt + 1, 1);
+  const at = picture && before!.content === '' ? index - 2 : index - 1;
+  if (tokens[at]?.type === 'softbreak') tokens.splice(at, 1);
+}
+
+/** Rewrites `flux:` links for one render: resolved ones to app links, missing ones to plain text, a page's files to their placeholders. */
 function rewriteReferences(tokens: Token[], mentions: Map<string, DocMention>) {
-  for (const token of tokens) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
     if (token.children) rewriteReferences(token.children, mentions);
     if (token.type !== 'link_open') continue;
     const href = String(token.attrGet('href') ?? '');
     if (!/^flux:/i.test(href)) continue;
+    const file = FILE_REF.exec(href.trim());
+    if (file) {
+      rewriteFile(tokens, index, file[1]!.toLowerCase());
+      // A break before it may have gone: carry on after this link where it now is.
+      index = tokens.indexOf(token);
+      continue;
+    }
     const ref = parseRef(href);
     const mention = ref ? mentions.get(`${ref.type}:${ref.id}`) : undefined;
     const close = tokens.slice(tokens.indexOf(token) + 1).find((item) => item.type === 'link_close');

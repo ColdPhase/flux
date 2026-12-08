@@ -72,7 +72,7 @@ export function fileTextRows(db: Database) {
             RETURNING j.file_id::text AS file_id, j.attempts, j.from_page`)).rows[0] as { file_id: string; attempts: number; from_page: number } | undefined;
           if (!claimed) return 'none' as const;
           const file = (await tx.execute(sql`SELECT f.workspace_id::text AS workspace_id, f.name, f.size, f.ocr_state IS NOT NULL AS ocr_read FROM project_files f
-            WHERE f.id = ${claimed.file_id}::uuid AND f.state = 'ready' AND f.published_at IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR f.run_id IS NOT NULL)
+            WHERE f.id = ${claimed.file_id}::uuid AND f.state = 'ready' AND f.published_at IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR f.run_id IS NOT NULL OR f.doc_id IS NOT NULL)
               AND f.size IS NOT NULL AND NOT workspace_sealed(f.workspace_id)`)).rows[0] as { workspace_id: string; name: string; size: number; ocr_read: boolean } | undefined;
           if (!file) {
             await tx.execute(sql`DELETE FROM file_text_jobs WHERE file_id = ${claimed.file_id}::uuid`);
@@ -105,7 +105,7 @@ export function fileTextRows(db: Database) {
         SELECT f.id FROM project_files f
         WHERE f.ocr_state IS NULL AND f.published_at IS NOT NULL AND f.poster_of IS NULL
           AND (file_ocr_picture(f.name) OR (f.no_text AND lower(f.name) ~ '[.]pdf$'))
-          AND f.state = 'ready' AND f.size IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR (f.agent_id IS NOT NULL AND f.run_id IS NOT NULL))
+          AND f.state = 'ready' AND f.size IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR (f.agent_id IS NOT NULL AND f.run_id IS NOT NULL) OR f.doc_id IS NOT NULL)
           AND NOT workspace_sealed(f.workspace_id)
           AND NOT EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id)
         ORDER BY f.published_at DESC LIMIT ${limit}
@@ -171,12 +171,12 @@ export function fileTextRows(db: Database) {
           await keepRead(tx);
           return true;
         }
-        // A space's file is audienced by its space (`project:<id>`, its conversation the parent); a direct message's (C-64 (3)) by its conversation
-        // (`dm:<id>`, no space), the audience of the conversation's messages.
+        // A space's file is audienced by its space (`project:<id>`, its conversation the parent, or its Wiki page's (C-85)); a direct message's
+        // (C-64 (3)) by its conversation (`dm:<id>`, no space), the audience of the conversation's messages.
         const file = (await tx.execute(sql`SELECT f.workspace_id::text AS workspace_id, f.project_id::text AS project_id, f.dm_id::text AS dm_id, f.name, f.published_at::text AS at,
-              f.uploader_id, f.uploader_agent_id::text AS agent_id, coalesce(m.conversation_id, f.dm_id)::text AS conversation_id
+              f.uploader_id, f.uploader_agent_id::text AS agent_id, coalesce(m.conversation_id, f.dm_id, f.doc_id)::text AS conversation_id
             FROM project_files f LEFT JOIN project_messages m ON m.id = f.message_id
-            WHERE f.id = ${fileId}::uuid AND f.state = 'ready' AND f.published_at IS NOT NULL AND (m.id IS NOT NULL OR f.dm_message_id IS NOT NULL)
+            WHERE f.id = ${fileId}::uuid AND f.state = 'ready' AND f.published_at IS NOT NULL AND (m.id IS NOT NULL OR f.dm_message_id IS NOT NULL OR f.doc_id IS NOT NULL)
               AND NOT workspace_sealed(f.workspace_id) FOR SHARE OF f`)).rows[0] as
           { workspace_id: string; project_id: string | null; dm_id: string | null; name: string; at: string; uploader_id: string | null; agent_id: string | null; conversation_id: string } | undefined;
         if (!file) return false;
@@ -207,6 +207,21 @@ export function fileTextRows(db: Database) {
         { file_id: string; workspace_id: string; project_id: string; conversation_id: string; message_id: string; name: string; size: number; pages: number | null; pending: boolean; no_text: boolean; ocr: boolean | null } | undefined;
       return row ? { fileId: row.file_id, workspaceId: row.workspace_id, projectId: row.project_id, conversationId: row.conversation_id, messageId: row.message_id,
         name: row.name, size: row.size, pages: row.pages, pending: row.pending, noText: row.no_text, ocr: row.ocr === true } : null;
+    },
+
+    /**
+     * C-85: a picture or file of a Wiki page of a plain space in this company, as an agent asks for it: null when it is not one. Who may read it
+     * is the caller's to decide (the page's space).
+     */
+    async locatePage(workspaceId: string, fileId: string): Promise<(Omit<FileTextLocated, 'conversationId' | 'messageId'> & { docId: string }) | null> {
+      const row = (await db.execute(sql`SELECT f.id::text AS file_id, f.workspace_id::text AS workspace_id, f.project_id::text AS project_id, f.doc_id::text AS doc_id,
+            f.name, f.size, f.page_count AS pages, f.no_text, f.ocr_state = 'text' AS ocr, EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS pending
+          FROM project_files f
+          WHERE f.id = ${fileId}::uuid AND f.workspace_id = ${workspaceId}::uuid AND f.doc_id IS NOT NULL AND f.state = 'ready' AND f.published_at IS NOT NULL
+            AND f.size IS NOT NULL AND NOT workspace_sealed(f.workspace_id)`)).rows[0] as
+        { file_id: string; workspace_id: string; project_id: string; doc_id: string; name: string; size: number; pages: number | null; pending: boolean; no_text: boolean; ocr: boolean | null } | undefined;
+      return row ? { fileId: row.file_id, workspaceId: row.workspace_id, projectId: row.project_id, docId: row.doc_id, name: row.name, size: row.size, pages: row.pages,
+        pending: row.pending, noText: row.no_text, ocr: row.ocr === true } : null;
     },
 
     /**
