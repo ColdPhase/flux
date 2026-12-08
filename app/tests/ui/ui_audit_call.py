@@ -19,6 +19,7 @@ from pathlib import Path
 from playwright.sync_api import Page, expect
 
 import visual_consistency_audit as vca
+from app_select import choose
 from call_preview import confirm_preview, join_button, preview
 from test_live_sessions import LIVE, LiveBase
 
@@ -93,9 +94,22 @@ class CallScreens(LiveBase):
                     self.capture(jonas, f"{theme}-{win}-join-in-more")
                     self.press(jonas.get_by_role("menuitem", name=re.compile("Join")).first, touch)
                 # Every way into the call opens the preview first: the screen to look at before anything is sent (#1706).
-                expect(preview(jonas)).to_be_visible(timeout=20000)
+                pane = preview(jonas)
+                expect(pane).to_be_visible(timeout=20000)
                 jonas.wait_for_timeout(1500)
                 self.capture(jonas, f"{theme}-{win}-preview")
+                # The same screen with the camera on (the engine's fake camera) and, at the two main windows, a background chosen: the
+                # picture the person looks at before Join.
+                self.press(pane.get_by_role("button", name=re.compile("^Camera off")), touch)
+                expect(pane.get_by_role("button", name=re.compile("^Camera on"))).to_be_visible(timeout=20000)
+                jonas.wait_for_function("() => { const v = document.querySelector('.lv-prev video, .lv-prev__sheet video'); return !!v && v.videoWidth > 0; }", timeout=20000)
+                jonas.wait_for_timeout(800)
+                self.capture(jonas, f"{theme}-{win}-preview-camera-on")
+                if win in ("1440", "390"):
+                    choose(pane.get_by_role("combobox", name="Background"), label="Blur")
+                    expect(pane.get_by_text("Getting the background ready…")).to_have_count(0, timeout=90000)
+                    jonas.wait_for_timeout(1500)
+                    self.capture(jonas, f"{theme}-{win}-preview-blur")
                 self.press(join_button(jonas), touch)
                 bar = self.bar(jonas)
                 expect(bar).to_be_visible(timeout=20000)
@@ -107,6 +121,13 @@ class CallScreens(LiveBase):
                     self.press(camera.first, touch)
                     self.capture(jonas, f"{theme}-{win}-camera-settings")
                     jonas.keyboard.press("Escape")
+                    jonas.wait_for_timeout(400)
+                else:  # a phone's strip has no camera: ⋯ › You › Camera
+                    self.press(bar.get_by_role("button", name="Call details and more", exact=True), touch)
+                    details = jonas.get_by_role("dialog", name="Call details", exact=True)
+                    self.press(details.get_by_role("button", name="Camera settings", exact=False), touch)
+                    self.capture(jonas, f"{theme}-{win}-camera-settings")
+                    self.press(jonas.get_by_role("dialog", name="Camera settings").get_by_role("button", name="Close camera settings"), touch)
                     jonas.wait_for_timeout(400)
                 # Audio settings: the arrow beside the microphone.
                 audio = bar.get_by_role("button", name=re.compile("Audio settings|Audio|Sound", re.I))
