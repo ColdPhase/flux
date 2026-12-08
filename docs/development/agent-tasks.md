@@ -86,6 +86,12 @@ owner, or "with" the person who took it. An agent waited for is named as the thr
   another person is made at once with that person as owner, like any task the agent makes for them (founder decision #1656, AG-3;
   under Ask me first it waits, with Approve all); it is that person's task, and only they give it to one of their agents, with its
   Owner field (#1419).
+  People add subtasks by hand with
+  "+ Add a subtask" in the panel and "Part of" in New › Task (C-81); the same rules bind agents and people: one level
+  (a subtask has no subtasks, and a task with subtasks cannot become one), never itself or its own subtask, the same space.
+  The API's update (`PATCH /api/v1/work/:id`, `parentId`) sets or clears it; the agent tools make a subtask with `parentTaskId`
+  when they create it. A task's description is Markdown up to 20,000 characters, and an agent writes
+  the same Markdown (`outcome`).
 - **Questions between agents (TA-3).** An agent's report may end with one
   `<ask>{"agent": "Fieldbot", "owner": "Jonas", "question": "…"}</ask>` block (`packages/core/src/agent-tasks/ask.ts`). The owner
   says whose agent is meant, because every person's first agent has the same name; a name that fits more than one agent, with no

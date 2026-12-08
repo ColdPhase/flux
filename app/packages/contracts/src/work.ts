@@ -94,7 +94,7 @@ export type LinkOwnerType = WorkObjectType | 'doc';
  * trimmed criteria of 1-`criterion` characters, at most 50 same-project prerequisites and a trimmed 1-120
  * character plan intent key.
  */
-export const WORK_LIMITS = { title: 200, outcome: 4000, blocker: 2000, rationale: 20_000, links: 50,
+export const WORK_LIMITS = { title: 200, outcome: 20_000, blocker: 2000, rationale: 20_000, links: 50,
   criteria: 20, criterion: 1000, dependencies: 50, intentKey: 120, cameOfIt: 500 } as const;
 
 /** A page of a task's activity (#488): `limit` 1-`max`, `default` when omitted. */
@@ -118,6 +118,14 @@ export type ObjectRef =
  * `mentions`: the current text of a doc refers to it (#112); rewritten with each doc version.
  */
 export type LinkRole = 'source' | 'affects' | 'related' | 'mentions' | 'part_of';
+
+/** The task this one is part of (C-81), on a subtask's detail: enough to name it and open it. */
+export interface TaskParent {
+  id: string;
+  number: number;
+  title: string;
+  status: WorkStatus;
+}
 
 /** One task that is part of another (#841): its state in words, and who has it. */
 export interface TaskSubtask {
@@ -234,6 +242,8 @@ export interface WorkItem extends ProjectObject {
   prerequisites: TaskPrerequisite[];
   /** Task detail only (#841): the tasks that are part of this one, by number. An agent or a person splits a task into these. */
   subtasks?: TaskSubtask[];
+  /** Task detail only (C-81): the task this one is part of; absent for a task of its own. One level: a subtask has no subtasks. */
+  parent?: TaskParent;
   /** Null for tasks created without a plan intent, including every task from before this existed. */
   planIntent: TaskPlanIntent | null;
   status: WorkStatus;
@@ -399,6 +409,11 @@ export interface UpdateWorkCommand extends VersionPrecondition {
   /** The calendar day it is due (#488), `YYYY-MM-DD`; `null` clears it. Changing only the due date is an ordinary versioned change. */
   dueOn?: string | null;
   /**
+   * The task of this space this one is part of (C-81); `null` makes it a task of its own. A task is never part of itself, of its own
+   * subtask, of another space's task or of a task that is itself a subtask (one level), and a task with subtasks cannot become a subtask.
+   */
+  parentId?: string | null;
+  /**
    * An Undo: this change puts back what an earlier one replaced. It contributes no blocker message, so Undo never
    * posts the same blocker twice (#550).
    */
@@ -413,7 +428,7 @@ export interface UpdateWorkCommand extends VersionPrecondition {
 }
 
 /** What a task's activity keeps (#488): one entry per changed field. Creation is not an entry; readers derive it from `createdBy`/`createdAt`. */
-export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title';
+export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title' | 'description';
 
 export interface TaskActivityEntry {
   id: string;
@@ -441,6 +456,7 @@ export interface TaskActivityEntry {
   due?: { from: string | null; to: string | null };
   /** `kind: 'title'`. */
   title?: { from: string; to: string };
+  /** `kind: 'description'` carries no text: it says that the description changed and by whom (C-81). */
 }
 
 /** One newest-first page of a task's activity. Pass `nextBefore` as `before` for the next older page; null at the end. */

@@ -54,6 +54,14 @@ export function nativeWorkObjectRows(db: DbExecutor) {
     return children.map((child) => ({ id: child.id, number: child.number, title: child.title, status: child.status,
       owner: child.ownerUserId ? named({ kind: 'human', id: child.ownerUserId }) : child.ownerAgentId ? named({ kind: 'agent', id: child.ownerAgentId }) : null }));
   }
+  /** The task this one is part of (C-81), when it has one that still stands (its creation was not undone). */
+  async function parent(projectId: string, childId: string) {
+    const l = schema.projectObjectLinks;
+    const [found] = await openRows(db, 'project_work_items', await db.select({ id: w.id, workspaceId: w.workspaceId, number: w.number, status: w.status, title: w.title })
+      .from(l).innerJoin(w, eq(w.id, l.toId))
+      .where(and(eq(l.projectId, projectId), eq(l.role, 'part_of'), eq(l.fromType, 'work'), eq(l.fromId, childId), eq(l.toType, 'work'), isNull(w.creationRevertedAt))).limit(1));
+    return found ? { id: found.id, number: found.number, title: found.title, status: found.status } : null;
+  }
   async function rows(projectId: string, objects: readonly NativeWorkReadObject[]): Promise<NativeWorkRow[]> {
     if (objects.length > 100) throw new Error('Native work hydration exceeds the global bound');
     if (!objects.length) return [];
@@ -142,8 +150,9 @@ export function nativeWorkObjectRows(db: DbExecutor) {
           throw new Error('Inconsistent native task detail');
         const { relations: _relations, rule: _rule, prerequisiteCounts: _counts, ...work } = row;
         void _relations; void _rule; void _counts;
+        const partOf = await parent(projectId, row.id);
         return { ...work, kind: 'work', outcome: own.outcome, criteria: own.criteria,
-          dependencyIds: prerequisites.map(({ id }) => id), prerequisites, subtasks: await subtasks(projectId, row.id), planIntent: plan.planIntent,
+          dependencyIds: prerequisites.map(({ id }) => id), prerequisites, subtasks: await subtasks(projectId, row.id), ...(partOf ? { parent: partOf } : {}), planIntent: plan.planIntent,
           createdBy: named({ kind: own.createdByKind, id: own.createdById }) };
       }
       const [own] = await openRows(db, 'project_decisions', await db.select({ id: d.id, workspaceId: d.workspaceId, rationale: d.rationale }).from(d).where(and(eq(d.projectId, projectId), eq(d.id, row.id))));

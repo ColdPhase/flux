@@ -224,8 +224,9 @@ looks ugly"):
 - **Selected text** is `--selection` behind the text's own colour, in both themes; never the browser's blue or CodeMirror's lavender.
 - **A state in a pill** is its glyph and word on a 1 px `--line2` hairline in `--t1`, never an inverted slab. A state is said once per panel:
   the task panel's Status row says Blocked, so its "Waiting for" card has no second pill (round 14 look-b P8).
-- **A text button that starts a line** in a panel (Add to a thought, Add to a Wiki page) hangs its padding outside, so its icon stands on
-  the edge of the labels above it: the same rule as "A text button that starts a row of actions under text" above, one rule in `ui.css`.
+- **A text button that starts a line** in a panel (Add to a thought, Add to a Wiki page, Undo task creation, Call, Add a subtask) hangs its padding
+  outside, so its icon and its words stand on the left edge of the labels above it (the task panel's `dt` labels, within 1 px): the same rule as
+  "A text button that starts a row of actions under text" above, one rule in `ui.css` (#1653).
 - **Hover fills need a hovering pointer** (`@media (hover: hover)`): a tap on a phone leaves no fill on whatever lies under the finger.
 - **A menu's rows lead with their icon**, and a line sets the destructive row apart (the Wiki's ⋯, as the maps' switcher).
 - **The Wiki's prose is one prose:** the editor, the history and an old version hang a list's "•" (`--t1`) at the column's edge with the
@@ -1141,6 +1142,10 @@ These functional rules from UI116-4 remain required:
   the true current state. The column header and an empty column are usable drop targets.
   Drag feedback clears on leave, drop or cancel. Keep touch and keyboard/menu alternatives
   to dragging; this adds no card-ordering semantics.
+- **The whole lane takes the drop** (C-81, #1673): the lanes stretch to the board's height, the lane under a dragged task is the one the pointer is
+  over by its x at any height (below its last card too), the whole lane is lit as one outline and tint, an empty lane says "Drop here" while a task is
+  dragged, a gap between two lanes gives the nearer lane, and a drop outside the board (above it, below it, beside the four lanes, over the panel)
+  cancels. Order, keyboard and touch are unchanged.
 
 ## 6. Files, references and photos
 
@@ -1331,6 +1336,16 @@ a message is formatted and there is no formatting toolbar.
   message) and take the marks off again; nothing selected puts the pair of marks down with the
   caret between them. The hint under the composer is unchanged.
 - The agent's brief allows exactly this subset ([assistant](../../product/assistant.md), AG-4).
+- **A task's description is a document, not a message** (C-81): it is drawn by the one document renderer a Markdown file reads with
+  (`docs/MarkdownDocument.tsx`, #1663): headings, bold, italic, strikethrough, code and code blocks, lists (also checklists `- [ ]`, boxes that are
+  not controls), quotes, rules, tables and links to web and mail addresses; an image is a link; HTML is text; never HTML from the text. Two options
+  are the description's: its text runs get the message's chips (`#4`, `[[Page]]`, people, an address of this Flux), and its `#` is an h4 under the
+  panel's own headings, at the panel's text size. A bracket that links nowhere is the text typed (`[[Page]]` stays whole for its chip), and past 16
+  levels of quotes, lists, marks or links the rest is the text as typed, so no text can stop the panel from opening.
+- **A field that grows with its words** (a composer, Create's text and details, a message being edited, the description) is one hook, `useAutoGrow`
+  (#1668): where the browser knows `field-sizing: content` (Chrome and Edge 123, Firefox 152, Safari 26.2; MDN browser-compat-data, read 2026-12-08) it does
+  the work; where it does not (older versions of each) the hook sets the height from the text, up to the field's maximum, so there is no
+  half-drawn first line above the frame in any browser.
 
 ## 7. Screens
 
@@ -2116,9 +2131,19 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   does, as an answer shown to everyone does (#1232), so an agent's own message and a shown answer look the same (round 15 ai P2-5). Only
   while the owner is not known does the bare name carry the tag everywhere. The label sets its line's baseline: words after it in the same
   line ("Proposed · Ada's Planner · today") sit on it, not on Kreska's foot (round 15 ai P3).
-- **The task panel**: "#4 · Rain barrel monitor", the title, then Status, Owner (people, then
+- **The task panel**: "#4 · Rain barrel monitor", the title, its description, then Status, Owner (people, then
   Your agents), Due and "In this task" (the people and their agents), then subtasks ("1 of 2
-  done"), the one discussion and "Write about this task…". **Every discussion lists oldest first**, the newest at the bottom just
+  done"), the one discussion and "Write about this task…".
+  **The description is Markdown, edited where it is read** (C-81, #1671): drawn as text with its line breaks and the same chips as a message (`#4`,
+  `[[Page]]`, people), never as HTML (raw HTML shows as typed). A click on it or its "Edit description" opens the raw
+  Markdown in a field that grows with the text (to half the window's height, then it scrolls) with Cancel and Save; Esc cancels, Ctrl/⌘+Enter or leaving
+  the field saves, at the version the person saw; a newer version that arrived meanwhile is named under the field and saving puts the person's text
+  over it, as the title does. On the phone's sheet a long description shows its first lines with "More". With none, "+ Add a description" is the first of
+  the quiet "Add" lines under the rows, above "+ Add a subtask" (a line above the rows would push the last row of a phone's half sheet down behind
+  its message field); it opens the same field in the description's place under the title. The history says "Kai changed the description".
+  **Subtasks are added by hand** (C-81, #1670): under the list, "+ Add a subtask" opens a one-line field, Enter makes the subtask and the field
+  stays for the next, Esc closes it. With no subtasks the section is that one quiet line. A subtask's panel has a "Part of" row (the task above it,
+  which opens; its menu sets another task or "Not part of a task") and no "+ Add a subtask": there is one level. New › Task has "Part of" beside Link. **Every discussion lists oldest first**, the newest at the bottom just
   above the field, a task's as a decision's and as a conversation (founder decision, Hubert, 2026-11-15, round 8, [#1424](https://github.com/ColdPhase/flux/issues/1424)):
   "Show earlier" is at its top, and the newest stays in view as it arrives or is sent. **Both panels open the same way**
   (personas-34): a task's panel opens as a decision's does, with the discussion's newest line in view just above the field, as

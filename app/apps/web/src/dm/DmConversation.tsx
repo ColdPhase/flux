@@ -320,15 +320,6 @@ function DmContent({ initial }: { initial: Dm }) {
   }, [arrived, arrivedLoaded, returned.pending, returned.restore, unreadLoaded, waitingForUnread]);
   useEffect(() => () => stopUnread.current?.(), []);
 
-  const autosize = () => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  };
-  // The field follows its text, including when Send empties it at once.
-  useLayoutEffect(autosize, [draft]);
-
   function change(value: string) {
     setAskFailure('');
     typing.input(Boolean(value.trim()) && !/^\/ai(\s|$)/.test(value));

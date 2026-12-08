@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { RefHosts, previewDecorations, setFocus } from '../../apps/web/src/editing/livePreview.js';
 import { pageStateForTest, tablesForTest } from '../../apps/web/src/editing/tables.js';
-import { markdownDocument } from '../../apps/web/src/docs/markdownDocument.js';
+import { MD_MAX_DEPTH, markdownDocument } from '../../apps/web/src/docs/markdownDocument.js';
 
 // The Wiki's Markdown as the page draws it (C-78, #1646, #1664, #1666) and a Markdown file as a document (#1663): pure state and data,
 // no browser. The browser suites (test_wiki_tables.py, test_file_preview.py) drive the same code by the keyboard and the pointer.
@@ -153,6 +153,29 @@ describe('a Markdown file as a document (#1663, C-60)', () => {
     const [table, paragraph] = markdownDocument('| Command |\n| --- |\n| `ls \\| wc` |\n\n`a \\| b`');
     assert.deepEqual(table?.tag === 'table' && table.rows, [[[{ tag: 'code', text: 'ls | wc' }]]]);
     assert.deepEqual(paragraph, { tag: 'p', children: [{ tag: 'code', text: 'a \\| b' }] });
+  });
+
+  test('a bracket that links nowhere is the text typed, and one whose reference the text defines is that link (C-81: `[[Page]]` stays whole for its chip)', () => {
+    const [words] = markdownDocument('See [[Soil notes]], [note] and [the map][m] or [M][].\n\n[m]: https://example.org/map\n[bad]: javascript:alert(1)\n\n[x][bad]');
+    assert.deepEqual(words, { tag: 'p', children: ['See [[Soil notes]], [note] and ', { tag: 'a', href: 'https://example.org/map', children: ['the map'] }, ' or ',
+      { tag: 'a', href: 'https://example.org/map', children: ['M'] }, '.'] });
+    assert.deepEqual(markdownDocument('[x][bad]\n\n[bad]: javascript:alert(1)'), [{ tag: 'p', children: ['x'] }], 'a defined reference to anything but the web or mail is its words');
+  });
+
+  test(`past ${MD_MAX_DEPTH} levels of quotes, lists or marks the rest is the text as typed, so 20,000 characters cannot run the page out of stack (C-81)`, () => {
+    const depth = (value: unknown): number => Array.isArray(value) ? Math.max(0, ...value.map(depth))
+      : value && typeof value === 'object' ? 1 + Math.max(0, ...Object.values(value as Record<string, unknown>).map(depth)) : 0;
+    for (const text of ['>'.repeat(19_980) + ' the bottom', '- '.repeat(9_990) + 'the bottom', '> - '.repeat(4_990) + 'the bottom', '*'.repeat(9_990) + 'x' + '*'.repeat(9_990)]) {
+      const blocks = markdownDocument(text);
+      assert.ok(depth(blocks) < 8 * MD_MAX_DEPTH, `bounded: ${depth(blocks)} for ${text.slice(0, 12)}…`);
+      assert.match(JSON.stringify(blocks), /the bottom|x/, 'and every word is still there');
+    }
+    const quotes = markdownDocument('>'.repeat(19_980) + ' the bottom');
+    let quote: unknown = quotes[0];
+    for (let level = 0; level < MD_MAX_DEPTH; level++) { assert.equal((quote as { tag: string }).tag, 'blockquote'); quote = (quote as { children: unknown[] }).children[0]; }
+    assert.deepEqual(quote, { tag: 'p', children: ['>'.repeat(19_980 - MD_MAX_DEPTH) + ' the bottom'] });
+    // Real text keeps its structure.
+    assert.deepEqual(markdownDocument('> - **one**'), [{ tag: 'blockquote', children: [{ tag: 'ul', items: [{ task: null, children: [{ tag: 'p', children: [{ tag: 'strong', children: ['one'] }] }] }] }] }]);
   });
 
   test('an ordered list keeps its first number, and a list inside a quote is a list', () => {

@@ -86,7 +86,7 @@ function ownerColumns(owner: Actor | null | undefined) {
 type ActivityRow = typeof schema.projectTaskActivity.$inferSelect;
 const sameActor = (a: Actor | null, b: Actor | null) => a?.kind === b?.kind && a?.id === b?.id;
 
-/** One entry for each of status, owner, due date and title that differs between the task before and after a change (#488). */
+/** One entry for each of status, owner, due date, title and description that differs between the task before and after a change (#488). */
 async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWorkRecord> | null, after: ReturnType<typeof toWorkRecord>, by: Actor, via?: 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved', undoes = false) {
   if (!before) return;
   const entries: { kind: ActivityRow['kind']; detail: Record<string, unknown> }[] = [];
@@ -101,11 +101,13 @@ async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWo
   if (!sameActor(before.owner, after.owner)) entries.push({ kind: 'owner', detail: { from: before.owner, to: after.owner } });
   if (before.dueOn !== after.dueOn) entries.push({ kind: 'due', detail: { from: before.dueOn, to: after.dueOn } });
   if (before.title !== after.title) entries.push({ kind: 'title', detail: { from: before.title, to: after.title } });
+  // That it changed, never the text: a description is long, and an encrypted space stores nothing more than before (C-81).
+  if (before.outcome !== after.outcome) entries.push({ kind: 'description', detail: {} });
   const seal = entries.length ? await sealOf(db, after.workspaceId, { write: true }) : null;
   for (const entry of entries) {
     // An Undo takes back the task's latest line of that kind when it is the change it undoes, by the same hand, as the conversation does with
     // its moves (personas-28): the change came to nothing, so the history keeps no "marked it done" and "marked it to do" for it.
-    if (undoes && await tookBack(db, after.id, entry, by)) continue;
+    if (undoes && entry.kind !== 'description' && await tookBack(db, after.id, entry, by)) continue;
     const id = randomUUID();
     const detail = sealRow('project_task_activity', { id, detail: via ? { ...entry.detail, automation: via } : entry.detail }, seal!).detail;
     // clock_timestamp() (not the transaction's now()) keeps entries of one change in order and entries of changes that wait
@@ -148,6 +150,7 @@ function toActivityRecord(row: ActivityRow, position: string) {
     case 'owner': return { ...common, kind: 'owner' as const, from: detail.from as Actor | null, to: detail.to as Actor | null };
     case 'due': return { ...common, kind: 'due' as const, from: detail.from as string | null, to: detail.to as string | null };
     case 'title': return { ...common, kind: 'title' as const, from: detail.from as string, to: detail.to as string };
+    case 'description': return { ...common, kind: 'description' as const };
   }
 }
 
@@ -678,6 +681,22 @@ export function workRows(db: DbExecutor) {
       if (!ids.length) return [];
       const rows = await db.select().from(l).where(or(inArray(l.fromId, ids), inArray(l.toId, ids))).orderBy(asc(l.createdAt), asc(l.id));
       return rows.map(toLinkRecord);
+    },
+    /** The task this one is part of (C-81): its `part_of` link's target, or null for a task of its own. */
+    async parentOf(taskId: string) {
+      const [row] = await db.select({ id: l.toId }).from(l).where(and(eq(l.fromType, 'work'), eq(l.fromId, taskId), eq(l.role, 'part_of'), eq(l.toType, 'work'))).limit(1);
+      return row?.id ?? null;
+    },
+    /** Whether a task of which the creation was not undone is part of this one. */
+    async hasSubtasks(taskId: string) {
+      const [row] = await db.select({ id: l.id }).from(l).innerJoin(w, eq(w.id, l.fromId))
+        .where(and(eq(l.role, 'part_of'), eq(l.toType, 'work'), eq(l.toId, taskId), isNull(w.creationRevertedAt))).limit(1);
+      return !!row;
+    },
+    /** Makes the task part of `parentId`, or a task of its own (null): its one `part_of` link is replaced. */
+    async setParent(scope: { workspaceId: string; projectId: string }, taskId: string, parentId: string | null, by: Actor) {
+      await db.delete(l).where(and(eq(l.fromType, 'work'), eq(l.fromId, taskId), eq(l.role, 'part_of')));
+      if (parentId) await db.insert(l).values({ id: randomUUID(), ...scope, role: 'part_of', fromType: 'work', fromId: taskId, toType: 'work', toId: parentId, createdByKind: by.kind, createdById: by.id });
     },
     async insertLinks(links: { id: string; workspaceId: string; projectId: string; role: LinkRow['role']; from: { type: LinkRow['fromType']; id: string }; to: Ref; createdBy: Actor }[]) {
       if (!links.length) return [];

@@ -1258,13 +1258,13 @@ export const projectTaskUpdates = pgTable('project_task_updates', {
   foreignKey({ columns: [table.workspaceId, table.projectId, table.workId], foreignColumns: [projectWorkItems.workspaceId, projectWorkItems.projectId, projectWorkItems.id] }).onDelete('cascade'),
 ]);
 
-/** One row per changed status, owner, due date or title of a task, with who made it (#488, migration 0108). */
+/** One row per changed status, owner, due date, title or description of a task, with who made it (#488, migration 0108; the description: C-81, migration 0113). */
 export const projectTaskActivity = pgTable('project_task_activity', {
   id: uuid('id').primaryKey(),
   workspaceId: uuid('workspace_id').notNull(),
   projectId: uuid('project_id').notNull(),
   workId: uuid('work_id').notNull(),
-  kind: text('kind', { enum: ['status', 'owner', 'due', 'title'] }).notNull(),
+  kind: text('kind', { enum: ['status', 'owner', 'due', 'title', 'description'] }).notNull(),
   actorKind: text('actor_kind', { enum: ['human', 'agent'] }).notNull(),
   actorId: text('actor_id').notNull(),
   detail: jsonb('detail').$type<Record<string, unknown>>().notNull(),

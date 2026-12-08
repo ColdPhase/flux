@@ -50,7 +50,7 @@ const OPENING = /[([{“‘"']$/u;
  * A chip or a code span keeps the punctuation it touches on its line (round 15: "Volunteer rota" with ";" alone at the next line's start, and
  * "(" left at the end of a line before "#2"): the pair is one unbreakable run, while the words inside a long code span still wrap.
  */
-function glue(parts: ReactNode[], keyPrefix: string): ReactNode[] {
+export function glue(parts: ReactNode[], keyPrefix: string): ReactNode[] {
   const out: ReactNode[] = [];
   for (let index = 0; index < parts.length; index += 1) {
     const part = parts[index];
@@ -71,21 +71,16 @@ const gluable = new WeakSet<object>();
 const mark = <T extends object>(element: T): T => { gluable.add(element); return element; };
 
 /**
- * The body as formatted text with inline chips and links. `linked={false}` keeps a web address as plain text, for a surface that is
- * itself a link (a nested anchor is invalid); its preview card still comes from LinkPreviews. `cite` turns a `[3]` of an assistant's answer
- * into what the caller draws for source 3 (null leaves the text as it is).
+ * What turns a run of plain text into its chips and links: `@person`, `#4`, `[[Page]]`, a web address and, when asked, `[3]` (#1671: a task's description
+ * draws its Markdown with these same chips). `linked={false}` keeps an address as plain text, for a surface that is itself a link.
  */
-export function MessageText({ body, linked = true, people = null, cite }: { body: string; linked?: boolean; people?: readonly NamedPerson[] | null; cite?: (index: number) => ReactNode | null }) {
+export function useReferenceChips({ people = null, linked = true, cite }: { people?: readonly NamedPerson[] | null; linked?: boolean; cite?: (index: number) => ReactNode | null }) {
   const inRouter = useInRouterContext();
   const opens = inRouter && linked;
   const names = [...(people ?? [])].sort((a, b) => b.name.length - a.name.length);
-  // The list Flux appended to an agent's web answer is its own quiet "Sources (N)" disclosure, never raw addresses under the words
-  // (founder check, Hubert 2026-11-17).
-  const sourcesAt = useMemo(() => webSourcesStart(body), [body]);
-  const blocks = useMemo(() => parseMessage(sourcesAt < body.length ? body.slice(0, sourcesAt) : body), [body, sourcesAt]);
   const reference = tokens(names.map((person) => person.name), cite !== undefined);
   /** A run of plain text: the references in it as chips and links. */
-  const chips = (text: string, keyPrefix: string): ReactNode[] => {
+  return (text: string, keyPrefix: string): ReactNode[] => {
     const parts: ReactNode[] = [];
     let last = 0;
     let key = 0;
@@ -128,6 +123,19 @@ export function MessageText({ body, linked = true, people = null, cite }: { body
     if (last < text.length) parts.push(text.slice(last));
     return parts;
   };
+}
+
+/**
+ * The body as formatted text with inline chips and links. `linked={false}` keeps a web address as plain text, for a surface that is
+ * itself a link (a nested anchor is invalid); its preview card still comes from LinkPreviews. `cite` turns a `[3]` of an assistant's answer
+ * into what the caller draws for source 3 (null leaves the text as it is).
+ */
+export function MessageText({ body, linked = true, people = null, cite }: { body: string; linked?: boolean; people?: readonly NamedPerson[] | null; cite?: (index: number) => ReactNode | null }) {
+  // The list Flux appended to an agent's web answer is its own quiet "Sources (N)" disclosure, never raw addresses under the words
+  // (founder check, Hubert 2026-11-17).
+  const sourcesAt = useMemo(() => webSourcesStart(body), [body]);
+  const blocks = useMemo(() => parseMessage(sourcesAt < body.length ? body.slice(0, sourcesAt) : body), [body, sourcesAt]);
+  const chips = useReferenceChips({ people, linked, cite });
   /** Text with its marks: bold, italic and code, the references inside them kept (code is the exception: it is only text). */
   const inline = (nodes: MessageInline[], keyPrefix: string): ReactNode[] => glue(nodes.flatMap<ReactNode>((node, index): ReactNode[] => {
     const key = `${keyPrefix}${index}`;

@@ -1,0 +1,1 @@
+- On the Board a dragged task is dropped on the lane the pointer is over, at any height, not only on the space its cards fill: the whole lane lights up, an empty lane says "Drop here", a gap between lanes picks the nearer one, and a drop outside the board cancels ([#1673](https://github.com/ColdPhase/flux/issues/1673)).

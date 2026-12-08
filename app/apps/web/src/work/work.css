@@ -450,3 +450,45 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 
 /* A decision's one discussion (#1424): its messages oldest first, the newest at the bottom above the panel's field. */
 .wd-discussion__list { margin-top: 8px; }
+
+/* ---------- The description in Markdown (#1671, C-81) ---------- */
+/* Drawn as the text it is; a press on it edits it. The phone shows its first lines with "More" so the title and the state stay in view. */
+.wd-desc { margin: 0 0 var(--s-2); }
+.wd-desc__text--editable { cursor: text; border-radius: var(--r-sm); }
+.wd-desc__text--clamped { max-height: calc(var(--fs-md) * 1.6 * 5); overflow: hidden; }
+.wd-desc[data-clamped] .wd-desc__text { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.wd-desc__acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+.wd-desc__acts > .ui-btn--quiet:first-child { margin-inline-start: -12px; }
+.wd-desc__hint { font-size: var(--fs-xs); color: var(--t3); }
+.wd-desc__field {
+  display: block; width: 100%; box-sizing: border-box; min-height: 5.5em; max-height: 50vh; padding: 6px 8px; border: 0; border-radius: var(--r-sm); resize: none;
+  background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); color: var(--t1); font: inherit; font-size: var(--fs-md); line-height: 1.6; field-sizing: content;
+}
+.wd-desc__field:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+.wd-desc--editing .wd-muted { margin: var(--s-1) 0 0; }
+.wd-adddesc { margin-top: var(--s-3); }
+.wd-adddesc-slot:has(.wd-adddesc) + .wd-subtasks:not(:has(.wd-links)) { margin-top: 0; }
+@media (pointer: coarse) { .wd-desc__field { min-height: 7em; } }
+
+/* ---------- Subtasks and "Part of" (#1670, C-81) ---------- */
+/* No subtasks: the section is one quiet line holding "Add a subtask". */
+.wd-subtasks:not(:has(.wd-links)) { margin-top: var(--s-3); }
+.wd-addsub { margin-top: var(--s-1); }
+.wd-subtasks .wd-links + .wd-addsub { margin-top: var(--s-2); }
+.wd-addsub__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+.wd-addsub__field { flex: 1 1 12em; min-width: 0; min-height: 34px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); color: var(--t1); font: inherit; }
+.wd-addsub__field:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+.wd-addsub__form .wd-error { flex-basis: 100%; margin: 0; }
+@media (pointer: coarse) { .wd-addsub__field { min-height: 44px; } }
+.wd-partof { max-width: 100%; }
+.wd-partof__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The description is the one document renderer's prose (`.doc-prose`, MarkdownDocument, #1663) at the panel's size: its headings are h4 to h6
+   under the panel's own, and its blocks sit closer than a Wiki page's (C-81). */
+.wd-desc .wd-desc__doc { font-size: var(--fs-md); line-height: 1.6; }
+.wd-desc .wd-desc__doc > * + * { margin-top: var(--s-2); }
+.wd-desc .wd-desc__doc > * + :is(h4, h5, h6) { margin-top: var(--s-3); }
+.wd-desc .wd-desc__doc > :is(h4, h5, h6) + * { margin-top: var(--s-1); }
+.wd-desc .wd-desc__doc h4 { font-size: var(--fs-lg); }
+.wd-desc .wd-desc__doc :is(h5, h6) { font-size: var(--fs-md); }
+.wd-desc .wd-desc__doc pre { padding: var(--s-2) var(--s-3); }
+.wd-desc .wd-desc__doc hr { margin: var(--s-3) 0; }

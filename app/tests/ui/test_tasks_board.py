@@ -855,5 +855,105 @@ class TasksBoardJourney(unittest.TestCase):
                 self.assertGreater(page.locator(".tb-card").count(), 0, "the stored task cards appear after their responses arrive")
 
 
+    # ---------------------------------------------------------------- the whole lane takes the drop (#1673, C-81)
+
+    def lane_boxes(self, page: Page) -> dict[str, dict]:
+        return {name: self.column(page, name).bounding_box() or {} for name in ("To do", "Doing", "Blocked", "Done")}
+
+    def test_14_the_whole_lane_takes_a_dragged_task_at_any_height(self) -> None:
+        ada = self.page("ada")
+        task = self.api(ada, "POST", f"/api/v1/projects/{self.ids['project']}/work", {"title": "Dry the labelled soil samples"}, status=201)
+        for width, height in ((1280, 800), (1920, 1080)):
+            with self.subTest(width=width):
+                page = self.page("ada", viewport={"width": width, "height": height})
+                page.goto(f"/projects/{self.ids['project']}/tasks")
+                expect(page.locator(".tb-board")).to_be_visible()
+                patches: list[str] = []
+                page.on("request", lambda request: patches.append(request.url) if request.method == "PATCH" else None)
+                lanes = self.lane_boxes(page)
+                scroller = page.locator(".pane-scroll").first.bounding_box() or {}
+                bottom = scroller["y"] + scroller["height"]
+                # The lanes stretch to the board's height: the Done lane is as tall as the visible board, not as tall as its cards.
+                for name, box in lanes.items():
+                    self.assertGreaterEqual(box["y"] + box["height"], bottom - 48, f"{name} reaches the bottom of the board ({box})")
+                card = self.card(self.column(page, "To do"), "Dry the labelled soil samples")
+                card.scroll_into_view_if_needed()
+                self.lift(page, card)
+                expect(page.locator(".tb-ghost")).to_be_visible()
+                doing = self.column(page, "Doing")
+                # Far below its last card, by the pointer's x alone: the whole lane is lit, from its cards to the bottom of the board.
+                x = lanes["Doing"]["x"] + lanes["Doing"]["width"] / 2
+                page.mouse.move(x, bottom - 60, steps=6)
+                cards = doing.locator(".tb-col__cards")
+                expect(cards).to_have_class(re.compile("is-over"))
+                expect(page.locator(".is-over")).to_have_count(1)
+                lit = cards.bounding_box() or {}
+                self.assertGreaterEqual(lit["y"] + lit["height"], bottom - 48, "the outline spans the visible board")
+                self.assertGreaterEqual(lit["width"], lanes["Doing"]["width"] - 2, "and the whole width of the lane")
+                shot(page, f"tasks-board-{width}-lane-drop")
+                # A gap between two lanes gives the nearer lane.
+                gap_after_doing = lanes["Doing"]["x"] + lanes["Doing"]["width"] + 3
+                page.mouse.move(gap_after_doing, lanes["Doing"]["y"] + 260, steps=4)
+                expect(cards).to_have_class(re.compile("is-over"))
+                gap_before_blocked = lanes["Blocked"]["x"] - 3
+                page.mouse.move(gap_before_blocked, lanes["Blocked"]["y"] + 260, steps=4)
+                expect(self.column(page, "Blocked").locator(".tb-col__cards")).to_have_class(re.compile("is-over"))
+                expect(page.locator(".is-over")).to_have_count(1)
+                # Beside the four lanes, and above the board, is no lane: nothing is lit, and a drop there cancels.
+                page.mouse.move(lanes["Done"]["x"] + lanes["Done"]["width"] + 40, lanes["Done"]["y"] + 200, steps=4)
+                expect(page.locator(".is-over")).to_have_count(0)
+                page.mouse.up()
+                expect(page.locator(".tb-ghost")).to_have_count(0)
+                page.wait_for_timeout(500)
+                self.assertEqual(patches, [], "a drop outside the board sends no change")
+                self.assertEqual(self.api(page, "GET", f"/api/v1/work/{task['id']}", status=200)["status"], "open")
+                # A drop far below the last card of the Doing lane moves the task there.
+                card.scroll_into_view_if_needed()
+                self.lift(page, card)
+                page.mouse.move(x, bottom - 60, steps=6)
+                with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(f"/api/v1/work/{task['id']}")) as moved:
+                    page.mouse.up()
+                self.assertEqual(moved.value.status, 200, moved.value.text())
+                self.assertEqual(self.api(page, "GET", f"/api/v1/work/{task['id']}", status=200)["status"], "in_progress")
+                expect(self.card(self.column(page, "Doing"), "Dry the labelled soil samples")).to_be_visible()
+                # Put it back for the next width.
+                current = self.api(page, "GET", f"/api/v1/work/{task['id']}", status=200)
+                self.api(page, "PATCH", f"/api/v1/work/{task['id']}", {"status": "open", "clientCommandId": str(uuid.uuid4())}, status=200, headers={"If-Match": f'"{current["version"]}"'})
+
+    def test_15_an_empty_lane_says_where_the_task_goes(self) -> None:
+        page = self.board("ada", "study")
+        blocked = self.column(page, "Blocked")
+        expect(blocked.locator(".tb-col__empty")).to_have_text("Nothing here yet.")
+        self.lift(page, self.card(page, SAMPLE))
+        for name in ("Doing", "Blocked", "Done"):
+            expect(self.column(page, name).locator(".tb-col__empty")).to_have_text("Drop here")
+        lanes = self.lane_boxes(page)
+        scroller = page.locator(".pane-scroll").first.bounding_box() or {}
+        page.mouse.move(lanes["Blocked"]["x"] + lanes["Blocked"]["width"] / 2, scroller["y"] + scroller["height"] - 60, steps=6)
+        expect(blocked.locator(".tb-col__cards")).to_have_class(re.compile("is-over"))
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        expect(blocked.locator(".tb-col__empty")).to_have_text("Nothing here yet.")
+        self.assertEqual(self.task(page, "sample")["status"], "open")
+
+    def test_16_the_lane_drop_in_light_and_dark_at_1440(self) -> None:
+        """Screenshots for the review (the lit lane and the empty lane's "Drop here", light and dark); the behaviour is in test 14 and 15."""
+        for dark in (False, True):
+            with self.subTest(dark=dark):
+                page = self.page("ada", viewport={"width": 1440, "height": 900}, dark=dark)
+                page.goto(f"/projects/{self.ids['project']}/tasks")
+                expect(page.locator(".tb-board")).to_be_visible()
+                card = self.card(self.column(page, "To do"), "Dry the labelled soil samples").first
+                card.scroll_into_view_if_needed()
+                self.lift(page, card)
+                lanes = self.lane_boxes(page)
+                scroller = page.locator(".pane-scroll").first.bounding_box() or {}
+                page.mouse.move(lanes["Blocked"]["x"] + lanes["Blocked"]["width"] / 2, scroller["y"] + scroller["height"] - 60, steps=6)
+                expect(self.column(page, "Blocked").locator(".tb-col__cards")).to_have_class(re.compile("is-over"))
+                shot(page, f"tasks-board-1440-lane-drop-{'dark' if dark else 'light'}")
+                page.keyboard.press("Escape")
+                page.mouse.up()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 import { youLabel } from '../docs/format';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useLocation, useNavigate, useRevalidator } from 'react-router';
@@ -36,6 +36,8 @@ import { leaveFocusToDestination } from '../ui/Overlay';
 import { returnFocusToObject } from '../ui/SidePanel';
 import './create.css';
 import { focusOnOpen, touchFirst, writeNow } from '../ui/focusField';
+import { GrowingTextarea } from '../ui/GrowingTextarea';
+import { useAutoGrow } from '../ui/useAutoGrow';
 
 // The one Create window (F-026 S3, #345, #521): the computer's centred window and the phone's bottom sheet hold the
 // same tabs and fields, whether it opens from New / C, Tasks, a message's menu, the Map or the phone's "+". Task is the default;
@@ -168,16 +170,8 @@ function TitleField({ fieldRef, className, value, onChange, ...rest }: { fieldRe
   & Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'aria-label' | 'aria-describedby' | 'maxLength' | 'disabled' | 'placeholder'>) {
   const own = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(fieldRef, () => own.current as HTMLTextAreaElement);
-  // Its height follows its words, measured again whenever they or the window's width change.
-  useLayoutEffect(() => {
-    const field = own.current;
-    if (!field) return undefined;
-    const fit = () => { field.style.height = 'auto'; field.style.height = `${field.scrollHeight}px`; };
-    fit();
-    const observer = new ResizeObserver(() => fit());
-    observer.observe(field.parentElement ?? field);
-    return () => observer.disconnect();
-  }, [value]);
+  // Its height follows its words, measured again whenever they or the window's width change (#1668).
+  useAutoGrow(own, value);
   return <textarea ref={own} rows={1} className={className} value={value} {...rest}
     onChange={(event) => onChange(event.target.value.replace(/\r?\n/g, ' '))}
     onKeyDown={(event) => {
@@ -281,7 +275,7 @@ function DueChip({ value, onChange, disabled }: { value: string; onChange: (day:
 
 interface PanelProps { ids: PanelIds; phone: boolean; carried: Carried; projectId: string; onProject: (id: string) => void; onClose: () => void }
 
-interface SavedForm { title: string; outcome: string; owner: string; due?: string; sources: { ref: ObjectRef; label: string }[] }
+interface SavedForm { title: string; outcome: string; owner: string; due?: string; parent?: { id: string; label: string }; sources: { ref: ObjectRef; label: string }[] }
 const sameRefs = (a: ObjectRef[], b: ObjectRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
 
 /**
@@ -350,6 +344,11 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   const [linkingIn, setLinkingIn] = useState<string | null>(null);
   const linking = linkingIn === projectId;
   const setLinking = (open: boolean) => setLinkingIn(open ? projectId : null);
+  // The task this one is part of (C-81): one, in the space it is made in; another space starts with none.
+  const [parentFor, setParentFor] = useState(() => ({ projectId, task: saved?.parent ?? null as { id: string; label: string } | null }));
+  const parent = parentFor.projectId === projectId ? parentFor.task : null;
+  const [choosingParentIn, setChoosingParentIn] = useState<string | null>(null);
+  const choosingParent = choosingParentIn === projectId;
   const [busy, setBusy] = useState(false);
   // Set synchronously before the first await, so a second submit in the same tick never sends another command.
   const inFlight = useRef(false);
@@ -396,6 +395,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
       owner: owner && !(aiOff && owner.startsWith('agent:')) ? { kind: owner.startsWith('agent:') ? 'agent' as const : 'human' as const, id: owner.slice(owner.indexOf(':') + 1) } : null,
       ...(due ? { dueOn: due } : {}),
       ...(sources.length ? { sources: sources.map((s) => s.ref) } : {}),
+      ...(parent ? { parentId: parent.id } : {}),
     };
     const payload = JSON.stringify([projectId, command]);
     const original = draft.text; const revision = draft.revision;
@@ -404,7 +404,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
     let key = records.find((record) => record.payload === payload)?.key ?? crypto.randomUUID() as string;
     if (attempt.current?.payload === payload) key = attempt.current.key;
     attempt.current = { payload, key };
-    const form: SavedForm = { title: text, outcome, owner, ...(due ? { due } : {}), sources };
+    const form: SavedForm = { title: text, outcome, owner, ...(due ? { due } : {}), ...(parent ? { parent } : {}), sources };
     const next = [...records.filter((record) => record.payload !== payload), { payload, key, form }].slice(-UNRESOLVED_LIMIT);
     pending.setText(JSON.stringify(next));
     setBusy(true); setError('');
@@ -451,7 +451,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
       <TitleField fieldRef={titleRef} id={ids.field} className="create__title" value={flat(title)} maxLength={WORK_LIMITS.title} disabled={busy} placeholder="What needs doing?"
         aria-describedby={!prefilled && (draft.text || draft.storage === 'visit') ? noteId : undefined}
         onChange={setTitle} />
-      <textarea className="create__details" aria-label="Details" rows={2} value={outcome} maxLength={WORK_LIMITS.outcome} disabled={busy}
+      <GrowingTextarea className="create__details" aria-label="Details" rows={2} value={outcome} maxLength={WORK_LIMITS.outcome} disabled={busy}
         placeholder="Add details…" onChange={(event) => setOutcome(event.target.value)} />
       <div className="create__props">
         <PickChip label="Owner" icon={<Icon name="person" size={14} />} shown={ownerLabel} value={owner} onChange={setOwner}>
@@ -472,11 +472,24 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
                 <button type="button" className="create__chip-x" aria-label={`Remove link to ${source.label}`} onClick={() => setSources(sources.filter((s) => s !== source))}><Icon name="x" size={12} /></button>
               </span>
             ))}
-            <button type="button" className="create__chip create__chip--add" aria-expanded={linking} onClick={() => setLinking(!linking)}>+ From a message or thought</button>
+            <button type="button" className="create__chip create__chip--add" aria-expanded={linking} onClick={() => { setChoosingParentIn(null); setLinking(!linking); }}>+ From a message or thought</button>
+          </div>
+        </div>
+        <div className="create__prop">
+          <span className="create__lab" aria-hidden="true">Part of</span>
+          <div className="create__links">
+            {parent ? (
+              <span className="create__chip create__chip--link">
+                <Icon name="check" size={13} />
+                <span tabIndex={-1}>{parent.label}</span>
+                <button type="button" className="create__chip-x" aria-label={`Remove: part of ${parent.label}`} onClick={() => setParentFor({ projectId, task: null })}><Icon name="x" size={12} /></button>
+              </span>
+            ) : <button type="button" className="create__chip create__chip--add" aria-expanded={choosingParent} onClick={() => { setLinking(false); setChoosingParentIn(choosingParent ? null : projectId); }}>+ Part of a task</button>}
           </div>
         </div>
       </div>
       {linking && projectId ? <LinkPicker projectId={projectId} taken={sources.map((s) => s.ref)} onPick={(ref, label) => { setSources([...sources, { ref, label }]); setLinking(false); }} onDone={() => setLinking(false)} /> : null}
+      {choosingParent && projectId ? <LinkPicker kind="task" projectId={projectId} taken={[]} onPick={(ref, label) => { setParentFor({ projectId, task: { id: ref.id, label } }); setChoosingParentIn(null); }} onDone={() => setChoosingParentIn(null)} /> : null}
       <TooLong text={text} limit={WORK_LIMITS.title} />
       {error ? <p className="create__error" role="alert">{error}</p> : null}
       {!prefilled && (draft.text || draft.storage === 'visit') ? <p id={noteId} className="create__draft" role="status">
@@ -524,7 +537,7 @@ function ThoughtForm({ ids, phone, carried, onClose }: PanelProps) {
   const where = <span className="create__private"><Icon name="lock" size={13} />Only you see it</span>;
   return (
     <Panel ids={ids} where={where} onSubmit={() => void submit()} foot={<><p className="create__note">It goes on My map</p><Go label="Save thought" busy={busy} ready={ready} phone={phone} /></>}>
-      <textarea id={ids.field} className="create__text" aria-label="Thought" rows={3} value={carried.text} disabled={busy} placeholder="What’s on your mind?"
+      <GrowingTextarea id={ids.field} className="create__text" aria-label="Thought" rows={3} value={carried.text} disabled={busy} placeholder="What’s on your mind?"
         onChange={(event) => { carried.set(event.target.value); setError(''); }} />
       <TooLong text={body} limit={SKETCH_LIMITS.text} />
       {error ? <p className="create__error" role="alert">{error}</p> : null}
@@ -694,7 +707,7 @@ function DecisionForm({ ids, phone, carried, projectId, onProject, onClose, requ
         <TitleField fieldRef={titleRef} id={ids.field} className="create__name" aria-label="Decision" value={flat(carried.text)} maxLength={WORK_LIMITS.title} disabled={busy} placeholder="What is being decided?"
           onChange={(value) => { carried.set(value); setError(''); }} />
         {source ? <blockquote className="create__source"><span>From the message</span>{source.label}</blockquote> : null}
-        <textarea ref={whyRef} className="create__details" aria-label="Why" rows={2} value={why} maxLength={WORK_LIMITS.rationale} disabled={busy} placeholder="Why (optional)"
+        <GrowingTextarea ref={whyRef} className="create__details" aria-label="Why" rows={2} value={why} maxLength={WORK_LIMITS.rationale} disabled={busy} placeholder="Why (optional)"
           onChange={(event) => { setWhy(event.target.value); setError(''); }} />
         <TooLong text={title} limit={WORK_LIMITS.title} />
         {error ? <p className="create__error" role="alert">{error}</p> : null}
@@ -732,30 +745,34 @@ function ReplaceChoice({ projectId, value, onChange }: { projectId: string; valu
   );
 }
 
-/** Finds a message or a thought of this project with the same search as ⌘K, and links it as the task's source. */
-function LinkPicker({ projectId, taken, onPick, onDone }: { projectId: string; taken: ObjectRef[]; onPick: (ref: ObjectRef, label: string) => void; onDone: () => void }) {
+/**
+ * Finds a message or a thought of this project with the same search as ⌘K, and links it as the task's source; or, with `kind="task"`, a task of
+ * this project, which the new one becomes a part of (C-81).
+ */
+function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { projectId: string; taken: ObjectRef[]; kind?: 'source' | 'task'; onPick: (ref: ObjectRef, label: string) => void; onDone: () => void }) {
   const [query, setQuery] = useState('');
   type Found = { ref: ObjectRef; label: string; kind: string };
   const [answer, setAnswer] = useState<{ key: string; items: Found[] | null } | null>(null);
   const listId = useId();
   const text = query.trim();
-  const key = `${projectId}:${text}`;
+  const key = `${kind}:${projectId}:${text}`;
   useEffect(() => {
     if (!text) return undefined;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchFlux({ q: text, place: `project:${projectId}`, limit: 12 }, controller.signal).then((response) => {
+      searchFlux({ q: text, place: `project:${projectId}`, limit: 12, ...(kind === 'task' ? { type: 'work' as const } : {}) }, controller.signal).then((response) => {
         const found: Found[] = [];
         for (const result of response.items) {
           const label = result.title.map((part) => part.text).join('');
-          if (result.target.type === 'message') found.push({ ref: { type: 'message', id: result.target.messageId }, label, kind: 'Message' });
+          if (kind === 'task') { if (result.target.type === 'work' && result.task) found.push({ ref: { type: 'work', id: result.target.id }, label: `#${result.task.number} ${label}`, kind: `#${result.task.number}` }); }
+          else if (result.target.type === 'message') found.push({ ref: { type: 'message', id: result.target.messageId }, label, kind: 'Message' });
           else if (result.target.type === 'thought') found.push({ ref: { type: 'thought', id: result.target.thoughtId }, label, kind: 'Thought' });
         }
         setAnswer({ key, items: found });
       }).catch(() => { if (!controller.signal.aborted) setAnswer({ key, items: null }); });
     }, 140);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [text, projectId, key]);
+  }, [text, projectId, key, kind]);
   const current = text && answer?.key === key ? answer : null;
   const state = !text ? 'idle' : !current ? 'loading' : current.items ? 'ready' : 'failed';
   // A link that was just taken no longer needs offering.
@@ -767,20 +784,20 @@ function LinkPicker({ projectId, taken, onPick, onDone }: { projectId: string; t
     // The window grows for results only once something is typed: an empty search keeps its height, with one line that says what to type
     // (round 15 look-2 P2-5: 170 px of empty window under the field).
     <div ref={box} className={`create__picker${text ? ' create__picker--searching' : ''}`}>
-      <SearchField className="ui-input" phoneIcon autoFocus={writeNow} aria-label="Search messages and thoughts" aria-controls={listId} placeholder="Search messages and thoughts" value={query}
+      <SearchField className="ui-input" phoneIcon autoFocus={writeNow} aria-label={kind === 'task' ? 'Search tasks' : 'Search messages and thoughts'} aria-controls={listId} placeholder={kind === 'task' ? 'Search tasks' : 'Search messages and thoughts'} value={query}
         onValue={setQuery}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.stopPropagation(); onDone(); }
           else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const first = items[0]; if (first) onPick(first.ref, first.label); }
         }} />
       {state === 'loading' ? <Spinner /> : null}
-      <ul id={listId} className="create__results" aria-label="Messages and thoughts">
+      <ul id={listId} className="create__results" aria-label={kind === 'task' ? 'Tasks' : 'Messages and thoughts'}>
         {text && state !== 'loading' ? items.map((item) => (
           <li key={`${item.ref.type}:${item.ref.id}`}><button type="button" className="create__result" onClick={() => onPick(item.ref, item.label)}><small>{item.kind}</small><span>{item.label}</span></button></li>
         )) : null}
       </ul>
-      {!text ? <p className="create__note">Type a few words of the message or the thought.</p> : null}
-      {text && state === 'ready' && !items.length ? <p className="create__note" role="status">No message or thought matches.</p> : null}
+      {!text ? <p className="create__note">{kind === 'task' ? 'Type a few words of the task, or its number.' : 'Type a few words of the message or the thought.'}</p> : null}
+      {text && state === 'ready' && !items.length ? <p className="create__note" role="status">{kind === 'task' ? 'No task matches.' : 'No message or thought matches.'}</p> : null}
       {state === 'failed' ? <p className="create__error" role="alert">Search is unavailable right now.</p> : null}
     </div>
   );

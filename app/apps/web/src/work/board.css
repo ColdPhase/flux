@@ -40,7 +40,7 @@
 .tb-none { margin: 14px var(--space-page) 0; font-size: var(--fs-md); color: var(--t2); overflow-wrap: anywhere; }
 
 /* Four columns, one card wide each, at no more than 420 px: on a wide window the extra width is margin, never cards flowing sideways in a state (#1379). */
-.tb-board { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 420px)); justify-content: start; gap: 12px; padding: 12px var(--space-page) 32px; align-items: start; }
+.tb-board { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 420px)); justify-content: start; gap: 12px; padding: 12px var(--space-page) 32px; align-items: stretch; }
 .tb-col { display: flex; flex-direction: column; min-width: 0; }
 /* Every column header is as tall as the ones with a "+" button, so the three line up. */
 /* 40px = the 25px add button, the padding and the rule: a column without the button (Done, readers) lines up. */
@@ -60,6 +60,8 @@
 .tb-note--moving svg { color: var(--t1); }
 .tb-col__list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; margin: 0; padding: 0; list-style: none; }
 .tb-col__empty { padding: 14px 1px 18px; font-size: var(--fs-md); color: var(--t3); }
+/* An empty lane says where a dragged task goes; its whole height takes the drop (#1673). */
+.tb-col__empty--drop { color: var(--t2); }
 /* A column holds more than its bounded first page: the List pages through the rest (#155). */
 .tb-col__more { display: block; min-height: 32px; margin: 4px 1px 8px; font-size: var(--fs-sm); text-align: left; }
 

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { pool } from './support/db.js';
 
-// #488: a task's due date, and the activity of its status, owner, due date and title.
+// #488: a task's due date, and the activity of its status, owner, due date, title and (C-81, migration 0113) description.
 
 test('the due date and the task activity table exist and stay consistent', async () => {
 
@@ -22,9 +22,9 @@ test('the due date and the task activity table exist and stay consistent', async
 
   const entry = (kind: string, actorKind = 'human', work = workId) => pool.query("INSERT INTO project_task_activity(id,workspace_id,project_id,work_id,kind,actor_kind,actor_id,detail) VALUES ($1,$2,$3,$4,$5,$6,$7,'{\"from\":null,\"to\":\"2026-11-03\"}')",
     [randomUUID(), workspaceId, projectId, work, kind, actorKind, ownerId]);
-  for (const kind of ['status', 'owner', 'due', 'title']) await entry(kind);
+  for (const kind of ['status', 'owner', 'due', 'title', 'description']) await entry(kind);
   await entry('due', 'agent');
-  await assert.rejects(entry('outcome'), /project_task_activity_kind_check|check constraint/, 'only the four tracked fields');
+  await assert.rejects(entry('outcome'), /project_task_activity_kind_check|check constraint/, 'only the five tracked fields');
   await assert.rejects(entry('due', 'fixture'), /project_task_activity_actor_kind_check|check constraint/, 'a person or an agent');
   await assert.rejects(entry('due', 'human', randomUUID()), /foreign key/, 'an entry belongs to a task of its project');
   const defaulted = (await pool.query('SELECT created_at FROM project_task_activity WHERE work_id = $1 LIMIT 1', [workId])).rows[0].created_at as Date;
@@ -35,7 +35,7 @@ test('the due date and the task activity table exist and stay consistent', async
   // An entry names its actor without a foreign key, so a closed account leaves the entries (the reader shows a former member).
   await pool.query("INSERT INTO project_task_activity(id,workspace_id,project_id,work_id,kind,actor_kind,actor_id,detail) VALUES ($1,$2,$3,$4,'title','human',$5,'{\"from\":\"a\",\"to\":\"b\"}')",
     [randomUUID(), workspaceId, projectId, workId, randomUUID()]);
-  assert.equal(Number((await pool.query('SELECT count(*)::int AS n FROM project_task_activity WHERE work_id = $1', [workId])).rows[0].n), 6);
+  assert.equal(Number((await pool.query('SELECT count(*)::int AS n FROM project_task_activity WHERE work_id = $1', [workId])).rows[0].n), 7);
   // Deleting the task, or the project, deletes its entries.
   await pool.query('DELETE FROM project_work_items WHERE id = $1', [workId]);
   assert.equal(Number((await pool.query('SELECT count(*)::int AS n FROM project_task_activity WHERE work_id = $1', [workId])).rows[0].n), 0);

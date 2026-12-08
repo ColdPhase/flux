@@ -5,7 +5,10 @@ import type { SyntaxNode } from '@lezer/common';
 // rules, tables and links, read with the Wiki page's own parser and dialect (@lezer/markdown with its tables, strikethrough and
 // addresses; task lists too, which files written elsewhere carry). It returns only the nodes below and their text, so what it returns
 // is all a renderer can draw: no tag or attribute of the text reaches the page. Raw HTML is its own text, an image is a link to it (no
-// picture is fetched), and only http(s) and mailto addresses are links. A line break is a line, as the Wiki keeps it.
+// picture is fetched), and only http(s) and mailto addresses are links. A line break is a line, as the Wiki keeps it. A bracket that
+// links nowhere (`[note]`, `[[Page]]`) is the text typed, and one whose reference the text defines (`[map][1]`, `[1]: https://…`) is that link.
+// A task's description is read here too (C-81), so it is bounded: past MD_MAX_DEPTH levels of quotes, lists, marks and links the rest is
+// its text as typed, because 20,000 characters of `>` or `- ` nest thousands deep and reading or drawing each level runs out of stack.
 
 export type MdInline = string
   | { tag: 'strong' | 'em' | 's'; children: MdInline[] }
@@ -26,6 +29,10 @@ export type MdBlock =
 export interface MdItem { task: boolean | null; children: MdBlock[] }
 
 const parser = commonMark.configure([Table, Strikethrough, Autolink, TaskList]);
+/** How many quotes, lists, marks and links inside one another are read as such; deeper, the rest is the text as typed. */
+export const MD_MAX_DEPTH = 16;
+/** A reference's label as CommonMark matches it: case and runs of spaces do not count. */
+const referenceKey = (label: string) => label.replace(/^\[|\]$/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 const SAFE = /^(https?:\/\/|mailto:)/i;
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©', reg: '®', hellip: '…', mdash: '—', ndash: '–' };
 
@@ -52,8 +59,25 @@ function push(out: MdInline[], part: MdInline) {
 }
 
 class Reader {
-  constructor(readonly text: string) {}
+  /** How many quotes, lists, marks and links the reader is inside now. */
+  private depth = 0;
+  constructor(readonly text: string, readonly references: ReadonlyMap<string, string>) {}
   slice(from: number, to: number) { return this.text.slice(from, to); }
+
+  /** One level further in; at MD_MAX_DEPTH the callers take the rest as text. */
+  nested<T>(read: () => T): T {
+    this.depth += 1;
+    try { return read(); } finally { this.depth -= 1; }
+  }
+  get tooDeep() { return this.depth >= MD_MAX_DEPTH; }
+
+  /** The text as typed between `from` and `to`, with its lines. */
+  raw(from: number, to: number): MdInline[] {
+    const out: MdInline[] = [];
+    this.gap(out, from, to, { value: true });
+    trimEnd(out);
+    return out;
+  }
 
   /** Text between nodes: a line break is a line, and a continuation line's indentation and quote marks are not words. */
   gap(out: MdInline[], from: number, to: number, lineStart: { value: boolean }) {
@@ -87,9 +111,10 @@ class Reader {
   one(out: MdInline[], node: SyntaxNode) {
     switch (node.name) {
       case 'StrongEmphasis': case 'Emphasis': case 'Strikethrough': {
+        if (this.tooDeep) { push(out, this.slice(node.from, node.to)); return; }
         const marks = node.getChildren(node.name === 'Strikethrough' ? 'StrikethroughMark' : 'EmphasisMark');
         const tag = node.name === 'StrongEmphasis' ? 'strong' : node.name === 'Emphasis' ? 'em' : 's';
-        push(out, { tag, children: this.inline(node, marks[0]?.to ?? node.from, marks[marks.length - 1]?.from ?? node.to) });
+        push(out, { tag, children: this.nested(() => this.inline(node, marks[0]?.to ?? node.from, marks[marks.length - 1]?.from ?? node.to)) });
         return;
       }
       case 'InlineCode': {
@@ -102,12 +127,29 @@ class Reader {
         return;
       }
       case 'Link': case 'Image': {
+        if (this.tooDeep) { push(out, this.slice(node.from, node.to)); return; }
         const marks = node.getChildren('LinkMark');
         const url = node.getChild('URL');
         const labelFrom = marks[0]?.to ?? node.from;
         const labelTo = marks[1]?.from ?? node.to;
-        const label = this.inline(node, labelFrom, labelTo);
-        const href = url ? safeHref(this.slice(url.from, url.to)) : null;
+        const label = this.nested(() => this.inline(node, labelFrom, labelTo));
+        if (!url) {
+          // `[words][ref]`, `[words][]` or `[words]`: the link its reference defines, or else the brackets and words as typed.
+          const named = node.getChild('LinkLabel');
+          const key = referenceKey(named && named.to - named.from > 2 ? this.slice(named.from, named.to) : this.slice(labelFrom, labelTo));
+          const defined = this.references.get(key);
+          if (defined === undefined) {
+            push(out, this.slice(node.from, labelFrom));
+            for (const part of label) push(out, part);
+            push(out, this.slice(labelTo, node.to));
+            return;
+          }
+          const href = safeHref(defined);
+          if (href) push(out, { tag: 'a', href, children: label.length ? label : [defined] });
+          else for (const part of label) push(out, part);
+          return;
+        }
+        const href = safeHref(this.slice(url.from, url.to));
         // An image is a link to its picture, by its description or its address; nothing is fetched.
         const children = label.length ? label : url ? [this.slice(url.from, url.to)] : [];
         if (href) push(out, { tag: 'a', href, children });
@@ -146,6 +188,8 @@ class Reader {
 
   block(node: SyntaxNode): MdBlock | null {
     const name = node.name;
+    // Deeper than any real text nests: the rest of it is a paragraph of the text as typed (a quote's or a list's own marks are not blocks).
+    if (this.tooDeep && !name.endsWith('Mark') && name !== 'LinkReference') return { tag: 'p', children: this.raw(node.from, node.to) };
     const heading = /^(?:ATX|Setext)Heading([1-6])$/.exec(name);
     if (heading) {
       const marks = node.getChildren('HeaderMark');
@@ -156,12 +200,12 @@ class Reader {
     }
     switch (name) {
       case 'Paragraph': return { tag: 'p', children: this.inline(node) };
-      case 'Blockquote': return { tag: 'blockquote', children: this.blocks(node) };
-      case 'BulletList': return { tag: 'ul', items: this.items(node) };
+      case 'Blockquote': return { tag: 'blockquote', children: this.nested(() => this.blocks(node)) };
+      case 'BulletList': return { tag: 'ul', items: this.nested(() => this.items(node)) };
       case 'OrderedList': {
         const mark = node.firstChild?.getChild('ListMark');
         const start = mark ? Number.parseInt(this.slice(mark.from, mark.to), 10) : 1;
-        return { tag: 'ol', start: Number.isFinite(start) ? start : 1, items: this.items(node) };
+        return { tag: 'ol', start: Number.isFinite(start) ? start : 1, items: this.nested(() => this.items(node)) };
       }
       case 'FencedCode': {
         const info = node.getChild('CodeInfo');
@@ -260,5 +304,15 @@ function trimEnd(out: MdInline[]) {
 /** The document's blocks, as plain data. */
 export function markdownDocument(text: string): MdBlock[] {
   const tree = parser.parse(text);
-  return new Reader(text).blocks(tree.topNode);
+  // The references the text defines (`[1]: https://…`), the first of each label: read without recursion, wherever they stand.
+  const references = new Map<string, string>();
+  tree.iterate({ enter: (node) => {
+    if (node.name !== 'LinkReference') return undefined;
+    const label = node.node.getChild('LinkLabel');
+    const url = node.node.getChild('URL');
+    const key = label ? referenceKey(text.slice(label.from, label.to)) : '';
+    if (key && url && !references.has(key)) references.set(key, text.slice(url.from, url.to));
+    return false;
+  } });
+  return new Reader(text, references).blocks(tree.topNode);
 }
