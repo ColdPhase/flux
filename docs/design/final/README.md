@@ -443,7 +443,7 @@ underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
   (±1 px) wherever the labels fit at equal widths, no option narrower than its label, the same pill size whichever option is selected, the pill
   inside the track, and no sideways overflow.
 - **The Create sheet's kinds on a phone.** The four kinds (five while the map had Thought, C-75) are one segmented control that takes the row beside Close (44 px) and shares it equally. Where
-  the words do not fit beside Close at equal widths (a 320 px phone, larger text), **Close moves to the line below**, at the right end of the
+  the words do not fit beside Close at equal widths (larger text; the four kinds fit on a 320 px phone, five did not), **Close moves to the line below**, at the right end of the
   "where" line ("Only you see it", the space), which leaves room for it, and the kinds take the whole width; they never shrink, scroll or lose
   size. Close stays whole and 44 px either way.
 

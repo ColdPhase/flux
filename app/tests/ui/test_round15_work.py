@@ -15,6 +15,7 @@ look-1 and look-3) and fails on the commit before its fix:
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -133,7 +134,8 @@ class Round15Work(unittest.TestCase):
         base = f"/api/v1/projects/{pid}/work"
         for title in ("Order six capacitive moisture probes", "Check the battery levels on all six sensors"):
             self.api(ada, "POST", base, {"title": title, "owner": human(ADA)}, status=201)
-        self.api(ada, "POST", base, {"title": DUE_TASK, "owner": human(ADA), "dueOn": "2026-11-25"}, status=201)
+        # A day still ahead whenever this runs: a fixed date became "Overdue" once it had passed.
+        self.api(ada, "POST", base, {"title": DUE_TASK, "owner": human(ADA), "dueOn": (datetime.date.today() + datetime.timedelta(days=10)).isoformat()}, status=201)
         blocked = self.api(jonas, "POST", base, {"title": BLOCKED, "status": "blocked", "blocker": REASON, "waitingFor": human(ADA), "owner": human(JONAS)}, status=201)
         decision = self.api(jonas, "POST", f"/api/v1/projects/{pid}/decisions", {"title": DECISION, "rationale": WHY}, status=201)
         long_task = self.api(ada, "POST", base, {"title": "Calibrate the probes in the raised beds", "status": "in_progress", "owner": human(ADA)}, status=201)
@@ -195,7 +197,7 @@ class Round15Work(unittest.TestCase):
         expect(page.locator("#details .wd--task")).to_be_visible()
         page.wait_for_timeout(500)
         card = page.locator(".tb-card").filter(has_text=DUE_TASK)
-        expect(card.locator(".tb-card__due")).to_have_text("Due 25 Nov")
+        expect(card.locator(".tb-card__due")).to_have_text(re.compile(r"^Due \d{1,2} \w{3}( \d{4})?$"))
         expect(card.locator(".tb-card__name")).to_have_text(f"{ADA['name']} (you)")
         owner = card.evaluate(CARD_OWNER)
         self.assertLessEqual(owner["past"], 0, f"(you) stays inside the card: {owner}")

@@ -198,8 +198,8 @@ class ReturnViewJourney(unittest.TestCase):
         # Home does not list the changes (#865): only what waits for her and where to continue.
         expect(page.get_by_role("region", name=re.compile("^Since you left"))).to_have_count(0)
         expect(page.get_by_role("button", name="I have the context")).to_have_count(0)
-        # Seven updates, two of them needing her: Ari's question and the task made for her.
-        self.assertEqual((len(self.summary(page, "home")["items"]), self.summary(page, "home")["needsYou"]), (7, 2))
+        # Six updates (the new map was a seventh until C-75 removed the map), two of them needing her: Ari's question and the task made for her.
+        self.assertEqual((len(self.summary(page, "home")["items"]), self.summary(page, "home")["needsYou"]), (6, 2))
         # No guilt: nothing to clear and no badges in the rail.
         expect(page.get_by_role("button", name=re.compile("Mark all", re.I))).to_have_count(0)
         shot(page, "return-home-desktop-1440")

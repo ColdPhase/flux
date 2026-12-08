@@ -319,8 +319,8 @@ class PhoneFinal(unittest.TestCase):
         views = page.get_by_role("navigation", name="Space views")
         conversation = views.get_by_role("tab", name=re.compile("^Conversation"))
         # One tab stop: the current view (Wiki), as a tab list has it; the others are reached with the arrows.
-        expect(views.get_by_role("tab")).to_have_count(4)
-        self.assertEqual(views.get_by_role("tab").evaluate_all("tabs => tabs.map((tab) => tab.tabIndex)"), [-1, -1, -1, 0])
+        expect(views.get_by_role("tab")).to_have_count(3)
+        self.assertEqual(views.get_by_role("tab").evaluate_all("tabs => tabs.map((tab) => tab.tabIndex)"), [-1, -1, 0])
         conversation.focus()
         page.keyboard.press("Enter")
         expect(page).to_have_url(f"{ORIGIN}/projects/{self.project['id']}")

@@ -298,7 +298,8 @@ class SwitchesVisible(unittest.TestCase):
                 expect(window(page)).to_be_visible()
                 settle(page)
                 self.check(page, lambda: window(page).get_by_role("tablist", name="Create"), f"Create {tag}", touch=True, skip=("Space",), shot_name=f"1561-create-{tag}")
-                # Close is whole and 44 px; at 320 px it lies on the line below the tabs, where five words do not fit beside it at equal widths.
+                # Close is whole and 44 px and beside the tabs: the four kinds' words fit beside it at equal widths even at 320 px (five did not,
+                # until Thought went with the map, C-75; Close still moves below them where they do not, as with larger text, #1561).
                 kind_tab(page, "Task").tap()
                 settle(page)
                 close = window(page).get_by_role("button", name="Close", exact=True).bounding_box()
@@ -307,7 +308,7 @@ class SwitchesVisible(unittest.TestCase):
                 self.assertGreaterEqual(close["x"], 0)
                 self.assertLessEqual(close["x"] + close["width"], width + .5, f"Close is whole {close}")
                 below = window(page).locator(".create__in--close-below").count() == 1
-                self.assertEqual(below, width == 320, f"Close is {'below' if below else 'beside'} the tabs at {width} px {close} {tabs}")
+                self.assertFalse(below, f"Close is below the tabs at {width} px {close} {tabs}")
                 if below:
                     self.assertGreaterEqual(close["y"], tabs["y"] + tabs["height"] - .5, f"Close is under the tabs {close} {tabs}")
                     self.assertGreaterEqual(tabs["width"], width - 12 - 1, f"the tabs take the full width {tabs}")

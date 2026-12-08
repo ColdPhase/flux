@@ -567,10 +567,10 @@ class SpokojLayout(unittest.TestCase):
         self.goto_view(page, "")
         header = page.locator("header.top")
         links = header.get_by_role("navigation", name="Space views").get_by_role("tab")
-        widths = [self.box(links.nth(index))["width"] for index in range(4)]
+        widths = [self.box(links.nth(index))["width"] for index in range(3)]
         # Underline tabs (#1239): left-aligned, each as wide as its word plus 22 px, side by side; "Conversation" is the widest.
         self.assertGreater(widths[0], widths[2] + 20, f"each tab is as wide as its word: {widths}")
-        for index in range(4):
+        for index in range(3):
             self.assertGreaterEqual(widths[index], 44, f"a tab is at least 44 px wide: {widths}")
             word = links.nth(index).locator(".ui-tabs__label").evaluate("el => el.getBoundingClientRect().width")
             self.assertAlmostEqual(widths[index], word + 22, delta=1.5, msg=f"22 px between words: {widths}")

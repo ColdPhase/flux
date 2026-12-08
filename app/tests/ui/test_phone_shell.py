@@ -482,7 +482,7 @@ class PhoneShellJourney(unittest.TestCase):
         page = self.page({"width": 390, "height": 844})
         self.header_targets(page)
         expect(page.get_by_role("heading", level=1).get_by_role("button")).to_have_count(0)
-        self.assertEqual(self.views(page).get_by_role("tab").count(), 4)
+        self.assertEqual(self.views(page).get_by_role("tab").count(), 3, "Conversation, Tasks and Wiki (C-75 removed Map)")
 
 if __name__ == "__main__":
     unittest.main()
