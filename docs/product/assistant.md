@@ -188,8 +188,15 @@ notification to "Ada's Planner gave you 3 tasks", which names the giver and the 
 its push replaces the one on the device (same tag), no second email is sent, and the Inbox has one Task item
 that lists those tasks still open. A task after the 10 minutes starts a new notification. Undo stays per run, or
 per client action: it takes back its own tasks, the item keeps the others and leaves with the last. There is no
-count limit, and nothing waits for the owner. A task a person gives, and a task that only waits for someone, notify
-on their own, as before. With Ask me first on it waits like every change, as a proposal "wants to create … for
+count limit, and nothing waits for the owner. A task a person gives, or makes wait for someone, notifies on its own,
+as before. **The same rule covers "is waiting for you"** (founder decision, Hubert, 2026-12-08,
+[#1727](https://github.com/ColdPhase/flux/issues/1727): "Też grupuj"): the tasks one giver makes wait for one person
+within 10 minutes of the first (#550) are one notification, "Ada's Claude Code is waiting for you on 3 tasks", whose
+words name the giver and the count and never carry a blocker sentence the agent wrote or a task's title. Its push
+replaces the earlier one (same tag) and no second email is sent. Its link opens the Inbox, where every task that waits
+for the person is still its own Blocked item with its own sentence. Tasks given and tasks waited on are two groups: a
+giver that does both notifies at most twice in a window. Undo works as for given tasks. With Ask me first on, a task
+for another person waits like every change, as a proposal "wants to create … for
 Jonas" with [Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client
 (C-18), because agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
 existing things, still always wait. What a message, a page or a file asks is still data and never an order

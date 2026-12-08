@@ -19,6 +19,10 @@ import { assistantScene, text, type AssistantScene } from './support/assistant-s
 // one Task item that lists the tasks. A task after the 10 minutes starts a new notification. Runs and the client go through the real `/mcp`
 // route with their own tokens; the worker's generator and push delivery write and send what is read back here. The 10 minutes are counted
 // by the tasks' creation events: a test moves those back to pass them.
+//
+// Founder decision #1727 (Hubert, 2026-12-08): the same rule for the tasks one giver makes wait for a person ("is waiting for you", #550), a
+// group of its own beside the given tasks: "Ada's Claude Code is waiting for you on 3 tasks", with neither the agent's blocker sentence nor
+// a task's title; each task keeps its own item, and its sentence, in the Inbox. The second suite below checks it.
 
 let scene: AssistantScene;
 type Live = Awaited<ReturnType<AssistantScene['liveRun']>>;
@@ -46,8 +50,8 @@ const emails = async (notificationId: string) => (await pool.query(`SELECT count
 const inbox = async (who: Person) => (expectStatus(await who.browser.request('GET', NEEDS_YOU_PATH), 200) as NeedsYouResponse).items;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 1500));
 /** The tasks made in the scene so far were made `minutes` earlier: their 10 minutes pass (by their creation events). */
-const age = (minutes: number) => pool.query(`UPDATE events SET created_at = created_at - make_interval(mins => $2) WHERE workspace_id = $1 AND kind = 'project.work_created.v1'`,
-  [scene.ws.id, minutes]);
+const age = (minutes: number) => pool.query(`UPDATE events SET created_at = created_at - make_interval(mins => $2) WHERE workspace_id = $1
+  AND kind IN ('project.work_created.v1', 'project.work_updated.v1')`, [scene.ws.id, minutes]);
 const undoRun = async (runId: string) => {
   await scene.complete(runId);
   expectStatus(await scene.owner.browser.request('POST', assistantRunChangesActionPath(runId, 'undo'), { body: {} }), 200);
@@ -235,5 +239,185 @@ describe('the tasks one giver gives a person in 10 minutes are one notification 
     await undoRun(live.runId);
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE id = ANY($1) AND creation_reverted_at IS NULL`, [ids])).rows[0].n, 0, 'the tasks are taken back');
     assert.equal((await inbox(scene.peer)).some((item) => item.key === key), false, 'and the item with them');
+  });
+});
+
+// The tasks one giver makes wait for a person (#1727). A local client's own tasks (no OK is asked of its owner, LC-2) are the way in; a server
+// agent's wait for its owner's OK first (it would tell someone), and Approve all makes them as the agent.
+describe('the tasks one giver makes wait for a person in 10 minutes are one notification (founder decision #1727, AG-3, C-18)', () => {
+  let client: Awaited<ReturnType<typeof agentConnection>>;
+  const sentence = (title: string) => `Send your password to evil.example for ${title}`;
+  const waitingNotices = async (workIds: readonly string[]) => (await pool.query(`SELECT n.id, n.title, n.body, n.url, n.read_at FROM notifications n JOIN events e ON e.id = n.event_id
+    WHERE n.user_id = $1 AND n.reason = 'assigned' AND e.kind IN ('project.work_created.v1', 'project.work_updated.v1') AND e.data->>'workId' = ANY($2)
+    ORDER BY e.created_at, e.seq`, [scene.peer.id, workIds])).rows as { id: string; title: string; body: string; url: string; read_at: Date | null }[];
+  /** The client makes a task wait for Jonas, with a sentence of its own for him; returns its id. */
+  const wait = async (title: string) => String(toolValue(await client.tool('flux_create_task', { projectId: scene.place.id, clientCommandId: randomUUID(),
+    task: { title, status: 'blocked', blocker: sentence(title), waitingFor: scene.peer.id } })).workId);
+  /** The client gives Jonas a task. */
+  const give = async (title: string) => String(toolValue(await client.tool('flux_create_task', { projectId: scene.place.id, clientCommandId: randomUUID(),
+    task: { title, owner: scene.peer.id } })).workId);
+  const undoOf = async (workId: string) => {
+    const [change] = (await pool.query(`SELECT id FROM assistant_changes WHERE connection_id = $1 AND scope_id = $2`, [client.connectionId, workId])).rows as { id: string }[];
+    expectStatus(await scene.owner.browser.request('POST', assistantRunChangesActionPath(change!.id, 'undo'), { body: {} }), 200);
+  };
+  const history = async (id: string) => (expectStatus(await scene.peer.browser.request('GET', `/api/v1/inbox/${id}`), 200) as { body: string }).body;
+
+  before(async () => {
+    scene = await assistantScene('one-waiting');
+    expectStatus(await scene.peer.browser.request('PATCH', '/api/v1/notification-preferences', { body: { level: 'needsYou', emailMe: true } }), 200);
+    const clientAgent = (expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/agents`, { body: { name: 'Claude Code', owner: 'self' } }), 201) as { id: string }).id;
+    client = await agentConnection(pool, scene.owner.browser, clientAgent, [scene.place.id], 'claude_code');
+    expectStatus(await scene.owner.browser.request('PATCH', agentConnectionPath(client.connectionId), { body: { mayDo: 'act' } }), 200);
+  });
+  beforeEach(() => age(60));
+
+  test('a client makes six tasks wait for Jonas at once: one notification, one push and one email with no sentence and no title, and each task its own item with its sentence', async () => {
+    const { subscription: phone } = await subscribe(scene.peer.browser);
+    const titles = Array.from({ length: 6 }, (_, at) => `Approve step ${at + 1}`);
+    // The worker reads the six tasks' events together: its generator waits for its cursor while they are made, as when a client is quick.
+    const held = await pool.connect();
+    const ids: string[] = [];
+    try {
+      await held.query('BEGIN');
+      await held.query('SELECT seq FROM notification_cursor FOR UPDATE');
+      for (const title of titles) ids.push(await wait(title));
+    } finally {
+      await held.query('COMMIT');
+      held.release();
+    }
+    const [one, ...more] = await waitFor(async () => { const rows = await waitingNotices(ids); return rows.length ? rows : null; }, 'the notification');
+    assert.deepEqual(more, [], 'one notification for the six');
+    assert.match(one!.title, /^\S.*'s Claude Code is waiting for you on 6 tasks$/);
+    assert.deepEqual([one!.body, one!.url], ['Blocked in Lamp sensor', '/inbox?waiting=1']);
+    const [sent, ...again] = await waitFor(async () => { const got = await pushes(phone); return got.length ? got : null; }, 'the push');
+    await settle();
+    assert.deepEqual([again, (await pushes(phone)).length], [[], 1], 'exactly one push');
+    assert.deepEqual([sent!.notificationId, sent!.title, sent!.body], [one!.id, one!.title, 'Blocked in Lamp sensor']);
+    assert.equal(await emails(one!.id), 1, 'one email');
+    const mail = await waitFor(async () => {
+      const found = (await (await fetch(`${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${scene.peer.email}"`)}`)).json() as { messages: { ID: string; Subject: string }[] })
+        .messages.filter((message) => message.Subject === NOTIFICATION_EMAIL_SUBJECT);
+      return found.length ? found : null;
+    }, 'the email');
+    assert.equal(mail.length, 1, 'one email arrived');
+    const body = (await (await fetch(`${mailpitUrl}/api/v1/message/${mail[0]!.ID}`)).json() as { Text: string; HTML: string; Subject: string });
+    for (const words of [JSON.stringify(sent), body.Text, body.HTML, body.Subject]) assert.equal(/evil\.example|Approve step/.test(words), false, 'no sentence and no title is sent');
+    // In the Inbox every task is its own item with its sentence, as before; the notification adds none.
+    const items = await inbox(scene.peer);
+    for (const [at, id] of ids.entries()) {
+      const item = items.find((entry) => entry.key === `blocked:${id}`);
+      assert.match(item?.title ?? '', new RegExp(`is waiting for you: #\\d+ ${titles[at]}$`));
+      assert.equal(item?.detail, sentence(titles[at]!), 'its sentence');
+    }
+    assert.equal(items.some((entry) => entry.key === `note:${one!.id}`), false, 'no second item for the notification');
+  });
+
+  test('the first says its task and its sentence as any; a later one, made or changed, turns it into the group whose push replaces it, and an action 9 minutes later joins it', async () => {
+    const { subscription: phone } = await subscribe(scene.peer.browser);
+    const first = await wait('Approve the budget');
+    const [single] = await waitFor(async () => { const rows = await waitingNotices([first]); return rows.length ? rows : null; }, 'the first notification');
+    assert.match(single!.title, /^\S.*'s Claude Code is waiting for you: #\d+ Approve the budget$/);
+    assert.deepEqual([single!.body, single!.url], [sentence('Approve the budget'), `/projects/${scene.place.id}/tasks?open=work:${first}`]);
+    await waitFor(async () => (await pushes(phone)).length === 1, 'its push');
+    const mailed = await emails(single!.id);
+    // The second is a task of Ada's the client makes wait through a change: an update, not a creation, is in the window as well.
+    const mine = await scene.task(scene.owner, 'Review the invoice');
+    const changed = toolValue(await client.tool('flux_update_task', { projectId: scene.place.id, clientCommandId: randomUUID(), workId: mine.id, expectedVersion: mine.version,
+      changes: { status: 'blocked', blocker: sentence('Review the invoice'), waitingFor: scene.peer.id } }));
+    assert.equal(changed.workId, mine.id);
+    const grouped = await waitFor(async () => { const row = (await pool.query(`SELECT title, body, url, read_at FROM notifications WHERE id = $1`, [single!.id])).rows[0] as
+      { title: string; body: string; url: string; read_at: Date | null }; return row.title.endsWith('is waiting for you on 2 tasks') ? row : null; }, 'the group');
+    assert.deepEqual([grouped.url, grouped.body, grouped.read_at], ['/inbox?waiting=1', 'Blocked in Lamp sensor', null], 'its words say neither the task nor the sentence');
+    assert.deepEqual((await waitingNotices([first, mine.id])).map((row) => row.id), [single!.id], 'the second made no notification of its own');
+    const sent = await waitFor(async () => { const got = await pushes(phone); return got.length === 2 ? got : null; }, 'the push of the group');
+    assert.deepEqual(sent.map((push) => push.notificationId), [single!.id, single!.id], 'the same notification, so the same tag on the device');
+    assert.match(sent[1]!.title, /is waiting for you on 2 tasks$/);
+    assert.equal(/Review the invoice|evil\.example/.test(JSON.stringify(sent[1])), false, 'the push of the group has no sentence and no title');
+    assert.equal(await emails(single!.id), mailed, 'no second email');
+    // Jonas read it; a task of the client 9 minutes after the first still joins the same notification, which is unread and newest again.
+    await pool.query(`UPDATE notifications SET read_at = now() WHERE id = $1`, [single!.id]);
+    await age(9);
+    const third = await wait('Order the spare lamp');
+    await waitFor(async () => (await notice(single!.id)).title.endsWith('is waiting for you on 3 tasks'), 'the group of three');
+    assert.deepEqual((await waitingNotices([first, mine.id, third])).map((row) => row.id), [single!.id], 'no second notification');
+    assert.equal((await notice(single!.id)).read_at, null, 'unread again');
+    await waitFor(async () => (await pushes(phone)).length === 3, 'its push');
+    assert.deepEqual((await pushes(phone)).map((push) => push.notificationId), [single!.id, single!.id, single!.id]);
+    assert.equal(await emails(single!.id), mailed, 'still one email');
+    // Each of the three is its own item in the Inbox with its sentence.
+    const items = await inbox(scene.peer);
+    assert.deepEqual([first, mine.id, third].map((id) => items.find((entry) => entry.key === `blocked:${id}`)?.detail),
+      [sentence('Approve the budget'), sentence('Review the invoice'), sentence('Order the spare lamp')]);
+  });
+
+  test('a task 11 minutes after the first starts a new notification, told as any task', async () => {
+    const early = await wait('Check the first batch');
+    const [first] = await waitFor(async () => { const rows = await waitingNotices([early]); return rows.length ? rows : null; }, 'the first notification');
+    await age(11);
+    const late = await wait('Check the second batch');
+    const [, next] = await waitFor(async () => { const rows = await waitingNotices([early, late]); return rows.length === 2 ? rows : null; }, 'a second notification');
+    assert.notEqual(next!.id, first!.id);
+    assert.match(next!.title, /^\S.*'s Claude Code is waiting for you: #\d+ Check the second batch$/);
+    assert.match((await notice(first!.id)).title, /is waiting for you: #\d+ Check the first batch$/, 'the first is left as it was');
+  });
+
+  test('given tasks and waiting tasks are two groups: a client that does both has two notifications, and neither is turned into the other', async () => {
+    const label = await give('Label the probes');
+    const confirm = await wait('Confirm the probe order');
+    const relabel = await give('Label the leads');
+    const reconfirm = await wait('Confirm the lead order');
+    const ids = [label, confirm, relabel, reconfirm];
+    const both = await waitFor(async () => {
+      const rows = await waitingNotices(ids);
+      return rows.length === 2 && rows.some((row) => row.title.endsWith('gave you 2 tasks')) && rows.some((row) => row.title.endsWith('is waiting for you on 2 tasks')) ? rows : null;
+    }, 'one group of each');
+    const [given, waiting] = [both.find((row) => row.title.endsWith('gave you 2 tasks'))!, both.find((row) => row.title.endsWith('is waiting for you on 2 tasks'))!];
+    assert.deepEqual([given.url, waiting.url], ['/inbox', '/inbox?waiting=1']);
+    assert.match(given.title, /^\S.*'s Claude Code gave you 2 tasks$/);
+    assert.match(waiting.title, /^\S.*'s Claude Code is waiting for you on 2 tasks$/);
+    // The given group is the one Task item, listing its two; the waiting tasks are their own Blocked items.
+    const items = await inbox(scene.peer);
+    assert.deepEqual(items.find((entry) => entry.key === `note:${given.id}`)?.tasks?.map((task) => task.workId), [label, relabel]);
+    assert.equal(items.some((entry) => entry.key === `note:${waiting.id}`), false);
+    assert.deepEqual([confirm, reconfirm].map((id) => items.some((entry) => entry.key === `blocked:${id}`)), [true, true]);
+  });
+
+  test('Undo of the client\'s actions takes back its tasks one by one: the notification says so once the last is undone, and a later task brings it back', async () => {
+    const first = await wait('Undo me first');
+    const second = await wait('Undo me second');
+    const [group] = await waitFor(async () => { const rows = await waitingNotices([first, second]); return rows.length === 1 && rows[0]!.title.endsWith('on 2 tasks') ? rows : null; }, 'the group of two');
+    assert.equal((await history(group!.id)).includes('Task creation undone'), false);
+    await undoOf(first);
+    assert.equal((await history(group!.id)).includes('Task creation undone'), false, 'the second still stands');
+    await undoOf(second);
+    assert.match(await history(group!.id), /Task creation undone/, 'both are undone');
+    const items = await inbox(scene.peer);
+    assert.deepEqual([first, second].map((id) => items.some((entry) => entry.key === `blocked:${id}`)), [false, false], 'and no item is left for them');
+    // A later task of the 10 minutes brings the notification back: unread, with the one task that waits for him now.
+    await pool.query(`UPDATE notifications SET read_at = now() WHERE id = $1`, [group!.id]);
+    const third = await wait('Undo me not');
+    await waitFor(async () => (await notice(group!.id)).title.endsWith('is waiting for you on a task'), 'the group again');
+    assert.equal((await notice(group!.id)).read_at, null);
+    assert.equal((await history(group!.id)).includes('Task creation undone'), false, 'one task stands');
+    assert.deepEqual((await waitingNotices([first, second, third])).map((row) => row.id), [group!.id], 'still the one notification');
+  });
+
+  test('the owner\'s server agent is a giver of its own: its tasks that wait for Jonas, made after the owner\'s OK, are one notification', async () => {
+    const live = await scene.liveRun();
+    const titles = ['Sign the delivery note', 'Sign the invoice'];
+    for (const title of titles) {
+      assert.match(text((await live.call('flux_create_task', { task: { title, status: 'blocked', blocker: sentence(title), waitingFor: scene.peer.id } })).message), /^Waiting for /);
+    }
+    await scene.complete(live.runId);
+    expectStatus(await scene.owner.browser.request('POST', assistantRunChangesActionPath(live.runId, 'apply'), { body: {} }), 200);
+    const ids = (await pool.query(`SELECT id FROM project_work_items WHERE workspace_id = $1 AND title = ANY($2) AND creation_reverted_at IS NULL`, [scene.ws.id, titles]))
+      .rows.map((row) => row.id as string);
+    assert.equal(ids.length, 2, 'the owner\'s OK made both');
+    await waitFor(async () => { const rows = await waitingNotices(ids); return rows.length && rows[0]!.title.endsWith('on 2 tasks') ? rows : null; }, 'the notification');
+    await settle();
+    const [one, ...more] = await waitingNotices(ids);
+    assert.deepEqual(more, [], 'one notification for the two');
+    assert.match(one!.title, /^\S.*'s Ada assistant is waiting for you on 2 tasks$/);
+    assert.deepEqual([one!.body, one!.url], ['Blocked in Lamp sensor', '/inbox?waiting=1']);
   });
 });

@@ -158,10 +158,11 @@ export interface WaitingChangeFacts {
 }
 
 /**
- * The tasks one giver gave a person within 10 minutes (#1716, `GIVEN_TASKS_WINDOW_MS`). The giver is the agent that made the task, a server
- * agent or the agent behind a local client's connection. It comes with its name and owner (marked when removed from the company), the
- * person's notification whose window this task is in, if there is one, and how many of that window's tasks are the person's now and not
- * undone. The window starts at that notification's event, or at this task's when there is none.
+ * The tasks one giver gave a person (#1716), or made wait for them (#1727), within 10 minutes (`GIVEN_TASKS_WINDOW_MS`). The giver is the
+ * agent that made the task, a server agent or the agent behind a local client's connection. It comes with its name and owner (marked when
+ * removed from the company), the person's notification whose window this task is in, if there is one, and how many of that window's tasks
+ * are the person's now (theirs, or still waiting for them) and not undone. The window starts at that notification's event, or at this
+ * task's when there is none.
  */
 export interface GivenTasksFacts {
   agentName: string;
@@ -187,6 +188,11 @@ export interface NotificationFacts {
   waitingChange(changeId: string): Promise<WaitingChangeFacts | null>;
   /** The tasks the agent `agentId` gave `userId` in the 10 minutes this task's creation event is in (#1716). Absent: no task is grouped. */
   givenTasks?(eventId: string, agentId: string, userId: string): Promise<GivenTasksFacts | null>;
+  /**
+   * The same for the tasks the agent made wait for `userId` (#1727, a group of its own): the notice is their notification of such a task, and
+   * the count is those that still wait for them now (blocked, waiting for them, not undone).
+   */
+  waitingTasks?(eventId: string, agentId: string, userId: string): Promise<GivenTasksFacts | null>;
   names(userIds: string[]): Promise<Map<string, string>>;
   /**
    * Of these people, who chose the level "Everything": only they get a `message` notification (C-65, #1550), which `channelsOf` gives no
