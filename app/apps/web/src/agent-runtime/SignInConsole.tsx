@@ -19,8 +19,8 @@ import { consoleSocketUrl } from './api';
 
 export interface ConsoleOutcome {
   signedIn: boolean;
-  /** Journey 6's two ChatGPT sign-in failures, when the CLI printed one. */
-  problem?: 'device_auth_disabled' | 'code_expired' | null;
+  /** Journey 6's two ChatGPT sign-in failures, or Google's refusal of the account (C-82), when the CLI reported one. */
+  problem?: 'device_auth_disabled' | 'code_expired' | 'not_eligible' | null;
   ended: 'exited' | 'timed_out' | null;
   error: AgentRuntimeConsoleError | 'cancelled' | 'superseded' | null;
   status: AgentRuntimeStatus | null;
@@ -54,8 +54,10 @@ const safeLink = (value: string) => {
   try { const url = new URL(value); return url.protocol === 'https:' ? url : null; } catch { return null; }
 };
 
-export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = 'Claude Code', input = 'code', openLabel = 'Open claude.ai' }: {
+export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = 'Claude Code', input = 'code', openLabel = 'Open claude.ai', company = 'Claude', site = 'claude.ai' }: {
   ticket: string; methodTitle: string; onEnd: (outcome: ConsoleOutcome) => void; cliName?: string; input?: ConsoleInput; openLabel?: string;
+  /** Who the code card signs in to, and the page that gives the code: Claude and claude.ai, or Google (Antigravity, C-82). */
+  company?: string; site?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const socketRef = useRef<WebSocket | null>(null);
@@ -194,16 +196,16 @@ export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = 'C
         </div>
       ) : claudeCard ? (
         <div className="rt-device" aria-live="polite">
-          <p className="rt-device__lead">Sign in to Claude:</p>
-          <ol className="rt-steps"><li>Open claude.ai and approve.</li><li>Paste the code here.</li></ol>
+          <p className="rt-device__lead">Sign in to {company}:</p>
+          <ol className="rt-steps"><li>Open {site} and approve.</li><li>Paste the code here.</li></ol>
           {link ? (
             <div className="aset__actions">
               <a className="ui-btn ui-btn--primary rt-open" href={link.href} target="_blank" rel="noopener noreferrer"><Icon name="link" size={14} />{openLabel}</a>
               <Button variant="secondary" disabled={phase !== 'running'} onClick={() => void pasteFromClipboard()}>Paste</Button>
             </div>
-          ) : <p className="rt-phase" role="status"><Spinner />{phase === 'running' ? 'Getting the sign-in page from Claude…' : phaseText(phase, cliName)}</p>}
+          ) : <p className="rt-phase" role="status"><Spinner />{phase === 'running' ? `Getting the sign-in page from ${company}…` : phaseText(phase, cliName)}</p>}
           <p className="nset__note" role="status">
-            {pasted === 'sent' ? 'Code sent. Flux notices when Claude Code accepts it. ' : pasted === 'unreadable' ? 'Flux can’t read your clipboard here. Paste the code in the box under Show details. '
+            {pasted === 'sent' ? `Code sent. Flux notices when ${cliName} accepts it. ` : pasted === 'unreadable' ? 'Flux can’t read your clipboard here. Paste the code in the box under Show details. '
               : pasted === 'empty' ? 'Your clipboard is empty. Copy the code on the sign-in page first. ' : ''}
             It goes to {cliName}’s prompt and is not kept.
           </p>

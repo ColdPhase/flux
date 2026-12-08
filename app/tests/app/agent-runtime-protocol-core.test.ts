@@ -31,6 +31,8 @@ describe('the operator switch FLUX_AGENT_RUNTIME', () => {
     assert.deepEqual(parseRuntimeSwitch(''), []);
     assert.deepEqual(parseRuntimeSwitch('claude_code'), ['claude_code']);
     assert.deepEqual(parseRuntimeSwitch('codex, claude_code'), ['claude_code', 'codex']);
+    // C-82 (#1645): Antigravity is the third plan CLI.
+    assert.deepEqual(parseRuntimeSwitch('antigravity,codex'), ['codex', 'antigravity']);
     for (const bad of ['on', 'claude', 'claude_code,claude_code', 'claude_code;codex', 'CODEX', 'claude_code,,codex']) {
       assert.throws(() => parseRuntimeSwitch(bad), /FLUX_AGENT_RUNTIME/, bad);
     }
@@ -140,7 +142,7 @@ describe('the bounded reader of supervisor streams', () => {
   const frames: SupervisorFrame[] = [
     { t: 'accepted', kind: 'release', bootId: randomUUID() },
     { t: 'step', step: 'logout', outcome: 'ok', client: 'claude_code' },
-    { t: 'result', result: { kind: 'release', bindingId: randomUUID(), logout: { claude_code: 'ok', codex: 'not_installed' }, deleted: true } },
+    { t: 'result', result: { kind: 'release', bindingId: randomUUID(), logout: { claude_code: 'ok', codex: 'not_installed', antigravity: 'not_installed' }, deleted: true } },
   ];
   const stream = Buffer.from(frames.map(encodeFrame).join(''));
   const limits = { lineBytes: 1024, totalBytes: 16 * 1024, frames: 16 };

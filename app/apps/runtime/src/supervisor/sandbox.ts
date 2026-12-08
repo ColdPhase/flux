@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { chmod, chown, lstat, mkdir, readdir, readFile, rmdir, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isRuntimeClient, type RuntimeClient } from '@flux/runtime-protocol';
 import { asThem, bindingBytes, removeAsThem } from './data.js';
 import { asPerson, runFixed, type Person } from './process.js';
 
@@ -36,7 +37,7 @@ export const RUN_TOOL_LIMITS = {
 /** The sandbox as this runtime found it at start: Landlock's ABI version, and where scratches go. */
 export interface SandboxSetup { binary: string; shell: string; bin: string; abi: number; scratchRoot: string;
   /** TEST ONLY: the one real program a check image's CLI wrapper starts, per CLI (`FLUX_RUNTIME_TEST_EXEC`); never set in a release. */
-  testExec?: Partial<Record<'claude_code' | 'codex', string>> }
+  testExec?: Partial<Record<RuntimeClient, string>> }
 
 /**
  * TEST ONLY (#1437): `FLUX_RUNTIME_TEST_EXEC` of the check image, `codex=/path,claude_code=/path`: the real program each CLI's wrapper starts.
@@ -44,10 +45,10 @@ export interface SandboxSetup { binary: string; shell: string; bin: string; abi:
  */
 export function parseTestExec(value: string | undefined): SandboxSetup['testExec'] {
   if (!value) return undefined;
-  const found: Partial<Record<'claude_code' | 'codex', string>> = {};
+  const found: Partial<Record<RuntimeClient, string>> = {};
   for (const pair of value.split(',')) {
     const [client, path] = pair.split('=');
-    if ((client === 'codex' || client === 'claude_code') && path?.startsWith('/')) found[client] = path;
+    if (isRuntimeClient(client) && path?.startsWith('/')) found[client] = path;
   }
   return found;
 }

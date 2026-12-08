@@ -32,7 +32,7 @@ const compute = new FakeCompute();
 const human = (someone: Person): Principal => ({ kind: 'human', id: someone.id });
 type Call = Record<string, unknown> & { event?: string };
 
-for (const client of ['claude_code', 'codex'] as RuntimeClient[]) {
+for (const client of ['claude_code', 'codex'] as const satisfies readonly RuntimeClient[]) {
   const claude = client === 'claude_code';
   describe(`${claude ? 'Claude Code' : 'Codex'} keeps its own tools in a scratch for each run (#1437)`, () => {
     let slot: TestSlot; let manager: ReturnType<typeof createManagerServer>; let config: AgentRuntimeConfig;

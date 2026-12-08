@@ -321,8 +321,8 @@ services:
       start_interval: 250ms
   # --- Agent runtime services (profile `runtime`; see the x-runtime-* blocks at the top).
   runtime-install:
-    # One-shot: installs the pinned, signature-checked Claude Code into the tools volume when
-    # FLUX_AGENT_RUNTIME includes claude_code (Flux never ships it in an image); otherwise a no-op.
+    # One-shot: installs the pinned, signature-checked Claude Code and the pinned, sha512-checked Antigravity (C-82) into the tools
+    # volume when FLUX_AGENT_RUNTIME includes them (Flux never ships either in an image); otherwise a no-op.
     <<: *runtime-hardening
     build:
       context: ../app
@@ -334,7 +334,7 @@ services:
       - /tmp:rw,nosuid,nodev,size=64m,mode=1777
     environment:
       FLUX_AGENT_RUNTIME: ${FLUX_AGENT_RUNTIME:-}
-      # Only downloads.claude.ai, through runtime-egress's installer proxy on this service's network.
+      # Only downloads.claude.ai and storage.googleapis.com, through runtime-egress's installer proxy on this service's network.
       HTTPS_PROXY: http://runtime-egress-install:3129
       NODE_USE_ENV_PROXY: "1"
     volumes:

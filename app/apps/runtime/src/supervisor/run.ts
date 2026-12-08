@@ -61,7 +61,8 @@ const TRANSCRIPT_DIRS: Record<RunRequest['client'], string[]> = {
 /** How long the Codex app-server may take for its preflight or its rate-limit read. */
 export const APP_SERVER_TIMEOUT_MS = 15_000;
 
-type RunRequest = Extract<SupervisorRequest, { kind: 'run'; client: RuntimeClient }>;
+/** A run of Claude Code or Codex; Antigravity's runs are antigravity.ts's (C-82). */
+type RunRequest = Extract<SupervisorRequest, { kind: 'run'; client: RuntimeClient }> & { client: 'claude_code' | 'codex' };
 
 /** The runs in progress, each person's lane holding at most one. */
 const active = new WeakMap<SupervisorConfig, Map<string, { bindingId: string; stop: () => void }>>();

@@ -143,11 +143,11 @@ describe('runtime-manager with two slots', () => {
 
   test('the operator sign-out prints one marker per client found not installed, for the database to confirm against its history', () => {
     const id = randomUUID();
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'ok', codex: 'ok' }), []);
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'failed', codex: 'not_installed' }), [`FLUX_RUNTIME_NOT_INSTALLED ${id} codex`]);
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'not_installed', codex: 'not_installed' }),
-      [`FLUX_RUNTIME_NOT_INSTALLED ${id} claude_code`, `FLUX_RUNTIME_NOT_INSTALLED ${id} codex`]);
-    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'skipped', codex: 'timeout' }), [], 'only not_installed is passed on; failures are already unconfirmed');
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'ok', codex: 'ok', antigravity: 'ok' }), []);
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'failed', codex: 'not_installed', antigravity: 'ok' }), [`FLUX_RUNTIME_NOT_INSTALLED ${id} codex`]);
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'not_installed', codex: 'not_installed', antigravity: 'not_installed' }),
+      [`FLUX_RUNTIME_NOT_INSTALLED ${id} claude_code`, `FLUX_RUNTIME_NOT_INSTALLED ${id} codex`, `FLUX_RUNTIME_NOT_INSTALLED ${id} antigravity`]);
+    assert.deepEqual(notInstalledMarkers(id, { claude_code: 'skipped', codex: 'timeout', antigravity: 'skipped' }), [], 'only not_installed is passed on; failures are already unconfirmed');
   });
 
   test('slot targets come only from FLUX_RUNTIME_SLOT_<n>', () => {

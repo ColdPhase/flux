@@ -1,6 +1,6 @@
 import type { PgBoss } from 'pg-boss';
 import type { FastifyInstance } from 'fastify';
-import { assistantOperatorRequestPath } from '@flux/contracts';
+import { ASSISTANT_PLANS, assistantOperatorRequestPath } from '@flux/contracts';
 import type { Database } from '@flux/db';
 import type { SessionResolver } from '../identity/index.js';
 import { useDomainErrors } from '../http/commands.js';
@@ -15,9 +15,9 @@ interface Options { db: Database; sessions: SessionResolver; boss: Pick<PgBoss, 
 export async function assistantRoutes(app: FastifyInstance, { db, sessions, boss, github = null }: Options) {
   useDomainErrors(app);
   const operator = assistantOperatorUseCases(db, boss);
-  app.post<{ Params: { workspaceId: string }; Body: { client?: 'claude_code' | 'codex' } | undefined }>(assistantOperatorRequestPath(':workspaceId'),
-    { schema: { body: { type: 'object', additionalProperties: false, properties: { client: { type: 'string', enum: ['claude_code', 'codex'] } } } } }, async (request, reply) =>
-      reply.code(201).send(await operator.request((await sessions.requirePrincipal(request)).principal, request.params.workspaceId, request.body?.client === 'codex' ? 'ChatGPT' : 'Claude')));
+  app.post<{ Params: { workspaceId: string }; Body: { client?: 'claude_code' | 'codex' | 'antigravity' } | undefined }>(assistantOperatorRequestPath(':workspaceId'),
+    { schema: { body: { type: 'object', additionalProperties: false, properties: { client: { type: 'string', enum: ['claude_code', 'codex', 'antigravity'] } } } } }, async (request, reply) =>
+      reply.code(201).send(await operator.request((await sessions.requirePrincipal(request)).principal, request.params.workspaceId, ASSISTANT_PLANS[request.body?.client ?? 'claude_code'].plan)));
   // The change line, Undo and waiting changes (F-036 AG-3).
   registerAssistantChangeRoutes(app, db, sessions, github);
 

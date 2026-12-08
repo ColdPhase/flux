@@ -261,8 +261,8 @@ describe('a place in the runtime', () => {
   test('off: status says so and every command answers AGENT_RUNTIME_OFF', async () => {
     const { store } = memoryStore();
     const runtime = agentRuntimeUseCases({ clients: [], commercialTermsAgreedOn: null, idleDays: null, manager: null }, store, null);
-    assert.deepEqual(await runtime.status('ada'), { enabled: false, clients: { claude_code: 'off', codex: 'off' }, commercialTerms: null, idleReleaseDays: null, pool: 'off', binding: null, lastRelease: null,
-      connections: { claude_code: null, codex: null }, offReason: null });
+    assert.deepEqual(await runtime.status('ada'), { enabled: false, clients: { claude_code: 'off', codex: 'off', antigravity: 'off' }, commercialTerms: null, idleReleaseDays: null, pool: 'off', binding: null, lastRelease: null,
+      connections: { claude_code: null, codex: null, antigravity: null }, offReason: null });
     const reasoned = agentRuntimeUseCases({ clients: [], commercialTermsAgreedOn: null, idleDays: null, manager: null, offReason: 'the Docker engine is not a Linux engine' }, store, null);
     assert.equal((await reasoned.status('ada')).offReason, 'the Docker engine is not a Linux engine', 'Settings › AI can say why (#1438)');
     await assert.rejects(runtime.bind('ada'), (error: DomainError) => error.code === 'AGENT_RUNTIME_OFF');
@@ -276,7 +276,7 @@ describe('a place in the runtime', () => {
 
   test('Codex is available when the operator lists it (F-022 T6, #281); a client the operator did not list is off', async () => {
     const runtime = agentRuntimeUseCases({ ...on, clients: ['claude_code', 'codex'] }, memoryStore().store, fakeManager([]).manager);
-    assert.deepEqual((await runtime.status('ada')).clients, { claude_code: 'available', codex: 'available' });
+    assert.deepEqual((await runtime.status('ada')).clients, { claude_code: 'available', codex: 'available', antigravity: 'off' });
     const claudeOnly = agentRuntimeUseCases(on, memoryStore().store, fakeManager([]).manager);
     assert.equal((await claudeOnly.status('ada')).clients.codex, 'off');
   });
@@ -504,7 +504,7 @@ describe('sign-in to Claude Code (T4 #279)', () => {
     assert.equal(shown.binding?.state, 'active');
     assert.equal(shown.connections.claude_code?.state, 'signed_in');
     const hidden = await runtime.status('ada', { hidden: true });
-    assert.deepEqual([hidden.binding, hidden.lastRelease, hidden.connections, hidden.auth], [null, null, { claude_code: null, codex: null }, {}]);
+    assert.deepEqual([hidden.binding, hidden.lastRelease, hidden.connections, hidden.auth], [null, null, { claude_code: null, codex: null, antigravity: null }, {}]);
     assert.deepEqual([hidden.enabled, hidden.pool, hidden.clients], [shown.enabled, shown.pool, shown.clients], 'what is the instance\'s stays');
     const back = await runtime.status('ada');
     assert.deepEqual([back.binding, back.connections], [shown.binding, shown.connections], 'nothing was removed: the same place and sign-in are back');
@@ -772,6 +772,8 @@ describe('sign-in to Claude Code (T4 #279)', () => {
     assert.equal(runtimePayer('chatgpt'), 'chatgpt_plan');
     assert.equal(runtimePayer('openai_api_key'), 'openai_api');
     assert.equal(runtimePayer('access_token'), 'unknown');
-    for (const method of ['unknown', 'oauth_token', 'third_party', 'api_key_helper', null]) assert.equal(runtimePayer(method), 'unknown');
+    // Antigravity (C-82): any Google sign-in is the person's Google AI plan; a name that only contains "google" is not.
+    for (const method of ['google', 'google_oauth', 'google_consumer']) assert.equal(runtimePayer(method), 'google_plan', method);
+    for (const method of ['unknown', 'oauth_token', 'third_party', 'api_key_helper', 'googleish', 'not_google', null]) assert.equal(runtimePayer(method), 'unknown');
   });
 });

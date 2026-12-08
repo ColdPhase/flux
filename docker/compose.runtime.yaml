@@ -5,8 +5,8 @@
 # scripts/release/compare_runtime_overlay.py fails when the two drift apart.
 #
 # No service here, or anywhere in Flux, mounts a Docker or Podman socket: one runtime serves everyone, and every container setting is
-# static. Claude Code is never in an image: `runtime-install` installs the pinned, signature-checked official release into the tools
-# volume when FLUX_AGENT_RUNTIME includes it. The runtime image holds the agents' fixed toolbox (#1437).
+# static. Claude Code and Antigravity are never in an image: `runtime-install` installs each pinned, checked official release into the
+# tools volume when FLUX_AGENT_RUNTIME includes it. The runtime image holds the agents' fixed toolbox (#1437).
 x-runtime-network-opts: &runtime-network-opts
   com.docker.network.bridge.inhibit_ipv4: "true"
 x-runtime-logging: &runtime-logging
@@ -81,8 +81,8 @@ services:
       runtime-api:
         aliases: [worker-gateway]
   runtime-install:
-    # One-shot: installs the pinned, signature-checked Claude Code into the tools volume when
-    # FLUX_AGENT_RUNTIME includes claude_code; otherwise a no-op.
+    # One-shot: installs the pinned, signature-checked Claude Code and the pinned, sha512-checked Antigravity (C-82) into the tools
+    # volume when FLUX_AGENT_RUNTIME includes them; otherwise a no-op.
     <<: *runtime-hardening
     image: ${FLUX_RELEASE_RUNTIME_IMAGE:?run Flux with ./flux, which names the images}
     command: ["node", "apps/runtime/dist/install/main.js"]
@@ -90,7 +90,7 @@ services:
       - /tmp:rw,nosuid,nodev,size=64m,mode=1777
     environment:
       FLUX_AGENT_RUNTIME: ${FLUX_AGENT_RUNTIME:-}
-      # Only downloads.claude.ai, through runtime-egress's installer proxy on this service's network.
+      # Only downloads.claude.ai and storage.googleapis.com, through runtime-egress's installer proxy on this service's network.
       HTTPS_PROXY: http://runtime-egress-install:3129
       NODE_USE_ENV_PROXY: "1"
     volumes:

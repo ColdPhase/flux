@@ -11,11 +11,11 @@ import { ConnectAiWindow } from './ConnectAiWindow';
 import './connect-ai.css';
 
 // Settings › AI › Connect AI (#854, mockups Main and ConnectAI): one place where a person connects AI, once, with as many
-// connections as they like: a Claude plan, a ChatGPT plan and API keys side by side. Each connection is one row: its name
+// connections as they like: a Claude plan, a ChatGPT plan, a Google AI plan and API keys side by side. Each connection is one row: its name
 // and state, one line with the provider's remaining usage (or the key's daily budget), and "Change" on the right. Flux adds
 // no limits of its own. "Connect another" opens the one window in steps that makes a new connection.
 
-const ICON: Record<AiConnectionKind, 'spark' | 'chat' | 'key'> = { claude_plan: 'spark', chatgpt_plan: 'chat', api_key: 'key' };
+const ICON: Record<AiConnectionKind, 'spark' | 'chat' | 'shape' | 'key'> = { claude_plan: 'spark', chatgpt_plan: 'chat', google_plan: 'shape', api_key: 'key' };
 
 function UsageBar({ used }: { used: number | null }) {
   if (used === null) return null;
@@ -79,7 +79,7 @@ export function ConnectAi({ apiKeys, keys, keysFailed, onRetryKeys, onListed, cl
       {keysFailed ? <p className="sset-note" role="note">Your API keys couldn’t be loaded. <button type="button" className="ui-link" onClick={onRetryKeys}>Try again</button></p> : null}
       {runtimeFailed ? <p className="sset-note" role="note">Your plans couldn’t be loaded. <button type="button" className="ui-link" onClick={() => loadRuntime()}>Try again</button></p> : null}
       {/* #1438, #1441: the runtime is on after install where the host can run it; where not, its owners and admins read why, in one line. */}
-      {runtime && !runtime.enabled && runtime.offReason && manager ? <p className="sset-note" role="note" data-runtime-off-reason="">Claude and ChatGPT plans can’t run on this Flux server: {runtime.offReason}.</p> : null}
+      {runtime && !runtime.enabled && runtime.offReason && manager ? <p className="sset-note" role="note" data-runtime-off-reason="">Subscription plans can’t run on this Flux server: {runtime.offReason}.</p> : null}
       {keys !== null && !lines.length ? (
         <div className="sset-card cai__empty">
           {/* With Claude Code or Codex listed above, the line must not say nothing is connected (review of #1363). */}

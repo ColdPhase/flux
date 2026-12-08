@@ -37,6 +37,8 @@ export function runtimePayer(authMethod: string | null): AgentRuntimePayer {
   // Codex (T6 #281): the slot names its `login status` methods so they never collide with Claude's.
   if (authMethod === 'chatgpt') return 'chatgpt_plan';
   if (authMethod === 'openai_api_key') return 'openai_api';
+  // Antigravity (C-82): `google` or `google_<the login file's method>`; every Google sign-in is the person's Google AI plan.
+  if (authMethod === 'google' || authMethod?.startsWith('google_')) return 'google_plan';
   return 'unknown';
 }
 
@@ -107,7 +109,7 @@ export interface AgentRuntimeOptions {
 
 export function agentRuntimeUseCases(config: AgentRuntimeConfig, store: AgentRuntimeStore, manager: RuntimeManagerPort | null, options: AgentRuntimeOptions = {}): AgentRuntimeUseCases {
   const enabled = config.clients.length > 0 && manager !== null;
-  const noConnections = (): AgentRuntimeStatus['connections'] => ({ claude_code: null, codex: null });
+  const noConnections = (): AgentRuntimeStatus['connections'] => ({ claude_code: null, codex: null, antigravity: null });
   const off = (): AgentRuntimeStatus => ({
     enabled: false, clients: clientAvailability(config), commercialTerms: null, idleReleaseDays: config.idleDays, pool: 'off', binding: null, lastRelease: null,
     connections: noConnections(), offReason: config.offReason ?? null,

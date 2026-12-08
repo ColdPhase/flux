@@ -106,7 +106,9 @@ founder decision 5):
 6. **Migrate forward.** `files-init`, then the one-shot migration applies every new migration in order, each in its own
    transaction.
 7. **Health.** It starts API and worker, waits for their health checks, and checks that the API and the database report the
-   release's schema. The agent runtime, when it is on, moves to the new release's image too.
+   release's schema. The agent runtime, when it is on, moves to the new release's image too, and `runtime-install` downloads the
+   new release's pinned Claude Code and Antigravity (when `FLUX_AGENT_RUNTIME` names them) on its next start. Nothing in the data
+   changes for a client you do not run: migration 0116 (v0.2.3) only lets the runtime tables name `antigravity`.
 
 A Flux developer's source checkout upgrades to its own code instead: `git pull --ff-only && ./flux upgrade` (or
 `./flux upgrade --pull`) builds it, with the same backup, migration and checks.

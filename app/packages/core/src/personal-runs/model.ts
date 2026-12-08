@@ -12,6 +12,7 @@ import type { PersonalConnection, PersonalRuntimeClient } from './ports.js';
 /** The provenance label of a run on a plan when no model id reached it (the CLI's own default). */
 export const RUNTIME_MODEL = 'claude-code';
 export const CODEX_RUNTIME_MODEL = 'codex';
+export const ANTIGRAVITY_RUNTIME_MODEL = 'antigravity';
 
 /** Whether `model` is a well-formed id for the account's engine, before it is compared with the list. */
 export const isModelId = (value: unknown, engine: 'runtime' | 'server'): value is string =>
@@ -128,5 +129,5 @@ export function connectionOnModel(connection: PersonalConnection, model: string 
  * recorded with the engine's label. Only an id the protocol accepts ever becomes a flag value.
  */
 export function runtimeModelFlag(model: string): string | undefined {
-  return model === RUNTIME_MODEL || model === CODEX_RUNTIME_MODEL || !ASSISTANT_PLAN_MODEL_PATTERN.test(model) ? undefined : model;
+  return model === RUNTIME_MODEL || model === CODEX_RUNTIME_MODEL || model === ANTIGRAVITY_RUNTIME_MODEL || !ASSISTANT_PLAN_MODEL_PATTERN.test(model) ? undefined : model;
 }

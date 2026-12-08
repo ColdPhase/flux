@@ -9,11 +9,16 @@
  *           revocation by Codex's own override variables.
  *   claude  the real Claude Code at /opt/flux-tools/claude/bin/claude-real (a link the install step makes to the verified binary):
  *           its model host the mock, and the API key the check wrote into the person's CLI home, if any.
+ *   antigravity  the real Antigravity at /opt/flux-tools/antigravity/antigravity-real (C-82, #1645; a link to the verified binary):
+ *           Google's hosts are the `googlemock` service under their own names (Docker aliases), reached directly (NO_PROXY), and the
+ *           per-run test CA that signed its certificate is the only one trusted (SSL_CERT_FILE). Everything else (telemetry) still goes
+ *           through runtime-egress, which has no way out.
  *
  * The supervisor's argv and environment reach the CLI unchanged otherwise.
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <stddef.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,12 +27,14 @@
 
 #define MOCK "http://providermock:8095"
 
-static void add_no_proxy(const char *name) {
+static void add_no_proxy_host(const char *name, const char *host) {
   const char *now = getenv(name);
   char value[4096];
-  snprintf(value, sizeof(value), "%s%sprovidermock", now && *now ? now : "", now && *now ? "," : "");
+  snprintf(value, sizeof(value), "%s%s%s", now && *now ? now : "", now && *now ? "," : "", host);
   setenv(name, value, 1);
 }
+
+static void add_no_proxy(const char *name) { add_no_proxy_host(name, "providermock"); }
 
 static int codex(int argc, char **argv) {
   static const char *real = "/opt/flux-cli-mock/codex";
@@ -48,6 +55,17 @@ static int codex(int argc, char **argv) {
   if (device) { next[n++] = "--experimental_issuer"; next[n++] = MOCK "/cli/auth"; }
   next[n] = NULL;
   execv(real, next);
+  fprintf(stderr, "wrap: cannot start %s: %s\n", real, strerror(errno));
+  return 126;
+}
+
+static int antigravity(char **argv) {
+  static const char *real = "/opt/flux-tools/antigravity/antigravity-real";
+  static const char *hosts[] = { "oauth2.googleapis.com", "www.googleapis.com", "daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com" };
+  for (size_t i = 0; i < sizeof(hosts) / sizeof(*hosts); i += 1) { add_no_proxy_host("NO_PROXY", hosts[i]); add_no_proxy_host("no_proxy", hosts[i]); }
+  setenv("SSL_CERT_FILE", "/opt/flux-cli-mock-google/ca.pem", 1);
+  argv[0] = (char *)real;
+  execv(real, argv);
   fprintf(stderr, "wrap: cannot start %s: %s\n", real, strerror(errno));
   return 126;
 }
@@ -83,6 +101,7 @@ int main(int argc, char **argv) {
   name = name ? name + 1 : argv[0];
   if (strcmp(name, "codex") == 0) return codex(argc, argv);
   if (strcmp(name, "claude") == 0) return claude(argc, argv);
-  fprintf(stderr, "wrap: called as %s, not codex or claude\n", name);
+  if (strcmp(name, "antigravity") == 0) return antigravity(argv);
+  fprintf(stderr, "wrap: called as %s, not codex, claude or antigravity\n", name);
   return 2;
 }

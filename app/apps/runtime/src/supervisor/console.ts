@@ -3,9 +3,9 @@ import {
   CONSOLE_LIMITS, ConsoleFrameReader, ConsoleLink, encodeControl, encodeOutput, parseSupervisorRequest,
   type ClientStatus, type SupervisorError, type SupervisorFrame, type SupervisorRequest,
 } from '@flux/runtime-protocol';
-import { clearLeftovers, clearScratch, openBinding } from './data.js';
-import { claudeSignInReader, deviceSignInReader } from './device.js';
-import { clientStatus, installedClient, type SupervisorConfig } from './handlers.js';
+import { clearClientFiles, clearLeftovers, clearScratch, clientHome, openBinding } from './data.js';
+import { claudeSignInReader, deviceSignInReader, googleSignInReader } from './device.js';
+import { clientStatusRead, installedClient, type SupervisorConfig } from './handlers.js';
 import { asPerson, endProcesses, type Person } from './process.js';
 import { realClock, signalGroup, spawnPty as nodePty, type PtyProcess } from './pty.js';
 import { cliEnvironment, loginArgv } from './templates.js';
@@ -66,6 +66,8 @@ export function serveConsole(config: SupervisorConfig, host: ConsoleHost, socket
       const binding = await openBinding(config.dataDir, request.bindingId, config.separate);
       if (!binding.ok) { refuse(binding.code); return; }
       if (!(await installedClient(config, request.client))) { refuse('not_installed'); return; }
+      // Antigravity's home is made the first time it is needed (C-82).
+      if (!(await clientHome(binding.dir, request.client, binding.person))) { refuse('binding_unsafe'); return; }
       await login(request, binding.dir, binding.person);
     });
     if (!ran) refuse('busy');
@@ -84,7 +86,7 @@ export function serveConsole(config: SupervisorConfig, host: ConsoleHost, socket
       let output = 0;
       let killTimer: unknown = null;
       const pty = spawn(config.cliPaths[request.client], loginArgv(request.client, request.method), {
-        cols: request.cols, rows: request.rows, cwd: dir,
+        cols: request.cols, rows: request.rows, cwd: request.client === 'antigravity' ? `${dir}/tmp` : dir,
         env: { ...cliEnvironment(request.client, dir, config.egressHost), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
         ...asPerson(person),
       });
@@ -99,7 +101,8 @@ export function serveConsole(config: SupervisorConfig, host: ConsoleHost, socket
       const lifetime = clock.setTimeout(() => stop('timed_out'), lifetimeMs);
       running = { pty, stop };
       // The sign-in URL (Claude Code) or the URL, code and Journey 6's two failures (ChatGPT device sign-in), read in memory (device.ts).
-      const device = request.client === 'codex' ? (request.method === 'device_code' ? deviceSignInReader() : null) : claudeSignInReader();
+      const device = request.client === 'codex' ? (request.method === 'device_code' ? deviceSignInReader() : null)
+        : request.client === 'antigravity' ? googleSignInReader() : claudeSignInReader();
       pty.onData((data) => {
         if (ending === 'disconnected') return;
         const bytes = Buffer.from(data, 'utf8');
@@ -126,8 +129,14 @@ export function serveConsole(config: SupervisorConfig, host: ConsoleHost, socket
 
   async function finish(request: LoginRequest, dir: string, person: Person, ended: 'exited' | 'timed_out', exitCode: number | null) {
     let status: ClientStatus;
-    try { status = await clientStatus(config, request.client, dir, person); } catch { refuse('internal'); return; }
+    let notEligible: boolean;
+    try { ({ status, notEligible } = await clientStatusRead(config, request.client, dir, person)); } catch { refuse('internal'); return; }
     await tidy(dir, person);
+    // Google signed the person in but refused the account for Antigravity (C-82): no sign-in stays, and the card says why.
+    if (notEligible) {
+      send({ t: 'signin', e: 'problem', problem: 'not_eligible' });
+      await clearClientFiles(dir, request.client, person);
+    }
     send({ t: 'result', result: { kind: 'login', client: request.client, ended, exitCode: exitCode === null ? null : Math.max(-1, Math.min(255, exitCode)), status } });
     link.close();
   }

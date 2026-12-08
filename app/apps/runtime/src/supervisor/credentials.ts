@@ -33,6 +33,24 @@ async function readCredentialFile(dir: string, client: RuntimeClient, person: Pe
   return read.code === 0 ? read.stdout : null;
 }
 
+/**
+ * Antigravity's account address and sign-in kind (C-82): it has no status command that names the account, and writes the address its own
+ * sign-in read from Google's ID token beside its tokens (`id_token_email`, `auth_method`, observed with 1.5.26). Only those two fields are
+ * taken, in memory; the tokens are never kept, logged or sent. Null when there is no such file or it is not that shape.
+ */
+export async function readAntigravityAccount(dir: string, person: Person): Promise<{ email: string | null; method: string | null } | null> {
+  const text = await readCredentialFile(dir, 'antigravity', person);
+  if (text === null) return null;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    const { id_token_email: email, auth_method: method } = parsed as Record<string, unknown>;
+    return { email: typeof email === 'string' && email.length <= 320 ? email : null, method: typeof method === 'string' ? method : null };
+  } catch {
+    return null;
+  }
+}
+
 /** The values of the CLI's credential file. Empty when there is none. */
 export async function readCredentialValues(dir: string, client: RuntimeClient, person: Person): Promise<string[]> {
   const text = await readCredentialFile(dir, client, person);

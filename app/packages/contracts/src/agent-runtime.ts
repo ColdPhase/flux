@@ -2,7 +2,7 @@
 // FLUX_AGENT_RUNTIME; each owner binds one slot of a fixed pool. Nothing here names a slot, a binding
 // directory or a login: requests carry no body fields, and the session is the owner.
 
-export const AGENT_RUNTIME_CLIENTS = ['claude_code', 'codex'] as const;
+export const AGENT_RUNTIME_CLIENTS = ['claude_code', 'codex', 'antigravity'] as const;
 export type AgentRuntimeClient = (typeof AGENT_RUNTIME_CLIENTS)[number];
 
 export const AGENT_RUNTIME_PATH = '/api/v1/agent-runtime';
@@ -34,18 +34,21 @@ export type ClaudeCodeSignInMethod = (typeof CLAUDE_CODE_SIGN_IN_METHODS)[number
 /** The sign-in methods a Codex runtime connection can report (its own client's facts, not the console's). */
 export const CODEX_SIGN_IN_METHODS = ['device_code', 'api_key', 'access_token'] as const;
 export type CodexSignInMethod = (typeof CODEX_SIGN_IN_METHODS)[number];
+/** Antigravity's one sign-in (C-82): `agy acp --login`, Google's page and the code pasted back. */
+export const ANTIGRAVITY_SIGN_IN_METHODS = ['google_account'] as const;
+export type AntigravitySignInMethod = (typeof ANTIGRAVITY_SIGN_IN_METHODS)[number];
 /**
  * The stored sign-in fact of a runtime connection, for either client: the console runs each client's
  * own login command with one of its methods (Codex since F-022 T6, #281).
  */
-export type AgentRuntimeSignInMethod = ClaudeCodeSignInMethod | CodexSignInMethod;
+export type AgentRuntimeSignInMethod = ClaudeCodeSignInMethod | CodexSignInMethod | AntigravitySignInMethod;
 
 /**
  * Who pays for a runtime connection's use, from its sign-in status (F-022 "Payer and data"): the
  * owner's Claude plan, their Anthropic Console organization, their ChatGPT plan, their OpenAI API
- * organization (Codex, T6 #281), or not reported. Never shown as zero.
+ * organization (Codex, T6 #281), their Google AI plan (Antigravity, C-82), or not reported. Never shown as zero.
  */
-export type AgentRuntimePayer = 'claude_plan' | 'anthropic_console' | 'chatgpt_plan' | 'openai_api' | 'unknown';
+export type AgentRuntimePayer = 'claude_plan' | 'anthropic_console' | 'chatgpt_plan' | 'openai_api' | 'google_plan' | 'unknown';
 
 export type AgentRuntimeConnectionState = 'signed_out' | 'signed_in' | 'sign_in_again';
 
@@ -135,7 +138,7 @@ export const AGENT_RUNTIME_CONSOLE_LIFETIME_MS = 15 * 60_000;
 /** The most characters one input message may carry (the WebSocket takes messages of at most 1 KiB). */
 export const AGENT_RUNTIME_CONSOLE_INPUT_CHARS = 256;
 
-export interface AgentRuntimeConsoleRequest { client: 'claude_code'; method: ClaudeCodeSignInMethod }
+export type AgentRuntimeConsoleRequest = { client: 'claude_code'; method: ClaudeCodeSignInMethod } | { client: 'antigravity'; method: AntigravitySignInMethod };
 export interface AgentRuntimeConsoleTicket { ticket: string; expiresAt: string }
 /** A pending sign-in this session may reattach to after a reload (F-027 AST-1.5): the ticket and what is running. */
 export interface AgentRuntimeConsoleResume extends AgentRuntimeConsoleTicket { client: AgentRuntimeClient; method: AgentRuntimeSignInMethod }
@@ -157,7 +160,7 @@ export type AgentRuntimeConsoleServerMessage =
   /** Claude sign-in (F-027 A12): the sign-in page `claude auth login` printed, for the card only; never stored. */
   | { t: 'link'; url: string }
   /** A failure Journey 6 names: device code sign-in is off in ChatGPT, or the code expired. */
-  | { t: 'problem'; problem: 'device_auth_disabled' | 'code_expired' }
+  | { t: 'problem'; problem: 'device_auth_disabled' | 'code_expired' | 'not_eligible' }
   | { t: 'done'; ended: 'exited' | 'timed_out'; disposition: 'accepted' | 'superseded'; signedIn: boolean; status: AgentRuntimeStatus }
   | { t: 'error'; code: AgentRuntimeConsoleError };
 

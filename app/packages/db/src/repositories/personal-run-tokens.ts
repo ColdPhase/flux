@@ -105,11 +105,15 @@ export function personalRunTokenRows(db: DbExecutor) {
   };
 }
 
-/** The owner's own Claude Code or Codex in their runtime slot, for a personal run (F-022 AIM-3, #280, #281). Display facts only. */
+/** A plan CLI of the agent runtime (C-82 adds Antigravity). */
+type PlanClient = 'claude_code' | 'codex' | 'antigravity';
+const PLAN_CLIENTS: readonly string[] = ['claude_code', 'codex', 'antigravity'];
+
+/** The owner's own Claude Code, Codex or Antigravity in their runtime slot, for a personal run (F-022 AIM-3, #280, #281). Display facts only. */
 export interface PersonalRuntimeRow {
   state: 'signed_out' | 'sign_in_again' | 'signed_in';
   /** The CLI this row describes: the one asked for, or the owner's most recently signed-in one. */
-  client: 'claude_code' | 'codex';
+  client: PlanClient;
   slot: string | null;
   bindingId: string | null;
   authMethod: string | null;
@@ -126,8 +130,8 @@ export interface PersonalRuntimeRow {
  * Without `client`, the connection is chosen among `clients`: a signed-in one first, the most recent
  * sign-in first, so the CLI the owner signed in to last is the one their assistant consents to.
  */
-export async function personalRuntimeRow(db: DbExecutor, ownerUserId: string, clients: readonly ('claude_code' | 'codex')[] = ['claude_code']): Promise<PersonalRuntimeRow> {
-  const wanted = clients.length ? [...clients] : ['claude_code'];
+export async function personalRuntimeRow(db: DbExecutor, ownerUserId: string, clients: readonly PlanClient[] = ['claude_code']): Promise<PersonalRuntimeRow> {
+  const wanted: PlanClient[] = clients.length ? [...clients] : ['claude_code'];
   const result = await db.execute<{ id: string; slot: string; binding_state: string; connection_id: string | null; client: string | null; connection_state: string | null; auth_method: string | null;
     account_label: string | null; signed_in_at: Date | string | null; models_status: 'listed' | 'unavailable' | null; models_checked_at: Date | string | null }>(sql`
     SELECT b.id, b.slot, b.state AS binding_state, c.id AS connection_id, c.client, c.state AS connection_state, c.auth_method, c.account_label, c.signed_in_at, c.models_status, c.models_checked_at
@@ -137,9 +141,9 @@ export async function personalRuntimeRow(db: DbExecutor, ownerUserId: string, cl
     ORDER BY (c.state = 'signed_in') DESC NULLS LAST, c.signed_in_at DESC NULLS LAST, c.client
     LIMIT 1`);
   const row = result.rows[0];
-  const fallback = (wanted[0] === 'codex' ? 'codex' : 'claude_code') as PersonalRuntimeRow['client'];
+  const fallback: PlanClient = wanted[0] ?? 'claude_code';
   if (!row) return { state: 'signed_out', client: fallback, slot: null, bindingId: null, authMethod: null, accountLabel: null, signedInAt: null, models: null };
-  const client = (row.client === 'codex' || row.client === 'claude_code' ? row.client : fallback) as PersonalRuntimeRow['client'];
+  const client = (row.client && PLAN_CLIENTS.includes(row.client) ? row.client : fallback) as PlanClient;
   const state = row.binding_state === 'sign_in_again' || row.connection_state === 'sign_in_again' ? 'sign_in_again'
     : row.binding_state === 'active' && row.connection_state === 'signed_in' ? 'signed_in' : 'signed_out';
   const models: PlanModels | null = state === 'signed_in' && row.connection_id ? await loadPlanModels(db, row.connection_id, row.models_status, row.models_checked_at) : null;
@@ -157,7 +161,7 @@ export async function touchRuntimeBinding(db: DbExecutor, bindingId: string): Pr
  * (`recordSignIn`) sets it back too whenever the CLI's own status reports a login, which a revoked key still does (#1133): the next run
  * marks it again. Only a signed-in connection of that CLI changes.
  */
-export async function markRuntimeSignInAgain(db: DbExecutor, bindingId: string, client: 'claude_code' | 'codex'): Promise<void> {
+export async function markRuntimeSignInAgain(db: DbExecutor, bindingId: string, client: PlanClient): Promise<void> {
   await db.execute(sql`UPDATE agent_runtime_connections SET state = 'sign_in_again', signed_in_at = NULL
     WHERE binding_id = ${bindingId} AND client = ${client} AND state = 'signed_in' AND revoked_at IS NULL`);
 }
@@ -166,7 +170,7 @@ export async function markRuntimeSignInAgain(db: DbExecutor, bindingId: string, 
  * The provider's remaining usage of a plan, as a run just saw it (#854): Codex's own rate-limit read, or a limit the run
  * met. Display facts only (a share, a window, a time), on the owner's signed-in connection of that CLI.
  */
-export async function recordRuntimeUsage(db: DbExecutor, bindingId: string, client: 'claude_code' | 'codex',
+export async function recordRuntimeUsage(db: DbExecutor, bindingId: string, client: PlanClient,
   usage: { leftPercent: number | null; window: 'five_hour' | 'weekly' | null; resetsAt: Date | null; limitReached: boolean }): Promise<void> {
   const left = usage.leftPercent === null ? null : Math.max(0, Math.min(100, Math.round(usage.leftPercent)));
   await db.execute(sql`UPDATE agent_runtime_connections SET usage_left_percent = ${left}, usage_window = ${usage.window},

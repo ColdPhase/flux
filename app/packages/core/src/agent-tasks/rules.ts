@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { TaskAgentLine, TaskAgentState } from '@flux/contracts';
+import { ASSISTANT_PLANS, planClientOfProvider, type TaskAgentLine, type TaskAgentState } from '@flux/contracts';
 
 // The rules of a person's agent working on a task (#856, F-036 AG-5), without a database: what it is told, the
 // deterministic ids of its runs, and the one plain line the task panel shows (docs/design: AgentStates).
@@ -69,7 +69,7 @@ export interface TaskAgentFacts {
   waitingForAnswer?: { name: string; ownerId: string; run: { status: string; engine: 'server' | 'runtime'; provider: string; endReason: string | null; resumeAt: Date | null } } | null;
 }
 
-const vendor = (run: { engine: string; provider: string }) => (run.engine === 'runtime' ? (run.provider === 'openai' ? 'ChatGPT' : 'Claude') : 'The API key');
+const vendor = (run: { engine: string; provider: string }) => (run.engine === 'runtime' ? ASSISTANT_PLANS[planClientOfProvider(run.provider)].company : 'The API key');
 
 /** The state line of an agent on a task: the line, the words, and what this reader may do about it. */
 export function taskAgentState(facts: TaskAgentFacts): TaskAgentState {

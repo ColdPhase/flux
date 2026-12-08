@@ -700,7 +700,9 @@ export interface PersonalRuntimeStanding {
   /** The models the signed-in CLI last listed for the account (#1332); null until the first reading. */
   models?: PlanModels | null;
 }
-export type PersonalRuntimeClient = 'claude_code' | 'codex';
+export type PersonalRuntimeClient = 'claude_code' | 'codex' | 'antigravity';
+/** Every plan CLI, in Connect AI's order. */
+export const PERSONAL_RUNTIME_CLIENTS: readonly PersonalRuntimeClient[] = ['claude_code', 'codex', 'antigravity'];
 export interface PersonalRuntimeAvailability {
   /** One CLI's standing, or without `client` the owner's most recently signed-in available CLI. */
   standing(ownerUserId: string, client?: PersonalRuntimeClient): Promise<PersonalRuntimeStanding>;

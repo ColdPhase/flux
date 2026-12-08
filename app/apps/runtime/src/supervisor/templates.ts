@@ -5,28 +5,53 @@ import type { RuntimeClient, RuntimeLoginMethod, RunCaps } from '@flux/runtime-p
 // already checked against the protocol's patterns. The flag contract check (contract/check-flags.ts)
 // reads the same templates, so a flag Flux uses cannot drift from what the pinned CLI documents.
 
-/** Claude Code comes from the tools volume (never in an image); Codex is in the runtime image. */
+/**
+ * Claude Code and Antigravity come from the tools volume (never in an image: their licences forbid it, C-82); Codex is in the runtime
+ * image.
+ */
 export const CLI_PATHS: Record<RuntimeClient, string> = {
   claude_code: '/opt/flux-tools/claude/bin/claude',
   codex: '/opt/flux-runtime/codex/bin/codex',
+  antigravity: '/opt/flux-tools/antigravity/antigravity',
 };
 
-/** The CLI's own home inside a binding directory (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). */
-export const CLIENT_DIRS: Record<RuntimeClient, string> = { claude_code: 'claude', codex: 'codex' };
-/** The credential file each CLI writes in its home; checked by `stat` only, never opened. */
-export const CREDENTIAL_FILES: Record<RuntimeClient, string> = { claude_code: '.credentials.json', codex: 'auth.json' };
+/**
+ * The CLI's own home inside a binding directory (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`; Antigravity's whole `HOME`, since it keeps everything
+ * under `~/.gemini` and `~/.config/antigravity` and has no variable to move them, observed with 1.5.26 on 2026-12-08).
+ */
+export const CLIENT_DIRS: Record<RuntimeClient, string> = { claude_code: 'claude', codex: 'codex', antigravity: 'antigravity' };
+/**
+ * The credential file each CLI writes in its home; checked by `stat` only, and read only by credentials.ts (its values, to keep them from
+ * leaving a run) and, for Antigravity, by status.ts for the account's address (`id_token_email`, C-82).
+ */
+export const CREDENTIAL_FILES: Record<RuntimeClient, string> = { claude_code: '.credentials.json', codex: 'auth.json',
+  antigravity: '.gemini/antigravity-cli/antigravity-oauth-token' };
 
 export const CODEX_FILE_STORE = ['-c', 'cli_auth_credentials_store=file'] as const;
 
+/**
+ * Antigravity has no status command (1.5.26): `agy usage --json` is the CLI's own read of the signed-in account (its plan's quota), and
+ * it refuses without a usable login ("Please sign in", exit 1) or for an account Google does not let use Antigravity ("Eligibility check
+ * failed", exit 1), observed against the plan-path emulation on 2026-12-08.
+ */
 export const STATUS_TEMPLATES: Record<RuntimeClient, readonly string[]> = {
   claude_code: ['auth', 'status'],
   codex: [...CODEX_FILE_STORE, 'login', 'status'],
+  antigravity: ['usage', '--json'],
 };
 
-export const LOGOUT_TEMPLATES: Record<RuntimeClient, readonly string[]> = {
+/** Antigravity's own sign-out is its ACP server's `logout` method (antigravity.ts); it has no logout command. */
+export const LOGOUT_TEMPLATES: Record<Exclude<RuntimeClient, 'antigravity'>, readonly string[]> = {
   claude_code: ['auth', 'logout'],
   codex: [...CODEX_FILE_STORE, 'logout'],
 };
+
+/**
+ * Antigravity's ACP server (C-82): a run, its model list and its sign-out. `--agent flux` is the agent definition each run writes into its
+ * working directory (antigravity.ts), which lists the only built-in tools the model gets.
+ */
+export const ANTIGRAVITY_ACP: readonly string[] = ['acp'];
+export const ANTIGRAVITY_RUN: readonly string[] = ['acp', '--agent', 'flux'];
 
 export const LOGIN_TEMPLATES: { [C in RuntimeClient]: Record<string, readonly string[]> } = {
   claude_code: {
@@ -39,6 +64,8 @@ export const LOGIN_TEMPLATES: { [C in RuntimeClient]: Record<string, readonly st
     api_key: [...CODEX_FILE_STORE, 'login', '--with-api-key'],
     access_token: [...CODEX_FILE_STORE, 'login', '--with-access-token'],
   },
+  // C-82: prints Google's sign-in link and reads the code the person pastes back (observed with 1.5.26, 2026-12-08).
+  antigravity: { google_account: ['acp', '--login'] },
 };
 
 /**
@@ -123,6 +150,8 @@ export const RUN_TEMPLATES: { [C in RuntimeClient]: (input: RunTemplateInput) =>
     'exec', '--json', '--ephemeral', '--ignore-user-config', '--sandbox', ownTools ? 'danger-full-access' : 'read-only', '--skip-git-repo-check',
     ...(model ? ['-m', model] : []), ...CODEX_FILE_STORE, ...codexRunOverrides(tools, mcpUrl, brief, webSearch, catalog, ownTools), '-',
   ],
+  // Antigravity (C-82): everything else of a run (the Flux server and its token, the brief, the model, the prompt) goes over ACP, in memory.
+  antigravity: () => [...ANTIGRAVITY_RUN],
 };
 
 /**
@@ -278,6 +307,7 @@ export const TEMPLATE_FLAGS: { client: RuntimeClient; help: readonly string[]; f
   { client: 'codex', help: ['exec', '--help'], flags: ['--json', '--ephemeral', '--ignore-user-config', '--sandbox', '--skip-git-repo-check', '--config', '--model'] },
   { client: 'codex', help: ['login', '--help'], flags: ['--device-auth', '--with-api-key', 'status'], optional: ['--with-access-token'] },
   { client: 'codex', help: ['--help'], flags: ['login', 'logout', 'exec', 'app-server', 'features', '--config'] },
+  { client: 'antigravity', help: ['--help'], flags: ['--agent', 'acp', 'usage'] },
 ];
 
 /**
@@ -294,9 +324,10 @@ export const TEMPLATE_FLAGS: { client: RuntimeClient; help: readonly string[]; f
 export function sandboxEnvironment(client: RuntimeClient, scratch: string, sandbox: { shell: string; bin: string }, brokerSocket: string): Record<string, string> {
   // The broker's socket (#1437): the sandbox under the name bash hands each command to it, since the CLI's domain may start no shell itself.
   const base = { FLUX_SANDBOX_DIR: scratch, TMPDIR: scratch, FLUX_SANDBOX_BROKER: brokerSocket };
-  return client === 'claude_code'
-    ? { ...base, CLAUDE_CODE_SHELL: sandbox.shell }
-    : { ...base, PATH: `${sandbox.bin}:/opt/flux-runtime/codex/bin:/usr/local/bin:/usr/bin:/bin` };
+  if (client === 'claude_code') return { ...base, CLAUDE_CODE_SHELL: sandbox.shell };
+  // Antigravity's `run_command` runs `bash -c` from `PATH` as Codex does (observed with 1.5.26, 2026-12-08). It puts its own
+  // `~/.gemini/antigravity-cli/bin` first, which holds only its `agentapi` script and is never executable in its domain.
+  return { ...base, PATH: `${sandbox.bin}:${client === 'codex' ? '/opt/flux-runtime/codex/bin' : '/opt/flux-tools/antigravity'}:/usr/local/bin:/usr/bin:/bin` };
 }
 
 export function cliEnvironment(client: RuntimeClient, bindingDir: string, egressHost: string, extra: Record<string, string> = {}): Record<string, string> {
@@ -316,6 +347,9 @@ export function cliEnvironment(client: RuntimeClient, bindingDir: string, egress
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
     },
     codex: { CODEX_HOME: `${bindingDir}/${CLIENT_DIRS.codex}` },
+    // C-82: its own home is its HOME; its embedded ripgrep, which it would unpack into that home and run, stays off (the home is never
+    // executable in its domain); no colour codes in what the console relays.
+    antigravity: { HOME: `${bindingDir}/${CLIENT_DIRS.antigravity}`, ANTIGRAVITY_DISABLE_EMBEDDED_RIPGREP: 'true', NO_COLOR: '1' },
   };
   return { ...base, ...own[client], ...extra };
 }

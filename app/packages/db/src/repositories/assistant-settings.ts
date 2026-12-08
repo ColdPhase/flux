@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
-import { nextAgentColour, type AgentColour, type AgentMayDo, type AgentMemoryItem, type AiProviderKind, type MyAgent } from '@flux/contracts';
+import { ASSISTANT_PLANS, nextAgentColour, planClientOfProvider, type AgentColour, type AgentMayDo, type AgentMemoryItem, type AiProviderKind, type MyAgent } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { createDatabase } from '../index.js';
 import { lockAssistantOwner } from './assistant-lock.js';
@@ -28,7 +28,7 @@ export interface AgentSetup {
 export type AgentSetupChanges = Partial<Omit<AgentSetup, 'colour'>>;
 
 type Row = { s: typeof s.$inferSelect; name: string; mayDo: AgentMayDo };
-const planOf = (provider: AiProviderKind) => (provider === 'openai' ? 'codex' : 'claude_code') as 'claude_code' | 'codex';
+const planOf = (provider: AiProviderKind) => planClientOfProvider(provider);
 
 function view(row: Row, first: string | undefined): MyAgent {
   const plan = row.s.engine === 'runtime';
@@ -36,7 +36,7 @@ function view(row: Row, first: string | undefined): MyAgent {
     id: row.s.agentId, workspaceId: row.s.workspaceId, name: row.name, instructions: row.s.instructions, colour: row.s.colour,
     // An agent on a plan without a model of its own runs on the CLI's default; Flux holds no model of its own (#1332).
     model: plan
-      ? { connection: planOf(row.s.provider) === 'codex' ? 'chatgpt_plan' : 'claude_plan', model: row.s.model ?? '' }
+      ? { connection: ASSISTANT_PLANS[planOf(row.s.provider)].account, model: row.s.model ?? '' }
       : { connection: row.s.apiKeyId ?? '', model: row.s.model ?? '' },
     mayDo: row.mayDo, connectionId: row.s.connectionId, answersAi: row.s.agentId === first, createdAt: row.s.createdAt.toISOString(),
   };

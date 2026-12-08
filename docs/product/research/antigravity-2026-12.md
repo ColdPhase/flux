@@ -1,8 +1,11 @@
 # Google Antigravity as a plan agent in the runtime (#1645)
 
 **Status:** research for the founder direction of 2026-11-21 ([#1645](https://github.com/ColdPhase/flux/issues/1645)): "add
-Google Antigravity in v0.2.3 so it works like the other subscription agents (Claude Code, Codex)". Decision id **C-82** is
-reserved for the rule; it is not recorded yet, because building it needs the answers in [Questions](#questions). Every statement
+Google Antigravity in v0.2.3 so it works like the other subscription agents (Claude Code, Codex)". The rule is recorded as
+[C-82](../decisions.md) and built (section 5); the founder's directions of 2026-12-08 answered the questions: build it, verify it
+against an emulation of Google's plan path without any Google account (section 6), then let him sign in with his own account. **A real
+Google sign-in has not been run**: everything about the plan path is verified against that emulation, built from the shipped binary
+on 2026-12-08. Every statement
 is labelled: **observed** (run or read by the agents on 2026-12-08, the CLI in Docker on this host), **vendor claim** (Google's
 own terms, documentation or release notes), **third party** (forums, news) or **inference**. Evidence:
 [`evidence/antigravity-2026-12/`](evidence/antigravity-2026-12/) (the probe, its mock and [`runs.txt`](evidence/antigravity-2026-12/runs.txt)).
@@ -133,20 +136,94 @@ RT-2, RT-4, RT-6, RT-8, RT-9, accepted risks, operator guide) and the migration.
 A Gemini API key through `agy` instead of pi is architecture A's question for Google keys, not this issue's; Flux keeps Gemini
 keys in pi (RT-1).
 
-## Questions
+## 5. What was built (2026-12-08)
 
-1. **For the founder: an account to verify with.** A real sign-in and a real run need a Google account with Antigravity (a
-   personal account works, even on the free tier, per the FAQ). Will you provide one, in the way the Anthropic key file is
-   provided, or accept the mock-only check for v0.2.3 with the real sign-in unverified until then?
-2. **For the coordinator: a migration number.** The three CHECK constraints (`agent_runtime_connections`,
-   `agent_runtime_auth_operations`, `agent_runtime_client_history`) need `antigravity`; #1645's brief expected none.
-3. **For the coordinator: batches.** The work is two or three batches (above), more than one PR of about 50 files.
+As section 4, with these choices made while building it (inference unless marked):
+
+- **Engine:** one `agy acp --agent flux` per run (`apps/runtime/src/supervisor/acp.ts`, `antigravity.ts`). Over ACP, in memory:
+  `session/new` with Flux's MCP server and the run token in its `Authorization` header, `systemPrompt.append` with Flux's brief,
+  `session/set_model`, `session/prompt`. The token is in no file, argument or environment variable of the CLI, so the commands its
+  shell runs never see it (observed against the emulation: the shell's `env` and `/proc/$PPID/environ` hold no `FLUX_RUN_TOKEN`).
+- **Tools:** the agent definition lists only `run_command`, `read_file`, `write_file`, `edit_file` (with the sandbox) and `search_web`
+  (with the web). `agy` adds `call_mcp_tool`, `list_resources`, `read_resource` and `manage_task` to any agent (observed). Since its own
+  lists always name about 60 tools, the supervisor judges every tool call and permission request: anything else, a Flux tool outside the
+  run's list, another MCP server, or a file tool whose path is outside the run's scratch ends the run (`local_tool`) before it happens.
+  This is what keeps the login, which sits in the same home as `agy`'s own settings, out of its file tools.
+- **Home:** the login file (`~/.gemini/antigravity-cli/antigravity-oauth-token`, observed with the emulation) is the only thing of its
+  home that outlives a run; settings, agents, MCP servers, plugins, skills, rules, hooks, conversations and logs are removed before and
+  after each run, so nothing a run writes reaches the next (the Codex home rule of RT-5).
+- **Its two loopback ports:** the CLI's domain may connect anywhere the egress allows; the sandbox shell's domain has no TCP at all
+  (Landlock ABI 4), so a command cannot reach them. Another person's CLI in the same network namespace could, but needs the
+  `ANTIGRAVITY_CSRF_TOKEN` of that run's environment, which only that person's processes can read (RT-3, accepted risk 11).
+- **Sign-in:** `agy acp --login` in the console; the supervisor reads only Google's link from its output (`googleSignInReader`), the
+  person pastes the code into its prompt. After it ends, `agy usage --json` is the status: signed in, signed out, refused (an account
+  Google does not let use Antigravity: the card says so and the login is deleted), or Google unreachable (neither confirmed nor lost).
+- **A run while Google is unreachable:** `agy` opens the session with no models and refuses the run's model ("Unknown model ID"), and
+  `agy usage` fails with "Eligibility check failed: Post …: EOF" (both observed against the emulation dropping Code Assist's
+  connections). The supervisor reads a failed connection before any account words, so the run ends as Google not answering
+  (`provider_failed`), and the sign-in and the chosen model stand.
+- **Install:** `runtime-install` downloads `cli/<version>/<platform>.tar.gz` from `storage.googleapis.com` through the installer
+  proxy, checks the sha512 Flux pins per architecture, accepts only an archive of one regular file `antigravity`, and links
+  `/opt/flux-tools/antigravity/antigravity` to the verified version. A kept install is checked again by the binary's own sha512.
+- **Operator:** `antigravity` in `FLUX_AGENT_RUNTIME`; `./flux up` and `./flux ai on` do not add it themselves while only the
+  emulation has verified it.
+
+## 6. The plan path's wire protocol, and the emulation (2026-12-08)
+
+The founder had no Google account to verify with on 2026-12-08 ("Do NOT create or use any Google account"), so the plan path was
+learnt from the pinned binary (`agy` 1.5.26, linux x64 musl, sha512 `5a4431a7…`, strings read offline) and from the open-source
+Gemini CLI, whose Code Assist client the binary's names match ([`google-gemini/gemini-cli@47337ee`](https://github.com/google-gemini/gemini-cli/tree/47337ee/packages/core/src/code_assist),
+`server.ts`, `setup.ts`, `types.ts`, `oauth2.ts`). An emulation of it ([`google-mock.ts`](../../../app/tests/app/support/google-mock.ts))
+answers under Google's host names on the test runtime's network only, with a certificate of a CA made for each run that only the
+test wrapper of `agy` trusts. The real `agy`, installed by Flux's installer, then signs in, runs, refreshes and signs out against it
+through Flux's own UI paths (`scripts/check_cli_runtime_antigravity.sh`).
+
+| Endpoint | What `agy` uses it for | Source | Standing |
+| --- | --- | --- | --- |
+| `GET https://accounts.google.com/o/oauth2/auth` | The sign-in page (client id, `redirect_uri=https://antigravity.google/oauth-callback`, PKCE S256, scopes, state) | binary; printed by `agy acp --login` | Observed (the link). The page is Google's and is not emulated: the check takes a code from the emulation instead |
+| `POST https://oauth2.googleapis.com/token` (`authorization_code`) | Exchanges the pasted code with its PKCE verifier | binary; Gemini CLI `oauth2.ts`; emulation | Request observed; answer shape OAuth 2 (vendor claim) |
+| `POST https://oauth2.googleapis.com/token` (`refresh_token`) | Refreshes the access token | binary; emulation | Request observed; answer shape OAuth 2 (vendor claim) |
+| `GET https://www.googleapis.com/oauth2/v2/userinfo` | The account's address after the exchange | binary; emulation | Request observed; answer shape Google's documented userinfo (vendor claim) |
+| `POST https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` | The account's tier and project; `ineligibleTiers` refuses an account | binary; Gemini CLI `setup.ts`, `types.ts`; emulation | Request observed; answer shape inferred from the Gemini CLI |
+| `…/v1internal:onboardUser` | Onboards an account without a tier (long-running operation) | binary; Gemini CLI `setup.ts`; emulation | Request observed; answer inferred |
+| `…/v1internal:fetchUserInfo`, `fetchAdminControls`, `writeTrajectoryAcls` | Account facts, organisation controls (`{}` = none), after a run | binary; emulation | Requests observed; answers inferred (`{}` accepted) |
+| `…/v1internal:listExperiments` | Feature flags | binary; emulation | Request observed. **Finding:** without the flags `enable-customization-kind-agent` and `enable-customization-kind-mcp` true, `agy` ignores the agent definition and the MCP server (observed). That Google sets them for real accounts is an inference the real sign-in has to confirm |
+| `…/v1internal:fetchAvailableModels` | The account's models (`session/new` lists them) | binary; emulation | Request observed; answer shape from the binary's field names (inference) |
+| `…/v1internal:retrieveUserQuotaSummary` | `agy usage --json`: remaining fraction and reset per bucket | binary; emulation | Request observed; answer shape from `agy usage`'s fields (inference) |
+| `…/v1internal:streamGenerateContent?alt=sse` | The model turns (`requestType: custom_agent` with `--agent`) | binary; Gemini CLI `server.ts`; emulation | Request shape observed; answer shape from the Gemini CLI (inference). A 429 `RESOURCE_EXHAUSTED` is the plan limit (inference) |
+| `POST https://play.googleapis.com/log` | Telemetry | observed before the runtime refused it | Not emulated; the egress refuses it |
+
+`cloudcode-pa.googleapis.com` (the production name) and two sandbox hosts are named in the binary; 1.5.26 used `daily-cloudcode-pa`
+against the emulation (observed). The binary names 65 `v1internal` methods; the rest (Cloud projects, code review, Firebase, Gemini
+Code Assist IDE features) were not requested in any emulated run. `oauth2.googleapis.com/revoke` is emulated but `agy`'s logout did
+not call it (observed): it only deletes its login, so Flux's sign-out also tells the person where to remove the access at Google.
+
+**The drift check.** [`google-endpoints.json`](../../../app/tests/cli-runtime/google-endpoints.json) holds what the emulation implements
+and the pinned binary's reading (`v1internal` methods, Code Assist hosts, OAuth endpoints and scopes, client ids;
+[`agy-endpoints.mjs`](../../../app/tests/cli-runtime/agy-endpoints.mjs)). The check fails when a new pin names others, and when `agy`
+asks the emulation for anything it does not implement. The OAuth client's secret embedded in the binary is never read out or stored.
+
+**What only the real sign-in can show** (`~/flux-evidence/v023/AGV/real-signin.md` for the founder's check): Google's page and code
+format, the real answers' shapes (the recorder keeps only key names, never values), whether the two experiment flags are set for
+a real account, the account's models and quota buckets, the hosts a real run contacts, and what `bin/agentapi` does.
+
+## Questions (answered 2026-12-08)
+
+1. **An account to verify with.** Founder direction (Hubert, 2026-12-08): no Google account at first, so the plan path is emulated
+   from the shipped binary (section 6) and "Do NOT create or use any Google account"; later the same day: he has one and will sign in
+   himself on a stack the agents start. His credentials stay in the runtime's per-person store and are never printed, logged or
+   copied into evidence.
+2. **A migration number.** The coordinator gave 0116 (the three CHECK constraints on `client`, and `google_account` among the
+   sign-in methods); existing rows do not change.
+3. **Batches.** One PR, larger than 50 files; the coordinator's brief allows saying so.
 
 ## Revisit when
 
 - Google changes Section 6 or the FAQ again (both changed between 2026-10 and 2026-12-01), or names hosted or server use.
 - `mcp_config.json` expands variables in headers (then `-p` becomes an option), or `init` lists only the agent's tools.
-- A real sign-in shows the token file, the model hosts and what `agentapi` does: update section 3 and the egress before shipping.
+- A real sign-in shows the token file, the model hosts and what `agentapi` does differently from the emulation (the comparison
+  script prints only differences): update sections 3 and 6, the emulation and the egress.
+- The drift check fails on a new pinned `agy`: a new endpoint is learnt and emulated before the pin moves.
 
 ## Sources (read 2026-12-08)
 

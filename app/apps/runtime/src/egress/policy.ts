@@ -18,9 +18,18 @@ import { RUNTIME_CLIENTS, type RuntimeClient } from '@flux/runtime-protocol';
 export const VENDOR_HOSTS: Record<RuntimeClient, readonly string[]> = {
   claude_code: ['api.anthropic.com', 'claude.ai', 'claude.com', 'platform.claude.com'],
   codex: ['auth.openai.com', 'chatgpt.com', 'api.openai.com'],
+  // Antigravity 1.5.26 on a Google sign-in (C-82, #1645; docs/product/research/antigravity-2026-12.md §2a): the token exchange and refresh at
+  // `oauth2.googleapis.com`, the account's e-mail at `www.googleapis.com` (`/oauth2/v2/userinfo`), the plan's model and quota service
+  // (Code Assist `v1internal`) at `daily-cloudcode-pa.googleapis.com`, observed against Flux's emulation built from the binary on 2026-12-08,
+  // and its production name `cloudcode-pa.googleapis.com` in the same binary (inference: one of the two serves a real account). Not allowed:
+  // telemetry (`play.googleapis.com/log`; blocked, the run completes, observed) and the self-updater (`*.run.app`; its directory is read-only).
+  antigravity: ['oauth2.googleapis.com', 'www.googleapis.com', 'daily-cloudcode-pa.googleapis.com', 'cloudcode-pa.googleapis.com'],
 };
-/** Only the one-shot `runtime-install` reaches the installer's download host, on its own network. */
-export const INSTALL_HOSTS: readonly string[] = ['downloads.claude.ai'];
+/**
+ * Only the one-shot `runtime-install` reaches the installers' download hosts, on its own network: Claude Code's release bucket, and the
+ * Google Cloud Storage host of Antigravity's pinned tarballs (each checked against Flux's pinned sha512, install/pins.ts).
+ */
+export const INSTALL_HOSTS: readonly string[] = ['downloads.claude.ai', 'storage.googleapis.com'];
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 const TARGET = new RegExp(`^(${LABEL}(?:\\.${LABEL})+):443$`);

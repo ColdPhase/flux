@@ -143,3 +143,20 @@ test('purge: a client the slots reported not_installed is confirmed only against
     }), (error) => error === rollback, scenario.name).finally(() => pool.query('DELETE FROM agent_runtime_slots WHERE slot = $1', [slot]));
   }
 });
+
+test('migration 0116 (C-82): an Antigravity sign-in is a third client with Google as its one method, and nothing else changed', async () => {
+  await owned(async (c) => {
+    const insert = (client: string, method: string | null) => pool.query(`INSERT INTO agent_runtime_connections(id, owner_user_id, binding_id, client, state, sign_in_method)
+      VALUES ($1, $2, $3, $4, 'signed_out', $5)`, [randomUUID(), c.ownerUserId, c.bindingId, client, method]);
+    await insert('antigravity', 'google_account');
+    await pool.query(`DELETE FROM agent_runtime_connections WHERE binding_id = $1`, [c.bindingId]);
+    await insert('antigravity', null);
+    await pool.query(`DELETE FROM agent_runtime_connections WHERE binding_id = $1`, [c.bindingId]);
+    await assert.rejects(insert('antigravity', 'device_code'), /agent_runtime_connections_antigravity_method_check/);
+    await assert.rejects(insert('codex', 'google_account'), /check/, 'Codex keeps its own methods');
+    await assert.rejects(insert('gemini', 'google_account'), /agent_runtime_connections_client_check/);
+    await pool.query(`INSERT INTO agent_runtime_client_history(binding_id, client) VALUES ($1, 'antigravity')`, [c.bindingId]);
+    await assert.rejects(pool.query(`INSERT INTO agent_runtime_client_history(binding_id, client) VALUES ($1, 'gemini')`, [c.bindingId]), /client_history_client_check/);
+    await pool.query(`DELETE FROM agent_runtime_client_history WHERE binding_id = $1`, [c.bindingId]);
+  });
+});

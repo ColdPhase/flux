@@ -142,7 +142,7 @@ const steps: Record<string, (...args: string[]) => Promise<void>> = {
     const watcher = await owner('watcher');
     const on = await runtimeStatus(watcher);
     assert.equal(on.enabled, true);
-    assert.deepEqual(on.clients, { claude_code: 'available', codex: 'available' });
+    assert.deepEqual(on.clients, { claude_code: 'available', codex: 'available', antigravity: 'off' });
     print({ READY: true });
   },
 

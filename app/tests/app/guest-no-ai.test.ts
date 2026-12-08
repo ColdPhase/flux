@@ -62,7 +62,7 @@ describe('a guest has no AI (#959, #968)', () => {
     }
     // Reading the status is not refused: it shows a guest no place and no sign-in, as for someone who has none.
     const status = expectStatus(await guest.browser.request('GET', AGENT_RUNTIME_PATH), 200) as { binding: unknown; connections: Record<string, unknown>; lastRelease: unknown };
-    assert.deepEqual([status.binding, status.lastRelease, status.connections], [null, null, { claude_code: null, codex: null }]);
+    assert.deepEqual([status.binding, status.lastRelease, status.connections], [null, null, { claude_code: null, codex: null, antigravity: null }]);
   });
 
   test('someone who belongs to no company is not called a guest', async () => {

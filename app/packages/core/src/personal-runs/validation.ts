@@ -29,7 +29,7 @@ const KINDS: readonly AssistantRunKind[] = ['ask', 'summarize', 'map_thought'];
 
 /** One of the caller's connections as a request names it: a plan, or an API key's id (#854). */
 export function connectionRef(value: unknown): AiConnectionRef {
-  if (value === 'claude_plan' || value === 'chatgpt_plan') return value;
+  if (value === 'claude_plan' || value === 'chatgpt_plan' || value === 'google_plan') return value;
   return id(value, 'connection').toLowerCase();
 }
 

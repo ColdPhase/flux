@@ -45,7 +45,7 @@ export function managerPersonalRuntime(config: AgentRuntimeConfig, db: Database,
   const states = clientAvailability(config);
   // API-key agents in pi (#1441): `pi` in FLUX_AGENT_RUNTIME.
   const keys = !!manager && config.keys === true;
-  const enabled = !!manager && (states.claude_code === 'available' || states.codex === 'available' || keys);
+  const enabled = !!manager && (Object.values(states).some((state) => state === 'available') || keys);
   const client = manager ? createRuntimeManagerClient(manager) : null;
   return {
     enabled,

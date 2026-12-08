@@ -1,8 +1,8 @@
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
-  AGENT_RUNTIME_CONSOLE_INPUT_CHARS, AGENT_RUNTIME_CONSOLE_LIFETIME_MS, AGENT_RUNTIME_CONSOLE_SIZE,
-  CLAUDE_CODE_SIGN_IN_METHODS, CODEX_SIGN_IN_METHODS, type AgentRuntimeClient, type AgentRuntimeConsoleClientMessage, type AgentRuntimeConsoleError,
+  AGENT_RUNTIME_CLIENTS, AGENT_RUNTIME_CONSOLE_INPUT_CHARS, AGENT_RUNTIME_CONSOLE_LIFETIME_MS, AGENT_RUNTIME_CONSOLE_SIZE,
+  ANTIGRAVITY_SIGN_IN_METHODS, CLAUDE_CODE_SIGN_IN_METHODS, CODEX_SIGN_IN_METHODS, type AgentRuntimeClient, type AgentRuntimeConsoleClientMessage, type AgentRuntimeConsoleError,
   type AgentRuntimeConsoleServerMessage, type AgentRuntimeSignInMethod,
 } from '@flux/contracts';
 import type { AgentRuntimeUseCases, RuntimeAuthOperation } from '@flux/core';
@@ -35,8 +35,10 @@ const ATTACH_WITHIN_MS = 10_000;
 
 export interface ConsoleTicket { ownerUserId: string; client: AgentRuntimeClient; method: AgentRuntimeSignInMethod; reattach?: boolean }
 
-/** The methods of each CLI's own login command the console runs (F-022; Codex since T6 #281). */
-export const CONSOLE_METHODS: Record<AgentRuntimeClient, readonly AgentRuntimeSignInMethod[]> = { claude_code: CLAUDE_CODE_SIGN_IN_METHODS, codex: CODEX_SIGN_IN_METHODS };
+/** The methods of each CLI's own login command the console runs (F-022; Codex since T6 #281; Antigravity since C-82 #1645). */
+export const CONSOLE_METHODS: Record<AgentRuntimeClient, readonly AgentRuntimeSignInMethod[]> = {
+  claude_code: CLAUDE_CODE_SIGN_IN_METHODS, codex: CODEX_SIGN_IN_METHODS, antigravity: ANTIGRAVITY_SIGN_IN_METHODS,
+};
 export interface VerifiedConsoleTicket extends ConsoleTicket { reattach: boolean; nonce: { digest: string; expiresAt: Date } }
 
 export class ConsoleTickets {
@@ -69,8 +71,8 @@ export class ConsoleTickets {
     const now = this.now();
     if (typeof fields.e !== 'number' || !Number.isFinite(fields.e) || fields.e <= now
       || typeof fields.n !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(fields.n)) return null;
-    if (fields.o !== ownerUserId || fields.s !== ConsoleTickets.sessionTag(sessionId) || (fields.c !== 'claude_code' && fields.c !== 'codex')) return null;
-    const client: AgentRuntimeClient = fields.c;
+    if (fields.o !== ownerUserId || fields.s !== ConsoleTickets.sessionTag(sessionId) || !(AGENT_RUNTIME_CLIENTS as readonly unknown[]).includes(fields.c)) return null;
+    const client = fields.c as AgentRuntimeClient;
     if (!CONSOLE_METHODS[client].includes(fields.m as AgentRuntimeSignInMethod)) return null;
     // Pure verification. Only the shared PostgreSQL claim consumes the digest.
     return { ownerUserId, client, method: fields.m as AgentRuntimeSignInMethod, reattach: fields.r === 1,
@@ -241,11 +243,14 @@ export function serveBrowserConsole(first: WebSocket, owner: { userId: string; s
       return;
     }
     if (frame.t === 'step') return;
-    // The sign-in URL (Claude) and the device code and URL (ChatGPT) go to this owner's card only, in
-    // memory (F-027 AST-1.7): never logged or stored.
+    // The sign-in URL (Claude, Google) and the device code and URL (ChatGPT) go to this owner's card only, in
+    // memory (F-027 AST-1.7): never logged or stored. Each frame only from the CLI that prints it.
     if (frame.t === 'signin') {
       const client = attachment?.ticket.client;
-      if (frame.e === 'url' ? client !== 'claude_code' : client !== 'codex') { fail('unavailable', CONSOLE_CLOSE.unavailable); return; }
+      const fits = frame.e === 'url' ? client === 'claude_code' || client === 'antigravity'
+        : frame.e === 'device' ? client === 'codex'
+        : frame.problem === 'not_eligible' ? client === 'antigravity' : client === 'codex';
+      if (!fits) { fail('unavailable', CONSOLE_CLOSE.unavailable); return; }
       remember(frame.e === 'device' ? { t: 'device', url: frame.url, code: frame.code } : frame.e === 'url' ? { t: 'link', url: frame.url } : { t: 'problem', problem: frame.problem });
       return;
     }

@@ -238,6 +238,8 @@ export const router = createBrowserRouter([
                 // #763 AG-2: managing your agent connections is a Settings page; `/connect-agent` without a client's sign-in leads here.
                 { path: 'agents/connect', ...secondary(async () => { const page = await import('./agent-connection/pages'); return { Component: page.AgentConnectionSettings, loader: page.agentConnectionLoader }; }) },
                 { path: 'agents/codex', ...secondary(async () => ({ Component: (await import('./agent-runtime/CodexSignIn')).CodexSignIn })) },
+                // C-82 (#1645): the Google AI plan through Antigravity.
+                { path: 'agents/antigravity', ...secondary(async () => ({ Component: (await import('./agent-runtime/AntigravitySignIn')).AntigravitySignIn })) },
                 // One of your agents (F-036 AG-1, #857).
                 { path: 'agents/:agentId', ...secondary(async () => ({ Component: (await import('./my-agents/AgentPage')).AgentPage })) },
                 { path: 'ai-connections', ...secondary(async () => { const page = await import('./ai/AiKeysSettings'); return { Component: page.AiConnectionsSettings, loader: page.aiConnectionsLoader }; }) },

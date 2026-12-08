@@ -82,8 +82,9 @@ export async function startTestSlot(options: { slot?: string; enabled?: RuntimeC
     capacity: 2,
     enabled: options.enabled ?? ['claude_code', 'codex'],
     cliPaths: withClis
-      ? { claude_code: await fakeWrapper(bin, 'claude'), codex: await fakeWrapper(bin, 'codex') }
-      : { claude_code: join(bin, 'missing-claude'), codex: join(bin, 'missing-codex') },
+      // No fake Antigravity: its checks run the real pinned binary against the Google emulation (scripts/check_cli_runtime_antigravity.sh).
+      ? { claude_code: await fakeWrapper(bin, 'claude'), codex: await fakeWrapper(bin, 'codex'), antigravity: join(bin, 'missing-antigravity') }
+      : { claude_code: join(bin, 'missing-claude'), codex: join(bin, 'missing-codex'), antigravity: join(bin, 'missing-antigravity') },
     codexCatalogPath,
     egressHost: 'runtime-egress',
     bindingLimitBytes: options.bindingLimitBytes ?? 256 * 1024 * 1024,
