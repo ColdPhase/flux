@@ -12,7 +12,10 @@ import {
   presentInSession, replyToInvitation, startSession, stopShowingInSession, type LiveCapability,
 } from './api';
 import type { CallAudio } from './call-audio';
+import type { CameraControl } from './camera';
 import type { DeviceKind, LiveMediaConnection, MediaSnapshot, ScreenMode } from './media';
+import type { PreviewSession } from './preview';
+import { rememberStart } from './start-state';
 
 /**
  * One live session per tab (#59 §2): it lives above the routes, so moving between the
@@ -42,6 +45,14 @@ export interface PendingInvitation {
   anchor: LiveAnchor;
 }
 
+/**
+ * The preview before a call (#1706, C-86): every way into a call opens it first. Joining or starting happens only on its button; Cancel, Escape
+ * and the header's Join pressed again close it and tell nobody anything. The anchor of a join may arrive a moment later (the place's title).
+ */
+export type PreviewRequest =
+  | { kind: 'join'; session: LiveSession; anchor: LiveAnchor | null }
+  | { kind: 'start'; anchor: LiveAnchor };
+
 export interface LiveValue {
   capability: LiveCapability | 'loading';
   phase: Phase;
@@ -52,6 +63,15 @@ export interface LiveValue {
   media: MediaSnapshot | null;
   /** Sound settings of the call (devices, volumes, the meter), once a connection exists (#1244). */
   audio: CallAudio | null;
+  /** The camera's device and background (#1708), once a connection exists: the preview opens one. */
+  camera: CameraControl | null;
+  /** The preview before a call, while one is open (#1706), and its tracks once the media code has loaded. */
+  preview: PreviewRequest | null;
+  previewSession: PreviewSession | null;
+  /** Join (or Start call) from the preview: the call starts only here. */
+  confirmPreview(): Promise<void>;
+  /** Close the preview: nothing was sent, and every capture stops. */
+  cancelPreview(): void;
   quiet: boolean;
   following: string | null;
   shown: ShownFragment | null;
@@ -213,6 +233,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const [invitation, setInvitation] = useState<PendingInvitation | null>(null);
   const [people, setPeople] = useState<ProjectPerson[]>([]);
   const [connection, setConnection] = useState<LiveMediaConnection | null>(null);
+  const [preview, setPreview] = useState<PreviewRequest | null>(null);
+  const previewRef = useRef<PreviewRequest | null>(null);
   const [stage, setStage] = useState<{ open: boolean; focus: string | null; auto?: boolean }>({ open: false, focus: null });
   const [callMode, setCallModeState] = useState<CallMode>(storedCallMode);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -388,19 +410,24 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     }
   }, [meId, navigate, names, toast]);
 
-  const connect = useCallback(async (target: LiveSession, targetAnchor: LiveAnchor | null, mode: 'joining' | 'rejoining') => {
-    setPhase(mode);
-    const grant = await joinSession(target.id);
-    // Being in the call answers its notice and any invitation: the server read them, so the Inbox and Home read again (#1368).
-    announceInboxChange();
+  /** The media SDK is loaded only when someone previews or joins a session; the connection is made once and kept. */
+  const ensureConnection = useCallback(async () => {
     let next = connectionRef.current;
     if (!next) {
-      // The media SDK is loaded only when someone actually joins a session.
       const { LiveMediaConnection } = await import('./media');
       next = connectionRef.current ?? new LiveMediaConnection();
       connectionRef.current = next;
       setConnection(next);
     }
+    return next;
+  }, []);
+
+  const connect = useCallback(async (target: LiveSession, targetAnchor: LiveAnchor | null, mode: 'joining' | 'rejoining') => {
+    setPhase(mode);
+    const grant = await joinSession(target.id);
+    // Being in the call answers its notice and any invitation: the server read them, so the Inbox and Home read again (#1368).
+    announceInboxChange();
+    const next = await ensureConnection();
     await next.connect(grant.mediaUrl, grant.token);
     next.setHearing(!quietRef.current);
     setSession(grant.session);
@@ -408,10 +435,11 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     setAnchor(targetAnchor);
     setPhase('in');
     return grant.session;
-  }, []);
+  }, [ensureConnection]);
 
-  const join = useCallback(async (target: LiveSession, targetAnchor?: LiveAnchor) => {
-    if (phaseRef.current === 'in' && sessionRef.current?.id === target.id) return;
+  /** Joining, from the preview's button: the devices the preview showed are published as they are (the same tracks), and the rest stays off. */
+  const joinNow = useCallback(async (target: LiveSession, targetAnchor?: LiveAnchor) => {
+    if (phaseRef.current === 'in' && sessionRef.current?.id === target.id) { connectionRef.current?.preview.release(); return; }
     if (phaseRef.current === 'in' || phaseRef.current === 'rejoining') await connectionRef.current?.disconnect();
     setNotice(null);
     setInvitation(null);
@@ -430,8 +458,15 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       setAnchor(resolved);
       loadPeople(target.projectId);
       const joined = await connect(target, resolved, 'joining');
+      // What the preview showed goes out as it was (#1706): its own tracks, published after the join, and what is left of it is released.
+      const current = connectionRef.current;
+      if (current) {
+        void Promise.all((['mic', 'camera'] as const).filter((kind) => current.preview.has(kind)).map((kind) => current.setDevice(kind, true)))
+          .finally(() => current.preview.release());
+      }
       await catchUp(joined.id, joined.projectId, true).catch(() => undefined);
     } catch (error) {
+      connectionRef.current?.preview.release();
       setPhase('idle');
       setSession(null);
       setAnchor(null);
@@ -440,7 +475,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     }
   }, [catchUp, connect, loadPeople, toast]);
 
-  const start = useCallback(async (target: LiveAnchor) => {
+  const startNow = useCallback(async (target: LiveAnchor) => {
     if (phaseRef.current !== 'idle' && phaseRef.current !== 'ended') return;
     // At once, before the next render: a second click while this one starts must not start another (#1304).
     phaseRef.current = 'starting';
@@ -451,13 +486,64 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       const running = await discoverSessions(target.projectId).then((page) => page.items, () => [] as LiveSession[]);
       const existing = running.find((item) => sameContext(item.context, target.context));
       const created = existing ?? await startSession(target.context, crypto.randomUUID());
-      await join(created, target);
+      await joinNow(created, target);
     } catch (error) {
+      connectionRef.current?.preview.release();
       setPhase('idle');
       setAnchor(null);
       toast({ message: readable(error), tone: 'danger' });
     }
-  }, [join, toast]);
+  }, [joinNow, toast]);
+
+  // ---- The preview before a call (#1706) ----
+
+  /** Opens the preview; one already open is replaced by the new request and keeps the devices it has on. */
+  const openPreview = useCallback(async (request: PreviewRequest) => {
+    const open = previewRef.current !== null;
+    previewRef.current = request;
+    setPreview(request);
+    if (request.kind === 'join') {
+      loadPeople(request.session.projectId);
+      // The place's title, for the line under "Join the call": read once, a moment after the preview is there.
+      if (!request.anchor) {
+        void anchorLabel(request.session.projectId, request.session.context).then((label) => {
+          if (label === null || previewRef.current !== request) return;
+          const next: PreviewRequest = { ...request, anchor: { projectId: request.session.projectId, context: request.session.context, label } };
+          previewRef.current = next;
+          setPreview(next);
+        }, () => undefined);
+      }
+    } else loadPeople(request.anchor.projectId);
+    const next = await ensureConnection();
+    if (previewRef.current === null) return;
+    if (!open) await next.preview.open();
+  }, [ensureConnection, loadPeople]);
+
+  const cancelPreview = useCallback(() => {
+    previewRef.current = null;
+    setPreview(null);
+    connectionRef.current?.preview.release();
+  }, []);
+
+  const join = useCallback(async (target: LiveSession, targetAnchor?: LiveAnchor) => {
+    if (phaseRef.current === 'in' && sessionRef.current?.id === target.id) return;
+    if (phaseRef.current === 'joining' || phaseRef.current === 'starting') return;
+    await openPreview({ kind: 'join', session: target, anchor: targetAnchor ?? null });
+  }, [openPreview]);
+
+  const start = useCallback(async (target: LiveAnchor) => {
+    if (phaseRef.current !== 'idle' && phaseRef.current !== 'ended') return;
+    await openPreview({ kind: 'start', anchor: target });
+  }, [openPreview]);
+
+  const confirmPreview = useCallback(async () => {
+    const request = previewRef.current;
+    if (!request) return;
+    previewRef.current = null;
+    setPreview(null);
+    if (request.kind === 'start') await startNow(request.anchor);
+    else await joinNow(request.session, request.anchor ?? undefined);
+  }, [joinNow, startNow]);
 
   const leave = useCallback(async () => {
     const current = sessionRef.current;
@@ -698,7 +784,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     const current = connectionRef.current;
     if (!current) return;
     if (on && quietRef.current) { setQuietState(false); current.setHearing(true); }
-    await current.setDevice(kind, on);
+    const status = await current.setDevice(kind, on);
+    // What the person turned on or off is how the next preview starts (#1706); a device the browser refused is not remembered as on.
+    if (kind !== 'screen' && (!on || status.state === 'on')) rememberStart(kind, on);
   }, []);
 
   const setScreenMode = useCallback(async (mode: ScreenMode) => { await connectionRef.current?.setScreenMode(mode); }, []);
@@ -710,6 +798,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, stopShowing, view, follow, answerInvitation,
     dismissNotice: () => setNotice(null),
     audio: connection?.audio ?? null,
+    camera: connection?.camera ?? null,
+    preview, previewSession: connection?.preview ?? null, confirmPreview, cancelPreview,
     diagnostics: connection ? connection.diagnostics.bind(connection) : null,
     stage,
     openStage: (focus: string | null = null) => { setScreenOffer(null); setStage({ open: true, focus }); if (focus) setCallMode('speaker'); },
@@ -719,7 +809,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     dismissScreenOffer: () => setScreenOffer(null),
   }), [capability, phase, session, anchor, notice, media, quiet, following, shown, invitation, othersJoined, nameOf, fullName, people, meId,
     start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, stopShowing, view, follow, answerInvitation, connection, stage, screenOffer, screenStopped,
-    callMode, setCallMode, pinned]);
+    callMode, setCallMode, pinned, preview, confirmPreview, cancelPreview]);
 
   // The registry of what the current views are about.
   const [entries, setEntries] = useState<{ id: number; entry: HereEntry }[]>([]);

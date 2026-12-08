@@ -42,6 +42,7 @@ from pathlib import Path
 
 from playwright.sync_api import Page, expect, sync_playwright
 
+from call_preview import confirm_preview, join_button, preview
 from test_app_shell import DESKTOP, ORIGIN, SHOTS, UPSTREAM, shot, start_forwarder
 from test_live_sessions import INSTRUMENT, LIVE, LiveBase
 
@@ -325,6 +326,34 @@ class PlatformRows(LiveBase):
         self.addCleanup(context.close)
         return context
 
+    def preview_evidence(self, page: Page, row: "Row") -> dict:
+        """The preview before the join (#1706) on this engine and device: it is there, Join has the focus, the controls are within the design's
+        count, the phone's buttons are 44 px, nothing has been captured or connected, and what the engine can do for a background is recorded."""
+        pane = preview(page)
+        expect(pane).to_be_visible(timeout=20000)
+        expect(join_button(page)).to_be_visible()
+        expect(join_button(page)).to_be_focused()
+        controls = pane.locator("button, a[href], input, select, textarea, [role='combobox'], [role='radio']").evaluate_all(
+            "els => els.filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden').length")
+        phone = page.viewport_size["width"] <= 640
+        self.assertLessEqual(controls, 7 if phone else 8, f"the preview's controls on {row.name}")
+        sizes: dict[str, float] = {}
+        if phone:
+            for name in ("Microphone", "Camera"):
+                box = pane.get_by_role("button", name=re.compile(f"^{name}")).first.bounding_box()
+                sizes[name] = min(box["width"], box["height"])
+                self.assertGreaterEqual(sizes[name], 44, f"{name} button on {row.name} is at least 44 px")
+        counts = page.evaluate("({ gum: window.__live.gum, gdm: window.__live.gdm, sockets: window.__live.sockets })")
+        self.assertEqual(counts, {"gum": 0, "gdm": 0, "sockets": 0}, "the preview captured and connected nothing")
+        capability = page.evaluate("""() => ({
+          OffscreenCanvas: typeof OffscreenCanvas, VideoFrame: typeof VideoFrame, createImageBitmap: typeof createImageBitmap,
+          MediaStreamTrackProcessor: typeof MediaStreamTrackProcessor, captureStream: typeof HTMLCanvasElement.prototype.captureStream,
+          webgl2: !!document.createElement('canvas').getContext('webgl2') })""")
+        words = pane.inner_text()
+        shot(page, f"live-platform-{row.name}-preview")
+        return {"controls": controls, "buttonSizes": sizes, "counts": counts, "backgroundCapability": capability,
+                "saysCannotChangeBackground": "This browser can’t change the background." in words or "Not available" in words}
+
     def leave_quietly(self, page: Page) -> None:
         bar = self.bar(page)
         try:
@@ -350,6 +379,7 @@ class PlatformRows(LiveBase):
             # Playwright waits for whichever control is there; a header that changes between a visibility
             # snapshot and the click (seen on the iPhone row) is then not a failure.
             together.or_(join).first.click()
+            confirm_preview(host)
         expect(host_bar).to_be_visible()
 
         self.use(row.engine)
@@ -374,6 +404,8 @@ class PlatformRows(LiveBase):
 
         self.open_conversation(page, conversation)
         page.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        self.observed[row.name]["preview"] = self.preview_evidence(page, row)
+        confirm_preview(page)
         bar = self.bar(page)
         try:
             expect(bar.get_by_role("status").first).to_contain_text("Live")
@@ -490,14 +522,26 @@ class PlatformRows(LiveBase):
         rejoin = page.locator("header.top, header.phead").get_by_role("button", name="Join")
         expect(rejoin).to_be_visible()
         rejoin.click()
+        # The preview starts as the devices were last left (#1706): the microphone was on, so it starts if the engine already allows it (the
+        # Permissions API says granted) and otherwise starts off and asks nothing; the person turns it on in the preview, as the row did before.
+        pane = preview(page)
+        expect(pane).to_be_visible(timeout=20000)
+        page.wait_for_timeout(2000)
+        mic_off = pane.get_by_role("button", name=re.compile("^Microphone off"))
+        self.observed[row.name]["previewStartedMicrophone"] = mic_off.count() == 0
+        if mic_off.count():
+            mic_off.click()
+        expect(pane.get_by_role("button", name=re.compile("^Microphone on"))).to_be_visible(timeout=30000)
+        self.assertGreater(page.evaluate("window.__live.gum"), 0, "the reloaded page's instrumentation counts the preview's capture")
+        captured = page.evaluate("window.__live.gum")
+        confirm_preview(page)
         expect(bar.get_by_role("status").first).to_contain_text("Live")
+        # Join published the preview's own microphone: no second capture.
+        expect(bar.get_by_role("button", name=re.compile("^Microphone on"))).to_be_visible(timeout=30000)
+        self.assertEqual(page.evaluate("window.__live.gum"), captured, "Join asks the browser for nothing more")
         # The host still shares: a phone is offered the screen in a sheet, which is put off here (a tablet's stage opened by itself).
         self.put_off_shared_screen_if_offered(page)
         self.observed[row.name]["rejoinAfterReload"] = "verified: Join after the reload returns the person to the open session"
-        # The reloaded document's counters are live, so the zero above was observable: turning the microphone on counts.
-        bar.get_by_role("button", name=re.compile("^Microphone off")).click()
-        expect(bar.get_by_role("button", name=re.compile("^Microphone on"))).to_be_visible(timeout=30000)
-        self.assertGreater(page.evaluate("window.__live.gum"), 0, "the reloaded page's instrumentation counts a capture the person asks for")
 
         bar.get_by_role("button", name="Leave", exact=True).click()
         expect(bar).to_have_count(0)

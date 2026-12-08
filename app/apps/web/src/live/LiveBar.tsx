@@ -7,6 +7,7 @@ import { canPublishScreen } from './capture';
 import type { MediaPerson, VideoRef } from './media';
 import { LiveVideo } from './Video';
 import { MicControl } from './AudioSettings';
+import { CameraControl, PhoneCameraSheet } from './CameraPanel';
 import { DeviceButton } from './DeviceButton';
 import { FaceSound } from './ParticipantVolume';
 import { InvitePanel, peopleToInvite, useInvited } from './InvitePanel';
@@ -58,7 +59,8 @@ export function LiveBar() {
   if (stripOnly && inviteAs === 'popover' && inviteOpen && !phone) setInviteOpen(false);
 
   // An invitation you opened: one card, three calm answers.
-  if (live.phase === 'idle' && live.invitation) {
+  // While its preview is open the invitation is being answered (#1706): its Join opened the preview, which has its own Join and Cancel.
+  if (live.phase === 'idle' && live.invitation && !live.preview) {
     const invitation = live.invitation;
     return (
       <section className="lv-bar lv-bar--invite" aria-label="Invitation to a call">
@@ -66,10 +68,10 @@ export function LiveBar() {
           <span className="lv-row__lead"><Avatar name={live.fullName(invitation.inviterId)} id={invitation.inviterId} size="sm" /></span>
           {invitation.anchor.context.type === 'space' ? (
             <p className="lv-row__text"><b>{live.nameOf(invitation.inviterId)}</b> invited you to the call in <b>{invitation.anchor.label}</b>
-              <span className="lv-row__muted"> · microphone and camera stay off</span></p>
+              <span className="lv-row__muted"> · you see and hear yourself first</span></p>
           ) : (
             <p className="lv-row__text"><b>{live.nameOf(invitation.inviterId)}</b> invited you to a call on <b>“{invitation.anchor.label}”</b>
-              <span className="lv-row__muted"> · {KIND_WORD[invitation.anchor.context.type]}, microphone and camera stay off</span></p>
+              <span className="lv-row__muted"> · {KIND_WORD[invitation.anchor.context.type]}, you see and hear yourself first</span></p>
           )}
           <span className="lv-row__acts">
             <Button variant="primary" onClick={() => void live.answerInvitation('join')}>Join</Button>
@@ -191,7 +193,7 @@ export function LiveBar() {
                 </>
               ) : null}
               <MicControl live={live} />
-              <DeviceButton kind="camera" live={live} />
+              {!phone ? <CameraControl live={live} /> : null}
               {!phone && canPublishScreen() ? <DeviceButton kind="screen" live={live} /> : null}
             </>
           )}
@@ -200,6 +202,7 @@ export function LiveBar() {
         </span>
       </div>
 
+      {phone ? <PhoneCameraSheet live={live} /> : null}
       {nobodyJoined && !live.quiet ? (
         <div className="lv-line" role="status">
           <Icon name="together" size={14} />

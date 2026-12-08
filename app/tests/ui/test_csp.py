@@ -81,8 +81,9 @@ class ContentSecurityPolicy(unittest.TestCase):
         policy = response.headers.get("content-security-policy-report-only", "")
         self.assertIn("default-src 'self'", policy)
         # The page's inline scripts by hash only: the theme read before the first paint and the body's first script (#1530).
-        self.assertRegex(policy, r"script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+;")
-        self.assertNotRegex(re.search(r"script-src[^;]*", policy).group(0), r"unsafe-")
+        # WebAssembly may compile (C-86, #1708: the call's background blur) and nothing else: no eval, no inline script.
+        self.assertRegex(policy, r"script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ 'wasm-unsafe-eval';")
+        self.assertNotRegex(re.search(r"script-src[^;]*", policy).group(0), r"'unsafe-")
         self.assertEqual(response.headers["content-security-policy"].replace(" 'unsafe-eval'", ""), re.sub(r"; report-uri \S+$", "", policy))
         for path in ("/", "/inbox", "/settings", "/settings/account", "/tasks", "/projects"):
             page.goto(path)
@@ -123,7 +124,7 @@ class ContentSecurityPolicy(unittest.TestCase):
         control = f"/csp-control-{uuid.uuid4().hex}"
         response = page.goto(control)
         self.assertIn("script-src 'self'", response.headers["content-security-policy"])
-        self.assertNotIn("unsafe-eval", response.headers["content-security-policy-report-only"])
+        self.assertNotIn("'unsafe-eval'", response.headers["content-security-policy-report-only"])
         self.assertIn("report-uri /api/v1/test/csp-reports", response.headers["content-security-policy-report-only"])
         page.wait_for_load_state("networkidle")
 

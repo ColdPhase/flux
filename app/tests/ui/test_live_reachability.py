@@ -25,6 +25,7 @@ from collections.abc import Callable
 
 from playwright.sync_api import Page, expect, sync_playwright
 
+from call_preview import confirm_preview
 from test_app_shell import DESKTOP, ORIGIN, SHOTS, UPSTREAM, shot, start_forwarder, view_tab
 from inbox_items import open_item
 from test_live_sessions import INSTRUMENT, LIVE, PEOPLE, LiveBase
@@ -141,8 +142,10 @@ class ReachabilityRows(LiveBase):
         expect(together.or_(join).or_(host_bar)).to_be_visible()
         if together.is_visible():
             together.click()
+            confirm_preview(host)
         elif join.is_visible() and not host_bar.is_visible():
             join.click()
+            confirm_preview(host)
         expect(host_bar).to_be_visible()
         self.addCleanup(self.leave_quietly, host)
         return host
@@ -155,6 +158,7 @@ class ReachabilityRows(LiveBase):
             before(page)
         self.open_conversation(page, self.conversation_url())
         page.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        confirm_preview(page)
         expect(self.bar(page).get_by_role("status").first).to_contain_text("Live")
         self.addCleanup(self.leave_quietly, page)
         return page

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Button, Icon, IconButton } from '../ui';
 import { AudioSettingsRow } from './AudioSettings';
+import { CameraSettingsRow } from './CameraPanel';
 import { KIND_WORD, type Presentable } from './anchors';
 import { DeviceButton } from './DeviceButton';
 import { peopleToInvite } from './InvitePanel';
@@ -70,6 +71,7 @@ export function LivePanel({ live, presentable, onShow, onClose, onInvite }: {
           )}
         </div>
         {live.audio && !live.quiet ? <AudioSettingsRow onOpen={onClose} /> : null}
+        {live.camera && !live.quiet ? <CameraSettingsRow onOpen={onClose} /> : null}
         {presentable ? (
           <Button variant="secondary" icon="show" block className="lv-panel__show" onClick={onShow} title={`Show “${presentable.label}”`}><span>Show “{presentable.label}”</span></Button>
         ) : <p className="lv-panel__text">Open a task or Wiki page in this space to show it here.</p>}

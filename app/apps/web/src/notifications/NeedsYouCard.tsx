@@ -28,7 +28,7 @@ export interface CardHandlers {
   answer?(item: NeedsYouItem, optionIndex: number): void;
 }
 
-/** Join a call this item announces (F-041): its place opens and you are in, with every device off. */
+/** Join a call this item announces (F-041): its place opens, with the preview where Join puts you in (#1706). */
 function JoinCall({ call, variant }: { call: { projectId: string; sessionId: string }; variant: 'primary' | 'secondary' }) {
   const join = useJoinCall();
   const [busy, setBusy] = useState(false);

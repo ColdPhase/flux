@@ -56,6 +56,8 @@ const createWindow = deferred<ComponentProps<typeof CreateHost>>(async () => (aw
 // The notice card's code (#1243) comes when the browser is idle, or at once when the stream announces a notice before that.
 const notices = deferred<ComponentProps<typeof Notices>>(async () => (await import('../notifications/Notices')).Notices);
 const StageContent = lazy(async () => ({ default: (await import('../live/CallView')).CallView }));
+// The preview before a call (#1706) comes with the first Join or Call, and not before: nobody who never calls downloads it.
+const callPreview = deferred<Record<string, never>>(async () => (await import('../live/CallPreview')).CallPreview);
 
 /**
  * A surface opens with its content (#863 rule 6): the code of Details and Search is fetched before it is asked for, so the panel
@@ -257,6 +259,13 @@ export function DeferredLiveStage() {
   // A call view that opened by itself because someone started sharing (F-041) takes no focus, also while its code loads.
   const wrap = (content: ReactNode) => open ? <StagePlaceholder onClose={live.closeStage} focus={!live.stage.auto}>{content}</StagePlaceholder> : null;
   return <SurfaceBoundary label="Live view" wrap={wrap}><Suspense fallback={wrap(<Opening label="Live view" />)}><StageContent /></Suspense></SurfaceBoundary>;
+}
+
+/** The preview before a call (#1706): in the pane on a computer, a sheet on a phone; there only while one is open. */
+export function DeferredCallPreview() {
+  const live = useLive();
+  if (!live.preview) return null;
+  return <SurfaceBoundary label="Call preview"><Surface of={callPreview} props={{}} fallback={null} /></SurfaceBoundary>;
 }
 
 function StagePlaceholder({ children, onClose, focus }: { children: ReactNode; onClose: () => void; focus: boolean }) {

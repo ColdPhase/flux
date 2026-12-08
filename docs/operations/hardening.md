@@ -19,7 +19,7 @@ described in the [security policy](../SECURITY.md).
   and `Cross-Origin-Resource-Policy: same-origin`, API answers carry `Cache-Control: no-store`, and with an `https` public origin the API
   sends `Strict-Transport-Security: max-age=31536000` (a year), so a browser that has seen your address refuses `http` for it.
 - **A Content-Security-Policy.** Scripts run only from Flux's own files and its hashed inline ones, never `unsafe-inline` or
-  `unsafe-eval`; the page connects only to its own origin, and plugins, frames, `<base>` and forms to other sites are refused. Styles may
+  `unsafe-eval` (only `wasm-unsafe-eval`, so the call's background blur can compile its own WebAssembly, [#1708](https://github.com/ColdPhase/flux/issues/1708)); the page connects only to its own origin, and plugins, frames, `<base>` and forms to other sites are refused. Styles may
   still be inline, the one risk the dynamic scan records as accepted.
 - **A rate-limit floor under every route** (1,200 requests a minute per session and 600 per address without one), besides the
   sign-in limits below. A read that gets a 429 waits and asks again.

@@ -1,5 +1,5 @@
-"""The call screens of the v0.2.1 UI audit (#1215, #1245): the strip, the live bar elsewhere, Audio settings, Here now, a shared screen
-on a phone and the call notice, at the audit's windows, light and dark.
+"""The call screens of the v0.2.1 UI audit (#1215, #1245): the preview before a call and the Camera choice (#1706, #1708), the strip, the live bar
+elsewhere, Audio settings, Here now, a shared screen on a phone and the call notice, at the audit's windows, light and dark.
 
 Not part of the default suite (the name does not match test_*.py). It needs the live stack (the pinned self-hosted SFU), so it runs
 through `FLUX_LIVE_UI_PATTERN=ui_audit_call.py FLUX_UI_SCREENSHOT_DIR=<dir> scripts/check_live_ui.sh` or on GitHub Actions with
@@ -19,6 +19,7 @@ from pathlib import Path
 from playwright.sync_api import Page, expect
 
 import visual_consistency_audit as vca
+from call_preview import confirm_preview, join_button, preview
 from test_live_sessions import LIVE, LiveBase
 
 OUT = Path(os.environ.get("FLUX_UI_SCREENSHOTS", "/screenshots")) / "ui-audit-call"
@@ -74,6 +75,7 @@ class CallScreens(LiveBase):
             rejoin = nia.locator("header.top, header.phead").get_by_role("button", name="Join")
             if rejoin.count() and rejoin.first.is_visible():  # the first pass's call may still be live: Nia joins it again
                 rejoin.first.click()
+                confirm_preview(nia)
                 expect(self.bar(nia)).to_be_visible(timeout=20000)
             else:
                 self.call(nia)
@@ -90,10 +92,22 @@ class CallScreens(LiveBase):
                     self.press(header.get_by_role("button", name=re.compile("^More")).first, touch)
                     self.capture(jonas, f"{theme}-{win}-join-in-more")
                     self.press(jonas.get_by_role("menuitem", name=re.compile("Join")).first, touch)
+                # Every way into the call opens the preview first: the screen to look at before anything is sent (#1706).
+                expect(preview(jonas)).to_be_visible(timeout=20000)
+                jonas.wait_for_timeout(1500)
+                self.capture(jonas, f"{theme}-{win}-preview")
+                self.press(join_button(jonas), touch)
                 bar = self.bar(jonas)
                 expect(bar).to_be_visible(timeout=20000)
                 jonas.wait_for_timeout(2500)
                 self.capture(jonas, f"{theme}-{win}-strip")
+                # The Camera choice (#1708): the arrow beside the camera on a computer.
+                camera = bar.get_by_role("button", name="Camera settings")
+                if camera.count() and camera.first.is_visible():
+                    self.press(camera.first, touch)
+                    self.capture(jonas, f"{theme}-{win}-camera-settings")
+                    jonas.keyboard.press("Escape")
+                    jonas.wait_for_timeout(400)
                 # Audio settings: the arrow beside the microphone.
                 audio = bar.get_by_role("button", name=re.compile("Audio settings|Audio|Sound", re.I))
                 if audio.count() and audio.first.is_visible():

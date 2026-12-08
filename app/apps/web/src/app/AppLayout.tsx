@@ -9,7 +9,7 @@ import { routeView } from '../ui/motion-rules';
 import { useShellData } from './data';
 import { NoLongerIn, useNotAvailableShown } from './NotAvailable';
 import { registerServiceWorker, syncPushSubscription } from '../pwa';
-import { DeferredCreateHost, DeferredDetails, DeferredJumpTo, DeferredLiveBar, DeferredLiveStage, DeferredNotices } from './DeferredSurfaces';
+import { DeferredCallPreview, DeferredCreateHost, DeferredDetails, DeferredJumpTo, DeferredLiveBar, DeferredLiveStage, DeferredNotices } from './DeferredSurfaces';
 import { BusyNotice, OfflineNotice } from './BusyNotice';
 
 /** The Connect AI window's code (with its steps and sign-in) comes only when it is opened in place. */
@@ -1221,10 +1221,11 @@ function AppLayoutContent() {
           <OfflineNotice />
           {/* The one main landmark, the skip link's target (#763 AX-1): a view's own header is then not a second banner. */}
           <main className={`app__pane${switching ? ' is-switching' : ''}`} id="content" ref={paneRef} tabIndex={-1} data-sheet={panelMode === 'sheet' && detailsOpen ? '' : undefined}>
-            <ViewFade id={switching ?? routeView(location.pathname)} host={paneRef} skip=".deferred-surface--stage, .lv-stage">
+            <ViewFade id={switching ?? routeView(location.pathname)} host={paneRef} skip=".deferred-surface--stage, .lv-stage, .lv-prev">
               <CompanyPage />
               {switching ? <PendingView view={switching} name={switchingName} userId={me.user.id} /> : null}
               <DeferredLiveStage />
+              <DeferredCallPreview />
             </ViewFade>
           </main>
           <SidePanel open={detailsOpen || !!threadOpening} onClose={opening ? cancelThread : closePanel} title={opening ? 'Replies' : ownedShown ? ownedShown.label : heading.title} closeLabel={opening ? 'Cancel opening the thread' : ownedShown ? ownedShown.closeLabel : heading.close} chip={opening ? 'Thread' : objectChip} id="details" backLayer={!opening && !ownedShown && !new URLSearchParams(location.search).has('open') && !addressPending} back={opening ? undefined : back} startFull={opening ? typeof threadSheet === 'boolean' ? threadSheet : sheetStart ?? false : sheetStart ?? ownedShown?.startFull} onHeight={(full) => keepPlace('sheet', full)}

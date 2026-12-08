@@ -9,7 +9,9 @@ import { join, relative, sep } from 'node:path';
  *
  * The policy starts from `default-src 'self'` and opens only what Flux uses:
  * - scripts: Flux's own files and the SHA-256 of each inline script of the page (the theme read before the first paint, the offline
- *   page's button). Never `'unsafe-inline'` or `'unsafe-eval'`, and no inline event-handler attribute works.
+ *   page's button), and `'wasm-unsafe-eval'` (C-86, #1708): the call's background blur compiles WebAssembly (MediaPipe, from Flux's own
+ *   `/assets/`), which only that keyword allows; it does not allow `eval`, `new Function` or an inline script. Never `'unsafe-inline'` or
+ *   `'unsafe-eval'`, and no inline event-handler attribute works.
  * - styles: `'unsafe-inline'` stays (React `style` attributes, the Wiki's table alignment, the editor's and terminal's own style
  *   elements). A style cannot run code; this is the one accepted risk, recorded in scripts/dast/zap-rules.conf.
  * - connections: the page's own origin, written out as ws:/wss: too because Safari does not match `'self'` for sockets everywhere. Live
@@ -30,7 +32,7 @@ export function documentPolicy({ publicOrigin, scriptHashes, reportUri, allowEva
   const sockets = socketOrigins(publicOrigin);
   const directives = [
     "default-src 'self'",
-    `script-src 'self'${scriptHashes.map((hash) => ` '${hash}'`).join('')}${allowEval ? " 'unsafe-eval'" : ''}`,
+    `script-src 'self'${scriptHashes.map((hash) => ` '${hash}'`).join('')} 'wasm-unsafe-eval'${allowEval ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",

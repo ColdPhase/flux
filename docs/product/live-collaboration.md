@@ -28,9 +28,11 @@ four participants. Joining a person, discussing a task or ending a session never
 automatically resolves a blocker or completes work.
 
 “Let's work on this together” is the primary action. Starting tells the space's
-people that a call is on and lets them join with one click
-([calls are noticed](#calls-are-noticed-f-041), which replaced the earlier quiet
-start). A targeted invitation is one ordinary inbox item, with join, later or text
+people that a call is on and lets them join ([calls are noticed](#calls-are-noticed-f-041),
+which replaced the earlier quiet start). Joining, and starting, are two steps: Join (or
+Call) opens a [preview](#preview-before-you-join-1706) of your camera and microphone, and
+its **Join** (Enter) or **Start call** joins, so you see and hear yourself before anyone
+else does (founder direction, Hubert, 2026-12-08, amending F-041's "one click"). A targeted invitation is one ordinary inbox item, with join, later or text
 response and the recipient's notification controls. Avoid a meeting wizard, ringing
 in a loop, an answer/reject takeover, missed-call pressure, or a separate meeting
 home that replaces the material being worked on. The useful difference is
@@ -50,7 +52,7 @@ supersedes the quiet start of #59 (2026-09-27).
    text of a message. A task or a Wiki page is the call's place only when the
    call is started from it (the task's Call, or the header's Call while that task
    or page is open). The session's context is then `{ type: 'space', id: <space> }`.
-   From the click on Call or Join the strip is there at once, saying "Connecting…", so a
+   From the preview's Join or Start call (2026-12-08, #1706) the strip is there at once, saying "Connecting…", so a
    slow connection never looks like nothing happened (#1304); a second click starts nothing more.
 2. **Join where you are** (#1230). Any call of the space with someone in it takes the
    header's Call slot on every view of the space (Conversation, Tasks, Wiki), on
@@ -129,12 +131,42 @@ supersedes the quiet start of #59 (2026-09-27).
 
 The appearance of each piece is drawn in the [final design](../design/final/README.md#calls).
 
+### Preview before you join (#1706)
+
+**Founder direction, Hubert, 2026-12-08** (the accepted calls mockup, boards 1 and 7; the coordinator took its recommended answers:
+a preview before every join, Enter joins, and the preview starts with the camera and microphone as last time). Recorded as
+[C-86](decisions.md). It amends F-041's "join with one click": you see and hear yourself before others do. The screens are drawn in
+the [design](../design/final/README.md#calls).
+
+1. **Every way in opens it first:** the header's Join and ⋯'s Join rows, the Inbox invitation's and the strip's invitation card's Join,
+   the conversation line's and a task's Join, and **Call**, which starts a call. Its button joins; for a call being started it reads
+   **Start call**. The call starts, and its notices go out (§ Calls are noticed), only when that button is pressed: a preview left with
+   Cancel tells nobody anything and leaves no session, no notice and no push.
+2. **Where.** On a computer (from 641 px) it fills the pane under the header, where the call view will be, and is not a modal; under
+   640 px it is a full-height sheet. The header's Join pressed again closes it.
+3. **What it holds:** your camera (mirrored), the camera and the background selects, the microphone, a level meter with its word, who is
+   in the call and for how long, **Join** and **Cancel**, and "Nothing is sent until you join." The microphone's select opens the
+   call's own Audio settings (§ Call audio), so the speakers and **Test sound** live there and nowhere else.
+4. **Start state.** The camera and the microphone start as they were last turned on or off on this browser (`flux.live.start`, local only),
+   but only when the browser already allows the device (the Permissions API says `granted`); otherwise, and the very first time, both are
+   off, opening the preview asks nothing, and turning one on asks the browser then.
+5. **Nothing is sent before Join.** The preview's tracks are local (`createLocalVideoTrack`, `createLocalAudioTrack`; the room does not
+   exist yet, so the media server sees no participant and no track) and **Join publishes those same tracks**, with no second capture and no
+   second prompt. A camera with a background (§ Camera and background) is published only after its first processed frame. "Connecting…"
+   starts at the preview's Join. Flux does not call `room.prepareConnection()`: the media server is at Flux's own origin (`/media`),
+   which the page is already connected to.
+6. **Keys.** Focus starts on Join; **Enter** joins unless a select or menu is open; **Escape** is Cancel.
+7. **Cancel, Escape, ×, or the header's Join pressed again** close the preview and **stop every capture**: the camera's light goes off.
+   Joining while in another call leaves that call first, as before.
+8. **Accessible.** Every control is reachable by keyboard and named; the level meter's word ("Speaking", "Quiet", "Off") is its text
+   alternative.
+
 ## 2. States people can understand
 
 | State/action | Required behavior |
 | --- | --- |
 | Session available | Show purpose, audience and actual participants only to people with access. Invitations do not grant project membership. |
-| Join | Show the participant, including listen-only participants. Request no microphone, camera or screen access. Devices start off; acknowledge browser playback restrictions before claiming the person can hear. |
+| Join | Show the participant, including listen-only participants. Join comes from the [preview](#preview-before-you-join-1706), where the camera and microphone start as last time only if the browser already allows them (otherwise off, and nothing is asked), and no screen is ever requested. A device is on only when its track is published; acknowledge browser playback restrictions before claiming the person can hear. |
 | Enable a device | A direct user action requests that device. Show permission, capture, publication and failure truthfully; a stopped or muted device is never shown as transmitting. |
 | Navigate | Maintain one session across conversation, task and wiki routes. Preserve drafts, selection and scroll where possible. Private navigation is not a broadcast. |
 | Work quietly | Stop capture/publication of microphone, camera and screen; stop incoming audio and following. Keep visible quiet presence and access to the actual work. |
@@ -160,7 +192,8 @@ Everything here is local to this browser: nobody else is told, nobody else's sou
 screens are drawn in the [design](../design/final/README.md#call-audio).
 
 - **Where.** One popover (a sheet on the phone), **Audio settings**: from the small arrow beside the microphone button on a
-  computer, and from the "You" section of ⋯ on every device. It exists only while a call is running and not worked quietly.
+  computer, from the "You" section of ⋯ on every device, and (#1706, 2026-12-08) from the preview's microphone select, so it exists
+  before a call. In a call it is not offered while you work quietly.
 - **Microphone.**
   - The device is chosen from `enumerateDevices()` (`audioinput`). While the microphone is on, the local track's `restartTrack()` with the chosen `deviceId`
     gives the same publication the new capture (no gap, no new publication); while it is off the choice is kept for the next start. A
@@ -216,6 +249,55 @@ Chrome on Android and Firefox on Android do not support `setSinkId` either (the 
 table: it asks the browser (`'setSinkId' in HTMLMediaElement.prototype`, a write-and-read of `volume`, `getSupportedConstraints()`),
 and treats iOS and iPadOS by their user agent, because BCD lists `setSinkId` for Safari on iOS 18.4 while the media volume stays
 fixed there. WebKit's behaviour on the Playwright build is for the independent reviewer's WebKit run; physical devices stay optional.
+
+### Camera and background (#1708)
+
+**Founder direction, Hubert, 2026-12-08** (the accepted calls mockup, board 5; the coordinator took its recommended answers: the blur
+files are served by Flux with nothing fetched from Google or jsDelivr; the backgrounds are None, Blur and two calm pictures, your own
+photo later). Recorded as [C-86](decisions.md). Everything here is local to this browser: nobody else is told, and nothing is stored on
+the server. The screens are drawn in the [design](../design/final/README.md#camera-and-background).
+
+- **One Camera choice.** The camera's device and its background are one choice, made where the camera is: a popover from a small arrow
+  beside the strip's camera button on a computer (the microphone's pattern, #1244), a sheet from ⋯ › You › Camera on every device
+  and from the preview's Background row on the phone, and the preview's camera and background selects. It holds in the preview and in
+  the call, survives turning the camera off and on, and is remembered on this browser (`localStorage` key `flux.live.camera`: the device's
+  id and name, and the background; read and written inside `try/catch`).
+- **The device.** `enumerateDevices()` (`videoinput`). A change restarts the running track (`LocalVideoTrack.restartTrack` with the
+  chosen `deviceId`), so the publication stays the same; while the camera is off the choice is kept for the next start. A start asks for
+  the chosen device with `deviceId: { exact }`; if that device is gone it starts the default one and says so.
+- **The choices:** None, Blur and two pictures made for Flux, **Sand** and **Slate** (no stock photos; your own photo is later). They are
+  `@livekit/track-processors` 0.9.0 (Apache-2.0, pinned) `BackgroundProcessor` modes `disabled`, `background-blur` and
+  `virtual-background`, applied with `track.setProcessor` and changed with `switchTo`, which does not flicker.
+- **Before sending.** The processor sits before publication: a track with a processor publishes `processor.processedTrack`
+  (`LocalTrack.mediaStreamTrack`), so the plain picture is never sent while a background is on. The library lets the first frame through
+  as it is, so Flux waits for the first **processed** frame (`onFrameProcessed`) before it publishes a camera with a background; the
+  preview has already run it by Join. A background chosen in a call whose camera is already sending applies when the processor is ready:
+  until then the plain picture is what goes out, and the Camera choice says so ("Others still see your camera as it is.").
+- **Served by Flux, no third-party fetch.** The MediaPipe `tasks-vision` 0.10.14 WebAssembly (the SIMD build, about 9.4 MB, 2.9 MB gzipped)
+  and its loader script are in the web image under `/assets/mediapipe-0.10.14/` (the library's own dependency, which its pinned version and
+  the lockfile fix), the `selfie_segmenter` model (about 250 KB) at `/assets/selfie_segmenter-<hash>.tflite` and the two pictures at
+  `/assets/background-sand-<hash>.webp` and `/assets/background-slate-<hash>.webp`, with the immutable caching of `/assets/` and Brotli and
+  gzip copies for the WebAssembly and the loader. They are passed to the processor through `assetPaths` (the library's own default would fetch from `cdn.jsdelivr.net` and
+  `storage.googleapis.com`) and **load only when a background other than None is first chosen**: a person who never uses one downloads
+  none of it, and the next call reads them from the cache. They are not in the offline shell. Nothing is requested from any other host;
+  a browser test records every request while Blur and a picture are chosen.
+- **CSP.** `script-src` was `'self'` plus the page's inline hashes, which blocks compiling WebAssembly. It gains **`'wasm-unsafe-eval'`**
+  and nothing broader: it permits `WebAssembly.compile` and `instantiate`, not `eval`, `new Function` or inline scripts. `worker-src
+  'self' blob:` already allows what the library needs and `img-src` already allows the pictures. Recorded in the threat model.
+- **Where the browser cannot do it** the Background section is one sentence, "This browser can't change the background.", and the camera
+  still works. The test is the library's own (`supportsBackgroundProcessors()`: `OffscreenCanvas`, `VideoFrame`, `createImageBitmap`,
+  WebGL 2, and `MediaStreamTrackProcessor` or `canvas.captureStream`) plus SIMD in WebAssembly, asked of the browser, not read from a
+  table; the same sentence says it when the processor cannot start. Support from MDN browser-compat-data, read 2026-12-08:
+  `MediaStreamTrackProcessor` in Chrome 94+ and Safari 18+; the `canvas.captureStream` and `VideoFrame` fallback in Firefox 130+ and
+  Safari 16.4+.
+- **A device too slow for it says so.** The processor times each frame; while a background is on, when the slowest 5 % (p95) of the last 60 frames
+  take more than 66 ms (under 15 frames a second), after the first 15 frames of warm-up and at least 30 timed frames, the Camera choice says "This device is too slow for a background: your video may
+  stutter." Flux changes nothing itself: turning the background off would send what the person chose to hide.
+- **Cost, measured.** The library segments on the main thread (a frame takes tens of milliseconds there). The budget on a phone-class CPU
+  (Chromium at 4× CPU throttling, 640×360, Blur: at least 15 frames a second sent, p95 at most 50 ms per frame, no long task from the
+  processor) and what was measured are in the PR that introduced it and in [live media](../development/live-media.md).
+- **Not in this change.** Your own photo as a background, a choice shared with other people, noise or light correction, and any
+  server-side processing: a background is made on the device, before anything is sent.
 
 ## 3. Two ways to show something
 

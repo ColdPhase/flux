@@ -1,0 +1,17 @@
+/* The camera's device and background (#1708; drawn in docs/design/final/README.md, "Camera and background"): the popover or sheet of the
+   strip's camera arrow and ⋯'s Camera settings row. Parts that exist (the audio popover, the panel's sections, the camera tile, Select)
+   plus the few rules below. Tokens only. */
+
+/* The popover under the strip, in the position of the audio popover's. */
+.lv-camera .lv-camera__pic { width: 100%; }
+.lv-camera__tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+.lv-camera__tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 0; border-radius: var(--r); color: var(--t2); font-size: var(--fs-sm); text-align: center; }
+.lv-camera__tile img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
+/* The chosen tile has the --t1 ring, 2 px, 2 px apart: a ring is a border, not a colour, so it shows in forced colours too. */
+.lv-camera__tile[aria-checked="true"] { color: var(--t1); font-weight: 500; }
+.lv-camera__tile[aria-checked="true"] img { outline: 2px solid var(--t1); outline-offset: 2px; }
+.lv-camera__tile:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+@media (hover: hover) { .lv-camera__tile:hover { color: var(--t1); } }
+.lv-camera__state { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--t2); }
+.lv-camera__lock { display: flex; align-items: center; gap: 6px; margin: 0; padding: var(--s-3) var(--s-4) var(--s-4); font-size: var(--fs-xs); line-height: 1.4; color: var(--t3); }
+.lv-camera .lv-panel__sec { border-bottom: 0; }

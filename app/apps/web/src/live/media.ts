@@ -1,18 +1,20 @@
 import {
-  AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, createLocalVideoTrack, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
+  AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
   type LocalTrackPublication, type Participant, type RemoteParticipant, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoResolution, type RemoteTrack, type RemoteTrackPublication, type TrackPublication,
 } from 'livekit-client';
 import { LIVE_FOLLOWING_ATTRIBUTE } from '@flux/contracts';
 import { canPublishScreen } from './capture.js';
 import { installIceServerNormalizer } from './ice-servers.js';
 import { CallAudio } from './call-audio.js';
+import { CAMERA_CAPTURE, CameraControl } from './camera.js';
+import { PreviewSession } from './preview.js';
 import { measurement as fmt, receiverReport, TrackDiagnostics } from './diagnostics.js';
 
 /**
  * The browser side of the self-hosted media connection (#59 §6). This is the only module
  * that touches the LiveKit SDK: views read a plain snapshot and call a few verbs, so no SDK
  * object leaks into React state. A connection starts with every device off and never turns
- * one on by itself; each device changes only through `setDevice` from a person's own action.
+ * one on by itself; each device changes only through `setDevice` from a person's own action, or by Join publishing what the preview showed (#1706).
  */
 
 export type DeviceKind = 'mic' | 'camera' | 'screen';
@@ -273,6 +275,10 @@ export class LiveMediaConnection {
   private readonly stopDeviceWatch: () => void;
   /** Sound settings of the call: devices, volumes, the meter (#1244). The interface reads it through its own snapshot. */
   readonly audio: CallAudio;
+  /** The camera's device and background, one choice for the preview and the call (#1708). */
+  readonly camera = new CameraControl();
+  /** The preview before a call (#1706): its tracks are the ones Join publishes. */
+  readonly preview: PreviewSession;
 
   constructor() {
     installIceServerNormalizer();
@@ -290,6 +296,7 @@ export class LiveMediaConnection {
     this.audioHost.dataset.liveAudio = '';
     document.body.append(this.audioHost);
     this.audio = new CallAudio(this.room, () => this.hearing);
+    this.preview = new PreviewSession(this.audio, this.camera, failure);
     this.snapshot = this.build();
 
     const update = () => this.emit();
@@ -386,9 +393,9 @@ export class LiveMediaConnection {
       // Capture first, publish only if this request is still the latest: a late permission
       // answer after Quiet, off or leave must never reach anyone.
       // The device and the three browser switches are the person's (Audio settings, #1244); on by default.
-      if (kind === 'mic') captured = [await this.audio.captureMic()];
-      // Up to 1080p30; simulcast sends smaller layers too, and only the layers someone shows (#59 §7).
-      else if (kind === 'camera') captured = [await createLocalVideoTrack({ resolution: { width: 1920, height: 1080, frameRate: 30 } })];
+      // The preview's own capture is what Join publishes (#1706): the same track, no second prompt. The camera comes with its background made (#1708).
+      if (kind === 'mic') captured = [this.preview.take('mic') ?? await this.audio.captureMic()];
+      else if (kind === 'camera') captured = [this.preview.take('camera') ?? await this.camera.capture(CAMERA_CAPTURE)];
       else captured = await captureScreen(this.screenMode);
       captured.forEach((track) => this.pending[kind].add(track));
       if (stale()) { captured.forEach((track) => track.stop()); return drop(stale()!); }
@@ -422,6 +429,7 @@ export class LiveMediaConnection {
           publication.track.on(TrackEvent.Ended, onEnded);
           if (publication.track instanceof LocalAudioTrack) await this.audio.attachMic(publication.track);
         } else publication.track.mediaStreamTrack.addEventListener('ended', onEnded, { once: true });
+        if (kind === 'camera' && publication.track instanceof LocalVideoTrack) this.camera.sendingNow(publication.track, true);
         if (kind === 'screen') {
           this.screenSent = sentAs;
           this.screenSound = !!sound;
@@ -523,6 +531,7 @@ export class LiveMediaConnection {
 
   dispose() {
     this.stopDeviceWatch();
+    this.preview.dispose();
     this.audio.dispose();
     void this.disconnect().finally(() => this.audioHost.remove());
   }
@@ -555,6 +564,8 @@ export class LiveMediaConnection {
         rows.push({ who: 'You', what: publication.isMuted ? 'Microphone muted' : 'Sending voice', values: [fmt(kbps, 'kbit/s'), fmt(stats?.roundTripTime !== undefined ? stats.roundTripTime * 1000 : null, 'ms RTT'), fmt(stats?.packetsLost, 'lost total')], warning: null });
       }
     }
+    const background = this.camera.diagnostics();
+    if (background) rows.push({ who: 'You', what: `Background: ${background.background}`, values: [`${fmt(background.median, 'ms a frame')} · ${fmt(background.p95, 'ms slowest 5 %')}`], warning: this.camera.getSnapshot().slow ? 'Too slow for 15 frames a second' : null });
     for (const participant of this.room.remoteParticipants.values()) {
       const userId = userIdOf(participant.identity);
       // Your own other tab or device is you, not an unknown participant.

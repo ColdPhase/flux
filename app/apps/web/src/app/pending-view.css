@@ -1,6 +1,6 @@
 /* The loading state of a screen a switch is going to (PendingView.tsx, #863 rule 2): quiet bars over the old view, which stays mounted
    underneath but is not shown (draft and scroll place intact if the switch is cancelled). In the frame the switch is made on, no delay. */
-.app__pane.is-switching > :not(.pending-view, .lv-stage, .deferred-surface--stage) { visibility: hidden; }
+.app__pane.is-switching > :not(.pending-view, .lv-stage, .deferred-surface--stage, .lv-prev) { visibility: hidden; }
 .pending-view { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: var(--bg); pointer-events: none; }
 .pending-view b, .pending-view i { display: block; border-radius: var(--r-pill); background: var(--sub); }
 .pending-view b { height: 9px; }

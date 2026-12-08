@@ -47,4 +47,27 @@ LiteLLM model price file
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+@livekit/track-processors, version 0.9.0
+  Used by: the camera's background blur and pictures in a call
+  (app/apps/web/src/live/camera.ts), bundled with the built web assets.
+  Source: https://github.com/livekit/track-processors-js
+  Copyright the authors of livekit/track-processors-js (its package.json names Lukas Seiler).
+  Licensed under the Apache License, Version 2.0.
+
+@mediapipe/tasks-vision, version 0.10.14 (its JavaScript, and its WebAssembly and loader script
+  vision_wasm_internal.js and .wasm, shipped as assets/mediapipe-0.10.14/)
+  Used by: the same background processing, running on the device.
+  Source: https://github.com/google-ai-edge/mediapipe (npm @mediapipe/tasks-vision)
+  Copyright the MediaPipe authors (Google); its package.json names mediapipe@google.com.
+  Licensed under the Apache License, Version 2.0.
+
+MediaPipe Selfie Segmentation model, selfie_segmenter.tflite (float16, 249,537 bytes)
+  Used by: the same background processing (app/apps/web/background/selfie_segmenter.tflite,
+  shipped as assets/mediapipe-0.10.14/selfie_segmenter.tflite).
+  Source: https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite
+  (SHA-256 191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b, read 2026-12-08).
+  Authors: Tingbo Hou, Siargey Pisarchyk, Karthik Raveendran (Google), model card dated 2021-05-06.
+  Licensed under the Apache License, Version 2.0, as its model card
+  (https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Selfie%20Segmentation.pdf) says.
+
 The dependency inventory of a release is published with it as THIRD_PARTY_NOTICES.json.
