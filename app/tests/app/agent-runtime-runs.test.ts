@@ -677,7 +677,6 @@ describe('a run on the owner\'s own Claude Code in the agent runtime (F-022 T5, 
     await script({ calls: [
       { name: 'flux_search', args: { q: 'canary', kind: 'message' } },
       { name: 'flux_search', args: { q: 'canary private elsewhere' } },
-      { name: 'flux_list_maps', args: { projectId: place.id } },
       { name: 'flux_get_doc', args: { projectId: other.id, id: otherDocId } },
       { name: 'flux_list_contexts' },
     ], answer: '{{results}}' });

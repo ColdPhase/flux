@@ -322,11 +322,11 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
   const results = () => pi.gateway.requests.at(-1)?.results ?? [];
 
   test('AST-9.1: a DM, a private map and another project never reach the provider or the tool results', async () => {
-    pi.gateway.script([call('flux_search', { q: 'canary', kind: 'message' }), call('flux_search', { q: 'canary' }), call('flux_list_maps', { projectId: place.id }),
+    pi.gateway.script([call('flux_search', { q: 'canary', kind: 'message' }), call('flux_search', { q: 'canary' }),
       call('flux_get_doc', { projectId: other.id, id: otherDocId }), call('flux_list_contexts', {}), { text: 'Fact: nothing private here.' }]);
     const started = await ask('Summarize the canary');
     assert.equal(await processor.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
-    assert.equal(pi.gateway.requests.length, 6, 'every step of the model was one request');
+    assert.equal(pi.gateway.requests.length, 5, 'every step of the model was one request');
     const sent = JSON.stringify(pi.gateway.requests);
     for (const canary of [DM_CANARY, PRIVATE_CANARY, OTHER_CANARY]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
     assert.ok(pi.gateway.requests[0]!.prompt.includes('Summarize the canary'), 'the owner\'s request is input');
@@ -364,7 +364,7 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
     const names = offered(pi.gateway.requests[0]!);
     const chatTools = (await pool.query('SELECT run_tools FROM personal_runs WHERE id = $1', [inChat])).rows[0].run_tools as string[];
     assert.deepEqual(names, chatTools.filter((name) => name !== 'flux_web_search').sort(), 'pi was offered exactly the tools the run token was minted for');
-    assert.equal(names.length, 25, 'the 23 read tools (flux_view_image, #1217; flux_search and flux_read_around, #1290; flux_summarize, #1292; flux_read_file, #1382; flux_list_pinned, #1615), a picture and a file for its answer (flux_attach_image, #1217; flux_attach_file, #1437)');
+    assert.equal(names.length, 23, 'the 21 read tools (flux_view_image, #1217; flux_search and flux_read_around, #1290; flux_summarize, #1292; flux_read_file, #1382; flux_list_pinned, #1615), a picture and a file for its answer (flux_attach_image, #1217; flux_attach_file, #1437)');
     assert.ok(names.includes('flux_attach_image') && names.includes('flux_attach_file'), 'its answer in the chat can carry a picture (founder decision on #1217) and a file (coordinator decision on #1437)');
     assert.ok(ASSISTANT_RUN_EFFECT_TOOLS.filter((tool) => tool !== 'flux_attach_image' && tool !== 'flux_attach_file').every((tool) => !names.includes(tool)), 'no tool that changes anything');
     assert.ok(JSON.stringify(pi.gateway.requests).includes(OTHER_CANARY), 'another space of its owner is read: nobody else reads this answer');
@@ -381,14 +381,14 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE title = 'From the chat'`)).rows[0].n, 0);
     await end(armed.run.id);
 
-    // The space's main conversation: its own space and no other, with every switch on: the 23 read tools and every change tool (A3).
+    // The space's main conversation: its own space and no other, with every switch on: the 21 read tools and every change tool (A3).
     const quiet = await createProject(owner, ws.id, 'Quiet corner', 'workspace');
     const QUIET = `quiet-canary-${randomBytes(4).toString('hex')}`;
     const quietDoc = (expectStatus(await owner.browser.request('POST', `/api/v1/projects/${quiet.id}/docs`, { body: { title: 'Quiet notes', body: QUIET } }), 201) as { id: string }).id;
     expectStatus(await owner.browser.request('POST', `/api/v1/projects/${quiet.id}/conversations`, { body: { body: 'Short hello', clientMessageId: randomUUID() } }), 201);
     await asked({ kind: 'space', projectId: quiet.id, conversationId: null }, [call('flux_get_doc', { projectId: other.id, id: otherDocId }), call('flux_get_doc', { projectId: quiet.id, id: quietDoc }), { text: 'Fact: done.' }]);
-    assert.equal(offered(pi.gateway.requests[0]!).length, 23 + ASSISTANT_RUN_EFFECT_TOOLS.length,
-      '23 read tools (flux_read_web, #918; flux_view_image, #1217; flux_search and flux_read_around, #1290; flux_summarize, #1292; flux_read_file, #1382; flux_list_pinned, #1615) and every change tool (A3)');
+    assert.equal(offered(pi.gateway.requests[0]!).length, 21 + ASSISTANT_RUN_EFFECT_TOOLS.length,
+      '21 read tools (flux_read_web, #918; flux_view_image, #1217; flux_search and flux_read_around, #1290; flux_summarize, #1292; flux_read_file, #1382; flux_list_pinned, #1615) and every change tool (A3)');
     assert.ok(JSON.stringify(pi.gateway.requests).includes(QUIET), 'its own space is read');
     assert.ok(!JSON.stringify(pi.gateway.requests).includes(OTHER_CANARY), 'another space of its owner is not');
   });

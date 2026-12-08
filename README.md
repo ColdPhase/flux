@@ -134,7 +134,7 @@ curl -fLO https://github.com/ColdPhase/flux/releases/latest/download/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS    # flux.tar.gz: OK  (macOS: shasum -a 256 --ignore-missing -c SHA256SUMS)
 tar -xzf flux.tar.gz && cd flux
 ./flux up      # creates docker/.env with random secrets once, pulls the release's images, migrates, starts, prints the URL
-./flux demo    # optional: a sample company with a space, conversation, Map and Wiki page; prints two logins
+./flux demo    # optional: a sample company with a space, conversation, direct message and Wiki page; prints two logins
 ```
 
 Then open the URL that `./flux up` prints, <http://127.0.0.1:8081/> by default. If port 8081 is

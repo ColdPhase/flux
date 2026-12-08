@@ -1223,6 +1223,9 @@ an **encrypted index at rest, decrypted into RAM**:
 
 ### Live Wiki and maps
 
+**C-75 (#1688, 2026-12-08):** the map is removed for now: no map room opens and no route seals a new map value. The map tables keep
+their sealed rows (the export reads them and key rotation re-seals them); what follows of maps is how it was.
+
 Rooms run in the API as today (`apps/server/src/editing`). Every persisted update, ledger, head,
 archive, snapshot hash, receipt and map journal change is sealed by the repositories
 (`packages/db/src/repositories/doc-live.ts`, `live-editing.ts`, `live-map.ts`, S2b) inside the same

@@ -1,5 +1,11 @@
 # Sketches
 
+**Removed for now** ([C-75](../product/decisions.md), [#1688](https://github.com/ColdPhase/flux/issues/1688), 2026-12-08): Flux no
+longer makes, opens, edits, searches or serves a map or a thought, and no agent tool does. Every table this page names stays with its
+rows, triggers and `CHECK` lists ("#1688: kept for a returning map module"); the project export keeps a space's maps, and key rotation
+and erasing a space still cover them. An old map address shows the place that is not available, and a thought an old message or task
+names reads as its words. The rest of this page is the map as it was, kept for its return.
+
 Issue #69 (foundation 8.4). A sketch is a map of connected thoughts. People put
 thoughts down, link them, move them around and edit them in place. Nothing on a map
 has to become work.

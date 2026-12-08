@@ -66,7 +66,7 @@ export function normalizeAgentExecution(command: AgentExecutionCommand): Normali
     clientCommandId: uuid(command.clientCommandId, 'clientCommandId'), projectId,
     operation: command.operation, peerRequestClass: command.peerRequestClass, audience: { kind: 'project', projectId },
     objectId: command.objectId === null ? null : uuid(command.objectId, 'objectId'), sources, payload: json(command.payload) };
-  const creates = ['work.create', 'map.create', 'decision.propose', 'doc.create', 'conversation.create'];
+  const creates = ['work.create', 'decision.propose', 'doc.create', 'conversation.create'];
   if (creates.includes(command.operation) ? normalized.objectId !== null : normalized.objectId === null)
     throw new InvalidInputError('Creates have no existing target; changes require their exact canonical target ID');
   const serialized = JSON.stringify(normalized);

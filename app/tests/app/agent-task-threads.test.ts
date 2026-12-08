@@ -425,13 +425,12 @@ describe('an answer uses only what the task\'s people can all see (TA-4, #841, #
       pi.gateway.script([
         { tool: 'mcp__flux__flux_search', args: { q: 'reading' } },
         { tool: 'mcp__flux__flux_search', args: { q: 'ta4' } },
-        { tool: 'mcp__flux__flux_list_maps', args: { projectId: place.id } },
         { tool: 'mcp__flux__flux_get_doc', args: { projectId: elsewhere.id, id: elsewhereDoc.id } },
         { tool: 'mcp__flux__flux_list_contexts', args: {} },
         { text: '0.82 V means full.' },
       ]);
       assert.equal(await scene.processor!.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
-      assert.equal(pi.gateway.requests.length, 6, 'the five reads and the answer');
+      assert.equal(pi.gateway.requests.length, 5, 'the four reads and the answer');
       const sent = JSON.stringify(pi.gateway.requests);
       for (const canary of [DM, PRIVATE_MAP, ELSEWHERE]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
       assert.ok(JSON.stringify(pi.gateway.requests.at(-1)!.results).includes(SHARED), 'control: what every person of the task can see is read');

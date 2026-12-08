@@ -54,7 +54,7 @@ drawn. Founders own changes to it; agents implement it and do not re-decide it.
    agent").
 6. **Undo instead of confirmations.** Quick actions apply at once and offer Undo. Deleting and
    other people's things always wait for an OK.
-7. **One plain word per thing, and controls stay put.** Space, Task, Thought, Map, Decision, Page:
+7. **One plain word per thing, and controls stay put.** Space, Task, Decision, Page (and Thought and Map when the map returns, C-75):
    one label on every device. A control keeps its place when a view or a state changes
    ([Spokój](../spokoj/README.md) rule 7).
 8. **Small moments, never noise.** The mascot appears only in loading, waiting, empty and success
@@ -442,8 +442,8 @@ underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
   `tests/ui/test_switches_visible.py` measures every segmented control on the computer (1440) and on the phone with touch (390, 320): equal widths
   (±1 px) wherever the labels fit at equal widths, no option narrower than its label, the same pill size whichever option is selected, the pill
   inside the track, and no sideways overflow.
-- **The Create sheet's kinds on a phone.** The five kinds are one segmented control that takes the row beside Close (44 px) and shares it equally. Where
-  the five words do not fit beside Close at equal widths (a 320 px phone, larger text), **Close moves to the line below**, at the right end of the
+- **The Create sheet's kinds on a phone.** The four kinds (five while the map had Thought, C-75) are one segmented control that takes the row beside Close (44 px) and shares it equally. Where
+  the words do not fit beside Close at equal widths (a 320 px phone, larger text), **Close moves to the line below**, at the right end of the
   "where" line ("Only you see it", the space), which leaves room for it, and the kinds take the whole width; they never shrink, scroll or lose
   size. Close stays whole and 44 px either way.
 

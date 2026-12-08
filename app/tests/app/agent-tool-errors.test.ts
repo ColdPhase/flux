@@ -72,9 +72,9 @@ test('a tool that returns its own unexpected error through toolError is logged t
 test('a run\'s line names its run and the change operation', () => {
   capture();
   const runId = randomUUID();
-  recordToolCall({ tool: 'flux_add_thought', operation: 'map.thought.create', runId, connectionId: randomUUID(), ms: 12.4 }, toolError(new Error('x')));
+  recordToolCall({ tool: 'flux_update_task', operation: 'work.update', runId, connectionId: randomUUID(), ms: 12.4 }, toolError(new Error('x')));
   assert.equal(lines.length, 2);
   for (const line of lines) assert.equal(line.fields.runId, runId);
   assert.equal(lines[1]!.fields.ms, 12);
-  assert.equal(lines[1]!.fields.operation, 'map.thought.create');
+  assert.equal(lines[1]!.fields.operation, 'work.update');
 });
