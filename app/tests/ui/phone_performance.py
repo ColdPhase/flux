@@ -97,14 +97,17 @@ PROBE = r"""(() => {
     if (!run || run.timeout || run.motion === null) return run;
     const t0 = run.t0, motionAt = t0 + run.motion;
     const requests = performance.getEntriesByType('resource').filter((e) => e.startTime >= t0 && e.startTime < motionAt).map((e) => e.name.replace(location.origin, ''));
-    const longTasks = probe.longTasks === null ? null : probe.longTasks.filter((e) => e.start >= t0 - 1 && e.start < t0 + __WINDOW__ && e.duration > 50).map((e) => Math.round(e.duration));
+    const long = probe.longTasks === null ? null : probe.longTasks.filter((e) => e.start >= t0 - 1 && e.start < t0 + __WINDOW__ && e.duration > 50);
+    const longTasks = long === null ? null : long.map((e) => Math.round(e.duration));
+    // Where each one started, from the tap, against the motion's start: what the tap did, or what came after the sheet moved.
+    const longTasksAt = long === null ? null : long.map((e) => Math.round(e.start - t0));
     let dropped = 0;
     for (let i = 1; i < run.frames.length; i += 1) dropped += Math.max(0, Math.round((run.frames[i] - run.frames[i - 1]) / (1000 / 60)) - 1);
     const span = run.frames.length ? run.frames[run.frames.length - 1] - run.frames[0] : 0;
     const near = probe.events === null ? [] : probe.events.filter((e) => Math.abs(e.start - (t0 - (run.hold || 0))) < 1000);
     const ids = new Set(near.filter((e) => e.name === 'pointerup' || e.name === 'click' || e.name === 'pointerdown').map((e) => e.id));
     const latency = probe.events === null ? null : Math.max(0, ...probe.events.filter((e) => ids.has(e.id)).map((e) => e.duration));
-    return { tapToMotion: run.motion, motionEnd: run.end, requests, longTasks, frames: run.frames.length, dropped, expected: Math.max(1, Math.round(span / (1000 / 60)) + 1), interaction: latency };
+    return { tapToMotion: run.motion, motionEnd: run.end, requests, longTasks, longTasksAt, frames: run.frames.length, dropped, expected: Math.max(1, Math.round(span / (1000 / 60)) + 1), interaction: latency };
   };
 })();""".replace("__WINDOW__", str(BUDGETS["longTaskWindowMs"]))
 
@@ -262,6 +265,8 @@ class PhonePerformance(unittest.TestCase):
             "requestExamples": sorted({r for s in samples for r in s["requests"]})[:6],
             "longTasks": None if any(s["longTasks"] is None for s in samples) else len(long_tasks),
             "longestTaskMs": max(long_tasks) if long_tasks else 0,
+            # Report only: the start of each long task from the tap, as "start+duration" ms, and the median motion start beside it.
+            "longTasksAt": [f"{at}+{d}" for s in samples for at, d in zip(s.get("longTasksAt") or [], s["longTasks"] or [])][:12],
             "droppedPct": round(100 * dropped / max(1, expected), 1),
             "interactionP75": percentile([s["interaction"] for s in samples], 0.75),
         }
@@ -332,6 +337,8 @@ class PhonePerformance(unittest.TestCase):
         for name, row in self.report["interactions"].items():
             print(f"phone {name}: tap to motion p75 {row['tapToMotionP75']} ms, requests {row['requestsBeforeMotion']}, long tasks {row['longTasks']} "
                   f"(longest {row['longestTaskMs']} ms), dropped {row['droppedPct']}%, interaction p75 {row['interactionP75']} ms", flush=True)
+            if row.get("longTasksAt"):
+                print(f"  long tasks at (ms from the tap + length): {' '.join(row['longTasksAt'])}", flush=True)
         if UI_BROWSER == "chromium":
             self.assertEqual(failed, [], "the phone's sheets are within the #1689 budgets")
 
