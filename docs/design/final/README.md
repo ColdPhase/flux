@@ -2323,7 +2323,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   680 px. When the text would go under 420 px, these fold in order:
   1. **The tree folds to its rail by itself** (with the panel open, under about 1425 px), and comes back when the panel closes.
   2. **The app sidebar folds to its 64 px rail by itself** (with the panel open, under about 1235 px; from 1200 px down the panel is
-     380 px), and comes back when the panel closes.
+     380 px, so the sidebar fits again down to about 1195 px), and comes back when the panel closes.
   3. **At 1000 px and under, as everywhere:** the sidebar is the rail or the drawer and the panel lies over the page. The tree is its rail,
      and its button opens the tree over the page like the drawer; the tree closes once a page is chosen.
 

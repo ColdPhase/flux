@@ -100,8 +100,12 @@ export function WikiLayout() {
   const docsNow = useRef(docs);
   useLayoutEffect(() => { docsNow.current = docs; });
   const reading = useRef<AbortController | null>(null);
+  // While this tab's own move is on its way, no list is read: one read before it lands would put the page back for a moment. The move reads
+  // the list again when it ends, so what others changed meanwhile still comes.
+  const movesNow = useRef(0);
   const refresh = useCallback(() => {
     reading.current?.abort();
+    if (movesNow.current) return;
     const controller = new AbortController();
     reading.current = controller;
     listProjectDocs(project.id, controller.signal).then((items) => { if (!controller.signal.aborted) setDocs(items); }, () => undefined);
@@ -168,20 +172,25 @@ export function WikiLayout() {
       const above = [to.parentId, ...ancestorsOf(after, to.parentId)];
       setOpen((current) => (above.every((parent) => current.has(parent)) ? current : new Set([...current, ...above])));
     }
+    movesNow.current += 1;
+    reading.current?.abort();
     try {
       await moveDoc(id, { parentId: to.parentId, ...(to.after === undefined ? {} : { after: to.after }) }, crypto.randomUUID());
-      refreshSoon();
-      if (undoing) return;
-      const parent = to.parentId ? before.find((doc) => doc.id === to.parentId)?.title : null;
-      const message = to.parentId === from.parentId ? `Moved “${page.title}”.` : parent ? `Moved “${page.title}” under “${parent}”.` : `Moved “${page.title}” to the top level.`;
-      toast({ message, tone: 'success', action: { label: 'Undo', onClick: () => void place(id, from, true) } });
     } catch (cause) {
+      movesNow.current -= 1;
       refresh();
       toast({ message: cause instanceof ApiError && cause.code === 'PAGE_UNDER_ITSELF' ? 'A page cannot go under itself or under one of its own pages.'
         : cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not move its pages.'
           : cause instanceof ApiError && cause.status === 404 ? 'That page was deleted just now.'
             : `“${page.title}” was not moved. Check the connection and try again.` });
+      return;
     }
+    movesNow.current -= 1;
+    refreshSoon();
+    if (undoing) return;
+    const parent = to.parentId ? before.find((doc) => doc.id === to.parentId)?.title : null;
+    const message = to.parentId === from.parentId ? `Moved “${page.title}”.` : parent ? `Moved “${page.title}” under “${parent}”.` : `Moved “${page.title}” to the top level.`;
+    toast({ message, tone: 'success', action: { label: 'Undo', onClick: () => void place(id, from, true) } });
   }, [refresh, refreshSoon, setOpen, toast]);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');

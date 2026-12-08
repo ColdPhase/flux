@@ -306,6 +306,9 @@ class WikiTree(unittest.TestCase):
         places = dialog.get_by_role("group", name="Places in the tree")
         expect(places.get_by_role("button", name="Top level (where it is now)")).to_have_attribute("aria-current", "true")
         expect(places.get_by_role("button", name="Under Tool list")).to_be_disabled()
+        # The picker is the tree: each level 16 px further in, under "Top level".
+        inset = lambda name: float(places.get_by_role("button", name=name, exact=True).evaluate("e => parseFloat(getComputedStyle(e).paddingLeft)"))  # noqa: E731
+        self.assertEqual((inset("Under Lending rules") - inset("Top level (where it is now)"), inset("Under Deposits") - inset("Under Lending rules")), (16, 16))
         shot(page, "tree-move-to-1440-light")
         places.get_by_role("button", name="Under Safety and repairs").click()
         expect(dialog).to_have_count(0)

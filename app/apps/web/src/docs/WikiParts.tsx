@@ -162,12 +162,12 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
 }
 
 /**
- * "New page": names the page in place, then opens it to write. `tree` is the tree's "+ New page" at the bottom of its column or sheet; `primary`
- * is the empty Wiki's one primary Button (#1233, #1234). With `parentId` the page is made under that page (C-83), and `start` names it at once
- * (the tree's "+" on a row), where Esc lets it go (`onCancel`).
+ * "New page": names the page in place, then opens it to write. The tree's "+ New page" at the bottom of its column or sheet; `primary` is the
+ * empty Wiki's one primary Button (#1233, #1234). With `parentId` the page is made under that page (C-83), and `start` names it at once (the
+ * tree's "+" on a row), where Esc lets it go (`onCancel`).
  */
-export function NewPage({ name, done, primary, tree, parentId, start = false, onCancel, label = 'Name of the new page' }: {
-  name?: string; done?: () => void; primary?: boolean; tree?: boolean; parentId?: string; start?: boolean; onCancel?: () => void; label?: string;
+export function NewPage({ done, primary, parentId, start = false, onCancel, label = 'Name of the new page' }: {
+  done?: () => void; primary?: boolean; parentId?: string; start?: boolean; onCancel?: () => void; label?: string;
 }) {
   const { project } = useWiki();
   const [naming, setNaming] = useState(start);
@@ -200,15 +200,15 @@ export function NewPage({ name, done, primary, tree, parentId, start = false, on
   }
   const stop = () => { setNaming(false); onCancel?.(); };
   if (!naming) {
-    if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(name ?? ''); setNaming(true); }}>New page</Button>;
+    if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>;
     return (
-      <button type="button" className={tree ? 'wiki-tree__new' : 'wiki-menu__row wiki-menu__new'} onClick={() => { setTitle(name ?? ''); setNaming(true); }}>
-        <Icon name="plus" size={tree ? 16 : 15} />New page
+      <button type="button" className="wiki-tree__new" onClick={() => { setTitle(''); setNaming(true); }}>
+        <Icon name="plus" size={16} />New page
       </button>
     );
   }
   return (
-    <form className={`wiki-newpage${tree || start ? ' wiki-newpage--tree' : ''}`} onSubmit={(event) => void create(event)}>
+    <form className={`wiki-newpage${primary ? '' : ' wiki-newpage--tree'}`} onSubmit={(event) => void create(event)}>
       <label className="ui-vh" htmlFor={fieldId}>{label}</label>
       <input id={fieldId} className="wiki-newpage__field" value={title} placeholder="Name of the new page" maxLength={200} autoFocus={writeNow || start} autoComplete="off"
         onChange={(event) => setTitle(event.target.value)}

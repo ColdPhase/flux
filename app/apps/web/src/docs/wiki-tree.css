@@ -61,7 +61,7 @@ button.wiki-tree__tw:hover { color: var(--t1); }
 
 /* ⋯ › Move to…: the tree as a picker with "Top level" first. */
 .wiki-move__list { display: flex; flex-direction: column; max-height: min(420px, 56vh); overflow-y: auto; margin: 0 -6px; font-size: var(--fs-md); }
-.wiki-move__row { padding-left: calc(10px + var(--depth, 0) * 16px); }
+.wiki-move__list .wiki-move__row { padding-left: calc(10px + var(--depth, 0) * 16px); }
 .wiki-move__row:disabled { color: var(--t3); cursor: not-allowed; }
 @media (hover: hover) { .wiki-move__row:disabled:hover { background: none; } }
 .wiki-move__row[aria-current="true"] { font-weight: 500; }

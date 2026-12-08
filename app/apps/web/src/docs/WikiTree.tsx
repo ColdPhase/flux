@@ -258,7 +258,7 @@ function TreeBody({ onChosen, onCreated, toggle, toggleLabel, expanded }: { onCh
       <div className="wiki-tree__scroll" ref={body}>
         <PageTree query={find.query} active={find.active} onChosen={(id) => { find.setQuery(''); onChosen(id); }} onCreated={onCreated} label={`Pages in ${project.name}`} />
       </div>
-      <div className="wiki-tree__foot"><NewPage tree done={onCreated} /></div>
+      <div className="wiki-tree__foot"><NewPage done={onCreated} /></div>
     </>
   );
 }
@@ -350,7 +350,7 @@ export function PagesSheet({ open, onClose }: { open: boolean; onClose(): void }
       <div className="wiki-pages-sheet__tree" ref={body}>
         <PageTree touch query={find.query} active={find.active} onChosen={(id) => { find.setQuery(''); choose(id); }} onCreated={onClose} label={`Pages in ${project.name}`} />
       </div>
-      <div className="wiki-pages-sheet__foot"><NewPage tree done={onClose} /></div>
+      <div className="wiki-pages-sheet__foot"><NewPage done={onClose} /></div>
     </Overlay>
   );
 }
