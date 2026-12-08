@@ -552,6 +552,36 @@ class CallPreviewJourneys(LiveBase):
         expect(self.bar(nia).get_by_role("status").first).to_contain_text("Live", timeout=30000)
         self.bar(nia).get_by_role("button", name="Leave", exact=True).click()
 
+    def test_15_the_phones_call_details_scroll_to_their_last_row_with_the_camera_row_in_them(self) -> None:
+        """The Camera row (#1708) is one row more in the phone's ⋯ sheet: on a short phone every row, down to Connection details, is reachable."""
+        self.seed()
+        pid = self.space("Preview details", "nia")
+        nia = self.page("nia", phone=True)
+        nia.set_viewport_size({"width": 375, "height": 560})
+        nia.goto(f"/projects/{pid}")
+        expect(nia.locator("header.top, header.phead").first).to_be_visible()
+        self.phone_call(nia)
+        sheet = preview(nia)
+        expect(sheet).to_be_visible(timeout=15000)
+        sheet.get_by_role("button", name=re.compile("^Camera off")).click()
+        expect(sheet.get_by_role("button", name=re.compile("^Camera on"))).to_be_visible()
+        confirm_preview(nia)
+        expect(self.bar(nia)).to_be_visible(timeout=20000)
+        self.bar(nia).get_by_role("button", name="Call details and more", exact=True).click()
+        details = nia.get_by_role("dialog", name="Call details", exact=True)
+        expect(details.get_by_role("button", name="Camera settings", exact=False)).to_be_visible()
+        last = details.get_by_role("button", name="Leave call")
+        last.scroll_into_view_if_needed()
+        box = last.bounding_box()
+        self.assertIsNotNone(box)
+        self.assertLessEqual(box["y"] + box["height"], 560 + 1, f"Leave call is inside the viewport after scrolling: {box}")
+        shot(nia, "live-phone-375-call-details-last-row")
+        details.get_by_role("button", name="Connection details").scroll_into_view_if_needed()
+        details.get_by_role("button", name="Connection details").click()
+        expect(details.locator(".lv-diag__row").first).to_be_visible()
+        nia.keyboard.press("Escape")
+        self.bar(nia).get_by_role("button", name="Leave", exact=True).click()
+
 
 if __name__ == "__main__":
     unittest.main()
