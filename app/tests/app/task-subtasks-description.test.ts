@@ -7,7 +7,7 @@ import { actionScene } from './support/mcp-actions.js';
 import { toolValue } from './support/mcp.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
 
-// A task's description is Markdown of up to 20,000 characters, and people add subtasks (C-81, #1670, #1671; migration 0114).
+// A task's description is Markdown of up to 20,000 characters, and people add subtasks (C-81, #1670, #1671; migration 0113).
 // A subtask is a task whose `part_of` link names its parent: one level, never a cycle, always the same space.
 
 type Detail = WorkItem & { parent?: { id: string; number: number; title: string; status: string }; subtasks?: { id: string; title: string }[] };

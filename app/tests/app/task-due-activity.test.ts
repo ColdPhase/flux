@@ -163,7 +163,7 @@ describe('a task has a due date and a history of who changed it', () => {
       assert.equal(await count(task.id), 0);
       const withCriteria = await patch(same, { criteria: ['Both runs are attached'], blocker: null });
       assert.equal(await count(task.id), 0, 'criteria are not tracked');
-      // The description is tracked (C-81, migration 0114): a line that says it changed, by whom and when, never what it said.
+      // The description is tracked (C-81, migration 0113): a line that says it changed, by whom and when, never what it said.
       const described = await patch(withCriteria, { outcome: 'A different outcome' });
       const [line] = (await activity(task)).items;
       assert.deepEqual([line!.kind, line!.actor.id, Object.keys(line!).sort()], ['description', ada.id, ['actor', 'at', 'id', 'kind']]);

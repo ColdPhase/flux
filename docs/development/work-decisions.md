@@ -258,7 +258,7 @@ the rule's author and is marked `automation: 'github_rule'`), at the time of the
 `WorkRepository.updateWork`, the one function every change of a task ends in, in the transaction of the change, so a replay
 of the same `clientCommandId` or `Idempotency-Key`, a refused change and a change that leaves the fields as they were
 (its version still moves) keep nothing. Creation is not an entry (readers derive it from `createdBy`/`createdAt`), and
-neither are criteria, prerequisites, a blocker edit alone or parking; tasks from before 0112 have no entries. A change of the description (the `outcome`, Markdown of up to 20,000 characters, C-81, migration 0114) is the `description` kind and keeps no text: only that it changed, by whom and when.
+neither are criteria, prerequisites, a blocker edit alone or parking; tasks from before 0112 have no entries. A change of the description (the `outcome`, Markdown of up to 20,000 characters, C-81, migration 0113) is the `description` kind and keeps no text: only that it changed, by whom and when.
 An Undo (`restore: true`) takes back the task's latest entry of each kind it changes when that entry is the change it undoes, by the
 same principal, and keeps none of its own, as the conversation does with its moves (persona round 28): Z after "marked it done" leaves
 neither "marked it done" nor "marked it to do".

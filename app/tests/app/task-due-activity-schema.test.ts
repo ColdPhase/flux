@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { pool } from './support/db.js';
 
-// #488: a task's due date, and the activity of its status, owner, due date, title and (C-81, migration 0114) description.
+// #488: a task's due date, and the activity of its status, owner, due date, title and (C-81, migration 0113) description.
 
 test('the due date and the task activity table exist and stay consistent', async () => {
 
