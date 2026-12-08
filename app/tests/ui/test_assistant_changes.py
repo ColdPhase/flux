@@ -486,7 +486,7 @@ class AssistantChanges(unittest.TestCase):
             if not phone and not dark:
                 second = item["tasks"][1]
                 listed.get_by_role("button", name=f"#{second['number']} {second['title']}", exact=True).click()
-                expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/tasks\?open=work:{second['workId']}$"))
+                expect(page).to_have_url(re.compile(rf"/projects/{self.ids['project']}/tasks\?open=work(:|%3A){second['workId']}$"))
 
 
 if __name__ == "__main__":
