@@ -130,7 +130,8 @@ class AntigravitySignIn(unittest.TestCase):
             for dark in (False, True):
                 page, received = self.stubbed(phone=phone, dark=dark, script=[])
                 page.goto("/settings/agents/antigravity")
-                expect(page.get_by_role("heading", name="Sign in to Google", level=2)).to_be_visible()
+                if not phone:  # on a phone the pane's own header names the page, as on the Codex page
+                    expect(page.get_by_role("heading", name="Sign in to Google", level=2)).to_be_visible()
                 before = page.get_by_role("list", name="Before you sign in")
                 expect(before).to_contain_text("operator")
                 expect(before).to_contain_text("Google")

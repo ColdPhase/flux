@@ -539,7 +539,8 @@ class RuntimeConsole(unittest.TestCase):
         expect(section.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
         section.get_by_role("button", name="Remove shared runtime space from Flux…").click()
         removal = page.get_by_role("group", name="Remove shared runtime space from Flux")
-        expect(removal).to_contain_text("Claude Code and Codex")
+        # Three programs now (C-82): the removal names none of them, only those the person signed in to.
+        expect(removal).to_contain_text("each program you signed in to")
         shot(page, f"runtime-mixed-clients-shared-removal-phone-390-{UI_BROWSER}")
         page.goto("/settings/agents")
         expect(connect.locator("li[data-connection]")).to_have_count(2)
