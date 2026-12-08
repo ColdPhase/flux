@@ -1680,7 +1680,9 @@ built. The contract is in [mobile and PWA](../../product/mobile-pwa.md#while-flu
   a task card stuck out about 40 px beyond the message cards above and below it). On a computer that edge is the author column's width, at
   most 600 px, less `--acts-room`, the room the hover pill needs, so the pill never covers a card. The task or decision card, a call line's card
   and a message whose bubble holds a card (a link card, a file, a Wiki card, a task chip) all end on it, wherever the window is wide (1280, 1440,
-  1920 px). A short text message stays as narrow as its words; one's own messages stay at the column's right without a face, as before. The phone
+  1920 px); a column too narrow to spare that room (a docked panel beside the stream) keeps the task card at 320 px, or the whole column when it is
+  narrower, so its title and state word stay readable.
+  A short text message stays as narrow as its words; one's own messages stay at the column's right without a face, as before. The phone
   is unchanged: its cards fill the column less `--dots-room`.
 - **Earlier messages load by themselves** (founder report, Hubert, 2026-11-22, [#1654](https://github.com/ColdPhase/flux/issues/1654): "jak
   scrollujemy w górę to nie ładuje się automatycznie"). In a space, a thread and a direct message, with its thread, the row at the top is one quiet
