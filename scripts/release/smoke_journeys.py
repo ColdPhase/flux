@@ -9,8 +9,8 @@ company has after some use, each kind in a place of its own so that smoke_data's
 * a space with a thread of three people that mentions and asks, a message to edit and one to delete;
 * files of each kind in one message: a PDF with text, a scanned PDF (a picture of Polish text, no text layer), a picture with text, a CSV,
   a DOCX and a short video; a PDF in the 1:1 direct message and a DOCX in a new group conversation;
-* a map with thoughts and a link, tasks in every status with owners, due dates and a discussion, a Wiki page with two versions, a saved
-  source (a "material" with its link: #1508's migration 0107 makes it a Wiki page), a proposed decision with a discussion and an accepted one;
+* a map with thoughts and a link, tasks in every status with owners, due dates and a discussion, a Wiki page with two versions, on v0.2.1 a
+  saved source (a "material" with its link: #1508's migration 0107 makes it a Wiki page, and from v0.2.2 on none can be saved), a proposed decision with a discussion and an accepted one;
 * the Inbox items those messages make, a schedule of the agent (switched off), a file and a message in the encrypted space;
 * a member who wrote in the space and a direct message and was then removed from the company.
 
@@ -51,6 +51,7 @@ OCR_FIXTURES = ROOT / "app" / "tests" / "app" / "fixtures" / "ocr"
 OCR_WORD = "kalibratorów"  # in tests/app/fixtures/ocr/faktura.{jpg,png} (C-70, #1575)
 OWNER_NAME = "Release smoke user"  # smoke_data.py's first account
 OCR_SCHEMA = 104  # C-70: OCR of scans and pictures
+PAGES_SCHEMA = 107  # #1508's migration 0107: a saved source is a Wiki page, and v0.2.2 has no route that saves a "material" (#1598)
 WAIT_SECONDS = 180
 
 
@@ -268,13 +269,16 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
         tasks[status] = {"id": task["id"], "title": task["title"], "dueOn": task.get("dueOn")}
     s["tasks"] = tasks
 
-    # A Wiki page with two versions, and a saved source with its link (a "material" of v0.2.1).
+    # A Wiki page with two versions, and on a release before #1508's migration 0107 (v0.2.1) a saved source with its link, a "material". From
+    # v0.2.2 on a source is no kind of its own: those 0107 converted are Wiki pages and a new one cannot be saved, so there is none to seed.
     page = owner.expect("POST", f"/api/v1/projects/{sid}/docs", {"title": f"journeywiki{tag}", "body": f"journeywikiv1{tag}"}, (201,), {"Idempotency-Key": new_id()})
     second = ben_c.expect("PATCH", f"/api/v1/docs/{page['id']}", {"body": f"journeywikiv2{tag}"}, (200,), {"If-Match": item_version(page)})
     s["wiki"] = {"id": page["id"], "title": f"journeywiki{tag}", "bodies": {"1": f"journeywikiv1{tag}", "2": f"journeywikiv2{tag}"}, "version": second["version"]}
-    link = f"https://example.org/journey-source-{tag}"
-    material = owner.expect("POST", f"/api/v1/projects/{sid}/materials", {"clientMutationId": new_id(), "title": f"journeysource{tag}", "body": f"Saved journeysourcebody{tag}", "url": link})
-    s["source"] = {"id": material.get("materialId") or material["id"], "title": f"journeysource{tag}", "url": link, "body": f"Saved journeysourcebody{tag}"}
+    s["source"] = None
+    if schema(owner) < PAGES_SCHEMA:
+        link = f"https://example.org/journey-source-{tag}"
+        material = owner.expect("POST", f"/api/v1/projects/{sid}/materials", {"clientMutationId": new_id(), "title": f"journeysource{tag}", "body": f"Saved journeysourcebody{tag}", "url": link})
+        s["source"] = {"id": material.get("materialId") or material["id"], "title": f"journeysource{tag}", "url": link, "body": f"Saved journeysourcebody{tag}"}
 
     # Decisions: one proposed with a discussion, one accepted.
     proposed = owner.expect("POST", f"/api/v1/projects/{sid}/decisions", {"title": f"journeydecisionproposed{tag}"})
@@ -318,8 +322,8 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
     state_file.write_text(json.dumps(s), encoding="utf-8")
     state_file.chmod(0o600)
     print("Journeys seeded: a thread with a mention and a question, a message to edit and one to delete, six files of each kind, files in a "
-          "direct and a group message, a map, four tasks in every status with discussions, a Wiki page of two versions, a saved source with "
-          "its link, a proposed and an accepted decision, Inbox items, " + ("a schedule, " if ai else "") + "a sealed file, and a removed member")
+          "direct and a group message, a map, four tasks in every status with discussions, a Wiki page of two versions, "
+          + ("a saved source with its link, " if s["source"] else "") + "a proposed and an accepted decision, Inbox items, " + ("a schedule, " if ai else "") + "a sealed file, and a removed member")
 
 
 def stored(client: Client, staged: dict[str, Any]) -> str:
@@ -476,7 +480,9 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
                   ("task", s["tasks"]["open"]["title"], s["tasks"]["open"]["title"], owner),
                   ("PDF text", s["files"]["words"]["report.pdf"], "report.pdf", owner), ("DOCX text", s["files"]["words"]["notes.docx"], "notes.docx", owner),
                   ("CSV text", s["files"]["words"]["rows.csv"], "rows.csv", owner), ("decision", f"journeydecisionproposed{tag}", f"journeydecisionproposed{tag}", owner),
-                  ("saved source", s["source"]["title"], s["source"]["title"], owner), ("DM message", f"journeydm{tag}", f"journeydm{tag}", ben_c)]
+                  ("DM message", f"journeydm{tag}", f"journeydm{tag}", ben_c)]
+        if s["source"]:
+            checks.append(("saved source", s["source"]["title"], s["source"]["title"], owner))
         if version >= 109:  # #1596: the files of a direct message are found by its people
             checks.append(("DM PDF text", s["dm"]["word"], "dm-report.pdf", ben_c))
         missing = []
@@ -553,6 +559,8 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
     r.run("Old Wiki page: open, versions, save", wiki)
 
     def source() -> str:
+        if not s["source"]:
+            return "SKIP the previous release saves no source apart from a Wiki page (#1508's migration 0107); the old Wiki page's journey covers it"
         material = owner.expect("GET", f"/api/v1/materials/{s['source']['id']}")
         if material["title"] != s["source"]["title"] or material.get("url") != s["source"]["url"]:
             raise RuntimeError(f"the old source reads {material.get('title')!r} with link {material.get('url')!r}")

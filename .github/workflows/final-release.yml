@@ -615,7 +615,9 @@ jobs:
           Platforms (every image): ${RELEASE_PLATFORMS//,/, }
           Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           Image scan: job "Scan the images for known vulnerabilities" of that run (Trivy; no HIGH/CRITICAL finding with a fix, except the reviewed exceptions of .github/security-allowlist.json)
-          Signatures: every digest is signed keylessly by this workflow (cosign, Sigstore, GitHub OIDC) after the scan and the packaged install pass; docs/operations/install.md shows how to verify them with cosign verify and the provenance with gh attestation verify before you pull
+          Signatures: every digest is signed keylessly by this workflow (cosign, Sigstore, GitHub OIDC) after the scan and the packaged install pass; docs/operations/upgrade.md#signatures shows how to verify them with cosign verify and the provenance with gh attestation verify before you pull. For each image above (IMAGE is its whole name@sha256 reference):
+            cosign verify --certificate-identity https://github.com/ColdPhase/flux/.github/workflows/final-release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com IMAGE
+            gh attestation verify oci://IMAGE --repo ColdPhase/flux
           Integrated acceptance: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/$ACCEPTANCE_ISSUE
           $upgrade_line
 

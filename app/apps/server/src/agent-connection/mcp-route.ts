@@ -130,6 +130,9 @@ export function registerMcpRoute(app: FastifyInstance, db: Database, auth: FluxA
       const actor = await loadActor({ kind: 'agent', id: grant.connection.agentId }, grant.connection.workspaceId, tx, { lock: true });
       if (!actor.active || actor.agent?.ownerUserId !== ownerUserId) throw new Error('Agent unavailable');
       for (const [projectId, action] of [...d.projects].sort(([a], [b]) => a.localeCompare(b))) {
+        // AG-10, as a direct message's `readable` asks it below: AI is still on in every space whose words (a picture's, a file's, a hit's) the
+        // response was given, not only in the space a request is bound to; a turn-off that committed since the read is refused here (#1619).
+        await requireSpaceAi(accessReader(tx), projectId, { lock: true });
         // The agent's standing was just read and locked above; each space's check uses it (#1429).
         const checked = enforce(await evaluateProject({ kind: 'agent', id: grant.connection.agentId }, action, projectId, accessReader(tx), { lock: true, known: actor }), 'project');
         if (checked.project!.workspaceId !== grant.connection.workspaceId) throw new Error('Project unavailable');

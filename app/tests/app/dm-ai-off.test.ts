@@ -182,6 +182,33 @@ describe('AI off in a direct message, and the private chat reading its owner\'s 
     await scene.complete(untouched.runId);
   });
 
+  test('once AI is off, the private chat\'s earlier answer that read the DM is no context for a later request, and a Continue does not go on from it (C-73 (4), #1619)', async () => {
+    const ask = async (prompt: string, steps: Parameters<PiRuntime['gateway']['script']>[0], extra: Record<string, unknown> = {}) => {
+      const started = await scene.runs.invoke(human(hubert), { kind: 'chat', agentId: scene.agentId }, { clientRunId: randomUUID(), kind: 'ask', prompt, ...extra });
+      pi.gateway.requests.length = 0;
+      pi.gateway.script(steps);
+      assert.equal(await scene.processor!.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
+      return { runId: started.run.id, sent: JSON.stringify(pi.gateway.requests.map((request) => [request.system, request.prompt])) };
+    };
+    const quoting = await ask('Znajdź fakturę od Marka, wersja 1619', [{ tool: 'mcp__flux__flux_search', args: { q: 'faktura FV-8841' } }, { text: 'Marek napisał: faktura FV-8841 za lampy, płatność w piątek.' }]);
+    assert.equal((await lines()).filter((line) => line.kind === 'ai_used' && line.client_message_id === quoting.runId).length, 1, 'that answer read the DM');
+    await ask('Jaka jutro pogoda?', [{ text: 'Pogoda będzie słoneczna.' }]);
+    // AI on: both exchanges are the chat's memory, and a Continue goes on from the answer.
+    const before = await ask('Dalej', [{ text: 'Dobrze.' }], { continuesRunId: quoting.runId });
+    assert.ok(before.sent.includes('faktura FV-8841 za lampy') && before.sent.includes('Pogoda będzie słoneczna'), 'control: the history carries both answers');
+    assert.ok(before.sent.includes('<earlier_answer>'), 'control: a Continue carries the answer it goes on from');
+    await turn(marek, true);
+    // AI off in the DM: the exchange that read it is not in the history, a plain one is, and a Continue of it has no earlier answer to quote.
+    const after = await ask('Co jeszcze?', [{ text: 'Nic więcej.' }]);
+    assert.ok(!after.sent.includes('FV-8841') && !after.sent.includes('wersja 1619') && !after.sent.includes('za lampy'), `the DM's words reached a model request: ${after.sent}`);
+    assert.ok(after.sent.includes('Pogoda będzie słoneczna') && after.sent.includes('Jaka jutro pogoda'), 'an exchange that read nothing of it stays');
+    const continued = await ask('Dalej', [{ text: 'Dobrze.' }], { continuesRunId: quoting.runId });
+    assert.ok(!continued.sent.includes('FV-8841') && !continued.sent.includes('<earlier_answer>'), `the DM's words reached a Continue: ${continued.sent}`);
+    // AI back on: the exchange is the chat's memory again, since nothing was deleted.
+    await turn(marek, false);
+    assert.ok((await ask('Jeszcze raz', [{ text: 'Proszę.' }])).sent.includes('faktura FV-8841 za lampy'));
+  });
+
   test('a run in a space and a task never read a DM, and nothing of a DM reaches a run whose DM went off between its check and its brief', async () => {
     const inSpace = await scene.liveRun();
     assert.deepEqual(value((await inSpace.call('flux_search', { q: 'faktura FV-8841' })).message).results.filter((hit) => hit.place?.type === 'dm'), []);

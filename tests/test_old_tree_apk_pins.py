@@ -3,13 +3,15 @@ is built, and that a rewrite touches only the exact pins it names. Docker is not
 
 from __future__ import annotations
 
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "release"))
-from old_tree_apk_pins import Pin, pins, rewrite  # noqa: E402
+from old_tree_apk_pins import BUILT_BY_UP, Pin, dockerfiles, pins, rewrite  # noqa: E402
 
 NODE = "node@sha256:" + "a" * 64
 DOCKERFILE = f"""# syntax=docker/dockerfile:1.7
@@ -54,6 +56,48 @@ class PinsTest(unittest.TestCase):
         text = "RUN apk add py3-pip=26.1.2-r0 py3-pip-extra=26.1.2-r0 jq=1.8.2-r0 \\\n  && echo py3-pip=26.1.2-r0x\n"
         self.assertEqual(rewrite(text, {("py3-pip", "26.1.2-r0"): "26.1.2-r1"}),
                          "RUN apk add py3-pip=26.1.2-r1 py3-pip-extra=26.1.2-r0 jq=1.8.2-r0 \\\n  && echo py3-pip=26.1.2-r0x\n")
+
+    def test_the_rewrite_leaves_the_same_words_outside_an_apk_add_alone(self) -> None:
+        """#1638: `name=old` in an echo, an ARG, a second command or another instruction is not a pin of an apk add, whatever its words."""
+        text = (
+            "ARG PIP=py3-pip=26.1.2-r0\n"
+            "RUN echo py3-pip=26.1.2-r0 && apk add --no-cache py3-pip=26.1.2-r0 jq=1.8.2-r0 \\\n"
+            "    # py3-pip=26.1.2-r0 in a comment\n"
+            "  && printf 'py3-pip=26.1.2-r0\\n' > /tmp/x \\\n"
+            "  && apk add py3-pip=26.1.2-r0; echo py3-pip=26.1.2-r0\n"
+            "ENV PIP=py3-pip=26.1.2-r0\n"
+            "# RUN apk add py3-pip=26.1.2-r0\n"
+        )
+        rewritten = rewrite(text, {("py3-pip", "26.1.2-r0"): "26.1.2-r1"})
+        self.assertEqual(rewritten, text.replace("apk add --no-cache py3-pip=26.1.2-r0", "apk add --no-cache py3-pip=26.1.2-r1")
+                         .replace("&& apk add py3-pip=26.1.2-r0;", "&& apk add py3-pip=26.1.2-r1;"))
+        self.assertEqual(rewritten.count("py3-pip=26.1.2-r1"), 2, "exactly the two pins of an apk add")
+        self.assertEqual(rewritten.count("py3-pip=26.1.2-r0"), 7, "every other mention is untouched")
+
+    def test_a_rewrite_of_a_dockerfile_without_the_change_is_byte_identical(self) -> None:
+        self.assertEqual(rewrite(DOCKERFILE, {("nothing", "1.0-r0"): "1.0-r1"}), DOCKERFILE)
+        self.assertEqual(rewrite(DOCKERFILE, {("py3-pip", "26.1.2-r0"): "26.1.2-r1"}), DOCKERFILE.replace("py3-pip=26.1.2-r0", "py3-pip=26.1.2-r1"))
+
+    def test_only_the_dockerfiles_that_flux_up_builds_are_scanned(self) -> None:
+        """#1638: a test-only image's pin (the UI tests, the live tests, the public simulation) cannot stop an old tree from starting."""
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory)
+            for name in ("docker/Dockerfile", "docker/database/Dockerfile", "docker/ui-tests.Dockerfile", "docker/live-sfu-tests.Dockerfile",
+                         "docker/public-sim/infra.Dockerfile"):
+                (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                (tree / name).write_text("FROM alpine\n", encoding="utf-8")
+            self.assertEqual(dockerfiles(tree), [tree / "docker" / "Dockerfile", tree / "docker" / "database" / "Dockerfile"])
+            (tree / "docker" / "database" / "Dockerfile").unlink()
+            self.assertEqual(dockerfiles(tree), [tree / "docker" / "Dockerfile"], "an older tree has fewer")
+
+    def test_the_dockerfiles_this_tree_builds_are_the_listed_ones(self) -> None:
+        """The list is the compose file's: a Dockerfile `./flux up` starts building must be added to BUILT_BY_UP (the ui-tests image is a test profile)."""
+        for name in BUILT_BY_UP:
+            self.assertTrue((ROOT / name).is_file(), name)
+        compose = (ROOT / "docker" / "compose.source.yaml").read_text(encoding="utf-8")
+        named = {f"docker/{name}" for name in re.findall(r"dockerfile:\s*\.\./docker/(\S+)", compose)} - {"docker/ui-tests.Dockerfile"}
+        self.assertTrue(named <= set(BUILT_BY_UP), f"compose.source.yaml builds {sorted(named - set(BUILT_BY_UP))} that BUILT_BY_UP does not list")
+        self.assertIn("context: database", compose, "the database image is built from docker/database/Dockerfile")
 
     def test_the_runtime_toolbox_pins_of_this_tree_are_found(self) -> None:
         dockerfile = ROOT / "docker" / "Dockerfile"

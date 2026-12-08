@@ -35,7 +35,10 @@ downloads.
 
 ## Flow
 
-1. Finish integrated acceptance at one protected-main commit. The release owner
+1. On the build day, before acceptance is recorded, refresh the model price list the release ships
+   (`python3 scripts/update_price_list.py`, committed to `main` through a PR; `python3 scripts/update_price_list.py --check 7`
+   says whether the list is still fresh enough). The workflow refuses a candidate whose list is more than 7 days old, and v0.2.2's
+   first run stopped there (#1638). Finish integrated acceptance at one protected-main commit. The release owner
    (PelikanFix16) and an independent agent reviewer who did not write the code under
    review record their evidence in the acceptance issue (founder decision on
    [#249](https://github.com/ColdPhase/flux/issues/249), 2026-10-31). The owner posts

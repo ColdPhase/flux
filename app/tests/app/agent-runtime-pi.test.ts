@@ -181,6 +181,17 @@ describe('API-key agents run in pi in the runtime (#1441)', () => {
     } finally { slot.config.modelOrigin = origin; }
   });
 
+  test('#1619: a gateway that went away after the run\'s first tool call is no "never asked": the run ends as a failed one, with the changes it made', async () => {
+    // The gateway answered pi's first request with a tool call and is gone for the next: pi's refused connection is the unreachable-gateway class,
+    // which means "the model was never asked" only for a run that had asked nothing yet (the closed-port test above is that one).
+    gateway.script([{ tool: 'mcp__flux__flux_get_conversation', args: { projectId: place.id, id: thread.id }, gone: true }]);
+    const midRun = await ask('Look at the thread');
+    assert.equal(await processor.process(midRun.run.id), 'provider_failed', await why(midRun.run.id));
+    const stored = await row(midRun.run.id);
+    assert.deepEqual([stored.status, stored.end_reason, stored.answer_body], ['provider_failed', 'crashed', null], 'the gateway had answered: Try again is not "never asked"');
+    gateway.script([]);
+  });
+
   test('#1556: the runtime\'s start check of the gateway path', async () => {
     assert.equal(await probeGateway(gateway.url), 'ok');
     const closed = createServer();
@@ -300,6 +311,9 @@ describe('pi\'s launcher templates and the protocol (#1441)', () => {
     // #1556: pi never reached the gateway; the gateway's own answer about the provider's connection stays the provider's.
     for (const text of ['Connection error.', 'fetch failed', 'connect ECONNREFUSED 172.18.0.5:8081', 'Connect Timeout Error (attempted address: runtime-egress:8081, timeout: 10000ms)',
       'getaddrinfo ENOTFOUND runtime-egress']) assert.equal(classifyPiError(text), 'gateway_unreachable', text);
+    // #1619: after the run's first tool call the gateway did answer, so the same words are no "never asked" (Try again would repeat its changes).
+    for (const text of ['Connection error.', 'connect ECONNREFUSED 172.18.0.5:8081']) assert.equal(classifyPiError(text, { toolCalled: true }), 'crashed', text);
+    assert.equal(classifyPiError('Connection error.', { toolCalled: false }), 'gateway_unreachable');
     assert.equal(classifyPiError('502 {"error":"connect ECONNREFUSED api.anthropic.com"}'), 'crashed');
     assert.equal(piErrorClass('502 {"error":"connect ECONNREFUSED api.anthropic.com"}'), 'http_502');
     assert.equal(piErrorClass('socket hang up'), 'connection_reset');
