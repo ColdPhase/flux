@@ -10,10 +10,14 @@ import { markdownTree, stopUndoCapture } from './livePreview.js';
 // deleted close it and leave the typed text. The "/" and its letters are ordinary typing, which co-editors see like any typing.
 
 export type InsertKind = 'heading' | 'subheading' | 'bullets' | 'numbers' | 'checklist' | 'table' | 'quote' | 'note' | 'warning' | 'code' | 'divider'
-  | 'file' | 'task' | 'page';
+  | 'task' | 'page';
 export interface InsertRow { kind: InsertKind; name: string; icon: IconName; hint: string; group: 0 | 1 | 2 }
 
-/** The rows, their names, icons and Markdown hints, in the order of the computer's menu and the phone's sheet. */
+/**
+ * The rows, their names, icons and Markdown hints, in the order of the computer's menu and the phone's sheet. "Image or file" (the file
+ * picker, which puts `![caption](flux:file/<id>)` or `[name](flux:file/<id>)` in) is the first row of the last group once pictures and files
+ * come with #1711; a row that opens a picker and puts nothing in is not shown until then.
+ */
 export const INSERT_ROWS: readonly InsertRow[] = [
   { kind: 'heading', name: 'Heading', icon: 'heading', hint: '##', group: 0 },
   { kind: 'subheading', name: 'Subheading', icon: 'subheading', hint: '###', group: 0 },
@@ -26,7 +30,6 @@ export const INSERT_ROWS: readonly InsertRow[] = [
   { kind: 'warning', name: 'Warning', icon: 'warning', hint: '> [!WARNING]', group: 1 },
   { kind: 'code', name: 'Code block', icon: 'code', hint: '```', group: 1 },
   { kind: 'divider', name: 'Divider', icon: 'divider', hint: '---', group: 1 },
-  { kind: 'file', name: 'Image or file', icon: 'clip', hint: '', group: 2 },
   { kind: 'task', name: 'Task', icon: 'tasks', hint: '', group: 2 },
   { kind: 'page', name: 'Link to a page', icon: 'doc', hint: '⌘K', group: 2 },
 ];
@@ -103,7 +106,7 @@ export function slashRows(state: EditorState) {
   return { ...open, to: open.from + 1 + open.query.length, rows, row: rows[open.active] ?? rows[0]! };
 }
 
-/** What a chosen row does: a Markdown row is inserted here; the file, task and page rows open their pickers (the page provides them). */
+/** What a chosen row does: a Markdown row is inserted here; the task and page rows open their pickers (the page provides them). */
 export const insertChooser = Facet.define<(view: EditorView, row: InsertRow) => void>();
 
 export function chooseRow(view: EditorView, row: InsertRow) {

@@ -351,7 +351,6 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   /** Task from "/": its picker, where the "/" and its letters are, and the words of their line. */
   const [taskPick, setTaskPick] = useState<{ top: number; left: number; from: number; to: number; words: string; busy: boolean; error: string | null } | null>(null);
   const chooseRef = useRef<(target: EditorView, row: InsertRow) => void>(() => undefined);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [sources, setSources] = useState<Map<string, string>>(new Map());
   const [compare, setCompare] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -681,7 +680,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     view.focus();
   };
 
-  // What a row of the "/" menu does (C-85): its Markdown goes in at once; the page, task and file rows open their pickers first.
+  // What a row of the "/" menu does (C-85): its Markdown goes in at once; the page and task rows open their pickers first.
   const placeUnder = (target: EditorView, at: number, width: number) => {
     const coords = target.coordsAtPos(at);
     const box = parent.current?.getBoundingClientRect();
@@ -696,13 +695,6 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       const words = (target.state.sliceDoc(line.from, open.from) + target.state.sliceDoc(open.to, line.to)).replace(/^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?|^#{1,6}[ \t]+/, '').replace(/[*_`~]/g, '').trim();
       closeMenu(target);
       setTaskPick({ ...placeUnder(target, open.from, 440), from: open.from, to: open.to, words, busy: false, error: null });
-      return;
-    }
-    if (row.kind === 'file') {
-      // Pictures and files in a page come with #1711, which puts the chosen file in here; until then the row opens the system's file
-      // picker (a stub: the file chosen is not added yet).
-      replaceSlash(target, { from: open.from, to: open.to }, '');
-      fileInput.current?.click();
       return;
     }
     const done = insertRow(target, row.kind);
@@ -812,8 +804,6 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
             onClose={() => { setTaskPick(null); view.focus(); }} />
         </div>
       ) : null}
-      {/* Outside the app's root, which the phone's sheet makes inert while it is open. */}
-      {createPortal(<input ref={fileInput} type="file" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => { event.currentTarget.value = ''; view?.focus(); }} />, document.body)}
       {picker ? (
         <div className="wiki-picker" style={{ top: picker.top, left: picker.left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}>
           <LinkPicker projectId={project.id} workspaceId={project.workspaceId} selfId={doc.id} onPick={insert} onClose={() => { setPicker(null); view?.focus(); }} />

@@ -123,7 +123,7 @@ class WikiBlocks(unittest.TestCase):
                 expect(menu.get_by_role("option")).to_have_text([
                     re.compile(r"^Heading"), re.compile(r"^Subheading"), re.compile(r"^Bulleted list"), re.compile(r"^Numbered list"),
                     re.compile(r"^Checklist"), re.compile(r"^Table"), re.compile(r"^Quote"), re.compile(r"^Note"), re.compile(r"^Warning"),
-                    re.compile(r"^Code block"), re.compile(r"^Divider"), re.compile(r"^Image or file"), re.compile(r"^Task"), re.compile(r"^Link to a page")])
+                    re.compile(r"^Code block"), re.compile(r"^Divider"), re.compile(r"^Task"), re.compile(r"^Link to a page")])
                 # The focus stays in the page's text, which names the chosen row; the Markdown of each row is its hint.
                 expect(text).to_be_focused()
                 expect(text).to_have_attribute("aria-activedescendant", "wiki-insert-menu-heading")
@@ -260,7 +260,7 @@ class WikiBlocks(unittest.TestCase):
                 sheet = page.get_by_role("dialog", name="Insert")
                 expect(sheet).to_be_visible()
                 rows = sheet.locator(".wiki-insert-sheet__row")
-                expect(rows).to_have_count(14)
+                expect(rows).to_have_count(13)
                 self.assertEqual(round(rows.first.bounding_box()["height"]), 52)
                 tops = rows.evaluate_all("rows => rows.slice(0, 2).map((row) => Math.round(row.getBoundingClientRect().top))")
                 self.assertEqual(tops[0], tops[1], "two columns")

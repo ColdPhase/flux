@@ -2321,9 +2321,9 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   Heading `## `, Subheading `### `, Bulleted list `- `, Numbered list `1. `, Checklist `- [ ] ` | Table (3 × 2:
   `| Column 1 | Column 2 | Column 3 |`, `| --- | --- | --- |` and two empty rows `|  |  |  |`, the caret in the first empty cell), Quote
   `> `, Note `> [!NOTE]` then `> `, Warning `> [!WARNING]` then `> `, Code block (a ```` ```text ```` fence, an empty line with the caret, then a
-  closing ```` ``` ```` fence), Divider `---` | Image or file (the file picker, #1711), Task (find a task of the space, or **Create task “…”** from the
+  closing ```` ``` ```` fence), Divider `---` | Task (find a task of the space, or **Create task “…”** from the
   words typed in its search or, with none, the line's words; it inserts `[#14 Two drills still out](flux:work/<id>)`; a task made here is
-  made as Create makes it, its card posted in the space's conversation; the task's chip says its `#14` itself, so a link text that starts with it is not read twice, in the editor, its reading and History alike), Link to a page (the ⌘K link picker). The chosen row replaces the
+  made as Create makes it, its card posted in the space's conversation; the task's chip says its `#14` itself, so a link text that starts with it is not read twice, in the editor, its reading and History alike), Link to a page (the ⌘K link picker); "Image or file" (the file picker, #1711) is the first row of this group once pictures and files are in a page, and is not shown before. The chosen row replaces the
   "/" and its letters in one change. After words on the line a block starts on a new line; a table or a divider under a line of text gets a
   blank line before it (otherwise Markdown reads the text as part of it), as does a callout under a quote's line, and a table or a callout above a line of text gets one after it.
   One Undo puts back the text as it was before the insert, the typed "/…" included; Redo inserts it again. **On the phone** "/" on the
