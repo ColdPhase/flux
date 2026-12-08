@@ -21,8 +21,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const languagesOf = (who: Person, workspaceId: string) => who.browser.request('GET', companyLanguagesPath(workspaceId));
 const setLanguages = (who: Person, workspaceId: string, languages: unknown) => who.browser.request('PUT', companyLanguagesPath(workspaceId), { body: { languages } });
 const search = async (who: Person, q: string) => expectStatus(await who.browser.request('GET', `/api/v1/search?${new URLSearchParams({ q })}`), 200, `search ${q}`) as SearchResponse;
-/** The messages a search found, by their text, best first. */
-const texts = (answer: SearchResponse) => answer.items.filter((item) => item.kind === 'message').map((item) => (item.snippet ?? []).map((part) => part.text).join(''));
+/** The messages a search found, by their text (a message's hit has it as its title), best first. */
+const texts = (answer: SearchResponse) => answer.items.filter((item) => item.kind === 'message').map((item) => item.title.map((part) => part.text).join(''));
 const row = async () => (await pool.query(`SELECT languages, search_languages, search_next, search_definition, search_failed, ocr_languages FROM company_languages`)).rows[0] as
   { languages: string[]; search_languages: string[]; search_next: string[] | null; search_definition: number; search_failed: string | null; ocr_languages: string[] };
 const indexDefinition = async (name = 'search_documents_bm25_idx') =>
@@ -36,6 +36,14 @@ async function searchHas(languages: string[], timeoutMs = 120_000) {
     assert.ok(waited < timeoutMs, `search did not reach ${languages.join(',')}: ${JSON.stringify(now)}`);
     await sleep(250);
   }
+}
+
+/** Polish and English again, as every install starts, through the owner's PUT: the stack's worker rebuilds if it must. */
+async function restore(owner: Person, workspaceId: string) {
+  await pool.query(`UPDATE company_languages SET search_failed = NULL`);
+  expectStatus(await setLanguages(owner, workspaceId, ['pl', 'en']), 200);
+  await searchHas(['pl', 'en']);
+  for (let waited = 0; (await row()).ocr_languages.join(',') !== 'pl,en'; waited += 250) { assert.ok(waited < 60_000, JSON.stringify(await row())); await sleep(250); }
 }
 
 /** A build here, once the stack's worker has let go of the index's lock (it holds it a moment after its own swap). */
@@ -126,6 +134,7 @@ describe('the company\'s languages (C-84)', () => {
     assert.deepEqual(texts(await search(member, 'Rechnung Häusern zzqxv')), [], 'without German, "Rechnung" and "Häusern" are other words than "Rechnungen" and "Häuser"');
 
     const saved = expectStatus(await setLanguages(owner, ws.id, ['pl', 'en', 'de']), 200) as CompanyLanguages;
+    try {
     assert.deepEqual(saved.languages.map((language) => language.native), ['Polski', 'English', 'Deutsch']);
     assert.equal(saved.languages[2]!.scans, 'ready', 'German\'s pack is in the image: ready at once');
     // While the worker waits and builds, every search answers from the old index (the fields both hold), and the owner sees it is under way.
@@ -152,9 +161,10 @@ describe('the company\'s languages (C-84)', () => {
     assert.equal(long[0], 'Kalibracja czujników temperatury jest zaplanowana na piątek.');
     assert.ok(long.includes(german));
 
-    // Back to Polish and English: the index is the one migrations 0085 and 0093 made, field by field.
-    expectStatus(await setLanguages(owner, ws.id, ['pl', 'en']), 200);
-    await searchHas(['pl', 'en']);
+    } finally {
+      // Back to Polish and English: the index is the one migrations 0085 and 0093 made, field by field.
+      await restore(owner, ws.id);
+    }
     assert.equal(await indexDefinition(), original, 'a rebuild for Polish and English gives back the migrations\' index');
     assert.deepEqual(texts(await search(member, 'Rechnung Häusern zzqxv')), []);
     await ranking();
@@ -162,13 +172,16 @@ describe('the company\'s languages (C-84)', () => {
 
   test('Ukrainian has no stemmer: it is chosen and said to search without word forms, and the index needs no field for it', async () => {
     const saved = expectStatus(await setLanguages(owner, ws.id, ['uk', 'pl', 'en']), 200) as CompanyLanguages;
-    assert.deepEqual(saved.languages.map((language) => [language.native, language.wordForms, language.scans]), [['Українська', false, 'ready'], ['Polski', true, 'ready'], ['English', true, 'ready']]);
-    await sleep(1500);
-    await searchHas(['pl', 'en'], 30_000);
-    assert.equal(await indexDefinition(), original, 'no rebuild: the stemmed languages are the same');
-    await say(member, spaceId, 'Рахунок за ліхтарі оплачено.');
-    assert.deepEqual(texts(await search(member, 'ліхтарі')), ['Рахунок за ліхтарі оплачено.'], 'its words as written');
-    expectStatus(await setLanguages(owner, ws.id, ['pl', 'en']), 200);
+    try {
+      assert.deepEqual(saved.languages.map((language) => [language.native, language.wordForms, language.scans]), [['Українська', false, 'ready'], ['Polski', true, 'ready'], ['English', true, 'ready']]);
+      await sleep(1500);
+      await searchHas(['pl', 'en'], 30_000);
+      assert.equal(await indexDefinition(), original, 'no rebuild: the stemmed languages are the same');
+      await say(member, spaceId, 'Рахунок за ліхтарі оплачено.');
+      assert.deepEqual(texts(await search(member, 'ліхтарі')), ['Рахунок за ліхтарі оплачено.'], 'its words as written');
+    } finally {
+      await restore(owner, ws.id);
+    }
   });
 
   test('OCR reads with the company\'s languages; adding German reads the earlier picture again, removing it reads nothing again', async () => {
@@ -196,13 +209,13 @@ describe('the company\'s languages (C-84)', () => {
     assert.equal(await found(), false, 'read with Polish and English, the German word is not in its text');
 
     expectStatus(await setLanguages(owner, ws.id, ['pl', 'en', 'de']), 200);
-    assert.equal((await read('pl,en,de')).ocr_state, 'text');
-    for (let waited = 0; !(await found()); waited += 250) { assert.ok(waited < 30_000, 'search finds the word OCR read with German'); await sleep(250); }
-    await searchHas(['pl', 'en', 'de']);
-
-    expectStatus(await setLanguages(owner, ws.id, ['pl', 'en']), 200);
-    await searchHas(['pl', 'en']);
-    assert.equal((await row()).ocr_languages.join(','), 'pl,en');
+    try {
+      assert.equal((await read('pl,en,de')).ocr_state, 'text');
+      for (let waited = 0; !(await found()); waited += 250) { assert.ok(waited < 30_000, 'search finds the word OCR read with German'); await sleep(250); }
+      await searchHas(['pl', 'en', 'de']);
+    } finally {
+      await restore(owner, ws.id);
+    }
     const file = (await pool.query(`SELECT array_to_string(ocr_languages, ',') AS languages FROM project_files WHERE id = $1`, [staged.id])).rows[0] as { languages: string };
     assert.equal(file.languages, 'pl,en,de', 'a language that went reads nothing again: the text read with German stays');
     assert.equal(await found(), true);
@@ -244,12 +257,13 @@ describe('the company\'s languages (C-84)', () => {
     } finally {
       await pool.query(`UPDATE company_languages SET languages = '{pl,en}', search_failed = NULL`);
     }
-    // A stopped build's index beside the live one is dropped at the next start, and nothing else changes.
-    await pool.query(searchIndexStatement(SEARCH_INDEX_NEXT, ['pl', 'en'], languageStemmer).replace(' CONCURRENTLY', ''));
+    // pg_search allows a second BM25 index on a table only when it is made CONCURRENTLY (observed on 0.26.6: "a relation may only have one ParadeDB
+    // index"), which is how the worker makes it. A stopped build's index beside the live one is dropped at the next start, and nothing else changes.
+    await pool.query(searchIndexStatement(SEARCH_INDEX_NEXT, ['pl', 'en'], languageStemmer));
     assert.equal(await rebuildHere(languageStemmer), 'unchanged');
     assert.equal(await indexDefinition(SEARCH_INDEX_NEXT), null);
     // A stop between dropping the old index and renaming the new one: the next start renames it and records it.
-    await pool.query(searchIndexStatement(SEARCH_INDEX_NEXT, ['pl', 'en'], languageStemmer).replace(' CONCURRENTLY', ''));
+    await pool.query(searchIndexStatement(SEARCH_INDEX_NEXT, ['pl', 'en'], languageStemmer));
     await pool.query(`UPDATE company_languages SET search_next = '{pl,en}'`);
     await pool.query('DROP INDEX public.search_documents_bm25_idx');
     assert.equal(await rebuildHere(languageStemmer), 'unchanged');
