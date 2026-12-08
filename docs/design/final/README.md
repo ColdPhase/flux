@@ -1340,8 +1340,9 @@ a message is formatted and there is no formatting toolbar.
   code blocks, lists (also checklists `- [ ]`, drawn as boxes that are not controls), quotes, rules and links to web and mail addresses; an image is a
   link; HTML is text. It is drawn as React elements from the parsed Markdown, never as HTML, and its chips are the message's.
 - **A field that grows with its words** (a composer, Create's text and details, a message being edited, the description) is one hook, `useAutoGrow`
-  (#1668): where the browser knows `field-sizing: content` (Chromium; Safari from 26.2) it does the work; where it does not (Firefox) the hook sets
-  the height from the text, up to the field's maximum, so there is no half-drawn first line above the frame in any browser.
+  (#1668): where the browser knows `field-sizing: content` (Chrome and Edge 123, Firefox 152, Safari 26.2; MDN browser-compat-data, read 2026-12-08) it does
+  the work; where it does not (older versions of each) the hook sets the height from the text, up to the field's maximum, so there is no
+  half-drawn first line above the frame in any browser.
 
 ## 7. Screens
 

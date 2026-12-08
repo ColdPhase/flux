@@ -1,10 +1,15 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
 // One way for a text field to grow with its text (#1668). A field that grows says so in its own CSS (`field-sizing: content`, a `min-height`
-// and a `max-height`); where the browser has that property (Chromium, and WebKit from Safari 26.2) it does the work alone. A browser without it
-// (Firefox today) keeps the field at its `rows` and scrolls inside it, so the first line of a longer text sits half cut above the frame; there
-// this hook measures the text and sets the height, and the CSS `max-height` still caps it, after which the field scrolls. The same hook serves
-// every field that grows: the composers, Create's text and details, a message being edited, the task's description.
+// and a `max-height`); where the browser has that property it does the work alone. A browser without it keeps the field at its `rows` and scrolls
+// inside it, so the first line of a longer text sits half cut above the frame; there this hook measures the text and sets the height, and the CSS
+// `max-height` still caps it, after which the field scrolls. The same hook serves every field that grows: the composers, Create's text and
+// details, a message being edited, the task's description.
+//
+// Who has the property (primary source: MDN's browser-compat-data, css/properties/field-sizing.json, read 2026-12-08, and the MDN page of
+// 2026-11-10, "Baseline 2026, newly available since June 2026"): Chrome and Edge 123, Firefox 152, Safari 26.2 (and the browsers that mirror
+// them). So the hook's path is the one of Firefox before 152, Safari before 26.2, Chrome before 123 and the older mobile web views still in use.
+// Whether the browser has it is read from the field's computed style, never from the browser's name.
 
 /** Whether the browser sizes this field to its text by itself: its stylesheet asks for `field-sizing: content` and the browser knows it. */
 export function growsNatively(field: HTMLElement): boolean {

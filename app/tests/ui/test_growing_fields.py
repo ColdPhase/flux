@@ -1,9 +1,10 @@
 """A text field grows with its words in every browser (#1668, C-81).
 
-Chromium and Safari 26.2 know `field-sizing: content` and grow a field by themselves; Firefox does not, so before this change the first line of a
-longer text sat half cut above the frame there. One hook (`ui/useAutoGrow.ts`) now sets the height where the browser does not. This module runs
-the same journey in Chromium, Firefox and WebKit (each launched here, whatever FLUX_UI_BROWSER says) and, in Chromium, once more with
-`field-sizing` taken away, so the hook's own path is tested where the CI has no Firefox. For Create's Details, the task discussion's composer and
+Browsers that know `field-sizing: content` (Chrome 123, Firefox 152, Safari 26.2) grow a field by themselves; older ones did not, so before this change the first line of a
+longer text sat half cut above the frame there. One hook (`ui/useAutoGrow.ts`) now sets the height where the browser does not. Playwright's
+Firefox (159) and Chromium know the property today, so this module runs the same journey in Chromium, Firefox and WebKit (each launched here,
+whatever FLUX_UI_BROWSER says), as each engine is, and then again in each with `field-sizing` taken away, so the hook's own path is tested in every
+engine the CI has. For Create's Details, the task discussion's composer and
 the space conversation's composer it writes 3, 6 and 20 lines and checks the height after each: it grows with the lines up to the field's maximum,
 a text that fits shows every line (no scroll), and a text that does not scrolls inside the frame at exactly the maximum.
 
@@ -102,6 +103,8 @@ class GrowingFields(unittest.TestCase):
                 self.assertGreater(seen["height"], empty["height"] + 8, f"{label}: three lines are taller than an empty field ({heights})")
             if count == 6:
                 self.assertGreater(seen["height"], heights[3] + 8, f"{label}: six lines are taller than three ({heights})")
+                # Whoever sizes it, one does: the browser (no height of ours on the field) or the hook (a height on the field), never both and never neither.
+                self.assertNotEqual(seen["native"], seen["inline"], f"{label}: the browser or the hook sizes the field ({seen})")
             if count < 20:
                 self.assertTrue(fits, f"{label}: {count} lines all show, none is cut above the frame (scrollHeight {seen['scroll']} > clientHeight {seen['client']})")
                 self.assertEqual(seen["top"], 0, f"{label}: {count} lines have not scrolled")
@@ -137,8 +140,6 @@ class GrowingFields(unittest.TestCase):
         if fixed:
             self.assertFalse(self.metrics(details)["native"], "the field-sizing was taken away, so the hook sets the height")
             self.assertTrue(details.evaluate("(el) => el.style.height !== ''"), "and the height is set by the hook")
-        if engine == "firefox":
-            self.assertFalse(self.metrics(details)["native"], "Firefox has no field-sizing: the hook sets the height")
         shot(page, f"grow-create-{tag.replace(' ', '-')}")
         page.keyboard.press("Escape")
         expect(dialog(page)).to_have_count(0)
@@ -173,17 +174,20 @@ class GrowingFields(unittest.TestCase):
         task = self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Calibrate the soil probes"}, status=201)
         type(self).ids = {"workspace": ws["id"], "project": project["id"], "task": task["id"]}
 
-    def test_02_chromium_grows_the_fields_by_itself(self) -> None:
+    def test_02_chromium_grows_the_fields(self) -> None:
         self.journey("chromium")
 
-    def test_03_firefox_has_no_field_sizing_and_the_hook_grows_the_fields(self) -> None:
+    def test_03_firefox_grows_the_fields(self) -> None:
         self.journey("firefox")
 
     def test_04_webkit_grows_the_fields(self) -> None:
         self.journey("webkit")
 
     def test_05_the_hook_alone_sizes_the_fields_where_the_browser_cannot(self) -> None:
-        self.journey("chromium", fixed=True)
+        """`field-sizing` taken away in each engine: what Firefox before 152, Safari before 26.2 and Chrome before 123 have."""
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                self.journey(engine, fixed=True)
 
     def test_06_a_title_and_a_message_being_edited_grow_too(self) -> None:
         """The same hook serves the Create window's title (a long title wraps and grows) in every engine."""
