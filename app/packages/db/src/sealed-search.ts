@@ -502,7 +502,7 @@ interface Placeholder {
   version: number | null; status: string | null; author_kind: 'human' | 'agent' | null; author_id: string | null; at: Date; at_key: string;
 }
 interface Content { title: string; body: string; number?: number | null; hidden?: boolean }
-/** A page's text as search reads it (C-85): a picture's caption or a file's name, never its `flux:file/<id>` address (as migration 0121's trigger). */
+/** A page's text as search reads it (C-85): a picture's caption or a file's name, never its `flux:file/<id>` address (as migration 0117's trigger). */
 const pageText = (body: string) => body.replace(/!?\[((?:[^\]\\]|\\.)*)\]\(\s*flux:file\/[0-9A-Fa-f-]{36}\s*\)/g, '$1');
 
 const rowsOf = async (db: DbExecutor, table: string, statement: ReturnType<typeof sql>) =>
