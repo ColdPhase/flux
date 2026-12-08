@@ -8,6 +8,8 @@
 - #1641: tapping a notification in the Inbox on the phone goes where it leads without showing that card's actions (Reply, Not now, Done) on
   the way, in any frame after the tap.
 - #1642: the Pinned list opens only when asked: closing it and switching the space's views (Tasks, Wiki) brings the Conversation back without it.
+- History and focus (the review of #1725, with the system's motion on): Back and Forward over a thread and over a task on the Board, a reload
+  between them, a task link closed after a reload, Esc right after opening (also with a Back that arrives late), and the focus's way in and out.
 
 Runs through scripts/check_ui.sh; FLUX_UI_BROWSER selects the engine.
 """
@@ -20,7 +22,7 @@ import uuid
 
 from playwright.sync_api import Page, expect, sync_playwright
 
-from phone_audit import call, window
+from phone_audit import UA_DEVICES, call, window
 from test_app_shell import ORIGIN, UI_BROWSER, UPSTREAM, start_forwarder
 
 STAMP = uuid.uuid4().hex[:8]
@@ -115,6 +117,18 @@ class SheetsAndPanels(unittest.TestCase):
     def page(self, *, computer: bool = False) -> Page:
         width, height = (1440, 900) if computer else (390, 844)
         context = window(self.pw, self.browser, UI_BROWSER, ORIGIN, self.world["states"]["ada"], width, height, kind="computer" if computer else "phone")
+        context.add_init_script(SLOW_BACK)
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    def moving_page(self, *, computer: bool = False) -> Page:
+        """As `page`, with the system's motion on: the sheets and panels start to move, and what waits for the motion does."""
+        width, height = (1440, 900) if computer else (390, 844)
+        options: dict = {"base_url": ORIGIN, "viewport": {"width": width, "height": height}, "storage_state": self.world["states"]["ada"],
+                         "device_scale_factor": 1, "reduced_motion": "no-preference", "color_scheme": "light", "service_workers": "block"}
+        if not computer:
+            options.update(user_agent=self.pw.devices[UA_DEVICES[(UI_BROWSER, "phone")]]["user_agent"], has_touch=True, is_mobile=True)
+        context = self.browser.new_context(**options)
         context.add_init_script(SLOW_BACK)
         self.addCleanup(context.close)
         return context.new_page()
@@ -273,6 +287,134 @@ class SheetsAndPanels(unittest.TestCase):
     def test_08_pinned_stays_closed_across_the_views(self) -> None:
         self.pinned_closed_then_views(self.page(computer=True), phone=False)
         self.pinned_closed_then_views(self.page(), phone=True)
+
+    # -------------------------------------------- history and focus of panels and sheets (#1725 review)
+
+    def into_conversation(self, page: Page) -> None:
+        """Spaces, then the space's Conversation: the entry before it is Spaces."""
+        page.goto("/projects")
+        page.get_by_role("link", name=re.compile("Community garden sensors")).first.click()
+        expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+        expect(page.locator(".convo-replies__open").first).to_be_visible()
+
+    def test_09_back_and_forward_over_a_thread(self) -> None:
+        for computer in (True, False):
+            with self.subTest(computer=computer):
+                page = self.moving_page(computer=computer)
+                composer = page.locator("#thread-composer")
+                self.into_conversation(page)
+                page.locator(".convo-replies__open").first.click()
+                expect(page).to_have_url(re.compile(r"/conversations/"))
+                expect(composer).to_be_visible()
+                for _ in range(2):
+                    page.go_back()
+                    expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+                    expect(composer).to_have_count(0)
+                    page.go_forward()
+                    expect(page).to_have_url(re.compile(r"/conversations/"))
+                    expect(composer).to_be_visible()
+                    expect(page.locator("#details").get_by_text(REPLY)).to_be_visible()
+                page.locator("#details").get_by_role("button", name=re.compile("^Close (replies|details)")).first.click()
+                expect(composer).to_have_count(0)
+                expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+                page.go_back()
+                expect(page).to_have_url(re.compile(r"/projects$"))
+
+    def test_10_back_forward_and_reload_over_a_task_on_the_board(self) -> None:
+        for computer in (True, False):
+            with self.subTest(computer=computer):
+                page = self.moving_page(computer=computer)
+                self.into_tasks(page)
+                self.card_button(page, TASKS[0]).click()
+                expect(self.heading(page, TASKS[0])).to_be_visible()
+                if not computer:
+                    page.locator("#details").get_by_role("button", name="Close details").click()
+                    expect(self.heading(page, TASKS[0])).to_have_count(0)
+                    page.go_forward()
+                    expect(self.heading(page, TASKS[0])).to_be_visible()
+                else:
+                    # A second task over the first takes its entry (#1660): Back then closes the panel, never shows the first again.
+                    self.card_button(page, TASKS[1]).click()
+                    expect(self.heading(page, TASKS[1])).to_be_visible()
+                    expect(self.heading(page, TASKS[0])).to_have_count(0)
+                    page.go_back()
+                    self.no_panel(page)
+                    page.go_forward()
+                    expect(self.heading(page, TASKS[1])).to_be_visible()
+                shown = TASKS[1] if computer else TASKS[0]
+                # Reload names the task by its address; Back from it closes it and stays on the Board, Forward opens it again.
+                page.reload()
+                expect(self.heading(page, shown)).to_be_visible()
+                page.go_back()
+                expect(page).to_have_url(re.compile(rf"/projects/{self.project}/tasks$"))
+                expect(page.locator(".tb-card").first).to_be_visible()
+                page.wait_for_timeout(800)
+                self.no_panel(page)
+                page.go_forward()
+                expect(self.heading(page, shown)).to_be_visible()
+                page.go_back()
+                self.no_panel(page)
+                page.go_back()
+                expect(page).to_have_url(re.compile(r"/projects$"))
+
+    def test_11_a_task_link_reloaded_then_closed_leaves_no_stray_entry(self) -> None:
+        for computer in (True, False):
+            with self.subTest(computer=computer):
+                page = self.moving_page(computer=computer)
+                page.goto("/projects")
+                expect(page.get_by_role("link", name=re.compile("Community garden sensors")).first).to_be_visible()
+                page.goto(f"/projects/{self.project}/tasks?open=work:{self.world['ids'][TASKS[2]]}")
+                expect(self.heading(page, TASKS[2])).to_be_visible()
+                page.reload()
+                expect(self.heading(page, TASKS[2])).to_be_visible()
+                page.locator("#details").get_by_role("button", name="Close details").click()
+                self.no_panel(page)
+                page.wait_for_timeout(800)
+                self.no_panel(page)
+                page.go_back()
+                expect(page).to_have_url(re.compile(r"/projects$"))
+
+    def test_12_esc_and_the_close_button_right_after_opening(self) -> None:
+        for computer in (True, False):
+            for slow in (False, True):
+                with self.subTest(computer=computer, slow_back=slow):
+                    page = self.moving_page(computer=computer)
+                    self.into_tasks(page)
+                    if slow:
+                        page.evaluate("window.__slowBack = true")
+                    # The task's panel is up at once and its address follows: a key or a tap before it arrives still closes it, once.
+                    self.card_button(page, TASKS[3]).click()
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(3000 if slow else 1200)
+                    self.no_panel(page)
+                    expect(page).to_have_url(re.compile(rf"/projects/{self.project}/tasks$"))
+                    page.evaluate("window.__slowBack = false")
+                    page.go_back()
+                    expect(page).to_have_url(re.compile(r"/projects$"))
+                    # The same for a thread, and for the card tapped twice.
+                    self.into_conversation(page)
+                    if slow:
+                        page.evaluate("window.__slowBack = true")
+                    page.locator(".convo-replies__open").first.click()
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(3000 if slow else 1200)
+                    expect(page.locator("#thread-composer")).to_have_count(0)
+                    expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+
+    def test_13_esc_closes_a_task_opened_from_a_card_and_the_computer_keeps_the_focus_on_it(self) -> None:
+        for computer in (True, False):
+            with self.subTest(computer=computer):
+                page = self.moving_page(computer=computer)
+                self.into_tasks(page)
+                card = self.card_button(page, TASKS[0])
+                card.click()
+                expect(self.heading(page, TASKS[0])).to_be_visible()
+                # Focus is inside the panel or the sheet, so Esc is heard there.
+                page.wait_for_function("!!document.activeElement && !!document.activeElement.closest('#details, .ui-overlay')")
+                page.keyboard.press("Escape")
+                self.no_panel(page)
+                if computer:
+                    expect(card).to_be_focused()
 
 
 if __name__ == "__main__":
