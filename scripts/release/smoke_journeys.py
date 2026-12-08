@@ -183,8 +183,7 @@ def schema(client: Client) -> int:
 
 def has_languages(client: Client, company: str) -> bool:
     """Whether this release has the company's languages (C-84, #1586): its route answers. Not a schema number: a migration is renumbered to the next free one when it merges."""
-    status, _ = client.raw("GET", f"/api/v1/workspaces/{company}/languages")
-    return status == 200
+    return client.status("GET", f"/api/v1/workspaces/{company}/languages") == 200
 
 
 def item_version(item: dict[str, Any]) -> str:
