@@ -448,8 +448,10 @@ export function workRows(db: DbExecutor) {
     },
 
     async findWork(id: string, options: { lock?: boolean } = {}) {
-      const query = db.select(workColumns).from(w).where(eq(w.id, id));
-      const [row] = options.lock ? await query.for('update') : await query;
+      // Locked by a statement of its own, and read by the next (#1669): a statement that waits for the lock gets the task row as it is now
+      // but the owners rows as they were when it began, so a change of owners that committed meanwhile would be missing from the list.
+      if (options.lock) await db.select({ id: w.id }).from(w).where(eq(w.id, id)).for('update');
+      const [row] = await db.select(workColumns).from(w).where(eq(w.id, id));
       return row ? toWorkRecord(await openedWork(db, row)) : null;
     },
     async findWorks(ids: readonly string[]) {

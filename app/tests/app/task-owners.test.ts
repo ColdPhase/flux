@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { taskActivityPath, WORK_LIMITS, workItemPath, type Agent, type InboxResponse, type Page, type ProjectWorkView, type TaskActivityPage, type WorkItem } from '@flux/contracts';
 import { ownersHandedBack } from '@flux/core';
+import { workRows } from '@flux/db';
+import { db, pool } from './support/db.js';
 import { addMember, expectStatus, person, project, workspace, type Person } from './support/people.js';
 import { waitFor } from './support/wait.js';
 
@@ -90,6 +92,29 @@ describe('a task has several owners (#1669)', () => {
     const task = await post<WorkItem>(ada, `/api/v1/projects/${space.id}/work`, { title: 'Water the plants', owners: [human(ada)] });
     const nobody = await changed(ada, task, { owners: [] });
     assert.deepEqual(nobody.owners, []);
+  });
+
+  test('a locked read of a task lists the owners a change committed while it waited for the lock', async () => {
+    const [ada, kai, lee] = await Promise.all(['owners-lock-ada', 'owners-lock-kai', 'owners-lock-lee'].map(person));
+    const ws = await workspace(ada, 'Owner locks');
+    for (const member of [kai, lee]) await addMember(ada, ws.id, member, 'member');
+    const space = await project(ada, ws.id, 'Held rows', 'workspace');
+    const task = await post<WorkItem>(ada, `/api/v1/projects/${space.id}/work`, { title: 'Fold the tents', owners: [human(kai)] });
+    const scope = (await pool.query<{ workspace_id: string; project_id: string }>('SELECT workspace_id, project_id FROM project_work_items WHERE id = $1', [task.id])).rows[0]!;
+    const other = await pool.connect();
+    try {
+      // Another session adds Lee and has not committed: the read waits for the task row it holds, and its owners must be read after that.
+      await other.query('BEGIN');
+      await other.query('UPDATE project_work_items SET version = version + 1 WHERE id = $1', [task.id]);
+      await other.query('INSERT INTO project_work_owners (workspace_id, project_id, work_id, "position", user_id) VALUES ($1, $2, $3, 1, $4)',
+        [scope.workspace_id, scope.project_id, task.id, lee.id]);
+      const read = db.transaction((tx) => workRows(tx).findWork(task.id, { lock: true }));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await other.query('COMMIT');
+      const found = await read;
+      assert.equal(found?.version, task.version + 1, 'the task as the other session left it');
+      assert.deepEqual(found?.owners.map((owner) => owner.id), [kai.id, lee.id], 'with the owners it added');
+    } finally { other.release(); }
   });
 
   test('an agent hands a task back: its person takes its place, added last, once, and the other owners stay', () => {

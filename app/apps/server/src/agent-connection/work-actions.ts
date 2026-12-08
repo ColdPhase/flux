@@ -114,7 +114,7 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
       waitingFor: waitingFor.nullable().optional(), waitingOnDecisionId: waitingOnDecisionId.nullable().optional(), waitingOnTaskId: waitingOnTaskId.nullable().optional(),
       dueOn: dueOn.nullable().optional(),
       owners: owners.describe('Optional: everyone who is to do it, each a person of this space by name or user id. It replaces the people who own the '
-        + 'task; [] leaves it to nobody. Adding anyone but your owner waits for your owner\'s OK.').optional(),
+        + 'task; [] leaves it to nobody. On your owner\'s task a person you add is told at once; on anyone else\'s the change waits for your owner\'s OK.').optional(),
       dropped: z.boolean().optional().describe('With status done: the task was dropped, not finished.'),
       cameOfIt: z.string().max(WORK_LIMITS.cameOfIt).nullable().optional().describe('With status done: one line, what came of it. It is also written in the task\'s discussion.'),
       criteria: criteria.optional(), dependencyIds: dependencyIds.optional(),
