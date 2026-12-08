@@ -10,7 +10,14 @@ import type { Database } from '../handles.js';
 export const FILE_TEXT_CHANNEL = 'flux_file_text';
 
 /** A file the worker is to read. */
-export interface FileTextJob { fileId: string; workspaceId: string; name: string; size: number; attempts: number }
+export interface FileTextJob { fileId: string; workspaceId: string; name: string; size: number; attempts: number;
+  /** The page a PDF without text is read on from (C-69, #1658): 1 for a file read from its start, a later page for its next batch. */
+  fromPage: number;
+  /** C-70: OCR read the file's earlier pages (its `ocr_state` is set), so its next batch is read by OCR too. */
+  ocrRead: boolean }
+
+/** What the earlier batches of a PDF without text kept (#1658): its last text part, its characters and its pictures' bytes. */
+export interface FileTextSoFar { parts: number; chars: number; pictureBytes: number }
 
 /** One part of a file's text, as the chunker made it. */
 export interface FileTextPart { part: number; page: number | null; text: string }
@@ -20,7 +27,15 @@ export interface FilePagePicture { page: number; width: number; height: number; 
 /** What the worker's read found besides text: a PDF without text, and its pages' pictures. */
 export interface FileTextRead { pictures: readonly FilePagePicture[]; noText: boolean;
   /** C-70: OCR read this file, and kept its text (`text`) or found nothing confident (`none`); absent when OCR did not read it. */
-  ocr?: 'text' | 'none' }
+  ocr?: 'text' | 'none';
+  /**
+   * C-69 (#1658): a batch of a PDF without text, read from page `from`. A batch from page 1 replaces what the file had; a later one adds its
+   * pictures and its parts (numbered after the earlier ones) to the earlier batches'. With `next` the file's job goes on from that page, behind
+   * the files queued meanwhile; without it the job ends.
+   */
+  from?: number; next?: number | null;
+  /** The pages of the PDF, kept when the upload could not count them. */
+  pages?: number }
 
 /** What a person or an agent may be told about the text of a file. */
 export interface FileTextLocated {
@@ -53,16 +68,17 @@ export function fileTextRows(db: Database) {
               WHERE j.attempts < ${maxAttempts} AND (j.claimed_at IS NULL OR j.claimed_at < now() - make_interval(secs => ${leaseMs / 1000}))
               ORDER BY j.queued_at, j.file_id LIMIT 1 FOR UPDATE SKIP LOCKED)
             UPDATE file_text_jobs j SET claimed_at = now(), attempts = j.attempts + 1 FROM next WHERE j.file_id = next.file_id
-            RETURNING j.file_id::text AS file_id, j.attempts`)).rows[0] as { file_id: string; attempts: number } | undefined;
+            RETURNING j.file_id::text AS file_id, j.attempts, j.from_page`)).rows[0] as { file_id: string; attempts: number; from_page: number } | undefined;
           if (!claimed) return 'none' as const;
-          const file = (await tx.execute(sql`SELECT f.workspace_id::text AS workspace_id, f.name, f.size FROM project_files f
+          const file = (await tx.execute(sql`SELECT f.workspace_id::text AS workspace_id, f.name, f.size, f.ocr_state IS NOT NULL AS ocr_read FROM project_files f
             WHERE f.id = ${claimed.file_id}::uuid AND f.state = 'ready' AND f.published_at IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR f.run_id IS NOT NULL)
-              AND f.size IS NOT NULL AND NOT workspace_sealed(f.workspace_id)`)).rows[0] as { workspace_id: string; name: string; size: number } | undefined;
+              AND f.size IS NOT NULL AND NOT workspace_sealed(f.workspace_id)`)).rows[0] as { workspace_id: string; name: string; size: number; ocr_read: boolean } | undefined;
           if (!file) {
             await tx.execute(sql`DELETE FROM file_text_jobs WHERE file_id = ${claimed.file_id}::uuid`);
             return 'gone' as const;
           }
-          return { fileId: claimed.file_id, workspaceId: file.workspace_id, name: file.name, size: file.size, attempts: claimed.attempts };
+          return { fileId: claimed.file_id, workspaceId: file.workspace_id, name: file.name, size: file.size, attempts: claimed.attempts, fromPage: claimed.from_page,
+            ocrRead: file.ocr_read };
         });
         if (job === 'none') return null;
         if (job !== 'gone') return job;
@@ -103,18 +119,40 @@ export function fileTextRows(db: Database) {
       return row?.ms == null ? null : Number(row.ms);
     },
 
+    /** What the earlier batches of a PDF without text kept (#1658): the next batch's parts follow them, and its pictures fit in what is left. */
+    async soFar(fileId: string): Promise<FileTextSoFar> {
+      return (await db.execute(sql`SELECT
+          greatest((SELECT coalesce(max(version), 0) FROM search_documents WHERE kind = 'file' AND object_id = ${fileId} AND version >= 1),
+            (SELECT coalesce(max(part), 0) FROM agent_chat_file_text WHERE file_id = ${fileId}::uuid))::int AS parts,
+          ((SELECT coalesce(sum(length(body)), 0) FROM search_documents WHERE kind = 'file' AND object_id = ${fileId} AND version >= 1)
+            + (SELECT coalesce(sum(length(body)), 0) FROM agent_chat_file_text WHERE file_id = ${fileId}::uuid))::int AS chars,
+          (SELECT coalesce(sum(octet_length(png)), 0) FROM file_page_pictures WHERE file_id = ${fileId}::uuid)::bigint AS picture_bytes`)).rows
+        .map((row) => { const r = row as { parts: number; chars: number; picture_bytes: string }; return { parts: r.parts, chars: r.chars, pictureBytes: Number(r.picture_bytes) }; })[0]!;
+    },
+
+    /** Whether the worker has yet to read a file, or the rest of its pages (#1658). */
+    async pending(fileId: string): Promise<boolean> {
+      return (await db.execute(sql`SELECT 1 FROM file_text_jobs WHERE file_id = ${fileId}::uuid`)).rows.length > 0;
+    },
+
     /**
      * Replaces the text rows of a file with these parts and ends its job, in one transaction that holds the file's row (share): a file deleted
      * in the meantime has no row to lock, and one being deleted waits for this write. False when the file is gone or was never indexable.
      */
     async store(fileId: string, parts: readonly FileTextPart[], read: FileTextRead = { pictures: [], noText: false }): Promise<boolean> {
+      // A later batch of a PDF without text (#1658) adds to the earlier ones; any other read replaces what the file had.
+      const from = read.from ?? 1;
       // A PDF without text (C-69, #1557): its mark and its pages' pictures, replaced with its text in the same transaction.
       const keepRead = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
         await tx.execute(sql`UPDATE project_files SET no_text = ${read.noText} WHERE id = ${fileId}::uuid AND no_text IS DISTINCT FROM ${read.noText}`);
         if (read.ocr) await tx.execute(sql`UPDATE project_files SET ocr_state = ${read.ocr} WHERE id = ${fileId}::uuid`);
-        await tx.execute(sql`DELETE FROM file_page_pictures WHERE file_id = ${fileId}::uuid`);
+        if (read.pages) await tx.execute(sql`UPDATE project_files SET page_count = ${read.pages} WHERE id = ${fileId}::uuid AND page_count IS NULL`);
+        await tx.execute(sql`DELETE FROM file_page_pictures WHERE file_id = ${fileId}::uuid AND page >= ${from}`);
         for (const picture of read.pictures) await tx.execute(sql`INSERT INTO file_page_pictures (file_id, page, width, height, png)
           VALUES (${fileId}::uuid, ${picture.page}, ${picture.width}, ${picture.height}, ${picture.png})`);
+        // Its job ends, or goes on from the next page behind the files queued meanwhile, tried afresh.
+        if (read.next) await tx.execute(sql`UPDATE file_text_jobs SET from_page = ${read.next}, queued_at = now(), claimed_at = NULL, attempts = 0 WHERE file_id = ${fileId}::uuid`);
+        else await tx.execute(sql`DELETE FROM file_text_jobs WHERE file_id = ${fileId}::uuid`);
       };
       return db.transaction(async (tx) => {
         // A file of an agent's chat (#1438, C-64): its text is kept for that chat's runs only, never as a search row.
@@ -122,7 +160,7 @@ export function fileTextRows(db: Database) {
             WHERE f.id = ${fileId}::uuid AND f.agent_id IS NOT NULL AND f.run_id IS NOT NULL AND f.state = 'ready' AND NOT workspace_sealed(f.workspace_id) FOR SHARE OF f`)).rows[0] as
           { workspace_id: string; agent_id: string } | undefined;
         if (chat) {
-          await tx.execute(sql`DELETE FROM agent_chat_file_text WHERE file_id = ${fileId}::uuid`);
+          if (from === 1) await tx.execute(sql`DELETE FROM agent_chat_file_text WHERE file_id = ${fileId}::uuid`);
           if (parts.length) {
             const payload = JSON.stringify(parts.map((part) => ({ part: part.part, page: part.page, text: part.text })));
             await tx.execute(sql`INSERT INTO agent_chat_file_text (file_id, part, workspace_id, agent_id, page, body)
@@ -130,7 +168,6 @@ export function fileTextRows(db: Database) {
               FROM jsonb_array_elements(${payload}::jsonb) p`);
           }
           await keepRead(tx);
-          await tx.execute(sql`DELETE FROM file_text_jobs WHERE file_id = ${fileId}::uuid`);
           return true;
         }
         // A space's file is audienced by its space (`project:<id>`, its conversation the parent); a direct message's (C-64 (3)) by its conversation
@@ -143,7 +180,7 @@ export function fileTextRows(db: Database) {
           { workspace_id: string; project_id: string | null; dm_id: string | null; name: string; at: string; uploader_id: string | null; agent_id: string | null; conversation_id: string } | undefined;
         if (!file) return false;
         const audience = file.dm_id !== null ? `dm:${file.dm_id}` : `project:${file.project_id}`;
-        await tx.execute(sql`DELETE FROM search_documents WHERE kind = 'file' AND object_id = ${fileId} AND version >= 1`);
+        if (from === 1) await tx.execute(sql`DELETE FROM search_documents WHERE kind = 'file' AND object_id = ${fileId} AND version >= 1`);
         if (parts.length) {
           const payload = JSON.stringify(parts.map((part) => ({ part: part.part, page: part.page, text: part.text })));
           await tx.execute(sql`INSERT INTO search_documents (doc_key, kind, workspace_id, audience_key, project_id, object_id, parent_id, version, page, status, title, body,
@@ -155,7 +192,6 @@ export function fileTextRows(db: Database) {
             ON CONFLICT (doc_key) DO UPDATE SET page = EXCLUDED.page, title = EXCLUDED.title, body = EXCLUDED.body, at = EXCLUDED.at`);
         }
         await keepRead(tx);
-        await tx.execute(sql`DELETE FROM file_text_jobs WHERE file_id = ${fileId}::uuid`);
         return true;
       });
     },

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { agentChatFilesPath, type MessageFile, type StagedFile } from '@flux/contracts';
 import { CHAT_FILES_LINE } from '@flux/core';
@@ -10,7 +12,7 @@ import { db, pool } from './support/db.js';
 import { expectStatus, removeMember, type Person } from './support/people.js';
 import { assistantScene, human, result, text, type AssistantScene } from './support/assistant-scene.js';
 import { jpeg, png } from './support/pictures.js';
-import { pdfOfPictures } from './support/file-text.js';
+import { pdfOfPictures, type PicturePage } from './support/file-text.js';
 import { agentConnection } from './support/mcp-actions.js';
 import { mcp } from './support/mcp.js';
 import { startPiRuntime, type PiRuntime } from './support/pi-runtime.js';
@@ -35,8 +37,8 @@ async function stage(who: Person, path: string, name: string, bytes: Uint8Array)
  * The suites' worker reads every chat or space file as it is sent, by OCR too (C-70, FLUX_FILE_OCR=on in compose.test.yaml): a test that
  * writes what the reader keeps of a file waits until the worker is done with it, so its own rows are the last ones.
  */
-async function readByWorker(fileId: string) {
-  for (let waited = 0; waited < 60_000; waited += 100) {
+async function readByWorker(fileId: string, within = 60_000) {
+  for (let waited = 0; waited < within; waited += 100) {
     const [row] = (await pool.query(`SELECT f.ocr_state, EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS queued FROM project_files f WHERE f.id = $1`, [fileId])).rows as
       { ocr_state: string | null; queued: boolean }[];
     if (row && row.ocr_state !== null && !row.queued) return;
@@ -148,13 +150,36 @@ describe('files in an agent\'s private chat', () => {
     // C-70: a model that sees pictures can look at one page of a scan with flux_view_image (when its text came by OCR, say).
     const page = await live.raw('tools/call', { name: 'flux_view_image', arguments: { fileId: scan.body.id, page: 1 } });
     assert.match(JSON.stringify(page.message), /"type":"image".*"mimeType":"image\/png"/, text(page.message));
-    assert.match(text((await live.raw('tools/call', { name: 'flux_view_image', arguments: { fileId: scan.body.id, page: 2 } })).message), /no picture of this page/);
+    assert.match(text((await live.raw('tools/call', { name: 'flux_view_image', arguments: { fileId: scan.body.id, page: 2 } })).message), /That file has 1 page\./);
     // The run's tools are read on every call: without flux_view_image it is a run whose model does not see pictures.
     await pool.query(`UPDATE personal_runs SET run_tools = array_remove(run_tools, 'flux_view_image') WHERE id = $1`, [blind.run.id]);
     const read = await live.raw('tools/call', { name: 'flux_read_file', arguments: { fileId: scan.body.id } });
     assert.match(text(read.message), /You cannot look at pictures, so tell the person you cannot read it/);
     assert.doesNotMatch(JSON.stringify(read.message), /"type":"image"/);
     await scene.complete(blind.run.id);
+  });
+
+  test('#1658: a 22-page PDF without text, read by the worker ten pages a job: the run looks at page 22, and OCR read every page of it', async () => {
+    // A plan exported as pictures: an invoice-like page first and last (the OCR fixture), small pictures between them.
+    const invoice = readFileSync(join(import.meta.dirname, 'fixtures', 'ocr', 'faktura.jpg'));
+    const pages: PicturePage[] = Array.from({ length: 22 }, (_, index) => index === 0 || index === 21
+      ? { kind: 'jpeg', bytes: invoice, width: 1000, height: 420, grey: true } : { kind: 'jpeg', bytes: jpeg(), width: 16, height: 8 });
+    const scan = await stage(scene.owner, agentChatFilesPath(scene.agentId), 'plan-22.pdf', pdfOfPictures(pages));
+    const started = await runs.invoke(human(scene.owner), chat(), { clientRunId: randomUUID(), kind: 'ask', prompt: 'What does the plan say?', attachmentIds: [scan.body.id] });
+    await readByWorker(scan.body.id, 180_000);
+    const kept = (await pool.query('SELECT page FROM file_page_pictures WHERE file_id = $1 ORDER BY page', [scan.body.id])).rows.map((row) => row.page as number);
+    assert.deepEqual(kept, Array.from({ length: 22 }, (_, index) => index + 1), 'a picture of every page');
+    const live = await scene.liveOf(started.run.id);
+    const page = await live.raw('tools/call', { name: 'flux_view_image', arguments: { fileId: scan.body.id, page: 22 } });
+    assert.match(JSON.stringify(page.message), /"type":"image".*"mimeType":"image\/png"/, text(page.message));
+    assert.match(text(page.message), /Page 22 of "plan-22\.pdf" \(1000×420\)/);
+    assert.match(text((await live.raw('tools/call', { name: 'flux_view_image', arguments: { fileId: scan.body.id, page: 23 } })).message), /That file has 22 pages\./);
+    // OCR (on in the suites' worker) read the pages of every batch: the first page's text and the last's, each under its page.
+    const read = text((await live.raw('tools/call', { name: 'flux_read_file', arguments: { fileId: scan.body.id } })).message);
+    assert.match(read, /\[Page 1\]\\nFaktura nr 2026\/11\/17/);
+    assert.match(read, /\[Page 22\]\\nFaktura nr 2026\/11\/17/);
+    assert.doesNotMatch(read, /still reading/);
+    await scene.complete(started.run.id);
   });
 
   test('C-70 (#1575): a picture whose text Flux read by OCR is read as text by the model in pi, said to be OCR (an attachment reaches the model as a text file does)', async () => {

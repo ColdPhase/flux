@@ -93,8 +93,12 @@ export function docxBytes(paragraphs: string[], extra: { table?: string[][]; tex
   return zipBytes([{ name: '[Content_Types].xml', data: Buffer.from('<Types/>') }, { name: 'word/document.xml', data: Buffer.from(xml) }]);
 }
 
-/** One page of an image-only PDF (C-69): a picture of RGB or grey pixels (Flate), or a JPEG (DCT), drawn over the whole page, and no text. */
-export type PicturePage = { kind: 'rgb' | 'grey'; width: number; height: number } | { kind: 'jpeg'; bytes: Buffer; width: number; height: number; grey?: boolean };
+/**
+ * One page of an image-only PDF (C-69): a picture of RGB or grey pixels (Flate), or a JPEG (DCT), drawn over the whole page, and no text; or a
+ * page with nothing drawn on it (a page drawn as vector shapes has no picture either).
+ */
+export type PicturePage = { kind: 'rgb' | 'grey'; width: number; height: number } | { kind: 'jpeg'; bytes: Buffer; width: number; height: number; grey?: boolean }
+  | { kind: 'blank' };
 /**
  * A PDF whose pages are pictures only (#1557: what macOS's "Quartz PDFContext" makes of an exported map, a scan): no font, no text. A Flate
  * picture is a pattern of bands, so a scaled-down copy can be checked by its colours: RGB pictures have a red left half and a blue right one.
@@ -105,8 +109,13 @@ export function pdfOfPictures(pages: PicturePage[]): Buffer {
   const add = (body: Buffer | string) => { objects.push(typeof body === 'string' ? Buffer.from(body, 'latin1') : body); return objects.length; };
   const stream = (dictionary: string, bytes: Buffer) => Buffer.concat([Buffer.from(`${dictionary.replace(/>>$/, `/Length ${bytes.length} >>`)}\nstream\n`, 'latin1'), bytes, Buffer.from('\nendstream', 'latin1')]);
   const kids: number[] = [];
-  const pagesId = pages.length * 3 + 1;
+  const pagesId = pages.reduce((sum, page) => sum + (page.kind === 'blank' ? 2 : 3), 0) + 1;
   for (const page of pages) {
+    if (page.kind === 'blank') {
+      const contents = add(stream('<< >>', Buffer.from('q Q', 'latin1')));
+      kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Contents ${contents} 0 R >>`));
+      continue;
+    }
     let image: number;
     if (page.kind === 'jpeg') image = add(stream(`<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /${page.grey ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode >>`, page.bytes));
     else {

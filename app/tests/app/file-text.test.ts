@@ -334,6 +334,55 @@ describe('agents find the text inside files and read an excerpt of it (C-63)', (
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM file_page_pictures WHERE file_id = $1', [fileId])).rows[0].n, 0);
   });
 
+  test('#1658: a PDF without text of 150 pages keeps the pictures of its pages up to 100, read ten a job; the agent is told "pages 1–100 of 150"', async () => {
+    // Pages 1, 50, 100, 101 and 150 show a picture; the others are drawn without one.
+    const shown = [1, 50, 100, 101, 150];
+    const pages: PicturePage[] = Array.from({ length: 150 }, (_, index) => shown.includes(index + 1) ? { kind: 'grey', width: 40 + index, height: 30 } : { kind: 'blank' });
+    const sent = await send(lead, spaceId, [{ name: 'plan-150.pdf', bytes: pdfOfPictures(pages) }]);
+    const fileId = sent.fileIds[0]!;
+    await settled(sent.fileIds);
+    const kept = (await pool.query('SELECT page, width FROM file_page_pictures WHERE file_id = $1 ORDER BY page', [fileId])).rows as { page: number; width: number }[];
+    assert.deepEqual(kept.map((row) => [row.page, row.width]), [[1, 40], [50, 89], [100, 139]], 'every page up to 100 that shows a picture, and none after');
+    assert.deepEqual((await pool.query('SELECT no_text, page_count FROM project_files WHERE id = $1', [fileId])).rows[0], { no_text: true, page_count: 150 });
+    const read = (await call('flux_read_file', { fileId })).message as { result: { content: { type: string; text?: string }[]; isError?: boolean } };
+    assert.notEqual(read.result.isError, true, JSON.stringify(read).slice(0, 500));
+    const told = JSON.parse(read.result.content[0]!.text!) as { pages: number; nextOffset: number | null; note: string };
+    assert.equal(told.pages, 150);
+    assert.equal(told.nextOffset, null);
+    assert.match(told.note, /^This PDF has no text \(a scan or a picture\)\. Flux keeps pages 1–100 of 150 only\. Pictures of pages 1, 50, 100 follow\. What they show/);
+    assert.deepEqual(read.result.content.slice(1).map((part) => part.type), ['image', 'image', 'image']);
+  });
+
+  test('#1658 upgrade: migration 0117 reads v0.2.2\'s PDFs without text of more than ten pages on from page 11; their first ten pages stay as they are', async () => {
+    const pages: PicturePage[] = Array.from({ length: 14 }, (_, index) => ({ kind: 'grey', width: 40 + index, height: 30 }));
+    const sent = await send(lead, spaceId, [{ name: 'scan-14.pdf', bytes: pdfOfPictures(pages) }, { name: 'scan-4.pdf', bytes: pdfOfPictures(pages.slice(0, 4)) },
+      { name: 'text-14.pdf', bytes: pdfBytes(pages.map((_, index) => `Page ${index + 1} of the handbook.`)) }]);
+    const [longId] = sent.fileIds as [string, string, string];
+    await settled(sent.fileIds);
+    const pictures = async () => (await pool.query('SELECT page, png FROM file_page_pictures WHERE file_id = $1 ORDER BY page', [longId])).rows as { page: number; png: Buffer }[];
+    // As v0.2.2 left it: the pictures of its first ten pages only.
+    await pool.query('DELETE FROM file_page_pictures WHERE file_id = $1 AND page > 10', [longId]);
+    const first = await pictures();
+    assert.deepEqual(first.map((row) => row.page), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    // The migration's own statement for the files that are there.
+    const migration = readFileSync(join(import.meta.dirname, '../../packages/db/migrations/0117_pdf_pictures_every_page.sql'), 'utf8');
+    const requeue = migration.slice(migration.indexOf('-- The PDFs v0.2.2 read without text'));
+    assert.ok(requeue.startsWith('-- The PDFs') && requeue.includes('INSERT INTO file_text_jobs'));
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(requeue);
+      const queued = (await client.query('SELECT file_id::text, from_page FROM file_text_jobs WHERE file_id = ANY($1::uuid[])', [sent.fileIds])).rows as { file_id: string; from_page: number }[];
+      assert.deepEqual(queued, [{ file_id: longId, from_page: 11 }], 'only the PDF without text of more than ten pages, from page 11');
+      await client.query('COMMIT');
+    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; } finally { client.release(); }
+    await worker.tick();
+    await settled(sent.fileIds);
+    const after = await pictures();
+    assert.deepEqual(after.map((row) => row.page), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    for (const row of first) assert.ok(after.find((kept) => kept.page === row.page)!.png.equals(row.png), `page ${row.page} as it was`);
+  });
+
   test('C-70 (#1575): OCR reads a scan and a picture in Polish; people and agents find them by a word, flux_read_file reads their text, a landscape keeps nothing', async () => {
     // Fixtures (tests/app/fixtures/ocr, rendered with ImageMagick and DejaVu Sans, 2026-11-20): five lines of Polish with diacritics, as a PNG
     // and a JPEG, and a 400×300 plasma fractal with no text.
