@@ -242,12 +242,18 @@
   .lv-tile__full { display: none; }
   .lv-tile__first { display: inline; }
 }
-.lv-tile__pin, .lv-tile__unpin {
-  position: absolute; top: 10px; right: 10px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; min-height: 32px;
-  border-radius: var(--r-pill); background: rgba(14, 15, 17, .72); color: #f2f2f4; opacity: 0; transition: opacity var(--dur-1) var(--ease-out);
+/* Pin is the system's IconButton and Unpin its Button, laid over a tile (C-87): the corner, the dark chip and the reveal are drawn here, the
+   shapes and states are the system's (the icon button is round). The rules are one class deeper than the system's, so the hover and the
+   small button's coarse-pointer height do not undo them. */
+.lv-stage .lv-tile .lv-tile__pin, .lv-stage .lv-tile .lv-tile__unpin {
+  position: absolute; top: 10px; right: 10px; z-index: 1; min-width: 32px; min-height: 32px;
+  background: rgba(14, 15, 17, .72); color: #f2f2f4; opacity: 0; transition: opacity var(--dur-1) var(--ease-out);
 }
-.lv-tile__unpin { padding: 0 10px 0 8px; font-size: var(--fs-sm); font-weight: 500; opacity: 1; }
-.lv-tile:hover .lv-tile__pin, .lv-tile:focus-within .lv-tile__pin, .lv-tile.is-tapped .lv-tile__pin { opacity: 1; }
+@media (hover: hover) { .lv-stage .lv-tile .lv-tile__pin:hover, .lv-stage .lv-tile .lv-tile__unpin:hover { background: rgba(14, 15, 17, .9); color: #f2f2f4; } }
+.lv-stage .lv-tile .lv-tile__pin { width: 32px; height: 32px; }
+.lv-stage .lv-tile .lv-tile__unpin { gap: 4px; padding: 0 10px 0 8px; border-radius: var(--r-pill); font-size: var(--fs-sm); opacity: 1; }
+.lv-tile__unpin svg { width: 12px; height: 12px; }
+.lv-stage .lv-tile:hover .lv-tile__pin, .lv-stage .lv-tile:focus-within .lv-tile__pin, .lv-stage .lv-tile.is-tapped .lv-tile__pin { opacity: 1; }
 .lv-tile--more { background: var(--el); box-shadow: var(--sh-card); color: var(--t2); font-size: var(--fs-lg); font-weight: 600; }
 
 /* Grid: 2 × 2, 3 × 3 or 4 × 4 by the number of people (a row for one or two); the cells share the body. */
@@ -344,7 +350,7 @@
   .lv-side > :last-child { margin-bottom: 0; margin-right: auto; }
   .lv-side > .lv-tile { flex: 1 0 72px; max-width: 120px; aspect-ratio: 3 / 4; }
   .lv-side .lv-tile__name { left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 2px 6px; font-size: var(--fs-xs); }
-  .lv-side .lv-tile__pin { top: 4px; right: 4px; min-width: 28px; min-height: 28px; }
+  .lv-stage .lv-side .lv-tile .lv-tile__pin { top: 4px; right: 4px; width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
 }
 html[data-callview="open"] .phone-dock { display: none; }
 

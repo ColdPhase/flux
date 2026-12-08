@@ -223,9 +223,9 @@ function TileFrame({ k, video, screen = false, mirror, speaking, big, face, full
         {marks}
       </span>
       {pinned ? (
-        <button type="button" className="lv-tile__unpin" aria-label={`Unpin ${first}`} onClick={onUnpin}><Icon name="pin" size={12} />Unpin</button>
+        <Button variant="quiet" size="sm" icon="pin" className="lv-tile__unpin" aria-label={`Unpin ${first}`} onClick={onUnpin}>Unpin</Button>
       ) : (
-        <button type="button" className="lv-tile__pin" aria-label={pinLabel} data-tip={pinLabel} onClick={onPin}><Icon name="pin" size={14} /></button>
+        <IconButton icon="pin" size={14} label={pinLabel} className="lv-tile__pin" onClick={onPin} />
       )}
     </div>
   );
