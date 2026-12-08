@@ -1,6 +1,6 @@
 import {
-  ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, createLocalVideoTrack, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
-  type LocalTrackPublication, type Participant, type RemoteParticipant, type TrackPublishOptions, type VideoResolution, type RemoteTrack, type RemoteTrackPublication, type TrackPublication,
+  AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, createLocalVideoTrack, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
+  type LocalTrackPublication, type Participant, type RemoteParticipant, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoResolution, type RemoteTrack, type RemoteTrackPublication, type TrackPublication,
 } from 'livekit-client';
 import { canPublishScreen } from './capture.js';
 import { installIceServerNormalizer } from './ice-servers.js';
@@ -23,7 +23,8 @@ export type DeviceKind = 'mic' | 'camera' | 'screen';
 export type ScreenMode = 'text' | 'motion';
 
 /** Capture and publication of each screen mode. */
-const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; contentHint: 'detail' | 'motion'; publish: TrackPublishOptions }> = {
+/** How each screen mode is captured and sent; also what the screen check (`screen-check/`, #1665) sends over its loopback. */
+export const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; contentHint: 'detail' | 'motion'; publish: TrackPublishOptions }> = {
   text: {
     resolution: { width: 2560, height: 1440, frameRate: 15 },
     contentHint: 'detail',
@@ -38,6 +39,14 @@ const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; contentHin
     publish: { degradationPreference: 'maintain-framerate', simulcast: false, screenShareEncoding: { maxBitrate: 10_000_000, maxFramerate: 60 } },
   },
 };
+
+/**
+ * The sound of a shared screen (C-79, #1665; founder direction 2026-11-22, "trzeba poprawić"): the browser offers the shared tab's sound
+ * and, where it can, the system's (`systemAudio: 'include'`). It is sent as heard: no voice processing, which is for a microphone, and
+ * without the sharer's own tab (`restrictOwnAudio`, where the browser knows it), so the call's voices played on the sharer's speakers do
+ * not go back into the call. The sharer never plays it back (`onSubscribed`).
+ */
+export const SCREEN_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true } as const;
 
 const SCREEN_MODE_KEY = 'flux.live.screenMode';
 function storedScreenMode(): ScreenMode {
@@ -79,6 +88,8 @@ export interface MediaPerson {
   mic: boolean;
   camera: VideoRef | null;
   screen: VideoRef | null;
+  /** Their shared screen's sound is playing here (#1665): its own volume sits beside their voice's. */
+  screenSound: boolean;
   joinedAt: number;
 }
 
@@ -100,6 +111,10 @@ export interface MediaSnapshot {
   hearing: boolean;
   /** How your screen is (or will next be) sent. */
   screenMode: ScreenMode;
+  /** While you share a screen: whether its sound goes with it (the browser or the person may give none). Null while you share nothing. */
+  screenSound: boolean | null;
+  /** While you share: what the browser says you picked (`displaySurface`: monitor, window, browser); null when it does not say. */
+  screenSurface: string | null;
 }
 
 export interface DiagnosticRow {
@@ -140,13 +155,56 @@ function quality(value: ConnectionQuality): Quality {
   }
 }
 
-function failure(kind: DeviceKind, error: unknown): DeviceStatus {
+/** A Mac, by what the browser says of its system (#1665). */
+function onMac(): boolean {
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform ?? '';
+  return /mac/i.test(platform);
+}
+
+/**
+ * The words for a screen the system would not let the browser record (#1665): Chrome rejects with `NotAllowedError` "Permission denied by
+ * system" when macOS's Screen & System Audio Recording has no switch for it. It is told by the error's own words, not guessed; a cancelled
+ * picker says "Permission denied" (or the user agent's own words) and stays a calm "nothing is shared".
+ */
+export const SCREEN_DENIED_BY_MAC = 'macOS does not let this browser record the screen. Turn the browser on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it.';
+export const SCREEN_DENIED_BY_SYSTEM = 'The system does not let this browser record the screen. Allow screen recording for it in the system’s privacy settings, then reopen it.';
+
+/** The exact capture Flux asks the browser for, per mode: also what the macOS check (`.github/workflows/macos-screen-check.yml`) drives. */
+export function screenCapture(mode: ScreenMode): ScreenShareCaptureOptions {
+  const settings = SCREEN_MODES[mode];
+  return {
+    audio: { ...SCREEN_AUDIO } as ScreenShareCaptureOptions['audio'],
+    systemAudio: 'include',
+    contentHint: settings.contentHint,
+    resolution: settings.resolution,
+    selfBrowserSurface: 'exclude',
+    surfaceSwitching: 'include',
+  };
+}
+
+/**
+ * Captures the screen as Flux shares it, with its sound when the browser and the system can give it. When the sound cannot start
+ * (Chrome rejects the whole capture with NotReadableError "Could not start audio source" where the system has no sound to record, as in
+ * a container, seen by the screen check of #1665 on 2026-12-08), the screen is captured again without it: the share goes on, and the
+ * sharer's line says it has no sound.
+ */
+export async function captureScreen(mode: ScreenMode): Promise<LocalTrack[]> {
+  try {
+    return await createLocalScreenTracks(screenCapture(mode));
+  } catch (error) {
+    if (!(error instanceof Error || error instanceof DOMException) || error.name !== 'NotReadableError' || !/audio/i.test(error.message)) throw error;
+    return createLocalScreenTracks({ ...screenCapture(mode), audio: false, systemAudio: 'exclude' });
+  }
+}
+
+export function failure(kind: DeviceKind, error: unknown): DeviceStatus {
   const name = error instanceof DOMException || error instanceof Error ? error.name : '';
   const device = kind === 'mic' ? 'microphone' : kind === 'camera' ? 'camera' : 'screen';
   if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return kind === 'screen'
-      ? { state: 'off', note: 'Screen sharing was cancelled or blocked by the browser. Nothing is shared.' }
-      : { state: 'denied', note: `The browser blocked the ${device}. Allow it in the site settings, then try again.` };
+    if (kind !== 'screen') return { state: 'denied', note: `The browser blocked the ${device}. Allow it in the site settings, then try again.` };
+    const message = error instanceof Error ? error.message : '';
+    if (/denied by (the )?system/i.test(message)) return { state: 'denied', note: onMac() ? SCREEN_DENIED_BY_MAC : SCREEN_DENIED_BY_SYSTEM };
+    return { state: 'off', note: 'Screen sharing was cancelled or blocked by the browser. Nothing is shared.' };
   }
   if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError')
     return { state: 'missing', note: `No ${device} was found on this device.` };
@@ -188,6 +246,10 @@ export class LiveMediaConnection {
   private republishing = 0;
   /** The mode the shared screen is being sent in now. */
   private screenSent: ScreenMode | null = null;
+  /** Whether the shared screen's sound is sent with it; null while no screen is shared. */
+  private screenSound: boolean | null = null;
+  /** What was picked to share (the track's `displaySurface`), for the sharer's line. */
+  private screenSurface: string | null = null;
   /**
    * What this connection publishes changes one step at a time. Each publication and each unpublication is negotiated with the media
    * server, and three of them overlapping (a screen published again in another mode, Stop sharing, the camera turned on) left the
@@ -313,29 +375,27 @@ export class LiveMediaConnection {
       if (kind === 'mic') captured = [await this.audio.captureMic()];
       // Up to 1080p30; simulcast sends smaller layers too, and only the layers someone shows (#59 §7).
       else if (kind === 'camera') captured = [await createLocalVideoTrack({ resolution: { width: 1920, height: 1080, frameRate: 30 } })];
-      else {
-        const mode = SCREEN_MODES[this.screenMode];
-        captured = (await createLocalScreenTracks({
-          audio: false,
-          contentHint: mode.contentHint,
-          resolution: mode.resolution,
-          selfBrowserSurface: 'exclude',
-          surfaceSwitching: 'include',
-        })).filter((track) => track.kind === Track.Kind.Video);
-      }
+      else captured = await captureScreen(this.screenMode);
       captured.forEach((track) => this.pending[kind].add(track));
       if (stale()) { captured.forEach((track) => track.stop()); return drop(stale()!); }
-      const track = captured[0];
-      if (!track) return this.set(kind, { state: 'off', note: kind === 'screen' ? 'Nothing was chosen, so nothing is shared.' : null });
+      const track = captured.find((item) => kind === 'mic' || item.kind === Track.Kind.Video);
+      // The shared screen's sound, when the browser gave one (#1665): it goes and stops with the screen.
+      const sound = kind === 'screen' ? captured.find((item) => item.kind === Track.Kind.Audio) ?? null : null;
+      if (!track) {
+        captured.forEach((item) => { item.stop(); this.pending[kind].delete(item); });
+        return this.set(kind, { state: 'off', note: kind === 'screen' ? 'Nothing was chosen, so nothing is shared.' : null });
+      }
       const sentAs = this.screenMode;
       const result = await this.inOrder(async () => {
         // Asked to stop (or the connection dropped) while this waited its turn: nothing is sent, and the capture stops (a lost
         // connection does not stop captures on its own).
-        if (stale()) { track.stop(); this.pending[kind].delete(track); return drop(stale()!); }
+        if (stale()) { captured.forEach((item) => { item.stop(); this.pending[kind].delete(item); }); return drop(stale()!); }
         // A camera keeps moving when the encoder is short of CPU or bandwidth (LiveKit would keep a 1080p camera's resolution).
         await local.publishTrack(track, kind === 'screen' ? { ...SCREEN_MODES[sentAs].publish } : kind === 'camera' ? { degradationPreference: 'balanced' } : {});
+        // Music and film, not speech: no gaps for silence, a music bitrate.
+        if (sound && !stale()) await local.publishTrack(sound, { source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.music, dtx: false, red: false });
         // Superseded while publishing: the track was already stopped; take the publication back too.
-        if (stale()) { await this.unpublishNow(track); return drop(stale()!); }
+        if (stale()) { await this.unpublishNow(track); if (sound) await this.unpublishNow(sound); return drop(stale()!); }
         this.pending[kind].clear();
         const publication = local.getTrackPublication(kind === 'mic' ? Track.Source.Microphone : kind === 'camera' ? Track.Source.Camera : Track.Source.ScreenShare);
         if (!publication?.track) return this.set(kind, { state: 'off', note: kind === 'screen' ? 'Nothing was chosen, so nothing is shared.' : null });
@@ -348,7 +408,11 @@ export class LiveMediaConnection {
           publication.track.on(TrackEvent.Ended, onEnded);
           if (publication.track instanceof LocalAudioTrack) await this.audio.attachMic(publication.track);
         } else publication.track.mediaStreamTrack.addEventListener('ended', onEnded, { once: true });
-        if (kind === 'screen') this.screenSent = sentAs;
+        if (kind === 'screen') {
+          this.screenSent = sentAs;
+          this.screenSound = !!sound;
+          this.screenSurface = (publication.track.mediaStreamTrack.getSettings() as { displaySurface?: string }).displaySurface ?? null;
+        }
         return this.set(kind, { state: 'on', note: null });
       });
       // The mode was chosen again while the screen was being captured or published: it is sent in the one chosen last.
@@ -498,7 +562,8 @@ export class LiveMediaConnection {
           const stats = receiverReport(raw, 'audio', track.mediaStreamTrack.id);
           const measured = this.trackDiagnostics.receiver(`in:${publication.trackSid}`, 'audio', stats?.record, now,
             this.hearing && !publication.isMuted, undefined, stats?.concealmentEvents);
-          rows.push({ who, what: this.hearing ? 'Voice' : 'Voice (paused while quiet)',
+          const what = publication.source === Track.Source.ScreenShareAudio ? 'Screen sound' : 'Voice';
+          rows.push({ who, what: this.hearing ? what : `${what} (paused while quiet)`,
             values: measured.values, warning: measured.warning });
         }
       }
@@ -531,6 +596,13 @@ export class LiveMediaConnection {
     const publication = this.room.localParticipant.getTrackPublication(source);
     const track = publication?.track;
     if (kind === 'mic') this.audio.detachMic();
+    if (kind === 'screen') {
+      // The screen's sound goes with the screen.
+      this.screenSound = null;
+      this.screenSurface = null;
+      const sound = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track;
+      if (sound) { try { await this.room.localParticipant.unpublishTrack(sound, true); } catch { sound.stop(); } }
+    }
     if (!track) return;
     // Unpublish and stop: a muted-but-captured device would keep the browser's recording light on.
     try { await this.room.localParticipant.unpublishTrack(track, true); } catch { track.stop(); }
@@ -574,6 +646,7 @@ export class LiveMediaConnection {
     // Its capture stops at once, so nothing more is sent even while a step ahead of it is still with the media server, and the device
     // shows as off; its publication is taken back when the steps ahead of it are over.
     this.room.localParticipant.getTrackPublication(kind === 'mic' ? Track.Source.Microphone : kind === 'camera' ? Track.Source.Camera : Track.Source.ScreenShare)?.track?.stop();
+    if (kind === 'screen') this.room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)?.track?.stop();
     const stopped = this.set(kind, status);
     await this.release(kind);
     return stopped;
@@ -598,10 +671,17 @@ export class LiveMediaConnection {
   }
 
   private onSubscribed(track: RemoteTrack, publication: RemoteTrackPublication, participant: RemoteParticipant) {
+    // A screen's sound shared from your own other tab or device is never played back to you: it would come back into the call (#1665).
+    if (publication.source === Track.Source.ScreenShareAudio && userIdOf(participant.identity) === userIdOf(this.room.localParticipant.identity)) {
+      publication.setSubscribed(false);
+      this.emit();
+      return;
+    }
     if (track.kind === Track.Kind.Audio) {
       const element = track.attach() as HTMLAudioElement;
-      // This voice's volume and Mute for me, and Quiet (#1244): how it plays is this person's own setting.
-      this.audio.playback.attach(element, userIdOf(participant.identity) ?? '');
+      // This voice's volume and Mute for me, and Quiet (#1244): how it plays is this person's own setting. Their screen's sound has a
+      // volume of its own (#1665).
+      this.audio.playback.attach(element, userIdOf(participant.identity) ?? '', publication.source === Track.Source.ScreenShareAudio);
       this.audioHost.append(element);
       if (!this.hearing) publication.setEnabled(false);
     }
@@ -642,6 +722,7 @@ export class LiveMediaConnection {
     const userId = userIdOf(participant.identity);
     if (!userId) return null;
     const mic = participant.getTrackPublication(Track.Source.Microphone);
+    const sound = participant.getTrackPublication(Track.Source.ScreenShareAudio);
     return {
       userId, local,
       speaking: participant.isSpeaking,
@@ -649,6 +730,7 @@ export class LiveMediaConnection {
       mic: !!mic?.track && !mic.isMuted,
       camera: this.video(participant, participant.getTrackPublication(Track.Source.Camera), 'camera', local),
       screen: this.video(participant, participant.getTrackPublication(Track.Source.ScreenShare), 'screen', local),
+      screenSound: !local && !!sound?.track && !sound.isMuted,
       joinedAt: participant.joinedAt?.getTime() ?? 0,
     };
   }
@@ -682,6 +764,7 @@ export class LiveMediaConnection {
         same.mic ||= person.mic;
         same.camera ??= person.camera;
         same.screen ??= person.screen;
+        same.screenSound ||= person.screenSound;
       }
     }
     return {
@@ -694,6 +777,8 @@ export class LiveMediaConnection {
       canPlayAudio: this.room.canPlaybackAudio,
       hearing: this.hearing,
       screenMode: this.screenMode,
+      screenSound: this.devices.screen.state === 'on' ? this.screenSound : null,
+      screenSurface: this.devices.screen.state === 'on' ? this.screenSurface : null,
     };
   }
 

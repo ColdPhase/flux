@@ -4,7 +4,8 @@ import { providerPersonalCompute, type ProviderRegistryOptions } from './registr
 import type { PersonalKeyResolver } from './limits.js';
 
 // The one check that decides whether a model can be an agent (RT-1 rule 2, #1441): one small request on the model with one tool, `ping`, that
-// the model is asked to call, the same for every provider (the adapter of its wire format writes it). No table of models, no owner's switch.
+// the model is asked to call, the same for every provider (the adapter of its wire format writes it), asked once more when it did not pass.
+// No table of models, no owner's switch.
 
 /** The tool the model is asked to call. It takes nothing and does nothing: the call is the answer. */
 export const PING_TOOL: PersonalTool = { name: 'ping', description: 'Answer the check. Call this tool once.', inputSchema: { type: 'object', properties: {} } };
@@ -22,6 +23,8 @@ const PROVIDER_INPUT_OVERHEAD_TOKENS = 1_000;
 const NEW_KEY_REF = 'key-being-added';
 /** A check that waits longer than this is a failed one; it is also shorter than a database session may idle inside a transaction (60 s). */
 export const TOOL_CHECK_TIMEOUT_MS = 30_000;
+/** The pause before a check that did not pass is asked once more: a provider's moment of refusal (a rate limit, an overload) is over by then. */
+export const TOOL_CHECK_RETRY_PAUSE_MS = 2_000;
 
 /** The most input tokens a check may report: the estimate of its words and the provider's own overhead. */
 const maxCheckInputTokens = () => conservativeTokenEstimate([CHECK_SYSTEM, CHECK_INPUT, JSON.stringify(PING_TOOL)]) + PROVIDER_INPUT_OVERHEAD_TOKENS;
@@ -30,12 +33,34 @@ const maxCheckInputTokens = () => conservativeTokenEstimate([CHECK_SYSTEM, CHECK
 export const largestToolCheckMicros = (price: ToolCheckProbe['price']): number => maxRequestMicros(price, maxCheckInputTokens(), CHECK_MAX_TOKENS);
 
 /**
- * Sends the check through `compute` and says whether the model called `ping`, and what the request cost: the provider's usage at the model's
- * price when the answer came (never above the request's largest cost), nothing when the provider documents no charge for the failure
- * (`billed: 'none'`), else the most the request could have cost. A request that failed after it reached the model is a model that cannot be
- * an agent; a 401 or 403 is the key refused (`keyRefused`, #1594), which says nothing of the model.
+ * Sends the check through `compute` and says whether the model called `ping`, and what the requests cost. A check that did not pass is asked
+ * once more after a short pause, unless the key was refused or the check timed out: a provider refuses a request for a moment (a rate limit,
+ * an overload, a dropped connection) and the model is not what failed; the model is accepted when it called `ping` either time, and both
+ * requests are charged. A request that failed after it reached the model, twice, is a model that cannot be an agent; a 401 or 403 is the key
+ * refused (`keyRefused`, #1594), which says nothing of the model.
  */
-export async function checkToolCalling(compute: PersonalCompute, probe: ToolCheckProbe, signal: AbortSignal = AbortSignal.timeout(TOOL_CHECK_TIMEOUT_MS + 10_000)): Promise<ToolCheckResult> {
+export async function checkToolCalling(compute: PersonalCompute, probe: ToolCheckProbe, signal: AbortSignal = AbortSignal.timeout(TOOL_CHECK_TIMEOUT_MS + 10_000),
+  pauseMs = TOOL_CHECK_RETRY_PAUSE_MS): Promise<ToolCheckResult> {
+  const first = await askOnce(compute, probe, signal);
+  if (first.callsTools || first.keyRefused || first.timedOut || signal.aborted) return answered(first);
+  const paused = await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => resolve(true), pauseMs);
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(false); }, { once: true });
+  });
+  if (!paused) return answered(first);
+  const second = await askOnce(compute, probe, signal);
+  return answered({ ...second, chargedMicros: first.chargedMicros + second.chargedMicros });
+}
+
+/** The check's answer, without whether its request timed out (which only decides whether it is asked again). */
+const answered = ({ timedOut: _timedOut, ...checked }: ToolCheckResult & { timedOut?: boolean }): ToolCheckResult => { void _timedOut; return checked; };
+
+/**
+ * One request of the check: whether the model called `ping`, and what the request cost: the provider's usage at the model's price when the
+ * answer came (never above the request's largest cost), nothing when the provider documents no charge for the failure (`billed: 'none'`),
+ * else the most the request could have cost.
+ */
+async function askOnce(compute: PersonalCompute, probe: ToolCheckProbe, signal: AbortSignal): Promise<ToolCheckResult & { timedOut?: boolean }> {
   const keyRef = 'connectionId' in probe.key ? probe.key.connectionId : NEW_KEY_REF;
   const request: PersonalComputeRequest = {
     connection: { id: keyRef, keyRef, provider: probe.provider, baseUrl: probe.baseUrl },
@@ -44,7 +69,8 @@ export async function checkToolCalling(compute: PersonalCompute, probe: ToolChec
   const largest = largestToolCheckMicros(probe.price);
   const result = await compute.dispatch(request, signal).catch((): null => null);
   if (!result) return { callsTools: false, chargedMicros: largest };
-  if (result.kind === 'failed') return { callsTools: false, chargedMicros: result.billed === 'none' ? 0 : largest, ...(result.keyRefused ? { keyRefused: true as const } : {}) };
+  if (result.kind === 'failed') return { callsTools: false, chargedMicros: result.billed === 'none' ? 0 : largest, ...(result.keyRefused ? { keyRefused: true as const } : {}),
+    ...(result.reason === 'timeout' ? { timedOut: true } : {}) };
   const charged = boundedUsageMicros(probe.price, result.usage, { maxInputTokens: maxCheckInputTokens(), maxOutputTokens: CHECK_MAX_TOKENS, reservedMicros: largest }) ?? largest;
   return { callsTools: !!result.toolCalls?.some((call) => call.name === PING_TOOL.name), chargedMicros: charged };
 }
@@ -54,13 +80,15 @@ export async function checkToolCalling(compute: PersonalCompute, probe: ToolChec
  * `resolveStoredKey` (the sealed key of a connection, opened for this one request; absent: a stored key cannot be checked). The transport
  * and the endpoint policy are those of every adapter; `timeoutMs` bounds each request.
  */
-export function providerToolCheck(options: Omit<ProviderRegistryOptions, 'timeoutMs'> & { resolveStoredKey?: PersonalKeyResolver | null; timeoutMs?: number }): ToolCheck {
-  const { resolveStoredKey = null, timeoutMs = TOOL_CHECK_TIMEOUT_MS, ...registry } = options;
+export function providerToolCheck(options: Omit<ProviderRegistryOptions, 'timeoutMs'> & { resolveStoredKey?: PersonalKeyResolver | null; timeoutMs?: number;
+  /** Test support: the pause before a check is asked once more. */
+  retryPauseMs?: number }): ToolCheck {
+  const { resolveStoredKey = null, timeoutMs = TOOL_CHECK_TIMEOUT_MS, retryPauseMs = TOOL_CHECK_RETRY_PAUSE_MS, ...registry } = options;
   const stored = providerPersonalCompute({ ...registry, timeoutMs, enabled: !!resolveStoredKey, resolveKey: resolveStoredKey ?? (async () => null) });
   return (probe) => {
-    if ('connectionId' in probe.key) return checkToolCalling(stored, probe);
+    if ('connectionId' in probe.key) return checkToolCalling(stored, probe, undefined, retryPauseMs);
     const { apiKey } = probe.key;
     const own = providerPersonalCompute({ ...registry, timeoutMs, enabled: true, resolveKey: async (keyRef) => (keyRef === NEW_KEY_REF ? apiKey : null) });
-    return checkToolCalling(own, probe);
+    return checkToolCalling(own, probe, undefined, retryPauseMs);
   };
 }

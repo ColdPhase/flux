@@ -1796,6 +1796,15 @@ A person's sound (a popover under their face in the strip; the same two rows und
 │ Mute for me             ( ○ )│
 │ Only you hear this change.   │
 └──────────────────────────────┘
+
+While they share a screen with sound (#1665, the calls mockup of 2026-12-08): its own slider under Volume
+┌──────────────────────────────┐
+│ Nia Okafor                   │
+│ Volume       ───●────   80%  │
+│ Nia’s screen ──────●─  100%  │
+│ Mute for me             ( ○ )│
+│ Only you hear this change.   │
+└──────────────────────────────┘
 ```
 
 - **Where it opens.** On a computer the microphone button has a small arrow (`chevron-down`, 20 × 32 px, 28 × 44 px on a touch
@@ -1930,13 +1939,23 @@ Live strip (the starter, alone)
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
 
 Conversation, an event line like a task line (reading column)
-   ── (H) Hubert started a call · (H)(M) 2 people · 4 min · [Join]                    10:42
+   ── (H) Hubert Lis started a call · (H)(M) 2 people · 4 min · [Join]                10:42
    ── Call · 12 min · Hubert, Maurycy                                                 10:54
-   ── Hubert called · nobody joined                                                   11:20
+   ── Hubert Lis called · nobody joined                                               11:20
 
-Live strip, someone shares a screen
+Live strip, someone shares a screen (the stage closed: the screen's small live picture opens it, #1665)
 │ ● Live   Call in Gesture lamp      (N🖥)(J)     …                                              │
-│ 🖥 Nia is sharing a screen · [View]                                                            │
+│ ┌──────┐                                                                                      │
+│ │ ▒▒▒▒ │  Nia is sharing a screen                                                    [View]     │
+│ └──────┘                                                                                      │
+
+Live strip, the sharer (a still of what goes out, taken each second; the founder's calls mockup, 2026-12-08)
+│ ┌──────┐ Everyone in the call sees your entire screen · with sound                  Stop sharing │
+│ └──────┘                                                                                       │
+
+Live strip, a Show (C-79): the presenter, then everyone else
+│ 👁 You are showing “Low-light test protocol” · Wiki page                               Stop showing │
+│ 👁 Nia Okafor is showing “Low-light test protocol” · Wiki page                  [View]  ⚑ Follow Nia        │
 ```
 
 - **Join in the header.** Any call of the space with someone in it takes Call's slot on every view of the space: the
@@ -1974,9 +1993,12 @@ Live strip, someone shares a screen
   second one). After 10 minutes alone the call ends and the strip's ended
   row says "Nobody joined, so the call ended. Your work is saved." with Dismiss.
 - **The conversation line** is one line in the reading column, the size, colour and indent of a task line ("Ada created
-  #1 …"): the starter's face, "**Hubert** started a call", then while it runs the faces of who is in it, "N people",
+  #1 …"): the starter's face, "**Hubert Lis** started a call" (the starter by their full name, as every line of a
+  conversation names its author: [Naming people](#5-behaviour), founder decision 2026-11-17, #1424; #1667), then while it
+  runs the faces of who is in it, "N people",
   how long it has run and a secondary **Join** (absent while you are in it); the time at the end. Ended: "Call · 12 min ·
-  Hubert, Maurycy"; never joined: "Hubert called · nobody joined". It has no hover toolbar, no reply and no reactions. A task's
+  Hubert, Maurycy" (who was in it, by first name: a list, not an author); never joined: "Hubert Lis called · nobody
+  joined". It has no hover toolbar, no reply and no reactions. A task's
   discussion shows the same line without Join (the task's own Join is just above it), among the Activity's lines by when the
   call started, newest first like them. It
   changes in place with no motion (motion rule 5).
@@ -2002,6 +2024,33 @@ Live strip, someone shares a screen
   stage closes and the line reads "Nia stopped sharing" for a few seconds. On a phone
   the stage does not open by itself: a half-height sheet offers **View Nia's screen** and Not now (not while a text field
   has focus either: the strip's View is there).
+  - **A small picture of the screen** (#1665, founder request 2026-11-22): while the stage is closed, the line's icon is
+    the shared screen itself, live, 96 px wide (16:10, `--r-sm`, the `--line` inset edge, the screen fitted inside), and
+    pressing it opens the stage as View does. The phone's sheet shows the same picture above its words, full width. While
+    the stage is open, the picture's place holds the `screen` icon, so the strip does not move.
+  - **The sharer's line is one sentence and Stop sharing** (the founder's calls mockup, 2026-12-08): "**Everyone in the call
+    sees your entire screen**" ("the window you chose", "the tab you chose" for what the browser says was picked; "your
+    screen" when it does not say), then a quiet "· with sound" only when the screen's sound goes too. There is no line
+    about a share without sound. It starts with a 96 px still of the sent picture, taken again each second (a live
+    picture would show itself inside a whole screen, again and again). How the screen is sent (**Sharp text | Smooth
+    motion**) is chosen in ⋯ under "Share a window or screen", remembered for the next share. The screen's sound has its
+    own slider, "Nia's screen", under Volume in the sharer's sound popover on their face in the strip and on their row in
+    ⋯ › Here now (#1244; drawn under "Call audio"), there only while that sound plays; Mute for me silences both. The
+    viewer's line and the stage's title do not mention sound. The stage shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
+  - **A screen the system will not let the browser record** (macOS's Screen & System Audio Recording) is an `lv-line`
+    with the `screen` icon and the way to allow it: "macOS does not let this browser record the screen. Turn the browser
+    on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it." The screen
+    button carries its "!" badge and says "Screen recording blocked by the system · try again".
+- **Show this** (C-79, [#1661](https://github.com/ColdPhase/flux/issues/1661), [#1662](https://github.com/ColdPhase/flux/issues/1662)).
+  One `lv-line--shown` (the `show` icon first) for the call's one Show. The presenter's says what happened and how it
+  ends: "You are showing **“Low-light test protocol”** · Wiki page" with a quiet **Stop
+  showing**, the same button as Stop following; no toast besides it. Everyone else's: "**Nia Okafor** is showing
+  **“Low-light test protocol”** · Wiki page", with a secondary **View** and a quiet **Follow Nia** (**Stop following**
+  while following). Stop showing removes the line for everyone. While following, the same line's Follow Nia is Stop
+  following, and under it the line "Following Nia Okafor: you move with what they show. Moving on your own stops it."
+  says what following does, with no second Stop following (the calls mockup's row 7); it has its own Stop following only
+  while the Show on screen is someone else's or cannot be opened. The Show moving within a page does not make the line
+  arrive again (no fade).
 
 ### Create
 

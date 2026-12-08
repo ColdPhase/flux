@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { LiveContextRef, LivePresentationRef, PresentLiveContextCommand, StartLiveSessionCommand } from '@flux/contracts';
-import { LIVE_CONTEXT_TYPES, LIVE_SESSIONS_PATH, liveJoinPath, liveLeavePath, livePresentPath, livePresentationsPath, liveSessionPath } from '@flux/contracts';
+import { LIVE_CONTEXT_TYPES, LIVE_SECTION_MAX, LIVE_SESSIONS_PATH, liveJoinPath, liveLeavePath, livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath } from '@flux/contracts';
 import { DomainError, liveUseCases, RateLimitedError, type LivePorts } from '@flux/core';
 import type { SessionResolver } from '../identity/index.js';
 import { useDomainErrors } from '../http/commands.js';
@@ -18,7 +18,8 @@ const context = { type: 'object', required: ['type', 'id'], additionalProperties
   properties: { type: { type: 'string', enum: [...LIVE_CONTEXT_TYPES] }, id } } as const;
 const presentation = { type: 'object', required: ['type', 'id', 'version'], additionalProperties: false,
   properties: { type: { type: 'string', enum: ['message', 'material', 'work', 'sketch'] }, id,
-    version: { type: 'integer', minimum: 1 }, selectedThoughtIds: { type: 'array', maxItems: 100, uniqueItems: true, items: id } } } as const;
+    version: { type: 'integer', minimum: 1 }, selectedThoughtIds: { type: 'array', maxItems: 100, uniqueItems: true, items: id },
+    section: { type: 'integer', minimum: 0, maximum: LIVE_SECTION_MAX } } } as const;
 
 /** API policy runs before transport grants; the browser starts with all devices off. */
 export async function liveRoutes(app: FastifyInstance, { ports, sessions, lifecycle, revocation, joinLimiter }: Options) {
@@ -66,6 +67,14 @@ export async function liveRoutes(app: FastifyInstance, { ports, sessions, lifecy
       properties: { ref: presentation, clientEventId: id } } },
   }, async (request, reply) => {
     await live.present(await principal(request), request.params.sessionId, request.body.ref as LivePresentationRef, request.body.clientEventId);
+    return reply.code(204).send();
+  });
+
+  // C-79 (#1661): Stop showing ends the caller's Show for everyone in the call.
+  app.post<{ Params: { sessionId: string } }>(liveStopShowingPath(':sessionId'), {
+    schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: id } } },
+  }, async (request, reply) => {
+    await live.stopShowing(await principal(request), request.params.sessionId);
     return reply.code(204).send();
   });
 

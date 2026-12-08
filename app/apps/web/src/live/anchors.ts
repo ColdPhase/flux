@@ -87,6 +87,8 @@ export interface ResolvedFragment {
   path: string | null;
   /** Sketch thoughts the presenter pointed at. */
   selected?: string[];
+  /** The heading of a live Wiki page the presenter has in view (`section-N`; 0: the top), C-79. */
+  section?: number;
 }
 
 /**
@@ -102,14 +104,14 @@ export async function resolveFragment(projectId: string, ref: LivePresentationRe
         return { label: item.title, what: changed ? 'task, changed since it was shown' : 'task', path: `/projects/${projectId}/tasks?open=work:${item.id}` };
       }
       case 'material': {
-        // A version of a Wiki page (every saved source is one since #1508).
         const doc = await getDoc(ref.id, signal);
+        if (doc.projectId.toLowerCase() !== projectId.toLowerCase()) return { label: 'No longer available', what: 'removed or not shared with you', path: null };
+        const page = `/projects/${projectId}/docs/${doc.id}`;
+        // The live page, where everyone in the call is writing, at the heading the presenter has in view (C-79, #1662).
+        if (ref.section !== undefined) return { label: doc.title, what: 'Wiki page', path: ref.section > 0 ? `${page}#section-${ref.section}` : page, section: ref.section };
+        // A saved version, shown from History (every saved source is a page since #1508).
         const latest = doc.version === ref.version;
-        return {
-          label: doc.title,
-          what: latest ? `doc · version ${ref.version}` : `doc · version ${ref.version} of ${doc.version}`,
-          path: latest ? `/projects/${projectId}/docs/${doc.id}` : `/projects/${projectId}/docs/${doc.id}/versions/${ref.version}`,
-        };
+        return { label: doc.title, what: latest ? 'Wiki page' : `Wiki page · earlier version ${ref.version}`, path: latest ? page : `${page}/versions/${ref.version}` };
       }
       case 'sketch': {
         const sketch = await getSketch(ref.id, signal);

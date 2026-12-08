@@ -1,4 +1,4 @@
-import { personSound, voiceLevel, type AudioPrefs } from './audio-prefs.js';
+import { personSound, screenLevel, voiceLevel, type AudioPrefs } from './audio-prefs.js';
 
 /** What the browser can do on the speaker side; the interface draws only what works (docs/product/live-collaboration.md). */
 export interface PlaybackSupport {
@@ -6,7 +6,8 @@ export interface PlaybackSupport {
   volume: boolean;
 }
 
-interface Voice { userId: string; route: { source: MediaStreamAudioSourceNode; gain: GainNode } | null }
+/** A person's voice, or the sound of their shared screen (`screen`), which has its own volume (#1665). */
+interface Voice { userId: string; screen: boolean; route: { source: MediaStreamAudioSourceNode; gain: GainNode } | null }
 
 /**
  * How each remote voice plays on this device only (#1244): the master volume times the person's volume, and Mute for me. Up to 100 %
@@ -26,9 +27,10 @@ export class Playback {
     context(): AudioContext | null;
   }) {}
 
-  attach(element: HTMLMediaElement, userId: string) {
-    this.voices.set(element, { userId, route: null });
+  attach(element: HTMLMediaElement, userId: string, screen = false) {
+    this.voices.set(element, { userId, screen, route: null });
     element.dataset.livePerson = userId;
+    if (screen) element.dataset.liveSource = 'screen';
     this.apply(element);
   }
 
@@ -57,7 +59,7 @@ export class Playback {
     if (!voice) return;
     const prefs = this.deps.prefs();
     const silent = !this.deps.hearing() || personSound(prefs, voice.userId).muted;
-    const level = voiceLevel(prefs, voice.userId, this.deps.limit());
+    const level = voice.screen ? screenLevel(prefs, voice.userId, this.deps.limit()) : voiceLevel(prefs, voice.userId, this.deps.limit());
     if (!silent && level > 1 && this.route(voice, element, level)) { element.dataset.liveGain = String(level); return; }
     this.unroute(voice);
     delete element.dataset.liveGain;

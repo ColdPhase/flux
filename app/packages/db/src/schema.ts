@@ -1531,6 +1531,8 @@ export const livePresentations = pgTable('live_presentations', {
   refId: uuid('ref_id').notNull(),
   refVersion: integer('ref_version').notNull(),
   selectedThoughtIds: uuid('selected_thought_ids').array().notNull().default([]),
+  /** Migration 0114 (C-79): a Wiki page shown live, at its `section-N` heading (0: the top); null for a saved version. */
+  refSection: smallint('ref_section'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   unique().on(table.sessionId, table.createdBy, table.clientEventId),

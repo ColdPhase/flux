@@ -365,8 +365,9 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
   /**
    * Only a model that calls tools can be an agent (RT-1 rule 2, #1441): one small request with the tool `ping` on this model of the key, unless
    * the model passed it before. Its cost is charged to the key's day like any request and kept whatever the answer. Sent before the change's
-   * transaction (`checkBeforeChoosing`); inside it, only a model the provider was not asked about yet (a race) waits for it, at most
-   * `TOOL_CHECK_TIMEOUT_MS`. It is recorded on a handle of its own, so a model that is refused still costs what it cost.
+   * transaction (`checkBeforeChoosing`); inside it, only a model the provider was not asked about yet (a race) waits for it, at most the
+   * check's own bound (`TOOL_CHECK_TIMEOUT_MS` and 10 s, its second request included). It is recorded on a handle of its own, so a model that
+   * is refused still costs what it cost.
    */
   async function requireToolCalling(connection: PersonalConnection) {
     if (!toolChecking || !connection.price) return;

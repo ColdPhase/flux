@@ -647,7 +647,8 @@ within Prostota, recorded in [live collaboration §7](../product/live-collaborat
 ### Smooth motion (AC-2 motion profile)
 
 While sharing, the sharing line under the strip ("You are sharing your screen…") offers **Sharp text · Smooth
-motion** (a radio group; arrow keys move it; the choice is remembered for the next share on that browser). Sharp text
+motion** (a radio group; arrow keys move it; the choice is remembered for the next share on that browser; since C-79,
+2026-12-08, it is in ⋯ under "Share a window or screen"). Sharp text
 is unchanged: up to 2560×1440, 15 fps, 3.5 Mbit/s, one layer that keeps its resolution. Smooth motion captures up to
 1920×1080 at 60 fps with `contentHint: motion` and sends **one layer** at up to **10 Mbit/s** that keeps its frame
 rate (`maintain-framerate`). Switching publishes the same capture again (no new picker, the receiver's stage keeps the

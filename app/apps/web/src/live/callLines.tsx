@@ -59,8 +59,9 @@ export function useNow(running: boolean) {
 }
 
 /**
- * One call as a line of the conversation (F-041 point 6), in the style of a task update: "Hubert started a call · 2 people · 4 min · Join",
- * then "Call · 12 min · Hubert, Maurycy", or "Hubert called · nobody joined". It is an event, not a message: no reply, reaction or notice.
+ * One call as a line of the conversation (F-041 point 6), in the style of a task update: "Hubert Lis started a call · 2 people · 4 min · Join",
+ * then "Call · 12 min · Hubert, Maurycy", or "Hubert Lis called · nobody joined". The starter is its author, named by their full name
+ * (design "Naming people", #1424; #1667); who was in an ended call is a list, by first names. It is an event, not a message: no reply, reaction or notice.
  */
 export function CallLineItem({ line, projectId, nameOf: readerNameOf, meId, clock, title }: {
   line: LiveCallLine; projectId: string; nameOf: (userId: string) => string; meId: string; clock: (iso: string) => string; title: (iso: string) => string;

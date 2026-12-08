@@ -138,7 +138,8 @@ export function LiveStage() {
         ) : null}
         {cameraTiles}
       </div>
-      {focused && natural ? <p className="lv-stage__foot">{natural.w}×{natural.h} received · automatic quality{zoom.mode === 'fit' ? ' · drag to pan after zooming' : ' · drag to pan'}</p> : null}
+      {/* Measured numbers (the size received, the quality) are in ⋯ › Connection details, not on screen (the founder's calls mockup, 2026-12-08). */}
+      {focused && natural ? <p className="lv-stage__foot">{zoom.mode === 'fit' ? 'Drag to pan after zooming' : 'Drag to pan'}</p> : null}
     </div>
   );
 }

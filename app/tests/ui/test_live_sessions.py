@@ -22,6 +22,7 @@ import re
 import time
 import unittest
 import uuid
+from urllib.parse import unquote
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
@@ -30,6 +31,7 @@ from contrast import MEASURE
 from project_views import project_view
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, shot, start_forwarder
 from inbox_items import open_item
+from wiki_text import existing_text, saved_version, type_at_end, wait_until_shared
 
 LIVE = os.environ.get("FLUX_UI_LIVE") == "1"
 PASSWORD = "work on it together calmly"
@@ -48,6 +50,13 @@ SMALL_DESKTOP = {"width": 1280, "height": 800}
 TASK = "Test the night camera on the lamp board"
 BLOCKER = "Night-mode frames come out black on board rev B; need a second pair of eyes on the capture settings"
 DOC = "Low-light test protocol"
+# A page long enough to scroll through, for a Show that moves with its presenter (C-79): five headings, the third of them "Wiring".
+SHOWN_DOC = "Lamp sensor calibration"
+SHOWN_DOC_BODY = "\n\n".join(
+    f"## {heading}\n\n" + "\n\n".join(
+        f"{heading} note {n}: the ring answers a wave at {120 + n * 15} lux within {200 + n * 10} ms; the reference board reads the same."
+        for n in range(1, 13))
+    for heading in ("Setup", "Levels", "Wiring", "Results", "Open question"))
 DOC_BODY = """## Setup
 
 Dark room, lamp at 1.2 m, 20 waves per light level. Count a wave as caught when the LED ring answers within 300 ms.
@@ -87,7 +96,19 @@ INSTRUMENT = """
       const gdm = md.getDisplayMedia.bind(md);
       md.getDisplayMedia = async (constraints) => {
         state.gdm += 1;
-        const stream = await gdm(constraints);
+        state.gdmConstraints = JSON.stringify(constraints);
+        // The screen's sound (#1665). A test chooses: by default the browser gives no sound with the screen, as when the person shares a
+        // window; `true` gives a steady tone as the sound of a shared tab; `'fails'` is a sound that cannot start, which Chrome answers by
+        // rejecting the whole capture (NotReadableError "Could not start audio source", seen by the screen check on 2026-12-08).
+        if (window.__screenSound === 'fails' && constraints && constraints.audio) throw new DOMException('Could not start audio source', 'NotReadableError');
+        const stream = await gdm({ ...constraints, audio: false });
+        if (window.__screenSound === true) {
+          const context = new AudioContext();
+          const tone = context.createOscillator();
+          const out = context.createMediaStreamDestination();
+          tone.frequency.value = 440; tone.connect(out); tone.start();
+          stream.addTrack(out.stream.getAudioTracks()[0]);
+        }
         stream.getTracks().forEach((track) => state.tracks.push(track));
         return stream;
       };
@@ -272,8 +293,11 @@ class LiveBase(unittest.TestCase):
         """On a phone, answers the sheet that offers a shared screen with Not now: the strip's View is then the way to it."""
         offer = page.get_by_role("dialog", name="Shared screen")
         expect(offer).to_be_visible(timeout=30000)
+        # The sheet shows the screen itself, small and live (#1665), and so does the strip's line once it is put off.
+        expect(offer.locator("video.lv-offer__video")).to_be_visible()
         offer.get_by_role("button", name="Not now").tap()
         expect(offer).to_have_count(0)
+        expect(self.bar(page).locator(".lv-line--screen .lv-preview video")).to_be_visible()
 
 
 @unittest.skipIf(LIVE, "the media server is configured in this run")
@@ -765,8 +789,9 @@ class LiveJourney(LiveBase):
         expect(self.bar(nia)).to_be_visible()
         line = ada.locator("li.convo-call")
         started = time.monotonic()
-        expect(line).to_contain_text("Lee", timeout=2500)
-        expect(line).not_to_contain_text("Lee Park")  # first names, as a task line has them
+        # The starter by their full name, as every line of a conversation names its author (design "Naming people", which lists a call's
+        # line; founder decision #1424, 2026-11-17). #1667: this test still expected v0.2.0's first name.
+        expect(line).to_contain_text("Lee Park", timeout=2500)
         expect(line).to_contain_text("started a call")
         self.assertLess(time.monotonic() - started, 3, "the line shows within about 2 s")
         expect(line.get_by_role("button", name="Join")).to_be_visible()
@@ -857,6 +882,274 @@ class LiveJourney(LiveBase):
             self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
             expect(self.bar(leaver)).to_have_count(0)
 
+    def test_00j_a_show_moves_with_its_presenter_ends_with_stop_showing_and_following_ends_on_every_tab(self) -> None:
+        """C-79 (#1661, #1662, #1667): the presenter's line says what Show this did and offers Stop showing; a Wiki page is shown live, at the
+        heading in view, and the Show moves with the presenter within the page and to the next page or task; following ends on the
+        follower's own scroll and on each of the space's tabs (they replace their entry since #1597), and a later Show then moves nobody;
+        Stop showing removes the line for everyone and leaves the follower where they are; leaving ends the leaver's Show."""
+        self.seed()
+        ada = self.page("ada")
+        project = self.api(ada, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": "Sensor bench", "visibility": "restricted"}, status=201)
+        pid = project["id"]
+        for key in ("nia", "jonas"):
+            self.api(ada, "POST", f"/api/v1/projects/{pid}/grants", {"principal": {"kind": "human", "id": PEOPLE[key]["id"]}, "role": "contributor"}, status=201)
+        self.api(ada, "POST", f"/api/v1/projects/{pid}/conversations", {"body": "Shall we go through the calibration page together?", "clientMessageId": str(uuid.uuid4())}, status=201)
+        doc = self.api(ada, "POST", f"/api/v1/projects/{pid}/docs", {"title": SHOWN_DOC, "body": SHOWN_DOC_BODY}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
+        first_task, second_task = "Solder the sensor header", "Check the ring at 5 lux"
+        works = [self.api(ada, "POST", f"/api/v1/projects/{pid}/work", {"title": title}, status=201)["id"] for title in (first_task, second_task)]
+        page_url = re.compile(f"/projects/{pid}/docs/{doc['id']}(#section-\\d+)?$")
+        # Jonas reads in the dark theme, so the lines are seen in both themes.
+        nia, jonas = self.page("nia"), self.page("jonas", dark=True)
+        nia.goto(f"/projects/{pid}")
+        self.call(nia)
+        jonas.goto(f"/projects/{pid}")
+        jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
+        ntabs = nia.get_by_role("navigation", name="Space views")
+        jtabs = jonas.get_by_role("navigation", name="Space views")
+        mine = self.bar(nia).locator(".lv-line--shown")
+        theirs = self.bar(jonas).locator(".lv-line--shown")
+        stop_following = self.bar(jonas).get_by_role("button", name="Stop following")
+
+        # Show this: the presenter's line says what happened and how it ends; the other's line offers View and Follow, and moves nobody.
+        ntabs.get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
+        wait_until_shared(nia)
+        jonas_url = unquote(jonas.url)
+        self.bar(nia).get_by_role("button", name="Show this").click()
+        expect(mine).to_contain_text(f"You are showing “{SHOWN_DOC}” · Wiki page")
+        expect(mine).not_to_contain_text("follow you")
+        expect(mine.get_by_role("button", name="Stop showing")).to_be_visible()
+        expect(mine.get_by_role("button", name=re.compile("^(View|Follow)"))).to_have_count(0)
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}” · Wiki page")
+        self.assertEqual(unquote(jonas.url), jonas_url, "a Show never moves anyone by itself")
+        shot(nia, "live-desktop-1440-showing-own-line")
+        theirs.get_by_role("button", name="Follow Nia").click()
+        expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}$"))
+        expect(stop_following).to_be_visible()
+
+        # The page is shown live: after Nia writes (a new version saves), the Show still opens the page itself, never an earlier version,
+        # and it moves with her to the heading she has in view, within about a second and a half.
+        type_at_end(nia, existing_text(nia), "\n\nChecked again on the second board.")
+        self.assertGreaterEqual(saved_version(nia, doc["id"], "Checked again on the second board.")["version"], 2)
+        nia.get_by_role("button", name="Contents").click()
+        moved = time.monotonic()
+        nia.get_by_role("menu", name="Contents").get_by_role("menuitem", name="Wiring").click()
+        expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}#section-3$"), timeout=5000)
+        self.assertLess(time.monotonic() - moved, 4, "the follower moves with the presenter within a few seconds")
+        expect(jonas.locator(".cm-md-h", has_text="Wiring")).to_be_in_viewport()
+        expect(stop_following).to_be_visible()
+        expect(mine).to_contain_text(f"You are showing “{SHOWN_DOC}”")
+        shot(jonas, "live-desktop-1440-following-at-heading")
+
+        # A version opened from History is shown as that version, and opens it.
+        nia.get_by_role("button", name="Page actions").click()
+        nia.get_by_role("menu", name="Page actions").get_by_role("menuitem", name="History").click()
+        nia.locator(".doc-versions > li").last.locator(".doc-version").click()
+        nia.get_by_role("link", name="Read this version").click()
+        expect(nia).to_have_url(re.compile(f"/docs/{doc['id']}/versions/1$"))
+        expect(jonas).to_have_url(re.compile(f"/docs/{doc['id']}/versions/1$"), timeout=5000)
+        expect(theirs).to_contain_text("Wiki page · earlier version 1")
+        expect(stop_following).to_be_visible()
+        # Back on the page itself: the follower is there again, live.
+        ntabs.get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(jonas).to_have_url(page_url, timeout=5000)
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}” · Wiki page")
+
+        # The follower's own scroll ends following, and the Show then moves the presenter alone.
+        jonas.locator(".wiki-main").hover()
+        jonas.mouse.wheel(0, 400)
+        expect(stop_following).to_have_count(0)
+        expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor.").last).to_be_visible()
+        before = unquote(jonas.url)
+        nia.get_by_role("button", name="Contents").click()
+        nia.get_by_role("menu", name="Contents").get_by_role("menuitem", name="Results").click()
+        expect(theirs).to_be_visible()
+        jonas.wait_for_timeout(3000)
+        self.assertEqual(unquote(jonas.url), before, "nobody is pulled back after moving on their own")
+
+        # #1667: each of the space's tabs is the follower's own move (they replace their history entry), and a later Show moves nobody.
+        def follow() -> None:
+            theirs.get_by_role("button", name="Follow Nia").click()
+            expect(stop_following).to_be_visible()
+
+        def leaves_by_tab(tab: str) -> str:
+            jtabs.get_by_role("tab", name=re.compile(f"^{tab}")).click()
+            expect(stop_following).to_have_count(0)
+            expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor: you moved on your own.").last).to_be_visible()
+            return unquote(jonas.url)
+
+        follow()
+        expect(jonas).to_have_url(page_url)
+        stayed = leaves_by_tab("Tasks")
+        ntabs.get_by_role("tab", name=re.compile("^Tasks")).click()
+        nia.get_by_text(first_task, exact=True).first.click()
+        expect(mine).to_contain_text(f"You are showing “{first_task}”")  # opening a task moves her Show to it
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{first_task}” · task")
+        jonas.wait_for_timeout(2500)
+        self.assertEqual(unquote(jonas.url), stayed)
+        follow()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
+        stayed = leaves_by_tab("Conversation")
+        nia.get_by_text(second_task, exact=True).first.click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
+        jonas.wait_for_timeout(2500)
+        self.assertEqual(unquote(jonas.url), stayed)
+        follow()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
+        stayed = leaves_by_tab("Wiki")
+        nia.get_by_text(first_task, exact=True).first.click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{first_task}” · task")
+        jonas.wait_for_timeout(2500)
+        self.assertEqual(unquote(jonas.url), stayed)
+
+        # Work in the Details panel beside the view (a task's discussion) is the follower's own move too, and the next move pulls nobody.
+        follow()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"))
+        jonas.locator("aside.ui-panel").first.hover()
+        jonas.mouse.wheel(0, 200)
+        expect(stop_following).to_have_count(0)
+        expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor.").last).to_be_visible()
+        stayed = unquote(jonas.url)
+        nia.get_by_text(second_task, exact=True).first.click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
+        jonas.wait_for_timeout(2500)
+        self.assertEqual(unquote(jonas.url), stayed)
+        # So is Back, also onto a task that following opened a moment before (that entry carries the follow, and its path is the same).
+        follow()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
+        nia.get_by_text(first_task, exact=True).first.click()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[0]}"), timeout=5000)
+        expect(stop_following).to_be_visible()
+        jonas.go_back()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
+        expect(stop_following).to_have_count(0)
+        expect(jonas.locator(".ui-toast__msg").filter(has_text="Stopped following Nia Okafor: you moved on your own.").last).to_be_visible()
+
+        # Stop showing: the line goes for everyone; the follower stays where it took them and is told so once.
+        nia.get_by_text(second_task, exact=True).first.click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{second_task}” · task")
+        follow()
+        expect(jonas).to_have_url(re.compile(f"open=work(:|%3A){works[1]}"))
+        followed_to = unquote(jonas.url)
+        mine.get_by_role("button", name="Stop showing").click()
+        expect(mine).to_have_count(0)
+        expect(theirs).to_have_count(0, timeout=5000)
+        expect(stop_following).to_have_count(0)
+        expect(jonas.locator(".ui-toast__msg").filter(has_text="Nia Okafor stopped showing. You stay where you are.")).to_be_visible()
+        self.assertEqual(unquote(jonas.url), followed_to)
+        # The next Show of the call is one line; another one replaces it.
+        ntabs.get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
+        self.bar(nia).get_by_role("button", name="Show this").click()
+        expect(theirs).to_contain_text(f"Nia Okafor is showing “{SHOWN_DOC}”")
+        jtabs.get_by_role("tab", name=re.compile("^Tasks")).click()
+        jonas.get_by_text(second_task, exact=True).first.click()
+        self.bar(jonas).get_by_role("button", name="Show this").click()
+        expect(mine).to_contain_text(f"Jonas Berg is showing “{second_task}” · task")
+        expect(mine).to_have_count(1)
+        expect(theirs).to_contain_text(f"You are showing “{second_task}”")
+        expect(theirs).to_have_count(1)
+        # Leaving ends the leaver's Show for everyone else.
+        self.bar(jonas).get_by_role("button", name="Leave", exact=True).click()
+        expect(self.bar(jonas)).to_have_count(0)
+        expect(mine).to_have_count(0, timeout=5000)
+        self.bar(nia).get_by_role("button", name="Leave", exact=True).click()
+        expect(self.bar(nia)).to_have_count(0)
+
+    def test_00k_a_shared_screen_is_seen_small_and_heard_never_by_its_sharer(self) -> None:
+        """#1665: while the stage is closed the line about a shared screen carries a small live picture of it, which opens the stage; the
+        sharer's line has a still of what goes out; the screen's sound reaches the others at their own volume and never the sharer (a person
+        is in a call from one window: joining from another stops the first); a sound that cannot start leaves the screen shared without it,
+        and the sharer's line says so."""
+        self.seed()
+        ada = self.page("ada")
+        project = self.api(ada, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": "Sound bench", "visibility": "restricted"}, status=201)
+        pid = project["id"]
+        for key in ("kai", "jonas"):
+            self.api(ada, "POST", f"/api/v1/projects/{pid}/grants", {"principal": {"kind": "human", "id": PEOPLE[key]["id"]}, "role": "contributor"}, status=201)
+        kai, jonas = self.page("kai"), self.page("jonas")
+        kai.goto(f"/projects/{pid}")
+        self.call(kai)
+        jonas.goto(f"/projects/{pid}")
+        jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
+        # Jonas types, so the stage stays shut and the line is the way to the screen (F-041).
+        composer = jonas.get_by_label("Write a message", exact=True)
+        composer.click()
+        composer.type("Listening")
+
+        kai.evaluate("window.__screenSound = true")
+        self.bar(kai).get_by_role("button", name="Share a window, tab or screen").click()
+        self.assertIn('"systemAudio":"include"', kai.evaluate("window.__live.gdmConstraints"))
+        self.assertIn('"echoCancellation":false', kai.evaluate("window.__live.gdmConstraints"))
+        sharing = self.bar(kai).locator(".lv-line--sharing")
+        # One sentence and Stop sharing (the founder's calls mockup, 2026-12-08); the mode is in ⋯, not in the line.
+        expect(sharing).to_contain_text(re.compile(r"Everyone in the call sees (your entire screen|the window you chose|the tab you chose|your screen) · with sound"))
+        expect(sharing.get_by_role("radiogroup")).to_have_count(0)
+        expect(sharing.get_by_role("button", name="Stop sharing", exact=True)).to_be_visible()
+        sent = sharing.get_by_role("img", name="What your screen sends")
+        expect(sent).to_be_visible()
+        kai.wait_for_function("() => document.querySelector('canvas.lv-preview--sent')?.width === 192", timeout=10000)
+        line = self.bar(jonas).locator(".lv-line--screen")
+        expect(line).to_contain_text("Kai is sharing a screen")
+        preview = line.locator(".lv-preview video")
+        expect(preview).to_be_visible()
+        jonas.wait_for_function("() => document.querySelector('.lv-line--screen .lv-preview video')?.videoWidth > 0", timeout=20000)
+        box = line.locator(".lv-preview").bounding_box()
+        self.assertLessEqual(box["width"], 97, "a small picture, not the stage")
+        self.assertNotIn("sound", line.inner_text(), "the viewer's line does not mention sound")
+        # The sound: Jonas plays one stream (Kai's microphone is off), Kai's tabs play none.
+        expect(jonas.locator("[data-live-audio] audio")).to_have_count(1, timeout=20000)
+        jonas.wait_for_function("() => [...document.querySelectorAll('[data-live-audio] audio')].some((a) => a.srcObject && a.srcObject.getAudioTracks().some((t) => t.readyState === 'live'))")
+        expect(kai.locator("[data-live-audio] audio")).to_have_count(0)
+        expect(composer).to_be_focused()
+        shot(jonas, "live-desktop-1440-screen-preview")
+        shot(kai, "live-desktop-1440-sharing-preview")
+        # The picture opens the stage, as View does; its place stays, so the strip does not move.
+        strip = self.bar(jonas).bounding_box()
+        line.locator(".lv-preview").click()
+        stage = jonas.get_by_role("region", name="Shared screens and cameras")
+        expect(stage).to_be_visible()
+        expect(line.locator(".lv-preview video")).to_have_count(0)
+        expect(line.locator(".lv-preview.is-open")).to_have_count(1)
+        self.assertEqual(self.bar(jonas).bounding_box(), strip, "the strip does not move as the stage opens")
+        expect(stage).not_to_contain_text("received")
+        stage.get_by_role("button", name="Back to work").click()
+        expect(stage).to_be_hidden()
+        # The screen's sound has its own slider beside Kai's voice, on his face (#1665, the founder's calls mockup of 2026-12-08): moving it
+        # changes that sound only.
+        self.bar(jonas).get_by_role("button", name="Sound from Kai Moreau").click()
+        person = jonas.get_by_role("dialog", name="Sound from Kai Moreau")
+        screen_volume = person.get_by_role("slider", name="Kai’s screen")
+        expect(screen_volume).to_have_attribute("aria-valuetext", "100%")
+        shot(jonas, "live-desktop-1440-screen-sound-slider")
+        screen_volume.focus()
+        screen_volume.press("Home")
+        expect(screen_volume).to_have_attribute("aria-valuetext", "0%")
+        jonas.wait_for_function("() => document.querySelector('[data-live-audio] audio[data-live-source=\"screen\"]')?.volume === 0")
+        expect(person.get_by_role("slider", name="Volume")).to_have_attribute("aria-valuetext", "100%")
+        jonas.keyboard.press("Escape")
+        expect(person).to_have_count(0)
+        self.bar(kai).get_by_role("button", name="Stop sharing your screen").click()
+        expect(line).to_have_count(0, timeout=5000)
+        expect(jonas.locator("[data-live-audio] audio")).to_have_count(0, timeout=10000)
+
+        # A screen whose sound cannot start is shared without it, and the sharer's line says so, once.
+        kai.evaluate("window.__screenSound = 'fails'")
+        before = kai.evaluate("window.__live.gdm")
+        self.bar(kai).get_by_role("button", name="Share a window, tab or screen").click()
+        expect(sharing).to_contain_text("Everyone in the call sees")
+        expect(sharing).not_to_contain_text("sound")
+        expect(self.bar(kai).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(kai.evaluate("window.__live.gdm") - before, 2, "asked with the sound, then without it")
+        expect(line).to_contain_text("Kai is sharing a screen")
+        expect(jonas.locator("[data-live-audio] audio")).to_have_count(0)
+        shot(kai, "live-desktop-1440-sharing-without-sound")
+        for leaver in (jonas, kai):
+            self.bar(leaver).get_by_role("button", name="Leave", exact=True).click()
+            expect(self.bar(leaver)).to_have_count(0)
+
     def test_00h_a_screen_stopped_right_after_its_mode_changed_leaves_nothing_behind_when_the_camera_follows(self) -> None:
         """#1339: Stop sharing pressed while the screen is being sent again in the other mode, and the camera turned on at once, are three
         steps with the media server. The others' strip and stage drop the screen within moments, stay without it, and offer the camera."""
@@ -882,11 +1175,15 @@ class LiveJourney(LiveBase):
         for delay in (0, 40, 80, 120, 0, 80):
             self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
             expect(sharing).to_be_visible(timeout=10000)
+            # The choice is in ⋯ (C-79, the founder's calls mockup).
+            self.bar(nia).get_by_role("button", name="Call details and more").click()
             modes.get_by_role("radio", name="Smooth motion").click()
             expect(modes.get_by_role("radio", name="Smooth motion")).to_have_attribute("aria-checked", "true")
             nia.wait_for_timeout(600)  # the switch to Smooth motion is over; the next one is what the stop meets
             modes.get_by_role("radio", name="Smooth motion").press("ArrowLeft")
             expect(modes.get_by_role("radio", name="Sharp text")).to_have_attribute("aria-checked", "true")
+            nia.keyboard.press("Escape")
+            expect(modes).to_have_count(0)
             nia.wait_for_timeout(delay)
             self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()
             self.bar(nia).get_by_role("button", name=re.compile("^Camera off")).click()
@@ -1004,7 +1301,7 @@ class LiveJourney(LiveBase):
         self.bar(nia).get_by_role("button", name="Show this").click()
         shown = self.bar(jonas).locator(".lv-line--shown")
         expect(shown).to_contain_text(f"Nia Okafor is showing “{DOC}”")
-        expect(shown).to_contain_text("doc · version 1")
+        expect(shown).to_contain_text("Wiki page")  # the live page (C-79), not a version
         self.assertEqual(jonas.url, jonas_url, "a shown fragment never moves the recipient")
         shot(jonas, "live-desktop-1440-shown-fragment")
         shown.get_by_role("button", name="Follow Nia").click()
@@ -1033,7 +1330,7 @@ class LiveJourney(LiveBase):
         # External screen: explicit browser picker (auto-selected by the fake UI here).
         self.bar(nia).get_by_role("button", name="Share a window, tab or screen").click()
         expect(self.bar(nia).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
-        expect(self.bar(nia)).to_contain_text("You are sharing your screen")
+        expect(self.bar(nia)).to_contain_text("Everyone in the call sees")
         self.assertEqual(nia.evaluate("window.__live.gdm"), 1)
         # F-041: Jonas's stage opens by itself on her screen, and the strip says who shares.
         stage = jonas.get_by_role("region", name="Shared screens and cameras")
@@ -1049,13 +1346,14 @@ class LiveJourney(LiveBase):
         stage.get_by_role("button", name="Zoom in").click()
         expect(stage).to_contain_text("125%")
         shot(jonas, "live-desktop-1440-stage-one-screen")
-        # Smooth motion (#63): chosen in the sharing line while sharing; the same capture is sent again, no new
+        # Smooth motion (#63): chosen in ⋯ while sharing (C-79); the same capture is sent again, no new
         # picker, and Jonas keeps seeing the screen in the same place.
+        self.bar(nia).get_by_role("button", name="Call details and more").click()
         modes = self.bar(nia).get_by_role("radiogroup", name="How your screen is sent")
         expect(modes.get_by_role("radio", name="Sharp text")).to_have_attribute("aria-checked", "true")
         modes.get_by_role("radio", name="Smooth motion").click()
         expect(modes.get_by_role("radio", name="Smooth motion")).to_have_attribute("aria-checked", "true")
-        expect(self.bar(nia).get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
+        expect(self.bar(nia).locator(".lv-row").get_by_role("button", name="Stop sharing your screen")).to_have_attribute("aria-pressed", "true")
         self.assertEqual(nia.evaluate("window.__live.gdm"), 1, "switching asks for no new screen")
         jonas.wait_for_function("() => { const v = document.querySelector('video.lv-stage__video'); return v && v.videoWidth > 0 && !v.paused; }", timeout=20000)
         expect(stage.locator("video.lv-stage__video")).to_have_count(1)
@@ -1064,6 +1362,8 @@ class LiveJourney(LiveBase):
         modes.get_by_role("radio", name="Smooth motion").press("ArrowLeft")
         expect(modes.get_by_role("radio", name="Sharp text")).to_have_attribute("aria-checked", "true")
         expect(modes.get_by_role("radio", name="Sharp text")).to_be_focused()
+        nia.keyboard.press("Escape")
+        expect(modes).to_have_count(0)
         jonas.keyboard.press("Escape")
         expect(stage).to_be_hidden()
         self.bar(nia).get_by_role("button", name="Stop sharing your screen").click()
@@ -1344,6 +1644,8 @@ class LiveJourney(LiveBase):
         # On a phone a new shared screen is offered in a sheet (F-041), not opened over the work.
         offer = phone.get_by_role("dialog", name="Shared screen")
         expect(offer).to_contain_text("Nia is sharing a screen")
+        # The sheet shows the screen itself (#1665), once its picture has arrived.
+        phone.wait_for_function("() => document.querySelector('video.lv-offer__video')?.videoWidth > 0", timeout=20000)
         shot(phone, "live-phone-390-screen-offer")
         offer.get_by_role("button", name=re.compile("^View Nia.s screen$")).click()
         stage = phone.get_by_role("region", name="Shared screens and cameras")

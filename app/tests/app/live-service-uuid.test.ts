@@ -36,6 +36,7 @@ test('a standard UUID can start a live session; malformed context and retry ids 
       async endAdmissions() { return []; },
       async present() {},
       async pagePresentations() { return { items: [], nextAfter: null }; },
+      async stopShowing() {},
     },
     media: {
       async ensureRoom() {},
