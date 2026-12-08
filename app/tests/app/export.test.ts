@@ -140,9 +140,12 @@ describe('project export', () => {
 
     doc = json<Doc>(await post(owner, `/api/v1/projects/${lamp.id}/docs`, { title: token('DOC-title'), body: token('DOC-v1') }), 201, 'doc');
     doc = json<Doc>(await partner.browser.request('PATCH', `/api/v1/docs/${doc.id}`, {
-      body: { body: `${token('DOC-v2')} see [the root](flux:thought/${thoughtIds[0]}) and [work](flux:work/${work.id})` },
+      body: { body: `${token('DOC-v2')} see [work](flux:work/${work.id})` },
       headers: { 'if-match': `"${doc.version}"` },
     }), 200, 'doc v2');
+    // The page named the root thought before C-75, so it keeps that mention.
+    await connectionPool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
+      VALUES ($1, $2, $3, 'mentions', 'doc', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, doc.id, thoughtIds[0], partner.id]);
 
     // An agent with an MCP connection (#52): its connection never leaves the instance.
     agentId = json<{ id: string }>(await post(owner, `/api/v1/workspaces/${ws.id}/agents`, { name: 'export-agent', owner: 'self' }), 201, 'agent').id;

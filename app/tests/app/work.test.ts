@@ -133,8 +133,9 @@ describe('work, decisions and results in a project', () => {
         VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, experiment.id, thought.id, partner.id]);
     }
     const read = json<WorkItem>(await get(partner, `/api/v1/work/${experiment.id}`), 200);
-    assert.deepEqual(read.links.filter((link) => link.to.type === 'thought').map((link) => link.toTitle).sort(), ['Camera', 'Works in the dark'],
-      'the words of the space\'s map, and nothing of the private one');
+    // A target outside the space's own maps reads as no words at all, as any link target that is gone does.
+    const titles = Object.fromEntries(read.links.filter((link) => link.to.type === 'thought').map((link) => [link.to.id, link.toTitle]));
+    assert.deepEqual(titles, { [camera.id]: 'Camera', [dark.id]: 'Works in the dark', [secret.id]: '' }, 'the words of the space\'s map, and nothing of the private one');
     assert.equal(JSON.stringify(read).includes('Secret'), false);
   });
 

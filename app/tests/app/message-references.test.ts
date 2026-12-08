@@ -58,7 +58,7 @@ describe('message references kept from before the map was removed', () => {
     assert.equal('references' in plain.messages[0]!, false, 'no empty list is added to a message that cites nothing');
   });
 
-  test('nothing new cites a thought: a message, a reply, a task\'s discussion and a direct message with references are refused, and nothing is written', async () => {
+  test('nothing new cites a thought: `references` is no part of a message now, so a message, a reply, a task\'s discussion and a direct message drop it and write none', async () => {
     const enclosure = await map(ada, 'Refused map', open.id);
     const idea = await thought(ada, enclosure.id, 'Not citable now');
     const references = [{ kind: 'thought', id: idea }];
@@ -70,9 +70,11 @@ describe('message references kept from before the map was removed', () => {
       ['discussion', `/api/v1/work/${task.id}/discussion`, { kind: 'text' }],
       ['direct message', `/api/v1/dms/${dmAdaJonas.id}/messages`, {}],
     ];
+    // Like any field a message does not have, it is dropped when the request is read (Fastify's schema), and the words are sent.
     for (const [name, path, extra] of attempts) {
       const response = await ada.browser.request('POST', path, { body: { body: 'Citing the map', clientMessageId: randomUUID(), ...extra, references } });
-      assert.equal(response.status, 400, `${name}: ${response.text.slice(0, 160)}`);
+      assert.equal(response.status, 201, `${name}: ${response.text.slice(0, 160)}`);
+      assert.equal(response.text.includes(idea), false, `${name}: the answer names no thought`);
     }
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM message_references WHERE target_id = $1', [idea])).rows[0].n, 0);
   });

@@ -163,10 +163,11 @@ describe('F-030 S2b: search in an encrypted workspace', () => {
 
   test('the index follows edits, deletions and access changes at once', async () => {
     const note = followup;
-    const draft = await post(ada, `/api/v1/projects/${ids.A.project}/docs`, { title: note, body: 'Draft' }, 201);
-    assert.equal((await search(ada, { q: exactly(note) })).items.length, 1, 'a new page is found at once');
+    // A task: a Wiki page keeps every version searchable, a task has one title.
+    const draft = await post(ada, `/api/v1/projects/${ids.A.project}/work`, { title: note }, 201);
+    assert.equal((await search(ada, { q: exactly(note) })).items.length, 1, 'a new task is found at once');
     const renamed = canary('renamed').replace(/-/g, ' ');
-    expectStatus(await ada.browser.request('PATCH', `/api/v1/docs/${draft.id}`, { body: { title: renamed }, headers: { ...key(), 'if-match': `"${draft.version}"` } }), 200, 'rename');
+    expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${draft.id}`, { body: { title: renamed }, headers: { ...key(), 'if-match': `"${draft.version}"` } }), 200, 'rename');
     assert.equal((await search(ada, { q: exactly(note) })).items.length, 0, 'the old title is gone at once');
     assert.equal((await search(ada, { q: exactly(renamed) })).items.length, 1, 'the new one is found at once');
     // A deleted page leaves the index at once.

@@ -65,9 +65,11 @@ describe('If-Match preconditions', () => {
     expectStatus(await rename(author, item.id, { title: 'x' }, { 'if-match': '*' }), 400, 'wildcard is not a version');
   });
 
-  test('authorization is decided before the precondition, so nothing leaks', async () => {
+  test('a stranger learns nothing: a missing precondition is refused from the request alone, a stale one as an invisible task', async () => {
     const item = await taskIn('Hidden');
-    expectStatus(await rename(stranger, item.id, { title: 'x' }), 404, 'no precondition, invisible');
+    // A task's change needs its version before anything is read, so the refusal is the same for a task that exists and one that does not.
+    expectStatus(await rename(stranger, item.id, { title: 'x' }), 428, 'no precondition: refused before any read');
+    expectStatus(await rename(stranger, '00000000-0000-4000-8000-000000000000', { title: 'x' }), 428, 'the same for no task at all');
     expectStatus(await rename(stranger, item.id, { title: 'x' }, { 'if-match': '"9"' }), 404, 'stale precondition, invisible');
   });
 });
