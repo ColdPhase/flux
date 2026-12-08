@@ -112,6 +112,7 @@ function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedP
     return entry.due.to ? `set it due ${dueLabel(entry.due.to)}${rule}` : `cleared the due date${rule}`;
   }
   if (entry.kind === 'title' && entry.title) return `renamed it to “${entry.title.to}”${rule}`;
+  if (entry.kind === 'description') return `changed the description${rule}`;
   return `changed it${rule}`;
 }
 

@@ -180,12 +180,6 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
     if (opening || stick.current) el.scrollTop = el.scrollHeight;
   }, [opening, shown.length, returned.pending, returned.restore, target, unreadLoaded]);
   useEffect(() => { if (!opening && focusComposer) field.current?.focus({ preventScroll: true }); }, [opening, focusComposer]);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [draft]);
 
   async function loadOlder() {
     if (!older || olderBusy) return;

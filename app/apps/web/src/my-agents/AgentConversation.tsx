@@ -307,7 +307,6 @@ function AgentChatPane({ agent }: { agent: MyAgent }) {
   useArrivals(feed, entries.map((entry) => entry.key), elementFor, (keys, atEnd) => {
     if (!atEnd) newBelow.add(arrivedBelow(feed.current, keys, elementFor));
   }, { animate: false });
-  useLayoutEffect(() => { const el = field.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 180)}px`; } }, [draft]);
   // Arriving puts the cursor at the end of a kept draft (F-026 §4).
   // On a computer; a touch screen opens it with no keyboard (#1546).
   useEffect(() => { const el = field.current; if (!el || touchFirst()) return; el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); }, [agent.id]);

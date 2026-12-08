@@ -155,14 +155,21 @@ describe('a task has a due date and a history of who changed it', () => {
     test('keeps nothing for a change that changes nothing, a refusal, a stale version or creation with values', async () => {
       const task = await create({ title: 'Quiet', dueOn: '2026-11-03', status: 'in_progress', owner: human(kai) });
       assert.equal(await count(task.id), 0, 'a task created with an owner, state and date has no change entries');
-      const same = await patch(task, { title: 'Quiet', status: 'in_progress', owner: human(kai), dueOn: '2026-11-03', outcome: 'A different outcome' });
-      assert.equal(await count(task.id), 0, 'the same values are not a change; an outcome is not tracked');
+      const same = await patch(task, { title: 'Quiet', status: 'in_progress', owner: human(kai), dueOn: '2026-11-03' });
+      assert.equal(await count(task.id), 0, 'the same values are not a change');
       assert.equal((await send(ada, same, { title: 'x'.repeat(201) })).status, 400);
       assert.equal((await send(ada, task, { title: 'Stale' })).status, 409);
       assert.equal((await send(ada, same, { owner: { kind: 'human', id: olga.id } })).status, 422, 'an owner without access is refused');
       assert.equal(await count(task.id), 0);
       await patch(same, { criteria: ['Both runs are attached'], blocker: null });
       assert.equal(await count(task.id), 0, 'criteria are not tracked');
+      // The description is tracked (C-81, migration 0114): a line that says it changed, by whom and when, never what it said.
+      const described = await patch(same, { outcome: 'A different outcome' });
+      const [line] = (await activity(task)).items;
+      assert.deepEqual([line!.kind, line!.actor.id, Object.keys(line!).sort()], ['description', ada.id, ['actor', 'at', 'id', 'kind']]);
+      assert.doesNotMatch(JSON.stringify((await pool.query('SELECT detail FROM project_task_activity WHERE work_id = $1', [task.id])).rows), /different outcome/, 'the text is not kept in the history');
+      await patch(described, { outcome: 'A different outcome' });
+      assert.equal(await count(task.id), 1, 'the same text again is not a change');
     });
 
     test('records a block with its reason and the person it waits for, and an Undo that restores it', async () => {

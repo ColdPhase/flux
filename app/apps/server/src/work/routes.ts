@@ -70,6 +70,8 @@ const updateWork = { type: 'object', additionalProperties: false, minProperties:
   expectedGithubRuleRevision: { type: 'integer', minimum: 0 },
   clientCommandId: { type: 'string', format: 'uuid' },
   criteria, dependencyIds,
+  // C-81: the task it is part of; null makes it a task of its own.
+  parentId: { type: ['string', 'null'], format: 'uuid' },
 } } as const;
 const proposeDecision = { type: 'object', required: ['title'], additionalProperties: false, properties: {
   title, rationale: { type: 'string', maxLength: WORK_LIMITS.rationale }, supersedes: { type: 'string' }, sources: refs, affects: ids,

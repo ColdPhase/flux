@@ -5,6 +5,7 @@ import type { ComposerState } from './draft';
 import { formatKey } from './formatKeys';
 import { pastedFiles } from './paste';
 import { useFittingHint } from './useFittingHint';
+import { useAutoGrow } from '../ui/useAutoGrow';
 
 /**
  * The one composer (Spokój rule 7, #504): "+", the field and the inverted round send button, the same in the
@@ -38,8 +39,8 @@ export function ComposerBox({ id, label, placeholder, value, onChange, onKeyDown
   const hint = useFittingHint(own, typeof placeholder === 'string' ? [placeholder] : placeholder);
   // A toast stands above the highest composer on the screen, never on its hint (#1424).
   useLayoutEffect(() => { const box = own.current?.closest('.composer__box'); return box ? publishHighestTopEdge(box, '--ui-composer-inset') : undefined; }, []);
-  // A place that measures its field's height as it is written to (an empty one is measured with the longer hint) lets the shorter hint size it again.
-  useLayoutEffect(() => { const el = own.current; if (el && !el.value) el.style.height = ''; }, [hint]);
+  // Every composer's field grows with what is written, up to its CSS cap, then scrolls, in every browser (#1668).
+  useAutoGrow(own, value);
   // A pasted screenshot, picture or file attaches to the draft like the paperclip; pasted text stays text.
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = pastedFiles(event.clipboardData);

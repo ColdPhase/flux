@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useComposerDraft, useComposerScope } from '../composer/draft';
 import type { PaneCore } from './paneCore';
@@ -29,14 +29,8 @@ export function useComposerDrafts({ me, project, conversation, composerId, writa
     navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true, defaultShouldRevalidate: false, state: location.state });
     requestAnimationFrame(() => document.getElementById(composerId)?.focus());
   }, [askParam, location.search, location.pathname, location.hash, location.state, navigate, composerId]);
-  // The field grows with what is written, up to its CSS cap, then scrolls (#266 PF-3).
+  // The field grows with what is written (ComposerBox, #1668).
   const draft = composer.draft.body;
-  useLayoutEffect(() => {
-    const field = document.getElementById(composerId);
-    if (!(field instanceof HTMLTextAreaElement)) return;
-    field.style.height = 'auto';
-    field.style.height = `${field.scrollHeight}px`;
-  }, [draft, composerId]);
   return {
     asking, setAsking, publicComposer, helperComposer, composer, draft,
     captureScope: useComposerScope(publicComposer.key), captureHelperScope: useComposerScope(helperComposer.key),

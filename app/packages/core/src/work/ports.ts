@@ -130,12 +130,13 @@ export interface NativeCommandReceipt {
 }
 export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'owner' | 'criteria'>>;
 
-/** What one change of a task's status, owner, due date or title kept (#488); the repository records it with the change. */
+/** What one change of a task's status, owner, due date, title or description kept (#488); the repository records it with the change. */
 export type TaskActivityDetail =
   | { kind: 'status'; from: WorkStatus; to: WorkStatus; blocker: string | null; waitingForUserId: string | null; waitingOn: string | null; dropped: boolean }
   | { kind: 'owner'; from: ActorRef | null; to: ActorRef | null }
   | { kind: 'due'; from: string | null; to: string | null }
-  | { kind: 'title'; from: string; to: string };
+  | { kind: 'title'; from: string; to: string }
+  | { kind: 'description' };
 export type TaskActivityRecord = TaskActivityDetail & {
   id: string;
   workId: string;
@@ -332,6 +333,12 @@ export interface WorkRepository extends TaskGraphReader {
   /** Inserts links; an identical existing link is kept. */
   /** IDs of newly inserted links only; an exact existing link is an observation. */
   insertLinks(links: NewObjectLink[]): Promise<string[]>;
+  /** The task this one is part of (C-81), or null for a task of its own. */
+  parentOf(taskId: string): Promise<string | null>;
+  /** Whether a task of which the creation was not undone is part of this one. */
+  hasSubtasks(taskId: string): Promise<boolean>;
+  /** Makes the task part of `parentId`, or a task of its own (null); its one `part_of` link is replaced. */
+  setParent(scope: { workspaceId: string; projectId: string }, taskId: string, parentId: string | null, by: ActorRef): Promise<void>;
   /** Whether the referenced message, material version or object exists in the project. */
   targetExists(projectId: string, ref: ObjectRef): Promise<boolean>;
   /**

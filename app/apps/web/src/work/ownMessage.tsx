@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { formatKey } from '../composer/formatKeys';
 import { Button, MEDIA, sendsOnEnter, useMediaQuery, useToast } from '../ui';
+import { useAutoGrow } from '../ui/useAutoGrow';
 import './own-message.css';
 
 // Edit and Delete on a person's own message (#1006, F-026 S6). They sit in the message's ⋯ menu, after Copy link; choosing one puts
@@ -40,12 +41,7 @@ function Editor({ body, hasFiles, onSave, onCancel }: { body: string; hasFiles: 
     node.setSelectionRange(node.value.length, node.value.length);
   }, []);
   // The field is as tall as its words (to 40 % of the window, then it scrolls): a third line is never cut under a two-line box.
-  useLayoutEffect(() => {
-    const node = field.current;
-    if (!node) return;
-    node.style.height = 'auto';
-    node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
-  }, [text]);
+  useAutoGrow(field, text);
   const words = text.trim();
   const unchanged = words === body.trim();
   const save = async () => {

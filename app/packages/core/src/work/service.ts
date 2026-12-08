@@ -203,6 +203,22 @@ async function requireTargets(ports: WorkPorts, projectId: string, targets: Obje
   }
 }
 
+/**
+ * C-81: what a subtask may be part of. One level, so the parent is a live task of this space that is not itself a subtask, and a task with
+ * subtasks of its own cannot become one; never itself or its own subtask. Called under the project graph lock.
+ */
+async function requireParent(ports: WorkPorts, projectId: string, taskId: string | null, parentId: string) {
+  if (taskId === parentId) throw new RuleViolationError('A task cannot be part of itself', 'TASK_PART_OF_ITSELF');
+  const parent = await ports.work.findWork(parentId);
+  if (!parent || parent.projectId !== projectId || parent.creationRevertedAt) throw new RuleViolationError('The linked work is not part of this space', 'LINK_TARGET_NOT_FOUND');
+  const above = await ports.work.parentOf(parentId);
+  if (above) {
+    if (above === taskId) throw new RuleViolationError('A task cannot be part of its own subtask', 'TASK_PART_OF_CYCLE');
+    throw new RuleViolationError('A subtask cannot have subtasks of its own', 'TASK_SUBTASK_DEPTH');
+  }
+  if (taskId && await ports.work.hasSubtasks(taskId)) throw new RuleViolationError('A task with subtasks cannot become a subtask', 'TASK_SUBTASK_DEPTH');
+}
+
 /** Under the retained project graph: do not lock a guessed or foreign prerequisite. */
 async function requireDependencyTargets(ports: WorkPorts, projectId: string, ids: readonly string[]) {
   for (const id of ids) {
@@ -538,6 +554,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         await requireTargets(ports, project, [...sources, ...related, ...parent]);
         await lockProjectGraphs(ports.work, [project]);
         await requireTargets(ports, project, [...sources, ...related, ...parent]);
+        if (parent.length) await requireParent(ports, project, null, parent[0]!.id);
         if (waitingOn) await requireWaitingOn(ports, project, null, waitingOn);
         if (planIntent) {
           const existing = await ports.work.findPlanIntent(project, planIntent);
@@ -609,7 +626,9 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       if (command.restore !== undefined && command.restore !== true) throw new InvalidInputError('restore can only be true');
       if (command.criteria !== undefined) changes.criteria = valid.criteria(command.criteria);
       const dependencyIds = command.dependencyIds === undefined ? undefined : valid.dependencyIds(command.dependencyIds);
-      if (!Object.keys(changes).length && dependencyIds === undefined) throw new InvalidInputError('Nothing to change');
+      // C-81: the task it is part of; null makes it a task of its own.
+      const parentId = command.parentId === undefined ? undefined : command.parentId === null ? null : valid.id(command.parentId, 'parentId');
+      if (!Object.keys(changes).length && dependencyIds === undefined && parentId === undefined) throw new InvalidInputError('Nothing to change');
       // Status and blocker are what a GitHub rule moves; changing either, also to the same value, overrides it.
       const overrides = command.status !== undefined || command.blocker !== undefined;
       const ruleRevision = command.expectedGithubRuleRevision;
@@ -625,7 +644,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         // Prerequisites are a set: their order is not part of the intent.
         const fingerprint = sha256({ operation: 'work.update', workId: id, expectedVersion: version, changes, ...(command.restore ? { restore: true } : {}),
           ...(ruleRevision !== undefined ? { expectedGithubRuleRevision: ruleRevision } : {}),
-          ...(dependencyIds !== undefined ? { dependencyIds: [...dependencyIds].sort() } : {}) });
+          ...(dependencyIds !== undefined ? { dependencyIds: [...dependencyIds].sort() } : {}), ...(parentId !== undefined ? { parentId } : {}) });
         if (clientCommandId) {
           // The command identity precedes every other lock below. An exact retry rechecks the current
           // authorization (above), the produced task state and the stored contributions, and writes nothing.
@@ -654,13 +673,14 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         // prerequisites it will have).
         await lockProjectGraphs(ports.work, [projectId]);
         if (dependencyIds !== undefined) await requireDependencyTargets(ports, projectId, dependencyIds);
+        if (parentId) await requireParent(ports, projectId, id, parentId);
         const previous = await directPrerequisiteIds(ports.work, workspaceId, [id]);
         // Finishing a task resumes the tasks that wait for it (#868): they are found under the graph lock and locked with it.
         const waiters = changes.status === 'done' ? await ports.work.waiters({ kind: 'task', id }) : [];
         // A task that something waits for is in use (#868). One that is not a task of this space is left out here and refused below, with its own reason.
         const waitTarget = changes.waitingOn?.kind === 'task' ? await ports.work.findWork(changes.waitingOn.id) : null;
         const waitedFor = waitTarget && waitTarget.projectId === projectId && !waitTarget.creationRevertedAt ? [waitTarget.id] : [];
-        const used = [...new Set([id, ...previous, ...(dependencyIds ?? []), ...waitedFor])].sort();
+        const used = [...new Set([id, ...previous, ...(dependencyIds ?? []), ...waitedFor, ...(parentId ? [parentId] : [])])].sort();
         const useFence = await ports.work.lockPreparedTaskUse([...new Set([...used, ...waiters])].sort());
         requireDependencyScope(useFence.projectIds, projectId);
         const current = contribution ? (await ports.contributions.lockTasks(contribution))[0]! : (await ports.work.findWork(id))!;
@@ -701,6 +721,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         // never acts on finished work, and its one-tap Done is how "Ready to close" ends.
         if (overrides && !FINISHED.has(nextStatus)) await ports.work.suspendGithubRule({ id, fromStatus: current.status, status: record.status, version: record.version });
         if (dependencyIds !== undefined) await ports.work.replaceDependencies({ workspaceId, projectId }, id, dependencyIds);
+        if (parentId !== undefined) await ports.work.setParent({ workspaceId, projectId }, id, parentId, by);
         // The tasks that waited for this one can continue now that it is done (#868).
         if (record.status === 'done' && current.status !== 'done' && waiters.length)
           await resumeWaiting(ports, principal, by, waiters, (task) => task.waitingOn?.kind === 'task' && task.waitingOn.id === id,

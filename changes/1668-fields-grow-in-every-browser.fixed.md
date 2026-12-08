@@ -1,0 +1,1 @@
+- Text fields and every composer grow as you type in Firefox and other browsers without `field-sizing`: the task discussion, a space's conversation, direct messages, an agent's chat, Create's title, Details and Why, and a message being edited, so the first line is no longer half cut above the frame ([#1668](https://github.com/ColdPhase/flux/issues/1668)).

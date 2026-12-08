@@ -6,6 +6,7 @@ import { DateField } from '../ui/DateField';
 import { STATUS_LABEL, TASK_STATES, dueLabel, statusPhrase } from './format';
 import { PropertyMenu } from './PropertyMenu';
 import { isTyping } from '../ui/keys';
+import { useAutoGrow } from '../ui/useAutoGrow';
 
 // The parts of the task panel that are edited where they are read (F-026 S9, S10): the state with
 // keys 1-5, and the title. Neither has a Save button; both save when the person is done.
@@ -114,12 +115,7 @@ export function TitleField({ title, editable, onEdit, onDraftChange, onSave }: {
     el.focus({ preventScroll: true });
     el.setSelectionRange(el.value.length, el.value.length);
   }, [editing]);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft, editing]);
+  useAutoGrow(field, draft, editing);
 
   function leave() {
     setEditing(false);

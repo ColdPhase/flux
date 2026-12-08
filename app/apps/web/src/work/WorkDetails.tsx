@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import { isTyping } from '../ui/keys';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useRevalidator } from 'react-router';
-import { NO_BLOCK_REASON, waitingPhrase, withoutCiteMarks, type ObjectLink, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
+import { NO_BLOCK_REASON, WORK_LIMITS, waitingPhrase, withoutCiteMarks, type ObjectLink, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
 import { AgentIdentity, Avatar, Button, Icon, Kreska, PanelGlyph, StatusGlyph, useToast } from '../ui';
@@ -21,7 +21,7 @@ import '../notifications/needs-you.css';
 import { useDiscussDecision } from './discuss';
 import { useNewestOnWrite, usePanelOpening } from './panelOpening';
 import { DecisionComposer, DecisionMessages, useDecisionDiscussion } from './DecisionDiscussion';
-import { undoTaskCreation, updateWork } from './api';
+import { createWork, undoTaskCreation, updateWork } from './api';
 import { useAcceptDecision } from './acceptDecision';
 import { STATUS_LABEL, blockedLine, decisionState, isFinished, linked, shortDate, statusPhrase, taskNumber } from './format';
 import { docsLinking } from '../docs/AddToDoc';
@@ -40,6 +40,7 @@ import { useComposerDraft } from '../composer/draft';
 import { RefLink } from '../place/origin';
 import { ReadyToClose, TaskPullRequests } from '../github/TaskPullRequests';
 import { DueField, StatusControl, TitleField, useStateKeys } from './TaskParts';
+import { DescriptionField } from './DescriptionField';
 import { stateWords } from './taskState';
 import { personLabel } from '../people/api';
 import { named, youLabel } from '../docs/format';
@@ -47,6 +48,7 @@ import { useGivenTaskOpened } from '../notifications/givenTask';
 import { MessageText } from '../app/MessageText';
 import { plainWords } from './messageWords';
 import { writeNow } from '../ui/focusField';
+import { useCreatedToast } from './taskState';
 
 /** The user id in an owner choice's value (`human:<id>`), for the person's photo (F-039); null for an agent or nobody. */
 const humanId = (value: string | null | undefined) => value?.startsWith('human:') ? value.slice('human:'.length) : null;
@@ -80,6 +82,9 @@ function readable(error: unknown) {
   if (error instanceof ApiError && error.code === 'WAITING_ON_RESOLVED') return 'That is already decided or done, so there is nothing to wait for.';
   if (error instanceof ApiError && error.code === 'WAITING_ON_CYCLE') return 'That task is waiting for this one.';
   if (error instanceof ApiError && error.code === 'WAITING_ON_ITSELF') return 'A task cannot wait for itself.';
+  if (error instanceof ApiError && error.code === 'TASK_PART_OF_ITSELF') return 'A task cannot be part of itself.';
+  if (error instanceof ApiError && error.code === 'TASK_PART_OF_CYCLE') return 'A task cannot be part of its own subtask.';
+  if (error instanceof ApiError && error.code === 'TASK_SUBTASK_DEPTH') return 'A subtask has no subtasks of its own, so a task with subtasks cannot be one.';
   if (error instanceof ApiError && error.code === 'NOT_WAITING_FOR_YOU') return 'This task no longer waits for you. The latest state is shown.';
   if (error instanceof ApiError && error.code === 'SUPERSEDED_DECISION_CHANGED') return 'The decision this would replace has already changed. Check it first.';
   if (error instanceof ApiError && error.status === 404) return 'This is no longer available to you.';
@@ -298,22 +303,23 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   // written over. After that conflict the latest version is shown, and trying again saves over it.
   const titleBase = useRef<number | null>(null);
   const blockerBase = useRef<number | null>(null);
-  const fieldEdits = useRef({ title: 0, blocker: 0 });
+  const outcomeBase = useRef<number | null>(null);
+  const fieldEdits = useRef({ title: 0, blocker: 0, outcome: 0 });
   const ownerBase = useRef<number | null>(null);
   // The owner the person chose and has not yet saved: it stays shown, with a retry, when the save is refused or conflicts.
   const [ownerDraft, setOwnerDraft] = useState<string | null>(null);
-  const rebase = useRef<{ title?: number; blocker?: number; owner?: number }>({});
+  const rebase = useRef<{ title?: number; blocker?: number; owner?: number; outcome?: number }>({});
   useEffect(() => {
-    for (const field of ['title', 'blocker', 'owner'] as const) {
+    for (const field of ['title', 'blocker', 'owner', 'outcome'] as const) {
       const version = rebase.current[field];
       if (version !== undefined && item.version > version) {
-        (field === 'title' ? titleBase : field === 'blocker' ? blockerBase : ownerBase).current = item.version;
+        (field === 'title' ? titleBase : field === 'blocker' ? blockerBase : field === 'outcome' ? outcomeBase : ownerBase).current = item.version;
         delete rebase.current[field];
       }
     }
   }, [item.version]);
-  async function saveField(field: 'title' | 'blocker', value: string | null) {
-    const base = field === 'title' ? titleBase : blockerBase;
+  async function saveField(field: 'title' | 'blocker' | 'outcome', value: string | null) {
+    const base = field === 'title' ? titleBase : field === 'outcome' ? outcomeBase : blockerBase;
     const version = base.current ?? item.version;
     const edit = fieldEdits.current[field];
     const ok = await change({ [field]: value }, { id: item.id, version }, () => {
@@ -464,7 +470,8 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         <p className="wd__ref"><span className="ui-task-number">{taskNumber(item)}</span><span aria-hidden="true"> ·</span><span className="ui-vh"> in</span>{' '}{context.project.name}</p>
         <TitleField title={item.title} editable={writable} onEdit={() => { titleBase.current = item.version; }}
           onDraftChange={() => { fieldEdits.current.title++; }} onSave={(title) => saveField('title', title)} />
-        {item.outcome ? <p className="details__lead">{item.outcome}</p> : null}
+        <DescriptionField value={item.outcome} editable={writable} people={context.spacePeople.map((member) => ({ kind: 'human' as const, name: member.name }))}
+          onEdit={() => { outcomeBase.current = item.version; }} onDraftChange={() => { fieldEdits.current.outcome++; }} onSave={(text) => saveField('outcome', text)} />
         {item.status === 'blocked' ? (
           <section className="wd-blocker" aria-label="Blocker">
             {/* Status already says Blocked: the card is what it waits for, then Edit and Unblock (or Done) under the words (round 14 look-b P8).
@@ -520,6 +527,11 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
             <dt>From</dt>
             <dd className="wd-from"><CameFrom item={item} links={relations.links} project={context.project} empty={emptyLinks(relations, '')} /></dd>
           </div> : null}
+          {item.parent ? <div className="wd-row">
+            <dt>Part of</dt>
+            <dd><PartOf item={item} parent={item.parent} writable={writable} busy={busy} projectId={context.project.id}
+              onChoose={(parentId) => void change({ parentId })} open={(id) => openDetails({ kind: 'work', id, projectId: item.projectId }, { back: 'push' })} /></dd>
+          </div> : null}
           {writable || item.dueOn ? <div className="wd-row">
             <dt>Due</dt>
             <dd><DueField value={item.dueOn} editable={writable} finished={finished} disabled={busy} onSave={(day) => change({ dueOn: day })} /></dd>
@@ -555,7 +567,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         ) : null}
 
         {item.prerequisites.length ? <Prerequisites item={item} openDetails={(view) => openDetails(view, { back: 'push' })} /> : null}
-        {item.subtasks?.length ? <Subtasks item={item} openDetails={(view) => openDetails(view, { back: 'push' })} /> : null}
+        <Subtasks item={item} writable={writable} reload={reload} openDetails={(view) => openDetails(view, { back: 'push' })} />
 
         <TaskPullRequests item={item} project={context.project} writable={writable} reload={reload} />
 
@@ -649,7 +661,7 @@ function UndoCreation({ item, userId, reload, isCurrent }: { item: OwnWork; user
         ? 'This task has changed or been used. Refresh its details before trying again.' : readable(cause));
     } finally { if (!controller.signal.aborted) setBusy(false); }
   }
-  return <section className="details__sec" aria-label="Undo task creation">
+  return <section className="details__sec wd-undo" aria-label="Undo task creation">
     <Button variant="secondary" busy={busy} disabled={busy} onClick={() => void undo()}>Undo task creation</Button>
     <p className="wd-muted">Available while this AI-created task is unchanged and unused. Its history stays visible.</p>
     {error ? <p className="wd-error" role="alert">{error} <button type="button" className="wd-inline" onClick={reload}>Refresh details</button></p> : null}
@@ -698,27 +710,102 @@ function Prerequisites({ item, openDetails }: { item: OwnWork; openDetails: Retu
   );
 }
 
-/** The tasks that are part of this one (#841): how many are done, and who has each. The parent does not wait for them. */
-function Subtasks({ item, openDetails }: { item: OwnWork; openDetails: ReturnType<typeof useShellActions>['openDetails'] }) {
+/**
+ * The tasks that are part of this one (#841, C-81): how many are done, and who has each. The parent does not wait for them. A person adds
+ * one under the list: a title and Enter makes it, in the same space, and the field stays for the next. One level: a subtask offers none.
+ */
+function Subtasks({ item, writable, reload, openDetails }: { item: OwnWork; writable: boolean; reload: () => void; openDetails: ReturnType<typeof useShellActions>['openDetails'] }) {
   const subtasks = item.subtasks ?? [];
   const meId = useShellData().me.user.id;
   const done = subtasks.filter((subtask) => subtask.status === 'done').length;
+  const addable = writable && !item.parent;
+  if (!subtasks.length && !addable) return null;
   return (
-    <section className="details__sec" aria-labelledby={`wd-subtasks-${item.id}`} data-subtasks="">
-      <h4 id={`wd-subtasks-${item.id}`}>Subtasks · {done} of {subtasks.length} done</h4>
-      <ul className="wd-links">
-        {subtasks.map((subtask) => (
-          <li key={subtask.id}>
-            <button type="button" className="wd-link" onClick={() => openDetails({ kind: 'work', id: subtask.id, projectId: item.projectId })}>
-              <StatusGlyph status={subtask.status} size={14} />
-              <span>{subtask.title}</span>
-              <small>{STATUS_LABEL[subtask.status]}{subtask.owner ? ` · ${named(subtask.owner, meId)}` : ''}</small>
-              <Icon name="chevron-right" size={14} />
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section className="details__sec wd-subtasks" aria-labelledby={subtasks.length ? `wd-subtasks-${item.id}` : undefined} aria-label={subtasks.length ? undefined : 'Subtasks'} data-subtasks="">
+      {subtasks.length ? <h4 id={`wd-subtasks-${item.id}`}>Subtasks · {done} of {subtasks.length} done</h4> : null}
+      {subtasks.length ? (
+        <ul className="wd-links">
+          {subtasks.map((subtask) => (
+            <li key={subtask.id}>
+              <button type="button" className="wd-link" onClick={() => openDetails({ kind: 'work', id: subtask.id, projectId: item.projectId })}>
+                <StatusGlyph status={subtask.status} size={14} />
+                <span>{subtask.title}</span>
+                <small>{STATUS_LABEL[subtask.status]}{subtask.owner ? ` · ${named(subtask.owner, meId)}` : ''}</small>
+                <Icon name="chevron-right" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {addable ? <AddSubtask item={item} reload={reload} /> : null}
     </section>
+  );
+}
+
+/** "Add a subtask": a line that opens a field; Enter makes the subtask and the field stays for the next one, Esc closes it (C-81). */
+function AddSubtask({ item, reload }: { item: OwnWork; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const attempt = useRef<{ title: string; key: string } | null>(null);
+  const created = useCreatedToast(reload);
+  const id = useId();
+  const text = title.trim();
+  async function submit() {
+    if (!text || inFlight.current) return;
+    inFlight.current = true;
+    // A retry of the same title after a lost response reuses its identity, so one subtask is made, never two.
+    const key = attempt.current?.title === text ? attempt.current.key : crypto.randomUUID();
+    attempt.current = { title: text, key };
+    setBusy(true); setError('');
+    try {
+      const made = await createWork(item.projectId, { title: text, parentId: item.id }, key);
+      attempt.current = null;
+      setTitle('');
+      created(made);
+      reload();
+    } catch (cause) { setError(readable(cause)); }
+    finally { inFlight.current = false; setBusy(false); requestAnimationFrame(() => field.current?.focus({ preventScroll: true })); }
+  }
+  const close = () => { setOpen(false); setTitle(''); setError(''); requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
+  if (!open) return <div className="wd-actions wd-addsub"><Button ref={opener} variant="quiet" icon="plus" onClick={() => setOpen(true)}>Add a subtask</Button></div>;
+  return (
+    <form className="wd-addsub__form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <label className="ui-vh" htmlFor={id}>New subtask title</label>
+      <input ref={field} id={id} type="text" className="wd-addsub__field" maxLength={WORK_LIMITS.title} value={title} disabled={busy} autoFocus={writeNow} enterKeyHint="done" autoComplete="off"
+        placeholder="Subtask title, then Enter" aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => { setTitle(event.target.value.replace(/\n/g, ' ')); setError(''); }}
+        onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} />
+      <Button variant="quiet" size="sm" onClick={close}>Done</Button>
+      {error ? <p className="wd-error" id={`${id}-error`} role="alert">{error}</p> : null}
+    </form>
+  );
+}
+
+/**
+ * "Part of" on a subtask (C-81): the task above it, which opens; for whoever may change it, the choice of another task, or none (it is a task of its
+ * own again). The tasks offered are read only when the menu is opened, as the waiting-for choices are; the server refuses what makes no sense.
+ */
+function PartOf({ item, parent, writable, busy, projectId, onChoose, open }: { item: OwnWork; parent: NonNullable<OwnWork['parent']>; writable: boolean; busy: boolean; projectId: string; onChoose: (parentId: string | null) => void; open: (id: string) => void }) {
+  const { me } = useShellData();
+  const [choosing, setChoosing] = useState(false);
+  const choices = useWorkChoices(me.user.id, projectId, choosing ? { purpose: 'choices', choice: 'open_work' } : null, choosing);
+  const label = `${taskNumber(parent)} ${parent.title}`;
+  const view = <><StatusGlyph status={parent.status} size={14} /><span className="wd-partof__t"><span className="ui-task-number">{taskNumber(parent)}</span> {parent.title}</span></>;
+  if (!writable) return <button type="button" className="wd-state wd-partof" aria-label={`Part of ${label}. Open`} onClick={() => open(parent.id)}>{view}</button>;
+  const tasks = (choices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id && row.id !== parent.id ? [{ value: row.id, label: `${taskNumber(row)} ${row.title}`, group: 'Tasks' }] : []);
+  const options = [
+    { value: 'open', label: `Open ${taskNumber(parent)}`, icon: <Icon name="chevron-right" size={16} /> },
+    { value: 'none', label: 'Not part of a task: a task of its own' },
+    ...tasks,
+  ];
+  return (
+    <PropertyMenu label="Part of" value="" options={options} disabled={busy} onOpen={() => setChoosing(true)} onClose={() => setChoosing(false)}
+      onChoose={(value) => { setChoosing(false); if (value === 'open') open(parent.id); else onChoose(value === 'none' ? null : value); }}>{view}</PropertyMenu>
   );
 }
 

@@ -61,6 +61,7 @@ export async function readTaskActivity(ports: WorkPorts, task: { id: string; pro
       case 'owner': return { ...base, owner: { from: namedOrNull(record.from), to: namedOrNull(record.to) } };
       case 'due': return { ...base, due: { from: record.from, to: record.to } };
       case 'title': return { ...base, title: { from: record.from, to: record.to } };
+      case 'description': return base;
     }
   });
   const last = items.at(-1);

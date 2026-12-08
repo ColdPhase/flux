@@ -334,10 +334,28 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
 
   // ---------------------------------------------------------------- pointer dragging (mouse and pen)
 
+  /**
+   * The lane a dragged task is over (#1673, C-81): picked by the pointer's x at any height of the board, so the whole lane takes the drop, not
+   * only the space its cards fill. A gap between two lanes gives the nearer one. Outside the board (above it, below it, beside the four lanes,
+   * or over another layer such as the panel) it is no lane and the drop cancels.
+   */
   const columnAt = (x: number, y: number): ColumnId | null => {
+    const board = boardRef.current;
+    if (!board) return null;
+    const frame = board.getBoundingClientRect();
+    // Another layer over the board (the task's panel as a sheet, a menu) is not the board.
     const hit = document.elementFromPoint(x, y);
-    const column = hit instanceof Element ? hit.closest<HTMLElement>('[data-column]') : null;
-    return column && boardRef.current?.contains(column) ? column.dataset.column as ColumnId : null;
+    if (!(hit instanceof Element) || !(board.parentElement ?? board).contains(hit)) return null;
+    const lanes = [...board.querySelectorAll<HTMLElement>(':scope > .tb-col')].flatMap((lane) => {
+      const box = lane.getBoundingClientRect();
+      return box.width > 0 ? [{ id: lane.dataset.column as ColumnId, left: box.left, right: box.right }] : [];
+    });
+    if (!lanes.length || y < frame.top || y > frame.bottom) return null;
+    // The lit area reaches a few pixels past its lane (its own padding): the board's edge belongs to the lane beside it.
+    const reach = 6;
+    if (x < Math.min(...lanes.map((lane) => lane.left)) - reach || x > Math.max(...lanes.map((lane) => lane.right)) + reach) return null;
+    const distance = (lane: { left: number; right: number }) => (x < lane.left ? lane.left - x : x > lane.right ? x - lane.right : 0);
+    return lanes.reduce((nearest, lane) => (distance(lane) < distance(nearest) ? lane : nearest)).id;
   };
 
   const startDrag = (event: ReactPointerEvent<HTMLLIElement>, item: BoardTask, from: ColumnId) => {
@@ -590,7 +608,8 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
  />
                     ))}
                   </ol>
-                ) : waitingFor[column.id] || !(filtered && !shown.length)
+                ) : dragging ? <p className="tb-col__empty tb-col__empty--drop">Drop here</p>
+                  : waitingFor[column.id] || !(filtered && !shown.length)
                   // One empty message for a search that matches nothing: the line above the board says it, not each column (#763 C7).
                   ? <p className="tb-col__empty">{failedRead[column.id] ? 'Not loaded.' : waitingFor[column.id] ? `Loading ${column.label} tasks…` : filtered ? 'Nothing here matches.' : 'Nothing here yet.'}</p> : null}
                 {hidden[column.id] ? (
