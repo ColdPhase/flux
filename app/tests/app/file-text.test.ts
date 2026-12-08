@@ -353,7 +353,7 @@ describe('agents find the text inside files and read an excerpt of it (C-63)', (
     assert.deepEqual(read.result.content.slice(1).map((part) => part.type), ['image', 'image', 'image']);
   });
 
-  test('#1658 upgrade: migration 0117 reads v0.2.2\'s PDFs without text of more than ten pages on from page 11; their first ten pages stay as they are', async () => {
+  test('#1658 upgrade: migration 0115 reads v0.2.2\'s PDFs without text of more than ten pages on from page 11; their first ten pages stay as they are', async () => {
     const pages: PicturePage[] = Array.from({ length: 14 }, (_, index) => ({ kind: 'grey', width: 40 + index, height: 30 }));
     const sent = await send(lead, spaceId, [{ name: 'scan-14.pdf', bytes: pdfOfPictures(pages) }, { name: 'scan-4.pdf', bytes: pdfOfPictures(pages.slice(0, 4)) },
       { name: 'text-14.pdf', bytes: pdfBytes(pages.map((_, index) => `Page ${index + 1} of the handbook.`)) }]);
@@ -365,7 +365,7 @@ describe('agents find the text inside files and read an excerpt of it (C-63)', (
     const first = await pictures();
     assert.deepEqual(first.map((row) => row.page), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     // The migration's own statement for the files that are there.
-    const migration = readFileSync(join(import.meta.dirname, '../../packages/db/migrations/0117_pdf_pictures_every_page.sql'), 'utf8');
+    const migration = readFileSync(join(import.meta.dirname, '../../packages/db/migrations/0115_pdf_pictures_every_page.sql'), 'utf8');
     const requeue = migration.slice(migration.indexOf('-- The PDFs v0.2.2 read without text'));
     assert.ok(requeue.startsWith('-- The PDFs') && requeue.includes('INSERT INTO file_text_jobs'));
     const client = await pool.connect();

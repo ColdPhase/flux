@@ -192,7 +192,7 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   job. The migration gives v0.2.1's files of conversations their name row and queues the readable ones.
 - **Agents.** `flux_search` takes `kind: "file"` and returns the file's name, a snippet with the matches in **bold**, the page, the
   message and a link; `flux_read_file` reads the text in pages of 12,000 (a run) or 20,000 characters from `offset`.
-- **A PDF without text** ([C-69](../product/decisions.md), #1557, #1658, migrations 0103 and 0117). When the child finds no text in a PDF it opens it once
+- **A PDF without text** ([C-69](../product/decisions.md), #1557, #1658, migrations 0103 and 0115). When the child finds no text in a PDF it opens it once
   more with pictures decoded and answers, beside `empty`, the PNG of the largest picture of each of its first 10 pages (at most 1,568 px
   on the long side, `png.ts`), how many pages the PDF has and the last page it read; the worker keeps them in `file_page_pictures` (they go
   with the file by the foreign key), sets `project_files.no_text` and, while the PDF has more pages up to page 100, sets the job's `from_page`
