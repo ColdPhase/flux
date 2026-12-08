@@ -2304,7 +2304,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   and the phone's reading board 7). A picture is drawn in the prose as in §6 (“Files in a Wiki page”): as wide as the column at most, radius 16,
   its caption under it; a file on its own line is the file card (56 px, `--sub`, radius `--r`, at most 420 px wide on a computer and the
   column's width on the phone), 18 px from the block above. The editor, the reading view, History's comparison and an old version draw them
-  the same way. The caption is the picture's own line of the text: the caret writes in it under the picture, and Backspace at its start
+  the same way. The caption is the picture's own line of the text: the caret writes in it under the picture (Arrow Left and Right step over the picture's hidden marks onto its caption), and Backspace at its start
   selects the picture first, so a second Backspace removes it (Undo brings it back, and its file stays for History).
 - **The save line is calm** (founder check, Hubert 2026-11-17: it flickered and jumped at every key). What is typed is kept
   in the tab from the first key, so while the person writes the line keeps "Saved · just now" (its time moving on quietly) and
