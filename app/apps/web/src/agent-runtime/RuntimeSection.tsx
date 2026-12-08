@@ -29,7 +29,7 @@ export function BeforeSignIn({ status, client = 'claude_code' }: { status: Agent
       <ul className="rt-facts" aria-label="Before you sign in">
         <li><b>Who can see your login</b><span>Your login is kept in your own space on this Flux server, never in Flux’s database. The person who runs this server can technically read that storage, so sign in only on a server whose operator you trust.</span></li>
         <li><b>Google’s rules</b><span>Google’s Antigravity terms say people at Google may review what you send and receive to improve its services, so don’t use it for confidential work. Google may restrict this kind of use.</span></li>
-        <li><b>Who pays</b><span>Your Google AI plan. A Google Workspace account has only a starter quota; a personal Google AI plan gives an agent room. Flux adds no limits of its own, and never pays or switches to another payer.</span></li>
+        <li><b>Who pays</b><span>Your Google AI plan. A Google Workspace account has only a starter quota; a personal Google AI plan gives an agent more room. Flux adds no limits of its own, and never pays or switches to another payer.</span></li>
         <li><b>What Flux keeps</b><span>Only how you signed in, a shortened account name like a***@example.org and the time. Never your password, the sign-in code or the login itself.</span></li>
       </ul>
     );
