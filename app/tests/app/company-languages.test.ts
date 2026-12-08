@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import pg from 'pg';
 import { companyLanguagesPath, type CompanyLanguages, type Conversation, type SearchResponse, type StagedFile } from '@flux/contracts';
 import { catalogueLanguage, checkedPack, LANGUAGES, languageStemmer, OCR_PACKS_DIRECTORY, packFileName, packUrl, sha256Of, storePack, type LanguageEntry } from '@flux/core';
-import { rebuildSearchIndex, searchIndexStatement, SEARCH_INDEX_NEXT } from '@flux/db';
+import { companyLanguageRows, fileTextRows, rebuildSearchIndex, searchIndexStatement, SEARCH_INDEX_NEXT } from '@flux/db';
 import { downloadPack, ocrPacksFor, readyPack, removeShippedDownloads, SHIPPED_PACKS } from '../../apps/worker/src/languages/packs.js';
-import { connectionString, pool } from './support/db.js';
+import { connectionString, db, pool } from './support/db.js';
 import { addMember, expectStatus, person, project, workspace, type Person } from './support/people.js';
 
 // C-84 (#1586): the company's languages. The owner sets one ordered list in Settings › Company › Languages; the stack's worker rebuilds the search
@@ -184,6 +185,21 @@ describe('the company\'s languages (C-84)', () => {
     }
   });
 
+  test('moving a language changes the default and nothing else: the index has a field for each language in any order, so it is not rebuilt', async () => {
+    const saved = expectStatus(await setLanguages(owner, ws.id, ['en', 'pl']), 200) as CompanyLanguages;
+    try {
+      assert.deepEqual(saved.languages.map((language) => language.code), ['en', 'pl'], 'English is the first now');
+      await sleep(1500);
+      await searchHas(['pl', 'en'], 30_000);
+      assert.equal(await rebuildHere(languageStemmer), 'unchanged', 'the same languages in another order need no new index');
+      assert.equal(await indexDefinition(), original);
+      assert.equal((await row()).search_failed, null);
+      assert.deepEqual(texts(await search(member, 'czujnikow piatek')).slice(0, 1), ['Kalibracja czujników temperatury jest zaplanowana na piątek.']);
+    } finally {
+      await restore(owner, ws.id);
+    }
+  });
+
   test('OCR reads with the company\'s languages; adding German reads the earlier picture again, removing it reads nothing again', async () => {
     // tests/app/fixtures/ocr/rechnung.png: five lines of synthetic German with ä, ö, ü and ß (ImageMagick, DejaVu Sans, 2026-12-08). Read with
     // Polish and English, "Straßenbeleuchtung" comes out "StraBenbeleuchtung"; with German, as written (measured with the fast packs).
@@ -219,6 +235,31 @@ describe('the company\'s languages (C-84)', () => {
     const file = (await pool.query(`SELECT array_to_string(ocr_languages, ',') AS languages FROM project_files WHERE id = $1`, [staged.id])).rows[0] as { languages: string };
     assert.equal(file.languages, 'pl,en,de', 'a language that went reads nothing again: the text read with German stays');
     assert.equal(await found(), true);
+
+    // A later batch of a long scan (#1658) that ran after OCR gained a language read only its own pages with it, not the first ones: the file
+    // stays to be read again from page 1 (its languages unknown), and the batch does not say it was read with them.
+    await pool.query(`UPDATE project_files SET ocr_languages = NULL WHERE id = $1`, [staged.id]);
+    assert.equal(await fileTextRows(db).store(staged.id, [], { pictures: [], noText: false, ocr: 'text', ocrLanguages: ['pl', 'en', 'de'], from: 11, next: null }), true);
+    const later = (await pool.query(`SELECT ocr_languages FROM project_files WHERE id = $1`, [staged.id])).rows[0] as { ocr_languages: string[] | null };
+    assert.equal(later.ocr_languages, null, 'a later batch leaves the first pages to be read again');
+    await pool.query(`UPDATE project_files SET ocr_languages = '{pl,en,de}' WHERE id = $1`, [staged.id]);
+  });
+
+  test('OCR that gains a language wakes the file reader also when no earlier file is read again: the files that waited for a pack are queued by it', async () => {
+    // Files sent while no chosen language had its pack wait with no languages (NULL); only a woken reader queues them (a restart, or this).
+    const listener = new pg.Client({ connectionString });
+    await listener.connect();
+    await listener.query('LISTEN flux_file_text');
+    let woken = false;
+    listener.on('notification', () => { woken = true; });
+    await pool.query(`UPDATE company_languages SET ocr_languages = '{}'`);
+    try {
+      await companyLanguageRows(db).readWith(['pl', 'en']);
+      for (let waited = 0; !woken; waited += 50) { assert.ok(waited < 5000, 'the file reader was not woken'); await sleep(50); }
+    } finally {
+      await listener.end();
+      await pool.query(`UPDATE company_languages SET ocr_languages = '{pl,en}'`);
+    }
   });
 
   test('a download\'s state, why it failed and the way without internet are what the owner reads (states written as the worker writes them)', async () => {

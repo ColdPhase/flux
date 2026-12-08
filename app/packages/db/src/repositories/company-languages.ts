@@ -98,8 +98,9 @@ export function companyLanguageRows(db: Database) {
         const again = added ? (await tx.execute(sql`UPDATE project_files SET ocr_languages = NULL
           WHERE ocr_languages IS NOT NULL AND NOT (${set}::text[] <@ ocr_languages)`)).rowCount ?? 0 : 0;
         await tx.execute(sql`UPDATE company_languages SET ocr_languages = ${set}::text[]`);
-        // The file reader queues them a batch at a time when its queue is empty (C-70 (7)): it is woken.
-        if (again) await tx.execute(sql`SELECT pg_notify(${FILE_TEXT_CHANNEL}, '')`);
+        // The file reader queues them a batch at a time when its queue is empty (C-70 (7)): it is woken. Also when no earlier file needs reading
+        // again: files that arrived while no chosen language had its pack wait for OCR (NULL), and only a woken reader queues them.
+        if (again || added) await tx.execute(sql`SELECT pg_notify(${FILE_TEXT_CHANNEL}, '')`);
         return again;
       });
     },

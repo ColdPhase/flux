@@ -48,7 +48,8 @@ export function searchIndexStatement(name: string, languages: readonly string[],
   return `CREATE INDEX CONCURRENTLY ${name} ON public.search_documents USING bm25 (\n  ${fields.join(',\n  ')}\n) WITH (mutable_segment_rows = 0) WHERE NOT sealed`;
 }
 
-const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
+/** The same languages, whatever their order: the index has a field for each and no first one, so moving a language up (the agents' default) rebuilds nothing. */
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && [...a].sort().every((value, index) => value === [...b].sort()[index]);
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
   const timer = setTimeout(resolve, ms);
   signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });

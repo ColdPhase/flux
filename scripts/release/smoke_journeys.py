@@ -54,7 +54,6 @@ OCR_WORD = "kalibratorów"  # in tests/app/fixtures/ocr/faktura.{jpg,png} (C-70,
 OWNER_NAME = "Release smoke user"  # smoke_data.py's first account
 OCR_SCHEMA = 104  # C-70: OCR of scans and pictures
 PAGES_SCHEMA = 107  # #1508's migration 0107: a saved source is a Wiki page, and v0.2.2 has no route that saves a "material" (#1598)
-LANGUAGES_SCHEMA = 119  # C-84 (#1586): the company's languages, Settings › Company › Languages
 DOWNLOADED_LANGUAGE = "cs"  # Czech: its OCR pack is not in the image, so adding it downloads it from the release's manifest (3.8 MB)
 CZECH_WORD = "řemeslníků"  # in tests/app/fixtures/ocr/faktura-cs.png; read with Polish and English only it comes out "femeslniki"
 WAIT_SECONDS = 180
@@ -180,6 +179,12 @@ def finds(client: Client, q: str, needle: str, kind: str | None = None) -> bool:
 
 def schema(client: Client) -> int:
     return int(client.expect("GET", "/api/v1/health").get("schemaVersion", 0))
+
+
+def has_languages(client: Client, company: str) -> bool:
+    """Whether this release has the company's languages (C-84, #1586): its route answers. Not a schema number: a migration is renumbered to the next free one when it merges."""
+    status, _ = client.raw("GET", f"/api/v1/workspaces/{company}/languages")
+    return status == 200
 
 
 def item_version(item: dict[str, Any]) -> str:
@@ -346,7 +351,7 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
 
     # From the release that has the company's languages on (C-84): a language whose pack is downloaded, and a picture OCR read in it.
     s["language"] = None
-    if schema(owner) >= LANGUAGES_SCHEMA:
+    if has_languages(owner, company):
         add_downloaded_language(owner, company)
         send_czech_picture(owner, sid, f"faktura-cs-{tag}.png")
         s["language"] = {"code": DOWNLOADED_LANGUAGE, "file": f"faktura-cs-{tag}.png"}
@@ -548,7 +553,7 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
 
     def languages() -> str:
         # C-84 (#1586): a language added on the previous release, with its downloaded pack, is still Ready, and OCR and search work in it.
-        if version < LANGUAGES_SCHEMA:
+        if not has_languages(owner, company):
             return "SKIP the candidate has no company languages"
         if not ocr:
             return "SKIP FLUX_FILE_OCR is off on this instance"

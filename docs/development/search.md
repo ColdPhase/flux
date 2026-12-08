@@ -22,7 +22,7 @@ Vietnamese) is matched by those fields and the others, its words as written, acc
 fields the index `search_documents_bm25_idx` has; each ranked search reads them in its own transaction (`QUERY_LANGUAGES` in search.ts) and
 gives each word as many score bits as the fields it may match in (two each for Polish and English, as before).
 
-A changed list, or a release whose `SEARCH_INDEX_DEFINITION` (db's `search-index.ts`) is not the stored one, is rebuilt by the worker
+A changed list (as a set of languages: moving one up or down only changes the agents' default and rebuilds nothing), or a release whose `SEARCH_INDEX_DEFINITION` (db's `search-index.ts`) is not the stored one, is rebuilt by the worker
 (`apps/worker/src/languages/`), one at a time under a session lock, on a connection without a statement limit:
 
 1. `search_next` names the new list; from then on searches name only the fields both the old and the new index will have, and the worker
@@ -235,7 +235,8 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   The ten shipped packs are in the image (`apps/worker/ocr-languages/<pack>.traineddata.gz`, Dockerfile stage `ocr-packs`, each `ADD
   --checksum` of the manifest's sha256; `tests/app/company-languages.test.ts` keeps the two equal); a downloaded one is
   `<files>/ocr-languages/<pack>.<sha256>.traineddata`. `project_files.ocr_languages` is the set a file was read with: NULL means OCR has yet
-  to read it (the pending index's predicate). When OCR gains a language, `readWith` sets it back to NULL on every file read without it,
+  to read it (the pending index's predicate). Only the batch that starts a read (page 1) records it; a later batch of a long scan (#1658) leaves it, so a language gained between two
+  batches has the file read again from page 1. When OCR gains a language, `readWith` sets it back to NULL on every file read without it,
   and they are read again in the batches above; with no ready pack nothing is read and the files wait.
 - **Web.** A file hit is the Files group's row (the file's icon, its name and the snippet) and opens its message with the preview open at
   the matched page (`?file=<id>&page=<n>`); a photo opens in the photo viewer, a video in its player (`useFileLink`).

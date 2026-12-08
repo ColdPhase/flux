@@ -155,10 +155,12 @@ export function fileTextRows(db: Database) {
       // A PDF without text (C-69, #1557): its mark and its pages' pictures, replaced with its text in the same transaction.
       const keepRead = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
         await tx.execute(sql`UPDATE project_files SET no_text = ${read.noText} WHERE id = ${fileId}::uuid AND no_text IS DISTINCT FROM ${read.noText}`);
-        // C-84: read with these languages; if OCR gained one while it read, the file is read again (its languages stay unknown).
+        // C-84: read with these languages; if OCR gained one while it read, the file is read again (its languages stay unknown). Only the batch that
+        // starts the read says so: a later batch of a long scan (#1658) that ran after OCR gained a language read its own pages with it, not the first
+        // ones, so it leaves `ocr_languages` as it is (NULL once a language was gained), and the file is read again from page 1.
         const used = sql`${sql.param([...read.ocrLanguages ?? []])}::text[]`;
         if (read.ocr) await tx.execute(sql`UPDATE project_files SET ocr_state = ${read.ocr},
-            ocr_languages = CASE WHEN (SELECT c.ocr_languages FROM company_languages c) <@ ${used} THEN ${used} END
+            ocr_languages = ${from > 1 ? sql`ocr_languages` : sql`CASE WHEN (SELECT c.ocr_languages FROM company_languages c) <@ ${used} THEN ${used} END`}
           WHERE id = ${fileId}::uuid`);
         if (read.pages) await tx.execute(sql`UPDATE project_files SET page_count = ${read.pages} WHERE id = ${fileId}::uuid AND page_count IS NULL`);
         await tx.execute(sql`DELETE FROM file_page_pictures WHERE file_id = ${fileId}::uuid AND page >= ${from}`);
