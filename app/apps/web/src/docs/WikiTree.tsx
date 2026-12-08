@@ -171,7 +171,8 @@ function PageTree({ touch = false, query, active, onChosen, onCreated, label }: 
             }}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', page.title);
+              // Not text/plain: a row let go over the page's text would be typed into it by the editor (Firefox needs some data to start a drag).
+              event.dataTransfer.setData('application/x-flux-wiki-page', page.id);
               setDragging(page.id);
             }}
             onDragEnd={endDrag}

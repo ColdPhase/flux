@@ -372,6 +372,17 @@ class WikiTree(unittest.TestCase):
         order = self.top_level(page)
         self.assertEqual(order[order.index("Tool list") + 1], "Volunteer rota")
 
+    def test_08b_a_row_let_go_over_the_pages_text_types_nothing_into_it(self) -> None:
+        page = self.open()
+        text = page.locator(".wiki-editor .cm-content")
+        before, doc, dragged = text.inner_text(), self.doc(page, "Late returns"), self.doc(page, "Tool list")
+        self.row(page, "Tool list").drag_to(text)
+        page.wait_for_timeout(800)
+        self.assertEqual(text.inner_text(), before, "the page's text is exactly as it was")
+        self.assertNotIn("Tool list", text.inner_text())
+        self.assertEqual(self.doc(page, "Late returns")["version"], doc["version"], "no version was made")
+        self.assertEqual(self.doc(page, "Tool list")["parentId"], dragged["parentId"], "nothing moved either")
+
     def test_09_rename_in_place_from_the_title(self) -> None:
         page = self.open(page_title="Sharpening")
         page.locator(".wiki-title").get_by_role("heading", level=2).get_by_role("button", name="Sharpening").click()
