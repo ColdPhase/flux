@@ -1488,7 +1488,7 @@ class LiveJourney(LiveBase):
         # Zoom is on the screen, shown on hover: Fit, 1:1 (one screen pixel per display pixel), the keys + − 0 1, and a drag pans.
         zoom = view.get_by_role("group", name="Zoom")
         ada.mouse.move(2, 2)
-        self.assertEqual(zoom.evaluate("el => getComputedStyle(el).opacity"), "0", "the zoom is hidden until the pointer is on the screen")
+        expect(zoom).to_have_css("opacity", "0")  # hidden until the pointer is on the screen
         view.locator(".lv-stage__view").hover()
         expect(zoom).to_have_css("opacity", "1")
         self.assertEqual(zoom.evaluate("el => getComputedStyle(el).pointerEvents"), "auto")

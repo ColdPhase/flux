@@ -272,7 +272,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     for (const [key, userId] of now) {
       // Another device of the person's own is not another participant: its screen is theirs, so nothing opens by itself for it.
       if (before.has(key) || screensGone[key] || typing || userId === meId) continue;
-      if (phoneWide) setScreenOffer({ key, userId });
+      // A phone is offered the screen in a sheet, unless its call view is already open: there the screen simply becomes the big one, as on a computer.
+      if (phoneWide && !stage.open) setScreenOffer({ key, userId });
       else { setStage((current) => current.open ? current : { open: true, focus: key, auto: true }); setCallModeState('speaker'); }
     }
     const gone = [...before].filter(([key]) => !now.has(key));

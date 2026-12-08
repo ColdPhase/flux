@@ -115,7 +115,7 @@ supersedes the quiet start of #59 (2026-09-27).
      calls.
 8. **A shared screen is seen.** When someone starts sharing, each other participant's
    call view (§3, C-87) opens on that screen once, unless they closed it for that share (a
-   reconnect does not open it again); on a phone a sheet offers **View Nia's screen**.
+   reconnect does not open it again); on a phone a sheet offers **View Nia's screen** (not when its call view is already open: the screen is then the big one).
    Cameras never open the call view by themselves.
    A screen of the person's own other device is not a share by someone else: nothing
    opens for it. While the person is typing (a text field, the composer included, has focus) nothing

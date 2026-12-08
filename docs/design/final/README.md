@@ -2113,7 +2113,7 @@ before the microphone; the screen has the whole height and the tiles are 2 × 2 
   does. **Cameras never open it by themselves.** When the share stops, the call view keeps showing the people (it closes when
   the share had opened it) and the line reads "Nia stopped sharing" for a few seconds. On a phone the call view does not open
   by itself: a half-height sheet offers **View Nia's screen** and Not now (not while a text field has focus either: the
-  strip's View is there).
+  strip's View is there). A phone whose call view is already open is not offered a sheet: the screen becomes its big one.
   - **A small picture of the screen** (#1665, founder request 2026-11-22): while the call view is closed, the line's icon is
     the shared screen itself, live, 96 px wide (16:10, `--r-sm`, the `--line` inset edge, the screen fitted inside), and
     pressing it opens the call view as View does. The phone's sheet shows the same picture above its words, full width.
