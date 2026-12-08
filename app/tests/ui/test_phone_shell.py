@@ -135,8 +135,8 @@ class PhoneShellJourney(unittest.TestCase):
                 self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width, "no sideways scroll")
                 shot(page, f"266-home-phone-{width}")
 
-                # Inside a space there is no capsule (#507 AC-2): Search is the first row of More (#1239), and the four views are the
-                # underline tabs under the title, in the order Conversation, Tasks, Map, Wiki (#873).
+                # Inside a space there is no capsule (#507 AC-2): Search is the first row of More (#1239), and the three views are the
+                # underline tabs under the title, in the order Conversation, Tasks, Wiki (#873; Map went with the map, C-75).
                 page.goto(f"/projects/{self.project['id']}/tasks")
                 expect(page.get_by_role("navigation", name="Main places")).to_have_count(0)
                 expect(page.locator("header").get_by_role("button", name="Search", exact=True)).to_have_count(0)
