@@ -11,11 +11,11 @@ import type { AddressInfo } from 'node:net';
  * `note` is text the model writes before the call in the same message ("Need a direct image"), as models do.
  */
 export type GatewayStep =
-  | { tool: string; args: Record<string, unknown>; note?: string; notePauseMs?: number }
+  | { tool: string; args: Record<string, unknown>; note?: string; notePauseMs?: number;
+      /** The gateway goes away once it has answered with this step: its port is closed and every open connection is cut, so the next request is refused. `script` brings it back. */
+      gone?: true }
   | { text: string }
-  | { status: number; body: unknown }
-  /** The connection to the gateway is lost from this request on: it and every later one are closed without an answer (a gateway that went away). */
-  | { drop: true };
+  | { status: number; body: unknown };
 
 export interface GatewayRequest {
   path: string;
@@ -66,7 +66,6 @@ export async function startFakeGateway(): Promise<FakeGateway> {
   let steps: GatewayStep[] = [];
   const requests: GatewayRequest[] = [];
   let n = 0;
-  let dropping = false;
   const server: Server = createServer((request, response) => {
     void (async () => {
       const path = (request.url ?? '').split('?')[0]!;
@@ -84,7 +83,6 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       requests.push({ path, authorization: request.headers.authorization ?? null, apiKey: (request.headers['x-api-key'] as string | undefined) ?? null,
         model: String(body.model ?? ''), tools, results, images, system, prompt: textOf(messages.find((message) => message.role === 'user')?.content) });
       const step = steps.shift() ?? { text: 'Done.' };
-      if ('drop' in step || dropping) { dropping = true; request.socket.destroy(); return; }
       if ('status' in step) {
         response.writeHead(step.status, { 'content-type': 'application/json' });
         response.end(JSON.stringify(step.body));
@@ -94,6 +92,8 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       const id = `fake-${n}`;
       const credential = (request.headers['x-api-key'] as string | undefined) ?? (request.headers.authorization ?? '').replace(/^Bearer /, '');
       if ('tool' in step) step.args = JSON.parse(JSON.stringify(step.args).split('{{gatewayToken}}').join(credential)) as Record<string, unknown>;
+      // Once this answer is fully sent: no listener, no open connection (a gateway that went away between two of pi's requests).
+      if ('tool' in step && step.gone) response.on('finish', () => setImmediate(() => { server.close(); server.closeAllConnections(); }));
       if (messagesApi) {
         const event = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
         const usage = { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
@@ -131,10 +131,11 @@ export async function startFakeGateway(): Promise<FakeGateway> {
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
+  const bringBack = () => { if (!server.listening) server.listen(port, '127.0.0.1'); };
   return {
     url: `http://127.0.0.1:${port}`,
     requests,
-    script(next) { steps = [...next]; requests.length = 0; dropping = false; },
-    close: () => new Promise<void>((done) => server.close(() => done())),
+    script(next) { bringBack(); steps = [...next]; requests.length = 0; },
+    close: () => new Promise<void>((done) => { if (server.listening) server.close(() => done()); else done(); }),
   };
 }

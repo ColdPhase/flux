@@ -190,7 +190,7 @@ describe('AI off in a direct message, and the private chat reading its owner\'s 
       assert.equal(await scene.processor!.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
       return { runId: started.run.id, sent: JSON.stringify(pi.gateway.requests.map((request) => [request.system, request.prompt])) };
     };
-    const quoting = await ask('Znajdź fakturę od Marka', [{ tool: 'mcp__flux__flux_search', args: { q: 'faktura FV-8841' } }, { text: 'Marek napisał: faktura FV-8841 za lampy, płatność w piątek.' }]);
+    const quoting = await ask('Znajdź fakturę od Marka, wersja 1619', [{ tool: 'mcp__flux__flux_search', args: { q: 'faktura FV-8841' } }, { text: 'Marek napisał: faktura FV-8841 za lampy, płatność w piątek.' }]);
     assert.equal((await lines()).filter((line) => line.kind === 'ai_used' && line.client_message_id === quoting.runId).length, 1, 'that answer read the DM');
     await ask('Jaka jutro pogoda?', [{ text: 'Pogoda będzie słoneczna.' }]);
     // AI on: both exchanges are the chat's memory, and a Continue goes on from the answer.
@@ -200,7 +200,7 @@ describe('AI off in a direct message, and the private chat reading its owner\'s 
     await turn(marek, true);
     // AI off in the DM: the exchange that read it is not in the history, a plain one is, and a Continue of it has no earlier answer to quote.
     const after = await ask('Co jeszcze?', [{ text: 'Nic więcej.' }]);
-    assert.ok(!after.sent.includes('FV-8841') && !after.sent.includes('Znajdź fakturę') && !after.sent.includes('za lampy'), `the DM's words reached a model request: ${after.sent}`);
+    assert.ok(!after.sent.includes('FV-8841') && !after.sent.includes('wersja 1619') && !after.sent.includes('za lampy'), `the DM's words reached a model request: ${after.sent}`);
     assert.ok(after.sent.includes('Pogoda będzie słoneczna') && after.sent.includes('Jaka jutro pogoda'), 'an exchange that read nothing of it stays');
     const continued = await ask('Dalej', [{ text: 'Dobrze.' }], { continuesRunId: quoting.runId });
     assert.ok(!continued.sent.includes('FV-8841') && !continued.sent.includes('<earlier_answer>'), `the DM's words reached a Continue: ${continued.sent}`);
