@@ -403,12 +403,17 @@ function roasteryTalk(language: 'pl' | 'en', other: string): { yesterday: ['me' 
       ['me', 'Zgoda. Kawiarnie najszybciej dają pieniądze, więc od nich zaczynamy. Subskrypcja i strona mogą poczekać do wiosny.'],
       ['them', 'Na targi trzeba się zgłosić do końca stycznia, stoisko kosztuje około 6 000 zł. Zastanówmy się nad tym po świętach.'],
       ['me', 'Mieszankę espresso testujmy na kawiarniach, które wezmą nasze ziarno. Zdjęcia produktów zrobimy przy okazji nowej strony.'],
+      ['them', 'Myślałem też o Instagramie: krótkie filmy z palenia ziarna, raz w tygodniu. I o nowych opakowaniach, obecne wyglądają jak z apteki.'],
+      ['me', 'Opakowania tak, ale dopiero gdy będzie na nie budżet. Na wiosnę przyda się też ktoś na pół etatu do pakowania.'],
+      ['them', 'A drugi piec? Przy dziesięciu kawiarniach obecny nie wyrobi. Można by zapytać bank o leasing.'],
+      ['me', 'Leasing to temat na luty, jak zobaczymy, ile kawiarni weźmie ziarno. Kursy parzenia dla klientów też odkładamy na później.'],
     ],
     today: [
+      ['them', 'Przespałem się z tym planem: kawiarnie najpierw, reszta po kolei. Subskrypcję policzę w styczniu.'],
       ['me', `Wracam do planu: w czwartek mamy spotkanie z kawiarnią Pod Lipą. ${other}, przygotujesz dziś prezentację naszej oferty dla nich? Cennik hurtowy, trzy kawy do degustacji i warunki dostaw.`],
       ['them', 'Jasne, zrobię ją dziś i wrzucę tutaj wieczorem.'],
       ['me', 'Super. Ja dziś dzwonię do trzech kawiarni z naszej listy i umawiam degustacje na przyszły tydzień. Muszę też dziś zamówić 30 kg zielonego ziarna z Etiopii, bo zapas kończy się w piątek.'],
-      ['them', 'Pamiętaj, że dostawca przyjmuje zamówienia do 15:00.'],
+      ['them', 'Pamiętaj, że dostawca przyjmuje zamówienia do 15:00. A w przyszłym tygodniu warto wrócić do tematu strony.'],
     ],
   } : {
     yesterday: [
@@ -417,12 +422,17 @@ function roasteryTalk(language: 'pl' | 'en', other: string): { yesterday: ['me' 
       ['me', 'Agreed. Cafés bring money in fastest, so we start there. The subscription and the website can wait until spring.'],
       ['them', 'The fair needs our application by the end of January, and a stand costs about 1,500 euros. Let\'s think about it after the holidays.'],
       ['me', 'Let\'s test the espresso blend with the cafés that take our beans. Product photos can wait for the new website.'],
+      ['them', 'I was also thinking about Instagram: short roasting videos once a week. And new packaging, ours looks like a pharmacy\'s.'],
+      ['me', 'Packaging yes, but only once there is a budget for it. In spring we will also need someone part-time for packing.'],
+      ['them', 'And a second roaster? With ten cafés the current one won\'t keep up. We could ask the bank about leasing.'],
+      ['me', 'Leasing is a topic for February, once we see how many cafés take our beans. Brewing classes for customers can wait too.'],
     ],
     today: [
+      ['them', 'I slept on the plan: cafés first, the rest one by one. I will do the subscription numbers in January.'],
       ['me', `Back to the plan: on Thursday we meet the Linden Tree café. ${other}, could you prepare our offer presentation for them today? Wholesale prices, three coffees to taste and delivery terms.`],
       ['them', 'Sure, I\'ll do it today and post it here this evening.'],
       ['me', 'Great. Today I\'m calling three cafés from our list to book tastings for next week. I also have to order 30 kg of green beans from Ethiopia today: our stock runs out on Friday.'],
-      ['them', 'Remember the supplier takes orders until 3 pm.'],
+      ['them', 'Remember the supplier takes orders until 3 pm. And next week we should come back to the website.'],
     ],
   };
 }
