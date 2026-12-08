@@ -129,9 +129,12 @@ CMD ["node_modules/.bin/tsx", "--test", "tests/app/e2e/pwa.e2e.ts"]
 # The Node both images run on: the pinned image without what only a build uses. npm, corepack and yarn (24 MB, and their
 # bundled dependencies, which an image scan reports for code that never runs: npm's tar, undici, ip-address and
 # brace-expansion, #1179) and Node's C headers go. A RUN rm over the base would leave the files in its layer; `scratch`
-# and one COPY make the removal real.
+# and one COPY make the removal real. Alpine's security updates of the base's own packages (busybox, OpenSSL, ...) are taken
+# here, as the database image takes Debian's (the image scan allows no fixable HIGH/CRITICAL finding, #1702): the Node image of a
+# pinned digest is rebuilt only for a Node release, and Alpine's fixes land between them.
 FROM node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node-slim-files
-RUN rm -rf /usr/local/lib/node_modules /usr/local/include/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules /usr/local/include/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
   /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
 FROM scratch AS node-slim
 COPY --from=node-slim-files / /
