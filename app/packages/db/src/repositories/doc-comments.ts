@@ -83,8 +83,9 @@ export function docCommentRows(db: DbExecutor) {
 
   /**
    * The page a thread may be on: its space, current version, title and who made it; null when there is no such page. `lock`: the page's row is
-   * held FOR KEY SHARE until the transaction ends, before anything of its shared text: a save of the page holds the row FOR UPDATE and then the
-   * head, so taking the head first here (FOR SHARE) and the row after (the new thread's foreign key) was a deadlock between the two.
+   * held FOR KEY SHARE until the transaction ends, after the space's access rows (the caller has taken them) and before anything of its shared
+   * text: a save of the page holds the access rows, then the row FOR UPDATE, then the head, so taking the head first here (FOR SHARE) and the row
+   * after (the new thread's foreign key) was a deadlock between the two.
    */
   async function page(docId: string, options: { lock?: boolean } = {}) {
     const query = db.select({ id: pages.id, workspaceId: pages.workspaceId, projectId: pages.projectId, currentVersion: pages.currentVersion,

@@ -79,14 +79,15 @@ async function passages(db: DbExecutor, docId: string, room: Room, places: { id:
 
 /**
  * C-85 (18): before a native write gives the page `body` as the first text of `generation`, carries every thread that still has a place into it.
- * The head is locked first, as the write's rebind locks it, so a thread started meanwhile waits and then sees the new generation.
+ * The write holds the page's row and its head already (the docs use case, then the rebind), so a thread started meanwhile waits for the page's row
+ * and then sees the new generation. A page with no thread (almost every page) costs one indexed read: its shared text is not loaded for it.
  */
 export async function carryComments(db: DbExecutor, docId: string, body: string, generation: string): Promise<void> {
   const rows = docCommentRows(db);
-  const room = await rows.room(docId, { lock: true });
-  if (!room) return;
   const placed = await rows.placed(docId);
   if (!placed.length) return;
+  const room = await rows.room(docId, { lock: true });
+  if (!room) return;
   const found = await passages(db, docId, room, placed);
   const before = room.body;
   const changes = textChanges(before, body);

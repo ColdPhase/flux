@@ -1,5 +1,5 @@
 import { createDocCommentUseCases, enforce, evaluateProject, NotFoundError, recordEvent, type DocCommentPorts, type DocCommentUnitOfWork } from '@flux/core';
-import { accessReader, docCommentRows, type Database, type Transaction } from '@flux/db';
+import { accessReader, docCommentRows, docRows, type Database, type Transaction } from '@flux/db';
 import { eventPorts } from '../events.js';
 import type { TransactionEventSession } from '../work/transaction-events.js';
 import { presentAnchor, validAnchor } from './anchors.js';
@@ -13,12 +13,17 @@ export function docCommentPorts(tx: Transaction): DocCommentPorts {
   return {
     access: {
       async page(principal, docId, { lock }) {
-        const page = await rows.page(docId, { lock });
-        if (!page) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
-        const read = await evaluateProject(principal, 'project.read', page.projectId, reader, { lock });
+        // The same order as every change of a page (the docs use cases): the space's access rows first, then the page's row, then its shared text.
+        // Taking the page's row before the access rows ordered this against a save of the page the other way round (a deadlock in waiting, and in
+        // an encrypted space a row held while queuing for the key gate, F-030 S2c).
+        const located = await docRows(tx).locate(docId);
+        if (!located) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
+        const read = await evaluateProject(principal, 'project.read', located.projectId, reader, { lock });
         if (!read.visible) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
         enforce(read, 'project');
-        const write = await evaluateProject(principal, 'project.write', page.projectId, reader, { lock });
+        const write = await evaluateProject(principal, 'project.write', located.projectId, reader, { lock });
+        const page = await rows.page(docId, { lock });
+        if (!page || page.projectId !== located.projectId) throw new NotFoundError('Doc', 'DOC_NOT_FOUND');
         return { id: page.id, workspaceId: page.workspaceId, projectId: page.projectId, currentVersion: page.currentVersion, title: page.title, canEdit: write.allowed };
       },
     },
