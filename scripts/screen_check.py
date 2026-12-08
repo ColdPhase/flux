@@ -186,8 +186,15 @@ def run_safari(url: str, runs: list[dict]) -> list[dict]:
     driver = subprocess.Popen(["safaridriver", "-p", str(port)])
     results = []
     try:
-        time.sleep(2)
-        web = WebDriver(port)
+        # safaridriver takes a moment to listen (2 s was not always enough on the runners, 2026-12-08).
+        for attempt in range(30):
+            try:
+                web = WebDriver(port)
+                break
+            except urllib.error.URLError:
+                if attempt == 29:
+                    raise
+                time.sleep(1)
         version = web.version
         for options in runs:
             web.call("POST", f"/session/{web.session}/url", {"url": url})
