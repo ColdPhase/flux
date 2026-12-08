@@ -4,7 +4,8 @@ Selected words in a page show the format bar over them (on mouse-up, never durin
 a pressed one takes its mark off; Esc puts it away and Alt F10 goes into it. Comment opens the one detail panel with the passage quoted; the
 first message makes the thread, whose passage gets a fill and a marker with the number of messages, and which never changes the page's text.
 Two people writing around the passage keep it on its words; deleting its words leaves the thread on removed text, also after Undo.
-On a phone the bar stands at the bottom of the screen with Comment as its end button, and at 320 px its format buttons scroll inside it.
+On a phone the bar stands at the bottom of the screen with Comment as its end button (Insert, the "+" that opens the Insert sheet, at a caret),
+and at 320 px its format buttons scroll inside it.
 Checked at 1440x900 and 390x844 (touch), light and dark. Synthetic content only.
 """
 
@@ -291,6 +292,31 @@ class WikiComments(unittest.TestCase):
                     # A tap on the passage opens its thread as the sheet.
                     page.locator(".wiki-comment-marker").tap()
                     expect(page.locator("#comment-panel .cthread__msg")).to_have_count(1)
+
+    def test_05_on_the_phone_the_bar_ends_in_insert_at_a_caret_and_opens_the_insert_sheet(self) -> None:
+        for theme in ("light", "dark"):
+            with self.subTest(theme=theme):
+                doc_id = self.new_doc(f"Phone insert {theme}")
+                page = self.open(doc_id, viewport=PHONE, theme=theme, touch=True)
+                text = existing_text(page)
+                text.focus()
+                page.keyboard.press("Control+End")
+                bar = self.bar(page)
+                expect(bar.get_by_role("button", name="Insert")).to_be_visible()
+                expect(bar.get_by_role("button", name="Comment")).to_have_count(0)
+                shot(page, f"wiki-format-bar-insert-phone-390-{theme}")
+                bar.get_by_role("button", name="Insert").tap()
+                sheet = page.get_by_role("dialog", name="Insert")
+                expect(sheet).to_be_visible()
+                sheet.get_by_role("button", name="Quote").tap()
+                expect(sheet).to_have_count(0)
+                self.assertTrue(text_of(text).endswith("above.\n> "), "the Quote row replaced the typed slash")
+                # Inside a word "/" opens nothing, so a space comes first and the sheet opens.
+                page.evaluate("""(node) => { const view = node.cmTile.root.view; const at = view.state.doc.toString().indexOf('Tag it') + 3;
+                  view.focus(); view.dispatch({ selection: { anchor: at } }); }""", text.element_handle())
+                bar.get_by_role("button", name="Insert").tap()
+                expect(page.get_by_role("dialog", name="Insert")).to_be_visible()
+                self.assertIn("Tag / it red", text_of(text))
 
 
 if __name__ == "__main__":
