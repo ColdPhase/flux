@@ -1,5 +1,5 @@
 import { EditorSelection, Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
-import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { Decoration, Direction, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import * as Y from 'yjs';
 import { docFileMarkdown, looksLikePicture, type MessageFile, type PageFile } from '@flux/contracts';
@@ -230,6 +230,24 @@ function pictureAround(state: EditorState, position: number, edge: 'start' | 'en
   } });
   return found as FileNode | null;
 }
+/**
+ * One arrow step over a hidden range (a picture's mark, or the reference after its caption) is taken by the editor, not the browser: the
+ * browser has nothing to move over inside what is not drawn and leaves the caret where it was, so the caption could not be reached by key.
+ */
+function stepOver(atomic: (view: EditorView) => DecorationSet | undefined, right: boolean, extend: boolean) {
+  return (view: EditorView) => {
+    const selection = view.state.selection, range = selection.main;
+    if (selection.ranges.length > 1 || (!extend && !range.empty)) return false;
+    const head = range.head, forward = right === (view.textDirectionAt(head) === Direction.LTR);
+    let target = -1;
+    atomic(view)?.between(forward ? head : head - 1, forward ? head + 1 : head, (from, to) => {
+      if (forward ? from === head : to === head) target = forward ? to : from;
+    });
+    if (target < 0) return false;
+    view.dispatch({ selection: extend ? EditorSelection.range(range.anchor, target) : EditorSelection.cursor(target), scrollIntoView: true, userEvent: 'select' });
+    return true;
+  };
+}
 function selectPicture(edge: 'start' | 'end') {
   return (view: EditorView) => {
     const range = view.state.selection.main;
@@ -459,8 +477,10 @@ export function pickFilesForPage(view: EditorView) {
  * `hosts` receives the places React fills.
  */
 export function wikiFiles(hosts: FileHosts, uploads: PageUploads): Extension {
+  const plugin = drawing(hosts);
+  const atomic = (view: EditorView) => view.plugin(plugin)?.atomic;
   return [
-    knownFiles, placesField, uploadsFacet.of(uploads), drawing(hosts),
+    knownFiles, placesField, uploadsFacet.of(uploads), plugin,
     EditorView.domEventHandlers({
       paste(event, view) {
         if (view.state.readOnly) return false;
@@ -485,6 +505,8 @@ export function wikiFiles(hosts: FileHosts, uploads: PageUploads): Extension {
         return true;
       },
     }),
-    keymap.of([{ key: 'Backspace', run: selectPicture('start') }, { key: 'Delete', run: selectPicture('end') }]),
+    keymap.of([{ key: 'Backspace', run: selectPicture('start') }, { key: 'Delete', run: selectPicture('end') },
+      { key: 'ArrowLeft', run: stepOver(atomic, false, false), shift: stepOver(atomic, false, true) },
+      { key: 'ArrowRight', run: stepOver(atomic, true, false), shift: stepOver(atomic, true, true) }]),
   ];
 }

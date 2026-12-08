@@ -319,10 +319,12 @@ class WikiFiles(unittest.TestCase):
                 expect(page.locator(f"{TEXT} .doc-file__card").get_by_role("link", name="Download probe-v2-drawing.pdf")).to_be_visible()
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), PHONE["width"])
                 shot(page, f"wiki-files-page-390-{theme}")
-                # A paste on the phone goes in the same way.
-                self.caret(page, "Control+End")
-                self.paste(page, [("image.png", "image/png", SHELF, 0)])
-                self.refs(page, 4)
+        # A paste on the phone goes in the same way (on a page of its own, so the pages above keep their one picture).
+        page = self.open(self.new_doc("Phone paste"), viewport=PHONE, touch=True)
+        self.caret(page, "Control+End")
+        self.paste(page, [("image.png", "image/png", SHELF, 0)])
+        self.refs(page, 1)
+        expect(page.locator(f"{TEXT} .doc-file__picture img")).to_be_visible()
 
 
 if __name__ == "__main__":
