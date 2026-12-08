@@ -47,9 +47,11 @@ function generatorPorts(tx: Transaction, boss: PgBoss): GeneratorPorts {
       await rows.regroupNotice(id, words);
       await needsYouRows(tx).deleteStates(userId, [`note:${id}`]);
     },
-    // A push job still queued (created, or waiting to be retried) reads the notification when it is sent (#1716).
+    // A push job still queued (created, or waiting to be retried) reads the notification when it is sent (#1716). Its row is held until this
+    // transaction commits the new words: pg-boss fetches with SKIP LOCKED, so it cannot be sent with the old ones in between, and one being
+    // fetched right now is waited for and then no longer queued, so another is sent.
     pushWaiting: async (job) => (await tx.execute(sql`SELECT 1 FROM pgboss.job WHERE name = ${PUSH_SEND_JOB} AND state IN ('created', 'retry')
-      AND data->>'notificationId' = ${job.notificationId} AND data->>'subscriptionId' = ${job.subscriptionId} LIMIT 1`)).rows.length > 0,
+      AND data->>'notificationId' = ${job.notificationId} AND data->>'subscriptionId' = ${job.subscriptionId} LIMIT 1 FOR SHARE`)).rows.length > 0,
     followThread: (userId, conversationId) => rows.followThread(userId, conversationId),
     answeredBefore: (userId, notificationId) => needsYouRows(tx).answeredBefore(userId, notificationId),
     deliverableSubscriptions: (userId) => pushSubscriptionRepository(tx).deliverableIdsForUser(userId),

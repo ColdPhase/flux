@@ -84,6 +84,8 @@ describe('the tasks one agent run gives a person are one notification (founder d
     const item = items[0] as NeedsYouItem;
     assert.deepEqual([item.kind, item.title, item.task ?? null, item.from?.kind], ['task', 'Gave you 12 tasks', null, 'agent']);
     assert.deepEqual(item.tasks?.map((task) => [task.workId, task.title]), ids.map((id, at) => [id, titles[at]]));
+    // Each names its own space, where it opens (a run that reaches several spaces gives tasks in each).
+    assert.deepEqual([...new Set(item.tasks?.map((task) => task.projectId))], [scene.place.id]);
     assert.equal((await inbox(scene.peer)).filter((entry) => entry.kind === 'task' && entry.task && ids.includes(entry.task.workId)).length, 0, 'no item of its own for any of them');
   });
 

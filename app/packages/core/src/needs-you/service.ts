@@ -296,7 +296,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
           project: { id: head.projectId, name: projectNames.get(head.projectId) ?? 'Space' },
           from: note.from?.id ? { kind: note.from.kind, id: note.from.id, name: note.from.name } : null,
           at: iso(note.createdAt), url: `/projects/${head.projectId}/tasks`, decision: null, blocked: null, reason: null, snoozeTask: null,
-          tasks: open.map((task) => ({ workId: task.id, number: task.number, title: excerpt(task.title, 120) })),
+          tasks: open.map((task) => ({ workId: task.id, projectId: task.projectId, number: task.number, title: excerpt(task.title, 120) })),
         });
         continue;
       }

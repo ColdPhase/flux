@@ -467,7 +467,7 @@ class AssistantChanges(unittest.TestCase):
                     "project": {"id": self.ids["project"], "name": "Gesture lamp"},
                     "from": {"kind": "agent", "id": str(uuid.uuid4()), "name": "Planner", "colour": "teal", "owner": {"id": str(uuid.uuid4()), "name": "Maja Wrona"}},
                     "at": NOW, "url": f"/projects/{self.ids['project']}/tasks", "decision": None, "blocked": None, "reason": None, "snoozeTask": None,
-                    "tasks": [{"workId": str(uuid.uuid4()), "number": n, "title": t} for n, t in titles]}
+                    "tasks": [{"workId": str(uuid.uuid4()), "projectId": self.ids["project"], "number": n, "title": t} for n, t in titles]}
             queue = {"items": [item], "count": 1, "later": 0, "doneToday": 0}
             body = json.dumps(queue)
             page.route(re.compile(r".*/api/v1/needs-you(\?.*)?$"), (lambda payload: lambda route: route.fulfill(status=200, content_type="application/json", body=payload))(body))
