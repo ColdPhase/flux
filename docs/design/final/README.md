@@ -1374,7 +1374,7 @@ Community garden sensors, Rain barrel monitor and Tool library.
   **A space leaves the list when its end has been read, on any device** (founder report, Hubert, 2026-11-21, [#1650](https://github.com/ColdPhase/flux/issues/1650):
   Home kept an old message as new after the person had read far past it on the phone, because the return point was saved only when they left the
   space, and a phone put away while reading never leaves). A space shown to its end tells the server so (S7's return point moves forward to the newest
-  message it holds, while the person reads and when the screen goes to the background), so Home, opened on any device or brought back to the front,
+  message it holds while the person reads there: when they reach the end and as messages arrive at it, at most every 10 seconds), so Home, opened on any device or brought back to the front,
   lists the space only for what came after. Home reads again when it is brought to the front.
   - **Muted places are left out** (the existing Mute space / Mute conversation in ⋯; no new setting). **A read conversation leaves Home**: the
     full list stays in Spaces (phone) and the sidebar (computer), so Home never repeats it. **Nothing new means no part at all**: no heading,

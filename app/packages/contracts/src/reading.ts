@@ -10,6 +10,12 @@ export const READING_PATH = '/api/v1/reading';
 export const READING_BEAT_MS = 20_000;
 /** How long the server believes a tab that has not said so again (a closed tab, a phone that lost the network). */
 export const READING_TTL_MS = 45_000;
+/** A report waits this long for the moment to settle (an opening, a flick, a few messages in a row): a quick pass through a place says nothing. */
+export const READING_SETTLE_MS = 1_200;
+/** Two reports that say the same are at least this far apart, however busy the conversation: a tab reports at most a few times a minute. */
+export const READING_GAP_MS = 10_000;
+/** A window nobody has used (pointer, keys, touch, scroll) for this long is not being read: a computer left showing a space does not keep the phone quiet. */
+export const READING_IDLE_MS = 5 * 60_000;
 
 export type ReadingPlace = { type: 'project' | 'dm'; id: string };
 

@@ -82,7 +82,7 @@ Nothing, and push and email are unchanged.
 A tab that shows a space or a direct message tells the API (`PUT /api/v1/reading`: `{ client, place: { type, id } | null, atEnd? }`, 204; the
 place is authorized as its own read, so one the person cannot read is a 404). The API publishes `{ userId, client, place }` on the Postgres channel
 `flux_reading` (`pg_notify`; `readingNotices` in `@flux/db`) and stores nothing; the worker listens and keeps it in memory (`apps/worker/src/push/reading.ts`):
-a tab counts for `READING_TTL_MS` (45 s) after its last report, which the tab repeats every `READING_BEAT_MS` (20 s) while the place is on screen in a visible
+a tab counts for `READING_TTL_MS` (45 s) after its last report. The tab reports once the place has settled (`READING_SETTLE_MS`, 1.2 s), repeats it every `READING_BEAT_MS` (20 s), and a report that says the same as the last waits `READING_GAP_MS` (10 s) after it, so a busy conversation costs a few reports a minute; a window nobody has used (pointer, keys, touch, scroll) for `READING_IDLE_MS` (5 min) says `null` and is quiet until it is used again. It reports while the place is on screen in a visible
 window, and it says `place: null` when it goes away. `deliverPushJob` skips a `push.send` job (outcome `skipped`, reason "the recipient is reading this place") when the
 notification's reason is a message, a reply, a mention, a question or a direct message (`SEEN_WHILE_READING`) and a tab of the recipient shows its source
 (`ports.reading`). Safari has no invisible push, so the service worker cannot hide a notification: the server must not send it. Nothing else changes: the Inbox row

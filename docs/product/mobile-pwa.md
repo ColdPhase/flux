@@ -212,8 +212,10 @@ anyone to turn push on. The rules below are the contract; the card is drawn in t
 - **Push follows the same rule: none for the place being read** (founder report, Hubert, 2026-11-21, [#1643](https://github.com/ColdPhase/flux/issues/1643):
   on the phone, push kept arriving for the space that was open and being read). Safari has no invisible push (every push event must show a
   notification), so the service worker cannot hide one: the server does not send it. A tab that shows a space or a direct message, in a visible
-  window, reports it: `PUT /api/v1/reading` with a tab id and the place, when the place opens and every 20 s while it is on screen, and with no place when the
-  window goes to the background, the page is hidden or closed, or the place is left. The report is authorized like the place itself (a place the person
+  window that the person uses, reports it: `PUT /api/v1/reading` with a tab id and the place, once the place has settled for 1.2 s and every 20 s while it is
+  on screen (a report that says the same as the last waits 10 s after it, so a busy conversation costs a few reports a minute), and with no place when the
+  window goes to the background, the page is hidden or closed, the place is left, or nobody has used the window (pointer, keys, touch, scroll) for 5 minutes:
+  a computer left showing a space does not keep the phone quiet. The report is authorized like the place itself (a place the person
   cannot read is not found) and is told to the worker through `pg_notify` (`flux_reading`); nothing is stored. The worker keeps who reads what in memory
   for 45 s after a tab's last report (a closed tab or a lost network stops counting by itself), and a `push.send` job for a **message-like** notification
   (a message, a reply, a mention, a question, a direct message) of the place a tab shows is skipped with the reason "the recipient is reading this place".

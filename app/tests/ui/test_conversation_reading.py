@@ -4,8 +4,8 @@
 direct message (130 messages): one older page at a time, never the same page twice, and the message under the reader's eye stays where it was (within 2 px,
 measured). The row stays a button a keyboard presses. #1652: a message reached by a link has no frame (the address's `:target` styling is gone) and a tap leaves no
 ring on the phone, while the keyboard still gets one. #1672: the cards of the author column (a link card, a file, a task, a decision) end on one right edge at
-1280, 1440 and 1920 px, and the hover pill stands beside them. #1643: a tab that shows a conversation reports it (and says when it goes away), so the server sends
-no push for what is on the screen.
+1280, 1440 and 1920 px, and the hover pill stands beside them. #1643: a tab that shows a conversation reports it (and says when it goes away, or when nobody has used
+the window for 5 minutes), a few times a minute however busy the conversation, so the server sends no push for what is on the screen.
 
 Runs with the other tests/ui journeys through scripts/check_ui.sh against the running Compose application. Two people share the spaces. Synthetic content only.
 """
@@ -410,7 +410,7 @@ class ConversationReading(unittest.TestCase):
         self.assertEqual([(item["client"], item["place"]) for item in found], [(client, None)], "going to the background says so, at once")
         found.clear()
         page.evaluate("""() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }""")
-        for _ in range(40):
+        for _ in range(80):
             if found:
                 break
             page.wait_for_timeout(50)
@@ -418,7 +418,7 @@ class ConversationReading(unittest.TestCase):
         # Leaving the space for Home says it too.
         found.clear()
         page.evaluate("() => { history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); }")
-        for _ in range(40):
+        for _ in range(80):
             if any(item["place"] is None for item in found):
                 break
             page.wait_for_timeout(50)
@@ -439,6 +439,66 @@ class ConversationReading(unittest.TestCase):
             page.wait_for_timeout(100)
         self.assertEqual([item["place"] for item in found if item.get("place")][:1], [{"type": "dm", "id": self.ids["dm"]}])
         self.assertFalse(any(item.get("atEnd") for item in found), "a direct message has its own read marker; the report carries no end for it")
+
+    def test_12_a_busy_conversation_costs_a_few_reports_a_minute_and_a_window_nobody_uses_stops_reading(self) -> None:
+        # The page's clock is moved on, not waited for. Messages arriving one a second at the end the reader shows: the reports that say so are
+        # at most one per 10 s, not one each. A window nobody has used for 5 minutes says it reads nothing: a computer left showing
+        # a space does not keep the phone quiet. A move of the pointer brings the place back.
+        api = self.browser.new_context(service_workers="block", base_url=ORIGIN, storage_state=self.states["jonas"])
+        self.addCleanup(api.close)
+        owner = self.browser.new_context(service_workers="block", base_url=ORIGIN, storage_state=self.states["ada"])
+        self.addCleanup(owner.close)
+        made = owner.request.post(f"/api/v1/workspaces/{self.ids['workspace']}/projects", data={"name": f"Busy bench {uuid.uuid4().hex[:6]}", "visibility": "workspace"}, headers={"origin": ORIGIN})
+        assert made.status == 201, made.text()
+        space = made.json()["id"]
+
+        def say(body: str) -> None:
+            response = api.request.post(f"/api/v1/projects/{space}/conversations", data={"body": body, "clientMessageId": str(uuid.uuid4())}, headers={"origin": ORIGIN})
+            assert response.status in (200, 201), response.text()
+
+        say("Bench note 0: the first one.")
+        page = self.page()
+        page.clock.install()
+        found = self.reports(page)
+        page.goto(f"/projects/{space}")
+        expect(page.locator(".project-convo__feed .project-convo__message")).to_have_count(1)
+        for _ in range(40):
+            if any(item.get("atEnd") for item in found):
+                break
+            page.clock.run_for(250)
+        self.assertTrue(any(item.get("atEnd") for item in found), f"the space shown to its end is reported: {found}")
+        found.clear()
+        for index in range(1, 9):
+            say(f"Bench note {index}: one more right after.")
+            expect(page.locator(".project-convo__feed .project-convo__message")).to_have_count(index + 1)
+            page.clock.run_for(1000)
+        page.clock.run_for(3000)
+        # A request a moved clock started is heard once the page has had a moment of real time.
+        page.wait_for_timeout(1000)
+        places = [item for item in found if item.get("place")]
+        self.assertGreaterEqual(len(places), 1, f"the end the reader keeps is reported again within the 11 s: {found}")
+        self.assertLessEqual(len(places), 2, f"eight messages in eight seconds at the end cost a report at most every 10 s, not one each: {found}")
+
+        # Nobody touches the window: after 5 minutes it reads nothing, and says so once.
+        found.clear()
+        for _ in range(17):
+            page.clock.run_for(20_000)
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(1000)
+        self.assertIn(None, [item.get("place", "missing") for item in found], f"a window nobody used for 5 minutes stops reading: {found}")
+        self.assertGreaterEqual(len([item for item in found if item.get("place")]), 10, f"until then it kept saying so every 20 s: {found}")
+        self.assertIsNone(found[-1]["place"], f"and stays quiet: {found}")
+        quiet = len(found)
+        page.clock.run_for(60_000)
+        page.wait_for_timeout(1000)
+        self.assertEqual(len(found), quiet, f"a window nobody uses sends nothing more: {found}")
+        # The person is back: the place is reported again.
+        page.mouse.move(300, 300)
+        page.mouse.move(320, 320)
+        page.clock.run_for(1500)
+        page.wait_for_timeout(1000)
+        self.assertEqual(found[-1].get("place"), {"type": "project", "id": space}, f"the pointer brings the place back: {found}")
+
 
 
 if __name__ == "__main__":
