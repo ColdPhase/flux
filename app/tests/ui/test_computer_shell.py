@@ -201,7 +201,7 @@ class ComputerShell(unittest.TestCase):
         page = self.page()
         # The task is made outside this page: a task made in the window has its own Undo toast (#768), and Z would take it back.
         me = json.loads(page.request.get(f"{ORIGIN}/api/v1/me").text())["user"]["id"]
-        self.api(page, "POST", f"/api/v1/projects/{self.ids['projects'][0]}/work", {"title": "Order the soil probes", "owner": {"kind": "human", "id": me}})
+        self.api(page, "POST", f"/api/v1/projects/{self.ids['projects'][0]}/work", {"title": "Order the soil probes", "owners": [{"kind": "human", "id": me}]})
         page.goto(f"/projects/{self.ids['projects'][0]}/tasks")
         expect(self.sidebar(page).get_by_role("button", name=re.compile("^New"))).to_be_visible()
         row = page.get_by_role("button", name=re.compile("Order the soil probes")).first

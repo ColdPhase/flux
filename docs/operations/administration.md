@@ -145,7 +145,7 @@ In v0.2 everything that works for a person with AI is an **agent**, and each per
 - **Agents.** A person gets **Assistant** when they connect AI, can add more (a Planner, a Reviewer), and gives each its
   own instructions, model (from any of their connections) and memory. Each agent is a private chat in Messages. `/ai` in
   any conversation asks the Assistant, and only the asker sees the answer until they choose **Show everyone**. A person
-  can give a task to one of their own agents in its Owner field, and can tell an agent to do something on a schedule
+  can give a task to one of their own agents in its Owners field, and can tell an agent to do something on a schedule
   ("every weekday at 9, summarise what changed"). Only the owner prompts, configures or pays for an agent.
 - **An agent has exactly its owner's rights.** There are no agent grants and no access requests: it reads and changes what its
   owner can, right now, only in spaces where AI is on, and it loses access the moment its owner does. A company owner's or admin's

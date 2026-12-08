@@ -28,7 +28,7 @@ export interface PropertyOption {
  * window's edge, and scrolling when they are taller than the room. Inside the task panel they were cut by the panel's composer at 200 %
  * text, so Blocked and Done could not be reached.
  */
-export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen, onClose, children }: {
+export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen, onClose, adds = false, children }: {
   /** The property's name: the button's and the menu's accessible name. */
   label: string;
   value: string;
@@ -38,8 +38,13 @@ export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen
   /** The menu opened or closed without a choice: the version of what the person saw is kept from the first. */
   onOpen?: () => void;
   onClose?: () => void;
+  /**
+   * The button adds one more to a list instead of showing its value (the task's Owners, #1669): a round "+" named by `label`
+   * ("Add an owner"), whose menu lists what can still be added and checks none of it.
+   */
+  adds?: boolean;
   /** What the button shows: the current value. */
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -117,7 +122,7 @@ export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen
   const rows = options.map((option, index) => (
     <div key={option.value} role="none">
       {option.group && option.group !== options[index - 1]?.group ? <p className="wd-menu__group" role="presentation">{option.group}</p> : null}
-      <button ref={(node) => { items.current[index] = node; if (index === active) first.current = node; }} type="button" role="menuitemradio" aria-checked={option.value === value} tabIndex={index === active ? 0 : -1}
+      <button ref={(node) => { items.current[index] = node; if (index === active) first.current = node; }} type="button" role={adds ? 'menuitem' : 'menuitemradio'} aria-checked={adds ? undefined : option.value === value} tabIndex={index === active ? 0 : -1}
         className="wd-menu__item" onClick={() => choose(option.value)} onMouseMove={() => setActive(index)}>
         {option.icon}<span>{option.label}</span>{option.key ? <kbd>{option.key}</kbd> : null}
       </button>
@@ -129,12 +134,12 @@ export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen
     <div className="wd-menu" ref={root}>
       {/* While a choice saves the value is unavailable but keeps its focus (`aria-disabled`): a disabled button drops focus to the page,
           where the next key is no longer the panel's and Esc did not close it (persona round 26, P2 #6). */}
-      <button ref={button} type="button" className="wd-state" aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} aria-disabled={disabled || undefined}
+      <button ref={button} type="button" className={adds ? 'wd-add' : 'wd-state'} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} aria-disabled={disabled || undefined}
         onClick={() => { if (open) setOpen(false); else if (!disabled) openMenu(); }}
         // While the menu is open its keys work from the value too: a key pressed as the menu arrives, before focus is in it, still
         // closes it (Esc) or picks a state, and never reaches the panel.
         onKeyDown={(event) => { if (open) { onMenuKey(event); return; } if (event.key === 'ArrowDown' && !disabled) { event.preventDefault(); openMenu(); } }}>
-        {children}<Icon name="chevron-down" size={14} className="wd-state__go" />
+        {adds ? <Icon name="plus" size={14} /> : <>{children}<Icon name="chevron-down" size={14} className="wd-state__go" /></>}
       </button>
       {sheet ? (
         <Overlay open={open} onClose={() => setOpen(false)} placement="bottom" label={label} className="ui-select-sheet" initialFocus={first}>

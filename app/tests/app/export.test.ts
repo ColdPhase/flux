@@ -126,7 +126,7 @@ describe('project export', () => {
 
     const messages = json<{ messages: { id: string }[] }>(await owner.browser.request('GET', `/api/v1/conversations/${conversation.id}`), 200).messages;
     work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, {
-      title: token('WORK-title'), owner: { kind: 'human', id: partner.id }, sources: [{ type: 'message', id: messages[0]!.id }],
+      title: token('WORK-title'), owners: [{ kind: 'human', id: partner.id }], sources: [{ type: 'message', id: messages[0]!.id }],
     }), 201, 'work');
     // The task was made from a thought too, before C-75.
     await connectionPool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
@@ -214,7 +214,7 @@ describe('project export', () => {
     assert.deepEqual(data.sketches[0]!.thoughts.map((thought) => thought.text), [token('THOUGHT-root'), token('THOUGHT-leaf')]);
     assert.deepEqual(data.sketches[0]!.links.map((link) => [link.fromId, link.toId, link.label]), [[thoughtIds[0], thoughtIds[1], 'because']]);
 
-    assert.deepEqual(data.work.map((item) => [item.id, item.owner?.id]), [[work.id, partner.id]]);
+    assert.deepEqual(data.work.map((item) => [item.id, item.owners.map((owner) => owner.id)]), [[work.id, [partner.id]]]);
     assert.deepEqual(data.decisions.map((item) => [item.id, item.status, item.decidedBy?.id]), [[decision.id, 'accepted', owner.id]]);
     assert.equal(Object.hasOwn(data, 'results'), false, 'a project has no results');
     const links = data.links.map((link) => `${link.from.type}:${link.role}:${link.to.type}:${link.to.id}`);

@@ -129,7 +129,7 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
           ...(doc.comments ?? []).flatMap((thread) => [thread.author, thread.resolved?.by ?? null, ...thread.messages.map((message) => message.author)])
             .filter((actor): actor is ExportActor => actor !== null)]),
         ...sketches.flatMap((sketch) => [sketch.createdBy, ...sketch.thoughts.map((thought) => thought.createdBy)]),
-        ...work.flatMap((item) => [item.createdBy, ...(item.owner ? [item.owner] : [])]),
+        ...work.flatMap((item) => [item.createdBy, ...item.owners]),
         ...decisions.flatMap((item) => [item.proposedBy, ...(item.decidedBy ? [item.decidedBy] : [])]),
         ...exportedLinks.map((link) => link.createdBy),
       ];

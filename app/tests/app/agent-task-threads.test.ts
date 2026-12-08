@@ -8,6 +8,7 @@ import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/per
 import { taskDiscussionUseCases } from '../../apps/server/src/work/task-discussions.js';
 import { db, pool } from './support/db.js';
 import { oldMap, oldThought } from './support/old-map.js';
+import { giveToAgent, setOwners } from './support/task-owners.js';
 import { eventNow, withFault } from './support/db-faults.js';
 import { assistantScene, text, result, type AssistantScene } from './support/assistant-scene.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, workspace as createWorkspace, type Person } from './support/people.js';
@@ -51,12 +52,12 @@ describe('agents split a task into subtasks, and a task keeps the message it cam
     const parent = await scene.task(scene.owner, 'Calibrate the overflow sensor');
     const run = await scene.liveRun();
     const mine = JSON.parse(text((await run.call('flux_create_task', { task: { title: 'Compare the last 40 readings', parentTaskId: parent.id } })).message)) as { workId: string };
-    const theirs = await run.call('flux_create_task', { task: { title: 'Weigh the full barrel on Thursday', parentTaskId: parent.id, owner: scene.peer.id } });
+    const theirs = await run.call('flux_create_task', { task: { title: 'Weigh the full barrel on Thursday', parentTaskId: parent.id, owners: [scene.peer.id] } });
     assert.ok((JSON.parse(text(theirs.message)) as { workId?: string }).workId, 'the agent decides whom a subtask is for: it is no proposal');
     // Both are subtasks of the same task; the second is Jonas's.
     const object = await detail(parent.id);
     const subtasks = object.kind === 'work' ? object.subtasks ?? [] : [];
-    assert.deepEqual(subtasks.map((subtask) => [subtask.title, subtask.owner?.id ?? null]), [['Compare the last 40 readings', null], ['Weigh the full barrel on Thursday', scene.peer.id]]);
+    assert.deepEqual(subtasks.map((subtask) => [subtask.title, subtask.owners[0]?.id ?? null]), [['Compare the last 40 readings', null], ['Weigh the full barrel on Thursday', scene.peer.id]]);
     // The parent does not wait for them: it can be worked on while they are open.
     const patched = await scene.patchWork(scene.owner, parent.id, parent.version, { status: 'in_progress' });
     assert.ok(patched.version > parent.version);
@@ -115,7 +116,7 @@ describe('the question one agent asks another (#841, TA-3)', () => {
     const agent = { id: 'a1', name: 'Planner', owner: { id: 'ada', name: 'Ada' } };
     const own = { id: 'r1', status: 'completed', engine: 'server' as const, provider: 'anthropic', endReason: null, resumeAt: null, stopRequestedAt: null, stopRequestedBy: null, planLimitResetsAt: null };
     const facts = (extra: Partial<TaskAgentFacts>): TaskAgentFacts => ({ viewerId: 'ada', viewerIsAdmin: false, agent, run: own, successor: null, waitingChanges: 0,
-      task: { ownerUserId: null, ownerAgentId: 'a1', status: 'in_progress' }, ...extra });
+      task: { ownerUserIds: [], ownerAgentIds: ['a1'], status: 'in_progress' }, ...extra });
     const answering = { name: 'Fieldbot', ownerId: 'jonas', run: { status: 'dispatching', engine: 'runtime' as const, provider: 'anthropic', endReason: null, resumeAt: null } };
     const asker = taskAgentState(facts({ waitingForAnswer: answering }));
     assert.deepEqual([asker.line, asker.text, asker.canStop], ['working', 'Waiting for Fieldbot to answer…', false], 'the one who asked cannot stop the other\'s answer');
@@ -156,7 +157,7 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
     const started = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { ownerUserId: jonas.id, agentId: agents.jonas!, workId: task.id, projectId: where.id,
       conversationId: talk.conversationId!, prompt: `Task #${task.number}: ${title}`, clientRunId: randomUUID() }));
     assert.ok(started.started, JSON.stringify(started));
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, agents.jonas]);
+    await giveToAgent(task.id, agents.jonas);
     // The report ends: the trigger writes the event, and the API container drains it.
     await pool.query(`UPDATE personal_runs SET status = 'completed', completed_at = now(), committed_at = now(), answer_body = $2, cost_state = 'released', charged_micros = 0 WHERE id = $1`,
       [started.run.id, `I compared the readings.\n<ask>${ask}</ask>`]);
@@ -183,12 +184,12 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
 
   test('N1: two agents called Assistant: a question that does not say whose is refused in the thread, and one that does reaches the right one', async () => {
     const vague = await asked('Which reading is full?', '{"agent": "Assistant", "question": "Which reading means full?"}');
-    await waitFor(async () => (await readTask(vague.task.id)).owner?.kind === 'human', 'the task to go back to Ada');
+    await waitFor(async () => (await readTask(vague.task.id)).owners[0]?.kind === 'human', 'the task to go back to Ada');
     const said = await thread(vague.task.id);
     assert.ok(said.includes(`There is more than one agent called Assistant in this task: Assistant (${names.ada}'s agent) and Assistant (${names.maja}'s agent). Say whose you mean. This needs a person.`), said.join(' | '));
     assert.deepEqual(await answerRuns(vague.task.id), [], 'nobody\'s agent was asked');
     const clear = await asked('Which reading is full, Maja?', '{"agent": "Assistant", "owner": "' + names.maja + '", "question": "Which reading means full?"}');
-    await waitFor(async () => (await readTask(clear.task.id)).owner?.kind === 'human', 'the task to go back to Ada');
+    await waitFor(async () => (await readTask(clear.task.id)).owners[0]?.kind === 'human', 'the task to go back to Ada');
     const lines = await thread(clear.task.id);
     assert.ok(lines.includes(`@Assistant (${names.maja}'s agent), Which reading means full?`), `the question names whose agent is asked: ${lines.join(' | ')}`);
     assert.ok(lines.includes(`Assistant (${names.maja}'s agent) can't answer now. This needs a person.`), 'and so does the refusal (this composition has no provider)');
@@ -197,8 +198,8 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
   test('N2: the asking owner cannot stop the other owner\'s answer; the answering owner can, and the thread says who stopped it', async () => {
     const held = await asked('Stop the answer', '{"agent": "Fieldbot", "question": "Which?"}');
     // The ask above names an agent nobody has, so it goes back; make the answer run directly, as a start would, on a task still held.
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the first exchange to end');
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [held.task.id, agents.jonas]);
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the first exchange to end');
+    await giveToAgent(held.task.id, agents.jonas);
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(held.task.id)), 200) as TaskDiscussion;
     const answer = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { kind: 'task_answer', ownerUserId: maja.id, agentId: agents.maja!, workId: held.task.id,
       projectId: space.id, conversationId: talk.conversationId!, prompt: 'Which?', clientRunId: randomUUID(), askedByRunId: held.run.id, exchangeTurn: 1, audience: [ada.id, jonas.id, maja.id] }));
@@ -212,14 +213,14 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
     assert.equal((await runRow(answer.run.id)).stop_requested_by, maja.id);
     const majaName = names.maja!;
     await waitFor(async () => (await thread(held.task.id)).includes(`Stopped by ${majaName}.`), 'the thread to say who stopped it');
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the task to go back to Ada');
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the task to go back to Ada');
     assert.ok((await thread(held.task.id)).includes(`Assistant (${names.maja}'s agent) didn't answer. This needs a person.`));
   });
 
   test('N3: an answer paused by the provider\'s limit shows as paused, and when it resumes its answer is used', async () => {
     const held = await asked('Paused answer', '{"agent": "Fieldbot", "question": "Which?"}');
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the first exchange to end');
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [held.task.id, agents.jonas]);
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the first exchange to end');
+    await giveToAgent(held.task.id, agents.jonas);
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(held.task.id)), 200) as TaskDiscussion;
     const start = (clientRunId: string) => db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { kind: 'task_answer', ownerUserId: maja.id, agentId: agents.maja!,
       workId: held.task.id, projectId: space.id, conversationId: talk.conversationId!, prompt: 'Which?', clientRunId, askedByRunId: held.run.id, exchangeTurn: 1, audience: [ada.id, jonas.id, maja.id] }));
@@ -234,7 +235,7 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
     assert.ok(state.text.startsWith(`Waiting for Assistant (${names.maja!.split(' ')[0]}'s agent) to answer · `), `whose agent is waited for: ${state.text}`);
     assert.ok(state.resumesAt, 'when it resumes');
     assert.ok(!(await thread(held.task.id)).some((line) => line.includes('didn\'t answer')), 'a paused answer is not "didn\'t answer"');
-    assert.equal((await readTask(held.task.id)).owner?.kind, 'agent', 'and the task is still waiting with the agent that asked');
+    assert.equal((await readTask(held.task.id)).owners[0]?.kind, 'agent', 'and the task is still waiting with the agent that asked');
     // It resumes and answers: the answer is posted, not thrown away.
     await pool.query(`UPDATE personal_runs SET status = 'completed', resume_at = NULL, completed_at = now(), committed_at = now(), answer_body = '0.82 V means full.', cost_state = 'released', charged_micros = 0 WHERE id = $1`, [resumed.run.id]);
     await waitFor(async () => (await thread(held.task.id)).includes('0.82 V means full.'), 'the resumed answer to be posted');
@@ -242,15 +243,15 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
 
   test('#923, #938 (TA-3): the owner of an agent can always delete a line it put in the thread, whoever answered it; no one else can', async () => {
     const held = await asked('Undo the answer', '{"agent": "Fieldbot", "question": "Which?"}');
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the first exchange to end');
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [held.task.id, agents.jonas]);
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the first exchange to end');
+    await giveToAgent(held.task.id, agents.jonas);
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(held.task.id)), 200) as TaskDiscussion;
     const answer = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { kind: 'task_answer', ownerUserId: maja.id, agentId: agents.maja!, workId: held.task.id,
       projectId: space.id, conversationId: talk.conversationId!, prompt: 'Which?', clientRunId: randomUUID(), askedByRunId: held.run.id, exchangeTurn: 1, audience: [ada.id, jonas.id, maja.id] }));
     assert.ok(answer.started, JSON.stringify(answer));
     await pool.query(`UPDATE personal_runs SET status = 'completed', completed_at = now(), committed_at = now(), answer_body = 'The 0.82 V reading means full.', cost_state = 'released', charged_micros = 0 WHERE id = $1`, [answer.run.id]);
     // Posted; then the asker cannot go on (this composition has no provider) and says so, as an agent, and the task goes back to Jonas.
-    await waitFor(async () => (await thread(held.task.id)).includes('The 0.82 V reading means full.') && (await readTask(held.task.id)).owner?.kind === 'human', 'the exchange to end');
+    await waitFor(async () => (await thread(held.task.id)).includes('The 0.82 V reading means full.') && (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the exchange to end');
     const changes = async (viewer: Person) => (expectStatus(await viewer.browser.request('GET', conversationAssistantChangesPath(talk.conversationId!)), 200) as { items: AssistantChange[] }).items;
     const posts = (await changes(maja)).filter((change) => change.operation === 'conversation.reply' && change.runId === answer.run.id);
     assert.equal(posts.length, 1, 'the answer is its run\'s change');
@@ -287,7 +288,7 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
     const closed = await createProject(ada, workspaceId, 'Closed rain barrels', 'restricted');
     for (const member of [jonas, maja]) await grant(ada, closed.id, member, 'contributor');
     const held = await asked('A line in a closed space', '{"agent": "Fieldbot", "question": "Which?"}', closed);
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the exchange to end');
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the exchange to end');
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(held.task.id)), 200) as TaskDiscussion;
     const report = ((expectStatus(await jonas.browser.request('GET', conversationAssistantChangesPath(talk.conversationId!)), 200) as { items: AssistantChange[] }).items)
       .find((change) => change.operation === 'conversation.reply' && change.runId === held.run.id);
@@ -303,8 +304,8 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
 
   test('#938: an answer that cannot be handled gives up in the asker\'s name: the thread says so and the task goes back to its owner', async () => {
     const held = await asked('Answer that cannot be posted', '{"agent": "Fieldbot", "question": "Which?"}');
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the first exchange to end');
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [held.task.id, agents.jonas]);
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the first exchange to end');
+    await giveToAgent(held.task.id, agents.jonas);
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(held.task.id)), 200) as TaskDiscussion;
     const answer = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { kind: 'task_answer', ownerUserId: maja.id, agentId: agents.maja!, workId: held.task.id,
       projectId: space.id, conversationId: talk.conversationId!, prompt: 'Which?', clientRunId: randomUUID(), askedByRunId: held.run.id, exchangeTurn: 1, audience: [ada.id, jonas.id, maja.id] }));
@@ -318,14 +319,14 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
     const lines = await thread(held.task.id);
     assert.ok(lines.includes('I couldn\'t get an answer. It\'s back with you.'), lines.join(' | '));
     assert.ok(!lines.includes('The faulty answer'));
-    assert.equal((await readTask(held.task.id)).owner?.kind, 'human', 'the asker no longer waits with the task');
+    assert.equal((await readTask(held.task.id)).owners[0]?.kind, 'human', 'the asker no longer waits with the task');
   });
 
   /** The task is Planner's again, waiting, and Maja's agent has started to answer it. */
   async function answering(title: string) {
     const held = await asked(title, '{"agent": "Fieldbot", "question": "Which?"}');
-    await waitFor(async () => (await readTask(held.task.id)).owner?.kind === 'human', 'the first exchange to end');
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [held.task.id, agents.jonas]);
+    await waitFor(async () => (await readTask(held.task.id)).owners[0]?.kind === 'human', 'the first exchange to end');
+    await giveToAgent(held.task.id, agents.jonas);
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(held.task.id)), 200) as TaskDiscussion;
     const answer = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { kind: 'task_answer', ownerUserId: maja.id, agentId: agents.maja!,
       workId: held.task.id, projectId: space.id, conversationId: talk.conversationId!, prompt: 'Which?', clientRunId: randomUUID(), askedByRunId: held.run.id, exchangeTurn: 1, audience: [ada.id, jonas.id, maja.id] }));
@@ -347,23 +348,23 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
 
   test('#924: the asking owner takes the task back while it is answered: the answer is still posted, nobody goes on with it and no one is asked again', async () => {
     const { held, answer } = await answering('Taken back during the answer');
-    await pool.query('UPDATE project_work_items SET owner_agent_id = NULL, owner_user_id = $2, version = version + 1 WHERE id = $1', [held.task.id, jonas.id]);
+    await setOwners(held.task.id, [{ kind: 'human', id: jonas.id }]);
     await complete(answer.id, 'The 0.82 V reading means full.');
     await handled(answer.id);
     assert.ok((await thread(held.task.id)).includes('The 0.82 V reading means full.'), 'what Maja\'s owner paid for is posted');
     const now = await readTask(held.task.id);
-    assert.deepEqual([now.owner?.kind, now.owner?.id], ['human', jonas.id], 'the task stays where its owner put it');
+    assert.deepEqual([now.owners[0]?.kind, now.owners[0]?.id], ['human', jonas.id], 'the task stays where its owner put it');
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM personal_runs WHERE work_id = $1`, [held.task.id])).rows[0].n, 2, 'no run went on with the answer');
   });
 
   test('#924: an agent may ask another agent of its own owner, which is one of the task\'s people, but never itself', async () => {
     const own = await asked('Ask my owner\'s other agent', '{"agent": "Reviewer", "question": "Which?"}');
-    await waitFor(async () => (await readTask(own.task.id)).owner?.kind === 'human', 'the task to go back to Ada');
+    await waitFor(async () => (await readTask(own.task.id)).owners[0]?.kind === 'human', 'the task to go back to Ada');
     const lines = await thread(own.task.id);
     assert.ok(lines.includes(`@Reviewer (${names.jonas}'s agent), Which?`), `the question reaches Jonas's other agent: ${lines.join(' | ')}`);
     assert.ok(!lines.some((line) => line.includes('they are not in this task')), lines.join(' | '));
     const itself = await asked('Ask itself', '{"agent": "Planner", "owner": "' + names.jonas + '", "question": "Which?"}');
-    await waitFor(async () => (await readTask(itself.task.id)).owner?.kind === 'human', 'the task to go back to Ada');
+    await waitFor(async () => (await readTask(itself.task.id)).owners[0]?.kind === 'human', 'the task to go back to Ada');
     assert.ok((await thread(itself.task.id)).includes(`I can't ask Planner (${names.jonas}'s agent): they are not in this task. This needs a person.`), 'an agent is not offered itself');
     assert.deepEqual(await answerRuns(itself.task.id), []);
   });
@@ -380,10 +381,10 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
     const started = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { ownerUserId: jonas.id, agentId: agents.jonas!, workId: task.id, projectId: space.id,
       conversationId: talk.conversationId!, prompt: `Task #${task.number}: Compare the two barrels`, clientRunId: randomUUID() }));
     assert.ok(started.started, JSON.stringify(started));
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, agents.jonas]);
+    await giveToAgent(task.id, agents.jonas);
     // The run ends: the drain posts its report as Planner's line, and the task follows Ask me first as after any report.
     await complete(started.run.id, 'The north barrel reads full at 92 cm.');
-    await waitFor(async () => (await readTask(task.id)).owner?.kind !== 'agent' || (await readTask(task.id)).status === 'done', 'the run\'s end to be handled');
+    await waitFor(async () => (await readTask(task.id)).owners[0]?.kind !== 'agent' || (await readTask(task.id)).status === 'done', 'the run\'s end to be handled');
     const lines = await thread(task.id);
     assert.deepEqual(lines.slice(-2), ['Earlier agent line 5', 'The north barrel reads full at 92 cm.'], lines.join(' | '));
     // The report is Flux's line for the agent: it was not counted against the five, and it does not give a tool another turn either.

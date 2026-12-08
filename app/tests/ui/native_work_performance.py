@@ -135,7 +135,7 @@ def api(context, method, path, body=None, status=200):
 def work_digest(items):
     # Digest current native state, retaining no identity/title/authentication in reports.
     state = [{"id":i["id"],"version":i["version"],"status":i["status"],
-              "owner":i["owner"],"links":i["links"]} for i in items]
+              "owners":i["owners"],"links":i["links"]} for i in items]
     return hashlib.sha256(json.dumps(sorted(state,key=lambda i:i["id"]),sort_keys=True).encode()).hexdigest()
 
 
@@ -180,7 +180,7 @@ def fixture(browser):
         item = api(contexts[index%2],"POST",root+"/work",{
             "title":f"{themes[index%len(themes)]} — trial {index+1:04d}",
             "outcome":"Record measured range, lux and observations so the library can choose a usable threshold.",
-            "owner":{"kind":"human","id":ids[index%2]},"status":status,
+            "owners": [{"kind":"human","id":ids[index%2]}],"status":status,
             **({"blocker":"the next low-light measurement from the library"} if status == "blocked" else {}),
             **({"sources":sources} if sources else {})},201)
         work.append(item)
@@ -203,7 +203,7 @@ def fixture(browser):
             observed.extend(page["items"])
         assert len({item["id"] for item in observed}) == 1000
         assert Counter(item["status"] for item in observed) == {"open":500,"in_progress":300,"blocked":150,"done":50}
-        assert Counter(item["owner"]["id"] for item in observed) == {ids[0]:500,ids[1]:500}
+        assert Counter(item["owners"][0]["id"] for item in observed) == {ids[0]:500,ids[1]:500}
         source_links = [link for item in observed for link in item["links"]
                         if link["from"]["id"] == item["id"] and link["role"] == "source"]
         assert Counter(link["to"]["type"] for link in source_links) == {"message":50,"material":50}

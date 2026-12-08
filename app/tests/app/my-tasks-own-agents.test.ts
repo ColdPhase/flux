@@ -19,7 +19,7 @@ describe('mine and My tasks include the tasks owned by your own agents (#865)', 
     const adaAgent = await post<Agent>(ada, `/api/v1/workspaces/${ws.id}/agents`, { name: 'Ada planner', owner: 'self' });
     const kaiAgent = await post<Agent>(kai, `/api/v1/workspaces/${ws.id}/agents`, { name: 'Kai planner', owner: 'self' });
     const task = (who: Person, title: string, owner: { kind: 'human' | 'agent'; id: string } | null) =>
-      post<WorkItem>(who, `/api/v1/projects/${space.id}/work`, { title, ...(owner ? { owner } : {}) });
+      post<WorkItem>(who, `/api/v1/projects/${space.id}/work`, { title, ...(owner ? { owners: [owner] } : {}) });
     const own = await task(ada, 'Ada does this herself', { kind: 'human', id: ada.id });
     const byAgent = await task(ada, 'Ada\'s agent does this', { kind: 'agent', id: adaAgent.id });
     const kaisAgents = await task(kai, 'Kai\'s agent does this', { kind: 'agent', id: kaiAgent.id });

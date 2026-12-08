@@ -859,15 +859,11 @@
           "outcome": {
             "type": "string"
           },
-          "owner": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/actor"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "owners": {
+            "items": {
+              "$ref": "#/definitions/actor"
+            },
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -913,7 +909,7 @@
           "lifecycle",
           "number",
           "outcome",
-          "owner",
+          "owners",
           "status",
           "title",
           "updatedAt",

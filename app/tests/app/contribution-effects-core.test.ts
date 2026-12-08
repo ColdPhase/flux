@@ -7,6 +7,7 @@ import {
   type ActorRef, type DiscussionMessage, type NativeCommandReceipt, type NewDiscussionMessage, type Principal,
   type TaskDiscussionPorts, type WorkAccess, type WorkPorts, type WorkRecord, type WorkRepository,
 } from '@flux/core';
+import type { UpdateWorkCommand } from '@flux/contracts';
 
 // Pure rules of the explicit native contribution effects (#154) over in-memory ports: no database, no network.
 // The log records every lock and write in call order, so the order contract is asserted, not assumed.
@@ -22,7 +23,7 @@ function world(options: { writable?: boolean; taskIds?: string[]; hook?: boolean
   const tasks = new Map<string, WorkRecord>();
   const taskIds = options.taskIds ?? [randomUUID(), randomUUID(), randomUUID()];
   for (const [index, id] of taskIds.entries()) tasks.set(id, { id, workspaceId, projectId, number: index + 1, title: `Task ${id.slice(0, 4)}`, outcome: '', criteria: [], status: 'open', blocker: null, waitingFor: null, waitingOn: null, dropped: false, cameOfIt: null, dueOn: null,
-    owner: null, createdBy: { kind: 'human', id: 'creator' }, version: 1, createdAt: at, updatedAt: at });
+    owners: [], createdBy: { kind: 'human', id: 'creator' }, version: 1, createdAt: at, updatedAt: at });
   const messages: DiscussionMessage[] = [];
   const conversations = new Map<string, { id: string; workspaceId: string; projectId: string; createdBy: ActorRef; createdAt: Date }>();
   const bindings = new Map<string, { workId: string; workspaceId: string; projectId: string; conversationId: string; rootMessageId: string }>();
@@ -191,7 +192,8 @@ describe('an explicitly saved nonempty blocker contributes its exact text', () =
       version = (await w.use.updateWork(writer, task, { ...change }, version)).version;
       assert.equal(w.messages.length, before, `clearing with ${JSON.stringify(change)} adds no message`);
     }
-    for (const change of [{ status: 'in_progress' }, { title: 'Renamed' }, { outcome: 'A new outcome' }, { owner: { kind: 'human' as const, id: 'writer-1' } }] as const) {
+    const changes: UpdateWorkCommand[] = [{ status: 'in_progress' }, { title: 'Renamed' }, { outcome: 'A new outcome' }, { owners: [{ kind: 'human', id: 'writer-1' }] }];
+    for (const change of changes) {
       const before: number = w.messages.length;
       version = (await w.use.updateWork(writer, task, { ...change }, version)).version;
       assert.equal(w.messages.length, before, `${Object.keys(change)[0]} alone adds no message`);

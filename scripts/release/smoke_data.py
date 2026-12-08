@@ -58,6 +58,22 @@ GARDEN_FILE_BYTES = bytes([9, 8, 7, 0, 255, 254, 1, 2, 3, 250])
 # above the 5 MiB of other files is accepted and streamed by range.
 VIDEO_CLIP = Path(__file__).resolve().parents[2] / "app" / "tests" / "ui" / "fixtures" / "video" / "clip.mp4"
 VIDEOS_SCHEMA = 71
+# From schema 117 (C-76, #1669) a task has `owners`, a list, where an older release has one `owner`.
+OWNERS_SCHEMA = 117
+
+
+def owners_field(client: Client, owner: dict[str, str]) -> dict[str, Any]:
+    """A task's owner as the release behind `client` takes it: one `owner`, or from schema 117 a one-item `owners`."""
+    if int(client.expect("GET", "/api/v1/health").get("schemaVersion", 0)) >= OWNERS_SCHEMA:
+        return {"owners": [owner]}
+    return {"owner": owner}
+
+
+def owner_id(task: dict[str, Any]) -> str | None:
+    """The id of a task's (first) owner as either shape of release returns it."""
+    if "owners" in task:
+        return (task["owners"] or [{}])[0].get("id")
+    return (task.get("owner") or {}).get("id")
 ANSWER = "UPGRADE-CHECK-ANSWER"  # what scripts/release/provider_mock.mjs says; a run's answer holds it
 WAIT_FOR_RUN_SECONDS = 90
 
@@ -304,7 +320,8 @@ def seed_more(owner: Client, origin: str, company_id: str, tag: str, provider_ur
             "text": "Shade", "x": 220, "y": 120, "linkFrom": {"thoughtId": water["id"], "label": "next to"}})
 
     # Tasks: one with a due date and an owner, one waiting for it, one waiting for a person.
-    first = owner.expect("POST", f"/api/v1/projects/{garden_id}/work", {"title": f"GARDEN-calibrate-{tag}", "dueOn": "2027-03-01", "owner": {"kind": "human", "id": ben["id"]}})
+    first = owner.expect("POST", f"/api/v1/projects/{garden_id}/work", {"title": f"GARDEN-calibrate-{tag}", "dueOn": "2027-03-01",
+                                                                       **owners_field(owner, {"kind": "human", "id": ben["id"]})})
     second_task = owner.expect("POST", f"/api/v1/projects/{garden_id}/work", {
         "title": f"GARDEN-ship-{tag}", "status": "blocked", "blocker": "needs calibration", "dueOn": "2027-03-15",
         "waitingOn": {"kind": "task", "id": first["id"]}, "dependencyIds": [first["id"]],
@@ -399,7 +416,7 @@ def seed(client: Client, state_file: Path, provider_url: str | None = None) -> N
     work_title = f"RELEASE-work-{tag}"
     work = client.expect(
         "POST", f"/api/v1/projects/{project_id}/work",
-        {"title": work_title, "owner": {"kind": "human", "id": user_id}, "sources": []},
+        {"title": work_title, **owners_field(client, {"kind": "human", "id": user_id}), "sources": []},
     )
     note_title = f"RELEASE-private-map-{tag}"
     note = client.expect(
@@ -588,7 +605,7 @@ def read_more(owner: Client, origin: str, state: dict[str, Any]) -> dict[str, An
     for task in more["tasks"]:
         item = owner.expect("GET", f"/api/v1/work/{task['id']}")
         tasks[task["id"]] = {
-            "title": item["title"], "status": item["status"], "dueOn": item["dueOn"], "owner": (item.get("owner") or {}).get("id"),
+            "title": item["title"], "status": item["status"], "dueOn": item["dueOn"], "owner": owner_id(item),
             "waitingOn": (item.get("waitingOn") or {}).get("id"), "waitingFor": (item.get("waitingFor") or {}).get("id"),
         }
         if task["id"] == more["tasks"][1]["id"]:

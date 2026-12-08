@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { ObjectRef } from '@flux/contracts';
 import * as schema from '../schema.js';
@@ -17,7 +17,8 @@ import { openField, openRows, openRow, sealFor, sealOf, sealRow, sealsOf, type F
  */
 
 type Actor = { kind: 'human' | 'agent'; id: string };
-type WorkRow = typeof schema.projectWorkItems.$inferSelect;
+/** A task row with its owners (#1669), read in the same statement by {@link workColumns}. */
+type WorkRow = typeof schema.projectWorkItems.$inferSelect & { owners: Actor[] };
 type DecisionRow = typeof schema.projectDecisions.$inferSelect;
 type LinkRow = typeof schema.projectObjectLinks.$inferSelect;
 type Ref = { type: 'message' | 'thought' | 'work' | 'decision' | 'doc' | 'sketch'; id: string } | { type: 'material'; id: string; version: number };
@@ -35,6 +36,19 @@ function reached(window: Window, reach: NoticeReach | undefined, total: number, 
 const w = schema.projectWorkItems;
 const d = schema.projectDecisions;
 const l = schema.projectObjectLinks;
+const o = schema.projectWorkOwners;
+
+/**
+ * A task's owners in the order they were added (#1669, C-76), as one value of the row that reads the task: no second round trip. The task
+ * table is named in full, never aliased, where this is selected.
+ */
+export const ownersOfRow = sql<Actor[]>`(SELECT coalesce(jsonb_agg(CASE WHEN wo.user_id IS NOT NULL THEN jsonb_build_object('kind', 'human', 'id', wo.user_id)
+  ELSE jsonb_build_object('kind', 'agent', 'id', wo.agent_id) END ORDER BY wo.position), '[]'::jsonb)
+  FROM project_work_owners wo WHERE wo.work_id = "project_work_items"."id")`;
+/** Every column of a task and its owners: what {@link toWorkRecord} reads. */
+export const workColumns = { ...getTableColumns(w), owners: ownersOfRow };
+/** People and agents keyed the one way, for comparing lists of owners. */
+const actorKey = (actor: Actor) => `${actor.kind}:${actor.id}`;
 
 export function toWorkRecord(row: WorkRow) {
   return {
@@ -48,7 +62,7 @@ export function toWorkRecord(row: WorkRow) {
     creationOrigin: row.creationOrigin, creationBaselineVersion: row.creationBaselineVersion, firstPersistedUseAt: row.firstPersistedUseAt,
     creationRevertedAt: row.creationRevertedAt, creationReversionNoticeId: row.creationReversionNoticeId,
     creationRevertedBy: row.creationRevertedByKind && row.creationRevertedById ? { kind: row.creationRevertedByKind, id: row.creationRevertedById } : null,
-    owner: row.ownerUserId ? { kind: 'human' as const, id: row.ownerUserId } : row.ownerAgentId ? { kind: 'agent' as const, id: row.ownerAgentId } : null,
+    owners: row.owners.map((owner) => ({ kind: owner.kind, id: owner.id })),
     criteria: row.criteria,
     createdBy: { kind: row.createdByKind, id: row.createdById }, version: row.version, createdAt: row.createdAt, updatedAt: row.updatedAt,
   };
@@ -78,13 +92,28 @@ function projectSketch(projectId: string) {
   return and(eq(schema.sketches.projectId, projectId), eq(schema.sketches.scope, 'project'));
 }
 
-function ownerColumns(owner: Actor | null | undefined) {
-  if (owner === undefined) return {};
-  return { ownerUserId: owner?.kind === 'human' ? owner.id : null, ownerAgentId: owner?.kind === 'agent' ? owner.id : null };
+/** Who a change of owners adds and removes (#1669), each in the order of its list. */
+function ownersChange(before: readonly Actor[], after: readonly Actor[]) {
+  const was = new Set(before.map(actorKey)); const now = new Set(after.map(actorKey));
+  return { added: after.filter((owner) => !was.has(actorKey(owner))), removed: before.filter((owner) => !now.has(actorKey(owner))) };
+}
+
+/**
+ * Writes a task's owners as `next` (#1669): the ones it no longer has go, the new ones come after the rest in `next`'s order, and the ones it
+ * keeps keep their place. The caller holds the task row.
+ */
+async function writeOwners(db: DbExecutor, work: { id: string; workspaceId: string; projectId: string }, before: readonly Actor[], next: readonly Actor[]) {
+  const { added, removed } = ownersChange(before, next);
+  for (const owner of removed)
+    await db.delete(o).where(and(eq(o.workId, work.id), owner.kind === 'human' ? eq(o.userId, owner.id) : eq(o.agentId, owner.id)));
+  if (!added.length) return;
+  const [last] = await db.select({ position: sql<number | null>`max(${o.position})` }).from(o).where(eq(o.workId, work.id));
+  const start = (last?.position ?? -1) + 1;
+  await db.insert(o).values(added.map((owner, index) => ({ workspaceId: work.workspaceId, projectId: work.projectId, workId: work.id, position: start + index,
+    userId: owner.kind === 'human' ? owner.id : null, agentId: owner.kind === 'agent' ? owner.id : null })));
 }
 
 type ActivityRow = typeof schema.projectTaskActivity.$inferSelect;
-const sameActor = (a: Actor | null, b: Actor | null) => a?.kind === b?.kind && a?.id === b?.id;
 
 /** One entry for each of status, owner, due date, title and description that differs between the task before and after a change (#488). */
 async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWorkRecord> | null, after: ReturnType<typeof toWorkRecord>, by: Actor, via?: 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved', undoes = false) {
@@ -98,7 +127,8 @@ async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWo
       // The reason it had as it leaves Blocked, so the Inbox's Undo of a Done puts that one back (personas-33); never shown.
       ...(before.status === 'blocked' && !blocked && before.blocker ? { wasBlocker: before.blocker } : {}) } });
   }
-  if (!sameActor(before.owner, after.owner)) entries.push({ kind: 'owner', detail: { from: before.owner, to: after.owner } });
+  const owners = ownersChange(before.owners, after.owners);
+  if (owners.added.length || owners.removed.length) entries.push({ kind: 'owner', detail: owners });
   if (before.dueOn !== after.dueOn) entries.push({ kind: 'due', detail: { from: before.dueOn, to: after.dueOn } });
   if (before.title !== after.title) entries.push({ kind: 'title', detail: { from: before.title, to: after.title } });
   // That it changed, never the text: a description is long, and an encrypted space stores nothing more than before (C-81).
@@ -123,10 +153,17 @@ async function tookBack(db: DbExecutor, workId: string, entry: { kind: ActivityR
   const [latest] = await openRows(db, 'project_task_activity', await db.select().from(a).where(and(eq(a.workId, workId), eq(a.kind, entry.kind)))
     .orderBy(desc(a.createdAt), desc(a.id)).limit(1));
   if (!latest || latest.actorKind !== by.kind || latest.actorId !== by.id) return false;
-  const was = latest.detail as { from?: unknown; to?: unknown };
   const same = (one: unknown, other: unknown) => JSON.stringify(one ?? null) === JSON.stringify(other ?? null);
-  const key = (value: unknown) => value && typeof value === 'object' && 'kind' in value && 'id' in value ? { kind: value.kind, id: value.id } : value;
-  if (!same(key(was.from), key(entry.detail.to)) || !same(key(was.to), key(entry.detail.from))) return false;
+  if (entry.kind === 'owner') {
+    // A change of owners undone adds back whom it removed and removes whom it added.
+    const was = ownerDetail(latest.detail);
+    const keys = (list: readonly Actor[]) => list.map(actorKey).sort();
+    const now = entry.detail as { added: Actor[]; removed: Actor[] };
+    if (!same(keys(was.added), keys(now.removed)) || !same(keys(was.removed), keys(now.added))) return false;
+  } else {
+    const was = latest.detail as { from?: unknown; to?: unknown };
+    if (!same(was.from, entry.detail.to) || !same(was.to, entry.detail.from)) return false;
+  }
   await db.delete(a).where(eq(a.id, latest.id));
   return true;
 }
@@ -142,12 +179,23 @@ async function waitingLabel(db: DbExecutor, on: { kind: 'decision' | 'task'; id:
   return decision ? `the decision ${decision.title}` : null;
 }
 
+/**
+ * Who a history line of a change of owners added and removed (#1669). A line of a sealed space written before migration 0117 could not be
+ * converted by it (the database cannot open it): its one `from` and `to` are read as one removed and one added, as 0117 converts a plain line.
+ */
+function ownerDetail(detail: unknown): { added: Actor[]; removed: Actor[] } {
+  const value = detail as { added?: Actor[]; removed?: Actor[]; from?: Actor | null; to?: Actor | null };
+  const actor = (who: Actor) => ({ kind: who.kind, id: who.id });
+  if (Array.isArray(value.added) || Array.isArray(value.removed)) return { added: (value.added ?? []).map(actor), removed: (value.removed ?? []).map(actor) };
+  return { added: value.to ? [actor(value.to)] : [], removed: value.from ? [actor(value.from)] : [] };
+}
+
 function toActivityRecord(row: ActivityRow, position: string) {
   const detail = row.detail as { from: unknown; to: unknown; blocker?: string | null; waitingForUserId?: string | null; waitingOn?: string | null; dropped?: boolean; automation?: 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved' };
   const common = { id: row.id, workId: row.workId, at: row.createdAt, position, by: { kind: row.actorKind, id: row.actorId } as Actor, automation: detail.automation ?? null };
   switch (row.kind) {
     case 'status': return { ...common, kind: 'status' as const, from: detail.from as WorkRow['status'], to: detail.to as WorkRow['status'], blocker: detail.blocker ?? null, waitingForUserId: detail.waitingForUserId ?? null, waitingOn: detail.waitingOn ?? null, dropped: detail.dropped === true };
-    case 'owner': return { ...common, kind: 'owner' as const, from: detail.from as Actor | null, to: detail.to as Actor | null };
+    case 'owner': return { ...common, kind: 'owner' as const, ...ownerDetail(row.detail) };
     case 'due': return { ...common, kind: 'due' as const, from: detail.from as string | null, to: detail.to as string | null };
     case 'title': return { ...common, kind: 'title' as const, from: detail.from as string, to: detail.to as string };
     case 'description': return { ...common, kind: 'description' as const };
@@ -155,7 +203,7 @@ function toActivityRecord(row: ActivityRow, position: string) {
 }
 
 /** A task row opened (F-030); the same object for a plain workspace. */
-async function openedWork(db: DbExecutor, row: WorkRow): Promise<WorkRow> {
+async function openedWork<Row extends WorkRow>(db: DbExecutor, row: Row): Promise<Row> {
   const seal = await sealOf(db, row.workspaceId, { write: false });
   return seal.sealed ? openRow('project_work_items', row, seal) : row;
 }
@@ -172,28 +220,38 @@ async function openedWorks(db: DbExecutor, rows: WorkRow[]): Promise<WorkRow[]> 
 }
 /** The opened row of a task in a sealed workspace, or null for a plain one (whose baseline stays in SQL as before). */
 async function sealedWork(db: DbExecutor, id: string): Promise<WorkRow | null> {
-  const [row] = await db.select().from(w).where(eq(w.id, id));
+  const [row] = await db.select(workColumns).from(w).where(eq(w.id, id));
   if (!row) return null;
   const seal = await sealOf(db, row.workspaceId, { write: false });
   return seal.sealed ? openRow('project_work_items', row, seal) : null;
 }
-/** The creation baseline as `jsonb_build_object` builds it (keys and values; timestamps as PostgreSQL's ISO text). */
+/**
+ * The creation baseline as `jsonb_build_object` builds it (keys and values; timestamps as PostgreSQL's ISO text). Owners are not in it (#1669):
+ * a change of them changes the version, which an Undo of the creation compares first.
+ */
+const BASELINE_KEYS = ['title', 'outcome', 'status', 'blocker', 'criteria'] as const;
 function baselineOf(row: WorkRow) {
-  return { title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, criteria: row.criteria, ownerUserId: row.ownerUserId,
-    ownerAgentId: row.ownerAgentId };
+  return { title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, criteria: row.criteria };
 }
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 /** Whether an opened sealed task still equals its opened baseline (the application's form of the SQL comparison). */
 function baselineMatches(row: WorkRow): boolean {
-  return row.creationBaseline !== null && canonical(row.creationBaseline) === canonical(baselineOf(row));
+  if (row.creationBaseline === null || typeof row.creationBaseline !== 'object') return false;
+  // A sealed baseline written before 0117 still holds the owner, which that migration could not remove (it cannot open it): only the
+  // keys a baseline has now are compared.
+  const stored = row.creationBaseline as Record<string, unknown>;
+  return canonical(Object.fromEntries(BASELINE_KEYS.map((key) => [key, stored[key]]))) === canonical(baselineOf(row));
 }
 
 const TABLE_NAMES = new Map<unknown, string>([[w, 'project_work_items'], [d, 'project_decisions']]);
 
 async function paged<Row, T>(db: DbExecutor, table: typeof w | typeof d, where: SQL, window: Window, map: (row: Row) => T) {
   const [counted] = await db.select({ total: sql<number>`count(*)::int` }).from(table).where(where);
-  const rows = await openRows(db, TABLE_NAMES.get(table)!, await db.select().from(table).where(where).orderBy(desc(table.createdAt), desc(table.id)).limit(window.limit).offset(window.offset));
+  const found: { workspaceId: string }[] = table === w
+    ? await db.select(workColumns).from(w).where(where).orderBy(desc(w.createdAt), desc(w.id)).limit(window.limit).offset(window.offset)
+    : await db.select().from(d).where(where).orderBy(desc(d.createdAt), desc(d.id)).limit(window.limit).offset(window.offset);
+  const rows = await openRows(db, TABLE_NAMES.get(table)!, found);
   return { items: (rows as Row[]).map(map), total: counted?.total ?? 0 };
 }
 
@@ -233,6 +291,12 @@ async function namesIn(db: DbExecutor, refs: Actor[], workspaceId: string | null
   return { names, gone };
 }
 
+/** A task one of whose owners is the person or one of their own agents (#865, #1669): "Mine" and My tasks. */
+function ownedBy(userId: string) {
+  return sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ${userId}
+    OR ${o.agentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${userId})))`;
+}
+
 export function workRows(db: DbExecutor) {
   return {
     ...taskGraphRows(db),
@@ -249,7 +313,7 @@ export function workRows(db: DbExecutor) {
       if (sealedRow) return baselineMatches(sealedRow);
       const [row] = await db.select({ matches: sql<boolean>`${w.creationBaseline} = jsonb_build_object(
         'title', ${w.title}, 'outcome', ${w.outcome}, 'status', ${w.status}, 'blocker', ${w.blocker},
-        'criteria', ${w.criteria}, 'ownerUserId', ${w.ownerUserId}, 'ownerAgentId', ${w.ownerAgentId})` }).from(w).where(eq(w.id, workId));
+        'criteria', ${w.criteria})` }).from(w).where(eq(w.id, workId));
       return row?.matches === true;
     },
     async recordCreationBaseline(work: ReturnType<typeof toWorkRecord>) {
@@ -266,15 +330,15 @@ export function workRows(db: DbExecutor) {
       await db.update(w).set({ creationOrigin: origin,
         creationBaselineVersion: work.version, creationBaseline: sql`jsonb_build_object(
           'title', ${w.title}, 'outcome', ${w.outcome}, 'status', ${w.status}, 'blocker', ${w.blocker},
-          'criteria', ${w.criteria}, 'ownerUserId', ${w.ownerUserId}, 'ownerAgentId', ${w.ownerAgentId})` }).where(and(eq(w.id, work.id), isNull(w.creationBaselineVersion)));
+          'criteria', ${w.criteria})` }).where(and(eq(w.id, work.id), isNull(w.creationBaselineVersion)));
     },
     /** #238: the facts a reader's Undo eligibility is decided from, in one read; no lock and no use mark. */
     async creationUndoFacts(workId: string) {
       const dependencies = schema.projectTaskDependencies;
-      const [row] = await db.select({ work: w,
+      const [row] = await db.select({ work: workColumns,
         baselineMatches: sql<boolean>`COALESCE(${w.creationBaseline} = jsonb_build_object(
           'title', ${w.title}, 'outcome', ${w.outcome}, 'status', ${w.status}, 'blocker', ${w.blocker},
-          'criteria', ${w.criteria}, 'ownerUserId', ${w.ownerUserId}, 'ownerAgentId', ${w.ownerAgentId}), false)`,
+          'criteria', ${w.criteria}), false)`,
         prerequisites: sql<number>`(SELECT count(*)::int FROM ${dependencies} WHERE ${dependencies.taskId} = ${w.id})`,
         creatorAgentOwnerUserId: sql<string | null>`(SELECT ${schema.agents.ownerUserId} FROM ${schema.agents}
           WHERE ${w.createdByKind} = 'agent' AND ${schema.agents.id}::text = ${w.createdById})` }).from(w).where(eq(w.id, workId));
@@ -284,7 +348,7 @@ export function workRows(db: DbExecutor) {
       const record = toWorkRecord(opened);
       return { reverted: !!record.creationRevertedAt, origin: record.creationOrigin, baselineVersion: record.creationBaselineVersion,
         version: record.version, used: !!record.firstPersistedUseAt, baselineMatches: row.baselineMatches, prerequisites: Number(row.prerequisites),
-        createdBy: record.createdBy, owner: record.owner, creatorAgentOwnerUserId: record.creationOrigin === 'native_agent' ? row.creatorAgentOwnerUserId : null };
+        createdBy: record.createdBy, owners: record.owners, creatorAgentOwnerUserId: record.creationOrigin === 'native_agent' ? row.creatorAgentOwnerUserId : null };
     },
     async creationUndoReceipt(projectId: string, by: Actor, commandId: string) {
       await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`task-creation-undo:${projectId}:${by.kind}:${by.id}:${commandId}`}))`);
@@ -303,7 +367,7 @@ export function workRows(db: DbExecutor) {
         workId: work.id, kind: 'task.creation_reverted', createdByKind: by.kind, createdById: by.id, sources: [], createdAt: now });
       await db.insert(schema.taskCreationUndoReceipts).values(await sealFor(db, 'task_creation_undo_receipts', work.workspaceId, { workspaceId: work.workspaceId,
         projectId: work.projectId, actorKind: by.kind, actorId: by.id, clientCommandId: commandId, requestFingerprint: fingerprint, workId: work.id, noticeId }));
-      return { work: toWorkRecord((await openedWork(db, updated!))), noticeId };
+      return { work: toWorkRecord(await openedWork(db, { ...updated!, owners: work.owners })), noticeId };
     },
     async locate(type: 'work' | 'decision', id: string) {
       const table = type === 'work' ? w : d;
@@ -318,8 +382,7 @@ export function workRows(db: DbExecutor) {
     async listBlockedFor(workspaceId: string, userId: string, visibleProjects: SQL, window: Window) {
       const where = and(
         eq(w.workspaceId, workspaceId), eq(w.status, 'blocked'), isNull(w.creationRevertedAt),
-        or(eq(w.ownerUserId, userId), eq(w.waitingForUserId, userId),
-          sql`${w.ownerAgentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${userId})`),
+        or(ownedBy(userId), eq(w.waitingForUserId, userId)),
         sql`${w.projectId} IN (SELECT ${schema.projects.id} FROM ${schema.projects} WHERE ${visibleProjects})`,
       )!;
       return paged(db, w, where, window, toWorkRecord);
@@ -350,7 +413,7 @@ export function workRows(db: DbExecutor) {
       const found = new Map<string, { kind: 'decision'; id: string; title: string } | { kind: 'task'; id: string; number: number; title: string }>();
       const tasks = [...new Set(refs.filter((ref) => ref.kind === 'task').map((ref) => ref.id))];
       const decisions = [...new Set(refs.filter((ref) => ref.kind === 'decision').map((ref) => ref.id))];
-      for (const row of await openedWorks(db, tasks.length ? await db.select().from(w).where(inArray(w.id, tasks)) : []))
+      for (const row of await openedWorks(db, tasks.length ? await db.select(workColumns).from(w).where(inArray(w.id, tasks)) : []))
         found.set(`task:${row.id}`, { kind: 'task', id: row.id, number: row.number, title: row.title });
       for (const row of await openRows(db, 'project_decisions', decisions.length ? await db.select().from(d).where(inArray(d.id, decisions)) : []))
         found.set(`decision:${row.id}`, { kind: 'decision', id: row.id, title: row.title });
@@ -364,21 +427,20 @@ export function workRows(db: DbExecutor) {
       // A person's tasks include those owned by their own agents (#865).
       const where = and(
         eq(w.workspaceId, workspaceId),
-        owner.kind === 'human'
-          ? or(eq(w.ownerUserId, owner.id), sql`${w.ownerAgentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${owner.id})`)
-          : eq(w.ownerAgentId, owner.id),
+        owner.kind === 'human' ? ownedBy(owner.id)
+          : sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.agentId} = ${owner.id}::uuid)`,
         isNull(w.creationRevertedAt), notInArray(w.status, ['done']),
         sql`${w.projectId} IN (SELECT ${schema.projects.id} FROM ${schema.projects} WHERE ${visibleProjects})`,
       )!;
       return paged(db, w, where, window, toWorkRecord);
     },
 
-    /** Unfinished work `creator` made for another person (#1519): created by them, owned by a person who is not them, in projects matching `visibleProjects`. */
+    /** Unfinished work `creator` made for another person (#1519): created by them, with a person among its owners who is not them (#1669), in projects matching `visibleProjects`. */
     async listGiven(workspaceId: string, creator: Actor, visibleProjects: SQL, window: Window) {
       await sealOf(db, workspaceId, { write: false });
       const where = and(
         eq(w.workspaceId, workspaceId), eq(w.createdByKind, creator.kind), eq(w.createdById, creator.id),
-        isNotNull(w.ownerUserId), ne(w.ownerUserId, creator.id),
+        sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.userId} IS NOT NULL AND ${o.userId} <> ${creator.id})`,
         isNull(w.creationRevertedAt), notInArray(w.status, ['done']),
         sql`${w.projectId} IN (SELECT ${schema.projects.id} FROM ${schema.projects} WHERE ${visibleProjects})`,
       )!;
@@ -386,26 +448,27 @@ export function workRows(db: DbExecutor) {
     },
 
     async findWork(id: string, options: { lock?: boolean } = {}) {
-      const query = db.select().from(w).where(eq(w.id, id));
+      const query = db.select(workColumns).from(w).where(eq(w.id, id));
       const [row] = options.lock ? await query.for('update') : await query;
       return row ? toWorkRecord(await openedWork(db, row)) : null;
     },
     async findWorks(ids: readonly string[]) {
       const unique = [...new Set(ids)];
       if (!unique.length) return new Map<string, ReturnType<typeof toWorkRecord>>();
-      const rows = await openedWorks(db, await db.select().from(w).where(inArray(w.id, unique)));
+      const rows = await openedWorks(db, await db.select(workColumns).from(w).where(inArray(w.id, unique)));
       return new Map(rows.map((row) => [row.id, toWorkRecord(row)]));
     },
-    async insertWork(work: { id: string; workspaceId: string; projectId: string; title: string; outcome: string; status: WorkRow['status']; blocker: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dueOn?: string | null; owner: Actor | null; createdBy: Actor; criteria?: string[]; clientCommandId?: string; requestFingerprint?: string }) {
+    async insertWork(work: { id: string; workspaceId: string; projectId: string; title: string; outcome: string; status: WorkRow['status']; blocker: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dueOn?: string | null; owners: readonly Actor[]; createdBy: Actor; criteria?: string[]; clientCommandId?: string; requestFingerprint?: string }) {
       const [row] = await db.insert(w).values(await sealFor(db, 'project_work_items', work.workspaceId, {
         id: work.id, workspaceId: work.workspaceId, projectId: work.projectId, title: work.title, outcome: work.outcome,
         status: work.status, blocker: work.blocker, waitingForUserId: work.waitingFor?.id ?? null,
-        waitingForDecisionId: work.waitingOn?.kind === 'decision' ? work.waitingOn.id : null, waitingForWorkId: work.waitingOn?.kind === 'task' ? work.waitingOn.id : null, dueOn: work.dueOn ?? null, ...ownerColumns(work.owner), createdByKind: work.createdBy.kind, createdById: work.createdBy.id,
+        waitingForDecisionId: work.waitingOn?.kind === 'decision' ? work.waitingOn.id : null, waitingForWorkId: work.waitingOn?.kind === 'task' ? work.waitingOn.id : null, dueOn: work.dueOn ?? null, createdByKind: work.createdBy.kind, createdById: work.createdBy.id,
         criteria: work.criteria ?? [], clientCommandId: work.clientCommandId ?? null, requestFingerprint: work.requestFingerprint ?? null,
       })).returning();
-      // A task made for an agent, or for a person who gave their assistant a standing instruction, is the server's to act on (#856).
-      if (work.owner) await agentTaskRows(db).noteAssigned(work.id, work.owner, work.createdBy);
-      return toWorkRecord(await openedWork(db, row!));
+      await writeOwners(db, work, [], work.owners);
+      // A task made for an agent is the server's to act on (#856): each agent among its owners takes it (#1669).
+      for (const owner of work.owners) await agentTaskRows(db).noteAssigned(work.id, owner, work.createdBy);
+      return toWorkRecord(await openedWork(db, { ...row!, owners: [...work.owners] }));
     },
     /** The durable native-command lock, then the earlier receipt of this exact actor, project, operation and command. */
     async nativeCommand(projectId: string, by: Actor, operation: 'work.update', commandId: string) {
@@ -428,7 +491,7 @@ export function workRows(db: DbExecutor) {
     },
     async createdWork(projectId: string, by: Actor, commandId: string) {
       await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`work-create:${projectId}:${by.kind}:${by.id}:${commandId}`}))`);
-      const [row] = await db.select().from(w).where(and(eq(w.projectId, projectId), eq(w.createdByKind, by.kind),
+      const [row] = await db.select(workColumns).from(w).where(and(eq(w.projectId, projectId), eq(w.createdByKind, by.kind),
         eq(w.createdById, by.id), eq(w.clientCommandId, commandId)));
       if (!row) return null;
       const opened = await openedWork(db, row);
@@ -582,8 +645,9 @@ export function workRows(db: DbExecutor) {
         .where(and(eq(u.workId, work.id), eq(u.kind, 'task.resumed'), eq(u.createdByKind, by.kind), eq(u.createdById, by.id)))
         .orderBy(desc(u.createdAt), desc(u.id)).limit(1);
       if (latest) await db.delete(u).where(eq(u.id, latest.id));
-      // The owner's "#4 can continue: the decision was accepted", made from the resumption's own event (its queued email goes with it).
-      if (work.owner?.kind === 'human') await db.execute(sql`DELETE FROM notifications n WHERE n.user_id = ${work.owner.id} AND n.reason = 'assigned'
+      // The owners' "#4 can continue: the decision was accepted", made from the resumption's own event (its queued email goes with it).
+      const people = work.owners.filter((owner) => owner.kind === 'human').map((owner) => owner.id);
+      if (people.length) await db.execute(sql`DELETE FROM notifications n WHERE n.user_id IN (${sql.join(people.map((id) => sql`${id}`), sql`, `)}) AND n.reason = 'assigned'
         AND n.source_type = 'project' AND n.source_id = ${work.projectId} AND n.created_at >= ${since}
         AND n.url = ${`/projects/${work.projectId}/tasks?open=work:${work.id}`}
         AND n.event_id IN (SELECT e.id FROM events e WHERE e.kind = 'project.work_updated.v1' AND e.object_id = ${work.projectId}
@@ -603,11 +667,11 @@ export function workRows(db: DbExecutor) {
         .where(and(eq(m.projectId, projectId), inArray(m.id, [...messageIds]), eq(m.authorId, userId), isNull(m.authorAgentId), isNull(m.removedAt))).limit(1);
       return found.length > 0;
     },
-    async updateWork(id: string, changes: { title?: string; outcome?: string; status?: WorkRow['status']; blocker?: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dropped?: boolean; cameOfIt?: string | null; dueOn?: string | null; owner?: Actor | null; criteria?: string[] },
+    async updateWork(id: string, changes: { title?: string; outcome?: string; status?: WorkRow['status']; blocker?: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dropped?: boolean; cameOfIt?: string | null; dueOn?: string | null; owners?: readonly Actor[]; criteria?: string[] },
       by: Actor, via?: 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved', options: { undoes?: boolean } = {}) {
       // Every path that changes a task ends here, so this is the one place its activity (#488) is kept: the row as it was,
       // then the change, then one entry per field that really differs, all in the caller's transaction. The caller holds the row.
-      const [stored] = await db.select().from(w).where(eq(w.id, id)).for('update');
+      const [stored] = await db.select(workColumns).from(w).where(eq(w.id, id)).for('update');
       const previous = stored && await openedWork(db, stored);
       const seal = await sealOf(db, stored!.workspaceId, { write: true });
       const text = sealRow('project_work_items', {
@@ -631,21 +695,24 @@ export function workRows(db: DbExecutor) {
         // A task that is not Done was not dropped and has nothing come of it.
         ...(changes.status !== undefined && changes.status !== 'done' ? { dropped: false, cameOfIt: null } : changes.dropped !== undefined ? { dropped: changes.dropped } : {}),
         ...(changes.dueOn !== undefined ? { dueOn: changes.dueOn } : {}),
-        ...ownerColumns(changes.owner),
         version: sql`${w.version} + 1`, updatedAt: new Date(),
       }).where(eq(w.id, id)).returning();
-      const next = toWorkRecord(openRow('project_work_items', row!, seal));
+      // The owners are written with the task's version above, so a change of them alone is a versioned change of the task (#1669).
+      const before = previous?.owners ?? [];
+      const owners = changes.owners !== undefined ? [...before.filter((owner) => changes.owners!.some((kept) => actorKey(kept) === actorKey(owner))),
+        ...ownersChange(before, changes.owners).added] : before;
+      if (changes.owners !== undefined) await writeOwners(db, stored!, before, owners);
+      const next = toWorkRecord(openRow('project_work_items', { ...row!, owners }, seal));
       await recordTaskActivity(db, previous ? toWorkRecord(previous) : null, next, by, via, options.undoes === true);
-      if (previous && !sameActor(toWorkRecord(previous).owner, next.owner)) {
-        // Taken away from an agent that is working on it by someone else (not by one of its own rules): the run has to stop (#856).
-        const was = toWorkRecord(previous).owner;
-        if (was?.kind === 'agent' && via !== 'agent_rule' && via !== 'agent_unable' && via !== 'agent_stopped' && via !== 'agent_deleted') await agentTaskRows(db).noteReleased(id, was.id, by);
-        if (next.owner) await agentTaskRows(db).noteAssigned(id, next.owner, by);
-      }
+      const { added, removed } = ownersChange(before, owners);
+      // Taken away from an agent that is working on it by someone else (not by one of its own rules): the run has to stop (#856).
+      for (const was of removed)
+        if (was.kind === 'agent' && via !== 'agent_rule' && via !== 'agent_unable' && via !== 'agent_stopped' && via !== 'agent_deleted') await agentTaskRows(db).noteReleased(id, was.id, by);
+      for (const owner of added) await agentTaskRows(db).noteAssigned(id, owner, by);
       // A blocked task an agent holds goes back to Doing (#868): what it waited for is resolved, or a person resolves it by moving it to Doing.
-      // The agent picks it up again, as when it was given the task. A change of owner has just queued its own event above.
-      if (previous && previous.status === 'blocked' && next.owner?.kind === 'agent' && sameActor(toWorkRecord(previous).owner, next.owner)
-        && (via === 'wait_resolved' || (by.kind === 'human' && next.status === 'in_progress'))) await agentTaskRows(db).noteAssigned(id, next.owner, by);
+      // Each agent that still holds it picks it up again, as when it was given the task. One just added has queued its own event above.
+      if (previous && previous.status === 'blocked' && (via === 'wait_resolved' || (by.kind === 'human' && next.status === 'in_progress')))
+        for (const owner of owners) if (owner.kind === 'agent' && !added.some((one) => actorKey(one) === actorKey(owner))) await agentTaskRows(db).noteAssigned(id, owner, by);
       return next;
     },
     /** A task's activity (#488), newest first, by (time, id) so a page boundary never repeats or skips an entry. */

@@ -62,7 +62,7 @@ const space = (body: string): Pick<Case, 'event' | 'facts'> => {
   };
 };
 const workFacts = (patch: Record<string, unknown>): NotificationFacts['work'] => async (id) => ({
-  id, projectId, projectName: 'Tool library', title: 'SECRET-TASK title', number: 7, ownerUserId: ada, waitingForUserId: null, status: 'open', blocker: null, dropped: false, ...patch,
+  id, projectId, projectName: 'Tool library', title: 'SECRET-TASK title', number: 7, ownerUserIds: [ada], waitingForUserId: null, status: 'open', blocker: null, dropped: false, ...patch,
 });
 const task = (data: Record<string, unknown>, patch: Record<string, unknown>, kind = 'project.work_created.v1'): Pick<Case, 'event' | 'facts'> => {
   const workId = randomUUID();
@@ -76,11 +76,11 @@ const cases: Case[] = [
   { name: 'a mention in a space', reason: 'mention', hidden: 'Jonas Berg mentioned you in Tool library', ...space('@Ada SECRET-MENTION please look') },
   { name: 'a question in a space', reason: 'question', hidden: 'Jonas Berg asked you in Tool library', ...space('@Ada SECRET-QUESTION which one?') },
   { name: 'a reply in a thread you started', reason: 'reply', hidden: 'Jonas Berg replied in Tool library', ...space('SECRET-REPLY and nothing more') },
-  { name: 'a task given to you', reason: 'assigned', hidden: 'Jonas Berg assigned you a task in Tool library', ...task({ assignedTo: ada }, {}) },
+  { name: 'a task given to you', reason: 'assigned', hidden: 'Jonas Berg assigned you a task in Tool library', ...task({ assignedTo: [ada] }, {}) },
   { name: 'a task that waits for you', reason: 'assigned', hidden: 'Jonas Berg assigned you a task in Tool library',
-    ...task({ waitingFor: ada }, { status: 'blocked', waitingForUserId: ada, ownerUserId: jonas, blocker: 'SECRET-BLOCKER' }, 'project.work_updated.v1') },
+    ...task({ waitingFor: ada }, { status: 'blocked', waitingForUserId: ada, ownerUserIds: [jonas], blocker: 'SECRET-BLOCKER' }, 'project.work_updated.v1') },
   { name: 'a task that can continue', reason: 'assigned', hidden: 'Jonas Berg assigned you a task in Tool library',
-    ...task({ resumedFor: ada, reason: 'decision' }, { status: 'open' }, 'project.work_updated.v1') },
+    ...task({ resumedFor: [ada], reason: 'decision' }, { status: 'open' }, 'project.work_updated.v1') },
   (() => {
     const decisionId = randomUUID();
     return {

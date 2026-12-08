@@ -41,10 +41,12 @@ export function nativeWorkViewKeySource(projectId: string, actor: PrincipalRef, 
     const group = selection.group;
     if (group === 'all' || ['in_progress', 'blocked', 'open', 'finished'].includes(group)) {
       const predicate = group === 'all' ? sql`true` : group === 'finished' ? sql`${w.status} = 'done'` : sql`${w.status} = ${group}`;
-      // "Mine" is the person's own tasks and those owned by their own agents (#865): an agent works for its owner.
+      // "Mine" is a task one of whose owners is the person or one of their own agents (#865, #1669): an agent works for its owner.
+      const o = schema.projectWorkOwners;
       const owner = !selection.mine ? sql`true` : actor.kind === 'human'
-        ? sql`(${w.ownerUserId} = ${actor.id} OR ${w.ownerAgentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${actor.id}))`
-        : sql`${w.ownerUserId} IS NULL AND ${w.ownerAgentId} = ${actor.id}::uuid`;
+        ? sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ${actor.id}
+          OR ${o.agentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${actor.id})))`
+        : sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.agentId} = ${actor.id}::uuid)`;
       parts.push(sql`SELECT 'work'::text AS kind, ${w.id} AS id, ${w.createdAt} AS created_at, ${workRank} AS rank FROM ${w} WHERE ${w.projectId} = ${projectId}::uuid AND ${active} AND (${predicate}) AND (${owner})`);
     }
     // `workOnly`: the Tasks tab lists tasks; decisions wait in the Inbox (#342).

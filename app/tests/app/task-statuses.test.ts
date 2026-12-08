@@ -53,7 +53,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
 
   describe('Done, dropped and what came of it', () => {
     test('a task is Done with one line that is also written in its discussion, once', async () => {
-      const task = await create({ title: 'Mount gateway 2', owner: human(ada) });
+      const task = await create({ title: 'Mount gateway 2', owners: [human(ada)] });
       const finished = await patch(task, { status: 'done', cameOfIt: 'The shed roof\nwas too  low, so it sits on the pole.' });
       assert.deepEqual([finished.status, finished.dropped, finished.cameOfIt], ['done', false, 'The shed roof was too  low, so it sits on the pole.']);
       assert.equal((await read(task)).cameOfIt, finished.cameOfIt);
@@ -71,7 +71,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('an exact retry of the same command does not write the line twice', async () => {
-      const task = await create({ title: 'Buy cable glands', owner: human(ada) });
+      const task = await create({ title: 'Buy cable glands', owners: [human(ada)] });
       const body = { clientCommandId: randomUUID(), status: 'done', cameOfIt: 'Bought six, the shop had them.' };
       const first = expectStatus(await send(ada, 'PATCH', `/api/v1/work/${task.id}`, body, { 'If-Match': `"${task.version}"` }), 200) as WorkItem;
       const again = expectStatus(await send(ada, 'PATCH', `/api/v1/work/${task.id}`, body, { 'If-Match': `"${task.version}"` }), 200) as WorkItem;
@@ -80,7 +80,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('a dropped task is Done · dropped; reading, activity and the finished count say so', async () => {
-      const task = await create({ title: 'Radar module', owner: human(ada) });
+      const task = await create({ title: 'Radar module', owners: [human(ada)] });
       const dropped = await patch(task, { status: 'done', dropped: true });
       assert.deepEqual([dropped.status, dropped.dropped, dropped.cameOfIt], ['done', true, null]);
       assert.equal((await cameOfItMessages(task)).length, 0, 'no line, no message');
@@ -96,11 +96,11 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('the line is one line of at most 500 characters; dropped and the line are for Done only', async () => {
-      const task = await create({ title: 'Check the float', owner: human(ada) });
+      const task = await create({ title: 'Check the float', owners: [human(ada)] });
       await refused(task, { status: 'done', cameOfIt: 'x'.repeat(501) }, 400);
       await refused(task, { status: 'done', cameOfIt: 'x'.repeat(2001) }, 400);
       assert.equal((await patch(task, { status: 'done', cameOfIt: 'x'.repeat(500) })).cameOfIt?.length, 500);
-      const open = await create({ title: 'Not finished', owner: human(ada) });
+      const open = await create({ title: 'Not finished', owners: [human(ada)] });
       await refused(open, { dropped: true }, 400);
       await refused(open, { cameOfIt: 'too early' }, 400);
       await refused(open, { status: 'in_progress', dropped: true }, 400);
@@ -109,7 +109,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('leaving Done clears both, and the discussion keeps what was said', async () => {
-      const task = await create({ title: 'Wire the pump', owner: human(ada) });
+      const task = await create({ title: 'Wire the pump', owners: [human(ada)] });
       const done = await patch(task, { status: 'done', dropped: true, cameOfIt: 'Not needed after all.' });
       assert.deepEqual([done.dropped, done.cameOfIt], [true, 'Not needed after all.']);
       const back = await patch(done, { status: 'in_progress' });
@@ -122,7 +122,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('Z and Undo leave no line in the history: an undone change changed nothing (personas-28)', async () => {
-      const task = await create({ title: 'Sweep the yard', owner: human(ada) });
+      const task = await create({ title: 'Sweep the yard', owners: [human(ada)] });
       const done = await patch(task, { status: 'done' });
       const undone = await patch(done, { status: 'open', restore: true });
       assert.equal(undone.status, 'open');
@@ -135,13 +135,13 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
         [ada.id, 'done', 'in_progress'], [kai.id, 'in_progress', 'done'], [ada.id, 'open', 'in_progress'],
       ]);
       // The owner's Undo of their own change of owner takes that line back too.
-      const given = await patch(back, { owner: human(kai) });
-      await patch(given, { owner: human(ada), restore: true });
+      const given = await patch(back, { owners: [human(kai)] });
+      await patch(given, { owners: [human(ada)], restore: true });
       assert.equal((await activity(task)).filter((entry) => entry.kind === 'owner').length, 0);
     });
 
     test('there is no fifth state: not_pursued is refused', async () => {
-      const task = await create({ title: 'Old word', owner: human(ada) });
+      const task = await create({ title: 'Old word', owners: [human(ada)] });
       await refused(task, { status: 'not_pursued' }, 400);
       assert.equal((await send(ada, 'POST', `/api/v1/projects/${place.id}/work`, { title: 'Old word', status: 'not_pursued' })).status, 400);
     });
@@ -150,8 +150,8 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
   describe('what a blocked task waits for', () => {
     test('a decision or a task, as one name, cleared when it leaves Blocked', async () => {
       const decision = await propose('Use LoRa for the far beds');
-      const other = await create({ title: 'Order six probes', owner: human(ada) });
-      const task = await create({ title: 'Install the far gateway', owner: human(ada) });
+      const other = await create({ title: 'Order six probes', owners: [human(ada)] });
+      const task = await create({ title: 'Install the far gateway', owners: [human(ada)] });
       const onDecision = await patch(task, { status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } });
       assert.deepEqual(onDecision.waitingOn, { kind: 'decision', id: decision.id, title: 'Use LoRa for the far beds' });
       assert.equal(onDecision.waitingFor, null);
@@ -188,7 +188,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
 
     test('a task created Blocked can name what it waits for; naming two things or the wrong thing is refused', async () => {
       const decision = await propose('Order from the cheaper shop');
-      const made = await create({ title: 'Place the order', status: 'blocked', waitingOn: { kind: 'decision', id: decision.id }, owner: human(ada) });
+      const made = await create({ title: 'Place the order', status: 'blocked', waitingOn: { kind: 'decision', id: decision.id }, owners: [human(ada)] });
       assert.equal(made.waitingOn?.title, 'Order from the cheaper shop');
       assert.equal((await send(ada, 'POST', `/api/v1/projects/${place.id}/work`, { title: 'Two things', status: 'blocked', waitingFor: human(kai), waitingOn: { kind: 'decision', id: decision.id } })).status, 400);
       assert.equal((await send(ada, 'POST', `/api/v1/projects/${place.id}/work`, { title: 'Not blocked', waitingOn: { kind: 'decision', id: decision.id } })).status, 400);
@@ -200,7 +200,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('not for itself, not for what is already decided or done, not for another space, not round in a circle', async () => {
-      const task = await create({ title: 'Self waiter', owner: human(ada) });
+      const task = await create({ title: 'Self waiter', owners: [human(ada)] });
       await refused(task, { status: 'blocked', waitingOn: { kind: 'task', id: task.id } }, 422, 'WAITING_ON_ITSELF');
       const decided = await accept(await propose('Already decided'), ada);
       await refused(task, { status: 'blocked', waitingOn: { kind: 'decision', id: decided.id } }, 422, 'WAITING_ON_RESOLVED');
@@ -212,9 +212,9 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
       await refused(task, { status: 'blocked', waitingOn: { kind: 'decision', id: foreignDecision.id } }, 422, 'WAITING_ON_NOT_FOUND');
       await refused(task, { status: 'blocked', waitingOn: { kind: 'task', id: randomUUID() } }, 422, 'WAITING_ON_NOT_FOUND');
       assert.equal((await read(task)).version, task.version, 'a refusal stores nothing');
-      const a = await create({ title: 'Circle A', owner: human(ada) });
-      const b = await create({ title: 'Circle B', owner: human(ada) });
-      const c = await create({ title: 'Circle C', owner: human(ada) });
+      const a = await create({ title: 'Circle A', owners: [human(ada)] });
+      const b = await create({ title: 'Circle B', owners: [human(ada)] });
+      const c = await create({ title: 'Circle C', owners: [human(ada)] });
       const aWaits = await patch(a, { status: 'blocked', waitingOn: { kind: 'task', id: b.id } });
       const bWaits = await patch(b, { status: 'blocked', waitingOn: { kind: 'task', id: c.id } });
       await refused(c, { status: 'blocked', waitingOn: { kind: 'task', id: a.id } }, 422, 'WAITING_ON_CYCLE');
@@ -225,10 +225,10 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
 
     test('the stream and the activity say what it waits for, as the card does', async () => {
       const decision = await propose('Use LoRa for the far beds');
-      const other = await create({ title: 'Order six probes', owner: human(ada) });
-      const first = await create({ title: 'Waits for a decision', owner: human(ada) });
-      const second = await create({ title: 'Waits for a task', owner: human(ada) });
-      const third = await create({ title: 'Waits with a reason', owner: human(ada) });
+      const other = await create({ title: 'Order six probes', owners: [human(ada)] });
+      const first = await create({ title: 'Waits for a decision', owners: [human(ada)] });
+      const second = await create({ title: 'Waits for a task', owners: [human(ada)] });
+      const third = await create({ title: 'Waits with a reason', owners: [human(ada)] });
       const d = await patch(first, { status: 'blocked', blocker: 'Not sure yet', waitingOn: { kind: 'decision', id: decision.id } });
       const t = await patch(second, { status: 'blocked', waitingOn: { kind: 'task', id: other.id } });
       const r = await patch(third, { status: 'blocked', blocker: 'Needs a bracket' });
@@ -242,8 +242,8 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('Undo of an unblock puts the wait back without saying the reason again', async () => {
-      const other = await create({ title: 'Wait for this', owner: human(ada) });
-      const task = await create({ title: 'Restorable', owner: human(ada) });
+      const other = await create({ title: 'Wait for this', owners: [human(ada)] });
+      const task = await create({ title: 'Restorable', owners: [human(ada)] });
       const blocked = await patch(task, { status: 'blocked', blocker: 'Parts are late', waitingOn: { kind: 'task', id: other.id } });
       const reasons = async () => Number((await pool.query("SELECT count(*)::int AS n FROM project_messages WHERE contribution_kind = 'blocker' AND project_id = $1 AND conversation_id IN (SELECT conversation_id FROM project_task_discussions WHERE work_id = $2)", [place.id, task.id])).rows[0].n);
       assert.equal(await reasons(), 1);
@@ -257,12 +257,12 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
   describe('it goes back to Doing by itself', () => {
     test('the decision is accepted: every task that waited for it continues, its owner hears of it once', async () => {
       const decision = await propose('Use LoRa for the far beds');
-      const aTask = await create({ title: 'Install far gateway', owner: human(ada) });
-      const kTask = await create({ title: 'Test far gateway', owner: human(kai) });
-      const stays = await create({ title: 'Waits for another decision', owner: human(ada) });
+      const aTask = await create({ title: 'Install far gateway', owners: [human(ada)] });
+      const kTask = await create({ title: 'Test far gateway', owners: [human(kai)] });
+      const stays = await create({ title: 'Waits for another decision', owners: [human(ada)] });
       const other = await propose('Some other decision');
-      const moved = await create({ title: 'Moved away before', owner: human(ada) });
-      const reworded = await create({ title: 'Pointed elsewhere', owner: human(ada) });
+      const moved = await create({ title: 'Moved away before', owners: [human(ada)] });
+      const reworded = await create({ title: 'Pointed elsewhere', owners: [human(ada)] });
       const a = await patch(aTask, { status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } });
       const k = await patch(kTask, { status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } });
       const s = await patch(stays, { status: 'blocked', waitingOn: { kind: 'decision', id: other.id } });
@@ -297,10 +297,10 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('the task it waited for is Done: by a change, as dropped, or with the line of what came of it', async () => {
-      const awaited = await create({ title: 'Order six probes', owner: human(ada) });
-      const dropped = await create({ title: 'Buy the old probes', owner: human(ada) });
-      const viaLine = await create({ title: 'Bench test', owner: human(ada) });
-      const wait = async (title: string, on: WorkItem) => patch(await create({ title, owner: human(ada) }), { status: 'blocked', waitingOn: { kind: 'task', id: on.id } });
+      const awaited = await create({ title: 'Order six probes', owners: [human(ada)] });
+      const dropped = await create({ title: 'Buy the old probes', owners: [human(ada)] });
+      const viaLine = await create({ title: 'Bench test', owners: [human(ada)] });
+      const wait = async (title: string, on: WorkItem) => patch(await create({ title, owners: [human(ada)] }), { status: 'blocked', waitingOn: { kind: 'task', id: on.id } });
       const one = await wait('Mount the probes', awaited);
       const two = await wait('Calibrate the probes', awaited);
       const three = await wait('Use the old probes', dropped);
@@ -326,9 +326,9 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('a task whose prerequisite is still open goes back to To do, since Doing needs every prerequisite done', async () => {
-      const prerequisite = await create({ title: 'Prerequisite', owner: human(ada) });
+      const prerequisite = await create({ title: 'Prerequisite', owners: [human(ada)] });
       const decision = await propose('Needs a prerequisite too');
-      const task = await create({ title: 'Has a prerequisite', owner: human(ada), status: 'blocked', waitingOn: { kind: 'decision', id: decision.id }, dependencyIds: [prerequisite.id] });
+      const task = await create({ title: 'Has a prerequisite', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'decision', id: decision.id }, dependencyIds: [prerequisite.id] });
       await accept(decision);
       const after = await read(task);
       assert.deepEqual([after.status, after.waitingOn], ['open', null]);
@@ -338,7 +338,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     test('a task held by an agent is taken up again: the same event as when it was given to the agent', async () => {
       const agent = expectStatus(await send(kai, 'POST', `/api/v1/workspaces/${ws.id}/agents`, { name: 'St bot', owner: 'self' }), 201) as { id: string };
       const decision = await propose('The agent waits for this');
-      const task = await create({ title: 'Held by an agent', owner: { kind: 'agent', id: agent.id }, status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } }, kai);
+      const task = await create({ title: 'Held by an agent', owners: [{ kind: 'agent', id: agent.id }], status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } }, kai);
       const events = async () => Number((await pool.query("SELECT count(*)::int AS n FROM agent_task_events WHERE work_id = $1 AND kind = 'assigned'", [task.id])).rows[0].n);
       const before = await events();
       await accept(decision, mia);
@@ -350,7 +350,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
 
     test('a person moving an agent\'s Blocked task to Doing (Resolve) queues the agent like a resolved wait; To do, and a task that was not Blocked, do not', async () => {
       const agent = expectStatus(await send(kai, 'POST', `/api/v1/workspaces/${ws.id}/agents`, { name: 'St resolver', owner: 'self' }), 201) as { id: string };
-      const held = async (title: string, status: string) => create({ title, owner: { kind: 'agent', id: agent.id }, status, ...(status === 'blocked' ? { blocker: 'Waits for the lens' } : {}) }, kai);
+      const held = async (title: string, status: string) => create({ title, owners: [{ kind: 'agent', id: agent.id }], status, ...(status === 'blocked' ? { blocker: 'Waits for the lens' } : {}) }, kai);
       const events = async (task: WorkItem) => Number((await pool.query("SELECT count(*)::int AS n FROM agent_task_events WHERE work_id = $1 AND kind = 'assigned'", [task.id])).rows[0].n);
       const blocked = await held('Blocked with its agent', 'blocked');
       const before = await events(blocked);
@@ -367,7 +367,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     });
 
     test('the person waited for says they are done: reading the space is enough, and only they can', async () => {
-      const task = await create({ title: 'Pick the voltage', owner: human(ada), status: 'blocked', blocker: 'Which voltage?', waitingFor: human(kai) });
+      const task = await create({ title: 'Pick the voltage', owners: [human(ada)], status: 'blocked', blocker: 'Which voltage?', waitingFor: human(kai) });
       const asked = expectStatus(await send(kai, 'GET', '/api/v1/needs-you'), 200) as NeedsYouResponse;
       assert.equal(asked.items.find((item) => item.key === `blocked:${task.id}`)?.blocked?.waitedBy, 'st-ada', 'Kai has the item');
       const path = `/api/v1/work/${task.id}/waiting-done`;
@@ -397,7 +397,7 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
     test('a task whose creation was undone while it waited holds nothing: its decision can be accepted and its task finished', async () => {
       const undo = async (task: WorkItem) => expectStatus(await send(ada, 'POST', `/api/v1/work/${task.id}/creation-undo`, { clientCommandId: randomUUID(), expectedVersion: task.version }), 200);
       const decision = await propose('Waited for by an undone task');
-      const fromDecision = await create({ title: 'Undone waiter for a decision', owner: human(ada), status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } });
+      const fromDecision = await create({ title: 'Undone waiter for a decision', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'decision', id: decision.id } });
       assert.equal(fromDecision.creationUndo?.eligible, true);
       await undo(fromDecision);
       await accept(decision, ada);
@@ -405,54 +405,54 @@ describe('four task states, dropped, what came of it, and what a blocked task wa
       assert.equal(stayed.lifecycle?.state, 'creation_reverted');
       assert.deepEqual((await lineOf(fromDecision, 'task.resumed')), [], 'read-only history is not resumed');
       // The same with a task: the waiter's creation is undone, and the task it waited for can be finished.
-      const awaited = await create({ title: 'Awaited by an undone task', owner: human(ada) });
-      const fromTask = await create({ title: 'Undone waiter for a task', owner: human(ada), status: 'blocked', waitingOn: { kind: 'task', id: awaited.id } });
+      const awaited = await create({ title: 'Awaited by an undone task', owners: [human(ada)] });
+      const fromTask = await create({ title: 'Undone waiter for a task', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'task', id: awaited.id } });
       await undo(fromTask);
       const finished = await patch(awaited, { status: 'done' });
       assert.equal(finished.status, 'done');
       // And a live waiter beside a reverted one still resumes.
-      const target = await create({ title: 'Awaited by two', owner: human(ada) });
-      const live = await create({ title: 'Live waiter', owner: human(ada), status: 'blocked', waitingOn: { kind: 'task', id: target.id } });
-      const gone = await create({ title: 'Gone waiter', owner: human(ada), status: 'blocked', waitingOn: { kind: 'task', id: target.id } });
+      const target = await create({ title: 'Awaited by two', owners: [human(ada)] });
+      const live = await create({ title: 'Live waiter', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'task', id: target.id } });
+      const gone = await create({ title: 'Gone waiter', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'task', id: target.id } });
       await undo(gone);
       await patch(target, { status: 'done' });
       assert.equal((await read(live)).status, 'in_progress');
     });
 
     test('a task that something waits for is in use: its creation cannot be undone from under the one that waits', async () => {
-      const awaited = await create({ title: 'Awaited prerequisite', owner: human(ada) });
+      const awaited = await create({ title: 'Awaited prerequisite', owners: [human(ada)] });
       assert.equal(awaited.creationUndo?.eligible, true);
-      await create({ title: 'Waits for it', owner: human(ada), status: 'blocked', waitingOn: { kind: 'task', id: awaited.id } });
+      await create({ title: 'Waits for it', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'task', id: awaited.id } });
       const now = await read(awaited);
       assert.equal(now.creationUndo?.eligible, false);
       assert.equal(now.creationUndo?.reason, 'task_used');
       const refusal = await send(ada, 'POST', `/api/v1/work/${awaited.id}/creation-undo`, { clientCommandId: randomUUID(), expectedVersion: now.version });
       assert.equal(refusal.status, 409);
       // Naming it later by a change is a use too.
-      const other = await create({ title: 'Another prerequisite', owner: human(ada) });
-      const waiter = await create({ title: 'Waits later', owner: human(ada) });
+      const other = await create({ title: 'Another prerequisite', owners: [human(ada)] });
+      const waiter = await create({ title: 'Waits later', owners: [human(ada)] });
       await patch(waiter, { status: 'blocked', waitingOn: { kind: 'task', id: other.id } });
       assert.equal((await read(other)).creationUndo?.reason, 'task_used');
     });
 
     test('a chain of waiting tasks is followed to its end: a circle is refused however long the chain is', async () => {
       const chain: WorkItem[] = [];
-      for (let index = 0; index < 55; index++) chain.push(await create({ title: `Link ${index}`, owner: human(ada) }));
+      for (let index = 0; index < 55; index++) chain.push(await create({ title: `Link ${index}`, owners: [human(ada)] }));
       // Each task waits for the next one: link 0 waits for 1, 1 for 2, and so on.
       for (let index = 0; index < chain.length - 1; index++) chain[index] = await patch(chain[index]!, { status: 'blocked', waitingOn: { kind: 'task', id: chain[index + 1]!.id } });
       await refused(chain.at(-1)!, { status: 'blocked', waitingOn: { kind: 'task', id: chain[0]!.id } }, 422, 'WAITING_ON_CYCLE');
     });
 
     test('a dropped task is done, so it satisfies the prerequisites of the tasks that need it', async () => {
-      const prerequisite = await create({ title: 'Prerequisite to drop', owner: human(ada) });
-      const needs = await create({ title: 'Needs the dropped one', owner: human(ada), dependencyIds: [prerequisite.id] });
+      const prerequisite = await create({ title: 'Prerequisite to drop', owners: [human(ada)] });
+      const needs = await create({ title: 'Needs the dropped one', owners: [human(ada)], dependencyIds: [prerequisite.id] });
       await refused(needs, { status: 'in_progress' }, 409, 'TASK_PREREQUISITES_UNMET');
       await patch(prerequisite, { status: 'done', dropped: true });
       assert.equal((await patch(needs, { status: 'in_progress' })).status, 'in_progress');
     });
 
     test('a person who is also the owner finishing their own wait is not told of it', async () => {
-      const task = await create({ title: 'Own wait', owner: human(kai), status: 'blocked', waitingFor: human(kai) });
+      const task = await create({ title: 'Own wait', owners: [human(kai)], status: 'blocked', waitingFor: human(kai) });
       const done = expectStatus(await send(kai, 'POST', `/api/v1/work/${task.id}/waiting-done`, undefined, { 'If-Match': `"${task.version}"` }), 200) as WorkItem;
       assert.equal(done.status, 'in_progress');
       await new Promise((resolve) => setTimeout(resolve, 1500));

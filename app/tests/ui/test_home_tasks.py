@@ -70,7 +70,7 @@ class HomeTasksJourney(unittest.TestCase):
         nia = {"kind": "human", "id": cls.ids["nia"]}
 
         def work(project: dict, title: str, **extra) -> dict:
-            return call("ada", "POST", f"/api/v1/projects/{project['id']}/work", {"title": title, "owner": nia, "clientCommandId": str(uuid.uuid4()), **extra})
+            return call("ada", "POST", f"/api/v1/projects/{project['id']}/work", {"title": title, "owners": [nia], "clientCommandId": str(uuid.uuid4()), **extra})
 
         work(lamp, "Order the wide-angle lens")
         work(lamp, "Mount the PIR sensor", status="in_progress")
@@ -78,7 +78,7 @@ class HomeTasksJourney(unittest.TestCase):
         work(lamp, "Write the night-mode note", status="blocked")
         work(lamp, "Old wiring sketch", status="done")
         call("ada", "POST", f"/api/v1/projects/{lamp['id']}/work", {"title": "Ada's own soldering", "clientCommandId": str(uuid.uuid4()),
-                                                                    "owner": {"kind": "human", "id": cls.ids["ada"]}})
+                                                                    "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         work(bike, "Wire the dynamo")
         # More than one page of the assigned-work API (100 per request).
         for index in range(BATCH):

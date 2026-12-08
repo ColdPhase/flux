@@ -633,12 +633,12 @@ class SpaceSettings(unittest.TestCase):
         self.assertEqual(lists[0], lists[1])
         self.assertEqual(lists[1], lists[2], "the owner reads who was added, and is not in the list")
         self.assertNotIn("Ada Kowalska", lists[2])
-        # The Owner choice of a new task offers the people in the space and nobody else.
+        # The owners a new task can be given are the people in the space and nobody else.
         as_member.goto(f"/projects/{made['id']}/tasks")
         as_member.get_by_role("button", name=re.compile("^(New )?Task$")).first.click()
         window = as_member.get_by_role("dialog", name="New task")
         expect(window).to_be_visible()
-        listbox = open_select(window.get_by_role("combobox", name="Owner"))
+        listbox = open_select(window.get_by_role("combobox", name="Add an owner"))
         # The space's people arrive after the window opens (until then it offers "you" alone).
         expect(listbox.get_by_role("option", name=re.compile("Lee Moreno"))).to_have_count(1)
         texts = listbox.get_by_role("option").all_inner_texts()

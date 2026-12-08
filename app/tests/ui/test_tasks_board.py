@@ -159,23 +159,23 @@ class TasksBoardJourney(unittest.TestCase):
         base = f"/api/v1/projects/{pid}/work"
         human = lambda person: {"kind": "human", "id": person["id"]}  # noqa: E731
         made = {
-            "order": self.api(kai, "POST", base, {"title": ORDER, "owner": human(KAI), "sources": [{"type": "message", "id": message["id"]}]}, status=201),
-            "calibrate": self.api(ada, "POST", base, {"title": CALIBRATE, "status": "in_progress", "owner": human(ADA), "sources": [{"type": "message", "id": thread["messages"][0]["id"]}]}, status=201),
-            "solder": self.api(ada, "POST", base, {"title": SOLDER, "status": "blocked", "blocker": BLOCKER, "owner": human(ADA)}, status=201),
-            "diffuser": self.api(ada, "POST", base, {"title": DIFFUSER, "owner": {"kind": "agent", "id": agent["id"]}}, status=201),
-            "mount": self.api(ada, "POST", base, {"title": MOUNT, "owner": human(ADA), "dueOn": "2031-05-01"}, status=201),
-            "protocol": self.api(kai, "POST", base, {"title": PROTOCOL, "status": "done", "owner": human(KAI)}, status=201),
+            "order": self.api(kai, "POST", base, {"title": ORDER, "owners": [human(KAI)], "sources": [{"type": "message", "id": message["id"]}]}, status=201),
+            "calibrate": self.api(ada, "POST", base, {"title": CALIBRATE, "status": "in_progress", "owners": [human(ADA)], "sources": [{"type": "message", "id": thread["messages"][0]["id"]}]}, status=201),
+            "solder": self.api(ada, "POST", base, {"title": SOLDER, "status": "blocked", "blocker": BLOCKER, "owners": [human(ADA)]}, status=201),
+            "diffuser": self.api(ada, "POST", base, {"title": DIFFUSER, "owners": [{"kind": "agent", "id": agent["id"]}]}, status=201),
+            "mount": self.api(ada, "POST", base, {"title": MOUNT, "owners": [human(ADA)], "dueOn": "2031-05-01"}, status=201),
+            "protocol": self.api(kai, "POST", base, {"title": PROTOCOL, "status": "done", "owners": [human(KAI)]}, status=201),
             "camera": self.api(ada, "POST", base, {"title": CAMERA, "status": "done"}, status=201),
         }
         # A dropped task is Done with a "dropped" note (#868): it is finished first, then dropped.
         self.api(ada, "PATCH", f"/api/v1/work/{made['camera']['id']}", {"dropped": True, "expectedVersion": made["camera"]["version"]}, status=200)
-        made["firmware"] = self.api(kai, "POST", base, {"title": FIRMWARE, "owner": human(KAI), "dependencyIds": [made["order"]["id"]]}, status=201)
+        made["firmware"] = self.api(kai, "POST", base, {"title": FIRMWARE, "owners": [human(KAI)], "dependencyIds": [made["order"]["id"]]}, status=201)
         self.api(kai, "POST", f"/api/v1/projects/{pid}/decisions", {"title": PROPOSAL, "rationale": "It works in the dark and stores no images."}, status=201)
         rule = self.api(ada, "POST", f"/api/v1/projects/{pid}/decisions", {"title": RULE, "rationale": "Nothing about a bedroom leaves the lamp."}, status=201)
         self.api(ada, "POST", f"/api/v1/decisions/{rule['id']}/accept", {"expectedVersion": 1}, status=200)
         # A second project with one task and two empty columns.
         study = self.api(ada, "POST", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Diffuser study", "visibility": "restricted"}, status=201)
-        made["sample"] = self.api(ada, "POST", f"/api/v1/projects/{study['id']}/work", {"title": SAMPLE, "owner": human(ADA)}, status=201)
+        made["sample"] = self.api(ada, "POST", f"/api/v1/projects/{study['id']}/work", {"title": SAMPLE, "owners": [human(ADA)]}, status=201)
         type(self).ids = {"workspace": ws["id"], "project": pid, "study": study["id"], "agent": agent["id"], "conversation": thread["id"],
                           "message": message["id"],
                           **{key: item["id"] for key, item in made.items()}}

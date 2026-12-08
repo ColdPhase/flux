@@ -58,13 +58,17 @@ const dependencyIds = { type: 'array', maxItems: WORK_LIMITS.dependencies, items
 const planIntent = { type: ['object', 'null'], required: ['materialId', 'version', 'intentKey'], additionalProperties: false,
   properties: { materialId: { type: 'string' }, version: { type: 'integer' }, intentKey: { type: 'string' } } } as const;
 
+// A task's owners (#1669): everyone who is to do it, a list of people and agents. Core checks each one and that none is named twice.
+const owners = { type: 'array', maxItems: WORK_LIMITS.owners, items: { type: 'object', required: ['kind', 'id'], additionalProperties: false,
+  properties: { kind: { type: 'string', enum: ['human', 'agent'] }, id: { type: 'string', minLength: 1 } } } } as const;
+
 const createWork = { type: 'object', required: ['title'], additionalProperties: false, properties: {
-  title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owner: principalRef, status, waitingFor: principalRef, waitingOn, dueOn,
+  title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owners, status, waitingFor: principalRef, waitingOn, dueOn,
   blocker: { type: 'string', maxLength: WORK_LIMITS.blocker }, sources: refs, related: refs, clientCommandId: { type: 'string', format: 'uuid' },
   criteria, dependencyIds, planIntent, parentId: { type: 'string', format: 'uuid' },
 } } as const;
 const updateWork = { type: 'object', additionalProperties: false, minProperties: 1, properties: {
-  title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owner: principalRef, status, waitingFor: principalRef, waitingOn, dropped: { type: 'boolean' }, cameOfIt: { type: ['string', 'null'], maxLength: 2000 }, dueOn,
+  title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owners, status, waitingFor: principalRef, waitingOn, dropped: { type: 'boolean' }, cameOfIt: { type: ['string', 'null'], maxLength: 2000 }, dueOn,
   restore: { type: 'boolean', enum: [true] },
   blocker: { type: ['string', 'null'], maxLength: WORK_LIMITS.blocker }, expectedVersion: version,
   expectedGithubRuleRevision: { type: 'integer', minimum: 0 },

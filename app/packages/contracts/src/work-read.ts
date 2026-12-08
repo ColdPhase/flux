@@ -74,7 +74,8 @@ export interface WorkRowProjection extends NativeRowBase {
   /** Direct native task prerequisites only; page rows never hydrate the graph. */
   prerequisiteCounts: { total: number; unmet: number };
   status: WorkStatus;
-  owner: NamedPrincipal | null;
+  /** Its owners in the order they were added (#1669); empty for "No owner". */
+  owners: NamedPrincipal[];
   blocker: string | null;
   /** The one person a blocked task waits for (#550). */
   waitingFor: NamedPrincipal | null;

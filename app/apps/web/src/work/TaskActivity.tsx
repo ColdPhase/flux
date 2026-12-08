@@ -31,6 +31,7 @@ import { useCreateWorkFromMessage } from './inline';
 import { ShowEarlier } from './DecisionDiscussion';
 import { getTaskActivity } from './api';
 import { STATUS_LABEL } from './format';
+import { joinNames } from '../people/api';
 import { dueLabel } from './TaskParts';
 import { useTyping } from '../typing/useTyping';
 import { TypingNotice } from '../typing/TypingNotice';
@@ -97,16 +98,26 @@ function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedP
     return to === 'done' && dropped ? `marked it done (dropped)${rule}` : `marked it ${STATUS_LABEL[to].toLowerCase()}${rule}`;
   }
   if (entry.kind === 'owner' && entry.owner) {
-    const { from, to } = entry.owner;
+    // Who it added and who it removed as owners (#1669, C-76). An agent is named by its one label, "Ola's Assistant", as everywhere else on
+    // the screen (round 15 ai P2-5).
+    const { added, removed } = entry.owner;
+    const said = (list: readonly NamedPrincipal[]) => joinNames(list.map(nameOf));
+    const self = (who: NamedPrincipal) => who.kind === entry.actor.kind && who.id === entry.actor.id;
     // The agent that held it was deleted: say so, rather than a reassignment by the setting (#1003).
-    // An agent is named by its one label, "Ola's Assistant", as everywhere else on the screen (round 15 ai P2-5).
-    if (entry.automation === 'agent_deleted' && to) return `deleted the agent${from ? ` ${from.name}` : ''}, so it came back to ${to.name}`;
-    if (!to) return `removed the owner${from ? ` (${nameOf(from)})` : ''}${rule}`;
+    if (entry.automation === 'agent_deleted') return `deleted the agent${removed.length ? ` ${removed.map((who) => who.name).join(', ')}` : ''}${added.length ? `, so it came back to ${said(added)}` : ''}`;
     // A person stopped the agent (v0.2.1 release gate, M21): a stop, not a take or a finish, in the words of the task's state line.
-    if (entry.automation === 'agent_stopped') return `stopped ${from ? nameOf(from) : 'the agent'}; the task is back with ${named(to, meId)}`;
-    // A person who made themselves the owner took it: "Ana took it", never "Ana assigned it to Ana Souza" (personas-26).
-    if (to.kind === entry.actor.kind && to.id === entry.actor.id) return `took it${from ? ` from ${nameOf(from)}` : ''}${rule}`;
-    return `${to.kind === 'agent' ? 'handed it off to' : from ? 'reassigned it to' : 'assigned it to'} ${nameOf(to)}${rule}`;
+    if (entry.automation === 'agent_stopped') return `stopped ${removed.length ? said(removed) : 'the agent'}${added.length ? `; the task is back with ${joinNames(added.map((who) => named(who, meId)))}` : ''}`;
+    // An agent that gives its place back: "Ada's Planner handed it back to Ada".
+    if (entry.actor.kind === 'agent' && removed.some(self)) return `handed it back${added.length ? ` to ${said(added)}` : ''}${rule}`;
+    // A person who made themselves an owner in another's place took it: "Ana took it from Ola", never "Ana added Ana Souza" (personas-26).
+    if (added.length === 1 && self(added[0]!) && removed.length && !removed.some(self)) return `took it from ${said(removed)}${rule}`;
+    const parts = [
+      added.some(self) ? 'became an owner' : null,
+      added.filter((who) => !self(who)).length ? `added ${said(added.filter((who) => !self(who)))} as ${added.filter((who) => !self(who)).length > 1 ? 'owners' : 'an owner'}` : null,
+      removed.filter((who) => !self(who)).length ? `removed ${said(removed.filter((who) => !self(who)))} as ${removed.filter((who) => !self(who)).length > 1 ? 'owners' : 'an owner'}` : null,
+      removed.some(self) ? 'left the task' : null,
+    ].filter((part): part is string => !!part);
+    return `${parts.length ? joinNames(parts) : 'changed the owners'}${rule}`;
   }
   if (entry.kind === 'due' && entry.due) {
     return entry.due.to ? `set it due ${dueLabel(entry.due.to)}${rule}` : `cleared the due date${rule}`;

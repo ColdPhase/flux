@@ -19,11 +19,12 @@ function stopPorts(tx: Transaction): AgentStopPorts {
     async isManager(principal, projectId) {
       return (await evaluateProject(principal, 'project.manage', projectId, accessReader(tx))).allowed;
     },
-    // The canonical task update, so the version, history and events are the ordinary ones. The task goes back to
-    // nobody; a task that is merely open or blocked keeps its status.
-    async releaseTask(principal, task) {
+    // The canonical task update, so the version, history and events are the ordinary ones. The agent leaves the owners (#1669); a task
+    // nobody owns any more leaves `in_progress`, and one that is merely open or blocked keeps its status.
+    async releaseTask(principal, task, agentId) {
       const work = nativeWorkInTransaction(tx);
-      await work.updateWork(principal, task.id, { owner: null, ...(task.status === 'in_progress' ? { status: 'open' as const } : {}) }, task.version);
+      const owners = task.owners.filter((owner) => !(owner.kind === 'agent' && owner.id === agentId));
+      await work.updateWork(principal, task.id, { owners, ...(task.status === 'in_progress' && !owners.length ? { status: 'open' as const } : {}) }, task.version);
       await work.flushEvents();
     },
     rows: agentStopRows(tx),

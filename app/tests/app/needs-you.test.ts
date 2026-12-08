@@ -153,7 +153,7 @@ describe('the Inbox needs-you queue', () => {
 
   test('your blocked tasks need you until they are unblocked', async () => {
     const blocked = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, {
-      title: 'Design the enclosure', owner: { kind: 'human', id: owner.id }, status: 'blocked', blocker: 'Waiting for the probe dimensions',
+      title: 'Design the enclosure', owners: [{ kind: 'human', id: owner.id }], status: 'blocked', blocker: 'Waiting for the probe dimensions',
     }), 201);
     const key = `blocked:${blocked.id}`;
     const item = find(await queue(owner), key);
@@ -564,7 +564,7 @@ describe('the Inbox needs-you queue', () => {
 
   test('a task given to you reaches your Inbox, and leaves when you open, start or finish it, or it is given to someone else (#1424 C)', async () => {
     const give = async (title: string, to: Person, by: Person = partner) =>
-      json<WorkItem>(await post(by, `/api/v1/projects/${lamp.id}/work`, { title, owner: { kind: 'human', id: to.id } }), 201);
+      json<WorkItem>(await post(by, `/api/v1/projects/${lamp.id}/work`, { title, owners: [{ kind: 'human', id: to.id }] }), 201);
     const arrived = (someone: Person, task: WorkItem) => waitFor(() => taskItem(someone, task.id), `“${task.title}” reaches the Inbox`);
 
     // Given by someone else: "Task · ny-partner · Garden sensors", titled by the task, opening it in the panel.
@@ -597,15 +597,15 @@ describe('the Inbox needs-you queue', () => {
     // Given to someone else: it leaves the first person's Inbox and reaches the new owner's.
     const moved = await give('Label the shelf', second);
     await arrived(second, moved);
-    json(await patch(partner, `/api/v1/work/${moved.id}`, { owner: { kind: 'human', id: owner.id }, expectedVersion: moved.version }), 200);
+    json(await patch(partner, `/api/v1/work/${moved.id}`, { owners: [{ kind: 'human', id: owner.id }], expectedVersion: moved.version }), 200);
     assert.equal(await taskItem(second, moved.id), undefined, 'given to someone else, it leaves');
     const now = await arrived(owner, moved);
     assert.equal(now.from?.id, partner.id);
 
     // Giving a task to yourself tells nobody and is no item; a blocked task given to you is its one Blocked item.
-    const own = json<WorkItem>(await post(second, `/api/v1/projects/${lamp.id}/work`, { title: 'Sweep the bakery', owner: { kind: 'human', id: second.id } }), 201);
+    const own = json<WorkItem>(await post(second, `/api/v1/projects/${lamp.id}/work`, { title: 'Sweep the bakery', owners: [{ kind: 'human', id: second.id }] }), 201);
     const blocked = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, {
-      title: 'Fit the hinges', owner: { kind: 'human', id: second.id }, status: 'blocked', blocker: 'The hinges are not here yet',
+      title: 'Fit the hinges', owners: [{ kind: 'human', id: second.id }], status: 'blocked', blocker: 'The hinges are not here yet',
     }), 201);
     const marker = await give('Marker after the others', second);
     await arrived(second, marker);
@@ -647,8 +647,8 @@ describe('the Inbox needs-you queue', () => {
     const someone = await person('ny-aside');
     await addMember(owner, ws.id, someone, 'member');
     await grant(owner, lamp.id, someone, 'contributor');
-    const first = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Wash the trays', owner: { kind: 'human', id: someone.id } }), 201);
-    const second2 = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Dry the trays', owner: { kind: 'human', id: someone.id } }), 201);
+    const first = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Wash the trays', owners: [{ kind: 'human', id: someone.id }] }), 201);
+    const second2 = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Dry the trays', owners: [{ kind: 'human', id: someone.id }] }), 201);
     const thread = json<Conversation>(await post(partner, `/api/v1/projects/${lamp.id}/conversations`, { body: '@ny-aside can you check the oven?', clientMessageId: randomUUID() }), 201);
     const washing = await waitFor(() => taskItem(someone, first.id), 'the first task');
     const drying = await waitFor(() => taskItem(someone, second2.id), 'the second task');
@@ -697,7 +697,7 @@ describe('the Inbox needs-you queue', () => {
     await grant(owner, lamp.id, flooded, 'contributor');
     const asking = json<Conversation>(await post(partner, `/api/v1/projects/${lamp.id}/conversations`, { body: '@ny-flood can you water the beds?', clientMessageId: randomUUID() }), 201);
     const telling = json<Conversation>(await post(partner, `/api/v1/projects/${lamp.id}/conversations`, { body: '@ny-flood the seeds came.', clientMessageId: randomUUID() }), 201);
-    const given = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Sow the beans', owner: { kind: 'human', id: flooded.id } }), 201);
+    const given = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Sow the beans', owners: [{ kind: 'human', id: flooded.id }] }), 201);
     const question = await waitFor(async () => (await queue(flooded)).items.find((item) => item.url.includes(asking.id)), 'the question');
     const mention = await waitFor(async () => (await queue(flooded)).items.find((item) => item.url.includes(telling.id)), 'the mention');
     const task = await waitFor(() => taskItem(flooded, given.id), 'the task given');
@@ -734,10 +734,10 @@ describe('the Inbox needs-you queue', () => {
     await addMember(owner, ws.id, someone, 'member');
     await grant(owner, lamp.id, someone, 'contributor');
     const blockedTask = async (title: string) => json<WorkItem>(await post(someone, `/api/v1/projects/${lamp.id}/work`,
-      { title, owner: { kind: 'human', id: someone.id }, status: 'blocked', blocker: 'Waiting for the frames' }), 201);
+      { title, owners: [{ kind: 'human', id: someone.id }], status: 'blocked', blocker: 'Waiting for the frames' }), 201);
     const older = await blockedTask('Paint the frames');
     // One blocked later by a move, not made blocked.
-    const open = json<WorkItem>(await post(someone, `/api/v1/projects/${lamp.id}/work`, { title: 'Glaze the frames', owner: { kind: 'human', id: someone.id } }), 201);
+    const open = json<WorkItem>(await post(someone, `/api/v1/projects/${lamp.id}/work`, { title: 'Glaze the frames', owners: [{ kind: 'human', id: someone.id }] }), 201);
     const moved = json<WorkItem>(await patch(someone, `/api/v1/work/${open.id}`, { status: 'blocked', blocker: 'No glass yet', expectedVersion: open.version }), 200);
     const newer = await blockedTask('Hang the frames');
     const order = async () => (await queue(someone)).items.filter((item) => item.kind === 'blocked').map((item) => [item.key, item.at, item.blocked?.since]);
@@ -767,7 +767,7 @@ describe('the Inbox needs-you queue', () => {
     await grant(owner, lamp.id, away, 'contributor');
     const putOff = json<Decision>(await post(partner, `/api/v1/projects/${lamp.id}/decisions`, { title: 'Water the beds at dawn' }), 201);
     const finished = json<Decision>(await post(partner, `/api/v1/projects/${lamp.id}/decisions`, { title: 'Mulch the beds in May' }), 201);
-    const own = json<WorkItem>(await post(away, `/api/v1/projects/${lamp.id}/work`, { title: 'Fix the leaking hose', owner: { kind: 'human', id: away.id } }), 201);
+    const own = json<WorkItem>(await post(away, `/api/v1/projects/${lamp.id}/work`, { title: 'Fix the leaking hose', owners: [{ kind: 'human', id: away.id }] }), 201);
     json(await patch(away, `/api/v1/work/${own.id}`, { status: 'blocked', blocker: 'Waiting for a new clamp', expectedVersion: own.version }), 200);
     const keys = { later: `decision:${putOff.id}`, done: `decision:${finished.id}`, blocked: `blocked:${own.id}` };
     const first = await queue(away);

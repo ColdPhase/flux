@@ -5,6 +5,7 @@ import { taskDiscussionPath, taskPeoplePath, workItemPath, type Project, type Ta
 import type { Principal } from '@flux/core';
 import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { db, pool } from './support/db.js';
+import { giveToAgent } from './support/task-owners.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, workspace as createWorkspace, type Person } from './support/people.js';
 import { FakeConnections, FakeQueue } from './support/personal-runs.js';
 import { waitFor } from './support/wait.js';
@@ -31,7 +32,7 @@ describe('agents of a company admin who is not in the space (C-15, #955)', () =>
     return [...new Map([talk.root, ...talk.messages].filter(Boolean).map((message) => [message!.id, message!])).values()].sort((a, b) => a.sequence - b.sequence);
   };
   const createTask = async (by: Person, title: string, owner: { kind: 'human' | 'agent'; id: string } | null) =>
-    expectStatus(await by.browser.request('POST', `/api/v1/projects/${closed.id}/work`, { body: { title, ...(owner ? { owner } : {}) } }), 201) as WorkItem;
+    expectStatus(await by.browser.request('POST', `/api/v1/projects/${closed.id}/work`, { body: { title, ...(owner ? { owners: [owner] } : {}) } }), 201) as WorkItem;
 
   /** Lee made a task in the closed space, Mira wrote in it, and Lee's agent Planner holds it with a finished report that asks `ask`. */
   async function asked(title: string, ask: string) {
@@ -41,7 +42,7 @@ describe('agents of a company admin who is not in the space (C-15, #955)', () =>
     const started = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { ownerUserId: lee.id, agentId: agents.lee!, workId: task.id, projectId: closed.id,
       conversationId: talk.conversationId!, prompt: `Task #${task.number}: ${title}`, clientRunId: randomUUID() }));
     assert.ok(started.started, JSON.stringify(started));
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, agents.lee]);
+    await giveToAgent(task.id, agents.lee);
     await pool.query(`UPDATE personal_runs SET status = 'completed', completed_at = now(), committed_at = now(), answer_body = $2, cost_state = 'released', charged_micros = 0 WHERE id = $1`,
       [started.run.id, `I compared the readings.\n<ask>${ask}</ask>`]);
     return task;
@@ -65,20 +66,20 @@ describe('agents of a company admin who is not in the space (C-15, #955)', () =>
 
   test('an agent may ask only agents that can read the space: an admin who wrote in the task without being added is not asked', async () => {
     const outside = await asked('Which reading is full?', '{"agent": "Fieldbot", "question": "Which reading means full?"}');
-    await waitFor(async () => (await readTask(outside.id)).owner?.kind === 'human', 'the task to go back to Lee');
+    await waitFor(async () => (await readTask(outside.id)).owners[0]?.kind === 'human', 'the task to go back to Lee');
     const lines = (await thread(outside.id)).map((message) => message.body);
     // Mira is in the task (she wrote in it); what is true is that her agent can't work in this space, and the line says that and no reason
     // (she may be outside the space, a guest or gone from the company).
     assert.ok(lines.includes(`I can't ask Fieldbot (${miraName}'s agent): that agent can't work in this space. This needs a person.`), lines.join(' | '));
     // An agent nobody has is still "not in this task".
     const nobody = await asked('Which reading is full, Ghost?', '{"agent": "Ghost", "question": "Which reading means full?"}');
-    await waitFor(async () => (await readTask(nobody.id)).owner?.kind === 'human', 'the task to go back to Lee');
+    await waitFor(async () => (await readTask(nobody.id)).owners[0]?.kind === 'human', 'the task to go back to Lee');
     assert.ok((await thread(nobody.id)).map((message) => message.body).includes('I can\'t ask Ghost: they are not in this task. This needs a person.'));
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM personal_runs WHERE work_id = $1 AND kind = 'task_answer'`, [outside.id])).rows[0].n, 0, 'nobody\'s answer run was made, to be refused');
     // Control: once Mira is in the space her agent is in the task, and is asked.
     await grant(mira, closed.id, mira, 'manager');
     const inside = await asked('Which reading is full, now?', '{"agent": "Fieldbot", "question": "Which reading means full?"}');
-    await waitFor(async () => (await readTask(inside.id)).owner?.kind === 'human', 'the task to go back to Lee');
+    await waitFor(async () => (await readTask(inside.id)).owners[0]?.kind === 'human', 'the task to go back to Lee');
     const asking = (await thread(inside.id)).map((message) => message.body);
     assert.ok(asking.includes(`@Fieldbot (${miraName}'s agent), Which reading means full?`), asking.join(' | '));
   });
@@ -108,14 +109,14 @@ describe('agents of a company admin who is not in the space (C-15, #955)', () =>
   test('#1419: an admin not in the space cannot give a task there to her agent; in her space she can (C-15)', async () => {
     const second = await createProject(lee, ws.id, 'Second closed tides', 'restricted');
     // There is no setting that gives a task to her agent by itself: she gives it with the Owner field, and the server says why it can't.
-    const task = expectStatus(await lee.browser.request('POST', `/api/v1/projects/${second.id}/work`, { body: { title: 'For Mira', owner: { kind: 'human', id: mira.id } } }), 201) as WorkItem;
+    const task = expectStatus(await lee.browser.request('POST', `/api/v1/projects/${second.id}/work`, { body: { title: 'For Mira', owners: [{ kind: 'human', id: mira.id }] } }), 201) as WorkItem;
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_task_events WHERE work_id = $1', [task.id])).rows[0].n, 0, 'a task given to a person starts nothing');
-    const refused = await mira.browser.request('PATCH', workItemPath(task.id), { body: { owner: { kind: 'agent', id: agents.mira } }, headers: { 'if-match': `"${task.version}"` } });
+    const refused = await mira.browser.request('PATCH', workItemPath(task.id), { body: { owners: [{ kind: 'agent', id: agents.mira }] }, headers: { 'if-match': `"${task.version}"` } });
     assert.equal((refused.json as { code: string }).code, 'OWNER_WITHOUT_ACCESS', refused.text);
     const now = await readTask(task.id);
-    assert.deepEqual([now.owner?.kind, now.owner?.id], ['human', mira.id], 'the task stays with her');
+    assert.deepEqual([now.owners[0]?.kind, now.owners[0]?.id], ['human', mira.id], 'the task stays with her');
     // Control: in a space she is in, her agent takes it (and, in this composition, says it cannot start).
-    const taken = expectStatus(await mira.browser.request('POST', `/api/v1/projects/${closed.id}/work`, { body: { title: 'For Mira\'s agent in her space', owner: { kind: 'agent', id: agents.mira } } }), 201) as WorkItem;
+    const taken = expectStatus(await mira.browser.request('POST', `/api/v1/projects/${closed.id}/work`, { body: { title: 'For Mira\'s agent in her space', owners: [{ kind: 'agent', id: agents.mira }] } }), 201) as WorkItem;
     await waitFor(async () => {
       const rows = await thread(taken.id);
       return rows.some((message) => message.body === 'I can\'t start: AI is switched off on this Flux.') ? rows : null;

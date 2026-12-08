@@ -761,7 +761,8 @@ its own [error-path rule](#error-paths).
 | `dm_messages` | `body` | `request_fingerprint` | — |
 | `project_materials` | — | `request_fingerprint` | `kind` |
 | `project_material_versions` (docs and Wiki) | `title`, `body`, `url`, `reason` | `request_fingerprint` | (none) |
-| `project_work_items` (tasks) | `title`, `outcome`, `blocker`, `criteria`, `creation_baseline` | `request_fingerprint` | `status`, `owner_user_id`, `waiting_for_user_id`, `due_on`, `number`, `creation_origin` |
+| `project_work_items` (tasks) | `title`, `outcome`, `blocker`, `criteria`, `creation_baseline` | `request_fingerprint` | `status`, `waiting_for_user_id`, `due_on`, `number`, `creation_origin` |
+| `project_work_owners` (a task's owners, C-76) | — | — | `user_id`, `agent_id`, `position` (ids and the order they were added) |
 | `project_task_activity` | `detail` (old and new values) | — | `kind` (status, owner, due, title or description changed) |
 | `project_task_updates` | `reason` | — | `kind` |
 | `project_task_notices` | — | — | `sources` (object refs) |

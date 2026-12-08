@@ -96,13 +96,13 @@ describe('space AI switch: HTTP routes', () => {
     await setSpaceAi(blocked.place.id, 'blocked');
     const task = await blocked.task(blocked.owner, 'Hand this off');
     const handoff = await blocked.owner.browser.request('PATCH', `/api/v1/work/${task.id}`,
-      { body: { owner: { kind: 'agent', id: blocked.agentId } }, headers: { 'if-match': `"${task.version}"` } });
+      { body: { owners: [{ kind: 'agent', id: blocked.agentId }] }, headers: { 'if-match': `"${task.version}"` } });
     assert.deepEqual([handoff.status, code(handoff.json)], [403, 'SPACE_AI_OFF']);
     expectStatus(await blocked.owner.browser.request('PATCH', `/api/v1/work/${task.id}`,
-      { body: { owner: { kind: 'human', id: blocked.peer.id } }, headers: { 'if-match': `"${task.version}"` } }), 200);
+      { body: { owners: [{ kind: 'human', id: blocked.peer.id }] }, headers: { 'if-match': `"${task.version}"` } }), 200);
     const control = await allowed.task(allowed.owner, 'Hand this off');
     const allowedHandoff = await allowed.owner.browser.request('PATCH', `/api/v1/work/${control.id}`,
-      { body: { owner: { kind: 'agent', id: allowed.agentId } }, headers: { 'if-match': `"${control.version}"` } });
+      { body: { owners: [{ kind: 'agent', id: allowed.agentId }] }, headers: { 'if-match': `"${control.version}"` } });
     assert.notEqual(code(allowedHandoff.json), 'SPACE_AI_OFF', 'control: the same hand-off where AI is on');
   });
 

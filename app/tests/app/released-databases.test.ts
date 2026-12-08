@@ -7,6 +7,7 @@ import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { createDatabase, FLUX_SCHEMA_VERSION, readAppliedMigrationVersions, readMigrationManifest } from '@flux/db';
+import { assistantCallFingerprint } from '../../apps/server/src/agent-connection/assistant-changes.js';
 import { connectionString } from './support/db.js';
 
 // #1241: an instance installed from any release from v0.2.0 on upgrades to any later release. `fixtures/released-databases/<tag>.sql.gz` is the
@@ -224,6 +225,76 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
         const difference = schemaDifference(await fresh(), await schemaOf(url));
         assert.ok(difference.includes('only upgraded: relation leftover_of_a_redesign r'), difference.join('\n'));
         assert.ok(difference.includes('only upgraded: column project_messages.stale_flag boolean'), difference.join('\n'));
+      });
+    });
+
+    test(`${tag}: every task keeps its owner as its only owner, with its history, its events, its creation baseline and a proposal waiting for it (#1669, C-76)`, async () => {
+      await withReleasedDatabase(release, async (url) => {
+        const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
+        try {
+          // The dump's tasks, and the other shapes an instance of v0.2.2 holds (its owner columns are the same as this release's): a task an agent
+          // owns, an owner change in a task's history, and the event of a task that went on for its owner (`resumedFor`).
+          const tasks = (await pool.query(`SELECT id, workspace_id, project_id, created_by_id FROM project_work_items
+            WHERE owner_user_id IS NULL AND owner_agent_id IS NULL ORDER BY created_at, id`)).rows as { id: string; workspace_id: string; project_id: string; created_by_id: string }[];
+          assert.ok(tasks.length >= 1, `the dump of ${tag} holds a task nobody owns`);
+          const held = tasks[0]!;
+          const [agent] = (await pool.query('SELECT id FROM agents WHERE workspace_id = $1 ORDER BY created_at, id LIMIT 1', [held.workspace_id])).rows as { id: string }[];
+          assert.ok(agent, `the dump of ${tag} holds an agent in the task's company`);
+          await pool.query('UPDATE project_work_items SET owner_agent_id = $2 WHERE id = $1', [held.id, agent.id]);
+          const [owned] = (await pool.query('SELECT id, workspace_id, project_id, owner_user_id FROM project_work_items WHERE owner_user_id IS NOT NULL ORDER BY created_at, id LIMIT 1')).rows as
+            { id: string; workspace_id: string; project_id: string; owner_user_id: string }[];
+          assert.ok(owned, `the dump of ${tag} holds a task a person owns`);
+          const line = randomUUID(); const taken = randomUUID(); const resumed = randomUUID();
+          await pool.query(`INSERT INTO project_task_activity (id, workspace_id, project_id, work_id, kind, actor_kind, actor_id, detail) VALUES
+            ($1, $3, $4, $5, 'owner', 'human', $6, jsonb_build_object('from', NULL, 'to', jsonb_build_object('kind', 'human', 'id', $6::text))),
+            ($2, $3, $4, $5, 'owner', 'human', $6, jsonb_build_object('from', jsonb_build_object('kind', 'agent', 'id', $7::text), 'to', jsonb_build_object('kind', 'human', 'id', $6::text), 'automation', 'agent_stopped'))`,
+          [line, taken, owned.workspace_id, owned.project_id, owned.id, owned.owner_user_id, agent.id]);
+          await pool.query(`INSERT INTO events (id, kind, object_id, actor_id, data, workspace_id) VALUES ($1, 'project.work_updated.v1', $2, $3, $4, $5)`,
+            [resumed, owned.project_id, `human:${owned.owner_user_id}`, JSON.stringify({ workId: owned.id, resumedFor: owned.owner_user_id, reason: 'decision_accepted' }), owned.workspace_id]);
+          // A task an agent proposed for that person, still waiting for the owner's OK: v0.2.2 kept the call Approve repeats with `owner`, and
+          // Approve compares its fingerprint. (A run of the dump's own is not needed for this: its foreign keys are off for the one insert.)
+          const proposal = randomUUID();
+          const proposed = { tool: 'flux_create_task', args: { task: { title: 'Zamówić 30 czujników „na jutro”, "pilne" \\ 2/3', owner: owned.owner_user_id, dueOn: '2026-12-01' } } };
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN'); await client.query('SET LOCAL session_replication_role = replica');
+            await client.query(`INSERT INTO assistant_changes (id, workspace_id, project_id, run_id, owner_user_id, agent_id, client_command_id, fingerprint, tool, operation,
+              object_type, object_title, state, wait_reason, prepared_command, other_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'flux_create_task', 'work.create',
+              'work', 'Zamówić 30 czujników', 'waiting', 'others', $9, $5)`,
+            [proposal, owned.workspace_id, owned.project_id, randomUUID(), owned.owner_user_id, agent.id, randomUUID(), assistantCallFingerprint(proposed), JSON.stringify(proposed)]);
+            await client.query('COMMIT');
+          } finally { client.release(); }
+          const before = (await pool.query(`SELECT id, owner_user_id, owner_agent_id FROM project_work_items ORDER BY id`)).rows as { id: string; owner_user_id: string | null; owner_agent_id: string | null }[];
+          const assigned = (await pool.query(`SELECT id, data->>'assignedTo' AS person FROM events WHERE data ? 'assignedTo'`)).rows as { id: string; person: string }[];
+
+          const result = await migrator(url);
+          assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
+          const rows = (await pool.query('SELECT work_id, "position", user_id, agent_id FROM project_work_owners ORDER BY work_id')).rows as
+            { work_id: string; position: number; user_id: string | null; agent_id: string | null }[];
+          const withOwner = before.filter((task) => task.owner_user_id || task.owner_agent_id);
+          assert.deepEqual(rows, withOwner.map((task) => ({ work_id: task.id, position: 0, user_id: task.owner_user_id, agent_id: task.owner_agent_id })),
+            'each task with an owner has that owner as its only one, first; a task with none has no row');
+          assert.ok(rows.some((row) => row.agent_id === agent.id), 'the task the agent owned is still its');
+          const history = Object.fromEntries((await pool.query('SELECT id, detail FROM project_task_activity WHERE id = ANY($1::uuid[])', [[line, taken]])).rows.map((row) => [row.id, row.detail]));
+          assert.deepEqual(history[line], { added: [{ kind: 'human', id: owned.owner_user_id }], removed: [] }, 'an owner given is "added"');
+          assert.deepEqual(history[taken], { added: [{ kind: 'human', id: owned.owner_user_id }], removed: [{ kind: 'agent', id: agent.id }], automation: 'agent_stopped' },
+            'a change of owner is the one it added and the one it removed, with its automation');
+          for (const { id, person } of assigned)
+            assert.deepEqual((await pool.query('SELECT data->\'assignedTo\' AS people FROM events WHERE id = $1', [id])).rows[0].people, [person], 'an event names its person in a list');
+          assert.deepEqual((await pool.query('SELECT data->\'resumedFor\' AS people FROM events WHERE id = $1', [resumed])).rows[0].people, [owned.owner_user_id]);
+          const baselines = (await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE creation_baseline ? 'ownerUserId' OR creation_baseline ? 'ownerAgentId'`)).rows[0].n;
+          assert.equal(baselines, 0, 'no creation baseline holds an owner');
+          const { title, dueOn } = proposed.args.task;
+          const call = { tool: 'flux_create_task', args: { task: { title, dueOn, owners: [owned.owner_user_id] } } };
+          const [kept] = (await pool.query('SELECT prepared_command, fingerprint FROM assistant_changes WHERE id = $1', [proposal])).rows as { prepared_command: unknown; fingerprint: string }[];
+          assert.deepEqual(kept!.prepared_command, call, 'the waiting call names its person among `owners`');
+          assert.equal(kept!.fingerprint, assistantCallFingerprint(call), 'and Approve finds the fingerprint of the call as it now reads');
+          const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'project_work_items' AND column_name LIKE 'owner_%'");
+          assert.equal(columns.rowCount, 0, 'the two owner columns are gone');
+          // The counts, for the upgrade's record (the PR states them).
+          console.log(`${tag} → 0117: ${before.length} tasks, ${withOwner.length} with an owner (${withOwner.filter((task) => task.owner_agent_id).length} an agent's), ${rows.length} owner rows; `
+            + `${assigned.length + 1} events, 2 history lines and 1 waiting task proposal converted`);
+        } finally { await pool.end(); }
       });
     });
 

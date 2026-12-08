@@ -4,6 +4,7 @@ import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 import { openRows } from '../sealing.js';
 import { docCommentRows } from './doc-comments.js';
+import { workColumns } from './work.js';
 
 /**
  * Read rows of one project for the export (issue #123), already in the wire shape of
@@ -165,7 +166,7 @@ export function projectExportRows(db: DbExecutor) {
     },
 
     async work(projectId: string) {
-      const rows = await openRows(db, 'project_work_items', await db.select().from(w).where(eq(w.projectId, projectId)).orderBy(asc(w.createdAt), asc(w.id)));
+      const rows = await openRows(db, 'project_work_items', await db.select(workColumns).from(w).where(eq(w.projectId, projectId)).orderBy(asc(w.createdAt), asc(w.id)));
       const notices = rows.length ? await db.select().from(schema.projectTaskNotices).where(eq(schema.projectTaskNotices.projectId, projectId))
         .orderBy(asc(schema.projectTaskNotices.createdAt), asc(schema.projectTaskNotices.id)) : [];
       return rows.map((row) => ({
@@ -178,7 +179,7 @@ export function projectExportRows(db: DbExecutor) {
           notices: notices.filter((notice) => notice.workId === row.id).map((notice) => ({ id: notice.id, kind: notice.kind,
             createdBy: { kind: notice.createdByKind, id: notice.createdById }, sources: notice.sources, createdAt: iso(notice.createdAt) })) },
         id: row.id, number: row.number, title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, dropped: row.dropped, cameOfIt: row.cameOfIt,
-        owner: row.ownerUserId ? human(row.ownerUserId) : row.ownerAgentId ? { kind: 'agent' as const, id: row.ownerAgentId } : null,
+        owners: row.owners.map((owner) => owner.kind === 'human' ? human(owner.id) : { kind: 'agent' as const, id: owner.id }),
         createdBy: { kind: row.createdByKind, id: row.createdById }, version: row.version, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt),
       }));
     },

@@ -330,7 +330,7 @@ class PhonePerformance(unittest.TestCase):
         self.tap(page, board_card(page))
         page.wait_for_selector("#details .wd-state")
         page.wait_for_timeout(1000)
-        owner = lambda page: page.locator("#details .wd-state", has_text="Owner")
+        owner = lambda page: page.get_by_role("button", name="Add an owner")
         self.run_interaction("Owner picker", page, lambda page: self.tap(page, owner(page)), escape, nested=True)
         due = lambda page: page.locator("#details .wd-due")
         self.run_interaction("Due picker", page, lambda page: self.tap(page, due(page)), escape, nested=True)

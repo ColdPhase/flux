@@ -129,15 +129,15 @@ class FirstTimeUser(unittest.TestCase):
         type(self).ids["connection"] = connection["id"]
         dev.goto(f"/projects/{self.ids['project']}/tasks?open=work:{self.ids['task']}")
         # There is no hand-off window (S12, #868). A local client's agent takes a task when told to (#859); giving it the task as
-        # its owner needs no grant, and the panel's Owner field shows it.
+        # its owner needs no grant, and the panel's Owners field shows it.
         task = self.api(dev, "GET", f"/api/v1/work/{self.ids['task']}", status=200)
-        self.api(dev, "PATCH", f"/api/v1/work/{self.ids['task']}", {"owner": {"kind": "agent", "id": self.ids["agent"]}, "expectedVersion": task["version"]}, status=200)
+        self.api(dev, "PATCH", f"/api/v1/work/{self.ids['task']}", {"owners": [{"kind": "agent", "id": self.ids["agent"]}], "expectedVersion": task["version"]}, status=200)
         dev.goto(f"/projects/{self.ids['project']}/tasks?open=work:{self.ids['task']}")
-        expect(dev.locator("#details").get_by_role("button", name="Owner", exact=True)).to_contain_text("Claude Code")
+        expect(dev.locator("#details").get_by_role("list", name="Owners", exact=True)).to_contain_text("Claude Code")
         expect(dev.get_by_role("button", name="Hand off to an agent")).to_have_count(0)
         shot(dev, "ftu-handoff-allow")
         self.api(dev, "GET", f"/api/v1/agent-connections/{connection['id']}/action-grants?limit=50", status=404)  # no grant list exists any more
-        self.assertEqual(self.api(dev, "GET", f"/api/v1/work/{self.ids['task']}", status=200)["owner"]["id"], self.ids["agent"])
+        self.assertEqual(self.api(dev, "GET", f"/api/v1/work/{self.ids['task']}", status=200)["owners"][0]["id"], self.ids["agent"])
 
     def test_04_a_phone_proposes_a_decision_from_a_message(self) -> None:
         page = self.page("dev", phone=True)

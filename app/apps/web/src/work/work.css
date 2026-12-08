@@ -59,6 +59,11 @@
    its icon lines up with the headings, and it was cut to 77 % by overflow: hidden (#763 sweep). */
 .ws-task { position: relative; clip-path: inset(0 0 0 -8px); }
 .ws-task .ws-av { width: 20px; height: 20px; }
+/* Several owners' faces (#1669): side by side, 2 px apart, never overlapped (the receipts' rule, as a call line's faces), up to three, then "+N". */
+.ws-faces { display: inline-flex; align-items: center; flex: none; gap: 2px; }
+.ws-faces__one { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+.ws-faces__agent { display: grid; place-items: center; background: var(--el); }
+.ws-faces__more { margin-left: 2px; font-family: var(--font); font-size: var(--fs-sm); color: var(--t3); }
 .ws-task__fg { position: relative; display: flex; align-items: center; background: var(--task-bg, var(--bg)); touch-action: pan-y; transition: transform var(--dur-in) var(--ease-out); }
 .ws-task.is-dragging .ws-task__fg { transition: none; }
 .ws-task__acts { position: absolute; inset: 0 0 0 auto; display: flex; width: 76px; visibility: hidden; }
@@ -149,6 +154,33 @@ button.ws-task__glyph:active { background: var(--hov); }
 /* One line, like every other value; the full title is one tap away. */
 .wd-row .wd-from .wd-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-value { display: inline-flex; align-items: center; gap: 8px; }
+/* The task's Owners (#1669): each owner a chip, face and first name with its ×, then the round + that adds one; they wrap as words do. */
+.wd-row dd.wd-owners { flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+/* Chips that wrap to more lines keep "Owners" level with the first line, as a long "What came of it" does. */
+.wd-row:has(> dd.wd-owners) { align-items: start; }
+.wd-row:has(> dd.wd-owners) dt { padding-top: calc(4px + (28px - 1.43 * var(--fs-sm)) / 2); }
+.wd-owners__list { display: contents; list-style: none; margin: 0; padding: 0; }
+.wd-owner { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 2px 0 3px; border-radius: var(--r-pill); background: var(--el); box-shadow: inset 0 0 0 1px var(--line); }
+.wd-owner .agent-id { min-width: 0; }
+.wd-owner__x { position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; color: var(--t3); }
+@media (hover: hover) { .wd-owner__x:hover { background: var(--hov); color: var(--t1); } }
+.wd-owner__x[aria-disabled="true"] { cursor: progress; }
+.wd-add { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--t2); box-shadow: inset 0 0 0 1px var(--line); }
+.wd-add[aria-expanded="true"] { background: var(--hov); }
+@media (hover: hover) { .wd-add:hover { background: var(--hov); } }
+.wd-add[aria-disabled="true"] { cursor: progress; }
+.wd-owners__said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A finger's 44 px (HIG): on touch the chip, its × and the + are 32 px, each × and + reached over a 44 px square; the 12 px gaps keep those
+   squares clear of each other across a row and between wrapped rows, and the 6 px above and below make one line of chips as high as the
+   44 px control of every other row (the panel's skeleton is drawn at that height, #863 rule 6). */
+@media (pointer: coarse) {
+  .wd-row dd.wd-owners { gap: 12px; padding: 6px 0; }
+  .wd-row:has(> dd.wd-owners) dt { padding-top: calc(6px + (32px - 1.43 * var(--fs-sm)) / 2); }
+  .wd-owner { height: 32px; padding-right: 0; }
+  .wd-owner__x { width: 32px; height: 32px; }
+  .wd-owner__x::after, .wd-add::after { content: ""; position: absolute; inset: -6px; }
+  .wd-add { width: 32px; height: 32px; }
+}
 .wd-by { flex-wrap: wrap; gap: 0 .3em; min-width: 0; }
 .wd-menu { position: relative; }
 .wd-state { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; margin-left: -8px; padding: 0 8px; border-radius: var(--r-sm); font: inherit; color: var(--t1); }

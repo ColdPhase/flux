@@ -196,10 +196,10 @@ describe('linked PRs move the same Flux task (#74 G-1a)', () => {
     const { owner, writer, task, binding, place } = await setup('Waits');
     const inbox = async (who: Person) => (expectStatus(await who.browser.request('GET', '/api/v1/inbox'), 200) as { items: { title: string }[] }).items;
     const waiting = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Mount the lamp after the firmware',
-      owner: { kind: 'human', id: writer.id }, status: 'blocked', waitingOn: { kind: 'task', id: task.id } } }), 201) as WorkItem;
+      owners: [{ kind: 'human', id: writer.id }], status: 'blocked', waitingOn: { kind: 'task', id: task.id } } }), 201) as WorkItem;
     const another = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Another task' } }), 201) as WorkItem;
     const other = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Still waits for another task',
-      owner: { kind: 'human', id: writer.id }, status: 'blocked', waitingOn: { kind: 'task', id: another.id } } }), 201) as WorkItem;
+      owners: [{ kind: 'human', id: writer.id }], status: 'blocked', waitingOn: { kind: 'task', id: another.id } } }), 201) as WorkItem;
     fixture.set(REPO, 86, {});
     await github.link(actor(owner), task.id, { bindingId: binding.id, number: 86, role: 'required_output' });
     await enable(owner, task);

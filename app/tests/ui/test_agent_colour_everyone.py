@@ -102,7 +102,7 @@ class AgentColourForEveryone(unittest.TestCase):
         assert (mine[cls.ids["Assistant"]]["colour"], mine[cls.ids["Planner"]]["colour"]) == ("ink", "teal"), mine
         # Ask me first off: Planner proposes without waiting for Ada's OK.
         cls.call("ada", "PATCH", f"/api/v1/agent-connections/{mine[cls.ids['Planner']]['connectionId']}", {"mayDo": "act"})
-        cls.ids["bens_task"] = cls.call("ben", "POST", f"/api/v1/projects/{project}/work", {"title": BENS_TASK, "owner": {"kind": "human", "id": cls.ids["ben"]}})["id"]
+        cls.ids["bens_task"] = cls.call("ben", "POST", f"/api/v1/projects/{project}/work", {"title": BENS_TASK, "owners": [{"kind": "human", "id": cls.ids["ben"]}]})["id"]
         reading = cls.call("ben", "POST", f"/api/v1/projects/{project}/conversations", {"body": READING, "clientMessageId": str(uuid.uuid4())})
         cls.ids["reading"] = reading["messages"][0]["id"]
         # Ada makes a task of Ben's message and gives it to Planner with its Owner field: Planner takes it, proposes a decision about Ben's task
@@ -110,9 +110,9 @@ class AgentColourForEveryone(unittest.TestCase):
         mock("/__script", {"reset": True, "text": REPORT, "tool": {"name": "flux_propose_decision", "input": {
             "projectId": project, "clientCommandId": str(uuid.uuid4()), "decision": {"title": DECISION, "affects": [cls.ids["bens_task"]]}}}})
         task = cls.call("ada", "POST", f"/api/v1/projects/{project}/work", {
-            "title": TASK, "owner": {"kind": "human", "id": cls.ids["ada"]}, "sources": [{"type": "message", "id": cls.ids["reading"]}], "clientCommandId": str(uuid.uuid4())})
+            "title": TASK, "owners": [{"kind": "human", "id": cls.ids["ada"]}], "sources": [{"type": "message", "id": cls.ids["reading"]}], "clientCommandId": str(uuid.uuid4())})
         cls.ids["task"] = task["id"]
-        cls.call("ada", "PATCH", f"/api/v1/work/{task['id']}", {"owner": {"kind": "agent", "id": cls.ids["Planner"]}}, headers={"if-match": f"\"{task['version']}\""})
+        cls.call("ada", "PATCH", f"/api/v1/work/{task['id']}", {"owners": [{"kind": "agent", "id": cls.ids["Planner"]}]}, headers={"if-match": f"\"{task['version']}\""})
         deadline = time.time() + 90
         state: dict = {}
         approved = False
@@ -175,7 +175,7 @@ class AgentColourForEveryone(unittest.TestCase):
         expect(owner.locator(".agent-tag")).to_have_count(0)
         page.goto(f"/projects/{project}/tasks?open=work:{self.ids['task']}")
         panel = page.get_by_role("complementary", name="Details")
-        expect(panel.get_by_role("button", name="Owner").locator(".agent-id > .kreska")).to_have_class(TEAL)
+        expect(panel.get_by_role("list", name="Owners").locator(".agent-id > .kreska")).to_have_class(TEAL)
         # The task is done, so no agent's line is drawn: its history line says it for every reader (personas-26, #856). The agent's own
         # messages in the task's discussion: the same face.
         expect(panel.locator("[data-agent-line]")).to_have_count(0)
@@ -197,7 +197,7 @@ class AgentColourForEveryone(unittest.TestCase):
         shot(page, f"agent-colour-inbox-ben-{UI_BROWSER}")
 
     def test_05_planner_has_one_label_for_its_owner_a_member_and_a_guest(self) -> None:
-        """Release audit ffcb07c P2-4: for anyone but Ada the board card, the List row, the panel's Owner and "marked it done" said "Planner [Agent]"
+        """Release audit ffcb07c P2-4: for anyone but Ada the board card, the List row, the panel's Owners and "marked it done" said "Planner [Agent]"
         while the discussion said "Planner · Ada's agent". One label for every reader, now "Ada's Planner" (round 15 ai P2-5) (final design L1414–1416, L277): the Agent tag only while the
         owner is unknown."""
         project = self.ids["project"]
@@ -214,7 +214,7 @@ class AgentColourForEveryone(unittest.TestCase):
                 expect(owner.locator(".agent-tag")).to_have_count(0)
                 page.goto(f"/projects/{project}/tasks?open=work:{self.ids['task']}")
                 panel = page.get_by_role("complementary", name="Details")
-                expect(panel.get_by_role("button", name="Owner").locator(".agent-id__label")).to_have_text(LABEL)
+                expect(panel.get_by_role("list", name="Owners").locator(".agent-id__label")).to_have_text(LABEL)
                 done = panel.locator('.wd-act__item[data-activity="status"]').filter(has_text="Planner").first
                 expect(done.locator(".agent-id__label")).to_have_text(LABEL)
                 expect(panel.locator(".wd-act__item:not(.wd-act__item--message) .agent-tag")).to_have_count(0)

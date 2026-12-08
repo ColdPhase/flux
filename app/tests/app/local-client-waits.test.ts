@@ -5,6 +5,7 @@ import {
   agentConnectionPath, assistantChangeActionPath, assistantRunChangesActionPath, NEEDS_YOU_PATH, type AssistantRunUndone, type NeedsYouResponse,
 } from '@flux/contracts';
 import { loseSpace, pool } from './support/db.js';
+import { OWNER_ID_COLUMNS } from './support/owner-columns.js';
 import { apiUrl, publicOrigin } from './support/http.js';
 import { toolValue } from './support/mcp.js';
 import { actionScene, agentConnection } from './support/mcp-actions.js';
@@ -23,8 +24,8 @@ const setMayDo = async (mayDo: 'act' | 'ask') => expectStatus(await f.owner.requ
 const create = (title: string, clientCommandId = randomUUID()) => f.tool('flux_create_task', { projectId: f.projectId, clientCommandId, task: { title } });
 const rows = async () => (await pool.query(`SELECT id, state, wait_reason, refusal, authority, operation, run_id, connection_id, decided_by, client_command_id FROM assistant_changes WHERE connection_id = $1 ORDER BY created_at, id`, [f.connectionId])).rows as
   { id: string; state: string; wait_reason: string | null; refusal: string | null; authority: string | null; operation: string; run_id: string | null; connection_id: string; decided_by: string | null; client_command_id: string }[];
-const titled = async (title: string) => (await pool.query(`SELECT id, owner_user_id, created_by_kind, created_by_id FROM project_work_items WHERE title = $1 AND project_id = $2`, [title, f.projectId])).rows as
-  { id: string; owner_user_id: string | null; created_by_kind: string; created_by_id: string }[];
+const titled = async (title: string) => (await pool.query(`SELECT id, ${OWNER_ID_COLUMNS}, created_by_kind, created_by_id FROM project_work_items WHERE title = $1 AND project_id = $2`, [title, f.projectId])).rows as
+  { id: string; owner_user_ids: string[]; created_by_kind: string; created_by_id: string }[];
 const reset = async () => { await setMayDo('act'); await pool.query(`DELETE FROM assistant_changes WHERE connection_id = $1`, [f.connectionId]); };
 const decide = (who: Person, id: string, action: 'apply' | 'skip') => who.browser.request('POST', assistantChangeActionPath(id, action), { body: {} });
 const inbox = async () => (expectStatus(await f.owner.request('GET', NEEDS_YOU_PATH), 200) as NeedsYouResponse).items.filter((item) => item.key.startsWith('assistant:'));
@@ -117,11 +118,14 @@ describe('A local client follows the owner\'s rights and waits like the assistan
 
   test('a task for another person is made at once, theirs, as one for the owner is (#1656, C-18); under Ask me first it waits', async () => {
     await reset();
-    assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Jonas', owner: peer.id } })).workId);
-    assert.deepEqual((await titled('For Jonas')).map((task) => task.owner_user_id), [peer.id]);
-    assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Ada', owner: owner.id } })).workId);
+    assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Jonas', owners: [peer.id] } })).workId);
+    assert.deepEqual((await titled('For Jonas')).map((task) => task.owner_user_ids), [[peer.id]]);
+    assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For Ada', owners: [owner.id] } })).workId);
+    // #1669: for both at once, made at once as both people's.
+    assert.ok(toolValue(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'For both', owners: [owner.id, peer.id] } })).workId);
+    assert.deepEqual((await titled('For both')).map((task) => task.owner_user_ids), [[owner.id, peer.id]]);
     await setMayDo('ask');
-    assert.match(text(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'Asked for Jonas', owner: peer.id } })), /^Waiting for /);
+    assert.match(text(await f.tool('flux_create_task', { projectId: f.projectId, clientCommandId: randomUUID(), task: { title: 'Asked for Jonas', owners: [peer.id] } })), /^Waiting for /);
     assert.equal((await titled('Asked for Jonas')).length, 0);
     assert.deepEqual((await rows()).filter((row) => row.state === 'waiting').map((row) => row.wait_reason), ['ask']);
   });

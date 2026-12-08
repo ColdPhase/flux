@@ -6,6 +6,8 @@ import { useShellData } from '../app/data';
 import { named } from '../docs/format';
 import { agentAuthorOwner, type AgentOwners } from '../agents/owners';
 import { decisionPieces, firstClause, firstLine, STATUS_LABEL, taskNumber, workPieces, type StatePiece } from './format';
+import { NO_OWNER, OwnerFaces, ownerNames } from './owners';
+import { useAgentHue } from '../agents/hues';
 import type { MessageWorkPreview } from './message-associations';
 import './work.css';
 
@@ -39,15 +41,18 @@ function ObjectChip({ icon, number, state, title, need, onOpen, label, objectKin
 }
 
 /**
- * A task as the conversation's card draws it (#1424): its state glyph, `#1`, its whole title, its owner's face and name (or "No owner")
+ * A task as the conversation's card draws it (#1424): its state glyph, `#1`, its whole title, its owner's face and name (several owners'
+ * faces and short names, #1669; or "No owner")
  * and its state word, opening it in the one panel. `row` is the task's current row from the visible reference read; until it answers,
  * the title and number it was announced with stand, with no owner. Where the card is narrow the owner's name gives way first.
  */
 export function TaskObjectRow({ workId, number, title, row, reverted = false, onOpen, owners }: { workId: string; number: number; title: string; row: WorkRowProjection | null; reverted?: boolean; onOpen: () => void;
   /** The space's agent owners: an agent owner is named by its one label, "Ola's Assistant", never its bare name (round 15 ai P3). */
   owners?: AgentOwners }) {
-  const owner = row?.owner ?? null;
+  const several = row && row.owners.length > 1 ? row.owners : null;
+  const owner = row?.owners.length === 1 ? row.owners[0]! : null;
   const { me } = useShellData();
+  const hue = useAgentHue();
   const agentOwner = owner?.kind === 'agent' && owners ? agentAuthorOwner(owner, owners) : undefined;
   // Until its row is read (a card off screen is read when it comes near, #155) the card never states a status or an owner it does not
   // know: the glyph's and the word's places stay, empty and quiet, so nothing reads "To do" with no owner and then changes (personas-33).
@@ -59,9 +64,11 @@ export function TaskObjectRow({ workId, number, title, row, reverted = false, on
       {/* The immutable announcement number names the task before and after the current row arrives. */}
       <span className="convo-notice__num ui-task-number">#{number}</span>
       <span className="convo-notice__title">{title}</span>
-      {owner ? <span className="convo-notice__owner">{owner.kind === 'agent' ? <Kreska size={20} hue={owner.colour} /> : <Avatar name={owner.name} id={owner.id} size="sm" />}<span className="convo-notice__owner-name">{agentOwner ? agentNamed(owner.name, agentOwner) : named(owner, me.user.id)}</span></span>
+      {/* Several owners are their faces and short names, "Ada, Jonas" (#1669); the names give way first, as one owner's does. */}
+      {several ? <span className="convo-notice__owner"><OwnerFaces owners={several} meId={me.user.id} hue={hue} decorative /><span className="convo-notice__owner-name">{ownerNames(several, me.user.id)}</span></span>
+        : owner ? <span className="convo-notice__owner">{owner.kind === 'agent' ? <Kreska size={20} hue={owner.colour} /> : <Avatar name={owner.name} id={owner.id} size="sm" />}<span className="convo-notice__owner-name">{agentOwner ? agentNamed(owner.name, agentOwner) : named(owner, me.user.id)}</span></span>
         // Nobody owns it: "No owner", the Board's and the panel's word, with the panel's person glyph where the face would be (F-026 §7).
-        : row ? <span className="convo-notice__owner convo-notice__owner--none"><Icon name="person" size={16} /><span className="convo-notice__owner-name">No owner</span></span> : null}
+        : row ? <span className="convo-notice__owner convo-notice__owner--none"><Icon name="person" size={16} /><span className="convo-notice__owner-name">{NO_OWNER}</span></span> : null}
       {/* A word always goes with the glyph, at the card's right edge like a decision's (#763 A8). */}
       {unknown ? <span className="convo-object__state convo-notice__state convo-notice__state--wait" aria-hidden="true" />
         : <span className="convo-object__state convo-notice__state">{reverted ? 'Undone' : STATUS_LABEL[row?.status ?? 'open']}</span>}

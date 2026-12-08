@@ -4,6 +4,7 @@ import { AgentIdentity, Icon, type IconName } from '../ui';
 import { useShellData } from '../app/data';
 import { useShellActions, type DetailsView, type OverviewView } from '../app/shellContext';
 import { decisionState, statusPhrase } from '../work/format';
+import { ownerNames } from '../work/owners';
 import { useOverviewWork } from '../work/useOverviewWork';
 import { WorkPagination } from '../work/WorkPagination';
 import { useProjectShell } from './data';
@@ -117,7 +118,7 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
   const rows = read.page?.items ?? [];
   const work = rows.filter((item): item is WorkRowProjection => item.kind === 'work');
   const decisions = rows.filter((item): item is DecisionRowProjection => item.kind === 'decision');
-  const workRow = (item: WorkRowProjection): Row => ({ key: `work:${item.id}`, native: item, icon: 'tasks', kind: 'Task', title: item.title, sub: dotted([statusPhrase(item), item.owner ? byline(item.owner) : null]), open: { kind: 'work', id: item.id } });
+  const workRow = (item: WorkRowProjection): Row => ({ key: `work:${item.id}`, native: item, icon: 'tasks', kind: 'Task', title: item.title, sub: dotted([statusPhrase(item), item.owners.length === 1 ? byline(item.owners[0]!) : item.owners.length ? ownerNames(item.owners, me.user.id) : null]), open: { kind: 'work', id: item.id } });
   const decisionRow = (item: DecisionRowProjection): Row => ({ key: `decision:${item.id}`, native: item, icon: 'flag', kind: 'Decision', title: item.title, sub: decisionState(item), need: item.status === 'proposed', open: { kind: 'decision', id: item.id } });
   const linked = [...decisions.filter((item) => item.status === 'proposed').map(decisionRow), ...decisions.filter((item) => item.status !== 'proposed').map(decisionRow), ...work.map(workRow)];
   const byRef = new Map(rows.map((row) => [`${row.kind}:${row.id}`, row]));

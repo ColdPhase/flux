@@ -99,7 +99,7 @@ class UndoAndOneCard(unittest.TestCase):
         reader = cls.root("jonas", READER)
         cls.ids["reader"] = reader["messages"][0]["id"]
         cls.ids["task"] = cls.call("ada", "POST", f"/api/v1/projects/{project}/work", {
-            "title": TASK, "owner": {"kind": "human", "id": cls.ids["maja"]},
+            "title": TASK, "owners": [{"kind": "human", "id": cls.ids["maja"]}],
             "sources": [{"type": "message", "id": cls.ids["reader"]}], "clientCommandId": str(uuid.uuid4())})["id"]
         buns = cls.root("jonas", BUNS)
         cls.ids["buns"] = buns["messages"][0]["id"]
@@ -110,7 +110,7 @@ class UndoAndOneCard(unittest.TestCase):
         cls.call("ada", "POST", f"/api/v1/decisions/{decision['id']}/accept", {"expectedVersion": decision["version"]})
         cls.ids["open_rule"] = cls.call("jonas", "POST", f"/api/v1/projects/{project}/decisions", {"title": OPEN_RULE})["id"]
         cls.ids["long_task"] = cls.call("ada", "POST", f"/api/v1/projects/{project}/work", {
-            "title": LONG_TASK, "status": "in_progress", "owner": {"kind": "human", "id": cls.ids["maja"]}, "clientCommandId": str(uuid.uuid4())})["id"]
+            "title": LONG_TASK, "status": "in_progress", "owners": [{"kind": "human", "id": cls.ids["maja"]}], "clientCommandId": str(uuid.uuid4())})["id"]
         cls.root("maja", "The probes are in the shed.")
         dm = cls.call("ada", "POST", f"/api/v1/workspaces/{workspace}/dms", {"participantIds": [cls.ids["jonas"]]})
         cls.ids["dm"] = dm["id"]
@@ -282,7 +282,16 @@ class UndoAndOneCard(unittest.TestCase):
         # its Owner; on someone else's message it starts with no owner, as before. Nothing is created here: each window is closed.
         page = self.page()
         self.stream(page)
-        owner = lambda: dialog(page).get_by_role("combobox", name="Owner")  # noqa: E731
+        # Create's Owners (#1669): a chip per owner, then the chip that adds one, "No owner" while there is none.
+        owners = lambda: dialog(page).locator(".create__chip--owner")  # noqa: E731
+
+        def yours() -> None:
+            expect(owners()).to_have_count(1)
+            expect(owners()).to_contain_text("Ada (you)")
+
+        def nobody() -> None:
+            expect(owners()).to_have_count(0)
+            expect(dialog(page).locator(".create__chip--owner-add")).to_contain_text("No owner")
 
         def close() -> None:
             page.keyboard.press("Escape")
@@ -293,28 +302,28 @@ class UndoAndOneCard(unittest.TestCase):
         own.hover()
         own.get_by_role("button", name="Create task", exact=True).click()
         expect(dialog(page)).to_be_visible()
-        expect(owner()).to_have_text("Ada Kowalska (you)")
+        yours()
         close()
         theirs = page.locator(f"#message-{self.ids['buns']}")
         theirs.scroll_into_view_if_needed()
         theirs.hover()
         theirs.get_by_role("button", name="Create task", exact=True).click()
         expect(dialog(page)).to_be_visible()
-        expect(owner()).to_have_text("No owner")
+        nobody()
         close()
         # T on your own message, from the keyboard.
         own.hover()
         own.focus()
         page.keyboard.press("t")
         expect(dialog(page)).to_be_visible()
-        expect(owner()).to_have_text("Ada Kowalska (you)")
+        yours()
         close()
         # Your own `/task` words.
         composer = page.locator("#project-composer")
         composer.fill("/task Bring the spare float")
         composer.press("Enter")
         expect(dialog(page)).to_be_visible()
-        expect(owner()).to_have_text("Ada Kowalska (you)")
+        yours()
         close()
         composer.fill("")
 

@@ -133,7 +133,7 @@ def seed(browser: Browser) -> dict:
     tasks = {t["title"]: t["id"] for t in items(call(ada, "GET", f"/api/v1/projects/{garden}/work?limit=100"))}
     if SEED_MARK not in tasks:
         def task(title, owner, status="open", blocker=None, dropped=False):
-            body = {"title": title, "owner": {"kind": "human", "id": me[owner]}, "status": status}
+            body = {"title": title, "owners": [{"kind": "human", "id": me[owner]}], "status": status}
             if blocker:
                 body["blocker"] = blocker
             made = call(ada, "POST", f"/api/v1/projects/{garden}/work", body)

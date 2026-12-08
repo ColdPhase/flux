@@ -76,7 +76,7 @@ async function scene() {
   /** A task; `holder` is the agent it is assigned to, in progress. A task is given to your own agent (#904), so its owner (`by`) gives it. */
   const task = async (title: string, holder?: Agent, by: Person = hubert) => {
     let item = expectStatus(await by.browser.request('POST', `/api/v1/projects/${p.id}/work`, { body: { title } }), 201) as WorkItem;
-    if (holder) item = expectStatus(await by.browser.request('PATCH', `/api/v1/work/${item.id}`, { body: { owner: { kind: 'agent', id: holder.id }, status: 'in_progress' },
+    if (holder) item = expectStatus(await by.browser.request('PATCH', `/api/v1/work/${item.id}`, { body: { owners: [{ kind: 'agent', id: holder.id }], status: 'in_progress' },
       headers: { 'if-match': `"${item.version}"` } }), 200) as WorkItem;
     return item;
   };

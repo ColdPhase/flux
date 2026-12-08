@@ -119,6 +119,13 @@ type WorkView = NonNullable<Awaited<ReturnType<ReturnType<typeof assistantChange
 /** One task field as Undo compares it: the stored value, waiting-for as the person's id, prerequisites sorted. */
 const workField = (work: WorkView, key: string): unknown =>
   key === 'waitingFor' ? work.waitingForUserId : ((work as unknown as Record<string, unknown>)[key] ?? null);
+/** Whose a task is: its owners (#1669), or, with none, whoever made it. */
+const taskMakers = (work: WorkView): { userId: string | null; agentId: string | null }[] => work.owners.length
+  ? work.owners.map((owner) => (owner.kind === 'human' ? { userId: owner.id, agentId: null } : { userId: null, agentId: owner.id }))
+  : [{ userId: work.createdByKind === 'human' ? work.createdById : null, agentId: work.createdByKind === 'agent' ? work.createdById : null }];
+/** The people among a command's owners, by id. */
+const ownerPeople = (value: unknown): string[] => (Array.isArray(value) ? value : [])
+  .flatMap((ref: { kind?: unknown; id?: unknown } | null) => (ref?.kind === 'human' && typeof ref.id === 'string' ? [ref.id] : []));
 
 /**
  * What taking back a just-made page, decision or message needs, read from what the change really wrote (a trimmed title and the
@@ -174,11 +181,10 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
   const text = (value: unknown) => typeof value === 'string' ? value.slice(0, 200) : '';
   switch (operation) {
     case 'work.create': {
-      // The agent decides whom a task is for (founder decision #1656, AG-3): a task for another person is created at once, as one for the
-      // owner, and Flux tells that person. The person is kept as `maker` so that, under Ask me first, the waiting card names them.
-      const assignee = payload.owner as { kind?: string; id?: string } | null | undefined;
-      const someoneElse = assignee?.kind === 'human' && typeof assignee.id === 'string' && assignee.id !== owner;
-      return { ...base, objectId: null, title: text(payload.title), maker: someoneElse ? assignee!.id! : null, undo: created(text(payload.title)) };
+      // The agent decides whom a task is for (founder decision #1656, AG-3): a task for other people (any of its owners, #1669) is created at
+      // once, as one for the owner, and Flux tells each of them. The first is kept as `maker` so that, under Ask me first, the waiting card names them.
+      const other = ownerPeople(payload.owners).find((id) => id !== owner) ?? null;
+      return { ...base, objectId: null, title: text(payload.title), maker: other, undo: created(text(payload.title)) };
     }
     // A page the assistant started is taken back by deleting it while only this agent has written it and nothing uses it (#1021, through #941's delete).
     case 'doc.create': case 'decision.propose':
@@ -202,10 +208,14 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       const names = await rows.names([fields.waitingFor?.before, fields.waitingFor?.after].filter((id): id is string => typeof id === 'string'));
       const undo: UndoRecord | null = Object.keys(fields).length && Object.keys(changes).every((key) => WORK_FIELDS.includes(key))
         ? { plan: { kind: 'fields', fields }, ...fieldWords(fields, names) } : null;
-      // A task is yours when you or your assistant own it, or, with no owner, made it.
-      const maker = work.ownerUserId || work.ownerAgentId ? { userId: work.ownerUserId, agentId: work.ownerAgentId }
-        : { userId: work.createdByKind === 'human' ? work.createdById : null, agentId: work.createdByKind === 'agent' ? work.createdById : null };
-      return { ...base, words, undo, title: `#${work.number} ${work.title}`.slice(0, 200), mine: ours(maker), maker: otherPerson(maker),
+      // A task is yours when you or your assistant are among its owners, or, with no owner, made it. Giving your task to other people too
+      // (adding them as owners) is made at once, as making a task for them is (#1656, AG-3); the first added is kept as `maker` so that, under
+      // Ask me first, the waiting card names them.
+      const makers = taskMakers(work);
+      const mine = makers.some(ours);
+      const added = Array.isArray(changes.owners) ? ownerPeople(changes.owners).filter((id) => id !== owner && !work.owners.some((had) => had.kind === 'human' && had.id === id)) : [];
+      return { ...base, words, undo, title: `#${work.number} ${work.title}`.slice(0, 200), mine,
+        maker: added[0] ?? (mine ? null : makers.map(otherPerson).find(Boolean) ?? null),
         beforeVersion: typeof payload.expectedVersion === 'number' ? payload.expectedVersion : work.version };
     }
     case 'doc.update': {
@@ -294,9 +304,9 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       if (!recipient || recipient.ownerUserId !== owner || recipient.computeSource === 'owner_assistant' || recipient.revokedAt || !recipient.usable)
         throw new DomainError(404, 'COWORK_ASSIGNEE_UNAVAILABLE', 'That agent is not one of yours in this project');
       if (!work) return { ...base, mine: false, words: assistantChangeWords(operation), recipient: recipient.label };
-      const maker = work.ownerUserId || work.ownerAgentId ? { userId: work.ownerUserId, agentId: work.ownerAgentId }
-        : { userId: work.createdByKind === 'human' ? work.createdById : null, agentId: work.createdByKind === 'agent' ? work.createdById : null };
-      return { ...base, title: `#${work.number} ${work.title}`.slice(0, 200), mine: ours(maker), maker: otherPerson(maker), recipient: recipient.label,
+      const makers = taskMakers(work);
+      const mine = makers.some(ours);
+      return { ...base, title: `#${work.number} ${work.title}`.slice(0, 200), mine, maker: mine ? null : makers.map(otherPerson).find(Boolean) ?? null, recipient: recipient.label,
         beforeVersion: typeof payload.expectedTaskVersion === 'number' ? payload.expectedTaskVersion : work.version };
     }
     default:
@@ -335,8 +345,8 @@ async function toldPerson(tx: Transaction, operation: string, objectId: string |
     case 'decision.propose': {
       const linked = payload.affects;
       for (const id of new Set((Array.isArray(linked) ? linked : []).filter((value): value is string => typeof value === 'string'))) {
-        const work = await rows.work(id);
-        if (work?.ownerUserId && work.ownerUserId !== owner) return work.ownerUserId;
+        const other = (await rows.work(id))?.owners.find((one) => one.kind === 'human' && one.id !== owner);
+        if (other) return other.id;
       }
       return null;
     }

@@ -230,7 +230,7 @@ class NoticeJourney(unittest.TestCase):
         expect(card.get_by_role("button", name="Reply")).to_have_count(0)
         card.get_by_role("button", name="Close").click()
         expect(card).to_have_count(0)
-        self.post("jonas", f"/api/v1/projects/{self.project_id}/work", {"title": "Replace the corroded probe in bed 4", "owner": {"kind": "human", "id": self.ids["ada"]}})
+        self.post("jonas", f"/api/v1/projects/{self.project_id}/work", {"title": "Replace the corroded probe in bed 4", "owners": [{"kind": "human", "id": self.ids["ada"]}]})
         expect(card).to_contain_text("Jonas Berg assigned you", timeout=5000)
         expect(card).to_contain_text("Replace the corroded probe")
         card.get_by_role("button", name="Open").click()
@@ -410,7 +410,7 @@ class NoticeJourney(unittest.TestCase):
     def test_12_beside_a_docked_panel_it_floats_over_the_work_never_over_the_panel(self) -> None:
         """UI audit P3 17: at 1024 px the card stood over the bottom of the docked panel, its composer and controls. While a panel is
         docked the notice stands at the bottom right of the work column, 20 px left of the panel, at 1024 x 768 as at 1440 x 900."""
-        task = self.post("ada", f"/api/v1/projects/{self.project_id}/work", {"title": "Re-seal the junction box in bed 2", "owner": {"kind": "human", "id": self.ids["ada"]}})
+        task = self.post("ada", f"/api/v1/projects/{self.project_id}/work", {"title": "Re-seal the junction box in bed 2", "owners": [{"kind": "human", "id": self.ids["ada"]}]})
         for viewport in ({"width": 1024, "height": 768}, {"width": 1440, "height": 900}):
             context = self.browser.new_context(base_url=ORIGIN, viewport=viewport, device_scale_factor=1, locale="en-GB", timezone_id="Europe/Warsaw",
                                                storage_state=self.states["ada"], service_workers="block")

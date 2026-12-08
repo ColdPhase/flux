@@ -162,7 +162,8 @@ export interface ProjectExportWork {
   outcome: string;
   status: WorkStatus;
   blocker: string | null;
-  owner: ExportActor | null;
+  /** Everyone who is to do it, in the order they were added (#1669); empty for nobody. */
+  owners: ExportActor[];
   createdBy: ExportActor;
   version: number;
   createdAt: string;

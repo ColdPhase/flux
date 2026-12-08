@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AGENT_TASK_EVENT_ATTEMPTS, AGENT_TASK_GIVE_UP_ATTEMPTS, agentTaskRows, assistantChangeRows, assistantRemovalRows, personalRunRows, personalRunWebReadRows, workRows, type Database, type DbExecutor, type Transaction } from '@flux/db';
 import { plainPreviewText } from '@flux/contracts';
-import { agentLabel, BUDGET_SHORT_SAID, answerLines, askableLines, createPersonalRunUseCases, DomainError, withoutCitationMarks, MAX_EXCHANGE_TURNS, noPersonalConnections, reportTaskRun, resolveAsked, stopRunBy, TAKEN_WORDS, takenWords, takeAsk, taskRunClientId, endedSourcesLine,
+import { agentLabel, BUDGET_SHORT_SAID, answerLines, askableLines, createPersonalRunUseCases, DomainError, withoutCitationMarks, MAX_EXCHANGE_TURNS, noPersonalConnections, ownersHandedBack, reportTaskRun, resolveAsked, stopRunBy, TAKEN_WORDS, takenWords, takeAsk, taskRunClientId, endedSourcesLine,
   taskRunPrompt, uuidFrom, type AgentQuestion, type Askable, type Principal, type TaskStart, type UndoRecord, type WorkRecord } from '@flux/core';
 import { personalRunPorts, type PersonalRunComposition, type PersonalRunQueueFactory } from '../personal-runs/adapters.js';
 import { taskDiscussionUseCases } from '../work/task-discussions.js';
@@ -36,6 +36,8 @@ import { policyWorkAccess } from '../work/access.js';
 const human = (id: string): Principal => ({ kind: 'human', id });
 const agent = (id: string): Principal => ({ kind: 'agent', id });
 const FINISHED = new Set(['done']);
+/** Whether `agentId` is one of the task's owners (#1669): the agent holds it, whoever else owns it too. */
+const holdsTask = (work: WorkRecord, agentId: string) => work.owners.some((owner) => owner.kind === 'agent' && owner.id === agentId);
 const IN_FLIGHT = ['queued', 'reading', 'dispatching'];
 
 type Event = NonNullable<Awaited<ReturnType<ReturnType<typeof agentTaskRows>['claimNext']>>>;
@@ -92,15 +94,17 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
   }
 
   /**
-   * The task goes back to the person who owns the agent. `by` is who changes it; `asAgent` names the agent that hands it back for
-   * review, which tells its owner (an Inbox item and a notification, AG-7), and falls back to the person if the agent cannot write.
+   * The agent's place among the task's owners goes back to the person who owns the agent (#1669: the other owners stay). `by` is who
+   * changes it; with `asAgent` the agent hands it back itself for review, which tells its owner (an Inbox item and a notification, AG-7),
+   * and falls back to the person if the agent cannot write.
    */
-  async function giveBack(tx: Transaction, work: WorkRecord, ownerId: string, by: string, asAgent?: string, via: 'agent_rule' | 'agent_unable' | 'agent_stopped' = 'agent_rule') {
+  async function giveBack(tx: Transaction, work: WorkRecord, from: { agentId: string; ownerId: string }, by: string, asAgent = false,
+    via: 'agent_rule' | 'agent_unable' | 'agent_stopped' = 'agent_rule') {
     const current = (await workRows(tx).findWork(work.id, { lock: true }))!;
-    if (current.owner?.kind !== 'agent') return;
+    if (!holdsTask(current, from.agentId)) return;
     const give = (principal: Principal) => attempt('give back', () => workUseCases(tx as unknown as Database).updateWork(principal, work.id,
-      { owner: { kind: 'human', id: ownerId } }, current.version, via));
-    if (asAgent && await give(agent(asAgent))) return;
+      { owners: ownersHandedBack(current.owners, from.agentId, from.ownerId) }, current.version, via));
+    if (asAgent && await give(agent(from.agentId))) return;
     await give(human(by));
   }
 
@@ -171,9 +175,9 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
       const asker = asked ? await rows.agent(asked.agentId) : null;
       if (!asker?.ownerUserId || FINISHED.has(work.status)) return;
       const current = (await workRows(tx).findWork(work.id, { lock: true }))!;
-      if (current.owner?.kind !== 'agent' || current.owner.id !== asker.id) return;
+      if (!holdsTask(current, asker.id)) return;
       await say(tx, current, asker.id, 'I couldn\'t get an answer. It\'s back with you.', `gave-up:${event.id}`);
-      await giveBack(tx, current, asker.ownerUserId, asker.ownerUserId, undefined, 'agent_unable');
+      await giveBack(tx, current, { agentId: asker.id, ownerId: asker.ownerUserId }, asker.ownerUserId, false, 'agent_unable');
       await stopRuns(asker.id, asker.ownerUserId, undefined, true);
       return;
     }
@@ -184,10 +188,9 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     }
     if (FINISHED.has(work.status)) return;
     const current = (await workRows(tx).findWork(work.id, { lock: true }))!;
-    const held = current.owner?.kind === 'agent' && current.owner.id === holder.id;
-    if (held) {
+    if (holdsTask(current, holder.id)) {
       await say(tx, current, holder.id, 'I couldn\'t take care of this. It\'s back with you.', `gave-up:${event.id}`);
-      await giveBack(tx, current, holder.ownerUserId, holder.ownerUserId, undefined, 'agent_unable');
+      await giveBack(tx, current, { agentId: holder.id, ownerId: holder.ownerUserId }, holder.ownerUserId, false, 'agent_unable');
       // A rule's hand-back writes no `released` event, so the run is stopped here.
       await stopRuns(holder.id, holder.ownerUserId, undefined, true);
     }
@@ -219,15 +222,15 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     const rows = agentTaskRows(tx);
     const work = await workRows(tx).findWork(event.workId, { lock: true });
     if (!work || FINISHED.has(work.status)) return;
-    // A task reaches an agent only by its Owner field (#1419): an `assigned` event names the agent. One that names a person (written
-    // before the setting "When someone assigns a task to me" went) has nothing left to do.
-    if (!event.ownerAgentId || work.owner?.kind !== 'agent' || work.owner.id !== event.ownerAgentId) return;
+    // A task reaches an agent only by its Owners field (#1419, #1669): an `assigned` event names the agent, which must still be one of them.
+    // One that names a person (written before the setting "When someone assigns a task to me" went) has nothing left to do.
+    if (!event.ownerAgentId || !holdsTask(work, event.ownerAgentId)) return;
     const holder = await rows.agent(event.ownerAgentId);
     if (!holder?.ownerUserId || holder.revokedAt) return;
     const ownerId = holder.ownerUserId;
-    // One run at a time per task: a run still working (a duplicate event, a second click) is the one that counts.
-    const [latest] = await rows.runsOfWork(work.id, 1);
-    if (latest && IN_FLIGHT.includes(latest.status)) return;
+    // One run at a time per agent on a task: its run still working (a duplicate event, a second click) is the one that counts. Another
+    // agent among the owners works on it beside it (#1669).
+    if ((await rows.runsOfWork(work.id, 8)).some((going) => going.agentId === holder.id && IN_FLIGHT.includes(going.status))) return;
     // An agent that does not run on the server (a local client holding the task by co-work) is not this module's to start.
     if (!(await rows.isOwnServerAgent(ownerId, holder.id))) return;
     // The agent says it is on it first: that is what opens the task's discussion, where its run is anchored. No model is called for it.
@@ -260,7 +263,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     if (refusal !== null) {
       await say(tx, work, holder.id, refusal, `refused:${event.id}`);
       // It never started: its owner reads "its agent couldn't take it", not "its agent finished" (#1424).
-      await giveBack(tx, work, ownerId, ownerId, undefined, 'agent_unable');
+      await giveBack(tx, work, { agentId: holder.id, ownerId }, ownerId, false, 'agent_unable');
     }
   }
 
@@ -275,7 +278,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     const run = event.runId ? await personalRunRows(tx).findRun(event.runId) : null;
     if (!run || run.kind !== 'task' || !run.workId) return;
     const work = await workRows(tx).findWork(run.workId, { lock: true });
-    if (!work || work.status !== 'open' || work.owner?.kind !== 'agent' || work.owner.id !== run.agentId) return;
+    if (!work || work.status !== 'open' || !holdsTask(work, run.agentId)) return;
     await attempt('doing', () => workUseCases(tx as unknown as Database).updateWork(agent(run.agentId), work.id, { status: 'in_progress' }, work.version));
   }
 
@@ -303,21 +306,21 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     }
     // The agent may close its task itself in its run (v0.2.1 real-model gate row 13): its report is still said, in the task and in its chat, as Done.
     if (FINISHED.has(work.status)) {
-      if (run.kind === 'task' && (run.status === 'completed' || run.status === 'truncated') && work.owner?.kind === 'agent' && work.owner.id === run.agentId) {
+      if (run.kind === 'task' && (run.status === 'completed' || run.status === 'truncated') && holdsTask(work, run.agentId)) {
         await say(tx, work, run.agentId, reportWords(run) || '(No answer text.)', `report:${run.id}`, run);
         await reportTaskRun(personalRunPorts(tx, queue), run, 'done');
       }
       return;
     }
     if (run.kind === 'task_answer') return answered(tx, work, run);
-    // The task is still the agent's. If its owner took it back or gave it away meanwhile, there is nothing to finish.
-    const holds = work.owner?.kind === 'agent' && work.owner.id === run.agentId;
+    // The task is still the agent's (it is among the owners). If its owner took it back or gave it away meanwhile, there is nothing to finish.
+    const holds = holdsTask(work, run.agentId);
     const ended = run.status;
     if (ended === 'completed' || ended === 'truncated') {
       if (!holds) return;
       // The run's end is noted again when its waiting Blocked change is decided (#1612); by then a later run of the agent may hold the task,
       // and that run's end is the one that finishes it.
-      const [latest] = await rows.runsOfWork(work.id, 1);
+      const [latest] = (await rows.runsOfWork(work.id, 8)).filter((one) => one.agentId === run.agentId);
       if (latest && latest.id !== run.id && latest.kind === 'task' && latest.createdAt > run.createdAt) return;
       // A report may end with a question for another person's agent (TA-3); the task then waits for the answer instead of finishing.
       const { ask } = takeAsk(run.answerBody ?? '');
@@ -344,7 +347,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
         await attempt('done', () => workUseCases(tx as unknown as Database).updateWork(agent(run.agentId), work.id, { status: 'done' }, current.version));
         await reportTaskRun(personalRunPorts(tx, queue), run, 'done');
       } else {
-        await giveBack(tx, work, run.ownerUserId, run.ownerUserId, run.agentId);
+        await giveBack(tx, work, { agentId: run.agentId, ownerId: run.ownerUserId }, run.ownerUserId, true);
         await reportTaskRun(personalRunPorts(tx, queue), run, 'back');
       }
       return;
@@ -356,7 +359,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
       // the agent's own line, the same words for everyone, does not name them a third time without the reader's "(you)" (round 15 ai P3).
       if (run.endReason !== 'ai_off') await say(tx, work, run.agentId, 'Stopped.', `stopped:${run.id}`);
       // A stop, not a finish: the task's history says who stopped it and that it is back with its owner (v0.2.1 release gate, M21).
-      await giveBack(tx, work, run.ownerUserId, run.stopRequestedBy ?? run.ownerUserId, undefined, run.stopRequestedBy ? 'agent_stopped' : 'agent_rule');
+      await giveBack(tx, work, { agentId: run.agentId, ownerId: run.ownerUserId }, run.stopRequestedBy ?? run.ownerUserId, false, run.stopRequestedBy ? 'agent_stopped' : 'agent_rule');
       return;
     }
     // The provider's limit paused it: its continuation is queued and starts by itself.
@@ -364,7 +367,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     if (!holds) return;
     if (ended === 'paused' || ended === 'revoked' || ended === 'denied') {
       await say(tx, work, run.agentId, ended === 'paused' ? 'I can\'t work on this: your agent is paused.' : 'I can\'t work on this: I\'m no longer allowed here.', `ended:${run.id}`);
-      await giveBack(tx, work, run.ownerUserId, run.ownerUserId, undefined, 'agent_unable');
+      await giveBack(tx, work, { agentId: run.agentId, ownerId: run.ownerUserId }, run.ownerUserId, false, 'agent_unable');
       return;
     }
     // A run that failed keeps the task with the agent: its owner chooses Try again or Take it back. One the key's budget stopped part way says so
@@ -381,7 +384,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
   /** An exchange that stops returns to the people: one line, and the task goes back to its owner. */
   async function toThePeople(tx: Transaction, work: WorkRecord, asker: { id: string; ownerUserId: string }, line: string, key: string) {
     await say(tx, work, asker.id, line, key);
-    await giveBack(tx, work, asker.ownerUserId, asker.ownerUserId, undefined, 'agent_unable');
+    await giveBack(tx, work, { agentId: asker.id, ownerId: asker.ownerUserId }, asker.ownerUserId, false, 'agent_unable');
   }
 
   /** Agent A asked agent B: both owners must be among the task's people, the exchange is bounded, and B only answers. */
@@ -417,7 +420,7 @@ export function createAgentTaskDrain(db: Database, queue: PersonalRunQueueFactor
     if (!asked) return;
     // A took the task back, or it went elsewhere, while B answered: the answer is still posted (B's owner paid, the people can read it),
     // but nobody goes on with it.
-    const holds = work.owner?.kind === 'agent' && work.owner.id === asked.agentId;
+    const holds = holdsTask(work, asked.agentId);
     const asker = { id: asked.agentId, ownerUserId: asked.ownerUserId };
     const label = agentLabel({ name: (await rows.agent(run.agentId))?.name ?? 'The other agent', ownerName: (await rows.personName(run.ownerUserId)) ?? 'Former member' });
     if (run.status !== 'completed' && run.status !== 'truncated') {

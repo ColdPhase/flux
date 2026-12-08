@@ -629,7 +629,7 @@ class PhoneFinal(unittest.TestCase):
         post(owner, f"/api/v1/projects/{space['id']}/grants", {"principal": {"kind": "human", "id": self.kai_id}, "role": "contributor"})
         ada_id = owner.request.get(ORIGIN + "/api/v1/me").json()["user"]["id"]
         for index in range(24):
-            post(owner, f"/api/v1/projects/{space['id']}/work", {"title": f"Fit shelf bracket {index + 1} on the long wall", "owner": {"kind": "human", "id": ada_id}})
+            post(owner, f"/api/v1/projects/{space['id']}/work", {"title": f"Fit shelf bracket {index + 1} on the long wall", "owners": [{"kind": "human", "id": ada_id}]})
         post(owner, f"/api/v1/projects/{space['id']}/docs", {"title": "Workshop rules", "body": "Sweep the floor before you leave."})
         for index in range(8):
             post(kai, f"/api/v1/projects/{space['id']}/decisions", {"title": f"Shop opens at {6 + index}:30 on fair day", "rationale": "Stands must be ready by 8, and the hall opens early."})

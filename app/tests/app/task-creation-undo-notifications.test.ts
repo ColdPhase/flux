@@ -47,7 +47,7 @@ async function queuedAssignment() {
   const item = await db.transaction(async (tx) => {
     const native = nativeWorkInTransaction(tx);
     const result = await native.createWork({ kind: 'agent', id: f.agentId }, f.projectId,
-      { title: 'Unused assigned trial', owner: { kind: 'human', id: owner } });
+      { title: 'Unused assigned trial', owners: [{ kind: 'human', id: owner }] });
     await native.flushEvents(); return result;
   });
   // Quiet hours store the notification and queue nothing (C-31), so the controlled delivery owns this attempt.

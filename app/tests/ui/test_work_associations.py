@@ -38,7 +38,7 @@ class MessageWorkJourney(unittest.TestCase):
         cls.m0 = thread["messages"][0]["id"]
         cls.m1 = api(owner, "POST", f"/api/v1/conversations/{cls.conversation}/messages", {"body": "Keep both measured runs linked so we can revisit the noise.\n" + notes, "clientMessageId": str(uuid.uuid4())}, 201)["id"]
         sources = [{"type": "message", "id": message} for message in (cls.m0, cls.m1)]
-        cls.work = [api(owner, "POST", cls.root + "/work", {"title": f"Compare standby sensor measurements · {index + 1:03d}", "owner": {"kind": "human", "id": cls.users[index % 2]}, "sources": sources}, 201) for index in range(64)]
+        cls.work = [api(owner, "POST", cls.root + "/work", {"title": f"Compare standby sensor measurements · {index + 1:03d}", "owners": [{"kind": "human", "id": cls.users[index % 2]}], "sources": sources}, 201) for index in range(64)]
         old = api(owner, "POST", cls.root + "/decisions", {"title": "Try the camera", "sources": [sources[0]]}, 201)
         api(owner, "POST", f"/api/v1/decisions/{old['id']}/accept", {"expectedVersion": 1})
         current = api(owner, "POST", cls.root + "/decisions", {"title": "Use the distance sensor", "supersedes": old["id"], "sources": [sources[0]]}, 201)

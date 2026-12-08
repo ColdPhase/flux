@@ -68,8 +68,8 @@ class KreskaJourney(unittest.TestCase):
         workspace = self.api(page, "POST", "/api/v1/workspaces", {"name": "Garden sensors"})
         project = self.api(page, "POST", f"/api/v1/workspaces/{workspace['id']}/projects", {"name": "Soil probes", "visibility": "restricted"})
         agent = self.api(page, "POST", f"/api/v1/workspaces/{workspace['id']}/agents", {"name": "Codex", "owner": "self"})
-        self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Calibrate the probes", "owner": {"kind": "agent", "id": agent["id"]}})
-        self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Order the enclosures", "owner": {"kind": "human", "id": self.me(page)}})
+        self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Calibrate the probes", "owners": [{"kind": "agent", "id": agent["id"]}]})
+        self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Order the enclosures", "owners": [{"kind": "human", "id": self.me(page)}]})
         type(self).ids = {"workspace": workspace["id"], "project": project["id"], "agent": agent["id"]}
         type(self).state = page.context.storage_state()
 
@@ -170,7 +170,7 @@ class KreskaJourney(unittest.TestCase):
         # is given to the second before it is one of her agents, so nothing runs on it (a run would be a different test).
         first = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/agents", {"name": "Assistant", "owner": "self"})
         second = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/agents", {"name": "Planner", "owner": "self"})
-        self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": "Check the planner's colour", "owner": {"kind": "agent", "id": second["id"]}})
+        self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": "Check the planner's colour", "owners": [{"kind": "agent", "id": second["id"]}]})
         pick = json.loads(page.request.get(f"{ORIGIN}/api/v1/personal-assistant/model").text())["default"]
         for made in (first, second):
             self.api(page, "POST", "/api/v1/my-agents", {"agentId": made["id"], "connection": pick["connection"], "model": pick["model"]})
@@ -186,17 +186,18 @@ class KreskaJourney(unittest.TestCase):
         expect(page.locator(".ws-task", has_text="Order the enclosures").locator(".kreska")).to_have_count(0)
         row.get_by_role("button", name=re.compile("Check the planner's colour")).click()
         panel = page.get_by_role("complementary", name="Details")
-        owner = panel.get_by_role("button", name="Owner")
+        owner = panel.get_by_role("list", name="Owners")
         # The agent's own icon, not the small Kreska of the "Agent" tag that stands in until the owner's name is read.
         expect(owner.locator(".agent-id > .kreska")).to_have_class(coloured)
         # "In this task": Ada's two agents, Assistant in ink and Planner in teal.
         people = panel.locator("[data-task-people]")
         expect(people.locator(".kreska--teal")).to_have_count(1)
         expect(people.locator(".kreska--ink")).to_have_count(1)
-        owner.click()
-        menu = page.get_by_role("menu", name="Owner")
-        expect(menu.get_by_role("menuitemradio", name=re.compile("Planner")).locator(".kreska")).to_have_class(coloured)
-        expect(menu.get_by_role("menuitemradio", name=re.compile("Assistant")).locator(".kreska")).to_have_class(re.compile(r"kreska--ink"))
+        # The Owners' + offers her other agent in its own colour; Planner is already an owner (#1669).
+        panel.get_by_role("button", name="Add an owner").click()
+        menu = page.get_by_role("menu", name="Add an owner")
+        expect(menu.get_by_role("menuitem", name=re.compile("Assistant")).locator(".kreska")).to_have_class(re.compile(r"kreska--ink"))
+        expect(menu.get_by_role("menuitem", name=re.compile("Planner"))).to_have_count(0)
         shot(page, "kreska-agent-colour-task-panel")
 
     def test_04_install_icons_and_the_tab_icon_are_the_logo(self) -> None:
@@ -241,7 +242,7 @@ class KreskaJourney(unittest.TestCase):
         page = self.page()
         thread = self.api(page, "POST", f"/api/v1/projects/{self.ids['project']}/conversations", {"body": "Probe the soil at two depths.", "clientMessageId": str(uuid.uuid4())})
         message = thread["messages"][0]["id"]
-        self.api(page, "POST", f"/api/v1/projects/{self.ids['project']}/work", {"title": "Log the soil readings", "owner": {"kind": "agent", "id": self.ids["agent"]}, "sources": [{"type": "message", "id": message}]})
+        self.api(page, "POST", f"/api/v1/projects/{self.ids['project']}/work", {"title": "Log the soil readings", "owners": [{"kind": "agent", "id": self.ids["agent"]}], "sources": [{"type": "message", "id": message}]})
         overview = self.linked_objects(page, self.ids["project"], thread["id"], message, "Log the soil readings")
         row = overview.locator(".ov-row", has_text="Log the soil readings")
         # The agent's own icon is its direct child; the "Agent" tag carries its own small Kreska.
@@ -258,7 +259,7 @@ class KreskaJourney(unittest.TestCase):
         agent = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/agents", {"name": "Scout", "owner": "self"})
         thread = self.api(page, "POST", f"/api/v1/projects/{project['id']}/conversations", {"body": "Keep the owner after the grant ends.", "clientMessageId": str(uuid.uuid4())})
         message = thread["messages"][0]["id"]
-        self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Check the retained owner", "owner": {"kind": "agent", "id": agent["id"]}, "sources": [{"type": "message", "id": message}]})
+        self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Check the retained owner", "owners": [{"kind": "agent", "id": agent["id"]}], "sources": [{"type": "message", "id": message}]})
         # Revoke only the agent (it has no grant of its own, F-036); the owner keeps the project and stays in the audience.
         revoked = page.request.fetch(f"{ORIGIN}/api/v1/agents/{agent['id']}", method="DELETE", headers={"origin": ORIGIN})
         self.assertEqual(revoked.status, 200, revoked.text())

@@ -96,7 +96,7 @@ describe('Hide previews (#1346)', () => {
     const hiddenMention = await next();
     assert.deepEqual(hiddenMention, { preview: 'hidden', notificationId: hiddenMention.notificationId, title: 'Ada Hide mentioned you in Tool library' });
 
-    expectStatus(await ada.browser.request('POST', `/api/v1/projects/${spaceId}/work`, { body: { title: `Proofread ${SECRET}`, owner: { kind: 'human', id: cyra.id } } }), 201);
+    expectStatus(await ada.browser.request('POST', `/api/v1/projects/${spaceId}/work`, { body: { title: `Proofread ${SECRET}`, owners: [{ kind: 'human', id: cyra.id }] } }), 201);
     const hiddenTask = await next();
     assert.deepEqual(hiddenTask, { preview: 'hidden', notificationId: hiddenTask.notificationId, title: 'Ada Hide assigned you a task in Tool library' });
 

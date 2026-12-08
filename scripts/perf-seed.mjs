@@ -175,7 +175,7 @@ await lanes(MAIN_TASKS + OTHER_TASKS, async (index) => {
     clientCommandId: uuid(),
     title: `Task ${index + 1}: ${['order', 'test', 'mount', 'label', 'document'][index % 5]} ${topics[index % topics.length]}`,
     outcome: `Done when the ${topics[(index + 3) % topics.length]} notes say who did what.`,
-    owner: ref(owner),
+    owners: [ref(owner)],
     status: statuses[index % statuses.length],
   });
   taskIds[index] = task.id;

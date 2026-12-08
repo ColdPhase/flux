@@ -273,9 +273,9 @@ class LiveBase(unittest.TestCase):
                            (ada, "Let's do it together at the task so the result lands in the right place.")):
             self.api(page, "POST", f"/api/v1/conversations/{thread['id']}/messages", {"body": body, "clientMessageId": str(uuid.uuid4())}, status=201)
         base = f"/api/v1/projects/{pid}"
-        work = self.api(nia, "POST", f"{base}/work", {"title": TASK, "outcome": "Know whether rev B can see gestures at 5 lux", "owner": {"kind": "human", "id": PEOPLE["nia"]["id"]},
+        work = self.api(nia, "POST", f"{base}/work", {"title": TASK, "outcome": "Know whether rev B can see gestures at 5 lux", "owners": [{"kind": "human", "id": PEOPLE["nia"]["id"]}],
                                                        "status": "blocked", "blocker": BLOCKER, "sources": [{"type": "message", "id": thread["messages"][0]["id"]}]}, status=201)
-        self.api(jonas, "POST", f"{base}/work", {"title": "Order two VL53L5CX boards", "owner": {"kind": "human", "id": PEOPLE["jonas"]["id"]}}, status=201)
+        self.api(jonas, "POST", f"{base}/work", {"title": "Order two VL53L5CX boards", "owners": [{"kind": "human", "id": PEOPLE["jonas"]["id"]}]}, status=201)
         doc = self.api(ada, "POST", f"{base}/docs", {"title": DOC, "body": DOC_BODY}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
         type(self).ids = {"workspace": ws["id"], "project": pid, "conversation": thread["id"], "work": work["id"], "doc": doc["id"]}
         for page in (ada, jonas, nia):

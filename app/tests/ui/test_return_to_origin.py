@@ -124,9 +124,9 @@ class ReturnToOrigin(unittest.TestCase):
         cls.thread, cls.thread_root = thread["id"], thread["messages"][0]["id"]
         cls.replies = [reply("jonas" if index % 2 else "ada", thread["id"], f"Reply {index + 1}: {lines(2, 'Thought')}", **({"source": cite} if index + 1 == CITE_AT else {}))["id"] for index in range(REPLIES)]
         cls.chip_reply, cls.cite_reply = cls.replies[CHIP_AT - 1], cls.replies[CITE_AT - 1]
-        api(ada, "POST", root + "/work", {"title": "Order the ToF boards", "owner": {"kind": "human", "id": cls.users["ada"]["id"]}, "sources": [{"type": "message", "id": cls.chip_reply}]}, 201)
+        api(ada, "POST", root + "/work", {"title": "Order the ToF boards", "owners": [{"kind": "human", "id": cls.users["ada"]["id"]}], "sources": [{"type": "message", "id": cls.chip_reply}]}, 201)
         # Tasks Ada owns; one has a decision about it and the message it came from.
-        cls.tasks = [api(ada, "POST", root + "/work", {"title": f"Check the lamp sensor {index:02}", "owner": {"kind": "human", "id": cls.users["ada"]["id"]},
+        cls.tasks = [api(ada, "POST", root + "/work", {"title": f"Check the lamp sensor {index:02}", "owners": [{"kind": "human", "id": cls.users["ada"]["id"]}],
                                                        "sources": [{"type": "message", "id": cls.wiki_message}] if index == DECIDED else []}, 201) for index in range(1, TASKS + 1)]
         decision = api(ada, "POST", root + "/decisions", {"title": "Use the distance sensor", "affects": [cls.tasks[DECIDED - 1]["id"]]}, 201)
         api(ada, "POST", f"/api/v1/decisions/{decision['id']}/accept", {"expectedVersion": 1})

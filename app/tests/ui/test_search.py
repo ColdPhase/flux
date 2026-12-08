@@ -85,6 +85,11 @@ class SearchJourney(unittest.TestCase):
             self.assertEqual(response.status, status, response.text())
         return json.loads(response.text()) if response.text() else {}
 
+    @staticmethod
+    def property_value(details, name: str):
+        """A property's value: Status is its menu; Owners (#1669) starts with its first chip, or "No owner"."""
+        return details.get_by_role("button", name=name, exact=True) if name == "Status" else details.locator(".wd-owners > :first-child")
+
     def no_horizontal_scroll(self, page: Page) -> None:
         self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), page.evaluate("window.innerWidth"))
 
@@ -596,9 +601,9 @@ class SearchJourney(unittest.TestCase):
                     expect(details.get_by_role("navigation", name="Object relationship pages")).to_have_count(0)
                     status = details.get_by_role("button", name="Status", exact=True)
                     expect(status).to_contain_text("To do")
-                    expect(details.get_by_role("button", name="Owner", exact=True)).to_contain_text("No owner")
-                    for name in ("Status", "Owner"):
-                        field_box = details.get_by_role("button", name=name, exact=True).bounding_box()
+                    expect(details.locator(".wd-owners")).to_contain_text("No owner")
+                    for name in ("Status", "Owners"):
+                        field_box = self.property_value(details, name).bounding_box()
                         label_box = details.locator(".wd-row dt", has_text=name).evaluate(
                             "node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().toJSON(); }")
                         self.assertGreaterEqual(field_box["x"] - label_box["x"] - label_box["width"], 11,
@@ -612,8 +617,8 @@ class SearchJourney(unittest.TestCase):
                 expect(number_label).to_be_visible()
                 expect(details.locator(".wd__foot")).to_be_visible()
                 self.assertGreaterEqual(number_label.evaluate("node => parseFloat(getComputedStyle(node).fontSize)"), 20)
-                for name in ("Status", "Owner"):
-                    field_box = details.get_by_role("button", name=name, exact=True).bounding_box()
+                for name in ("Status", "Owners"):
+                    field_box = self.property_value(details, name).bounding_box()
                     label_box = details.locator(".wd-row dt", has_text=name).evaluate(
                         "node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().toJSON(); }")
                     self.assertGreaterEqual(field_box["x"] - label_box["x"] - label_box["width"], 11,

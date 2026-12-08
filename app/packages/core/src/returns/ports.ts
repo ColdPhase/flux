@@ -52,7 +52,8 @@ export interface ReturnAccess {
 
 export interface ReturnWork {
   id: string; projectId: string; title: string; status: string; blocker: string | null;
-  ownerKey: string | null; createdByKey: string; createdAt: Date;
+  /** Its owners' actor keys in the order they were added (#1669); empty for nobody. */
+  ownerKeys: string[]; createdByKey: string; createdAt: Date;
   /** `YYYY-MM-DD` or null (#488). */
   dueOn: string | null;
 }

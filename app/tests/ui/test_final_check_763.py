@@ -90,10 +90,10 @@ class FinalCheck763(unittest.TestCase):
         for key in ("jonas", "basia", "basia2"):
             api("ada", "POST", f"/api/v1/workspaces/{workspace}/members", {"email": PEOPLE[key][1], "role": "member"})
         cls.project_id = api("ada", "POST", f"/api/v1/workspaces/{workspace}/projects", {"name": "Community garden sensors", "visibility": "workspace"})["id"]
-        cls.task = api("ada", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": TASK, "owner": {"kind": "human", "id": cls.ids["ada"]}})
+        cls.task = api("ada", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": TASK, "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         api("jonas", "POST", f"/api/v1/projects/{cls.project_id}/decisions", {"title": PROPOSED, "rationale": "Frost came in mid-October last year."})
         api("jonas", "POST", f"/api/v1/projects/{cls.project_id}/decisions", {"title": SECOND, "rationale": "Less water lost in the heat."})
-        api("ada", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": BLOCKED, "owner": {"kind": "human", "id": cls.ids["ada"]},
+        api("ada", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": BLOCKED, "owners": [{"kind": "human", "id": cls.ids["ada"]}],
                                                                        "status": "blocked", "blocker": "the office opens on Monday"})
         accepted = api("ada", "POST", f"/api/v1/projects/{cls.project_id}/decisions", {"title": ACCEPTED, "rationale": "Seedlings die in June from dry soil."})
         api("ada", "POST", f"/api/v1/decisions/{accepted['id']}/accept", {"expectedVersion": accepted["version"]})

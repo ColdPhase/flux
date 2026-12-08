@@ -39,7 +39,7 @@ class PersonasTasksSearch(unittest.TestCase):
         cls.project = api(cls.ctx, "POST", f"/api/v1/workspaces/{workspace}/projects", {"name": "Bakery", "visibility": "restricted"}, 201)["id"]
         cls.root = f"/api/v1/projects/{cls.project}"
         cls.unowned = api(cls.ctx, "POST", cls.root + "/work", {"title": "Order Christmas boxes"}, 201)
-        cls.long = api(cls.ctx, "POST", cls.root + "/work", {"title": LONG, "owner": {"kind": "human", "id": cls.user}}, 201)
+        cls.long = api(cls.ctx, "POST", cls.root + "/work", {"title": LONG, "owners": [{"kind": "human", "id": cls.user}]}, 201)
         cls.decision = api(cls.ctx, "POST", cls.root + "/decisions", {"title": DECISION, "rationale": "The early shift asked for it"}, 201)
         cls.state = cls.ctx.storage_state()
 
@@ -104,19 +104,19 @@ class PersonasTasksSearch(unittest.TestCase):
         self.assertEqual(api(self.ctx, "GET", f"/api/v1/work/{task['id']}")["status"], "done")
 
     def test_02_menus_fit_a_short_window_at_200_percent_text(self) -> None:
-        # The Owner menu in the panel and the space's ⋯ at 200 % zoom with the text at 200 % too: under the control, over it, or scrolling,
-        # never past the window's edge.
+        # The Owners' + menu in the panel and the space's ⋯ at 200 % zoom with the text at 200 % too: under the control, over it, or
+        # scrolling, never past the window's edge.
         page = self.page(zoom=True)
         panel = self.open_task(page, self.unowned)
         self.text_200(page)
-        panel.get_by_role("button", name="Owner", exact=True).click()
-        menu = page.get_by_role("menu", name="Owner")
+        panel.get_by_role("button", name="Add an owner", exact=True).click()
+        menu = page.get_by_role("menu", name="Add an owner")
         expect(menu).to_be_visible()
         page.wait_for_function(SETTLED)
         box = menu.bounding_box()
         self.assertGreaterEqual(box["y"], -0.5, box)
-        self.assertLessEqual(box["y"] + box["height"], 450 + 0.5, f"the Owner menu stays inside the window: {box}")
-        self.assert_reachable(menu.get_by_role("menuitemradio"), "Owner at 200 % zoom and text")
+        self.assertLessEqual(box["y"] + box["height"], 450 + 0.5, f"the Add an owner menu stays inside the window: {box}")
+        self.assert_reachable(menu.get_by_role("menuitem"), "Add an owner at 200 % zoom and text")
         page.keyboard.press("Escape")
         expect(menu).to_have_count(0)
         page.locator("header.top").get_by_role("button", name=re.compile("^More")).first.click()
@@ -143,14 +143,12 @@ class PersonasTasksSearch(unittest.TestCase):
     def test_04_an_empty_owner_is_no_owner_in_the_panel_its_menu_the_card_and_create(self) -> None:
         page = self.page()
         panel = self.open_task(page, self.unowned)
-        owner = panel.get_by_role("button", name="Owner", exact=True)
+        # The Owners row (#1669): "No owner" and its +, whose menu lists only whom to add.
+        owner = panel.locator(".wd-owners")
         expect(owner).to_have_text("No owner")
         expect(panel).not_to_contain_text("Assign")
         expect(panel).not_to_contain_text("Nobody yet")
-        owner.click()
-        menu = page.get_by_role("menu", name="Owner")
-        expect(menu.get_by_role("menuitemradio").first).to_have_text("No owner")
-        page.keyboard.press("Escape")
+        expect(owner.get_by_role("button", name="Add an owner", exact=True)).to_be_visible()
         # The conversation's card says it too, where it says an owner's name.
         page.goto(f"/projects/{self.project}")
         card = page.locator(f'.convo-notice[data-work-id="{self.unowned["id"]}"] .convo-notice__task')
@@ -172,7 +170,7 @@ class PersonasTasksSearch(unittest.TestCase):
                 panel = self.open_task(page, self.long)
                 if text_200:
                     self.text_200(page)
-                face = panel.get_by_role("button", name="Owner", exact=True).locator(".ui-avatar")
+                face = panel.get_by_role("list", name="Owners", exact=True).locator(".ui-avatar")
                 expect(face).to_have_text("MW")
                 lines = face.evaluate("el => { const range = document.createRange(); range.selectNodeContents(el.firstChild); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; }")
                 self.assertEqual(lines, 1, "the initials are one line, never M / W")

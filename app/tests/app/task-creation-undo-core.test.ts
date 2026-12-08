@@ -6,7 +6,7 @@ import { creationUndoEligibility, mayUndoTaskCreation, type TaskCreationUndoFact
 const agent = { kind: 'agent' as const, id: '00000000-0000-4000-8000-0000000000a1' };
 const owner = { kind: 'human' as const, id: 'agent-owner' };
 const nativeTask: TaskCreationUndoFacts = { reverted: false, origin: 'native_agent', baselineVersion: 1, version: 1, used: false,
-  baselineMatches: true, prerequisites: 0, createdBy: agent, owner: null, creatorAgentOwnerUserId: owner.id };
+  baselineMatches: true, prerequisites: 0, createdBy: agent, owners: [], creatorAgentOwnerUserId: owner.id };
 
 test('a native agent task is undoable by its agent and the agent owner only, with current write', () => {
   assert.deepEqual(creationUndoEligibility(nativeTask, agent, true), { eligible: true, reason: 'eligible' });
@@ -15,8 +15,10 @@ test('a native agent task is undoable by its agent and the agent owner only, wit
   for (const other of [{ kind: 'human', id: 'unrelated-writer' }, { kind: 'agent', id: '00000000-0000-4000-8000-0000000000b2' }, { kind: 'system', id: 'x' }])
     assert.deepEqual(creationUndoEligibility(nativeTask, other, true), { eligible: false, reason: 'not_authorized' }, JSON.stringify(other));
   // A current human owner of the task qualifies; the owner of a different (assigned) agent does not.
-  assert.equal(mayUndoTaskCreation({ ...nativeTask, owner: { kind: 'human', id: 'assignee' } }, { kind: 'human', id: 'assignee' }), true);
-  assert.equal(mayUndoTaskCreation({ ...nativeTask, owner: { kind: 'agent', id: 'other-agent' }, creatorAgentOwnerUserId: null }, owner), false);
+  assert.equal(mayUndoTaskCreation({ ...nativeTask, owners: [{ kind: 'human', id: 'assignee' }] }, { kind: 'human', id: 'assignee' }), true);
+  assert.equal(mayUndoTaskCreation({ ...nativeTask, owners: [{ kind: 'agent', id: 'other-agent' }], creatorAgentOwnerUserId: null }, owner), false);
+  // Any of several owners qualifies (#1669).
+  assert.equal(mayUndoTaskCreation({ ...nativeTask, owners: [{ kind: 'human', id: 'first' }, { kind: 'human', id: 'assignee' }] }, { kind: 'human', id: 'assignee' }), true);
 });
 
 test('a proposal-use task belongs to the person who used the proposal; the suggesting agent gains nothing', () => {
@@ -47,7 +49,7 @@ test('every refusal reason is bounded and decided before authority', () => {
 test('a person may undo only their own unchanged, unused task (#763 B1); everyone else reads not_ai_origin', () => {
   const human = { kind: 'human' as const, id: 'creator' };
   const other = { kind: 'human' as const, id: 'someone-else' };
-  const own: TaskCreationUndoFacts = { ...nativeTask, origin: 'human', createdBy: human, owner: other, creatorAgentOwnerUserId: null };
+  const own: TaskCreationUndoFacts = { ...nativeTask, origin: 'human', createdBy: human, owners: [other], creatorAgentOwnerUserId: null };
   assert.deepEqual(creationUndoEligibility(own, human, true), { eligible: true, reason: 'own_creation' });
   assert.deepEqual(creationUndoEligibility(own, other, true), { eligible: false, reason: 'not_ai_origin' }, 'its owner is not its creator');
   assert.deepEqual(creationUndoEligibility(own, agent, true), { eligible: false, reason: 'not_ai_origin' });
