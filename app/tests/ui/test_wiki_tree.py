@@ -327,7 +327,7 @@ class WikiTree(unittest.TestCase):
         expect(moved).to_have_attribute("aria-level", "1")
         page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Tool list']}').then((r) => r.json()).then((d) => d.parentId === null)")
         order = self.top_level(page)
-        self.assertEqual(order[order.index("Safety and repairs") + 1], "Tool list", order)
+        self.assertEqual(order[order.index("Safety and repairs") + 1], "Tool list", f"{order} · the page itself: parentId {self.doc(page, 'Tool list')['parentId']}")
         self.assertEqual(self.doc(page, "Tool list")["version"], before["version"])
 
     def test_07_a_page_never_goes_under_itself_or_its_own_pages(self) -> None:
