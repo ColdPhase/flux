@@ -45,6 +45,7 @@ describe('a description is Markdown up to 20,000 characters, and a task may be p
       assert.equal((await detail(task)).outcome.length, 20_000, 'the panel reads all of it');
       assert.equal((await pool.query('SELECT length(outcome)::int AS n FROM project_work_items WHERE id = $1', [task.id])).rows[0].n, 20_000, 'and so does the database');
       assert.equal((await send(filled, { outcome: `${long}y` })).status, 400);
+      await assert.rejects(pool.query('UPDATE project_work_items SET outcome = $2 WHERE id = $1', [task.id, `${long}y`]), /project_work_items_outcome_check/, 'the database holds the same line');
       assert.equal((await ada.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Too long', outcome: `${long}y` } })).status, 400);
       assert.equal((await detail(task)).outcome.length, 20_000, 'a refusal changes nothing');
 
