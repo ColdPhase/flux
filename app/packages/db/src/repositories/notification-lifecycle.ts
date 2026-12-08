@@ -14,18 +14,20 @@ export const givenGroup = (note: { reason: string | null; url?: string | null })
 
 /**
  * The tasks each of these grouped notifications (#1716) stands for, by notification id, in the order they were made: every task its giver
- * (the agent of the notification's own event, a server agent or a local client's) made from that event to 10 minutes after it that is now
- * the notification's person's, undone ones too, from any run or client action. One read for any number of notifications, through the
- * company's events of those 10 minutes (`events_workspace_idx`).
+ * (the agent of the notification's own event, a server agent or a local client's) made for the notification's person from that event, by
+ * the order the events were committed (the order the generator reads them in), to 10 minutes after it, that is theirs now, undone ones too,
+ * from any run or client action. One read for any number of notifications, through the company's events around those 10 minutes
+ * (`events_workspace_idx`).
  */
 export async function givenGroupTasks(db: DbExecutor, notes: readonly { id?: string; reason: string | null; url?: string | null }[]): Promise<Map<string, string[]>> {
   const ids = [...new Set(notes.flatMap((note) => (note.id && givenGroup(note) && UUID.test(note.id) ? [note.id] : [])))];
   const found = new Map<string, string[]>();
   if (!ids.length) return found;
+  const window = sql`(${GIVEN_TASKS_WINDOW_MS} * interval '1 millisecond')`;
   const rows = (await db.execute(sql`SELECT n.id AS note, w.id AS work FROM notifications n
     JOIN events e ON e.id = n.event_id AND e.kind = 'project.work_created.v1' AND e.actor_id LIKE 'agent:%' AND e.workspace_id IS NOT NULL
-    JOIN events g ON g.workspace_id = e.workspace_id AND g.created_at >= e.created_at
-      AND g.created_at <= e.created_at + (${GIVEN_TASKS_WINDOW_MS} * interval '1 millisecond') AND g.kind = 'project.work_created.v1' AND g.actor_id = e.actor_id
+    JOIN events g ON g.workspace_id = e.workspace_id AND g.seq >= e.seq AND g.created_at >= e.created_at - ${window} AND g.created_at <= e.created_at + ${window}
+      AND g.kind = 'project.work_created.v1' AND g.actor_id = e.actor_id AND g.data->>'assignedTo' = n.user_id
     JOIN project_work_items w ON w.id = (g.data->>'workId')::uuid AND w.owner_user_id = n.user_id
     WHERE n.id = ANY(${sql.param(ids)}::uuid[])
     ORDER BY g.created_at, g.seq`)).rows as { note: string; work: string }[];

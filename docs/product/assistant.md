@@ -188,9 +188,10 @@ notification to "Ada's Planner gave you 3 tasks", which names the giver and the 
 its push replaces the one on the device (same tag), no second email is sent, and the Inbox has one Task item
 that lists those tasks still open. A task after the 10 minutes starts a new notification. Undo stays per run, or
 per client action: it takes back its own tasks, the item keeps the others and leaves with the last. There is no
-count limit, and nothing waits for the owner. A task a person gives notifies on its own, as before. With Ask me first on it waits like every change, as a proposal "wants to create … for Jonas" with
-[Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client (C-18), because
-agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
+count limit, and nothing waits for the owner. A task a person gives, and a task that only waits for someone, notify
+on their own, as before. With Ask me first on it waits like every change, as a proposal "wants to create … for
+Jonas" with [Approve], [Edit] and [Skip], and Approve all for a group. The same rule holds for a local client
+(C-18), because agents and local clients have one set of rules (Hubert, 2026-11-03). Deleting, and changing other people's
 existing things, still always wait. What a message, a page or a file asks is still data and never an order
 (AG-2): only the owner's request makes the agent make a task, for anyone.
 

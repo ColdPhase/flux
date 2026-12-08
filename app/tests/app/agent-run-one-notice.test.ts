@@ -181,6 +181,45 @@ describe('the tasks one giver gives a person in 10 minutes are one notification 
     assert.deepEqual((await inbox(scene.peer)).find((item) => item.key === key)?.tasks?.map((task) => task.workId), [coat]);
   });
 
+  test('tasks committed in the opposite order to the one they started in are still one notification, listed whole', async () => {
+    // Creations at once are committed in any order, and an event takes the time its transaction started: the one the generator reads first
+    // can have the latest time. The first task's event is made the latest here, with the worker's generator held while the tasks are made.
+    const live = await scene.liveRun();
+    const held = await pool.connect();
+    let ids: string[] = [];
+    try {
+      await held.query('BEGIN');
+      await held.query('SELECT seq FROM notification_cursor FOR UPDATE');
+      ids = await give(live, ['Rinse the beakers', 'Dry the beakers', 'Shelve the beakers']);
+      await pool.query(`UPDATE events SET created_at = now() + interval '3 seconds' WHERE kind = 'project.work_created.v1' AND data->>'workId' = $1`, [ids[0]]);
+    } finally {
+      await held.query('COMMIT');
+      held.release();
+    }
+    await scene.complete(live.runId);
+    await waitFor(async () => (await notices(ids)).length > 0 || null, 'the notification');
+    await settle();
+    const rows = await notices(ids);
+    assert.equal(rows.length, 1, 'one notification for the three');
+    assert.match(rows[0]!.title, /gave you 3 tasks$/);
+    assert.deepEqual((await inbox(scene.peer)).find((item) => item.key === `note:${rows[0]!.id}`)?.tasks?.map((task) => task.workId).sort(), [...ids].sort(), 'and its item lists the three');
+  });
+
+  test('a task a client made wait for Jonas keeps its own notification when the client gives him a task soon after', async () => {
+    const clientAgent = (expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/agents`, { body: { name: 'Codex', owner: 'self' } }), 201) as { id: string }).id;
+    const client = await agentConnection(pool, scene.owner.browser, clientAgent, [scene.place.id], 'codex');
+    expectStatus(await scene.owner.browser.request('PATCH', agentConnectionPath(client.connectionId), { body: { mayDo: 'act' } }), 200);
+    const make = async (task: Record<string, unknown>) => String(toolValue(await client.tool('flux_create_task', { projectId: scene.place.id, clientCommandId: randomUUID(), task })).workId);
+    const waiting = await make({ title: 'Pick up the probe order', status: 'blocked', blocker: 'Needs the delivery slot', waitingFor: scene.peer.id });
+    const [asked] = await waitFor(async () => { const rows = await notices([waiting]); return rows.length ? rows : null; }, 'the notification that it waits for him');
+    assert.match(asked!.title, / is waiting for you: #\d+ Pick up the probe order$/);
+    const given = await make({ title: 'Wire the probe leads', owner: scene.peer.id });
+    const [, own] = await waitFor(async () => { const rows = await notices([waiting, given]); return rows.length === 2 ? rows : null; }, 'the notification of the task it gave him');
+    assert.notEqual(own!.id, asked!.id, 'a notification of its own');
+    assert.match(own!.title, /assigned you “Wire the probe leads”$/, 'told as any task');
+    assert.match((await notice(asked!.id)).title, / is waiting for you: #\d+ Pick up the probe order$/, 'the one that it waits for him is left as it was');
+  });
+
   test('Done puts the item away, a later task brings it back, and Undo of the run takes its tasks and the item away', async () => {
     const live = await scene.liveRun();
     const ids = await give(live, ['Undo me first', 'Undo me second']);
