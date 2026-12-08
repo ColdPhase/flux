@@ -735,8 +735,10 @@ class ReachabilityRows(LiveBase):
         expect(screen).to_be_visible()
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
         pane = view.locator(".lv-stage__view")
-        fit = view.get_by_role("button", name="Fit")
-        expect(fit).to_have_attribute("aria-pressed", "true")
+        # No zoom buttons are drawn where there is no hover (the group is display: none); the screen's state is its class.
+        shown = view.locator(".lv-screen")
+        expect(shown).to_have_class(re.compile(r"\bis-fit\b"))
+        expect(view.get_by_role("group", name="Zoom")).to_have_count(0)
         fingers = """(el, spread) => {
           const box = el.getBoundingClientRect();
           const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -746,9 +748,7 @@ class ReachabilityRows(LiveBase):
           fire('pointerup', 2, cx + 40 + 8 * spread, cy); fire('pointerup', 1, cx - 40 - 8 * spread, cy);
         }"""
         pane.evaluate(fingers, 10)
-        expect(fit).to_have_attribute("aria-pressed", "false")
-        percent = int(view.locator(".lv-zoom__pct").text_content().strip().rstrip("%"))
-        self.assertGreater(percent, 0)
+        expect(shown).to_have_class(re.compile(r"\bis-zoomed\b"))
         shot(guest, "live-callview-phone-chromium-pinched")
         taps = """(el) => {
           const box = el.getBoundingClientRect();
@@ -757,8 +757,7 @@ class ReachabilityRows(LiveBase):
           fire('pointerdown'); fire('pointerup'); fire('pointerdown'); fire('pointerup');
         }"""
         pane.evaluate(taps)
-        expect(fit).to_have_attribute("aria-pressed", "true")
-        expect(view.get_by_role("group", name="Zoom")).to_be_hidden()
+        expect(shown).to_have_class(re.compile(r"\bis-fit\b"))
         # Full screen holds the strip and the call view; the microphone, camera and Leave stay where they are, and it ends with the share.
         bar = self.bar(guest)
         before = bar.locator(".lv-row").bounding_box()
