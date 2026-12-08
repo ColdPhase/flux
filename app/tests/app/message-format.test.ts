@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { messageLinkUrls, messagePreview, oneLinePreviewText, parseInline, parseMessage, plainMessageText, plainPreviewText, withoutCiteMarks, type MessageBlock, type MessageInline } from '@flux/contracts';
+import { messageLinkUrls, messagePreview, ownLink, oneLinePreviewText, parseInline, parseMessage, plainMessageText, plainPreviewText, withoutCiteMarks, type MessageBlock, type MessageInline } from '@flux/contracts';
 import { plainWords } from '../../apps/web/src/work/messageWords.js';
 import { plainInstruction } from '../../apps/web/src/my-agents/plainInstruction.js';
 
@@ -212,6 +212,52 @@ describe('web addresses', () => {
   test('a star ends no address, so bold and italic around one stay marks', () => {
     assert.deepEqual(messageLinkUrls('**https://a.example/x** and *http://b.example/y* and https://c.example/z*'), ['https://a.example/x', 'http://b.example/y', 'https://c.example/z']);
     assert.deepEqual(messageLinkUrls('See (https://a.example/x), http://b.example/y. Again https://a.example/x'), ['https://a.example/x', 'http://b.example/y']);
+  });
+});
+
+describe('an address of this Flux (#1647)', () => {
+  const own = 'https://flux.example.test';
+  const space = '1b0e8d0a-4c3e-4f5a-9b1c-2d3e4f5a6b7c';
+  const page = '6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d';
+  const item = '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0';
+  test('is the chip of what it opens, read from its path: a Wiki page, a task, a decision, a message, a space, a conversation', () => {
+    assert.deepEqual(ownLink(`${own}/projects/${space}/docs/${page}`, own), { kind: 'doc', projectId: space, docId: page, path: `/projects/${space}/docs/${page}` });
+    assert.deepEqual(ownLink(`${own}/projects/${space.toUpperCase()}/docs/${page}/versions/3`, own), { kind: 'doc', projectId: space, docId: page, path: `/projects/${space.toUpperCase()}/docs/${page}/versions/3` });
+    assert.equal(ownLink(`${own}/projects/${space}/tasks?open=work:${item}`, own)?.kind, 'task');
+    assert.deepEqual(ownLink(`${own}/projects/${space}?open=decision:${item}`, own), { kind: 'decision', projectId: space, decisionId: item, path: `/projects/${space}?open=decision:${item}` });
+    assert.deepEqual(ownLink(`${own}/projects/${space}/messages/${item}`, own), { kind: 'message', projectId: space, path: `/projects/${space}/messages/${item}` });
+    assert.equal(ownLink(`${own}/projects/${space}`, own)?.kind, 'space');
+    assert.deepEqual(ownLink(`${own}/dm/${item}#message-${page}`, own), { kind: 'dm', dmId: item, message: true, path: `/dm/${item}#message-${page}` });
+    assert.equal(ownLink(`${own}/dm/${item}?thread=${page}#thread-message-${space}`, own)?.kind, 'dm');
+    // Any other page of Flux opens inside it as a plain link; nothing of it is fetched.
+    assert.equal(ownLink(`${own}/settings/profile`, own)?.kind, 'page');
+    assert.equal(ownLink(`${own}/projects/${space}/settings`, own)?.kind, 'page');
+  });
+  test('another site, another port of the same name, and no known origin are web addresses with their card', () => {
+    for (const address of [`https://elsewhere.example/projects/${space}/docs/${page}`, `https://flux.example.test:8443/projects/${space}/docs/${page}`,
+      `https://flux.example.test.evil.example/projects/${space}/docs/${page}`]) {
+      assert.equal(ownLink(address, own), null, address);
+      assert.deepEqual(messageLinkUrls(address, own), [address], address);
+    }
+    assert.equal(ownLink(`${own}/projects/${space}/docs/${page}`, null), null);
+    assert.equal(ownLink('not an address', own), null);
+  });
+  test('the same server over http or with a final dot is this Flux: never fetched, opened inside it', () => {
+    for (const address of [`http://flux.example.test/projects/${space}/docs/${page}`, `https://FLUX.example.test./projects/${space}/docs/${page}`]) {
+      assert.deepEqual(ownLink(address, own), { kind: 'doc', projectId: space, docId: page, path: `/projects/${space}/docs/${page}` }, address);
+      assert.deepEqual(messageLinkUrls(address, own), [], address);
+    }
+  });
+  test('a path that a link would open as another site is no in-app link, and the server still never fetches it', () => {
+    for (const address of [`${own}//evil.example/login`, `${own}/\\evil.example/login`, `${own}/.//evil.example/login`]) {
+      assert.equal(ownLink(address, own), null, address);
+      assert.deepEqual(messageLinkUrls(address, own), [], address);
+    }
+  });
+  test('gets no web card, and leaves its place among the three cards to another site\'s address', () => {
+    const body = `${own}/projects/${space}/docs/${page} ${own}/projects/${space}/messages/${item} ${own}/projects/${space} https://a.example/x`;
+    assert.deepEqual(messageLinkUrls(body, own), ['https://a.example/x']);
+    assert.deepEqual(messageLinkUrls(body).length, 3, 'without the origin every address is a web address');
   });
 });
 

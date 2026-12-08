@@ -23,6 +23,7 @@ import { forgetBrowserDrafts } from '../drafts/store';
 import { forgetPlaces } from '../place/memory';
 import { forgetDocumentDrafts } from '../docs/drafts';
 import { forgetThoughtImages } from '../sketch/ThoughtImage';
+import { forgetOwnTitles } from '../app/ownLinks';
 import { pacedShellRead } from '../app/shellPace';
 import { forgetKeptPages } from '../app/keepPage';
 
@@ -368,6 +369,7 @@ export async function signOutAction({ request }: ActionFunctionArgs): Promise<Fo
   forgetKeptReads();
   forgetKeptPages();
   forgetThoughtImages();
+  forgetOwnTitles();
   forgetPlaces();
   // The invite page signs a wrong account out and opens itself again, signed out, with the link this tab still holds (#1424).
   if ((await request.formData().catch(() => null))?.get('next') === '/join') return redirect('/join');

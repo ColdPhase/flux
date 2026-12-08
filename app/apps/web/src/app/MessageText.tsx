@@ -5,6 +5,8 @@ import { Icon, Kreska, initials } from '../ui';
 import { CodeBlock } from './CodeBlock';
 import { useLinkPreviews } from './linkPreviews';
 import { ThoughtChip, thoughtLink } from './thoughtLinks';
+import { OwnChip, OwnKind, ownAddress } from './ownLinks';
+import { RefLink } from '../place/origin';
 import { RefChipOpen } from './refChips';
 import { WebSources } from './WebSources';
 import '../composer/attachments.css';
@@ -14,7 +16,8 @@ import './message-format.css';
 // message, a reply, a task's discussion, an agent's chat and answer). It reads the stored body and builds React elements, never HTML, so
 // no text can add a tag or an attribute. The text may carry `**bold**`, `*italic*`, `inline code`, fenced code, `- `/`1. ` lists and `>`
 // quotes (`parseMessage` in @flux/contracts is the one parser); anything else stays as typed. Inline references are chips on the text
-// baseline: `@person`, `#4`, a Wiki page `[[Title]]` and a map thought's own address; any other web address is a link with a preview card under the text. The stored body is
+// baseline: `@person`, `#4`, a Wiki page `[[Title]]`, a map thought's own address and any other address of this Flux (#1647: a Wiki page,
+// a task, a decision, a message, a space, as Copy link gives them); any other web address is a link with a preview card under the text. The stored body is
 // unchanged: this only reads it. With the project's people, a known name (also one with a space, such as "Jonas Berg") is one chip, and
 // an agent's chip carries the Kreska mark.
 
@@ -73,7 +76,8 @@ const mark = <T extends object>(element: T): T => { gluable.add(element); return
  * into what the caller draws for source 3 (null leaves the text as it is).
  */
 export function MessageText({ body, linked = true, people = null, cite }: { body: string; linked?: boolean; people?: readonly NamedPerson[] | null; cite?: (index: number) => ReactNode | null }) {
-  const opens = useInRouterContext() && linked;
+  const inRouter = useInRouterContext();
+  const opens = inRouter && linked;
   const names = [...(people ?? [])].sort((a, b) => b.name.length - a.name.length);
   // The list Flux appended to an agent's web answer is its own quiet "Sources (N)" disclosure, never raw addresses under the words
   // (founder check, Hubert 2026-11-17).
@@ -92,7 +96,11 @@ export function MessageText({ body, linked = true, people = null, cite }: { body
       if (start > last) parts.push(text.slice(last, start));
       const thought = groups.url ? thoughtLink(groups.url) : null;
       // A map thought's own address (its Copy link) is the thought's chip, not a bare address (#1376).
+      const own = groups.url && !thought ? ownAddress(groups.url) : null;
       if (thought) parts.push(mark(<ThoughtChip key={`${keyPrefix}${key++}`} link={thought} linked={linked} />));
+      // Any other address of this same Flux opens inside it, with no web card (#1647): what it names is a chip, any other page a plain link.
+      else if (own && own.kind === 'page') parts.push(opens ? <RefLink key={`${keyPrefix}${key++}`} className="msg-link" data-ref="own" to={own.path}>{breakable(groups.url!)}</RefLink> : <span key={`${keyPrefix}${key++}`}>{groups.url}</span>);
+      else if (own) parts.push(mark(inRouter ? <OwnChip key={`${keyPrefix}${key++}`} link={own} linked={linked} /> : <OwnKind key={`${keyPrefix}${key++}`} link={own} />));
       else if (groups.url) parts.push(linked ? <a key={`${keyPrefix}${key++}`} className="msg-link" href={groups.url} target="_blank" rel="noopener noreferrer nofollow">{breakable(groups.url)}</a> : <span key={`${keyPrefix}${key++}`}>{groups.url}</span>);
       else if (groups.known || groups.mention) {
         const name = (groups.known ?? groups.mention!).slice(1);
@@ -160,9 +168,10 @@ function addressTitle(url: URL) {
  */
 export function LinkPreviews({ body, projectId, messageId }: { body: string; projectId: string; messageId: string | null }) {
   const fetched = useLinkPreviews(projectId, messageId, body);
-  // The addresses of the message that get a card: the one rule the server shares, which leaves out what Flux's own list holds (#1222).
+  // The addresses of the message that get a card: the one rule the server shares, which leaves out what Flux's own list holds (#1222)
+  // and this Flux's own addresses, which are chips in the text (#1647).
   // A map thought's own address is its chip in the text, with no card (#1376).
-  const urls = messageLinkUrls(body).filter((raw) => !thoughtLink(raw));
+  const urls = messageLinkUrls(body, typeof window === 'undefined' ? null : window.location.origin).filter((raw) => !thoughtLink(raw));
   const cards = urls.flatMap((raw) => { try { return [{ raw, url: new URL(raw) }]; } catch { return []; } });
   if (!cards.length) return null;
   return <ul className="link-previews" aria-label={cards.length === 1 ? 'Link preview' : 'Link previews'}>{cards.map(({ raw, url }) => {

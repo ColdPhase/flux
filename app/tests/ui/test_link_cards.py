@@ -79,6 +79,17 @@ class LinkCards(unittest.TestCase):
         say("title", "A page with a title only: http://public.test/title-only")
         say("blocked", "Never fetch these: http://link-mock/secret http://127.0.0.1/secret http://localhost/secret")
         say("redirect", "A redirect to a private name: http://public.test/redirect-private")
+        # Addresses of this Flux (#1647): a page Jonas can read, one in a space he is not in, and the space itself.
+        def doc(space: str, title: str) -> str:
+            response = contexts["ada"].request.post(f"/api/v1/projects/{space}/docs", data={"title": title, "body": "Sailings at 7:10 and 16:40."},
+                                                    headers={"origin": ORIGIN, "idempotency-key": str(uuid.uuid4())})
+            assert response.status == 201, response.text()
+            return response.json()["id"]
+        crew = post("ada", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Crew only", "visibility": "restricted"})["id"]
+        cls.ids["doc"] = doc(project, "Winter timetable")
+        cls.ids["crew-doc"] = doc(crew, "Crew rota")
+        say("own", f"Read {ORIGIN}/projects/{project}/docs/{cls.ids['doc']} and {ORIGIN}/projects/{crew}/docs/{cls.ids['crew-doc']} "
+                   f"before Friday, in {ORIGIN}/projects/{project}")
         for context in contexts.values():
             context.close()
 
@@ -190,6 +201,34 @@ class LinkCards(unittest.TestCase):
         for header in ("cookie", "referer", "authorization"):
             self.assertIsNone(hits[0][header], header)
         self.assertTrue(any("/link-previews" in url for url in requested), "the card data came from Flux")
+
+    def test_f_an_address_of_this_flux_is_the_chip_of_what_it_opens(self) -> None:
+        """#1647: no raw address and no web card; the title as the reader may read it, and it opens inside Flux."""
+        for who, phone, dark in (("ada", False, False), ("ada", True, True), ("jonas", False, False), ("jonas", True, False)):
+            with self.subTest(who=who, phone=phone):
+                page, requested = self.page(who, phone=phone, dark=dark)
+                message = self.message(page, "own")
+                # The chip reads its title; a screen reader hears its kind first.
+                expect(message.locator('a.ref-chip--own[data-ref="doc"] .ref-chip__text').first).to_have_text("Winter timetable")
+                expect(message.get_by_role("link", name="Wiki page: Winter timetable", exact=True)).to_have_count(1)
+                expect(message.locator('a.ref-chip--own[data-ref="space"] .ref-chip__text')).to_have_text("Island ferry")
+                expect(message.get_by_role("link", name="Space: Island ferry", exact=True)).to_have_count(1)
+                if who == "ada":
+                    expect(message.locator('a.ref-chip--own[data-ref="doc"] .ref-chip__text')).to_have_text(["Winter timetable", "Crew rota"])
+                else:
+                    # A page in a space Jonas is not in: its kind alone, quiet, not a link, nothing of it.
+                    hidden = message.locator('.ref-chip--own.is-unavailable[data-ref="doc"]')
+                    expect(hidden).to_have_text("Wiki page")
+                    self.assertEqual(hidden.evaluate("e => e.tagName"), "SPAN")
+                    expect(message).not_to_contain_text("Crew rota")
+                expect(message).not_to_contain_text("/docs/")
+                expect(message.locator("a.link-preview")).to_have_count(0)
+                page.wait_for_timeout(300)
+                self.assertFalse([url for url in requested if f"/messages/{self.ids['own']}/link-previews" in url], "no web card is asked for")
+                self.shot(page, f"link-own-chips-{who}-{'390' if phone else '1440'}-{'dark' if dark else 'light'}")
+                message.locator('a.ref-chip--own[data-ref="doc"]').first.click()
+                expect(page).to_have_url(f"{ORIGIN}/projects/{self.ids['project']}/docs/{self.ids['doc']}")
+                expect(page.locator(".wiki-page").get_by_role("heading", level=2, name="Winter timetable")).to_be_visible()
 
     def test_e_the_route_takes_no_address_from_the_caller(self) -> None:
         context = self.browser.new_context(base_url=ORIGIN, storage_state=self.states["ada"], service_workers="block")

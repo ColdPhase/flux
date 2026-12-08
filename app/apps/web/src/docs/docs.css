@@ -139,6 +139,11 @@
 .doc-prose ul > li::before { content: "•"; display: inline-block; width: 1.5em; margin-left: -1.5em; color: var(--t1); }
 .doc-prose ol > li::marker { color: var(--t1); }
 .doc-prose li { margin: 0; }
+/* A task list in a Markdown file (#1663): its box stands where the bullet would, read only. */
+.doc-prose ul > li.doc-check::before { display: none; }
+.doc-prose li.doc-check > .doc-check__box { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+  margin: 0 calc(1.5em - 14px) 0 -1.5em; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--oninv); vertical-align: -2px; }
+.doc-prose li.doc-check > .doc-check__box[aria-checked="true"] { background: var(--inv); box-shadow: none; }
 .doc-prose blockquote { margin-left: 0; margin-right: 0; padding: 8px 14px; border-left: 2px solid var(--line2); border-radius: 0 5px 5px 0; background: var(--sub); color: var(--t2); }
 .doc-prose code { padding: 1px 5px; border-radius: 4px; background: var(--sub); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); font-size: 0.86em; }
 .doc-prose pre { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sub); overflow-x: auto; line-height: 1.65; }
@@ -148,7 +153,7 @@
 .doc-table { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--r-card); background: var(--el); box-shadow: var(--sh-card); }
 .doc-table:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .doc-prose table { width: 100%; border-collapse: collapse; font-size: var(--fs-base); line-height: 1.5; }
-.doc-prose th, .doc-prose td { min-width: 6.5rem; padding: 10px 14px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; color: var(--t1); overflow-wrap: break-word; }
+.doc-prose th, .doc-prose td { min-width: 6.5rem; padding: 10px 14px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; color: var(--t1); overflow-wrap: break-word; word-break: normal; }
 /* On a small phone a three-column table fits the card, so its last column is not cut at the edge (#1374). */
 @media (max-width: 400px) { .doc-prose th, .doc-prose td { min-width: 5.5rem; padding-inline: 10px; } }
 .doc-prose th { border-top: 0; background: var(--sub); font-size: var(--fs-sm); font-weight: 500; color: var(--t3); }

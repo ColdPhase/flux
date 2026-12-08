@@ -239,7 +239,7 @@ export async function buildApp(config: ServerConfig, migrationsDir = 'packages/d
   await app.register(fileRoutes, { db, sessions: identity, storage: fileStorage, pictures, videoBytes: config.files.videoBytes, poster: (bytes) => pictures.poster(bytes) });
   await app.register(pictureRoutes, { db, sessions: identity, storage: fileStorage, renderer: pictures });
   await app.register(conversationRoutes, { db, sessions: identity, storage: fileStorage });
-  await app.register(linkPreviewRoutes, { db, sessions: identity, config: config.linkPreviews });
+  await app.register(linkPreviewRoutes, { db, sessions: identity, config: config.linkPreviews, publicOrigin: identityConfig.publicOrigin });
   await app.register(messagePlaceRoutes, { db, sessions: identity });
   await app.register(workRoutes, { db, sessions: identity, storage: fileStorage });
   await app.register(workReadRoutes, { db, sessions: identity });

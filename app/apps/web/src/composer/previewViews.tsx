@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '../ui';
-import { MessageText } from '../app/MessageText';
+import { MarkdownDocument } from '../docs/MarkdownDocument';
 import { TABLE_COLUMNS, cellText, markdownChunk, type JsonErrorModel, type JsonModel, type MarkdownModel, type TableModel, type TextModel } from './previewParse';
 
 // The text views of a file preview (C-60, #1252): plain text and source, pretty JSON and CSV/TSV tables. Only the lines or rows in view
@@ -176,8 +176,9 @@ export const hiddenColumns = (model: TableModel) => model.columns > TABLE_COLUMN
 export const tableRows = (model: TableModel) => Math.max(0, model.rowStart.length - 2);
 
 /**
- * Markdown drawn by the message renderer (#1247): bold, italic, code, lists and quotes; a web address is a link that opens a new tab with
- * `noopener`; an image or HTML stays as typed, so nothing loads. Chunks out of view are empty boxes of their last height.
+ * Markdown drawn as a document, as the Wiki page reads (#1663, MarkdownDocument): headings, tables, links, rules, task lists, code and
+ * quotes; a web address is a link that opens a new tab with `noopener`; an image is a link to it and HTML stays as typed, so nothing loads.
+ * Chunks out of view are empty boxes of their last height.
  */
 /** A chunk's rows before it is drawn: its lines, or its characters over a reading line (a 4,000-character line is many rows). */
 const estimatedRows = (model: MarkdownModel, index: number) => Math.max(model.lines[index]!, Math.ceil((model.ends[index]! - model.starts[index]!) / 120));
@@ -212,9 +213,9 @@ export function MarkdownView({ model, label }: { model: MarkdownModel; label: st
   const chunks: ReactNode[] = [];
   for (let i = 0; i < count; i++) {
     const drawn = shown.has(i);
-    chunks.push(<div key={i} data-chunk={i} data-drawn={drawn} className="message-body file-viewer__chunk"
+    chunks.push(<div key={i} data-chunk={i} data-drawn={drawn} className="doc-prose file-viewer__chunk"
       style={drawn ? undefined : { height: heights.get(i) ?? `calc(${estimatedRows(model, i)} * var(--fs-base) * var(--lh))` }}>
-      {drawn ? <MessageText body={markdownChunk(model, i)} /> : null}
+      {drawn ? <MarkdownDocument text={markdownChunk(model, i)} /> : null}
     </div>);
   }
   return <div ref={scroller} className="file-viewer__scroll file-viewer__markdown" tabIndex={0} role="region" aria-label={label}>{chunks}</div>;

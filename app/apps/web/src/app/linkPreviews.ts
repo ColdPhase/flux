@@ -26,7 +26,8 @@ export function useLinkPreviews(projectId: string, messageId: string | null, bod
   const key = messageId && UUID.test(messageId) ? `${projectId}/${messageId}` : null;
   const [loaded, setLoaded] = useState<{ key: string; cards: Map<string, LinkPreviewCard> } | null>(null);
   useEffect(() => {
-    if (!key || known.has(key) || !messageLinkUrls(body).length) return undefined;
+    // Only another site's address is asked about: this Flux's own are chips (#1647), which the server never fetches.
+    if (!key || known.has(key) || !messageLinkUrls(body, window.location.origin).length) return undefined;
     const controller = new AbortController();
     turn(() => (controller.signal.aborted ? Promise.reject(new DOMException('', 'AbortError')) : request<MessageLinkPreviews>(messageLinkPreviewsPath(projectId, messageId!), { signal: controller.signal })))
       .then((result) => {

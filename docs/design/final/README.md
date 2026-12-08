@@ -232,7 +232,10 @@ looks ugly"):
   words 1.5em in, in `--t2`; the line under a heading is a short step, not a whole empty line. A version's banner puts its links in a row
   of their own under the sentence. The title's chevron follows its last word. **A line is a line** (round 15 new P3-e): the page is written
   line by line where it is read, so a saved version, History's comparison and an old version's reader keep each line on its own line (the
-  server renders a line break as a break), never "Turn on oven 2. Put the bread…" run together.
+  server renders a line break as a break), never "Turn on oven 2. Put the bread…" run together. **A list inside a quote** (`> - item`,
+  [#1664](https://github.com/ColdPhase/flux/issues/1664)) is drawn as any list, inside the quote: its "•" or "1." hangs at the quote's
+  text edge, inside the bar and on its `--sub` fill, its words 1.5em further in, and the raw `*`/`-` never shows while the line is not
+  being written.
 - **The map:** a label sits on a free part of its own line, never on another label or under a thought; a line with no free part (two
   thoughts side by side) keeps its label at its middle, raised over the thoughts' edges, never hidden; the selection's actions never lie
   over another thought (they slide beside it, or rise above it) and never under the map's floating header: where they would lie under it
@@ -1196,6 +1199,12 @@ These functional rules from UI116-4 remain required:
     bottom bar's hover) only on hover and press, its 44 px target kept, in the photo viewer too. Previous and Next keep their
     round fill, because they stand on the photo. The bottom bar holds Download; nothing else
     takes its place.
+  - **A Markdown file reads as a Wiki page** ([#1663](https://github.com/ColdPhase/flux/issues/1663)): the Wiki's prose on the sheet,
+    with its headings, tables (the Wiki's table card, bold and links in the cells), links, rules, lists, task lists (a read-only 14 px box
+    where the bullet would be: a `--t3` outline, or `--inv` with an `--oninv` tick when done), code and quotes, in a space, a thread and a direct message alike. It is read with the Wiki page's own
+    Markdown parser and drawn by React from that parse, never as HTML (C-60): raw HTML and a script are the file's words, an image is a
+    link to its address (nothing is fetched), and only `http(s)` and `mailto` addresses are links, opening a new tab. **View source**
+    shows the file's exact text. A chat message keeps its own small subset (below); only the file is a document.
   - **The stage** holds the file on one page sheet: `--el` with `--t1` text, radius `--r`, the
     reading column wide (`--col`) for text and Markdown and up to 1200 px for tables, HTML and PDF.
     On the phone the sheet fills the stage edge to edge without a radius. HTML keeps a white page,
@@ -1288,7 +1297,7 @@ words and the conversation header follow sections 2 and 4.
 
 Founder pick, Hubert, 2026-11-10 ([#1247](https://github.com/ColdPhase/flux/issues/1247)). One
 renderer (`app/MessageText.tsx`) draws the words of a message in a space, a thread, a task's
-discussion, a direct message, an agent's chat and an assistant's answer; a later surface that shows the same text (a Markdown file preview, #1252) reuses it. It
+discussion, a direct message, an agent's chat and an assistant's answer. (A Markdown file is not a message: it reads as a Wiki page, #1663, § 6.) It
 draws a small subset, from the stored Markdown text, with existing tokens only; nothing else in
 a message is formatted and there is no formatting toolbar.
 
@@ -1309,6 +1318,15 @@ a message is formatted and there is no formatting toolbar.
 - In your own message, whose bubble is the `--own` grey, code and a code block sit on `--el` so
   they still read as a block; elsewhere they sit on `--sub`.
 - A one-line preview (the DM list, a notification, Copy text) shows the words without the marks.
+- **An address of this Flux is the chip of what it opens** ([#1647](https://github.com/ColdPhase/flux/issues/1647)), never a raw
+  address with a web card: a Wiki page's, a task's or a decision's Copy link, a message's, a space's or a direct conversation's address
+  (any address on the instance's own host and port, over http or https) is a reference chip on the text's baseline, like `#4` and
+  `[[Page]]`: the kind's icon (`doc`, `tasks`, `flag`, `chat`, `grid`) and the title read with the reader's own access ("#12 Fit the gateway", the page's title,
+  the space's name, "Message in Tool library", the direct conversation's name), ending in "…" at the text's width. It opens inside Flux.
+  What the reader may not open is a quiet chip of its kind alone ("Wiki page", "Task", "Decision", "Space") in `--t2`, not a link, with
+  nothing of it. Any other page of Flux (its settings, a list) is a plain link that opens inside it; a path that a link would open as
+  another site (`https://flux.example//other.example`) stays the plain address it is. The stored text keeps the address; the server
+  never fetches its own pages, so they take none of a message's three web cards.
 - Keys: `Ctrl/⌘ B` and `Ctrl/⌘ I` wrap the selected words in the composer (and in editing a
   message) and take the marks off again; nothing selected puts the pair of marks down with the
   caret between them. The hint under the composer is unchanged.
@@ -2146,6 +2164,25 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   switcher.
 - You edit on the rendered page, and versions save by themselves. Live co-editing shows the other
   person's cursor and name.
+- **A table is written cell by cell, where it is read** ([C-78](../../product/decisions.md),
+  [#1666](https://github.com/ColdPhase/flux/issues/1666), [#1646](https://github.com/ColdPhase/flux/issues/1646)). The table stays the
+  reader's card (`.doc-table`: `--el`, `--r-card`, `--sh-card`, the heading row on `--sub`) while it is written; it never turns into
+  pipes. Every cell shows its words formatted (bold, italic, strikethrough, code, links and references), as the reader shows them.
+  A word in a cell is never split: a table wider than the page (four columns on a 390 px phone) scrolls sideways inside its card.
+  **Click a cell** to write in it: the cell carries the field's 2 px `--ring` inside its edge, its caret is where the click was, and only
+  that cell shows its marks (`**`) while it is written. **Drag across cells** to select their words and copy them; that writes nothing.
+  **Keys:** Tab and Shift-Tab go to the next and the previous cell (Tab in the last cell adds a row); Enter goes to the cell below (in
+  the last row it adds a row); the arrows (and a word step) leave a cell at its edge for the cell beside it, and leave the table above
+  its first row or below its last; Select all, the start and the end (Ctrl/Cmd+A, Ctrl+Home/End) are the cell's, and Backspace or
+  Delete at its edge deletes nothing; Esc leaves the table to the line under it (a line is added when the table ends the page). A caret coming from the
+  line above or below (arrows, Backspace, a click beside the card) goes into the first or the last cell, so no line is ever joined to a
+  row; words typed on the blank line under the card start a paragraph of their own, a blank line kept between them (a line right under
+  a table would be one more row of it). **The table's ⋯** sits at the heading row's right end, quiet until the table is hovered or written in (always shown on a touch
+  screen): **Add row** (at the end), **Add column** (at the right) and **Edit as Markdown**, which shows the table's own text in mono
+  on its lines until the caret leaves it. A cell is one line of its row: a line break typed or pasted becomes a space and a `|` is kept
+  as `\|`, so the row keeps its columns. The page's Markdown changes only by what was typed, character for character on that row's line
+  (no re-padding of other cells), so two people writing in two cells of one table both keep their words, and Undo takes back the
+  page's last change as anywhere else on the page. The same on the phone (a tap writes in the cell).
 - **The save line is calm** (founder check, Hubert 2026-11-17: it flickered and jumped at every key). What is typed is kept
   in the tab from the first key, so while the person writes the line keeps "Saved · just now" (its time moving on quietly) and
   never swaps to "Saving…" at a key. "Saving…" shows only once text has waited about a second with no save finished; a problem
