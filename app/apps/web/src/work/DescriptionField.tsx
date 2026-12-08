@@ -2,12 +2,13 @@ import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react
 import { createPortal } from 'react-dom';
 import { WORK_LIMITS } from '@flux/contracts';
 import { Button, MEDIA, useMediaQuery } from '../ui';
-import { MarkdownBlocks } from '../app/MarkdownBlocks';
-import type { NamedPerson } from '../app/MessageText';
+import { MarkdownDocument } from '../docs/MarkdownDocument';
+import { glue, useReferenceChips, type NamedPerson } from '../app/MessageText';
 import { GrowingTextarea } from '../ui/GrowingTextarea';
 
 /**
- * A task's description, as Markdown (#1671, C-81): drawn as formatted text with its line breaks and chips, and edited where it is read.
+ * A task's description, as Markdown (#1671, C-81): drawn by the one document renderer (MarkdownDocument, #1663: the Wiki's reading, as a
+ * Markdown file is) with its line breaks and a message's chips, and edited where it is read.
  * A click on it, its Edit or "Add a description" (when empty) opens the raw Markdown as a growing field with Save and Cancel; Esc cancels,
  * ⌘/Ctrl+Enter or leaving the field saves, at the version the person saw (the panel's `onSave`). The field stays open with the person's text
  * until the save is confirmed, so a refused or conflicting save can be tried again. On the phone's sheet a long description shows its first
@@ -36,6 +37,9 @@ export function DescriptionField({ value: stored, editable, people, addSlot, onE
   const [overflows, setOverflows] = useState(false);
   const text = useRef<HTMLDivElement>(null);
   const clamped = phone && !expanded;
+  const chips = useReferenceChips({ people });
+  // A chip keeps the punctuation it touches on its line, as in a message.
+  const words = (run: string, key: string) => glue(chips(run, key), key);
   // Whether the first lines hide more: measured with the clamp on, and again when the words or the window change.
   useLayoutEffect(() => {
     const node = text.current;
@@ -111,7 +115,7 @@ export function DescriptionField({ value: stored, editable, people, addSlot, onE
     <div className="wd-desc" data-clamped={clamped && overflows ? '' : undefined}>
       {/* The words are the target of a click that edits; the keyboard reaches the same through Edit below. */}
       <div ref={text} className={`wd-desc__text${clamped ? ' wd-desc__text--clamped' : ''}${editable ? ' wd-desc__text--editable' : ''}`} onClick={press}>
-        <MarkdownBlocks markdown={value} people={people} />
+        <div className="doc-prose wd-desc__doc"><MarkdownDocument text={value} words={words} headingLevel={4} /></div>
       </div>
       {(phone && (overflows || expanded)) || editable ? (
         <div className="wd-desc__acts">

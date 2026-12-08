@@ -482,3 +482,13 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 @media (pointer: coarse) { .wd-addsub__field { min-height: 44px; } }
 .wd-partof { max-width: 100%; }
 .wd-partof__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The description is the one document renderer's prose (`.doc-prose`, MarkdownDocument, #1663) at the panel's size: its headings are h4 to h6
+   under the panel's own, and its blocks sit closer than a Wiki page's (C-81). */
+.wd-desc .wd-desc__doc { font-size: var(--fs-md); line-height: 1.6; }
+.wd-desc .wd-desc__doc > * + * { margin-top: var(--s-2); }
+.wd-desc .wd-desc__doc > * + :is(h4, h5, h6) { margin-top: var(--s-3); }
+.wd-desc .wd-desc__doc > :is(h4, h5, h6) + * { margin-top: var(--s-1); }
+.wd-desc .wd-desc__doc h4 { font-size: var(--fs-lg); }
+.wd-desc .wd-desc__doc :is(h5, h6) { font-size: var(--fs-md); }
+.wd-desc .wd-desc__doc pre { padding: var(--s-2) var(--s-3); }
+.wd-desc .wd-desc__doc hr { margin: var(--s-3) 0; }

@@ -30,7 +30,7 @@ const URL_TOKEN = LINK_URL_SOURCE;
  * A long address breaks after its separators (`/`, `_`, `#`, `?`, `&`, `=`, `.`, `-`), never inside a word ("Soil_m / oisture"; visual
  * review 2026-11-17). `<wbr>` adds no character, so copying the link copies the address as written.
  */
-export function breakable(url: string): ReactNode {
+function breakable(url: string): ReactNode {
   const parts = url.split(/(?<=[/_#?&=.-])(?=[^/_#?&=.-])/u);
   return parts.length < 2 ? url : parts.map((part, index) => <Fragment key={index}>{index ? <wbr /> : null}{part}</Fragment>);
 }
@@ -68,7 +68,7 @@ export function glue(parts: ReactNode[], keyPrefix: string): ReactNode[] {
 }
 /** The elements `glue` keeps together with their punctuation: the chips and the code spans of a text. */
 const gluable = new WeakSet<object>();
-export const mark = <T extends object>(element: T): T => { gluable.add(element); return element; };
+const mark = <T extends object>(element: T): T => { gluable.add(element); return element; };
 
 /**
  * What turns a run of plain text into its chips and links: `@person`, `#4`, `[[Page]]`, a web address and, when asked, `[3]` (#1671: a task's description

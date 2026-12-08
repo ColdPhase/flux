@@ -1336,9 +1336,12 @@ a message is formatted and there is no formatting toolbar.
   message) and take the marks off again; nothing selected puts the pair of marks down with the
   caret between them. The hint under the composer is unchanged.
 - The agent's brief allows exactly this subset ([assistant](../../product/assistant.md), AG-4).
-- **A task's description is a longer text and has a larger subset** (`app/MarkdownBlocks.tsx`, C-81): headings, bold, italic, strikethrough, code and
-  code blocks, lists (also checklists `- [ ]`, drawn as boxes that are not controls), quotes, rules and links to web and mail addresses; an image is a
-  link; HTML is text. It is drawn as React elements from the parsed Markdown, never as HTML, and its chips are the message's.
+- **A task's description is a document, not a message** (C-81): it is drawn by the one document renderer a Markdown file reads with
+  (`docs/MarkdownDocument.tsx`, #1663): headings, bold, italic, strikethrough, code and code blocks, lists (also checklists `- [ ]`, boxes that are
+  not controls), quotes, rules, tables and links to web and mail addresses; an image is a link; HTML is text; never HTML from the text. Two options
+  are the description's: its text runs get the message's chips (`#4`, `[[Page]]`, people, an address of this Flux), and its `#` is an h4 under the
+  panel's own headings, at the panel's text size. A bracket that links nowhere is the text typed (`[[Page]]` stays whole for its chip), and past 16
+  levels of quotes, lists, marks or links the rest is the text as typed, so no text can stop the panel from opening.
 - **A field that grows with its words** (a composer, Create's text and details, a message being edited, the description) is one hook, `useAutoGrow`
   (#1668): where the browser knows `field-sizing: content` (Chrome and Edge 123, Firefox 152, Safari 26.2; MDN browser-compat-data, read 2026-12-08) it does
   the work; where it does not (older versions of each) the hook sets the height from the text, up to the field's maximum, so there is no
