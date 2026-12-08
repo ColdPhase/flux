@@ -138,6 +138,21 @@ class WikiTree(unittest.TestCase):
         return [item["title"] for item in sorted((item for item in self.call(page, "GET", f"/api/v1/projects/{self.project_id}/docs?limit=100")["items"]
                                                    if item["parentId"] is None), key=lambda item: (item["position"], item["title"]))]
 
+    def listed(self, page: Page, title: str) -> dict:
+        """A page as the space's list reads it now."""
+        items = self.call(page, "GET", f"/api/v1/projects/{self.project_id}/docs?limit=100")["items"]
+        return next(item for item in items if item["id"] == self.ids[title])
+
+    def settle(self, page: Page, read, expected, what: str) -> None:
+        """Waits, by reading the API, until `read()` is `expected`: a move is made on the server a moment after the tree shows it.
+        (A read in the page, `page.wait_for_function` over a fetch, does not wait: it returns the Promise at once.)"""
+        deadline = time.time() + 10
+        value = read()
+        while value != expected and time.time() < deadline:
+            page.wait_for_timeout(100)
+            value = read()
+        self.assertEqual(value, expected, what)
+
     def blur(self, page: Page) -> None:
         page.evaluate("document.activeElement && document.activeElement.blur()")
 
@@ -319,13 +334,13 @@ class WikiTree(unittest.TestCase):
         moved = self.row(page, "Tool list")
         expect(moved).to_have_attribute("aria-level", "2")
         expect(self.row(page, "Safety and repairs")).to_have_attribute("aria-expanded", "true")
-        page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Tool list']}').then((r) => r.json()).then((d) => d.parentId === '{self.ids['Safety and repairs']}')")
+        self.settle(page, lambda: self.doc(page, "Tool list")["parentId"], self.ids["Safety and repairs"], "the move reached the server")
         after = self.doc(page, "Tool list")
         self.assertEqual((after["version"], after["body"], after["title"]), (before["version"], before["body"], before["title"]), "a move makes no version")
         # Undo puts it back where it was: top level, between Safety and repairs and Volunteer rota.
         toast.get_by_role("button", name=re.compile("^Undo")).click()
         expect(moved).to_have_attribute("aria-level", "1")
-        page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Tool list']}').then((r) => r.json()).then((d) => d.parentId === null)")
+        self.settle(page, lambda: self.doc(page, "Tool list")["parentId"], None, "Undo reached the server")
         order = self.top_level(page)
         self.assertEqual(order[order.index("Safety and repairs") + 1], "Tool list", f"{order} · the page itself: parentId {self.doc(page, 'Tool list')['parentId']}")
         self.assertEqual(self.doc(page, "Tool list")["version"], before["version"])
@@ -356,19 +371,17 @@ class WikiTree(unittest.TestCase):
         rota.drag_to(self.row(page, "Opening checklist"), target_position={"x": 120, "y": 16})
         expect(page.locator(".ui-toast").filter(has_text="Moved “Volunteer rota” under “Opening checklist”.")).to_be_visible()
         expect(self.row(page, "Volunteer rota")).to_have_attribute("aria-level", "2")
-        page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Volunteer rota']}').then((r) => r.json()).then((d) => d.parentId === '{self.ids['Opening checklist']}')")
+        self.settle(page, lambda: self.doc(page, "Volunteer rota")["parentId"], self.ids["Opening checklist"], "the drop reached the server")
         # Between rows: the top quarter of the first row puts it first at the top level.
         self.row(page, "Volunteer rota").drag_to(self.row(page, "Lending rules"), target_position={"x": 120, "y": 3})
         expect(page.locator(".ui-toast").filter(has_text="Moved “Volunteer rota” to the top level.")).to_be_visible()
         expect(self.tree(page).get_by_role("treeitem").first).to_have_text("Volunteer rota")
-        page.wait_for_function(f"() => fetch('/api/v1/projects/{self.project_id}/docs?limit=100').then((r) => r.json())"
-                               f".then((d) => d.items.find((i) => i.id === '{self.ids['Volunteer rota']}')).then((i) => i.parentId === null && i.position === 0)")
+        self.settle(page, lambda: (self.listed(page, "Volunteer rota")["parentId"], self.listed(page, "Volunteer rota")["position"]), (None, 0), "first at the top level")
         self.assertEqual(self.top_level(page)[0], "Volunteer rota")
         # And back after Tool list, by dropping on the lower quarter of its row.
         self.row(page, "Volunteer rota").drag_to(self.row(page, "Tool list"), target_position={"x": 120, "y": 29})
         expect(page.locator(".ui-toast").filter(has_text="Moved “Volunteer rota”.")).to_be_visible()
-        page.wait_for_function(f"() => fetch('/api/v1/projects/{self.project_id}/docs?limit=100').then((r) => r.json())"
-                               f".then((d) => d.items.find((i) => i.id === '{self.ids['Volunteer rota']}')).then((i) => i.position > 0)")
+        self.settle(page, lambda: self.listed(page, "Volunteer rota")["position"] > 0, True, "no longer first")
         order = self.top_level(page)
         self.assertEqual(order[order.index("Tool list") + 1], "Volunteer rota")
 
@@ -564,9 +577,9 @@ class WikiTree(unittest.TestCase):
         places.get_by_role("button", name="Top level").tap()
         toast = page.locator(".ui-toast").filter(has_text="Moved “Deposits” to the top level.")
         expect(toast).to_be_visible()
-        page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Deposits']}').then((r) => r.json()).then((d) => d.parentId === null)")
+        self.settle(page, lambda: self.doc(page, "Deposits")["parentId"], None, "the move reached the server")
         toast.get_by_role("button", name=re.compile("^Undo")).tap()
-        page.wait_for_function(f"() => fetch('/api/v1/docs/{self.ids['Deposits']}').then((r) => r.json()).then((d) => d.parentId === '{self.ids['Lending rules']}')")
+        self.settle(page, lambda: self.doc(page, "Deposits")["parentId"], self.ids["Lending rules"], "Undo reached the server")
 
 
     # ---------------------------------------------------------------- the keyboard, the tablet's rail and a large tree
