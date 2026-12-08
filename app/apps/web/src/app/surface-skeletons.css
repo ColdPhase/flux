@@ -15,10 +15,8 @@
 .wd-skeleton__row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; height: 42px; }
 .wd-skeleton__row i:first-child { width: 56px; }
 .wd-skeleton__row i:last-child { width: 55%; }
-.wd-skeleton__actions { display: flex; align-items: center; gap: 12px; height: 32px; margin-top: 14px; }
-.wd-skeleton__actions i { width: 72px; }
-/* A touch screen's 44 px targets (work/work.css: `.wd-state`, the small buttons) make a property row 47 px and the action row 44 px high. */
-@media (pointer: coarse) { .wd-skeleton__row { height: 47px; } .wd-skeleton__actions { height: 44px; } }
+/* A touch screen's 44 px targets (work/work.css: `.wd-state`) make a property row 47 px high. */
+@media (pointer: coarse) { .wd-skeleton__row { height: 47px; } }
 .wd-skeleton__sec { display: grid; gap: 14px; margin-top: 22px; }
 .wd-skeleton__sec i:first-child { width: 80px; }
 .wd-skeleton__sec i:last-child { width: 70%; }

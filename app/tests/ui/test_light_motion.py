@@ -243,7 +243,7 @@ class LightMotionJourney(unittest.TestCase):
         """Used to be a blink (#863 rule 6), then a 373 px skeleton with a button of its own under the 341 px dialog that shrank to 340 when the content came,
         and on a phone a list that moved 58 px when the row of scope chips arrived. One dialog and one scrim that only rises, at the size the content has, its
         list where the real list is, with the close control where the real one is: with no recent places (a hint stands in the list), with two, and on a phone."""
-        for label, visits, phone in (("no recent places", (), False), ("two recent places", ("tasks", "map"), False), ("phone", (), True)):
+        for label, visits, phone in (("no recent places", (), False), ("two recent places", ("tasks", "docs"), False), ("phone", (), True)):
             with self.subTest(case=label):
                 seen = self.first_k(visits, phone=phone)
                 was, now = seen["before"], seen["after"]

@@ -36,8 +36,9 @@ BUDGET = {
     "Inbox → Home": (4, 0),
     "Home → a space (Conversation)": (8, 0),
     "Conversation → Tasks": (8, 0),
-    # The map went with C-75 (#1688); Tasks → Wiki keeps the budget Map → Wiki had.
-    "Tasks → Wiki": (5, 0),
+    # The map went with C-75 (#1688), so Tasks leads straight to the Wiki (measured 2026-12-08: the page, its live room and enrolment, its
+    # change lines, the space's task summary the Map view used to have read, and needs-you).
+    "Tasks → Wiki": (6, 0),
     "Wiki → Conversation": (7, 0),
     "Conversation → another space": (8, 0),
     "another space → My tasks": (5, 0),

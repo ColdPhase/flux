@@ -351,8 +351,8 @@ class CreateWindow(unittest.TestCase):
         self.at_rest(page)
         tablist = window.get_by_role("tablist", name="Create")
         tabs = tablist.get_by_role("tab")
-        self.assertEqual(tabs.count(), 5)
-        # #1561: five words do not fit beside Close at equal widths on 320 px, so Close moves to the line below and the five kinds take the whole row at their
+        self.assertEqual(tabs.count(), 4, "Task, Decision, Page and Space: Thought went with the map (C-75)")
+        # #1561: the words do not fit beside Close at equal widths on 320 px, so Close moves to the line below and the kinds take the whole row at their
         # own words' width: none is narrower than its word, cut at the bar's edge or scrolled away, and Close is whole and 44 px.
         bar = tablist.bounding_box()
         close = window.get_by_role("button", name="Close", exact=True).bounding_box()
