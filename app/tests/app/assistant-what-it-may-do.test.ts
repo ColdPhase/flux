@@ -319,15 +319,15 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     assert.equal((await scene.taskRow(theirs.id)).title, 'Jonas keeps this');
   });
 
-  test('a local client waits like the assistant: Ask me first, a deletion, others\' things and a task for someone else wait', async () => {
+  test('a local client waits like the assistant: Ask me first, a deletion and others\' things wait; a task for someone else is made at once (#1656)', async () => {
     const other = (expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/agents`, { body: { name: 'Ada review laptop', owner: 'self' } }), 201) as { id: string }).id;
     const client = await agentConnection(pool, scene.owner.browser, other, [scene.place.id]);
     const call = (name: string, args: Record<string, unknown>) => client.tool(name, { projectId: scene.place.id, clientCommandId: randomUUID(), sources: [], ...args });
     const create = (task: Record<string, unknown>) => call('flux_create_task', { task });
     const waits = (message: Parameters<typeof text>[0]) => /^Waiting for /.test(text(message));
 
-    assert.ok(waits(await create({ title: 'For Jonas from a client', owner: scene.peer.id })));
-    assert.equal((await titled('For Jonas from a client')).length, 0);
+    assert.ok(toolValue(await create({ title: 'For Jonas from a client', owner: scene.peer.id })).workId, 'one set of rules: a task for Jonas is made, his');
+    assert.deepEqual((await titled('For Jonas from a client')).map((task) => task.owner_user_id), [scene.peer.id]);
     const theirs = await scene.task(scene.peer, 'Jonas owns this');
     assert.ok(waits(await call('flux_update_task', { workId: theirs.id, expectedVersion: theirs.version, changes: { title: 'Changed by a client' } })));
     assert.equal((await scene.taskRow(theirs.id)).title, 'Jonas owns this');
