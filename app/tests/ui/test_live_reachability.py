@@ -719,5 +719,59 @@ class ReachabilityRows(LiveBase):
         self.assert_app_interactive(guest)
 
 
+    def test_18_phone_screen_pinch_zooms_double_tap_fits_and_full_screen_keeps_the_strip(self) -> None:
+        # The phone's way to the screen's zoom (C-87, #1707): two fingers zoom, a double tap fits again, there are no zoom buttons; full screen on a
+        # phone that has it keeps the strip's microphone, camera and Leave. Fingers are pointer events of the touch kind, as the browser sends them.
+        host = self.start_host()
+        self.share_host_screen(host)
+        guest = self.guest_join("chromium", phone=True)
+        self.put_off_shared_screen(guest)
+        header = guest.locator("header.top, header.phead")
+        view = guest.get_by_role("region", name="Call view")
+        header.get_by_role("button", name="In call", exact=True).tap()
+        expect(view).to_be_visible()
+        view.get_by_role("radio", name="Speaker").tap()
+        screen = view.locator(".lv-big .lv-screen")
+        expect(screen).to_be_visible()
+        guest.wait_for_function(VIDEO_DECODED, timeout=60000)
+        pane = view.locator(".lv-stage__view")
+        fit = view.get_by_role("button", name="Fit")
+        expect(fit).to_have_attribute("aria-pressed", "true")
+        fingers = """(el, spread) => {
+          const box = el.getBoundingClientRect();
+          const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+          const fire = (type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: id, isPrimary: id === 1, clientX: x, clientY: y }));
+          fire('pointerdown', 1, cx - 40, cy); fire('pointerdown', 2, cx + 40, cy);
+          for (let step = 1; step <= 8; step++) { fire('pointermove', 1, cx - 40 - step * spread, cy); fire('pointermove', 2, cx + 40 + step * spread, cy); }
+          fire('pointerup', 2, cx + 40 + 8 * spread, cy); fire('pointerup', 1, cx - 40 - 8 * spread, cy);
+        }"""
+        pane.evaluate(fingers, 10)
+        expect(fit).to_have_attribute("aria-pressed", "false")
+        percent = int(view.locator(".lv-zoom__pct").text_content().strip().rstrip("%"))
+        self.assertGreater(percent, 0)
+        shot(guest, "live-callview-phone-chromium-pinched")
+        taps = """(el) => {
+          const box = el.getBoundingClientRect();
+          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+          const fire = (type) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: x, clientY: y }));
+          fire('pointerdown'); fire('pointerup'); fire('pointerdown'); fire('pointerup');
+        }"""
+        pane.evaluate(taps)
+        expect(fit).to_have_attribute("aria-pressed", "true")
+        expect(view.get_by_role("group", name="Zoom")).to_be_hidden()
+        # Full screen holds the strip and the call view; the microphone, camera and Leave stay where they are, and it ends with the share.
+        bar = self.bar(guest)
+        before = bar.locator(".lv-row").bounding_box()
+        view.get_by_role("button", name="Full screen").tap()
+        guest.wait_for_function("() => !!document.fullscreenElement")
+        expect(bar.get_by_role("button", name="Leave", exact=True)).to_be_visible()
+        self.assertEqual(bar.locator(".lv-row").bounding_box()["height"], before["height"])
+        shot(guest, "live-callview-phone-chromium-full-screen")
+        view.get_by_role("button", name="Exit full screen").tap()
+        guest.wait_for_function("() => !document.fullscreenElement")
+        view.get_by_role("button", name="Back to work").tap()
+        expect(view).to_be_hidden()
+
+
 if __name__ == "__main__":
     unittest.main()
