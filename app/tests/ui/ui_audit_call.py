@@ -105,10 +105,20 @@ class CallScreens(LiveBase):
                 jonas.wait_for_function("() => { const v = document.querySelector('.lv-prev video, .lv-prev__sheet video'); return !!v && v.videoWidth > 0; }", timeout=20000)
                 jonas.wait_for_timeout(800)
                 self.capture(jonas, f"{theme}-{win}-preview-camera-on")
-                if win in ("1440", "390"):
+                if win == "1440":
                     choose(pane.get_by_role("combobox", name="Background"), label="Blur")
                     expect(pane.get_by_text("Getting the background ready…")).to_have_count(0, timeout=90000)
                     jonas.wait_for_timeout(1500)
+                    self.capture(jonas, f"{theme}-{win}-preview-blur")
+                elif win == "390":  # the phone's Background row opens the Camera choice's sheet
+                    self.press(pane.get_by_role("button", name=re.compile("^Background")), touch)
+                    choice = jonas.get_by_role("dialog", name="Camera settings")
+                    self.press(choice.get_by_role("radio", name="Blur"), touch)
+                    expect(choice.get_by_text("Getting the background ready…")).to_have_count(0, timeout=90000)
+                    self.capture(jonas, f"{theme}-{win}-preview-blur-choice")
+                    self.press(choice.get_by_role("button", name="Close camera settings"), touch)
+                    expect(choice).to_have_count(0)
+                    jonas.wait_for_timeout(800)
                     self.capture(jonas, f"{theme}-{win}-preview-blur")
                 self.press(join_button(jonas), touch)
                 bar = self.bar(jonas)
