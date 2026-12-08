@@ -1,5 +1,11 @@
 # Research that changes a decision
 
+Open research for #1571, stage 0 of the platform plan #1537 (no decision yet): [modules a space turns on and plugins people or their AI
+build, 2026-12-08](research/modules-plugins-2026-12.md) measures what the removed map would need to return (439 files, nine tables, 10 of 52
+MCP tools), compares DeepSeek Harness, Mattermost, Rocket.Chat, Nextcloud, Obsidian, Directus, Notion, Slack, Linear, Matrix and MCP Apps on
+packaging, sandboxing, UI slots, data and upgrades, and recommends one module contract with declarative modules first, with nine questions
+for the founder.
+
 Open research beside #1437 (no decision yet): [one agent harness contract for every way of paying, 2026-11-13](research/agent-harness-2026-11.md)
 compares Claude Code, Codex, pi, opencode, Goose, Crush, Qwen Code and others for running every Flux agent with the same
 capabilities, with an offline probe of each, and recommends the vendor harness per model family plus pi behind one model gateway.
