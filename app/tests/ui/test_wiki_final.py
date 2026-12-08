@@ -372,19 +372,17 @@ class WikiFinal(unittest.TestCase):
         expect(menu).to_have_count(0)
         expect(more).to_be_focused()
 
-    def test_table_regions_never_reparse_literal_attribute_text(self) -> None:
+    def test_an_earlier_versions_table_never_reparses_literal_attribute_text(self) -> None:
+        # #1663, C-60: an earlier version is drawn by React from its Markdown (no server HTML), so raw HTML in a table cell or a link's title
+        # is the version's own words: it never becomes an element or an attribute.
         page = self.open(DESKTOP, "light")
         literal = '<table onmouseover="window.__tableAttributeExecuted = true"> literal </table>'
-        # Well-formed HTML may keep '<' in a quoted title while escaping its quotes.
-        # This response variant tests client composition, not a server-sanitizer bypass.
-        title = literal.replace('"', '&quot;')
-        rendered = (f'<p><a href="/inbox" title="{title}">Literal table title</a></p>'
-                    '<table><thead><tr><th>Part</th></tr></thead><tbody><tr><td>Probe</td></tr></tbody></table>')
+        markdown = f'A [Literal table link](/inbox "{literal.replace(chr(34), chr(39))}") in a sentence.\n\n| Part |\n| --- |\n| {literal} |\n'
 
         def reader(route):
             response = route.fetch()
             data = response.json()
-            data['html'] = rendered
+            data['body'] = markdown
             route.fulfill(response=response, json=data)
 
         def later(route):
@@ -394,13 +392,14 @@ class WikiFinal(unittest.TestCase):
             data['version'] = data['version'] + 1
             route.fulfill(response=response, json=data)
 
-        # A saved version is read as the server rendered it.
         page.route(re.compile(r'.*/api/v1/docs/' + re.escape(self.doc_id) + '$'), later)
         page.route(re.compile(r'.*/api/v1/docs/' + re.escape(self.doc_id) + '/versions/1$'), reader)
         page.goto(f"/projects/{self.project_id}/docs/{self.doc_id}/versions/1")
         prose = page.locator('.doc-prose')
-        expect(prose.get_by_role('link', name='Literal table title')).to_have_attribute('title', literal)
+        expect(prose.get_by_role('link', name='Literal table link')).to_have_attribute('href', '/inbox')
+        expect(prose.get_by_role('link', name='Literal table link')).not_to_have_attribute('title', re.compile('.'))
         expect(prose.locator('table')).to_have_count(1)
+        expect(prose.locator('td')).to_have_text(literal)
         expect(prose.locator('.doc-table')).to_have_count(1)
         expect(prose.locator('.doc-table')).to_have_attribute('role', 'region')
         expect(prose.locator('.doc-table')).to_have_attribute('tabindex', '0')

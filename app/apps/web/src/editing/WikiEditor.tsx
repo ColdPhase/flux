@@ -6,7 +6,11 @@ import { ChangeSet, Compartment, EditorSelection, EditorState, Prec, StateEffect
 import { Decoration, Direction, EditorView, RectangleMarker, drawSelection, keymap, layer, placeholder, type DecorationSet, type LayerMarker } from '@codemirror/view';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { DOC_LIMITS, docRef, type Doc, type DocMention, type DocVersion, type LiveDocBootstrap, type Project } from '@flux/contracts';
-import { Button, useToast } from '../ui';
+import { ApiError } from '../api/client';
+import { Button, MEDIA, useMediaQuery, useToast } from '../ui';
+import { CodeBar } from '../app/CodeBlock';
+import { useShellData } from '../app/data';
+import { createWork } from '../work/api';
 import { useAgentOwners } from '../agents/owners';
 import { LinkPicker, type PickedRef } from '../docs/LinkPicker';
 import { docUrl, getVersion } from '../docs/api';
@@ -18,9 +22,11 @@ import { EditorFileMarks, useEditorPageFiles } from '../docs/WikiFiles';
 import { PageGone, usePageGone } from '../docs/page-gone';
 import { takeHeldTyping } from '../docs/typeAhead';
 import { COLLABORATION_INK, shapeOfSlot, type PeerShape } from './color';
-import { RefHosts, headingsOf, livePreview, setRefData, workRefs } from './livePreview';
-import { tableEditing, writingInCell } from './tables';
-import { FileHosts, PageUploads, wikiFiles } from './wikiFiles';
+import { RefHosts, headingsOf, livePreview, setRefData, undoStop, workRefs } from './livePreview';
+import { tableEditing, writeInCell, writingInCell } from './tables';
+import { FileHosts, PageUploads, pickFilesForPage, wikiFiles } from './wikiFiles';
+import { closeMenu, insertMenu, insertRow, replaceSlash, slashRows, type InsertRow } from './insertMenu';
+import { InsertMenu, InsertSheet, TaskPicker, type PickedTask } from './InsertMenu';
 import { LocalWiki, needsSavedLook, settleKeptCopy } from './local-wiki';
 import { SharedWiki } from './wiki';
 import { decode64 } from './wire';
@@ -172,7 +178,7 @@ function newLine(view: EditorView) {
   view.dispatch(view.state.replaceSelection('\n'), { userEvent: 'input', scrollIntoView: true });
   return true;
 }
-const LIST_LINE = /^(\s*)(?:([-*+])|(\d+)([.)]))(\s+)|^(\s*>\s?)/;
+const LIST_LINE = /^(\s*)(?:([-*+])|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?|^(\s*>\s?)/;
 function continueBlock(view: EditorView) {
   const { state } = view;
   const range = state.selection.main;
@@ -184,7 +190,8 @@ function continueBlock(view: EditorView) {
     view.dispatch({ changes: { from: line.from, to: line.to, insert: '' }, userEvent: 'input' });
     return true;
   }
-  const prefix = match[6] ?? `${match[1]}${match[2] ?? `${Number(match[3]) + 1}${match[4]}`}${match[5]}`;
+  // A checklist item goes on with an open box (C-85), whatever the state of the one before.
+  const prefix = match[7] ?? `${match[1]}${match[2] ?? `${Number(match[3]) + 1}${match[4]}`}${match[5]}${match[6] ? '[ ] ' : ''}`;
   const insert = `\n${prefix}`;
   view.dispatch({ changes: { from: range.head, insert }, selection: { anchor: range.head + insert.length }, userEvent: 'input', scrollIntoView: true });
   return true;
@@ -272,6 +279,8 @@ function binding(source: Source): Extension {
   return [
     Prec.high(EditorView.domEventHandlers({ beforeinput: (event, view) => { if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') { event.preventDefault(); const found = yUndoManagerKeymap.find((item) => item.key === (event.inputType === 'historyUndo' ? 'Mod-z' : 'Mod-y')); history(found?.run, view); return true; } return false; } })),
     yCollab(source.text, null, { undoManager: source.undo }),
+    // An insert from "/" and a tick are each their own step of Undo (C-85).
+    undoStop.of(() => source.undo.stopCapturing()),
     keymap.of(yUndoManagerKeymap.map((item) => ({ ...item,
       run: (view: EditorView) => history(item.run, view),
       shift: item.shift ? (view: EditorView) => history(item.shift, view) : undefined,
@@ -336,7 +345,14 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   const [title, setTitle] = useState(doc.title);
   const [view, setView] = useState<EditorView | null>(null);
   const [revision, setRevision] = useState(0);
-  const [picker, setPicker] = useState<{ top: number; left: number } | null>(null);
+  const [picker, setPicker] = useState<{ top: number; left: number; slash?: { from: number; to: number } } | null>(null);
+  const phone = useMediaQuery(MEDIA.phone);
+  const { me } = useShellData();
+  /** The open "/" menu as the page draws it (C-85): its rows, the chosen one, and where it stands under its "/". */
+  const [menu, setMenu] = useState<{ rows: InsertRow[]; row: InsertRow; top: number; left: number } | null>(null);
+  /** Task from "/": its picker, where the "/" and its letters are, and the words of their line. */
+  const [taskPick, setTaskPick] = useState<{ top: number; left: number; from: number; to: number; words: string; busy: boolean; error: string | null } | null>(null);
+  const chooseRef = useRef<(target: EditorView, row: InsertRow) => void>(() => undefined);
   const [sources, setSources] = useState<Map<string, string>>(new Map());
   const [compare, setCompare] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -394,6 +410,15 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
         extensions: [
           livePreview(hosts), tableEditing(hosts), wikiFiles(fileHosts, uploads), EditorView.lineWrapping, drawSelection(), placeholder('Write something…'), stateMovement,
           keymap.of([{ key: 'Enter', run: (target) => continueBlock(target) || newLine(target), shift: newLine }, { key: 'Mod-b', run: wrap('**') }, { key: 'Mod-i', run: wrap('*') }, { key: 'Mod-k', run: openPicker }]),
+          insertMenu((target, row) => chooseRef.current(target, row)),
+          EditorView.updateListener.of((update) => {
+            const before = slashRows(update.startState), after = slashRows(update.state);
+            if (before?.from === after?.from && before?.query === after?.query && before?.active === after?.active && !update.geometryChanged) return;
+            if (!after) { setMenu(null); return; }
+            const at = update.view.coordsAtPos(after.from);
+            const box = parent.current?.getBoundingClientRect();
+            setMenu({ rows: after.rows, row: after.row, top: at && box ? at.bottom - box.top + 6 : 0, left: at && box ? Math.max(-12, Math.min(at.left - box.left - 12, box.width - 300)) : 0 });
+          }),
           EditorView.contentAttributes.of({ 'aria-label': 'Page text', role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' }),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return;
@@ -655,13 +680,64 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   }, [restore, source, source?.editable, project.id, doc.id, navigate, toast, title]);
 
   const insert = (ref: PickedRef) => {
+    const slash = picker?.slash;
     setPicker(null);
     if (!view) return;
+    if (slash) { replaceSlash(view, slash, `[${(ref.title || 'link').replace(/([[\]\\])/g, '\\$1')}](${docRef(ref.type, ref.id)})`); view.focus(); return; }
     const range = view.state.selection.main;
     const label = (view.state.sliceDoc(range.from, range.to).trim() || ref.title || 'link').replace(/([[\]\\])/g, '\\$1');
     const link = `[${label}](${docRef(ref.type, ref.id)})`;
     view.dispatch({ changes: { from: range.from, to: range.to, insert: link }, selection: { anchor: range.from + link.length }, userEvent: 'input' });
     view.focus();
+  };
+
+  // What a row of the "/" menu does (C-85): its Markdown goes in at once; the page and task rows open their pickers first.
+  const placeUnder = (target: EditorView, at: number, width: number) => {
+    const coords = target.coordsAtPos(at);
+    const box = parent.current?.getBoundingClientRect();
+    return coords && box ? { top: coords.bottom - box.top + 6, left: Math.max(0, Math.min(coords.left - box.left, box.width - width)) } : { top: 0, left: 0 };
+  };
+  chooseRef.current = (target, row) => {
+    const open = slashRows(target.state);
+    if (!open) return;
+    if (row.kind === 'page') { closeMenu(target); setPicker({ ...placeUnder(target, open.from, 440), slash: { from: open.from, to: open.to } }); return; }
+    if (row.kind === 'task') {
+      const line = target.state.doc.lineAt(open.from);
+      const words = (target.state.sliceDoc(line.from, open.from) + target.state.sliceDoc(open.to, line.to)).replace(/^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?|^#{1,6}[ \t]+/, '').replace(/[*_`~]/g, '').trim();
+      closeMenu(target);
+      setTaskPick({ ...placeUnder(target, open.from, 440), from: open.from, to: open.to, words, busy: false, error: null });
+      return;
+    }
+    if (row.kind === 'file') {
+      // "/" and its letters go, and the system's file picker opens at that place; each file chosen goes in there on a line of its own once it is stored.
+      replaceSlash(target, { from: open.from, to: open.to }, '');
+      pickFilesForPage(target);
+      return;
+    }
+    const done = insertRow(target, row.kind);
+    if (done?.tableAt !== null && done?.tableAt !== undefined) writeInCell(target, done.tableAt, 1, 0);
+    else target.focus();
+  };
+  const pickTask = async (picked: PickedTask) => {
+    if (!view || !taskPick) return;
+    const at = { from: taskPick.from, to: taskPick.to };
+    const reference = (number: number, name: string, id: string) => `[#${number} ${name.replace(/([[\]\\])/g, '\\$1')}](${docRef('work', id)})`;
+    if (picked.kind === 'task') { setTaskPick(null); replaceSlash(view, at, reference(picked.row.number, picked.row.title, picked.row.id)); view.focus(); return; }
+    // A task made here is made as Create makes it (C-85): its owner is the person, and its card is posted in the space's conversation.
+    setTaskPick({ ...taskPick, busy: true, error: null });
+    try {
+      const key = crypto.randomUUID();
+      const made = await createWork(project.id, { title: picked.title, owner: { kind: 'human', id: me.user.id } }, key);
+      setTaskPick(null);
+      // The "/" and its letters may have moved while the task was made: they are found again where the text now has them.
+      const shift = view.state.sliceDoc(at.from, at.from + 1) === '/' ? at : null;
+      if (shift) replaceSlash(view, shift, reference(made.number, made.title, made.id));
+      else view.dispatch({ changes: { from: view.state.selection.main.head, insert: reference(made.number, made.title, made.id) }, userEvent: 'input.insert' });
+      view.focus();
+      toast({ message: `Task #${made.number} created` });
+    } catch (cause) {
+      setTaskPick((current) => current && { ...current, busy: false, error: cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add tasks.' : 'The task could not be created. Try again.' });
+    }
   };
 
   const people = shared ? [...new Map([...shared.peers.values()].filter((peer) => peer.actor.id !== userId).map((peer) => [peer.actor.id, { id: peer.actor.id, name: peer.actor.name }])).values()] : [];
@@ -734,8 +810,18 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
         data-live-input-revision={shared?.inputRevision} data-live-command-revision={shared?.sealedRevision}
         data-live-command-batches={shared ? JSON.stringify(shared.sealedBatches) : undefined} />
       {placed.map(({ key, host, mark }) => createPortal(mark.kind === 'table' ? <TableMenu controls={mark.controls} />
-        : <RefMark mark={mark.kind === 'decision' ? { ...mark, source: sources.get(mark.row.id) } : mark} owners={owners} />, host, key))}
+        : mark.kind === 'code' ? <CodeBar lang={mark.lang} code={mark.code} select={mark.select} />
+          : <RefMark mark={mark.kind === 'decision' ? { ...mark, source: sources.get(mark.row.id) } : mark} owners={owners} />, host, key))}
       <EditorFileMarks hosts={fileHosts} uploads={uploads} />
+      {menu && view && !phone ? <InsertMenu rows={menu.rows} active={menu.row} top={menu.top} left={menu.left} onChoose={(row) => chooseRef.current(view, row)} /> : null}
+      {/* On the phone the sheet takes the place of the menu; while it is open the keyboard hides, and it comes back with the caret. */}
+      {view && phone ? <InsertSheet open={!!menu} onChoose={(row) => chooseRef.current(view, row)} onClose={() => closeMenu(view)} /> : null}
+      {taskPick && view ? (
+        <div className="wiki-picker" style={{ top: taskPick.top, left: taskPick.left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}>
+          <TaskPicker projectId={project.id} lineWords={taskPick.words} busy={taskPick.busy} error={taskPick.error} onPick={(picked) => void pickTask(picked)}
+            onClose={() => { setTaskPick(null); view.focus(); }} />
+        </div>
+      ) : null}
       {picker ? (
         <div className="wiki-picker" style={{ top: picker.top, left: picker.left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}>
           <LinkPicker projectId={project.id} workspaceId={project.workspaceId} selfId={doc.id} onPick={insert} onClose={() => { setPicker(null); view?.focus(); }} />

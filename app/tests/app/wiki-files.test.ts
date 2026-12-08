@@ -7,6 +7,7 @@ import { describe, test } from 'node:test';
 import { docFileIds, docFileMarkdown, looksLikePicture } from '@flux/contracts';
 import { ownLine } from '../../apps/web/src/editing/fileLine.js';
 import { crc32, zip } from '../../apps/web/src/docs/zip.js';
+import { markdownDocument, plainOf } from '../../apps/web/src/docs/markdownDocument.js';
 
 // The pure parts of a Wiki page's pictures and files (C-85, #1711), without a browser: the Markdown forms, where a reference goes in the text,
 // and the page's .zip. The browser suite (test_wiki_files.py) drives the same code by paste, drop and the keyboard.
@@ -75,5 +76,18 @@ describe('the page\'s .zip', () => {
       assert.deepEqual(read.entries['files/shelf.png'], [0, Buffer.from(picture).toString('base64')], 'stored, byte for byte');
       assert.deepEqual(read.entries['półka.md'], [0, Buffer.from(page).toString('base64')]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('the readers draw a page\'s pictures and files from its Markdown (the one renderer, C-85)', () => {
+  test('a picture, a link and a card are file nodes of a Wiki page, with their caption or name; any other text reads them as words', () => {
+    const text = `Open at 7:00.\n\n![The oven door, closed](flux:file/${id})\n\n[Alarm panel manual.pdf](flux:file/${id})\n\nSee [the manual](flux:file/${id}) first.`;
+    const blocks = markdownDocument(text, { wiki: true });
+    const files = blocks.flatMap((block) => (block.tag === 'p' ? block.children : [])).flatMap((node) => (typeof node !== 'string' && node.tag === 'file' ? [node] : []));
+    assert.deepEqual(files.map((node) => [node.id, node.picture, plainOf(node.children)]),
+      [[id, true, 'The oven door, closed'], [id, false, 'Alarm panel manual.pdf'], [id, false, 'the manual']]);
+    // A task's description or a Markdown file is no page: its `flux:file` link is words, never a file (no access is given by a reference).
+    const plain = markdownDocument(text);
+    assert.equal(plain.flatMap((block) => (block.tag === 'p' ? block.children : [])).some((node) => typeof node !== 'string' && node.tag === 'file'), false);
   });
 });

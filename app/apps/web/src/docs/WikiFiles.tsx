@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router';
 import type { EditorView } from '@codemirror/view';
@@ -98,6 +98,11 @@ function FileMark({ kind, fileId, file, label, withCaption }: { kind: 'picture' 
   return kind === 'card' ? <WikiFileCard file={file} /> : <WikiFileLink file={file} name={label} />;
 }
 
+/** A page's picture or file as the readers draw it (a version, History's comparison): its caption shown under a picture; `null` when its space has no such file. */
+export function PageFileMark({ kind, fileId, file, label }: { kind: 'picture' | 'card' | 'link'; fileId: string; file: MessageFile | null; label: string }) {
+  return <FileMark kind={kind} fileId={fileId} file={file} label={label} withCaption />;
+}
+
 /** A file on its way into the page: the person's own picture (or the file's card) with its progress, waiting, or with Retry and Remove. */
 function UploadPlaceholder({ uploads, uploadKey }: { uploads: PageUploads; uploadKey: string }) {
   const item = useSyncExternalStore(uploads.subscribe, () => uploads.get(uploadKey));
@@ -159,28 +164,4 @@ export function useEditorPageFiles(view: EditorView | null, docId: string) {
     void load();
     return () => { controller.abort(); window.clearTimeout(retry); };
   }, [view, docId, key, focusTick]);
-}
-
-/**
- * The reader's pictures and files: the server's placeholders (`span.doc-file`) in the sanitized page, drawn with the files the version
- * resolved. `html` says when the page's nodes were made again.
- */
-export function ProseFiles({ root, html, files }: { root: HTMLElement | null; html: string; files: readonly MessageFile[] }): ReactNode {
-  const [hosts, setHosts] = useState<{ host: HTMLElement; kind: 'picture' | 'card' | 'link'; fileId: string; label: string }[]>([]);
-  useLayoutEffect(() => {
-    if (!root) return;
-    const found = [...root.querySelectorAll<HTMLElement>('span.doc-file[data-file-id]')].map((host) => {
-      const kind = host.classList.contains('doc-file--picture') ? 'picture' as const : host.classList.contains('doc-file--card') ? 'card' as const : 'link' as const;
-      // The caption or name the text gave it is kept on the node, as React replaces what it holds; it is emptied before the page is painted.
-      host.dataset.label ??= host.textContent ?? '';
-      host.textContent = '';
-      return { host, kind, fileId: host.dataset.fileId!, label: host.dataset.label };
-    });
-    let gone = false;
-    queueMicrotask(() => { if (!gone) setHosts(found); });
-    return () => { gone = true; setHosts([]); };
-  }, [root, html]);
-  const byId = new Map(files.map((file) => [file.id, file]));
-  return <>{hosts.map(({ host, kind, fileId, label }, index) => createPortal(
-    <FileMark kind={kind} fileId={fileId} file={byId.get(fileId) ?? null} label={label} withCaption />, host, `${index}:${fileId}`))}</>;
 }

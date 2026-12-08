@@ -29,6 +29,8 @@ STAMP = int(time.time() * 1000)
 PERSON = {"name": "Ada Kowalska", "email": f"ada.wikifiles+{STAMP}@example.test"}
 PASSWORD = "pictures belong to their page"
 BODY = "Opening checklist for the front shelf.\n\nBread goes on the left.\n"
+# A sandboxed frame has no storage and says so, in each engine's words (Chromium: "lacks the 'allow-same-origin' flag"; WebKit: "The operation is insecure.").
+SANDBOX_STORAGE = re.compile(r"document is sandboxed and lacks the 'allow-same-origin' flag|^The operation is insecure\.$")
 REF = re.compile(r"flux:file/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
 
 
@@ -111,7 +113,7 @@ class WikiFiles(unittest.TestCase):
         page = context.new_page()
         errors: list[str] = []
         # The PDF viewer's sandboxed frame has no storage of its own and says so (C-60): that is the sandbox, not a fault of the page.
-        page.on("pageerror", lambda error: None if "document is sandboxed and lacks the 'allow-same-origin' flag" in str(error) else errors.append(str(error)))
+        page.on("pageerror", lambda error: None if SANDBOX_STORAGE.search(str(error)) else errors.append(str(error)))
         self.addCleanup(lambda: self.assertEqual(errors, [], "no uncaught page errors"))
         page.goto(path or f"/projects/{self.project_id}/docs/{doc_id}")
         if path is None:
@@ -324,6 +326,40 @@ class WikiFiles(unittest.TestCase):
         expect(page.locator(".wiki-page")).to_be_visible()
         page.wait_for_timeout(500)
         expect(page.get_by_role("dialog")).to_have_count(0)
+
+    def test_09_slash_image_or_file_opens_the_picker_and_each_file_goes_in_on_a_line_of_its_own(self) -> None:
+        # "/" › Image or file is the first row of the menu's last group, on the computer and in the phone's Insert sheet; the system's picker opens and
+        # what is chosen goes in at the place of the "/", one file after another (#1709, #1711).
+        files = [{"name": "shelf.png", "mimeType": "image/png", "buffer": SHELF}, {"name": "probe-v2-drawing.pdf", "mimeType": "application/pdf", "buffer": PDF}]
+        for label, viewport, touch, size in (("computer", DESKTOP, False, "1440"), ("phone", PHONE, True, "390")):
+            with self.subTest(device=label):
+                page = self.open(self.new_doc(f"Picker {label}"), viewport=viewport, touch=touch)
+                self.caret(page, "Control+End")
+                page.keyboard.type("/")
+                if touch:
+                    sheet = page.get_by_role("dialog", name="Insert")
+                    expect(sheet).to_be_visible()
+                    names = sheet.locator(".wiki-insert-sheet__row").all_inner_texts()
+                    self.assertEqual(names[names.index("Image or file") + 1:][:2], ["Task", "Link to a page"], "the last group starts with it")
+                    shot(page, f"wiki-files-insert-sheet-{size}-light")
+                    with page.expect_file_chooser() as chooser:
+                        sheet.get_by_role("button", name="Image or file").tap()
+                else:
+                    menu = page.get_by_role("listbox", name="Insert")
+                    expect(menu).to_be_visible()
+                    names = menu.get_by_role("option").all_inner_texts()
+                    self.assertEqual([name.split("\n")[0] for name in names[-3:]], ["Image or file", "Task", "Link to a page"], "the last group starts with it")
+                    shot(page, f"wiki-files-insert-menu-{size}-light")
+                    with page.expect_file_chooser() as chooser:
+                        menu.get_by_role("option", name=re.compile("^Image or file")).click()
+                chooser.value.set_files(files)
+                picture, pdf = self.refs(page, 2)
+                self.same_text(page, f"{BODY}\n![](flux:file/{picture})\n\n[probe-v2-drawing.pdf](flux:file/{pdf})")
+                expect(page.locator(f"{TEXT} .doc-file__picture img")).to_be_visible()
+                expect(page.locator(f"{TEXT} .doc-file__card").get_by_role("link", name="Download probe-v2-drawing.pdf")).to_be_visible()
+                if touch:
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), PHONE["width"])
+                self.assertEqual(page.get_by_role("dialog", name="Insert").count() + page.get_by_role("listbox", name="Insert").count(), 0, "the menu is closed")
 
     def page_with_files(self, title: str) -> tuple[str, dict[str, str], str, int]:
         """A page whose second version refers to a stored picture, a stored PDF and a file that is gone, and whose third has none of them; answers the second's number."""

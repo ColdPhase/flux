@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { DocMention, MessageFile } from '@flux/contracts';
 import { Link, Navigate, redirect, useLoaderData, useLocation, useNavigate, useSearchParams, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
 import type { Doc, DocVersion, DocVersionSummary, LiveDocBootstrap } from '@flux/contracts';
 import { ApiError } from '../api/client';
@@ -8,10 +9,13 @@ import { useShellData } from '../app/data';
 import { useRegisterLiveHere } from '../live/LiveProvider';
 import { docUrl, getDoc, getLiveDoc, getVersion, listVersions } from './api';
 import { authorLabel, longDate, shortDate } from './format';
-import { DocProse } from './DocProse';
 import { NoPages, PageFrame, scrollPage, useReferenceClicks } from './WikiParts';
-import { useProse } from './WikiRead';
-import { blockDiff } from './block-diff';
+import { PageReference, useReferenceRows } from './WikiRead';
+import { MarkdownDocument, type MdFile, type MdReference } from './MarkdownDocument';
+import { PageFileMark } from './WikiFiles';
+import { headingsOf, markdownDocument, workReferencesOf, type MdBlock } from './markdownDocument';
+import { markdownDiff } from './markdownDiff';
+import type { AgentOwners } from '../agents/owners';
 import { useAgentOwners } from '../agents/owners';
 import { useWiki } from './wiki-context';
 import { editingCapability } from '../editing/capability';
@@ -111,13 +115,34 @@ export function VersionPage() {
   );
 }
 
-/** A saved version as the server rendered it, read only. */
+/**
+ * A saved version's text drawn by the one renderer (#1663, C-85), as the page reads: its references are the page's chips, read with this
+ * person's access now, and its headings carry their `section-N` anchors.
+ */
+function VersionProse({ blocks, mentions, files, projectId, owners, onReady }: {
+  blocks: MdBlock[]; mentions: readonly DocMention[]; files: readonly MessageFile[]; projectId: string; owners: AgentOwners; onReady?: (element: HTMLDivElement | null) => void;
+}) {
+  const refs = useMemo(() => workReferencesOf(blocks), [blocks]);
+  const { rows, sources } = useReferenceRows(projectId, refs);
+  const byKey = useMemo(() => new Map(mentions.map((item) => [`${item.type}:${item.id}`, item])), [mentions]);
+  const reference = useCallback((ref: MdReference, key: string) => {
+    const row = rows.get(`${ref.type}:${ref.id}`);
+    return <PageReference key={key} reference={ref} mention={byKey.get(`${ref.type}:${ref.id}`)} row={row} source={row ? sources.get(row.id) : undefined} owners={owners} />;
+  }, [rows, sources, byKey, owners]);
+  // The pictures and files its version resolved (C-85); any other reference of the text is drawn as “Not available”.
+  const byId = useMemo(() => new Map(files.map((file) => [file.id, file])), [files]);
+  const file = useCallback((placed: MdFile, key: string) => <PageFileMark key={key} kind={placed.kind} fileId={placed.id} file={byId.get(placed.id) ?? null} label={placed.label} />, [byId]);
+  return <div className="doc-prose" ref={onReady}><MarkdownDocument blocks={blocks} wiki reference={reference} file={file} /></div>;
+}
+
+/** A saved version, read only. */
 function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice: ReactNode }) {
   const meId = useShellData().me.user.id;
   const { project } = useWiki();
   const owners = useAgentOwners(project);
   const [prose, setProse] = useState<HTMLElement | null>(null);
-  const { headings, marks } = useProse(prose, shown.html, project.id, owners);
+  const blocks = useMemo(() => markdownDocument(shown.body, { wiki: true }), [shown.body]);
+  const headings = useMemo(() => headingsOf(blocks).map(({ id, text, level }) => ({ id, text, level })), [blocks]);
   const onClick = useReferenceClicks();
   const landing = useRef<() => void>(() => undefined);
   useEffect(() => () => landing.current(), []);
@@ -130,7 +155,7 @@ function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice:
     landing.current = scrollPage(scroller, () => (node.isConnected ? scroller.scrollTop + node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24 : null));
     node.focus({ preventScroll: true });
   }, [prose]);
-  // A section an answer cited (C-62) opens at its heading: `#section-3`, once the page's headings have their ids (`useProse` sets them first).
+  // A section an answer cited (C-62) opens at its heading: `#section-3`, once the page's headings are drawn with their anchors.
   const { hash } = useLocation();
   useEffect(() => { if (prose && /^#section-\d{1,3}$/.test(hash)) go(hash.slice(1)); }, [prose, hash, go]);
   return (
@@ -139,9 +164,7 @@ function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice:
       shown={{ title: shown.title, body: () => shown.body, version: shown.version, current: shown.version === doc.version, url: shown.url }}
       notices={notice} onBodyClick={onClick}>
       {shown.body.trim()
-        ? <><DocProse html={shown.html} files={shown.files} onReady={setProse} />
-          {/* The cards and marks are portals into the page's links: their clicks bubble through React from here, so a tap on a card's text opens it in place (#763 P2-5). */}
-          <span hidden>{marks}</span></>
+        ? <VersionProse blocks={blocks} mentions={shown.mentions} files={shown.files} projectId={project.id} owners={owners} onReady={setProse} />
         : <p className="doc-muted doc-empty">This version has no text.</p>}
       {missing ? <p className="doc-notice"><Icon name="alert" size={14} />{missing === 1 ? 'One link points' : `${missing} links point`} to something that is not in this space or no longer exists. It shows as plain text.</p> : null}
     </PageFrame>
@@ -176,9 +199,15 @@ const wordChanges = ({ added, removed }: { added: number; removed: number }) =>
 /** What changed between two versions, as the page reads (#511 AC-1). There is no Markdown view: history shows the rendered version only (Hubert, 2026-11-13, #1376). */
 function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
   const meId = useShellData().me.user.id;
+  const { project } = useWiki();
+  const owners = useAgentOwners(project);
   const onClick = useReferenceClicks();
-  // The counts are the words the comparison below marks (round 15 daily P3-7: a line count read "+1 −1" over one added word and nothing struck).
-  const page = useMemo(() => blockDiff(from?.html ?? '', to.html), [from, to.html]);
+  // Both versions read by the one renderer's parse (#1663), compared as that data. The counts are the words the comparison below marks
+  // (round 15 daily P3-7: a line count read "+1 −1" over one added word and nothing struck).
+  const toBlocks = useMemo(() => markdownDocument(to.body, { wiki: true }), [to.body]);
+  const page = useMemo(() => markdownDiff(from ? markdownDocument(from.body, { wiki: true }) : [], toBlocks), [from, toBlocks]);
+  // A reference only the older version held is still drawn as it was: its mention comes from that version.
+  const mentions = useMemo(() => [...to.mentions, ...(from?.mentions ?? []).filter((item) => !to.mentions.some((own) => own.type === item.type && own.id === item.id))], [from, to.mentions]);
   const stats = page.words;
   // The first version has nothing before it to compare with (round 14 new d, daily 9: "+0 −0 · The text is the same in both versions." under a
   // lone v1, and a first version all underlined as "added"): it is shown as it was written, or says it started with no text.
@@ -196,12 +225,13 @@ function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
         : <>By {authorLabel(to.author, meId)} on </>}{longDate(to.createdAt)} · {to.reason}</p>
       {from && from.title !== to.title ? <ul className="doc-changes__facts"><li>Title: <del>{from.title}</del> → <ins>{to.title}</ins></li></ul> : null}
       {first ? (to.body.trim()
-        ? <section className="doc-changes__page doc-changes__page--first" aria-label="The text of the first version"><DocProse html={to.html} files={to.files} onClick={onClick} /></section>
+        ? <section className="doc-changes__page doc-changes__page--first" aria-label="The text of the first version" onClick={onClick}>
+          <VersionProse blocks={toBlocks} mentions={to.mentions} files={to.files} projectId={project.id} owners={owners} /></section>
         : <p className="doc-muted">The page started with no text.</p>)
       : page.changed ? (
         <>
-          <section className="doc-changes__page" aria-label="Changes in the text">
-            <DocProse html={page.html} files={[...(from?.files ?? []), ...to.files]} onClick={onClick} />
+          <section className="doc-changes__page" aria-label="Changes in the text" onClick={onClick}>
+            <VersionProse blocks={page.blocks} mentions={mentions} files={[...(from?.files ?? []), ...to.files]} projectId={project.id} owners={owners} />
           </section>
           <p className="doc-changes__key" aria-hidden="true"><ins>text</ins> added <del>text</del> removed</p>
         </>

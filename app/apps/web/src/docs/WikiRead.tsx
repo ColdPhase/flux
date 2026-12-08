@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import type { NamedPrincipal, NativeWorkRow } from '@flux/contracts';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { DocMention, NamedPrincipal, NativeWorkRow } from '@flux/contracts';
 import { AgentIdentity, Icon, StatusGlyph, TASK_STATE_WORD } from '../ui';
 import { Morph } from '../ui/Morph';
 import { getWorkReferenceRows, getWorkRelations } from '../work/read-api';
 import { agentAuthorOwner, type AgentOwners } from '../agents/owners';
 import { shortDate } from './format';
+import type { MdReference } from './MarkdownDocument';
+import { withoutOwnNumber } from './markdownDocument';
 
 // The references a page holds, as the page shows them (F-026, #354; F-034): a task as its glyph, #number and word,
-// a page with its icon, and a decision alone on its line as a live card with its short reason. The editor (#869)
-// and an earlier version read through here draw the same marks.
+// a page with its icon, and a decision alone on its line as a live card with its short reason. The editor (#869),
+// an earlier version and History's comparison draw the same marks.
 
 /** A person's name, or an agent as the final design names it: its name, the Agent tag and "for <owner>". */
 function WhoName({ who, owners }: { who: NamedPrincipal; owners: AgentOwners }) {
@@ -20,15 +21,6 @@ export interface Heading { id: string; text: string; level: number }
 
 /** One mark of a reference; `source` is where a decision came from (CW-16). */
 export type Mark = { kind: 'glyph' | 'word'; row: NativeWorkRow } | { kind: 'decision'; row: NativeWorkRow; source?: string } | { kind: 'page' };
-
-/** The page's headings (levels 1–3), from the HTML it shows. */
-export function headingsOfHtml(html: string): Heading[] {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  return [...doc.querySelectorAll('h1, h2, h3')].flatMap((node) => {
-    const text = node.textContent?.trim() ?? '';
-    return text ? [{ text, level: Number(node.tagName.slice(1)) }] : [];
-  }).map((heading, index) => ({ ...heading, id: `section-${index + 1}` }));
-}
 
 /**
  * The tasks and decisions a page refers to, as this person can read them now (`type:id` keys, at most 100 per read),
@@ -48,113 +40,65 @@ export async function readReferences(projectId: string, refs: string[], signal: 
 }
 
 const RETRY_MS = 5000;
+const NO_ROWS = { rows: new Map<string, NativeWorkRow>(), sources: new Map<string, string>() };
 
 /**
- * Reads an earlier version's rendered HTML: gives its headings an id for Contents, and marks the work and decision
- * references that this person can read. What cannot be read stays the plain link the server wrote. The marks follow
- * the objects: the read repeats when the window gets focus, and soon after a failed read.
+ * The tasks and decisions a saved version refers to (`type:id` keys), as this person can read them now, and where each decision came
+ * from. The marks follow the objects: the read repeats when the window gets focus, and soon after a failed read.
  */
-export function useProse(el: HTMLElement | null, html: string, projectId: string, owners: AgentOwners) {
-  const [marks, setMarks] = useState<(Mark & { key: string; host: HTMLElement })[]>([]);
-  const headings = useMemo(() => headingsOfHtml(html), [html]);
-
+export function useReferenceRows(projectId: string, refs: string[]) {
+  const key = refs.join(',');
+  const [read, setRead] = useState<{ key: string; rows: Map<string, NativeWorkRow>; sources: Map<string, string> }>({ key: '', ...NO_ROWS });
   useEffect(() => {
-    if (!el) return;
-    const nodes = [...el.querySelectorAll<HTMLElement>('h1, h2, h3')].filter((node) => node.textContent?.trim());
-    nodes.forEach((node, index) => { node.id = `section-${index + 1}`; node.tabIndex = -1; });
-  }, [el, html]);
-
-  useEffect(() => {
-    if (!el) return;
-    const anchors = [...el.querySelectorAll<HTMLAnchorElement>('a.doc-ref[data-ref-type]')]
-      .filter((anchor) => ['work', 'decision', 'doc'].includes(anchor.dataset.refType ?? '') && anchor.dataset.refId);
-    if (!anchors.length) return;
-    // What each anchor currently carries, so a later read updates it in place and never doubles it.
-    const carried = anchors.map(() => ({ hosts: [] as HTMLElement[], unwrap: null as (() => void) | null }));
-    // Doc links were already resolved by the server. Their icon requires no new read or metadata.
-    const refs = [...new Set(anchors.filter((anchor) => anchor.dataset.refType !== 'doc').map((anchor) => `${anchor.dataset.refType}:${anchor.dataset.refId}`))];
+    if (!key) return;
+    const wanted = key.split(',');
     let controller = new AbortController();
     let retry = 0;
-    let gone = false;
-
-    const clear = (index: number) => {
-      const own = carried[index]!;
-      own.hosts.forEach((node) => node.remove());
-      own.hosts = [];
-      own.unwrap?.();
-      own.unwrap = null;
-      anchors[index]!.classList.remove('doc-task', 'doc-decision', 'doc-page');
-    };
-    const apply = (rows: Map<string, NativeWorkRow>, sources = new Map<string, string>()) => {
-      const next: (Mark & { key: string; host: HTMLElement })[] = [];
-      anchors.forEach((anchor, index) => {
-        const row = rows.get(`${anchor.dataset.refType}:${anchor.dataset.refId}`);
-        const own = carried[index]!;
-        const solo = anchor.parentElement?.tagName === 'P' && anchor.parentElement.children.length === 1 && anchor.parentElement.textContent?.trim() === anchor.textContent?.trim();
-        const host = (at: 'start' | 'end', className: string) => {
-          const span = document.createElement('span');
-          span.className = className;
-          if (at === 'start') anchor.prepend(span); else anchor.append(span);
-          own.hosts.push(span);
-          return span;
-        };
-        if (anchor.dataset.refType === 'doc') {
-          if (!own.hosts.length) {
-            anchor.classList.add('doc-page');
-            host('start', 'doc-page__icon');
-          }
-          next.push({ key: `${index}p`, host: own.hosts[0]!, kind: 'page' });
-        } else if (row?.kind === 'work') {
-          if (!own.hosts.length) {
-            anchor.classList.add('doc-task');
-            host('start', 'doc-task__mark'); host('end', 'doc-task__word');
-          }
-          next.push({ key: `${index}g`, host: own.hosts[0]!, kind: 'glyph', row }, { key: `${index}w`, host: own.hosts[1]!, kind: 'word', row });
-        } else if (row?.kind === 'decision' && (own.hosts.length || solo)) {
-          if (!own.hosts.length) {
-            anchor.classList.add('doc-decision');
-            // The card names the decision itself; the author's link text steps out of the way, not out of the page.
-            const written = document.createElement('span');
-            written.hidden = true;
-            written.append(...anchor.childNodes);
-            anchor.append(written);
-            own.unwrap = () => { anchor.append(...written.childNodes); written.remove(); };
-            host('start', 'doc-decision__body');
-          }
-          next.push({ key: `${index}d`, host: own.hosts[0]!, kind: 'decision', row, source: sources.get(row.id) });
-        } else if (own.hosts.length) clear(index);
-      });
-      setMarks(next);
-    };
     const load = () => {
       controller.abort();
       window.clearTimeout(retry);
       controller = new AbortController();
       const signal = controller.signal;
-      readReferences(projectId, refs, signal).then(({ rows, sources }) => {
-        if (signal.aborted || gone) return;
-        apply(rows, sources);
-      }, () => { if (!signal.aborted && !gone) retry = window.setTimeout(load, RETRY_MS); });
+      readReferences(projectId, wanted, signal).then(({ rows, sources }) => { if (!signal.aborted) setRead({ key, rows, sources }); },
+        () => { if (!signal.aborted) retry = window.setTimeout(load, RETRY_MS); });
     };
     const refresh = () => { if (document.visibilityState === 'visible') load(); };
-    // Stage the local page icons independently of the work-row read and its retry.
-    void Promise.resolve().then(() => { if (!gone) apply(new Map()); });
     load();
     window.addEventListener('focus', refresh);
-    return () => {
-      gone = true;
-      controller.abort();
-      window.clearTimeout(retry);
-      window.removeEventListener('focus', refresh);
-      anchors.forEach((_, index) => clear(index));
-      setMarks([]);
-    };
-  }, [el, html, projectId]);
+    return () => { controller.abort(); window.clearTimeout(retry); window.removeEventListener('focus', refresh); };
+  }, [projectId, key]);
+  return read.key === key ? read : NO_ROWS;
+}
 
-  return {
-    headings,
-    marks: marks.map((mark) => createPortal(<RefMark mark={mark} owners={owners} />, mark.host, mark.key)),
-  };
+/** The chip's words: the link text, less its own `#number` when it starts with it (the chip says that one itself). */
+function ownWords(label: ReactNode, number: number): ReactNode {
+  if (!Array.isArray(label) || typeof label[0] !== 'string') return label;
+  const first = withoutOwnNumber(label[0], number);
+  return first === label[0] ? label : [first, ...label.slice(1)];
+}
+
+/**
+ * A reference of a saved version, as the page shows it (#1663: drawn by React, never by changing the server's HTML): a task as its glyph,
+ * #number and word, a page with its icon, a decision alone on its line as its card. What the reader cannot open, or what is gone, is the
+ * quiet text the server's mention says (`doc-ref--missing`); a task or decision not read (yet) is a plain link to it.
+ */
+export function PageReference({ reference, mention, row, source, owners }: {
+  reference: MdReference; mention: DocMention | undefined; row: NativeWorkRow | undefined; source?: string; owners: AgentOwners;
+}) {
+  const { type, id, label, text, solo } = reference;
+  if (!mention?.path) return <span className="doc-ref doc-ref--missing">{label}</span>;
+  const common = { href: mention.path, 'data-ref-type': type, 'data-ref-id': id };
+  if (type === 'doc') return <a {...common} className="doc-ref doc-page"><span className="doc-page__icon"><RefMark mark={{ kind: 'page' }} owners={owners} /></span>{label}</a>;
+  if (row?.kind === 'work') {
+    return <a {...common} className="doc-ref doc-task"><span className="doc-task__mark"><RefMark mark={{ kind: 'glyph', row }} owners={owners} /></span>{ownWords(label, row.number)}
+      <span className="doc-task__word"><RefMark mark={{ kind: 'word', row }} owners={owners} /></span></a>;
+  }
+  if (row?.kind === 'decision' && solo) {
+    // The card names the decision itself; the author's link text steps out of the way, not out of the page.
+    return <a {...common} className="doc-ref doc-decision" aria-label={text}><span className="doc-decision__body"><RefMark mark={{ kind: 'decision', row, source }} owners={owners} /></span>
+      <span hidden>{label}</span></a>;
+  }
+  return <a {...common} className="doc-ref">{label}</a>;
 }
 
 const DECISION_WORD = { accepted: 'Decision accepted', proposed: 'Decision proposed', superseded: 'Decision replaced' } as const;

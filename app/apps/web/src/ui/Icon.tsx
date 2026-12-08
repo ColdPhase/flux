@@ -87,6 +87,17 @@ const paths = {
   cite: <path d="M3 4.5h10M3 8h6.5M3 11.5h8" />,
   copy: <><rect x="5.5" y="5.5" width="8" height="8" rx="2" /><path d="M10.5 5.5V4.5a2 2 0 00-2-2h-4a2 2 0 00-2 2v4a2 2 0 002 2h1" /></>,
   stop: <rect x="4" y="4" width="8" height="8" rx="2" fill="currentColor" stroke="none" />,
+  // The Wiki's blocks (C-85, the "/" menu and the Insert sheet; the mockup's icons).
+  heading: <path d="M3.5 3v10M11.5 3v10M3.5 8h8" />,
+  subheading: <path d="M4.5 5v7M10.5 5v7M4.5 8.5h6" />,
+  numbers: <path d="M2.3 2.9l1-.6v3.4M6.5 4h7.5M6.5 8h7.5M6.5 12h7.5M2 7.4c.3-.5.7-.7 1.1-.7.5 0 .9.3.9.8 0 .7-2 1.4-2 2.3h2.1M2 11.2c.3-.4.7-.6 1.1-.6.5 0 .9.3.9.7s-.4.7-.9.7c.5 0 1 .3 1 .8s-.5.8-1 .8c-.5 0-.9-.2-1.1-.6" strokeWidth={1.1} />,
+  checklist: <><rect x="1.8" y="2.3" width="5" height="5" rx="1.4" /><path d="M3.2 4.9l.9.9 1.4-1.6M9.5 4.8h4.7" /><rect x="1.8" y="8.8" width="5" height="5" rx="1.4" /><path d="M9.5 11.3h4.7" /></>,
+  table: <><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M2 6.5h12M7 6.5V13" /></>,
+  quote: <path d="M3 3v10M6.5 5h7M6.5 8h7M6.5 11h4.5" />,
+  info: <><circle cx="8" cy="8" r="6" /><path d="M8 7.3v3.7" /><circle cx="8" cy="5.1" r=".8" fill="currentColor" stroke="none" /></>,
+  warning: <><path d="M8 2.4l6.2 10.8H1.8z" /><path d="M8 6.6v3" /><circle cx="8" cy="11.4" r=".8" fill="currentColor" stroke="none" /></>,
+  code: <><rect x="1.5" y="2.5" width="13" height="11" rx="2.2" /><path d="M6.3 6.3L4.6 8l1.7 1.7M9.7 6.3L11.4 8 9.7 9.7" /></>,
+  divider: <><path d="M2 8h12" /><path d="M5 4.5h6M5 11.5h6" opacity=".45" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;
