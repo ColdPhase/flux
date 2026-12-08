@@ -39,8 +39,9 @@ async function frames(track: MediaStreamTrack) {
     return { meanLuma: Math.round(sum / (data.length / 4)), litShare: Math.round((100 * lit) / (data.length / 4)) / 100 };
   };
   const first = sample();
+  const size = { videoWidth: video.videoWidth, videoHeight: video.videoHeight };
   video.srcObject = null;
-  return { videoWidth: video.videoWidth, videoHeight: video.videoHeight, ...first, black: first.litShare < 0.01 };
+  return { ...size, ...first, black: first.litShare < 0.01 };
 }
 
 /** Sends the track as Flux sends it (one layer, the mode's bitrate, frame rate and degradation preference, VP8 as LiveKit's default). */
@@ -48,7 +49,13 @@ async function loopback(track: MediaStreamTrack, mode: ScreenMode, seconds: numb
   const { publish } = SCREEN_MODES[mode];
   const sender = new RTCPeerConnection();
   const receiver = new RTCPeerConnection();
-  sender.onicecandidate = (event) => { if (event.candidate) void receiver.addIceCandidate(event.candidate); };
+  // The sender's own candidates, as the browser wrote them: a host address hidden behind an mDNS name ends in ".local".
+  const candidates: string[] = [];
+  sender.onicecandidate = (event) => {
+    if (!event.candidate) return;
+    candidates.push(`${event.candidate.type ?? '?'} ${event.candidate.protocol ?? '?'} ${/\.local$/.test(event.candidate.address ?? '') ? 'mDNS name' : 'address'}`);
+    void receiver.addIceCandidate(event.candidate);
+  };
   receiver.onicecandidate = (event) => { if (event.candidate) void sender.addIceCandidate(event.candidate); };
   const transceiver = sender.addTransceiver(track, {
     direction: 'sendonly',
@@ -79,9 +86,12 @@ async function loopback(track: MediaStreamTrack, mode: ScreenMode, seconds: numb
   await wait(seconds * 1000);
   const end = await outbound();
   window.__phase = 'measured';
+  // Whether the two ends ever connected: an encoder starts only once its transport can carry what it encodes.
+  const connection = { ice: sender.iceConnectionState, state: sender.connectionState, candidates, framesEncoded: (end?.framesEncoded as number | undefined) ?? null,
+    track: { readyState: track.readyState, muted: track.muted } };
   sender.close();
   receiver.close();
-  if (!end) return { sent: false };
+  if (!end) return { sent: false, connection };
   const elapsed = ((end.timestamp as number) - ((start?.timestamp as number) ?? 0)) / 1000;
   const frames = (end.framesEncoded as number) - ((start?.framesEncoded as number) ?? 0);
   return {
@@ -98,6 +108,7 @@ async function loopback(track: MediaStreamTrack, mode: ScreenMode, seconds: numb
     qualityLimitationReason: end.qualityLimitationReason ?? null,
     qualityLimitationDurations: end.qualityLimitationDurations ?? null,
     encoderImplementation: end.encoderImplementation ?? null,
+    connection,
     msPerFrame: frames > 0 ? Math.round((1000 * (((end.totalEncodeTime as number) ?? 0) - ((start?.totalEncodeTime as number) ?? 0))) / frames * 10) / 10 : null,
   };
 }

@@ -25,6 +25,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 
 # The picker answered by itself with the whole screen, through the browser's real capture (on macOS, through its Screen & System Audio
@@ -115,25 +116,39 @@ def run_playwright(kind: str, url: str, runs: list[dict], args) -> list[dict]:
                 "media.navigator.permission.disabled": True, "media.autoplay.default": 0})
         else:
             base, _, extra = kind.partition("+")
-            options = {"headless": not args.headed, "args": CHROME_ARGS + (["--use-fake-ui-for-media-stream"] if extra == "fakeui" else [])
-                       + ([f"--window-size={args.window}", "--window-position=0,0"] if args.window else [])}
-            if base == "chrome":
-                options["channel"] = "chrome"
-            browser = pw.chromium.launch(**options)
-        version = browser.version
-        for options in runs:
-            context = browser.new_context(no_viewport=bool(args.window), viewport=None if args.window else {"width": 1440, "height": 900})
-            page = context.new_page()
-            page.goto(url)
-            page.evaluate("(options) => { window.__options = options; }", options)
-            page.click("#start")
-            result, cpu = measured(lambda: page.evaluate("window.__phase ?? null"), lambda: page.evaluate("window.__result ?? null"),
-                                   False, options["seconds"] + 60)
-            results.append({"browser": kind, "version": version, **options, "cpuPercent": cpu,
-                            "result": result if result is not None else {"ok": False, "error": {"name": "Timeout", "message": "no result: a picker or prompt waited"}}})
-            context.close()
+
+            def chromium(hide_with_mdns: bool):
+                options = {"headless": not args.headed, "args": CHROME_ARGS + (["--use-fake-ui-for-media-stream"] if extra == "fakeui" else [])
+                           + ([] if hide_with_mdns else ["--disable-features=WebRtcHideLocalIpsWithMdns"])
+                           + ([f"--window-size={args.window}", "--window-position=0,0"] if args.window else [])}
+                if base == "chrome":
+                    options["channel"] = "chrome"
+                return pw.chromium.launch(**options)
+
+            # The loopback's two ends are one page; Flux's real peer is the media server, never a hidden host address. Chrome hides
+            # host addresses behind mDNS names, which a runner may not resolve, so the measured runs turn that off; one first run
+            # keeps Chrome's default, to show whether it matters there.
+            first = chromium(True)
+            results.extend(one_run(kind + " (mDNS default)", first, url, runs[0], args))
+            first.close()
+            browser = chromium(False)
+        results.extend(one_run(kind, browser, url, run, args)[0] for run in runs)
         browser.close()
     return results
+
+
+def one_run(kind: str, browser, url: str, options: dict, args) -> list[dict]:
+    """One capture and loopback in a new context of an open Playwright browser."""
+    context = browser.new_context(no_viewport=bool(args.window), viewport=None if args.window else {"width": 1440, "height": 900})
+    page = context.new_page()
+    page.goto(url)
+    page.evaluate("(options) => { window.__options = options; }", options)
+    page.click("#start")
+    result, cpu = measured(lambda: page.evaluate("window.__phase ?? null"), lambda: page.evaluate("window.__result ?? null"),
+                           False, options["seconds"] + 60)
+    context.close()
+    return [{"browser": kind, "version": browser.version, **options, "cpuPercent": cpu,
+             "result": result if result is not None else {"ok": False, "error": {"name": "Timeout", "message": "no result: a picker or prompt waited"}}}]
 
 
 class WebDriver:
@@ -141,13 +156,20 @@ class WebDriver:
 
     def __init__(self, port: int):
         self.base = f"http://127.0.0.1:{port}"
-        self.session = self.call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari"}}})["sessionId"]
+        created = self.call("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "safari"}}})
+        self.session = created["sessionId"]
+        self.version = created.get("capabilities", {}).get("browserVersion")
 
     def call(self, method: str, path: str, body: dict | None = None):
         request = urllib.request.Request(self.base + path, method=method, data=json.dumps(body or {}).encode() if method == "POST" else None,
                                          headers={"content-type": "application/json"})
-        with urllib.request.urlopen(request, timeout=120) as response:
-            return json.loads(response.read() or b"{}").get("value", {})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return json.loads(response.read() or b"{}").get("value", {})
+        except urllib.error.HTTPError as error:
+            # WebDriver says why in the body: keep it with the outcome.
+            raise RuntimeError(f"{method} {path.replace(self.session if hasattr(self, 'session') else '-', '{session}')}: HTTP {error.code} "
+                               f"{error.read().decode('utf-8', 'replace')[:600]}") from error
 
     def run(self, script: str, *args):
         return self.call("POST", f"/session/{self.session}/execute/sync", {"script": script, "args": list(args)})
@@ -166,7 +188,7 @@ def run_safari(url: str, runs: list[dict]) -> list[dict]:
     try:
         time.sleep(2)
         web = WebDriver(port)
-        version = web.call("GET", f"/session/{web.session}")
+        version = web.version
         for options in runs:
             web.call("POST", f"/session/{web.session}/url", {"url": url})
             web.run("window.__options = arguments[0];", options)
@@ -212,7 +234,8 @@ def table(path: str) -> str:
                 f"| {where} | {browser} | {mode} | ok in {res['ms']} ms{first} | {got['width']}×{got['height']} @ {got['frameRate']} ({got['displaySurface']}) "
                 f"| {'yes' if res['audio']['present'] else 'no'} | {'black' if res['frames']['black'] else 'picture'} (luma {res['frames']['meanLuma']}) "
                 f"| {sent.get('frameWidth')}×{sent.get('frameHeight')} · {sent.get('encodedFps')} fps · {sent.get('kbps')} kbit/s · "
-                f"limit {sent.get('qualityLimitationReason')} · {sent.get('msPerFrame')} ms/frame ({sent.get('encoderImplementation')}) "
+                f"limit {sent.get('qualityLimitationReason')} · {sent.get('msPerFrame')} ms/frame ({sent.get('encoderImplementation')})"
+                f"{' · ICE ' + str((sent.get('connection') or {}).get('ice')) if sent.get('connection') else ''} "
                 f"| {row.get('cpuPercent')} |")
     return "\n".join(rows)
 
