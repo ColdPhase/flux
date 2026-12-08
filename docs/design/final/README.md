@@ -2316,8 +2316,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   ⋯ › **Move to…** opens a picker of the tree with "Top level" (on the phone too). A page cannot go under itself or under its own pages:
   those rows cannot be chosen, and the server refuses such a move. A move shows the usual toast with Undo. It never changes the page's
   Markdown and makes no version; whoever edits the page live goes on writing.
-- **Folded**, the tree is a 48 px rail with the same button in the same place. The folded state and the unfolded branches are remembered
-  on the device.
+- **Folded**, the tree is a 48 px rail with the same button in the same place (on touch the button is a 44 px target, its icon where it
+  was). The folded state and the unfolded branches are remembered on the device.
 - **What folds first** (one rule: **the page's text never goes below 420 px**, about 56 characters). At 1440 with everything open: sidebar
   248 · tree 240 · page 514 · panel 420 + 10, and the page's text is 434 px, about 60 to 64 characters a line; without the panel it is
   680 px. When the text would go under 420 px, these fold in order:

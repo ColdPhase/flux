@@ -8,6 +8,8 @@
   padding: 12px 10px 12px 8px; border-right: 1px solid var(--line); font-size: var(--fs-md);
 }
 .wiki-tree--rail { width: 48px; padding: 12px 8px; }
+/* On touch the button is a 44 px target (--ctl): it fills the rail's 44 px between its edge and the hairline, its icon in the same place. */
+@media (pointer: coarse) { .wiki-tree--rail { padding: 12px 1px 12px 2px; } }
 /* Opened over the page from the rail (1000 px and under, or no room beside the page): it lies over the rail, as the drawer does. */
 .wiki-tree--float { position: absolute; z-index: var(--z-menu); top: 0; bottom: 0; left: 0; background: var(--bg); box-shadow: var(--sh-pop); border-right: 0; }
 
