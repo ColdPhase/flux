@@ -52,6 +52,6 @@ export { named, youLabel };
 export const authorLabel = (who: NamedPrincipal, meId: string) => (who.kind === 'agent' ? agentAuthorLabel(who) : named(who, meId));
 
 const KIND: Record<string, string> = {
-  doc: 'Wiki page', work: 'Task', decision: 'Decision', message: 'Message', thought: 'Thought', sketch: 'Map', material: 'Wiki page',
+  doc: 'Wiki page', work: 'Task', decision: 'Decision', message: 'Message', material: 'Wiki page',
 };
 export const kindLabel = (type: string) => KIND[type] ?? type;

@@ -47,7 +47,7 @@ function DeleteSpace({ space, onClose, onDeleted }: { space: DeletableSpace; onC
         <h2 id="delspace-title">Delete {space.name}?</h2>
         <button type="button" className="newspace__x" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button>
       </div>
-      <p id="delspace-text"><b>{space.name}</b> and everything in it will be erased: its conversations, tasks, Wiki pages and maps, and who was in it. Nobody can bring it back.{space.encrypted ? ' Its key goes with it.' : ''}</p>
+      <p id="delspace-text"><b>{space.name}</b> and everything in it will be erased: its conversations, tasks and Wiki pages, and who was in it. Nobody can bring it back.{space.encrypted ? ' Its key goes with it.' : ''}</p>
       {problem ? <p role="alert" className="newspace__error"><Icon name="alert" size={14} />{problem}</p> : null}
       <div className="newspace__foot">
         <Button variant="secondary" onClick={onClose}>Cancel</Button>

@@ -48,7 +48,7 @@ export const liveStopShowingPath = (id: string) => `${liveSessionPath(id)}/stop-
 export const liveInvitePath = (id: string) => `${liveSessionPath(id)}/invitations`;
 export const LIVE_INVITATIONS_PATH = '/api/v1/live-invitations';
 /** Every kind of place a call can belong to. */
-export const LIVE_CONTEXT_TYPES = ['space', 'conversation', 'work', 'sketch', 'doc'] as const satisfies readonly LiveContextRef['type'][];
+export const LIVE_CONTEXT_TYPES = ['space', 'conversation', 'work', 'doc'] as const satisfies readonly LiveContextRef['type'][];
 export const liveInvitationReplyPath = (id: string) => `${LIVE_INVITATIONS_PATH}/${id}/reply`;
 
 /**
@@ -59,7 +59,6 @@ export type LiveContextRef =
   | { type: 'space'; id: string }
   | { type: 'conversation'; id: string }
   | { type: 'work'; id: string }
-  | { type: 'sketch'; id: string }
   | { type: 'doc'; id: string };
 
 /**
@@ -70,8 +69,7 @@ export type LiveContextRef =
 export type LivePresentationRef =
   | { type: 'message'; id: string; version: number }
   | { type: 'material'; id: string; version: number; section?: number }
-  | { type: 'work'; id: string; version: number }
-  | { type: 'sketch'; id: string; version: number; selectedThoughtIds?: string[] };
+  | { type: 'work'; id: string; version: number };
 
 export interface StartLiveSessionCommand {
   context: LiveContextRef;

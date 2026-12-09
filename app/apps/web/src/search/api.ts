@@ -14,5 +14,5 @@ export function searchFlux(params: SearchParams, signal?: AbortSignal) {
   return request<SearchResponse>(`${SEARCH_PATH}?${query}`, { signal }).then(noteLockedWorkspaces);
 }
 
-/** Where a result opens: the exact message, version, thought or object. */
+/** Where a result opens: the exact message, version or object. */
 export const targetHref = searchTargetPath;

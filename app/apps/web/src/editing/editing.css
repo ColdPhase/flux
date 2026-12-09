@@ -119,10 +119,6 @@
 .editing-caret[data-shape="triangle"] .editing-caret__tag::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 
 .doc-notice textarea { display: block; width: 100%; min-height: 150px; max-height: 320px; font: var(--fs-xs)/1.6 var(--mono); color: var(--t1); background: var(--bg); }
-.sk-live-mover { display: block; font-size: var(--fs-glyph); line-height: 1.3; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-node[data-live-mover] { outline: 2px solid var(--t1); outline-offset: 1px; will-change: transform; z-index: 3; }
-.editing-map-recovery { font-size: var(--fs-sm); color: var(--t2); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); }
-.editing-map-recovery ul { max-height: 180px; overflow: auto; overflow-wrap: anywhere; }
 
 /* A remote selection: the shared fill plus a line style that belongs to the person's shape. */
 .editing-selection { background: var(--pick); border-bottom: 2px solid var(--t1); }
@@ -131,7 +127,7 @@
 .editing-selection[data-shape="triangle"] { border-bottom-style: double; border-bottom-width: 3px; }
 /* CW-4: a reference's kind word in place of its id, after the label, while its line is written. */
 .editing-ref { margin-left: 4px; padding: 0 6px; border-radius: var(--r-pill); background: var(--hov); color: var(--t2); font: 500 var(--fs-xs)/1.6 var(--font); white-space: nowrap; }
-/* A person's shape, as the map's people strip and labels show it. */
+/* A person's shape, as the live carets' labels show it. */
 .editing-shape { flex: none; display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: currentColor; vertical-align: baseline; }
 .editing-shape[data-shape="circle"] { border-radius: 50%; }
 .editing-shape[data-shape="square"] { border-radius: 1px; }

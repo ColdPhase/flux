@@ -10,7 +10,6 @@ import {
   type AiConnectionRef,
   type AiRate,
   type AssistantRunKind,
-  type AssistantRunTarget,
   type AssistantSourceRef,
   type CreateMyAgentCommand,
   type InvokeAssistantRunCommand,
@@ -25,7 +24,7 @@ import type { PersonalComputeUsage } from './ports.js';
 // Input and output rules of personal runs (#68, O-008). Pure functions shared by every entry
 // point and by the worker.
 
-const KINDS: readonly AssistantRunKind[] = ['ask', 'summarize', 'map_thought'];
+const KINDS: readonly InvokeAssistantRunCommand['kind'][] = ['ask', 'summarize'];
 
 /** One of the caller's connections as a request names it: a plan, or an API key's id (#854). */
 export function connectionRef(value: unknown): AiConnectionRef {
@@ -77,16 +76,6 @@ export function memoryText(value: unknown): string {
   return body;
 }
 
-function target(value: unknown, kind: AssistantRunKind): AssistantRunTarget | null {
-  if (value === undefined || value === null) {
-    if (kind === 'map_thought') throw new InvalidInputError('A map_thought run needs a thought target');
-    return null;
-  }
-  const raw = value as { type?: unknown; sketchId?: unknown; thoughtId?: unknown };
-  if (!raw || typeof raw !== 'object' || raw.type !== 'thought') throw new InvalidInputError('target must be a map thought');
-  return { type: 'thought', sketchId: id(raw.sketchId, 'target.sketchId'), thoughtId: id(raw.thoughtId, 'target.thoughtId') };
-}
-
 function fingerprint(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -98,7 +87,7 @@ function fingerprint(value: unknown): string {
 export function normalizeInvoke(command: InvokeAssistantRunCommand) {
   if (!command || typeof command !== 'object') throw new InvalidInputError('A run request is required');
   const clientRunId = id(command.clientRunId, 'clientRunId');
-  if (typeof command.kind !== 'string' || !KINDS.includes(command.kind as AssistantRunKind))
+  if (typeof command.kind !== 'string' || !KINDS.includes(command.kind))
     throw new InvalidInputError(`kind must be one of ${KINDS.join(', ')}`);
   const kind = command.kind as AssistantRunKind;
   const prompt = typeof command.prompt === 'string' ? command.prompt.trim() : '';
@@ -106,7 +95,7 @@ export function normalizeInvoke(command: InvokeAssistantRunCommand) {
   // A request with files may have no words, as a message may (#1438 point 10, C-64).
   if ((!prompt && !attachmentIds.length) || prompt.length > PERSONAL_RUN_LIMITS.prompt) throw new InvalidInputError(`prompt must be 1–${PERSONAL_RUN_LIMITS.prompt} characters`);
   const request = {
-    kind, prompt, target: target(command.target, kind),
+    kind, prompt,
     continuesRunId: command.continuesRunId === undefined ? null : id(command.continuesRunId, 'continuesRunId'),
   };
   const named = (value: unknown, label: string) => (value === undefined ? null : typeof value === 'string' && value ? value : invalid(label));
@@ -132,13 +121,9 @@ function invalid(label: string): never {
 
 export type NormalizedInvoke = ReturnType<typeof normalizeInvoke>;
 
-/** The request of a retry: the same kind, prompt, target and continuation as the retried run. */
-export function retryRequest(run: { kind: AssistantRunKind; prompt: string; targetSketchId: string | null; targetThoughtId: string | null; continuesRunId: string | null; attachmentCount?: number }, clientRunId: unknown): NormalizedInvoke {
-  const request = {
-    kind: run.kind, prompt: run.prompt,
-    target: run.targetSketchId && run.targetThoughtId ? { type: 'thought' as const, sketchId: run.targetSketchId, thoughtId: run.targetThoughtId } : null,
-    continuesRunId: run.continuesRunId,
-  };
+/** The request of a retry: the same kind, prompt and continuation as the retried run. */
+export function retryRequest(run: { kind: AssistantRunKind; prompt: string; continuesRunId: string | null; attachmentCount?: number }, clientRunId: unknown): NormalizedInvoke {
+  const request = { kind: run.kind, prompt: run.prompt, continuesRunId: run.continuesRunId };
   // A retry sends no files of its own: it reads those of the run it retries (C-64), which it counts so a request of files alone stays one.
   return { clientRunId: id(clientRunId, 'clientRunId'), ...request, attachmentIds: [] as string[], carriedFiles: run.attachmentCount ?? 0, fingerprint: fingerprint(request),
     claimed: { ownerId: null, connectionId: null, agentId: null } };

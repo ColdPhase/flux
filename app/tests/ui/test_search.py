@@ -103,7 +103,7 @@ class SearchJourney(unittest.TestCase):
         return dialog.locator(".jump__sh").all_inner_texts()
 
     GROUP_OF = {"work": "Tasks", "decision": "Decisions", "message": "Messages", "dm_message": "Messages", "doc": "Wiki", "file": "Files",
-                "thought": "Thoughts", "sketch": "Thoughts", "project": "Spaces", "person": "People"}
+                "project": "Spaces", "person": "People"}
 
     def ranked_groups(self, page: Page, query: str) -> list[str]:
         """The groups in the order of their best match: the server ranks the results, and each group stands where its first result does (#1424)."""
@@ -150,15 +150,13 @@ class SearchJourney(unittest.TestCase):
         self.api(nia, "POST", f"/api/v1/projects/{p}/work", {"title": "Mount the infrared sensor in the lamp base", "outcome": "A base that hides the sensor"}, status=201)
         rule = self.api(ari, "POST", f"/api/v1/projects/{p}/decisions", {"title": "Use the infrared sensor at night", "rationale": "It passed the hallway test at 5 lux."}, status=201)
         self.api(ari, "POST", f"/api/v1/decisions/{rule['id']}/accept", {}, status=200, headers={"if-match": '"1"'})
-        sketch = self.api(nia, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Sensing options", "scope": "project", "projectId": p}, status=201)
-        thought = self.api(nia, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Sensor hidden behind the walnut veneer", "x": 0, "y": 0}, status=201)
         doc = self.api(ari, "POST", f"/api/v1/projects/{p}/docs", {"title": "Lamp wiring guide", "body": "Fit the brass collar before the sensor board."}, status=201)
         dm = self.api(ari, "POST", f"/api/v1/workspaces/{ws['id']}/dms", {"participantIds": [PEOPLE["nia"]["id"]]}, status=201)
         self.api(ari, "POST", f"/api/v1/dms/{dm['id']}/messages", {"body": "Did the spare sensor arrive at your place?", "clientMessageId": str(uuid.uuid4())}, status=201)
         olek = self.page("olek")
         open_thread = self.api(olek, "POST", f"/api/v1/projects/{notes['id']}/conversations", {"body": "The workshop is on Thursday, bring a sensor kit.", "clientMessageId": str(uuid.uuid4())}, status=201)
         type(self).ids = {"workspace": ws["id"], "lamp": p, "thread": thread["id"], "material": material["id"], "rule": rule["id"],
-                          "sketch": sketch["id"], "thought": thought["thought"]["id"], "dm": dm["id"], "open_thread": open_thread["id"], "doc": doc["id"]}
+                          "dm": dm["id"], "open_thread": open_thread["id"], "doc": doc["id"]}
 
     # ---------------------------------------------------------------- Search
 
@@ -178,7 +176,7 @@ class SearchJourney(unittest.TestCase):
         self.assertEqual(options.first.get_attribute("aria-selected"), "true")
         # The results are in groups by kind, in one order, and there is nothing to filter with (#870).
         shown = self.groups(dialog)
-        for name in ("Tasks", "Messages", "Wiki", "Thoughts"):
+        for name in ("Tasks", "Messages", "Wiki"):
             self.assertIn(name, shown)
         self.assertEqual(shown, self.ranked_groups(page, "sensor"), "the groups follow the ranking: the group of the best match leads (#1424)")
         self.assertEqual(dialog.get_by_role("group").count(), 0, "no filter chips")
@@ -254,16 +252,11 @@ class SearchJourney(unittest.TestCase):
         expect(page).to_have_url(re.compile(rf"/projects/{self.ids['lamp']}(\?open=decision:{self.ids['rule']})?$"))
         expect(page.get_by_role("navigation", name="Space views").get_by_role("tab", name="Conversation")).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("complementary", name="Details").or_(page.get_by_role("dialog", name="Details"))).to_contain_text("Use the infrared sensor at night")
-        # A thought opens its sketch with the thought selected; Esc closes Search without moving.
-        dialog, field = self.jump(page, "walnut")
-        expect(dialog.locator("[role=option].sr").first).to_contain_text("Thought on the map “Sensing options”")
-        dialog.locator("[role=option].sr").first.click()
-        expect(page).to_have_url(re.compile(rf"/map/{self.ids['sketch']}#thought-{self.ids['thought']}$"))
-        expect(page.locator(f'[data-id="{self.ids["thought"]}"][aria-pressed="true"]').first).to_be_visible()
+        # Esc closes Search without moving.
         dialog, field = self.jump(page, "sensor")
         page.keyboard.press("Escape")
         expect(dialog).to_be_hidden()
-        expect(page).to_have_url(re.compile(rf"/map/{self.ids['sketch']}"))
+        expect(page).to_have_url(re.compile(rf"/projects/{self.ids['lamp']}(\?open=decision:{self.ids['rule']})?$"))
 
     def test_04_direct_messages_and_nothing_found(self) -> None:
         page = self.page("nia")
@@ -305,19 +298,19 @@ class SearchJourney(unittest.TestCase):
         self.assertEqual(options.nth(options.count() - 1).get_attribute("aria-selected"), "true")
         # The footer says what the tool finds in one sentence, with none of the old words, and names the keys.
         foot = dialog.locator(".jump__foot")
-        expect(foot).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(foot).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
         hint = foot.locator(".jump__hint-line").inner_text().lower()
         for word in ("material", "version", "rule"):
             self.assertNotIn(word, hint)
         expect(foot).to_contain_text("move")
         expect(foot).to_contain_text("open")
         # Enter opens the first result of a narrower search.
-        field.fill("walnut veneer")
+        field.fill("brass collar")
         expect(options).to_have_count(1)
         expect(options.first).to_have_attribute("aria-selected", "true")
         field.press("Enter")
         expect(dialog).to_be_hidden()
-        expect(page).to_have_url(re.compile(rf"/map/{self.ids['sketch']}#thought-"))
+        expect(page).to_have_url(re.compile(rf"/docs/{self.ids['doc']}"))
 
     def test_06_a_member_outside_the_project_never_sees_it(self) -> None:
         page = self.page("olek")
@@ -355,7 +348,7 @@ class SearchJourney(unittest.TestCase):
         type(self).states["nia"] = page.context.storage_state()
         dialog, field = self.jump(page, "")
         expect(dialog).not_to_contain_text("hallway")
-        expect(dialog.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(dialog.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
 
     def test_07a_there_is_no_search_page(self) -> None:
         page = self.page("nia")
@@ -414,7 +407,7 @@ class SearchJourney(unittest.TestCase):
         fresh.get_by_role("button", name="Search", exact=True).click()
         sheet = fresh.get_by_role("dialog", name="Search", exact=True)
         hint = sheet.locator(".jump__hint")
-        expect(hint).to_have_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(hint).to_have_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
         self.no_horizontal_scroll(fresh)
         shot(fresh, "search-jump-phone-390-empty")
 
@@ -506,9 +499,6 @@ class SearchJourney(unittest.TestCase):
                 page.goto(f"/projects/{lamp}/docs/{self.ids['doc']}")
                 page.locator(".wiki-switch__t").first.click()
                 self.assert_pill(page.get_by_label("Find a page"), f"Find a page at {width}")
-                page.goto(f"/projects/{lamp}/map/{self.ids['sketch']}")
-                page.locator(".wiki-switch__t").first.click()
-                self.assert_pill(page.get_by_label("Find a map"), f"Find a map at {width}")
                 page.goto("/dm/new")
                 self.assert_pill(page.get_by_placeholder("Find people by name or email"), f"Find people at {width}")
                 if width == 390:

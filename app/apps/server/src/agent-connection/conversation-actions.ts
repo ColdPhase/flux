@@ -42,7 +42,7 @@ async function clientMark(tx: Transaction, connectionId: string): Promise<string
 
 /**
  * Contributions to the project's conversations through the canonical start and reply commands
- * (#36/#154), in the same one-transaction executor as the work and map actions. The audience is always the
+ * (#36/#154), in the same one-transaction executor as the work actions. The audience is always the
  * project: a direct message, a private note or another project's conversation is never a target.
  */
 export function registerAgentConversationActions(tools: AgentToolRegistry, db: Database) {

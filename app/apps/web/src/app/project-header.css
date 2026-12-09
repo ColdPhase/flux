@@ -1,4 +1,4 @@
-/* Shared shell styles stay eager; opening a project never depends on first visiting Map. */
+/* Shared shell styles stay eager; opening a project never depends on first visiting a view. */
 /* The project surface (#117): a header block inside the sheet with the title, then who can read
    it; the tabs continue the same block. */
 

@@ -1,5 +1,9 @@
 # Personal assistant runs (#68)
 
+**C-75 (#1688, 2026-12-08):** the map is removed for now, so no run is of kind `map_thought` any more: a new one is refused
+(`INVALID_INPUT`) and one asked before is not tried again (`ASSISTANT_RUN_NOT_RETRYABLE`); kept runs stay readable. No run reads,
+makes or changes a map or a thought, and no change line or Undo is on one. What this page says of maps and thoughts is how it was.
+
 This is the implementation contract of #68 (slices 1 and 2), under the accepted
 decision [O-008](https://github.com/ColdPhase/flux/blob/a82ee012d0dc0a33e9ab14925f8f400c96f31e60/docs/product/personal-runs-compute.md) and the
 [interaction design](../design/personal-ai/README.md). A person enables their own

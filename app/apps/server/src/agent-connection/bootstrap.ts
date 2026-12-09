@@ -11,7 +11,6 @@ const page = { limit: z.int().min(1).max(50).default(20), offset: z.int().min(0)
 export const agentSourceCheckpointSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['doc', 'work', 'decision']), id: z.uuid(), version: z.int().min(1).max(2_147_483_647) }),
   z.strictObject({ kind: z.literal('conversation'), id: z.uuid(), sequence: z.int().min(0).max(2_147_483_647) }),
-  z.strictObject({ kind: z.literal('map'), id: z.uuid(), version: z.int().min(1).max(2_147_483_647), updatedAt: z.iso.datetime({ offset: true }) }),
 ]);
 
 /** Registered read tools use the same verified bearer/current policy boundary as canonical content readers. */
@@ -55,7 +54,7 @@ export function registerAgentBootstrap(tools: AgentToolRegistry, db: Database) {
     } catch (error) { return toolError(error); }
   });
   read.registerTool('flux_project_orientation', { title: 'Index project sources',
-    description: 'A page of IDs, labels and exact versions or checkpoints for one source kind. No bodies, private maps, DMs or drafts, and no guessed goal or plan classes.',
+    description: 'A page of IDs, labels and exact versions or checkpoints for one source kind. No bodies, DMs or drafts, and no guessed goal or plan classes.',
     inputSchema: z.strictObject({ projectId: z.uuid(), kind: z.enum(AGENT_SOURCE_KINDS), ...page }), annotations: { readOnlyHint: true } },
   async ({ projectId, kind, ...query }, { claims }) => {
     try { return toolResult(await withAgentConnection(db, claims, 'read', projectId, async ({ tx, principal, connection, workspaceId }) => {

@@ -91,7 +91,7 @@ class ComputerShell(unittest.TestCase):
             expect(side.get_by_role("button", name=re.compile("^New"))).to_have_attribute("aria-keyshortcuts", "C")
             expect(side.get_by_role("button", name="Search", exact=True)).to_be_visible()
             places = side.get_by_role("navigation", name="Places")
-            self.assertEqual([text.strip() for text in places.get_by_role("link").all_inner_texts()], ["Home", "Inbox", "My tasks", "My map"])
+            self.assertEqual([text.strip() for text in places.get_by_role("link").all_inner_texts()], ["Home", "Inbox", "My tasks"])
             projects = side.get_by_role("navigation", name="Spaces")
             # Each project is a letter tile and its name, in the order the sidebar lists them.
             labels = projects.locator(".side__label").all_inner_texts()
@@ -143,7 +143,7 @@ class ComputerShell(unittest.TestCase):
         # New opens the one Create window (#345) on Task; Thought, Decision, Page and Space are its other tabs, the same five as the phone's "+" (F-026 S3, #867).
         expect(window.get_by_label("Title", exact=True)).to_be_focused()
         kinds = window.get_by_role("tablist", name="Create")
-        self.assertEqual([item.strip() for item in kinds.get_by_role("tab").all_inner_texts()], ["Task", "Thought", "Decision", "Page", "Space"])
+        self.assertEqual([item.strip() for item in kinds.get_by_role("tab").all_inner_texts()], ["Task", "Decision", "Page", "Space"])
         expect(kinds.get_by_role("tab", name="Task", exact=True)).to_have_attribute("aria-selected", "true")
         page.keyboard.press("Escape")
         expect(window).to_have_count(0)

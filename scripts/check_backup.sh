@@ -4,7 +4,7 @@
 # and image tags. It never touches the checkout's own .env or any other Compose project.
 #
 #  1. Fresh restore with real data: checkout A runs ./flux up and ./flux demo, then
-#     scripts/backup-fixture.mjs adds conversations, a DM, a private note, a project sketch,
+#     scripts/backup-fixture.mjs adds conversations, a DM,
 #     work/decision/result with links, a doc with two versions, a push subscription, a revoked
 #     and a live session, two OAuth agent connections with bearers (one revoked before the
 #     backup, the other revoked after it, which also does the native task Undo) and an outsider; a file is put into the files volume. ./flux export
@@ -203,7 +203,7 @@ mkdir -p "$work/export"
 tar -xzf "$work/export.tar.gz" -C "$work/export"
 bundle=$(ls -d "$work"/export/flux-project-*)
 [ -f "$bundle/project.json" ] && [ -f "$bundle/manifest.json" ] && [ -f "$bundle/schema/project-export.v1.schema.json" ] || fail "bundle files missing"
-for word in BACKUP-message BACKUP-reply BACKUP-thought BACKUP-work BACKUP-decision BACKUP-came-of-it BACKUP-doc-v1 BACKUP-doc-v2 'Moisture first'; do
+for word in BACKUP-message BACKUP-reply BACKUP-work BACKUP-decision BACKUP-came-of-it BACKUP-doc-v1 BACKUP-doc-v2 'Moisture first'; do
   grep -q "$word" "$bundle/project.json" || fail "export lacks $word"
 done
 if grep -rq -e "BACKUP-private" -e "BACKUP-dm" -e 'Before Thursday' -e 'Quick one before Thursday' "$bundle"; then fail "export leaks a private note or a DM"; fi

@@ -34,7 +34,7 @@ export interface ServerConfig {
   heartbeatMs: number;
   port: number;
   backgroundMasterKey: Buffer | null;
-  /** Normal map/wiki collaboration; missing/empty/on enables it, off is the operator opt-out. */
+  /** Normal live Wiki collaboration; missing/empty/on enables it, off is the operator opt-out. */
   liveEditing: boolean;
   /**
    * `FLUX_DEVELOPMENT_LIVE_EDITING=true` (#228): isolated calibration marker only.

@@ -150,7 +150,7 @@ def seed(browser: Browser) -> dict:
     soft("maja in garden", lambda: call(ada, "POST", f"/api/v1/projects/{garden}/grants", {"principal": {"kind": "human", "id": me["maja"]}, "role": "contributor"}))
     projects = {p["name"]: p["id"] for p in vca.items(call(ada, "GET", f"/api/v1/workspaces/{ws}/projects"))}
     empty = soft("empty space", lambda: call(ada, "POST", f"/api/v1/workspaces/{ws}/projects", {"name": "Seed swap shelf"})["id"], "")
-    ids = {"ws": ws, "p": garden, "p2": projects.get("Tool library", ""), "pe": empty, "sketch": media["sketch"], "doc": media["doc"],
+    ids = {"ws": ws, "p": garden, "p2": projects.get("Tool library", ""), "pe": empty, "doc": media["doc"],
            "decision": media["decision"], "me_ada": me["ada"], "task": media["tasks"].get("calibrate", ""), "blocked": media["tasks"].get("box", "")}
     if ids["p2"]:
         for title in ("Label every drawer in the tool wall", "Fix the band saw guard", "Write the borrowing rules"):
@@ -391,7 +391,7 @@ EXTRA_JS = r"""
     out.push({rule: 'hscroll', prio: 'P2', detail: `the page scrolls sideways by ${over}px (widest: ${wide.join(', ')})`});
   }
   // Words: visible interface text, aria-labels, placeholders and titles; message and page bodies are content.
-  const content = '.message-body, .msg-body, [data-message-body], .ProseMirror, .wiki-page__body, .doc-body, .cm-content, .thought, [contenteditable="true"]';
+  const content = '.message-body, .msg-body, [data-message-body], .ProseMirror, .wiki-page__body, .doc-body, .cm-content, [contenteditable="true"]';
   const words = cfg.words.map(([re, why]) => [new RegExp(re, 'i'), why]);
   const seeded = cfg.seeded;
   const seen = new Set();
@@ -596,8 +596,8 @@ def capture_combo(pw, engine: str, theme: str, data: dict, chunk: int = 0, chunk
 
 API_GET = re.compile(r"/api/v1/[^?#]*")
 IDLIKE = re.compile(r"/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/\d+(?=/|$)")
-STATE_SCREENS = ["home", "inbox", "inbox-item", "projects", "conversation", "thread", "tasks-board", "tasks-list", "task-panel", "map",
-                 "wiki-index", "wiki-page", "wiki-history", "my-map", "workspace-tasks", "dm-index", "dm", "dm-thread", "agent-assistant",
+STATE_SCREENS = ["home", "inbox", "inbox-item", "projects", "conversation", "thread", "tasks-board", "tasks-list", "task-panel",
+                 "wiki-index", "wiki-page", "wiki-history", "workspace-tasks", "dm-index", "dm", "dm-thread", "agent-assistant",
                  "settings", "settings-account", "settings-company", "settings-notifications", "settings-agents", "settings-connect",
                  "settings-ai-connections", "settings-agent-page", "project-people", "decision-panel", "material", "project-github"]
 ERROR_WORDS = re.compile(r"couldn.t|could not|can.t be|cannot be|not be loaded|went wrong|try again|retry|failed|offline|not available", re.I)
@@ -1183,22 +1183,6 @@ def phase_journeys(pw, engine: str, data: dict) -> None:
                 page.keyboard.press("[")
                 assert abs(after - collapsed) < 2, f"collapsed sidebar {collapsed}px came back at {after}px after a reload"
             check.run("[ collapses the sidebar, kept after a reload", open_at("/", who="piotr"), sidebar_kept)
-
-            def map_thought(page):
-                text = f"Audit thought {tag}"
-                if touch:  # the phone's map is for viewing and adding a thought (S15): one "Thought" button
-                    press(page.get_by_role("button", name="Thought", exact=True))
-                else:
-                    press(page.get_by_role("toolbar", name="Map tools").get_by_role("button", name="Thought", exact=True))
-                field = page.get_by_role("form", name="New thought draft").get_by_label("Thought text")
-                field.wait_for(timeout=6000)
-                field.type(text, delay=5)
-                field.press("Enter")
-                page.wait_for_timeout(1500)
-                page.reload()
-                vca.settle(page)
-                assert page.get_by_text(text).count() >= 1, "the new thought is gone after a reload"
-            check.run("add a thought on My map, reload", open_at("/map"), map_thought)
     browser.close()
 
 

@@ -82,6 +82,10 @@ export function companyLanguageRows(db: Database) {
       await db.execute(sql`INSERT INTO ocr_language_packs (pack, state, sha256, done, error) VALUES (${pack}, ${value.state}, ${value.sha256}, ${value.done ?? 0}, ${value.error ?? null})
         ON CONFLICT (pack) DO UPDATE SET state = EXCLUDED.state, sha256 = EXCLUDED.sha256, done = EXCLUDED.done, error = EXCLUDED.error, updated_at = now()`);
     },
+    /** The bytes so far of a pack that is downloading: a late word of a download that has since ended (ready, failed, asked again) changes nothing. */
+    async setPackProgress(pack: string, sha256: string, done: number) {
+      await db.execute(sql`UPDATE ocr_language_packs SET done = ${done}, updated_at = now() WHERE pack = ${pack} AND sha256 = ${sha256} AND state = 'downloading'`);
+    },
     async dropPack(pack: string) {
       await db.execute(sql`DELETE FROM ocr_language_packs WHERE pack = ${pack}`);
     },

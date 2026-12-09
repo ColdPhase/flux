@@ -7,8 +7,7 @@ import { once } from 'node:events';
 import WebSocket, { type RawData } from 'ws';
 import { createDatabase,EDITING_CHANNEL } from '@flux/db';
 import * as Y from 'yjs';
-import { EDITING_LIMITS, type Doc, type LiveDocBootstrap, type LiveMapBootstrap, type LiveMapDelta, type LiveMapLease,
-  type LiveReceipt, type Thought, type ThoughtLink, type WikiTextEnvelope } from '@flux/contracts';
+import { EDITING_LIMITS, type Doc, type LiveDocBootstrap, type LiveReceipt, type WikiTextEnvelope } from '@flux/contracts';
 import { Browser, type ClientResponse } from '../support/http.js';
 
 /** Explicitly selected against TWO running container processes. Not part of the ordinary one-API suite.
@@ -93,7 +92,7 @@ class SocketClient {
       } catch (error) { this.error = error instanceof Error ? error : new Error(String(error)); this.socket.terminate(); this.wake(); }
     });
   }
-  static async open(base: string, origin: string, actor: Actor, kind: 'map' | 'wiki', id: string) {
+  static async open(base: string, origin: string, actor: Actor, kind: 'wiki', id: string) {
     const url = new URL(`/api/v1/editing?kind=${kind}&id=${id}`, base); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(url, { headers: { origin, host: new URL(origin).host, cookie: actor.browser.cookieHeader() }, perMessageDeflate: false });
     const client = new SocketClient(socket);
@@ -112,7 +111,7 @@ class SocketClient {
     }
   }
   private recordProtected(header: Record<string, unknown>, frameIndex: number) {
-    if (!['map-delta', 'map-move', 'map-presence'].includes(String(header.type))) return;
+    if (!['update', 'presence'].includes(String(header.type))) return;
     assert.ok(this.protectedFrames.length < 2048, 'Finite protected-frame observation');
     this.protectedFrames.push({ header, at: performance.now(), frameIndex });
   }
@@ -142,14 +141,10 @@ class SocketClient {
   }
   close() { this.socket.terminate(); this.pending.clear(); }
 }
-function decodedDelta(packet: Packet): LiveMapDelta {
-  assert.equal(packet.header.type, 'map-delta'); assert.ok(packet.bytes);
-  const delta = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(packet.bytes)) as LiveMapDelta;
-  assert.equal(delta.sequence, packet.header.sequence); assert.equal(delta.commandId, packet.header.commandId); return delta;
-}
 const byCommand = (type: string, id: string) => (packet: Packet) => packet.header.type === type && packet.header.commandId === id;
 
-test('two actual API processes deliver commit NOTIFY, pre-drop preview, character edits, protected presence and ordered missed-update catch-up', { timeout: 60_000 }, async (t) => {
+// A live map's preview, deltas and missed-update catch-up were checked here too until C-75 (#1688) removed the map.
+test('two actual API processes deliver commit NOTIFY, character edits, protected presence and current revocation', { timeout: 60_000 }, async (t) => {
   const env = await inventory();
   t.diagnostic(`actual process inventory source=${env.source.sourceSha} instances=${env.source.apis.map(api => api.apiInstance).join(',')} distinctContainers=true sameImage=true`);
   assert.ok(process.env.DATABASE_URL, 'Real database notification observation requires the isolated runner database');
@@ -163,41 +158,7 @@ test('two actual API processes deliver commit NOTIFY, pre-drop preview, characte
     status(await ada.browser.request('POST', `/api/v1/workspaces/${workspace.id}/members`, { body: { email: kai.email, role: 'member' } }), 201);
     const project = status(await ada.browser.request('POST', `/api/v1/workspaces/${workspace.id}/projects`, { body: { name: 'Actual cross-process room', visibility: 'restricted' } }), 201) as { id: string };
     const grant = status(await ada.browser.request('POST', `/api/v1/projects/${project.id}/grants`, { body: { principal: { kind: 'human', id: kai.id }, role: 'contributor' } }), 201) as { id: string };
-    const sketch = status(await ada.browser.request('POST', `/api/v1/workspaces/${workspace.id}/sketches`, { body: { title: 'Cross-process map', scope: 'project', projectId: project.id } }), 201) as { id: string };
-    const thoughts: Thought[] = [];
-    for (let index = 0; index < 2; index++) {
-      const result = status(await ada.browser.request('POST', `/api/v1/sketches/${sketch.id}/thoughts`, { body: { text: `Thought ${index}`, x: index * 200, y: 40 }, headers: { 'idempotency-key': randomUUID() } }), 201) as { thought: Thought };
-      thoughts.push(result.thought);
-    }
-    const [mapA, mapB] = await Promise.all([ada.browser.request('GET', `/api/v1/sketches/${sketch.id}/live`), kai.browser.request('GET', `/api/v1/sketches/${sketch.id}/live`)]);
-    const headA = status(mapA, 200) as LiveMapBootstrap, headB = status(mapB, 200) as LiveMapBootstrap;
-    assert.equal(headA.generation, headB.generation); assert.equal(headA.sequence,headB.sequence); assert.equal(headA.sketch.thoughts.length, 2);
-    const mapStart=headA.sequence;notices.length=0;
-    const mapWriter = await SocketClient.open(env.first, env.origin, ada, 'map', sketch.id), mapReader = await SocketClient.open(env.second, env.origin, kai, 'map', sketch.id); sockets.push(mapWriter, mapReader);
-    for (const socket of [mapWriter, mapReader]) socket.send({ type: 'subscribe', generation: headA.generation, afterSequence: mapStart });
-    await Promise.all([mapWriter.wait(packet => packet.header.type === 'head'), mapReader.wait(packet => packet.header.type === 'head')]);
-    const gestureId = randomUUID();
-    const lease = status(await ada.browser.request('POST', `/api/v1/sketches/${sketch.id}/live/gestures`, { body: { gestureId, thoughts: [{ id: thoughts[0]!.id, expectedVersion: 1 }] } }), 200) as LiveMapLease;
-    mapWriter.send({ type: 'map-move', generation: headA.generation, gestureId, leaseId: lease.leaseId, sequence: 1, positions: [{ id: thoughts[0]!.id, x: 311, y: 222 }] });
-    const preview = await mapReader.wait(packet => packet.header.type === 'map-move' && packet.header.leaseId === lease.leaseId);
-    assert.deepEqual(preview.header.positions, [{ id: thoughts[0]!.id, x: 311, y: 222 }]); assert.equal((preview.header.actor as { id: string }).id, ada.id);
-    const uncommitted = status(await kai.browser.request('GET', `/api/v1/sketches/${sketch.id}/live`), 200) as LiveMapBootstrap;
-    assert.equal(uncommitted.sequence,mapStart); assert.equal(uncommitted.sketch.thoughts.find(thought => thought.id === thoughts[0]!.id)?.x, 0, 'Real preview arrives before any native drop');
-    const peerCommand = randomUUID();
-    status(await kai.browser.request('PATCH', `/api/v1/sketches/${sketch.id}/thoughts/${thoughts[1]!.id}`, { body: { text: 'Independent peer change during drag', expectedVersion: 1 }, headers: { 'idempotency-key': peerCommand } }), 200);
-    assert.equal(decodedDelta(await mapWriter.wait(byCommand('map-delta', peerCommand))).thoughts[0]?.text, 'Independent peer change during drag');
-    assert.equal(decodedDelta(await mapReader.wait(byCommand('map-delta', peerCommand))).sequence,mapStart+1);
-    const dropCommand = randomUUID(); const drop = { leaseId: lease.leaseId, moves: [{ id: thoughts[0]!.id, x: 311, y: 222, expectedVersion: 1 }] };
-    status(await ada.browser.request('PATCH', `/api/v1/sketches/${sketch.id}/positions`, { body: drop, headers: { 'idempotency-key': dropCommand } }), 200);
-    const dropped = decodedDelta(await mapReader.wait(byCommand('map-delta', dropCommand))); assert.equal(dropped.sequence,mapStart+2); assert.deepEqual(dropped.clearedLeaseIds, [lease.leaseId]);
-    assert.equal(dropped.thoughts[0]?.x, 311); assert.ok(notices.includes(sketch.id), 'Real committed PostgreSQL identifier NOTIFY is observed separately');
-    // Reconnect a reader on the second process from its original sequence. It receives the real ordered journal,
-    // without a full-graph GET after each command. This is missed-delivery recovery, not a process-restart claim.
-    mapReader.close(); const catchup = await SocketClient.open(env.second, env.origin, kai, 'map', sketch.id); sockets.push(catchup);
-    catchup.send({ type: 'subscribe', generation: headA.generation, afterSequence:mapStart });
-    assert.equal(decodedDelta(await catchup.wait(byCommand('map-delta', peerCommand))).sequence,mapStart+1);
-    assert.equal(decodedDelta(await catchup.wait(byCommand('map-delta', dropCommand))).sequence,mapStart+2);
-
+    notices.length = 0;
     const created = status(await ada.browser.request('POST', `/api/v1/projects/${project.id}/docs`, { body: { title: 'Cross-process live characters', body: 'Saved original. ' } }), 201) as Doc;
     const [docA, docB] = await Promise.all([ada.browser.request('GET', `/api/v1/docs/${created.id}/live`), kai.browser.request('GET', `/api/v1/docs/${created.id}/live`)]);
     const first = status(docA, 200) as LiveDocBootstrap, second = status(docB, 200) as LiveDocBootstrap;
@@ -232,7 +193,7 @@ test('two actual API processes deliver commit NOTIFY, pre-drop preview, characte
     status(await ada.browser.request('PATCH', `/api/v1/docs/${created.id}`, { body: { body: 'Old API must not overwrite shared text' }, headers: { 'if-match': '"1"' } }), 409);
     const acknowledged = status(await kai.browser.request('GET', `/api/v1/docs/${created.id}/live`), 200) as LiveDocBootstrap;
     assert.equal(acknowledged.sequence, 2); assert.equal(acknowledged.body, a.getText('body').toString());
-    const save = { clientCommandId: randomUUID(), expectedVersion: 1, generation: first.generation, headSequence: acknowledged.sequence, headHash: acknowledged.hash, reason: 'Actual independent API process fixture' };
+    const save = { clientCommandId: randomUUID(), expectedVersion: 1, generation: first.generation, headSequence: acknowledged.sequence, headHash: acknowledged.hash };
     const receipt = status(await ada.browser.request('POST', `/api/v1/docs/${created.id}/live/save`, { body: save }), 200) as LiveReceipt;
     assert.equal(receipt.savedDoc?.version, 2); assert.equal(receipt.savedDoc?.body, acknowledged.body);
     const originalActorOnSecondApi = browser(env.second, env.origin);
@@ -240,71 +201,21 @@ test('two actual API processes deliver commit NOTIFY, pre-drop preview, characte
     assert.deepEqual(status(await originalActorOnSecondApi.request('POST', `/api/v1/docs/${created.id}/live/save`, { body: save }), 200), receipt, 'Original authenticated actor retries the immutable Save on the second actual process');
     assert.equal((status(await kai.browser.request('GET', `/api/v1/docs/${created.id}/versions/1`), 200) as Doc).body, created.body);
     assert.ok(notices.includes(created.id), 'Wiki COMMIT publishes real PostgreSQL identifier NOTIFY');
-    // Prepare valid real map controls before revocation; no authority/session/port is replaced.
-    const linkCommand = randomUUID();
-    const link = status(await ada.browser.request('POST', `/api/v1/sketches/${sketch.id}/links`, {
-      body: { id: randomUUID(), fromId: thoughts[0]!.id, toId: thoughts[1]!.id, label: null },
-      headers: { 'idempotency-key': linkCommand },
-    }), 201) as ThoughtLink;
-    await Promise.all([mapWriter.wait(byCommand('map-delta', linkCommand)), catchup.wait(byCommand('map-delta', linkCommand))]);
-    const currentMap = status(await originalActorOnSecondApi.request('GET', `/api/v1/sketches/${sketch.id}/live`), 200) as LiveMapBootstrap;
-    const currentThought = currentMap.sketch.thoughts.find((thought) => thought.id === thoughts[0]!.id)!;
-    assert.ok(currentThought);
-    const ownerObserver = await SocketClient.open(env.second, env.origin, ada, 'map', sketch.id); sockets.push(ownerObserver);
-    ownerObserver.send({ type: 'subscribe', generation: currentMap.generation, afterSequence: currentMap.sequence });
-    await ownerObserver.wait(packet => packet.header.type === 'head');
-    const afterGesture = randomUUID();
-    const ownerLease = status(await ada.browser.request('POST', `/api/v1/sketches/${sketch.id}/live/gestures`, {
-      body: { gestureId: afterGesture, thoughts: [{ id: currentThought.id, expectedVersion: currentThought.version }] },
-    }), 200) as LiveMapLease;
-    assert.equal(catchup.socket.readyState, WebSocket.OPEN, 'The original API2 catchup socket is still open when the real grant is removed');
+    assert.equal(wikiPeer.socket.readyState, WebSocket.OPEN, 'The API2 Wiki socket is still open when the real grant is removed');
     status(await ada.browser.request('DELETE', `/api/v1/projects/${project.id}/grants/${grant.id}`), 204);
     const revocationReturnedAt = performance.now();
     assert.equal((await database.pool.query('SELECT id FROM project_grants WHERE id=$1', [grant.id])).rowCount, 0, 'DELETE204 committed the real grant removal in the shared database');
-    // These identified probes are sent only after DELETE completed. Earlier authorized packets may
-    // arrive late; client timestamps cannot retrospectively identify the server handoff boundary.
-    const afterCursor = { x: 733, y: 488 };
-    mapWriter.send({ type: 'map-move', generation: currentMap.generation, gestureId: afterGesture, leaseId: ownerLease.leaseId,
-      sequence: 1, positions: [{ id: currentThought.id, x: 733, y: 488 }] });
-    await ownerObserver.wait(packet => packet.header.type === 'map-move' && packet.header.gestureId === afterGesture);
-    mapWriter.send({ type: 'map-presence', generation: currentMap.generation, selected: [currentThought.id], cursor: afterCursor });
-    await ownerObserver.wait(packet => packet.header.type === 'map-presence'
-      && JSON.stringify(packet.header.cursor) === JSON.stringify(afterCursor));
-    const revokedMap = await catchup.wait(packet => packet.header.type === 'revoked');
-    assert.equal((await catchup.waitClosed()).code, 1008, 'Real map backend revocation ends its already-open API2 socket');
-    // Preserve the original wiki refusal while the same real project grant is absent.
-    await wikiPeer.wait(packet => packet.header.type === 'revoked');
+    // The page's people lose it at once: the open API2 socket is told, and its reads are refused.
+    const revoked = await wikiPeer.wait(packet => packet.header.type === 'revoked');
     status(await kai.browser.request('GET', `/api/v1/docs/${created.id}/live`), 404);
-    status(await kai.browser.request('GET', `/api/v1/sketches/${sketch.id}/live`), 404);
-    status(await kai.browser.request('GET', `/api/v1/sketches/${sketch.id}`), 404);
-    status(await kai.browser.request('POST', `/api/v1/sketches/${sketch.id}/live/gestures`, {
-      body: { gestureId: randomUUID(), thoughts: [{ id: currentThought.id, expectedVersion: currentThought.version }] },
-    }), 404);
-    status(await kai.browser.request('PATCH', `/api/v1/sketches/${sketch.id}/thoughts/${currentThought.id}`, {
-      body: { text: 'Refused after the real grant removal', expectedVersion: currentThought.version }, headers: { 'idempotency-key': randomUUID() },
-    }), 404);
-    status(await kai.browser.request('PATCH', `/api/v1/sketches/${sketch.id}/links/${link.id}`, {
-      body: { label: 'Refused label', expectedLabel: null }, headers: { 'idempotency-key': randomUUID() },
-    }), 404);
-    const ownerLabelCommand = randomUUID();
-    status(await originalActorOnSecondApi.request('PATCH', `/api/v1/sketches/${sketch.id}/links/${link.id}`, {
-      body: { label: 'Owner keeps the current connection', expectedLabel: null }, headers: { 'idempotency-key': ownerLabelCommand },
-    }), 200);
-    const ownerLabel = decodedDelta(await mapWriter.wait(byCommand('map-delta', ownerLabelCommand)));
-    assert.equal(ownerLabel.links.find((item) => item.id === link.id)?.label, 'Owner keeps the current connection');
-    await ownerObserver.wait(byCommand('map-delta', ownerLabelCommand));
-    const ownerNativeCommand = randomUUID();
-    status(await ada.browser.request('PATCH', `/api/v1/sketches/${sketch.id}/thoughts/${currentThought.id}`, {
-      body: { text: 'The independent owner keeps working', expectedVersion: currentThought.version }, headers: { 'idempotency-key': ownerNativeCommand },
-    }), 200);
-    assert.equal(decodedDelta(await ownerObserver.wait(byCommand('map-delta', ownerNativeCommand))).thoughts.find((thought) => thought.id === currentThought.id)?.text, 'The independent owner keeps working');
-    await mapWriter.wait(byCommand('map-delta', ownerNativeCommand));
-    assert.equal(mapWriter.socket.readyState, WebSocket.OPEN); assert.equal(ownerObserver.socket.readyState, WebSocket.OPEN);
-    const later = catchup.protectedFrames.filter((frame) => frame.at >= revocationReturnedAt);
-    assert.ok(later.every(({ header }) => header.commandId !== ownerLabelCommand && header.commandId !== ownerNativeCommand
-      && header.gestureId !== afterGesture && JSON.stringify(header.cursor) !== JSON.stringify(afterCursor)), 'No post-commit native delta, move or presence probe reaches the revoked catchup socket, including partial binary frames');
-    assert.ok(revokedMap.frameIndex !== undefined);
-    assert.ok(catchup.protectedFrames.every((frame) => frame.frameIndex < revokedMap.frameIndex!), 'No protected map frame follows revoked in actual received transport order');
-    t.diagnostic(`cross-process functional receipts map=2 wiki=2; real NOTIFY rooms=2; missed-delivery ordered catchup=2; savedVersion=2; old-client dirty409; named presence/current revocation; real catchup map revoked/close1008; post-commit delta/move/presence withheld; opaque native/bootstrap/gesture/label refusals; independent owner continuation on both APIs. Browser DOM latency and API restart remain separate required gates.`);
+    // A probe sent only after DELETE completed reaches the owner and never the revoked socket.
+    const after = Buffer.from(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(a.getText('body'), 4))).toString('base64');
+    wikiWriter.send({ type: 'cursor', generation: first.generation, cursor: { anchor: after, head: after } });
+    const later = originalActorOnSecondApi.request('GET', `/api/v1/docs/${created.id}/live`);
+    assert.equal((await later).status, 200, 'The owner keeps the page on the second API');
+    assert.ok(revoked.frameIndex !== undefined);
+    assert.ok(wikiPeer.protectedFrames.filter((frame) => frame.at >= revocationReturnedAt).every((frame) => frame.frameIndex < revoked.frameIndex!),
+      'No protected Wiki frame follows revoked in actual received transport order');
+    t.diagnostic(`cross-process functional receipts wiki=2; real NOTIFY rooms=1; savedVersion=2; old-client dirty409; named presence/current revocation; post-commit presence withheld. Browser DOM latency and API restart remain separate required gates.`);
   } finally { for (const socket of sockets) socket.close(); for (const document of docs) document.destroy();notify.release();await database.pool.end(); }
 });

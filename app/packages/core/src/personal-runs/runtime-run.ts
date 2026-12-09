@@ -438,7 +438,7 @@ export function createRuntimeRunProcessor({ uow, runtime, tokens, stopPollMs, ho
         const briefed: BriefInput = {
           kind: run.kind, tools: grant.tools, ...read.facts, now: new Date(now()), agent: read.brief,
           prompt: grant.context ? `${run.prompt}\n${grant.context}` : run.prompt, requestedAt: run.createdAt, messages: read.messages, leftOut: read.leftOut,
-          turns: read.turns, earlier: read.earlier, thought: run.targetSketchId && run.targetThoughtId ? { sketchId: run.targetSketchId, thoughtId: run.targetThoughtId } : null,
+          turns: read.turns, earlier: read.earlier,
           webSearch, ...(read.files?.length ? { files: read.files } : {}),
         };
         const prompt = runtimeBrief(briefed);

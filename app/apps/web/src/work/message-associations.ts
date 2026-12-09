@@ -1,7 +1,6 @@
-import type { NativeWorkRow, SourceAssociationCounts, SourceThought, WorkAssociations } from '@flux/contracts';
+import type { NativeWorkRow, SourceAssociationCounts, WorkAssociations } from '@flux/contracts';
 
-/** `thoughts`: the map thoughts made from the message (CW-2). */
-export interface MessageWorkPreview { counts: SourceAssociationCounts; items: NativeWorkRow[]; thoughts?: SourceThought[] }
+export interface MessageWorkPreview { counts: SourceAssociationCounts; items: NativeWorkRow[] }
 
 /** One globally bounded native object/edge observation; never a complete project graph. */
 export function messageWorkPreviews(page: WorkAssociations): Map<string, MessageWorkPreview> {
@@ -16,10 +15,6 @@ export function messageWorkPreviews(page: WorkAssociations): Map<string, Message
     const association = `${edge.to.id}:${key}`;
     if (!item || !preview || seen.has(association)) continue;
     seen.add(association); preview.items.push(item);
-  }
-  for (const thought of page.thoughts ?? []) {
-    const preview = previews.get(thought.messageId);
-    if (preview) (preview.thoughts ??= []).push(thought);
   }
   // Native row order is independent of relationship chronology.
   const order = new Map(page.items.map((item, index) => [`${item.kind}:${item.id}`, index]));

@@ -228,14 +228,14 @@ class Base(unittest.TestCase):
         return page.get_by_role("region", name="Encryption")
 
     def assert_locked_shape(self, page: Page, phone: bool) -> None:
-        """#1360 (F-026 §7 Spaces): the locked space keeps its header (name and lock, the four views inactive, the people as faces, Back on the
+        """#1360 (F-026 §7 Spaces): the locked space keeps its header (name and lock, the three views inactive, the people as faces, Back on the
         phone) and shows one card in the middle of its pane, centred both ways."""
         header = page.locator("header.phead" if phone else "header.top")
         expect(header.get_by_role("heading", level=1)).to_have_text(re.compile(f"^{A_NAME}$"))
         expect(header.locator("[data-encrypted-mark]")).to_have_count(1)
         tabs = header.get_by_role("tablist", name="Space views").get_by_role("tab")
-        expect(tabs).to_have_text(["Conversation", "Tasks", "Map", "Wiki"])
-        for at in range(4):
+        expect(tabs).to_have_text(["Conversation", "Tasks", "Wiki"])
+        for at in range(3):
             expect(tabs.nth(at)).to_have_attribute("aria-disabled", "true")
         self.assertEqual(header.locator("[role=tab][aria-selected=true], [role=tab][aria-current]").count(), 0, "no view is current")
         self.assertEqual(tabs.locator("xpath=ancestor-or-self::*[@role='tablist']").get_by_role("link").count(), 0, "an inactive view is no link")
@@ -510,7 +510,7 @@ class EncryptedWorkspaces(Base):
                 expect(page.get_by_role("alert").filter(has_text="Search is unavailable")).to_have_count(0)
                 shot(page, f"search-waiting-{'phone' if phone else 'computer'}")
                 page.keyboard.press("Escape")
-                for place in ("/map", "/tasks"):
+                for place in ("/tasks",):
                     page.goto(place)
                     expect(page.locator("#content")).to_be_visible()
                     expect(page.get_by_role("alert")).to_have_count(0)

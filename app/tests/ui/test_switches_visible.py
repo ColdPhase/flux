@@ -3,7 +3,7 @@ track (1.1:1) and an off switch was a white knob on a pale track (1.3:1 in light
 
 Runs with the other tests/ui journeys through scripts/check_ui.sh against the running Compose app; FLUX_UI_BROWSER picks the engine
 (chromium by default, webkit too). The numbers are measured in the running app, composited over every ancestor with tests/ui/contrast.py,
-never judged by eye, for the Map / List switch and Board / List, and for the switch of
+never judged by eye, for Board / List (the map's Map / List went with the map, C-75 #1688), and for the switch of
 Settings, light and dark, on the computer (1440) and on the phone (390):
 - the selected option's fill against its track at least 1.5:1 and lighter than the track, its label at least 4.5:1 on it, an unselected
   label at least 4.5:1 on the track and not the selected label's colour, and in dark a 1 px light edge (2:1 against the track);
@@ -31,7 +31,7 @@ from contrast import FILL, MEASURE, RING
 from create_window import kind_tab, open_create, window
 from layers import settle
 from segmented import check_segmented
-from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, open_map_options, shot, start_forwarder
+from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, shot, start_forwarder
 
 UI_BROWSER = os.environ.get("FLUX_UI_BROWSER", "chromium")
 PASSWORD = "a selected option is clear"
@@ -86,14 +86,11 @@ class SwitchesVisible(unittest.TestCase):
 
         workspace = post("/api/v1/workspaces", {"name": "Switch company"})["id"]
         project = post(f"/api/v1/workspaces/{workspace}/projects", {"name": "Garden sensors", "visibility": "restricted"})["id"]
-        sketch = post(f"/api/v1/workspaces/{workspace}/sketches", {"title": "Sensor directions", "scope": "project", "projectId": project})["id"]
-        for text, x, y in (("Soil probes at two depths", 0, 0), ("A weather mast on the shed", 300, 180)):
-            post(f"/api/v1/sketches/{sketch}/thoughts", {"text": text, "x": x, "y": y})
         for title in ("Calibrate the soil probes", "Order the weather mast"):
             post(f"/api/v1/projects/{project}/work", {"title": title})
         agent = post(f"/api/v1/workspaces/{workspace}/agents", {"name": "Research agent", "owner": "self"})["id"]
         post("/api/v1/integration/agent-connections", {"agentId": agent, "name": "Research laptop", "clientDesignation": "codex"})
-        cls.ids = {"workspace": workspace, "project": project, "sketch": sketch}
+        cls.ids = {"workspace": workspace, "project": project}
         cls.state = context.storage_state()
         context.close()
 
@@ -188,12 +185,7 @@ class SwitchesVisible(unittest.TestCase):
     def test_01_the_computers_segmented_controls_are_clear_in_light_and_dark(self) -> None:
         for scheme in ("light", "dark"):
             page = self.page(scheme, False)
-            # The Map / List switch (the space views' own switch becomes underline tabs under #1239 and is not pinned here).
-            page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}")
-            expect(page.locator(".sk-canvas")).to_be_visible()
-            self.segmented(page, page.get_by_role("radiogroup", name="Show as"), "Map / List")
-            shot(page, f"1238-map-list-1440-{scheme}")
-            # Board / List.
+            # Board / List (the space views' own switch becomes underline tabs under #1239 and is not pinned here).
             page.goto(f"/projects/{self.ids['project']}/tasks")
             expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
             self.segmented(page, page.get_by_role("radiogroup", name="Show tasks as"), "Board / List")
@@ -202,12 +194,6 @@ class SwitchesVisible(unittest.TestCase):
     def test_02_the_phones_segmented_controls_are_clear_in_light_and_dark(self) -> None:
         for scheme in ("light", "dark"):
             page = self.page(scheme, True)
-            page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}")
-            sheet = open_map_options(page, touch=True)
-            self.segmented(page, sheet.get_by_role("radiogroup", name="Show as"), "Map / List")
-            shot(page, f"1238-map-list-390-{scheme}")
-            page.keyboard.press("Escape")
-            expect(page.get_by_role("dialog", name="Map options", exact=True)).to_have_count(0)
             page.goto(f"/projects/{self.ids['project']}/tasks")
             expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
             self.segmented(page, page.get_by_role("radiogroup", name="Show tasks as"), "Board / List")
@@ -283,9 +269,6 @@ class SwitchesVisible(unittest.TestCase):
             page.goto(f"/projects/{project}/tasks")
             expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
             self.check(page, lambda: page.get_by_role("radiogroup", name="Show tasks as"), f"Board / List 1440 {scheme}", touch=False, shot_name=f"1561-board-list-1440-{scheme}")
-            page.goto(f"/projects/{project}/map/{self.ids['sketch']}")
-            expect(page.locator(".sk-canvas")).to_be_visible()
-            self.check(page, lambda: page.get_by_role("radiogroup", name="Show as"), f"Map / List 1440 {scheme}", touch=False, shot_name=f"1561-map-list-1440-{scheme}")
             # The Create window's kinds (Space leaves them for its own window, so it is measured but not chosen).
             page.goto(f"/projects/{project}/tasks")
             open_create(page)
@@ -310,28 +293,13 @@ class SwitchesVisible(unittest.TestCase):
                 page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name="Board", exact=True).tap()
                 expect(page.get_by_role("tablist", name="Task status")).to_be_visible()
                 self.check(page, lambda: page.get_by_role("tablist", name="Task status"), f"Task status {tag}", touch=True, shot_name=f"1561-board-status-{tag}")
-                page.goto(f"/projects/{project}/map/{self.ids['sketch']}")
-                expect(page.locator(".sk-canvas")).to_be_visible()
-
-                def map_mode():
-                    # The phone's Map / List is in the Map options sheet, which closes when an option is chosen; in the List the switch may stand in the page.
-                    expect(page.locator('.ui-overlay[data-state="closing"]')).to_have_count(0)
-                    sheet = page.get_by_role("dialog", name="Map options", exact=True)
-                    trigger = page.get_by_role("button", name="Map options", exact=True)
-                    switch = page.get_by_role("radiogroup", name="Show as")
-                    expect(sheet.or_(trigger).or_(switch).first).to_be_visible()
-                    if not sheet.is_visible() and not trigger.is_visible():
-                        return switch
-                    if not sheet.is_visible():
-                        open_map_options(page, touch=True)
-                    return sheet.get_by_role("radiogroup", name="Show as")
-                self.check(page, map_mode, f"Map / List {tag}", touch=True, shot_name=f"1561-map-list-{tag}")
                 page.goto(f"/projects/{project}/tasks")
                 page.get_by_role("button", name="Create", exact=True).tap()
                 expect(window(page)).to_be_visible()
                 settle(page)
                 self.check(page, lambda: window(page).get_by_role("tablist", name="Create"), f"Create {tag}", touch=True, skip=("Space",), shot_name=f"1561-create-{tag}")
-                # Close is whole and 44 px; at 320 px it lies on the line below the tabs, where five words do not fit beside it at equal widths.
+                # Close is whole and 44 px and beside the tabs: the four kinds' words fit beside it at equal widths even at 320 px (five did not,
+                # until Thought went with the map, C-75; Close still moves below them where they do not, as with larger text, #1561).
                 kind_tab(page, "Task").tap()
                 settle(page)
                 close = window(page).get_by_role("button", name="Close", exact=True).bounding_box()
@@ -340,7 +308,7 @@ class SwitchesVisible(unittest.TestCase):
                 self.assertGreaterEqual(close["x"], 0)
                 self.assertLessEqual(close["x"] + close["width"], width + .5, f"Close is whole {close}")
                 below = window(page).locator(".create__in--close-below").count() == 1
-                self.assertEqual(below, width == 320, f"Close is {'below' if below else 'beside'} the tabs at {width} px {close} {tabs}")
+                self.assertFalse(below, f"Close is below the tabs at {width} px {close} {tabs}")
                 if below:
                     self.assertGreaterEqual(close["y"], tabs["y"] + tabs["height"] - .5, f"Close is under the tabs {close} {tabs}")
                     self.assertGreaterEqual(tabs["width"], width - 12 - 1, f"the tabs take the full width {tabs}")

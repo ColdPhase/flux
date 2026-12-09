@@ -20,7 +20,7 @@ const reason = z.string().max(DOC_LIMITS.reason).describe('Why this version was 
 
 /**
  * Changes to the project wiki through the canonical doc commands (#112), in the same one-transaction
- * executor as the work and map actions. The agent is the real author of every version it saves. A doc is a project
+ * executor as the work actions. The agent is the real author of every version it saves. A doc is a project
  * object only: private drafts and notes are never a target, a source or a publication path.
  */
 export function registerAgentDocActions(tools: AgentToolRegistry, db: Database) {

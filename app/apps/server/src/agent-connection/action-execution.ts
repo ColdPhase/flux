@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import type { AgentExecutionCommand, AgentJsonValue, AgentOperation, AgentPostcondition, AuthenticatedAgentRuntime,
-  ObjectRef } from '@flux/contracts';
-import { sketchRows, taskDiscussionRows, type Database, type Transaction } from '@flux/db';
-import { agentExecutionUseCases, requestHash, type Principal } from '@flux/core';
+  LinkableRef } from '@flux/contracts';
+import { taskDiscussionRows, type Database, type Transaction } from '@flux/db';
+import { agentExecutionUseCases, type Principal } from '@flux/core';
 import { nativeConversationsInEventSession } from '../conversation/store.js';
 import { nativeDocsInEventSession } from '../docs/adapters.js';
-import { nativeSketchInEventSession } from '../sketches/adapters.js';
 import { nativeWorkInEventSession } from '../work/adapters.js';
 import { transactionEventSession } from '../work/transaction-events.js';
 import type { FluxMcpClaims } from './context.js';
@@ -36,7 +35,6 @@ export type ActionInput = { projectId: string; clientCommandId: string; sources:
 export type CoordinationActionInput = ActionInput & { runtimeSessionId: string };
 export interface NativeActions {
   work: ReturnType<typeof nativeWorkInEventSession>;
-  maps: ReturnType<typeof nativeSketchInEventSession>;
   /** The project doc commands with the agent as real author (`agentAuthors`), in this transaction. */
   docs: ReturnType<typeof nativeDocsInEventSession>;
   /** The project conversation start/reply commands with the agent as real author, in this transaction. */
@@ -47,8 +45,6 @@ export interface NativeActions {
   /** The acting agent, from the server-issued runtime, never from tool input. */
   agent: Principal;
   runtime: AuthenticatedAgentRuntime;
-  /** The map's change checkpoint as this transaction leaves it: the produced post-state of a map change. */
-  mapCheckpoint(mapId: string): Promise<Extract<AgentPostcondition, { kind: 'map_checkpoint' }>>;
 }
 export type Produced<T> = { value: T; postconditions: AgentPostcondition[];
   /** The effect wrote its words as the connection's owner, marked with the client's name (a local client's post in a space's conversation, LC-2, #1091). */
@@ -57,7 +53,7 @@ type Execute<I> = <T extends { [key: string]: AgentJsonValue }>(input: I, operat
   payload: AgentJsonValue, effect: (native: NativeActions) => Promise<Produced<T>>) => Promise<T & { replayed: boolean }>;
 
 /** The authorized material revisions become the object's sources; nothing else is linked implicitly. */
-export const materialSources = (input: ActionInput): { sources?: ObjectRef[] } => input.sources.length
+export const materialSources = (input: ActionInput): { sources?: LinkableRef[] } => input.sources.length
   ? { sources: input.sources.map((source) => ({ type: 'material' as const, id: source.materialId, version: source.version })) } : {};
 
 /**
@@ -101,14 +97,8 @@ export function coordinationExecutor(db: Database, claims: FluxMcpClaims, privat
           return { value: scope.replay.value, postconditions: scope.replay.postconditions };
         }
         const made = await effect({ work: nativeWorkInEventSession(tx, session),
-          maps: nativeSketchInEventSession(tx, session, { prepared: false, commandId: input.clientCommandId, operation: `native-agent:${operation}`, fingerprint: requestHash(command), retainUntil: () => undefined }),
           docs: nativeDocsInEventSession(tx, session), conversations: nativeConversationsInEventSession(tx, session, agentFileStorage()),
-          transaction: tx, events: session, agent: { kind: 'agent', id: scope.context.agentId }, runtime: scope.context,
-          async mapCheckpoint(mapId) {
-            const map = await sketchRows(tx).findSketch(mapId);
-            if (!map) throw new Error('A changed map vanished inside its transaction');
-            return { kind: 'map_checkpoint', id: map.id, updatedAt: map.updatedAt.toISOString() };
-          } });
+          transaction: tx, events: session, agent: { kind: 'agent', id: scope.context.agentId }, runtime: scope.context });
         produced = made;
         return made;
       });

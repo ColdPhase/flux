@@ -1,6 +1,6 @@
 import {
   WORK_GROUPS, WORK_READ_LIMITS, WORK_LIMITS, type NativeWorkRow, type PrincipalRef, type ProjectWorkSummary,
-  type ProjectWorkView, type WorkAssociations, type WorkDetailProjection, type WorkRelations, type WorkReferenceRows, type WorkThoughtTasks,
+  type ProjectWorkView, type WorkAssociations, type WorkDetailProjection, type WorkRelations, type WorkReferenceRows,
 } from '@flux/contracts';
 import { DomainError, ServiceUnavailableError } from '../access/errors.js';
 import type { Principal } from '../principal.js';
@@ -8,7 +8,7 @@ import { creationUndoEligibility } from '../work/creation-undo.js';
 import { decodeWorkReadCursor, presentWorkReadPage, workReadScope } from './cursor.js';
 import type { WorkReadFinalFence, WorkReadPorts, WorkReadRequirements, WorkReadUnitOfWork, WorkSummaryObservation } from './ports.js';
 import {
-  assertEmptyWorkReadQuery, parseWorkAssociationRead, parseWorkRelationRead, parseWorkReferenceRead, parseWorkThoughtTasksRead, parseWorkViewRead,
+  assertEmptyWorkReadQuery, parseWorkAssociationRead, parseWorkRelationRead, parseWorkReferenceRead, parseWorkViewRead,
   workReadId, workReadInvalid, workReadKind,
 } from './query.js';
 
@@ -84,29 +84,6 @@ export function createBoundedWorkReads(unit: WorkReadUnitOfWork, finalFence: Wor
       return { ...response.value, access: response.access };
     },
 
-    async thoughtTasks(principal: Principal, rawProjectId: string, query: URLSearchParams): Promise<WorkThoughtTasks> {
-      const actor = caller(principal), projectId = workReadId(rawProjectId);
-      const thoughtIds = parseWorkThoughtTasksRead(new URLSearchParams(query));
-      const response = await observe(actor, projectId, async ({ rows }, observedAt, workspaceId) => {
-        const result = await rows.thoughtTasks(projectId, thoughtIds);
-        const selected = new Set(thoughtIds), visible = new Set(result.visible);
-        requireFact(result.visible.every((id, i) => selected.has(id) && (i === 0 || result.visible[i - 1]! < id)));
-        requireFact(result.counts.every((entry, i) => visible.has(entry.thoughtId) && Number.isSafeInteger(entry.tasks) && entry.tasks > 0
-          && (i === 0 || result.counts[i - 1]!.thoughtId < entry.thoughtId)));
-        requireFact(count(result.linkTotal) && result.linkTotal === result.counts.reduce((sum, entry) => sum + entry.tasks, 0));
-        requireFact(result.links.length <= WORK_READ_LIMITS.edges && result.links.length <= result.linkTotal);
-        requireFact(new Set(result.links.map((link) => `${link.thoughtId}:${link.workId}`)).size === result.links.length);
-        const items = new Set(result.items.map((item) => item.id));
-        requireFact(items.size === result.items.length && result.items.length <= WORK_READ_LIMITS.page);
-        requireFact(result.links.every((link) => visible.has(link.thoughtId) && items.has(link.workId)));
-        requireFact(result.items.every((item) => result.links.some((link) => link.workId === item.id) && item.kind === 'work'
-          && (item.createdBy.kind === 'human' || item.createdBy.kind === 'agent') && typeof item.createdBy.name === 'string'));
-        rowFacts(result.items, projectId, workspaceId);
-        return { observedAt, visible: result.visible, value: { counts: result.counts, links: result.links, linkTotal: result.linkTotal, items: result.items } };
-      }, undefined, (observed) => ({ thoughts: { requested: thoughtIds, visible: observed.visible } }));
-      return { projectId, observedAt: response.value.observedAt, access: response.access, ...response.value.value };
-    },
-
     async summary(principal: Principal, rawProjectId: string, query = new URLSearchParams()): Promise<ProjectWorkSummary> {
       const actor = caller(principal), projectId = workReadId(rawProjectId);
       assertEmptyWorkReadQuery(new URLSearchParams(query));
@@ -162,10 +139,8 @@ export function createBoundedWorkReads(unit: WorkReadUnitOfWork, finalFence: Wor
         const edgeTotal = await rows.associationEdgeTotal(projectId, input.selection);
         requireFact(count(edgeTotal) && edges.total <= edgeTotal);
         for (const edge of edges.items) requireFact(edge.projectId === projectId && edge.to.type === 'message' && objects.some((object) => object.kind === edge.from.type && object.id === edge.from.id) && (input.selection.relation === 'any' || edge.role === 'source'));
-        const thoughts = rows.associationThoughts ? await rows.associationThoughts(projectId, input.selection) : [];
-        if ('messageIds' in input.selection) { const selected = new Set(input.selection.messageIds); requireFact(thoughts.every((thought) => selected.has(thought.messageId))); }
         return { ...page, observedAt, sources: sources.items, sourceTotal: sources.total,
-          sourceNextCursor: sources.nextCursor, sourcePreviousCursor: sources.previousCursor, edges, edgeTotal, thoughts };
+          sourceNextCursor: sources.nextCursor, sourcePreviousCursor: sources.previousCursor, edges, edgeTotal };
       }, { sources: input.selection });
       return response.value;
     },

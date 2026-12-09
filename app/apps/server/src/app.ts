@@ -14,7 +14,6 @@ import { agentTaskRoutes } from './agent-tasks/routes.js';
 import { startIdentity } from './identity/index.js';
 import { accessRoutes } from './access/routes.js';
 import { inviteSignUp } from './access/invites.js';
-import { sketchRoutes } from './sketches/routes.js';
 import { dmRoutes } from './direct-messages/routes.js';
 import { pushRoutes } from './push/index.js';
 import { staticHeaders } from './pwa/static-headers.js';
@@ -210,7 +209,7 @@ export async function buildApp(config: ServerConfig, migrationsDir = 'packages/d
   await app.register(accessRoutes, { db, sessions: identity, boss, liveRevocation, verifiedEmailMembers: identityConfig.oidc !== null, encryptionKeys,
     inviteSigner,
     ssoOnly: identityConfig.ssoOnly, testDeployment });
-  // Live map/wiki editing (#228) is composed below, after media; native map routes reach its backend lazily.
+  // Live Wiki editing (#228) is composed below, after media.
   let editing: Awaited<ReturnType<typeof registerEditing>> = null;
   // F-030: an encrypted workspace's file objects are sealed as they arrive and opened only after their tag verifies.
   const fileStorage = await diskFileStorage(filesDir, { fileBytes: config.files.fileBytes, cipherFor: async (objectId) => {
@@ -225,7 +224,6 @@ export async function buildApp(config: ServerConfig, migrationsDir = 'packages/d
     return fileCipherOf(executor, row.workspace_id, objectId, { write: false });
   } });
   const editingConfirmation = identityConfig.oidc ? { providerId: identityConfig.oidc.providerId, confirmationMaxAgeMs: identityConfig.oidc.confirmationMaxAgeMs } : null;
-  await app.register(sketchRoutes, { db, sessions: identity, confirmation: editingConfirmation, storage: fileStorage, developmentEditing: config.liveEditing, liveBackend: () => editing?.mapsBackend ?? null });
   await app.register(dmRoutes, { db, sessions: identity, storage: fileStorage });
   await app.register(pushRoutes, { db, sessions: identity, config: pushConfig });
   if (pushConfig.status === 'unavailable') app.log.warn(pushConfig.reason);

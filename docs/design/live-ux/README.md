@@ -13,7 +13,7 @@ palette, demo data and single-file script were not copied.
 - **Where the work is.** An open task in Details shows **Work on this together** under its
   blocker, with who can join ("Ada, Jonas and Kai can join · nothing turns on until you
   choose"). The project header has a quiet **Call** button (formerly Together) for the current place: the
-  open task, map, doc or conversation. When a session already runs there, the button becomes
+  open task, doc or conversation. When a session already runs there, the button becomes
   **Join** with the faces of up to two people in it (a header too narrow for them shows the live dot and the word). Call and Join share one slot, so a call that can be joined moves nothing in the header. Sessions at other places in the project
   are the live mark on ⋯ (it is in ⋯'s name) and one **Join** row each in it, "Join “Sensor log” · Nia": where it is and who is in it, as the actual participants (an empty room shows nothing). The header's row never grows, so nothing in it moves. There is no wizard, no ringing, no answer/reject takeover and
   no missed-call state.
@@ -39,8 +39,7 @@ palette, demo data and single-file script were not copied.
   ends following. You stay in the session. **Return** resumes listening only; nothing is
   sent until you turn it on.
 - **Show this / View / Follow.** **Show this** publishes the object on screen as an
-  identifier: the open task, a result, the doc at the exact version you are reading, or the
-  map with its selected thoughts. Recipients get one quiet line ("Nia Okafor is showing
+  identifier: the open task, a result, or the doc at the exact version you are reading. Recipients get one quiet line ("Nia Okafor is showing
   “Low-light test protocol” · doc · version 1") and are never moved. **View** opens it once.
   **Follow** is opt-in. It ends as soon as you navigate yourself or work in the content
   (typing, dragging), and a toast says so. Private navigation never publishes anything.

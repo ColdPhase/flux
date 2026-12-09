@@ -9,7 +9,7 @@ import type { Principal } from '../principal.js';
  */
 
 /** The object that carries the permission of a search row. */
-export type SearchAudienceType = 'project' | 'dm' | 'sketch' | 'members';
+export type SearchAudienceType = 'project' | 'dm' | 'members';
 
 /** Audiences of one type in one workspace that the principal may read now, as the policy's list condition. */
 export interface SearchAudience<C> {
@@ -35,7 +35,7 @@ export interface SearchPlan {
   /** The plain words of the prefix query (letters and digits), also looked up in the index. */
   words: string;
   kinds: SearchKind[] | null;
-  place: { type: 'project' | 'dm'; id: string } | { type: 'private' } | null;
+  place: { type: 'project' | 'dm'; id: string } | null;
   author: { kind: 'human' | 'agent'; id: string } | null;
   after: SearchPosition | null;
   limit: number;
@@ -57,7 +57,6 @@ export interface SearchRow {
   projectName: string | null;
   /** The name of the DM of a DM message. */
   dmName: string | null;
-  sketchTitle: string | null;
   /** A task's number in its project (#514). */
   workNumber: number | null;
   version: number | null;

@@ -7,7 +7,7 @@ import { agentHit, agentSearchPlan, agentSearchTime, agentSearchWords, authorsNa
 const scope = { reader: 'u-ada', place: null, conversationId: null } as const;
 const row = (fields: Partial<SearchRow>): SearchRow => ({
   position: { score: '1', at: '2026-03-15 10:00:00+00', id: '1' }, kind: 'message', workspaceId: 'w', workspaceName: 'Company', objectId: 'm-1', parentId: 'c-1', projectId: 'p-1',
-  projectName: 'Lamp sensor', dmName: null, sketchTitle: null, workNumber: null, version: null, currentVersion: null, status: null, sequence: 4,
+  projectName: 'Lamp sensor', dmName: null, workNumber: null, version: null, currentVersion: null, status: null, sequence: 4,
   title: [], snippet: [{ text: 'Kalibracja ', match: true }, { text: 'czujników jest w piątek.', match: false }], hasBody: true, authorName: 'Jonas Berg', author: { kind: 'human', id: 'u-jonas' },
   at: new Date('2026-03-15T10:00:00Z'), ...fields,
 });
@@ -40,18 +40,19 @@ describe('the plan of a search', () => {
     const plan = agentSearchPlan({ q: 'Czujnik kalibracja' }, { ...scope, place: { type: 'project', id: 'p-1' }, conversationId: 'c-1' });
     assert.deepEqual([plan.words, plan.limit, plan.place, plan.conversationId, plan.reader, plan.after, plan.authorId, plan.since, plan.until],
       ['czujnik kalibracja', 10, { type: 'project', id: 'p-1' }, 'c-1', 'u-ada', null, null, null, null]);
-    assert.deepEqual(plan.kinds, ['message', 'dm_message', 'doc', 'file', 'work', 'decision', 'sketch', 'thought'], 'every kind an agent finds, the text of files too (C-63): never a person or a space\'s own row');
+    assert.deepEqual(plan.kinds, ['message', 'dm_message', 'doc', 'file', 'work', 'decision'], 'every kind an agent finds, the text of files too (C-63): never a person or a space\'s own row');
   });
   test('a kind, an author and a range narrow it; a range backwards, a limit out of bounds and an unknown kind are refused', () => {
     const plan = agentSearchPlan({ q: 'x', kind: 'task', from: ' u-jonas ', after: '2026-03-01', before: '2026-04-01', limit: 25 }, scope);
     assert.deepEqual([plan.kinds, plan.authorId, plan.since?.toISOString(), plan.until?.toISOString(), plan.limit], [['work'], 'u-jonas', '2026-03-01T00:00:00.000Z', '2026-04-01T00:00:00.000Z', 25]);
-    assert.deepEqual(agentSearchPlan({ q: 'x', kind: 'map' }, scope).kinds, ['sketch', 'thought']);
     assert.deepEqual(agentSearchPlan({ q: 'x', kind: 'message' }, scope).kinds, ['message', 'dm_message']);
     assert.deepEqual(agentSearchPlan({ q: 'x', kind: 'file' }, scope).kinds, ['file']);
     assert.throws(() => agentSearchPlan({ q: 'x', after: '2026-04-01', before: '2026-03-01' }, scope), { code: 'INVALID_TIME' });
     assert.throws(() => agentSearchPlan({ q: 'x', after: '2026-04-01', before: '2026-04-01' }, scope), { code: 'INVALID_TIME' });
     for (const limit of [0, 26, 1.5]) assert.throws(() => agentSearchPlan({ q: 'x', limit }, scope), { code: 'INVALID_LIMIT' }, String(limit));
     assert.throws(() => agentSearchPlan({ q: 'x', kind: 'person' as never }, scope), { code: 'INVALID_TYPE' });
+    // C-75 (#1688): the map was removed, so an agent cannot search for it either.
+    assert.throws(() => agentSearchPlan({ q: 'x', kind: 'map' as never }, scope), { code: 'INVALID_TYPE' });
   });
 });
 
@@ -78,10 +79,6 @@ describe('a hit as the model is told it', () => {
     assert.deepEqual([doc.kind, doc.title, doc.version, doc.snippet, doc.sequence, doc.conversationId], ['doc', 'Notes', 3, 'See **czujnik**', undefined, undefined]);
     const decision = agentHit(row({ kind: 'decision', objectId: 'x-1', status: 'accepted', title: [{ text: 'Use LoRa', match: false }], snippet: null, sequence: null }), null);
     assert.deepEqual([decision.kind, decision.status, decision.title], ['decision', 'accepted', 'Use LoRa']);
-  });
-  test('a thought is a thought of a map, found by the map filter', () => {
-    const hit = agentHit(row({ kind: 'thought', objectId: 't-1', parentId: 'k-1', projectId: 'p-1', title: [{ text: 'ToF sensor', match: false }], snippet: null, sequence: null }), null);
-    assert.deepEqual([hit.kind, hit.snippet, hit.link], ['thought', 'ToF sensor', '/map/k-1#thought-t-1']);
   });
 });
 

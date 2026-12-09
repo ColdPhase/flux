@@ -1,4 +1,4 @@
-// Kept free of persistence imports so use cases behind ports (push, sketches) can name it.
+// Kept free of persistence imports so use cases behind ports (push, files) can name it.
 
 /**
  * The authenticated actor of a request, job or tool call. Entry points establish it

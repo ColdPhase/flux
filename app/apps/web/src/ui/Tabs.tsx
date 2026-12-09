@@ -42,7 +42,7 @@ interface TabsProps {
   inactive?: boolean;
   /**
    * Navigation tabs: choosing a tab replaces the history entry instead of adding one, for tabs that are the views of one place (a space's
-   * Conversation, Tasks, Map and Wiki): Back then leaves the place rather than walking back through its tabs (#1547).
+   * Conversation, Tasks and Wiki): Back then leaves the place rather than walking back through its tabs (#1547).
    */
   replace?: boolean;
 }

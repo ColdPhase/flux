@@ -1,4 +1,4 @@
-import type { AgentColour, DmKind, DmPerson, MessageFile, MessageReference, PageQuery, DmTaskCopyPerson, WorkItem } from '@flux/contracts';
+import type { AgentColour, DmKind, DmPerson, MessageFile, PageQuery, DmTaskCopyPerson, WorkItem } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 
 /**
@@ -193,17 +193,6 @@ export interface DmTaskCopy {
 }
 
 /**
- * What a direct message cites (#469): the same rules as a project message's references, decided by the one access policy.
- * The cards a reader sees are made at read time by the server; this port only admits and stores what is cited.
- */
-export interface DmReferences {
-  /** The sender can read every cited target now, in this workspace; any other is 404 REFERENCE_UNAVAILABLE. */
-  assertReadable(principal: Principal, workspaceId: string, references: readonly MessageReference[]): Promise<void>;
-  /** Stores the references of the message just appended, in the same transaction. */
-  save(messageId: string, workspaceId: string, references: readonly MessageReference[]): Promise<void>;
-}
-
-/**
  * A person's reply in a direct message answers what they were asked or mentioned in it (#1249, as #1170 does in a space thread): their
  * unread mention and question notifications of that conversation are read and done. Returns the Inbox keys it took out.
  */
@@ -229,7 +218,6 @@ export interface DmPorts {
   inbox?: DmInbox;
   files?: DmFiles;
   access: DmAccess;
-  references: DmReferences;
   taskCopy: DmTaskCopy;
   dms: DmRepository;
   events: DmEventLog;

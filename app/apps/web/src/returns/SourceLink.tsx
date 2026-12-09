@@ -5,7 +5,7 @@ import { useShellActions } from '../app/shellContext';
 import { sourceHref } from './api';
 import { RefLink } from '../place/origin';
 
-/** Opens a source: a link for messages, materials and maps; Details on the space for work objects (Home's "Continue where you left off"). */
+/** Opens a source: a link for messages and materials; Details on the space for work objects (Home's "Continue where you left off"). */
 export function SourceLink({ source, className, children, label, onFollow }: { source: ReturnSource; className: string; children: ReactNode; label?: string; onFollow?: () => void }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();

@@ -76,7 +76,7 @@ export async function startCompanyLanguages(options: CompanyLanguagesOptions) {
       await rows.setPack(pack.name, { state: 'downloading', sha256: pack.sha256, done: 0 });
       try {
         await downloadPack(language, filesDir, { ...(options.fetch ? { fetch: options.fetch } : {}), signal: stopping.signal,
-          progress: (done) => void rows.setPack(pack.name, { state: 'downloading', sha256: pack.sha256, done }).catch(() => undefined) });
+          log, progress: (done) => void rows.setPackProgress(pack.name, pack.sha256, done).catch(() => undefined) });
         await rows.setPack(pack.name, { state: 'ready', sha256: pack.sha256, done: pack.bytes });
         failedAt.delete(pack.name);
         log('An OCR language pack was downloaded', { pack: pack.name, bytes: pack.bytes });

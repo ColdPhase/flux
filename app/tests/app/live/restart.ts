@@ -6,7 +6,7 @@ import { dirname,join } from 'node:path';
 import WebSocket,{type RawData} from 'ws';
 import * as Y from 'yjs';
 import { createDatabase } from '@flux/db';
-import { EDITING_LIMITS,type Doc,type EnrolledLiveDoc,type LiveDocBootstrap,type LiveMapBootstrap,type LiveReceipt,type SaveSharedDoc,type Thought,type UndoneLiveMap,type WikiTextEnvelope } from '@flux/contracts';
+import { EDITING_LIMITS,type Doc,type EnrolledLiveDoc,type LiveDocBootstrap,type LiveReceipt,type SaveSharedDoc,type WikiTextEnvelope } from '@flux/contracts';
 import { Browser,type ClientResponse } from '../support/http.js';
 
 /** Public-client prepare→root actual force-recreate→verify. No auth/policy/SQL write/transport port is injected.
@@ -19,7 +19,6 @@ import { Browser,type ClientResponse } from '../support/http.js';
 interface Inventory {schema:1;sourceSha:string;apis:{apiInstance:string;apiUrl:string;containerId:string;imageId:string}[]}
 interface State {schema:1;sourceSha:string;preparedAt:number;before:Inventory;actorId:string;cookies:[string,string][];workspaceId:string;
   wiki:{id:string;generation:string;body:string;savedBody:string;envelope:WikiTextEnvelope;bytes:string;bytesHash:string;receipt:LiveReceipt};
-  map:{id:string;generation:string;sequence:number;thoughtId:string;version:number;commandId:string;command:{moves:{id:string;x:number;y:number;expectedVersion:number}[]};original:{x:number;y:number}};
   events:number;ackObserved:false}
 const finite=5000,privateLimit=65_536;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -64,7 +63,7 @@ class Client {
   update(envelope:WikiTextEnvelope,bytes:Uint8Array){assert.ok(bytes.length>0&&bytes.length<=privateLimit);const count=Math.ceil(bytes.length/EDITING_LIMITS.chunkBytes);
     for(let index=0;index<count;index++){const header=Buffer.from(JSON.stringify({...envelope,index,count}));const part=bytes.subarray(index*EDITING_LIMITS.chunkBytes,(index+1)*EDITING_LIMITS.chunkBytes);const frame=Buffer.alloc(4+header.length+part.length);frame.writeUInt32BE(header.length);header.copy(frame,4);frame.set(part,4+header.length);assert.ok(frame.length<=EDITING_LIMITS.frameBytes);this.socket.send(frame);}}
   close(){this.socket.terminate();this.pending.clear();}
-  static async open(base:string,b:Browser,kind:'wiki'|'map',id:string){const url=new URL(`/api/v1/editing?kind=${kind}&id=${id}`,base);url.protocol='ws:';const socket=new WebSocket(url,{headers:{origin,host:new URL(origin!).host,cookie:b.cookieHeader()},perMessageDeflate:false,maxPayload:EDITING_LIMITS.frameBytes});const c=new Client(socket);clients.push(c);
+  static async open(base:string,b:Browser,kind:'wiki',id:string){const url=new URL(`/api/v1/editing?kind=${kind}&id=${id}`,base);url.protocol='ws:';const socket=new WebSocket(url,{headers:{origin,host:new URL(origin!).host,cookie:b.cookieHeader()},perMessageDeflate:false,maxPayload:EDITING_LIMITS.frameBytes});const c=new Client(socket);clients.push(c);
     await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Restart fixture real socket did not open')),finite);socket.once('open',()=>{clearTimeout(timer);resolve();});socket.once('error',error=>{clearTimeout(timer);reject(error);});});return c;}
 }
 try {
@@ -85,17 +84,11 @@ try {
     wiki.socket.pause();assert.equal(wiki.socket.isPaused,true);wiki.update(envelope,bytes);
     const receipt=await poll(async()=>{const row=(await database.pool.query('SELECT receipt FROM live_editing_intents WHERE actor_id=$1 AND command_id=$2',[actorId,envelope.uuid])).rows[0];return row?.receipt as LiveReceipt|undefined;});
     assert.equal(receipt.sequence,1);assert.equal(receipt.changed,true);assert.equal(wiki.packets.some(p=>p.header.type==='ack'&&p.header.commandId===envelope.uuid),false,'Paused real client has not observed the durable ACK');
-    const sketch=status(await b.request('POST',`/api/v1/workspaces/${ws.id}/sketches`,{body:{title:'Persistent native move and undo',scope:'project',projectId:project.id}}),201) as {id:string};
-    const thought=(status(await b.request('POST',`/api/v1/sketches/${sketch.id}/thoughts`,{body:{text:'Restarted thought',x:20,y:40},headers:{'idempotency-key':randomUUID()}}),201) as {thought:Thought}).thought;
-    const initial=status(await b.request('GET',`/api/v1/sketches/${sketch.id}/live`),200) as LiveMapBootstrap;const commandId=randomUUID();const command={moves:[{id:thought.id,x:311,y:222,expectedVersion:thought.version}]};
-    status(await b.request('PATCH',`/api/v1/sketches/${sketch.id}/positions`,{body:command,headers:{'idempotency-key':commandId}}),200);
-    const moved=status(await b.request('GET',`/api/v1/sketches/${sketch.id}/live`),200) as LiveMapBootstrap;assert.equal(moved.sequence,initial.sequence+1);assert.equal(moved.sketch.thoughts[0]?.version,thought.version+1);
     await writeState({schema:1,sourceSha:source!,preparedAt:Date.now(),before:current,actorId,cookies:[...b.cookies],workspaceId:ws.id,
       wiki:{id:saved.id,generation:head.generation,body:local.getText('body').toString(),savedBody:saved.body,envelope,bytes:Buffer.from(bytes).toString('base64'),bytesHash:createHash('sha256').update(bytes).digest('hex'),receipt},
-      map:{id:sketch.id,generation:moved.generation,sequence:moved.sequence,thoughtId:thought.id,version:thought.version+1,commandId,command,original:{x:thought.x,y:thought.y}},
       events:Number((await database.pool.query('SELECT count(*)::int n FROM events WHERE workspace_id=$1',[ws.id])).rows[0].n),ackObserved:false});
     if(phase==='exercise')wiki.close(); // Reconnect after restart, retaining the actual Y.Doc rather than the paused socket.
-    console.log('live-restart prepare: real committed unobserved ACK and native move stored in private fixture state; root must force-recreate both API processes');
+    console.log('live-restart prepare: real committed unobserved ACK stored in private fixture state; root must force-recreate both API processes');
   }
   if(phase!=='prepare'){
     if(phase==='exercise'){
@@ -136,13 +129,6 @@ try {
     const save:SaveSharedDoc={clientCommandId:randomUUID(),expectedVersion:1,generation:head.generation,headSequence:head.sequence,headHash:head.hash};
     const saved=status(await b.request('POST',`/api/v1/docs/${state.wiki.id}/live/save`,{body:save}),200) as LiveReceipt;assert.equal(saved.savedDoc?.body,head.body);assert.equal(saved.savedDoc?.version,2);
     assert.equal((status(await b.request('GET',`/api/v1/docs/${state.wiki.id}/versions/1`),200) as Doc).body,state.wiki.savedBody);assert.deepEqual(status(await b.request('POST',`/api/v1/docs/${state.wiki.id}/live/save`,{body:save}),200),saved);
-    const map=status(await b.request('GET',`/api/v1/sketches/${state.map.id}/live`),200) as LiveMapBootstrap;assert.equal(map.generation,state.map.generation);assert.equal(map.sequence,state.map.sequence);assert.equal(map.sketch.thoughts[0]?.version,state.map.version);
-    const undo={clientCommandId:randomUUID(),originalCommandIds:[state.map.commandId]};const undone=status(await b.request('POST',`/api/v1/sketches/${state.map.id}/live/undo`,{body:undo}),200) as UndoneLiveMap;
-    assert.equal(undone.delta.sequence,state.map.sequence+1);assert.equal(undone.delta.thoughts[0]?.version,state.map.version+1);assert.equal(undone.delta.thoughts[0]?.x,state.map.original.x);assert.equal(undone.delta.thoughts[0]?.y,state.map.original.y);
-    assert.deepEqual(status(await b.request('POST',`/api/v1/sketches/${state.map.id}/live/undo`,{body:undo}),200),undone);
-    status(await b.request('PATCH',`/api/v1/sketches/${state.map.id}/positions`,{body:state.map.command,headers:{'idempotency-key':state.map.commandId}}),200);
-    const after=status(await b.request('GET',`/api/v1/sketches/${state.map.id}/live`),200) as LiveMapBootstrap;assert.equal(after.sequence,undone.delta.sequence);assert.equal(after.sketch.thoughts[0]?.version,state.map.version+1);assert.equal(after.sketch.thoughts[0]?.x,state.map.original.x);
-    assert.equal(Number((await database.pool.query('SELECT count(*)::int n FROM map_live_journal WHERE sketch_id=$1 AND command_id=$2',[state.map.id,state.map.commandId])).rows[0].n),1);
-    console.log('live-restart verify: both actual API CIDs changed; session/confirmed text/immutable pending receipt/explicit Save history/native ownUndo/retries persist without duplication');
+    console.log('live-restart verify: both actual API CIDs changed; session/confirmed text/immutable pending receipt/explicit Save history/retries persist without duplication');
   }
 }finally {clearTimeout(deadline);for(const client of clients)client.close();for(const doc of documents)doc.destroy();await database.pool.end();}

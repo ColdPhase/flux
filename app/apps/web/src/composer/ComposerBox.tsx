@@ -9,7 +9,7 @@ import { useAutoGrow } from '../ui/useAutoGrow';
 
 /**
  * The one composer (Spokój rule 7, #504): "+", the field and the inverted round send button, the same in the
- * conversation, a thread, a direct message, the task panel and the Sketchbook. A place gives it its own
+ * conversation, a thread, a direct message and the task panel. A place gives it its own
  * placeholder, draft and send; where it cannot take files the "+" stays in its place, greyed.
  */
 export function ComposerBox({ id, label, placeholder, value, onChange, onKeyDown, onSelect, onBlur, disabled, boxDisabled, maxLength, fieldRef, fieldProps,

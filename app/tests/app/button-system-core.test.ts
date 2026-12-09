@@ -6,7 +6,7 @@ import { buttonElements, handDrawnButtonRoles, loadApprovedClasses, NON_ACTION_R
 
 // One button system everywhere (#1233, docs/design/final/README.md, Buttons). Every action is a Button (ui-btn) or an IconButton
 // (ui-icon-btn). A raw <button> is a control of a named kind (a menu row, a whole-row target, a shell or composer control, an
-// inline text link, a chip, a dismiss cross or a map tool): its class is listed in tests/app/button-classes.json with that kind.
+// inline text link, a chip or a dismiss cross): its class is listed in tests/app/button-classes.json with that kind.
 // A screen that draws its own button class fails here; use Button instead of adding to the list.
 const root = resolve(import.meta.dirname, '../..');
 const web = join(root, 'apps/web/src');
@@ -36,7 +36,7 @@ describe('the button system', () => {
     const found = sources.filter((source) => !SYSTEM_FILES.includes(source.name))
       .flatMap((source) => unapprovedButtons(source.text, approved).map(({ line, classes }) => `${source.name}:${line}${classes.length ? ` (${classes.join(' ')})` : ''}`));
     assert.deepEqual(found, [], 'use Button from ../ui (variant primary, secondary, outline, quiet, link, danger; IconButton for an icon). '
-      + 'A control that is not an action button (a menu row, a row target, a chip, a canvas tool) uses a class of tests/app/button-classes.json');
+      + 'A control that is not an action button (a menu row, a row target or a chip) uses a class of tests/app/button-classes.json');
   });
 
   test('no element is given role="button" by hand', () => {

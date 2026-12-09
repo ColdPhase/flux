@@ -2,14 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import * as Y from 'yjs';
-import type { Doc, Sketch } from '@flux/contracts';
-import { schema } from '@flux/db';
+import type { Doc } from '@flux/contracts';
 import { wikiAuthority } from '../../apps/server/src/editing/authority.js';
-import { mapBackend } from '../../apps/server/src/editing/map-backend.js';
-import { mapAuthority } from '../../apps/server/src/editing/map-authority.js';
-import { EditingOutputBudget } from '../../apps/server/src/editing/output.js';
 import type { SessionContext } from '../../apps/server/src/identity/session.js';
-import { db, pool } from './support/db.js';
+import { pool } from './support/db.js';
 import { expectStatus, person, project, workspace } from './support/people.js';
 
 const TRANSIENT = 'SET LOCAL synchronous_commit = off';
@@ -62,28 +58,4 @@ test('live wiki commits only reads, fences and presence without waiting for the 
     assert.deepEqual(await record.modes(() => authority.handoff(who, doc.id, () => {})), ['transient']);
     assert.deepEqual(await record.modes(() => authority.receipt(who, doc.id, envelope.uuid)), ['transient']);
   } finally { local.destroy(); await authority.close(); }
-});
-
-test('live map commits fences, leases, previews and presence without waiting for the WAL flush', { timeout: 15_000 }, async () => {
-  const owner = await person('commit-mode-map'); const ws = await workspace(owner, 'Map commit modes');
-  const place = await project(owner, ws.id, 'Map commit modes', 'restricted');
-  const sketch = expectStatus(await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/sketches`, { body: { scope: 'project', projectId: place.id, title: 'Modes' } }), 201) as Sketch;
-  const thought = randomUUID();
-  await db.insert(schema.sketchThoughts).values({ id: thought, workspaceId: ws.id, sketchId: sketch.id, text: 'Seed', x: 0, y: 0, createdByUserId: owner.id });
-  const session = await context(owner); const who = { sessionId: session.sessionId, actorId: owner.id };
-  const record = recording(); const backend = mapBackend({ pool: record.pool }); const authority = mapAuthority(backend, new EditingOutputBudget());
-  try {
-    let generation = '';
-    assert.deepEqual(await record.modes(() => backend.bootstrap(who, sketch.id, (head) => { generation = head.generation; })), ['durable'], 'bootstrap may create the room head');
-    let lease!: Awaited<ReturnType<typeof authority.acquire>>;
-    assert.deepEqual(await record.modes(async () => { lease = await authority.acquire(session, sketch.id, { gestureId: randomUUID(), thoughts: [{ id: thought, expectedVersion: 1 }] }); }), ['transient']);
-    const connection = randomUUID();
-    const command = { generation, gestureId: lease.gestureId, leaseId: lease.leaseId, sequence: 1, positions: [{ id: thought, x: 40, y: 50 }] };
-    assert.deepEqual(await record.modes(() => authority.move(session, sketch.id, connection, command, Buffer.byteLength(JSON.stringify(command)))), ['transient']);
-    const previews: unknown[] = [];
-    assert.deepEqual(await record.modes(() => backend.deliver(who, sketch.id, generation, 0, (result) => previews.push(...result.transient))), ['transient']);
-    assert.equal(previews.length, 1, 'A transient read hands off the preview');
-    assert.deepEqual(await record.modes(() => backend.presence(who, sketch.id, connection, { generation, selected: [thought], cursor: null })), ['transient']);
-    assert.deepEqual(await record.modes(() => backend.authorize(who, sketch.id, () => {})), ['transient']);
-  } finally { await backend.close(); }
 });

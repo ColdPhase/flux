@@ -12,9 +12,7 @@ export function taskDiscussionPorts(tx: Transaction, events: TaskDiscussionPorts
     access: policyWorkAccess(tx), work: workRows(tx), discussion: taskDiscussionRows(tx),
     inbox: { answerIn: (userId, projectId, conversationId) => needsYouRows(tx as unknown as DbExecutor).answerIn(userId, projectId, conversationId) },
     events,
-    references: { assertReadable: (principal, workspaceId, references) => messageReferences(tx).assertReadable(principal, workspaceId, references),
-      save: (messageId, workspaceId, references) => messageReferences(tx).save({ kind: 'project', id: messageId }, workspaceId, references),
-      cards: (principal, workspaceId, messageIds) => messageReferences(tx).cards(principal, { kind: 'project', workspaceId }, messageIds) },
+    references: { cards: (principal, workspaceId, messageIds) => messageReferences(tx).cards(principal, { kind: 'project', workspaceId }, messageIds) },
     ...(storage ? { attachments: { lock: async (projectId: string, author: { kind: 'human' | 'agent'; id: string }, ids: readonly string[]) =>
       (await lockAttachments(fileRows(tx), storage, projectId, author, ids, () => new Date())).map((row) => ({ id: row.id, name: row.name, size: row.size!, ...storedDetail(row) })) } } : {}),
   };

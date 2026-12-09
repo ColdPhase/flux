@@ -186,8 +186,8 @@ button.ws-task__glyph:active { background: var(--hov); }
 .wd-link b { font-weight: 500; color: var(--t3); }
 .wd-link small { flex: none; font-size: var(--fs-xs); color: var(--t3); }
 .wd-link svg { flex: none; color: var(--t3); }
-@media (hover: hover) { .wd-link:hover { background: var(--hov); } }
-/* A pressed button (thought choices, prerequisites, decisions) takes the one press (ui/press.ts); the fill also shows
+@media (hover: hover) { :is(a, button).wd-link:hover { background: var(--hov); } }
+/* A pressed button (prerequisites, decisions) takes the one press (ui/press.ts); the fill also shows
    under reduced motion, where --press is 1 (HIG-16, Prostota). */
 button.wd-link:active:not(:disabled) { background: var(--sub); }
 .wd-inline { display: inline; padding: 0; color: var(--t1); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
@@ -208,23 +208,6 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 .wd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 /* A dimmed action with its reason (F-034): the hint is the button's caption, directly under it on its left edge. */
 .wd-actions--hint { flex-direction: column; align-items: flex-start; gap: 6px; }
-/* "Linked thoughts" picker in task Details (#289): a map select, then the map's thoughts as buttons. */
-.wd-pick { display: grid; gap: 10px; margin-top: 10px; padding: 12px; min-width: 0; border-radius: var(--r); background: var(--el); box-shadow: inset 0 0 0 1px var(--line); }
-.wd-pick label { font-size: var(--fs-sm); font-weight: 500; color: var(--t2); }
-/* The map field takes the accepted field surface (--el, --sh-field, --r, as .ui-input) in both engines; the app's select
-   draws its own chevron in --t3 (no colour literal). */
-.wd-pick__field { position: relative; min-width: 0; }
-.wd-pick .ui-select { width: 100%; min-height: var(--ctl-lg); padding: 0 14px; border: 0; border-radius: var(--r); background: var(--el); color: var(--t1); font-size: var(--fs-base); box-shadow: var(--sh-field); }
-.wd-pick .ui-select:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
-.wd-pick__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
-.wd-pick__head > p { flex: 1 1 12rem; min-width: 0; margin: 0; }
-.wd-pick__head > .ui-btn { flex: none; margin-inline-start: auto; }
-.wd-pick .wd-links { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
-/* On the phone the thought being chosen is the primary content of the chooser, so its title takes the phone body size
-   (--fs-base, 15 px; Prostota "Body: 15-16 on the phone") instead of the 14 px control size it inherits from .wd-link
-   (#289). The row keeps its 44 px target, wrapping, press and trailing glyph; the rem token follows the system text size. */
-@media (max-width: 680px) { .wd-pick .wd-links .wd-link { font-size: var(--fs-base); } }
-.wd-pick__keys { margin: 0; }
 .wd-error { margin-top: 10px; font-size: var(--fs-sm); color: var(--t1); }
 .wd-form { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .wd-form > label { margin-top: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--t2); }
@@ -234,7 +217,7 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 
 @media (pointer: coarse) {
   .wd-link { min-height: 44px; }
-  .wd-form .ui-select, .wd-pick .ui-select { min-height: 44px; font-size: var(--fs-input-touch); }
+  .wd-form .ui-select { min-height: 44px; font-size: var(--fs-input-touch); }
   .wd-form textarea { font-size: var(--fs-input-touch); }
 }
 /* The message is only as wide as its own author line and bubble on a touch screen, so the bubble sits at its own
@@ -377,8 +360,6 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 .wd-blocker .wd-waiting { display: flex; align-items: center; gap: 8px; margin-top: 0; }
 .wd-blocker .wd-waiting > span { color: var(--t2); white-space: nowrap; }
 
-/* One row of small actions: Hand off, Result, Link thought. */
-.wd-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 /* Its first text button hangs its padding outside, so its icon stands on the panel's edge: the one rule in ui.css (.ui-error__actions). */
 
 /* The task's one discussion: who did what and when, newest first, with the messages in the same line of time. It has no heading (#1364). */

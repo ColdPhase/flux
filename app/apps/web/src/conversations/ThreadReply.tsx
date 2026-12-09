@@ -10,7 +10,6 @@ import { PinnedLine } from '../pins/PinnedLine';
 import { useOwnMessage } from '../work/ownMessage';
 import { projectMessageEdits } from './messageChanges';
 import type { MessageWorkPreview } from '../work/message-associations';
-import { useAddToMap } from '../project/addToMap';
 import { agentAuthorOwner, type AgentOwners } from '../agents/owners';
 import { QuestionCard, WhenNoQuestion } from '../agents/QuestionCard';
 
@@ -33,7 +32,6 @@ type QueuedReplyProps = { continued?: boolean; pending: PendingSend; name: strin
 export function ThreadReply(props: ThreadReplyProps | QueuedReplyProps) {
   const stored = 'pending' in props ? null : props;
   const message = stored?.message;
-  const mapDraft = useAddToMap(stored?.project ?? null);
   // Edit and Delete are the author's, on a message that is still there (#1006).
   const own = useOwnMessage(stored && message && stored.writable && message.authorId === stored.meId && !message.removedAt ? {
     body: message.body, hasFiles: !!message.files?.length, focusId: `message-${message.id}`,
@@ -42,7 +40,6 @@ export function ThreadReply(props: ThreadReplyProps | QueuedReplyProps) {
   const actions = stored && message ? {
     projectId: stored.project.id, message, writable: stored.writable, onCreateWork: () => void stored.makeWork.create(message),
     onReply: () => document.getElementById('thread-composer')?.focus(),
-    onAddToMap: () => mapDraft({ messageId: message.id, body: message.body }),
     onEdit: own.onEdit, onDelete: own.onDelete, removed: !!message.removedAt,
   } : null;
   const touch = useTouchActions(actions);

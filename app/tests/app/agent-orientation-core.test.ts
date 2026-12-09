@@ -22,14 +22,13 @@ test('orientation rejects malformed project ids and malformed/duplicate checkpoi
   assert.throws(() => normalizeAgentCheckpoint({ kind: 'result', id, version: 1 } as never));
 });
 
-test('map checkpoint changes despite an unchanged map row version and index adapters cannot cross scope', async () => {
+test('index adapters cannot cross scope', async () => {
   const id = randomUUID();
-  const reference = { workspaceId, projectId, title: 'Canonical map', state: null,
-    checkpoint: { kind: 'map' as const, id, version: 1, updatedAt: '2026-10-01T10:00:00.001Z' } };
+  const reference = { workspaceId, projectId, title: 'Canonical task', state: null, checkpoint: { kind: 'work' as const, id, version: 2 } };
   const reads = agentOrientationUseCases({ list: async () => ({ items: [reference], total: 1 }), find: async () => reference });
-  const result = await reads.changes(context, { workspaceId, projectId }, [{ ...reference.checkpoint, updatedAt: '2026-10-01T10:00:00.000Z' }]);
+  const result = await reads.changes(context, { workspaceId, projectId }, [{ ...reference.checkpoint, version: 1 }]);
   assert.equal(result.changed.length, 1); assert.deepEqual(result.unchanged, []);
   assert.equal(result.coverage, 'supplied_references_only');
   const faulty = agentOrientationUseCases({ list: async () => ({ items: [{ ...reference, projectId: randomUUID() }], total: 1 }), find: async () => null });
-  await assert.rejects(faulty.list(context, { workspaceId, projectId }, 'map'));
+  await assert.rejects(faulty.list(context, { workspaceId, projectId }, 'work'));
 });

@@ -11,7 +11,7 @@ import { actionScene } from './support/mcp-actions.js';
 import { addMember, expectStatus, grant, person, type Person } from './support/people.js';
 import { text } from './support/assistant-scene.js';
 
-// mcp-cowork LC-2, #868: a local client's task, Wiki page and map changes show their change line and Undo on the task, page or map
+// mcp-cowork LC-2, #868: a local client's task and Wiki page changes show their change line and Undo on the task or page
 // they are about, as its messages do on the message. Everything goes through the real `/mcp` route with the client's OAuth token; what
 // the page reads is `GET /api/v1/projects/:projectId/assistant-changes?kind=&id=`, and Undo is the one the change log already has.
 
@@ -27,11 +27,10 @@ const undoOne = (who: Person, id: string) => who.browser.request('POST', assista
 const newTask = async (title: string) => expectStatus(await f.owner.request('POST', `/api/v1/projects/${f.projectId}/work`, { body: { title } }), 201) as { id: string; number: number; version: number; status: string };
 const task = async (id: string) => expectStatus(await f.owner.request('GET', `/api/v1/work/${id}`), 200) as { status: string; title: string; version: number };
 const doc = async (id: string) => expectStatus(await f.owner.request('GET', `/api/v1/docs/${id}`), 200) as { title: string; body: string; version: number };
-const sketch = async (id: string) => expectStatus(await f.owner.request('GET', `/api/v1/sketches/${id}`), 200) as { title: string; version: number; thoughts: { id: string; text: string }[] };
 const update = (workId: string, version: number, changes: Record<string, unknown>) => f.tool('flux_update_task', { ...base(), workId, expectedVersion: version, changes });
 const updateDoc = (docId: string, version: number, body: string) => f.tool('flux_update_doc', { ...base(), docId, expectedVersion: version, changes: { body, reason: 'The client edits' } });
 
-describe('A local client\'s task, page and map changes show their change line and Undo on the page they are about (#868, LC-2)', () => {
+describe('A local client\'s task and page changes show their change line and Undo on the page they are about (#868, LC-2)', () => {
   before(async () => {
     f = await actionScene(pool);
     const me = expectStatus(await f.owner.request('GET', '/api/v1/me'), 200) as { user: { id: string } };
@@ -60,9 +59,9 @@ describe('A local client\'s task, page and map changes show their change line an
     assert.deepEqual([seen.id, seen.done, seen.via, seen.undoable], [line!.id, line!.done, 'Claude Code', true]);
     // Another task has none.
     assert.deepEqual(await linesOf(ada, 'work', f.prerequisiteId), []);
-    // The same id asked as a page or a map is not a task's change.
+    // The same id asked as a page is not a task's change; a map is no kind to ask for since C-75 removed it (#1688).
     assert.deepEqual(await linesOf(ada, 'doc', target.id), []);
-    assert.deepEqual(await linesOf(ada, 'map', target.id), []);
+    expectStatus(await request(ada, 'map', target.id), 400);
   });
 
   test('the client\'s label is its kind, or its own name when Flux does not know it, never where it runs', async () => {
@@ -177,45 +176,5 @@ describe('A local client\'s task, page and map changes show their change line an
     // Another page has only its own.
     const otherDoc = toolValue(await f.tool('flux_create_doc', { ...base(), doc: { title: 'Other notes', body: 'x' } }));
     assert.deepEqual((await linesOf(ada, 'doc', String(otherDoc.docId))).map((item) => item.operation), ['doc.create']);
-  });
-
-  test('a map the client made lists its own changes and its thoughts\' and links\'; the line outlives the thought Undo removed', async () => {
-    const created = toolValue(await f.tool('flux_create_map', { ...base(), title: 'Comparison map' }));
-    const mapId = String(created.mapId);
-    const other = toolValue(await f.tool('flux_create_map', { ...base(), title: 'Another map' }));
-    const thought = toolValue(await f.tool('flux_add_thought', { ...base(), mapId, thought: { text: 'Measure', x: 0, y: 0 } }));
-    toolValue(await f.tool('flux_add_thought', { ...base(), mapId: String(other.mapId), thought: { text: 'Elsewhere', x: 0, y: 0 } }));
-    const second = toolValue(await f.tool('flux_add_thought', { ...base(), mapId, thought: { text: 'Compare', x: 240, y: 0, linkFrom: { thoughtId: thought.thoughtId, label: 'then' } } }));
-    toolValue(await f.tool('flux_rename_map', { ...base(), mapId, expectedVersion: Number(created.version), title: 'Measured map' }));
-
-    const lines = await linesOf(ada, 'map', mapId);
-    assert.deepEqual(lines.map((item) => [item.operation, item.objectType]),
-      [['map.create', 'map'], ['map.thought.create', 'thought'], ['map.thought.create', 'thought'], ['map.rename', 'map']]);
-    assert.ok(lines.every((item) => item.via === 'Claude Code' && item.runId === item.id));
-    assert.deepEqual((await linesOf(ada, 'map', String(other.mapId))).map((item) => item.operation), ['map.create', 'map.thought.create']);
-    assert.deepEqual(await linesOf(ada, 'doc', mapId), []);
-
-    // Undo the second thought: the thought is gone, yet its line stays on the map, struck through.
-    const removable = lines[2]!;
-    assert.equal(removable.undoable, true);
-    expectStatus(await undoGroup(ada, removable.runId), 200);
-    assert.equal((await sketch(mapId)).thoughts.some((item) => item.id === second.thoughtId), false);
-    assert.deepEqual((await linesOf(ada, 'map', mapId)).map((item) => item.state), ['applied', 'applied', 'undone', 'applied']);
-    // Jonas sees the same lines and may take the rename back, but not the map the client made.
-    const seen = await linesOf(jonas, 'map', mapId);
-    assert.deepEqual(seen.map((item) => item.undoable), [false, true, false, true]);
-  });
-  test('a client\'s move on a map reads "Moved 1 thought", not "Moved thought 1 thought" (#1116)', async () => {
-    const created = toolValue(await f.tool('flux_create_map', { ...base(), title: 'Moving map' }));
-    const mapId = String(created.mapId);
-    const first = toolValue(await f.tool('flux_add_thought', { ...base(), mapId, thought: { text: 'One', x: 0, y: 0 } }));
-    const second = toolValue(await f.tool('flux_add_thought', { ...base(), mapId, thought: { text: 'Two', x: 240, y: 0 } }));
-    const versions = new Map(((await sketch(mapId)) as unknown as { thoughts: { id: string; version: number }[] }).thoughts.map((item) => [item.id, item.version]));
-    toolValue(await f.tool('flux_move_thoughts', { ...base(), mapId, moves: [{ id: String(first.thoughtId), x: 40, y: 40, expectedVersion: versions.get(String(first.thoughtId))! }] }));
-    toolValue(await f.tool('flux_move_thoughts', { ...base(), mapId, moves: [
-      { id: String(first.thoughtId), x: 80, y: 80, expectedVersion: versions.get(String(first.thoughtId))! + 1 },
-      { id: String(second.thoughtId), x: 300, y: 80, expectedVersion: versions.get(String(second.thoughtId))! }] }));
-    const moves = (await linesOf(ada, 'map', mapId)).filter((item) => item.operation === 'map.positions.update');
-    assert.deepEqual(moves.map((item) => item.done), ['moved 1 thought', 'moved 2 thoughts']);
   });
 });

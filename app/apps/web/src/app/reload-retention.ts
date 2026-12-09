@@ -1,5 +1,5 @@
 /** Visit-only recovery metadata. Private contents and command/file identities stay in their stores. */
-type Store = 'draft' | 'composer' | 'thought' | 'wiki';
+type Store = 'draft' | 'composer' | 'wiki';
 type Key = string | symbol;
 const retained = new Map<Key, { store: Store; accountId: string }>();
 const listeners = new Set<() => void>();

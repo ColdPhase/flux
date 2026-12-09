@@ -139,7 +139,7 @@ describe('flux_view_image: a model that sees pictures looks at one it was given'
     const brief: BriefInput = {
       kind: 'ask', tools: ['flux_get_conversation'], agentName: 'Assistant', agentId: randomUUID(), ownerName: 'Ada', now: new Date(), timeZone: 'UTC',
       place: { kind: 'space', spaceId: 'p', spaceName: 'Lamp', conversationId: 'c', task: null }, task: null, scheduleTitle: null, agent: null, prompt: 'what is in the picture?',
-      requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null, thought: null,
+      requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null,
     };
     assert.ok(runtimeBrief(brief).includes(NO_PICTURES_LINE) && !runtimeBrief(brief).includes(VIEW_PICTURE_LINE));
     assert.ok(runtimeBrief({ ...brief, tools: [...brief.tools, 'flux_view_image'] }).includes(VIEW_PICTURE_LINE));

@@ -131,7 +131,7 @@ class PhoneBack(unittest.TestCase):
         # Back from what Create made returns to the page it was opened from; the Create window is not open again (the task's panel, which the
         # return restores as it does for every entry, is not what this checks).
         page.wait_for_timeout(1000)
-        expect(page.get_by_role("dialog", name=re.compile(r"^New (task|thought|decision|page|space)$"))).to_have_count(0)
+        expect(page.get_by_role("dialog", name=re.compile(r"^New (task|decision|page|space)$"))).to_have_count(0)
         expect(page).to_have_url(re.compile(rf"/projects/{self.world['ids']['project']}/tasks"))
 
     def test_05_the_views_of_a_space_add_no_history_entry_and_back_leaves_the_space(self) -> None:
@@ -139,7 +139,7 @@ class PhoneBack(unittest.TestCase):
         self.into_the_space(page)
         before = self.entries(page)
         views = page.get_by_role("tablist", name="Space views")
-        for name, pattern in (("Tasks", r"/tasks"), ("Map", r"/map"), ("Wiki", r"/docs"), ("Conversation", r"/projects/[0-9a-f-]{36}$")):
+        for name, pattern in (("Tasks", r"/tasks"), ("Wiki", r"/docs"), ("Conversation", r"/projects/[0-9a-f-]{36}$")):
             views.get_by_role("tab", name=re.compile(f"^{name}")).click()
             expect(page).to_have_url(re.compile(pattern))
         views.get_by_role("tab", name=re.compile("^Tasks")).click()
@@ -152,7 +152,7 @@ class PhoneBack(unittest.TestCase):
         page = self.page()
         self.into_the_space(page)
         views = page.get_by_role("tablist", name="Space views")
-        for name in ("Tasks", "Map", "Wiki"):
+        for name in ("Tasks", "Wiki"):
             views.get_by_role("tab", name=re.compile(f"^{name}")).click()
         expect(page).to_have_url(re.compile(r"/docs"))
         page.get_by_role("button", name="Back", exact=True).click()
@@ -218,8 +218,8 @@ class PhoneBack(unittest.TestCase):
         views = page.get_by_role("tablist", name="Space views")
         views.get_by_role("tab", name=re.compile("^Tasks")).click()
         expect(page).to_have_url(re.compile(r"/tasks"))
-        views.get_by_role("tab", name=re.compile("^Map")).click()
-        expect(page).to_have_url(re.compile(r"/map"))
+        views.get_by_role("tab", name=re.compile("^Wiki")).click()
+        expect(page).to_have_url(re.compile(r"/docs"))
         page.go_back()
         expect(page).to_have_url(re.compile(r"/projects$"))
 
@@ -257,7 +257,7 @@ class PhoneBack(unittest.TestCase):
         expect(page).to_have_url(re.compile(rf"/projects/{self.world['ids']['project']}$"))
         before = self.entries(page)
         views = page.get_by_role("tablist", name="Space views")
-        for name in ("Tasks", "Map", "Wiki", "Conversation"):
+        for name in ("Tasks", "Wiki", "Conversation"):
             views.get_by_role("tab", name=re.compile(f"^{name}")).click()
             expect(views.get_by_role("tab", name=re.compile(f"^{name}"))).to_have_attribute("aria-selected", "true")
         self.assertEqual(self.entries(page), before)

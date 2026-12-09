@@ -7,7 +7,6 @@ import { eq } from 'drizzle-orm';
 import { conversationStore } from '../conversation/store.js';
 import { docUseCases } from '../docs/adapters.js';
 import { workUseCases } from '../work/adapters.js';
-import { sketchUseCases } from '../sketches/adapters.js';
 import { taskDiscussionInTransaction } from '../work/task-discussions.js';
 import { withAgentConnection } from './context.js';
 import { AUTHORS, messagesForAgents, withAgentLabels } from './authors.js';
@@ -160,14 +159,4 @@ export function registerAgentDomainReads(server: AgentToolRegistrar, db: Databas
       return withAgentLabels(tx, task.projectId, workspaceId, { ...discussion, root, messages: await messagesForAgents(tx, task.projectId, discussion.messages) });
     });
   });
-
-  server.registerTool('flux_list_maps', { title: 'List project maps', description: 'A page of project maps. Private and direct-message maps are excluded.',
-    inputSchema: projectPage, annotations }, ({ projectId, ...query }, call) => result(call, projectId, ({ tx, principal, workspaceId }) => sketchUseCases(tx).list(principal, workspaceId, { projectId, ...capped(call, query) })));
-  server.registerTool('flux_get_map', { title: 'Read a project map',
-    description: 'Read thoughts and links, up to 50 of each per page; to continue, pass the returned updatedAt as expectedUpdatedAt.',
-    inputSchema: z.object({ projectId: z.uuid(), id: z.uuid(), ...page, linkOffset: z.int().min(0).max(10_000).default(0), expectedUpdatedAt: z.string().max(64).optional() }), annotations },
-  ({ projectId, id, limit, offset, linkOffset, expectedUpdatedAt }, call) => result(call, projectId, async ({ tx, principal, requireObject }) => {
-    await requireObject(projectId, 'sketch', id);
-    return sketchUseCases(tx).getWindow(principal, id, { limit: pageLimit(call, limit), offset, linkOffset, expectedUpdatedAt });
-  }));
 }

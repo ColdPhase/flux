@@ -3,9 +3,9 @@ import { EDITING_CAPABILITIES_PATH, type EditingCapability } from '@flux/contrac
 import { request } from '../api/client';
 
 /**
- * The live map/wiki capability of this API (#228, #239 review), asked once per page load. Live
- * editors mount only when it is `configured`; while it is unknown or `unavailable`, maps and the
- * wiki are the ordinary ones. This module imports no editing code, so an ordinary page never
+ * The live wiki capability of this API (#228, #239 review), asked once per page load. Live
+ * editors mount only when it is `configured`; while it is unknown or `unavailable`, the
+ * wiki is the ordinary one. This module imports no editing code, so an ordinary page never
  * evaluates the shared-text/CRDT bundle.
  */
 let known: EditingCapability | null = null;

@@ -123,7 +123,7 @@ export interface ReviewFacts {
 /**
  * A live invitation that still asks something of its recipient: it exists, is `pending`, and
  * its session is `available` (#62). The anchor label is project-level text the recipient could
- * read when invited (a conversation's opening message, a work item, project sketch or doc title).
+ * read when invited (a conversation's opening message, a work item or doc title).
  */
 export interface LiveInvitationFacts {
   id: string;
@@ -132,7 +132,7 @@ export interface LiveInvitationFacts {
   projectName: string;
   inviterId: string;
   recipientId: string;
-  anchor: { type: 'space' | 'conversation' | 'work' | 'sketch' | 'doc'; label: string };
+  anchor: { type: 'space' | 'conversation' | 'work' | 'doc'; label: string };
 }
 
 export interface LiveSessionFacts {

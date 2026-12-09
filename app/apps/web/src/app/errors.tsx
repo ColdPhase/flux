@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, isRouteErrorResponse, useLocation, useMatches, useRevalidator, useRouteError } from 'react-router';
 import { ApiError, NetworkError } from '../api/client';
-import { getMe } from '../api/auth';
-import { useThoughtDraft } from '../sketch/createdDraft';
 import { Button, ErrorState, Spinner } from '../ui';
 import { routeLabel } from './routeLabel';
 import { ReloadRecovery } from './ReloadRecovery';
@@ -46,9 +44,7 @@ export function placeTitle(pathname: string): string {
   if (pathname.startsWith('/settings/notifications')) return 'Notification settings';
   if (pathname.startsWith('/settings')) return 'Settings';
   if (pathname === '/projects') return 'Spaces';
-  if (pathname === '/map' || /^\/map\//.test(pathname)) return 'My map';
   if (pathname === '/tasks') return 'My tasks';
-  if (/\/map(\/|$)/.test(pathname)) return 'The map';
   if (/(?:\/docs|\/materials)(\/|$)/.test(pathname)) return 'The Wiki';
   if (/\/tasks(\/|$)/.test(pathname)) return 'Tasks';
   if (/\/github(\/|$)/.test(pathname)) return 'GitHub settings';
@@ -70,7 +66,6 @@ function ErrorPage({ shell }: { shell: boolean }) {
   const error = useRouteError();
   const revalidator = useRevalidator();
   const retrying = revalidator.state === 'loading';
-  const sketchId = /\/map\/([0-9a-f-]{36})$/i.exec(useLocation().pathname)?.[1];
   const pathname = useLocation().pathname;
   const noun = placeTitle(pathname);
   const codeUnavailable = error instanceof RouteCodeLoadError;
@@ -104,8 +99,7 @@ function ErrorPage({ shell }: { shell: boolean }) {
   if (isWorkspaceLocked(error)) return <LockedPanel workspaceId={lockedWorkspaceId(error)} />;
   if (revoked) {
     const title = isRouteErrorResponse(error) && error.status === 404 ? 'This page doesn’t exist' : 'This place isn’t available';
-    // A map's unsaved private thought outlives the place: the person removed from its space still reads and can discard it (#1402 kept it out).
-    return <NotAvailable title={title} bare={!shell}>{sketchId ? <PrivateThoughtRecovery sketchId={sketchId} /> : null}</NotAvailable>;
+    return <NotAvailable title={title} bare={!shell} />;
   }
 
   const tryAgain = <Button variant={shell ? 'secondary' : 'primary'} size={shell ? 'md' : 'lg'} icon={retrying ? undefined : 'refresh'} busy={retrying} onClick={() => { tried.current = true; revalidator.revalidate(); }}>Try again</Button>;
@@ -136,7 +130,6 @@ function ErrorPage({ shell }: { shell: boolean }) {
   const state = (
     <ErrorState level={shell ? 2 : 1} title={title} actions={actions}>
       <p>{body}</p>
-      {sketchId ? <PrivateThoughtRecovery sketchId={sketchId} /> : null}
     </ErrorState>
   );
   return shell ? <div className="pane-scroll"><div className="pane-in">{state}</div></div> : <main className="page-center">{state}</main>;
@@ -183,22 +176,6 @@ function NearestProject({ pathname }: { pathname: string }) {
   const target = inside ? checked : lost;
   return target ? <NavigateWithNote to={target.to} note={target.note} />
     : <main className="page-center booting" aria-busy="true"><p className="booting__msg" role="status"><Spinner /> Opening the nearest place you can open…</p></main>;
-}
-
-/** A parent route can fail before the sketch mounts. Authenticate before reading private text. */
-function PrivateThoughtRecovery({ sketchId }: { sketchId: string }) {
-  const [personId, setPersonId] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    getMe(controller.signal).then((me) => setPersonId(me?.user.id ?? null), () => setPersonId(null));
-    return () => controller.abort();
-  }, []);
-  const capture = useThoughtDraft(personId ?? '', sketchId, null);
-  if (!personId || !capture.draft) return null;
-  return <div className="ui-field">
-    <label>Your private thought draft<textarea className="ui-input" aria-label="Recoverable thought draft" readOnly value={capture.draft.text} /></label>
-    <Button variant="secondary" onClick={() => capture.set(null)}>Discard draft</Button>
-  </div>;
 }
 
 /** Initial navigation waits for the actual session and matched route; no authenticated shell is invented. */

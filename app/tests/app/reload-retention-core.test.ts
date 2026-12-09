@@ -6,7 +6,7 @@ import { documentDraftGeneration, draftKey, forgetDocumentDrafts, keep, readKept
 const owner = 'owner-one', other = 'owner-two';
 const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
 afterEach(() => {
-  for (const store of ['draft', 'composer', 'thought', 'wiki'] as const) forgetReloadRetention(store);
+  for (const store of ['draft', 'composer', 'wiki'] as const) forgetReloadRetention(store);
   forgetDocumentDrafts();
   if (original) Object.defineProperty(globalThis, 'sessionStorage', original); else Reflect.deleteProperty(globalThis, 'sessionStorage');
 });
@@ -38,10 +38,10 @@ test('an owned visit copy blocks reload; a foreign or unverified copy is never d
 
 test('a new risk or successful settlement invalidates the decision revision, independently of other store retirement', () => {
   const before = reloadRetentionRevision();
-  setReloadRetention('thought', Symbol.for('selected-private-bytes'), owner, true);
+  setReloadRetention('wiki', Symbol.for('selected-private-bytes'), owner, true);
   assert.notEqual(reloadRetentionRevision(), before);
   setReloadRetention('draft', 'failed-empty-clear', owner, true);
-  forgetReloadRetention('thought');
+  forgetReloadRetention('wiki');
   assert.equal(reloadRetention(owner), 'blocked', 'retiring one source never silently discards another source');
   forgetReloadRetention('draft');
   assert.equal(reloadRetention(owner), 'safe');
@@ -51,7 +51,7 @@ test('a new risk or successful settlement invalidates the decision revision, ind
 });
 
 test('confirmed device retirement invalidates a held reload decision even with no unsafe work', () => {
-  for (const store of ['draft', 'composer', 'thought', 'wiki'] as const) forgetReloadRetention(store);
+  for (const store of ['draft', 'composer', 'wiki'] as const) forgetReloadRetention(store);
   assert.equal(reloadRetention(owner), 'safe');
   const before = reloadRetentionRevision();
   forgetReloadRetention('composer');

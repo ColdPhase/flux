@@ -2,7 +2,7 @@
  * No keyboard without a tap, on a touch screen (#1546, founder direction, Hubert, 2026-11-19). A text field the app focuses by itself raises
  * the on-screen keyboard over the screen the person is looking at, so on a touch screen nothing focuses one by itself: not opening a screen,
  * a window or a conversation, not choosing a tab, not a sheet closing. The keyboard comes when the person taps a field, or after an action whose
- * whole point is to write now (Reply, Edit, Rename, Change, Add, a new thought from the map's dot). A computer keeps its focus as it was:
+ * whole point is to write now (Reply, Edit, Rename, Change, Add). A computer keeps its focus as it was:
  * keyboard users rely on it.
  *
  * Every focus of a text field that is not a tap goes through here: `autoFocus={writeNow}` or `autoFocus={focusesOnOpen()}` on a field, and

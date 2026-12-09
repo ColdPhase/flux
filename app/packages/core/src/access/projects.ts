@@ -32,8 +32,8 @@ async function aiOf(db: Executor, ports: Pick<AccessPorts, 'projects'>, projectI
 }
 
 /**
- * Writes a new space and makes its creator its first space admin (F-037). Every space shows Conversation, Tasks,
- * Map and Wiki; there are no templates, no goal and nothing stored about which views it has. The caller has authorized `project.create` in this transaction.
+ * Writes a new space and makes its creator its first space admin (F-037). Every space shows Conversation, Tasks
+ * and Wiki; there are no templates, no goal and nothing stored about which views it has. The caller has authorized `project.create` in this transaction.
  */
 export async function insertSpace(tx: Executor, ports: Pick<AccessPorts, 'projects'>, row: { workspaceId: string; name: string; visibility: ProjectVisibility; createdBy: string }): Promise<ProjectRecord> {
   const projects = ports.projects(tx);

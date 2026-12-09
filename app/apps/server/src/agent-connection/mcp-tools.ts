@@ -9,7 +9,6 @@ import { registerAgentDomainReads } from './domain-reads.js';
 import { registerAgentSearchReads } from './search-reads.js';
 import { registerAgentSummaryReads } from './summary-reads.js';
 import { registerAgentWorkActions } from './work-actions.js';
-import { registerAgentMapActions } from './map-actions.js';
 import { registerAgentDocActions } from './doc-actions.js';
 import { registerAgentConversationActions } from './conversation-actions.js';
 import { registerAgentQuestionActions } from './agent-questions.js';
@@ -97,7 +96,6 @@ function serverFactory(db: Database, github: GithubActionProvider | null, webRea
   registerAgentSummaryReads(tools.forAccess('read'), db);
   registerAgentBootstrap(tools, db);
   registerAgentWorkActions(tools, db);
-  registerAgentMapActions(tools, db);
   registerAgentDocActions(tools, db);
   registerAgentConversationActions(tools, db);
   registerAgentQuestionActions(tools, db);

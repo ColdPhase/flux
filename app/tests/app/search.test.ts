@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import type { SearchWork } from '@flux/core';
-import type { Conversation, Decision, Dm, Project, SearchResponse, SearchResult, Sketch, CreatedThought, WorkItem, Workspace } from '@flux/contracts';
+import type { Conversation, Decision, Dm, Project, SearchResponse, SearchResult, WorkItem, Workspace } from '@flux/contracts';
 import { searchTargetPath } from '@flux/contracts';
 import { pool } from './support/db.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { type ClientResponse } from './support/http.js';
 import { addMember, expectStatus, grant, removeFromSpace, person, project as createProject, workspace, type Person } from './support/people.js';
 import { inBatches } from './support/batches.js';
@@ -35,11 +36,12 @@ async function conversation(someone: Person, projectId: string, body: string) {
 async function say(someone: Person, conversationId: string, body: string) {
   return json<{ id: string }>(await post(someone, `/api/v1/conversations/${conversationId}/messages`, { body, clientMessageId: randomUUID() }), 201, 'message');
 }
+/** A map kept from before C-75 (#1688), written as an upgraded install keeps it: search never reaches it now. */
 async function sketch(someone: Person, workspaceId: string, title: string, projectId?: string) {
-  return json<Sketch>(await post(someone, `/api/v1/workspaces/${workspaceId}/sketches`, projectId ? { title, scope: 'project', projectId } : { title, scope: 'private' }), 201, 'sketch');
+  return { ...await oldMap({ workspaceId, userId: someone.id, title, ...(projectId ? { projectId } : {}) }), workspaceId };
 }
-async function thought(someone: Person, sketchId: string, textValue: string, x = 0) {
-  return json<CreatedThought>(await post(someone, `/api/v1/sketches/${sketchId}/thoughts`, { text: textValue, x, y: 0 }), 201, 'thought');
+async function thought(someone: Person, sketch: { id: string; workspaceId: string }, textValue: string, x = 0) {
+  return oldThought({ workspaceId: sketch.workspaceId, sketchId: sketch.id, userId: someone.id, text: textValue, x });
 }
 async function dm(someone: Person, workspaceId: string, others: Person[]) {
   const response = await post(someone, `/api/v1/workspaces/${workspaceId}/dms`, { participantIds: others.map((other) => other.id) });
@@ -61,7 +63,7 @@ describe('search: one query across Flux, only what you may read', () => {
   let lampThread: Conversation;
   let material: SavedPage;
   let work: WorkItem;
-  let privateSketch: Sketch;
+  let privateSketch: { id: string; workspaceId: string };
   let direct: Dm;
 
   before(async () => {
@@ -82,18 +84,18 @@ describe('search: one query across Flux, only what you may read', () => {
     work = json<WorkItem>(await post(nia, `/api/v1/projects/${lamp.id}/work`, { title: 'Test the infrared sensor at night', outcome: 'Numbers for the low-light case' }), 201, 'work');
     json<Decision>(await post(ari, `/api/v1/projects/${lamp.id}/decisions`, { title: 'Use the infrared sensor', rationale: 'It passed the hallway test.' }), 201, 'decision');
     const lampSketch = await sketch(nia, ws.id, 'Lamp shapes', lamp.id);
-    await thought(nia, lampSketch.id, 'Sensor hidden in the base');
+    await thought(nia, lampSketch, 'Sensor hidden in the base');
     const openThread = await conversation(olek, open.id, 'The workshop is on Thursday, bring the sensor kit.');
     void openThread;
     privateSketch = await sketch(ari, ws.id, 'Ari private ideas');
-    await thought(ari, privateSketch.id, 'Secret sensor pricing');
+    await thought(ari, privateSketch, 'Secret sensor pricing');
     direct = await dm(ari, ws.id, [nia]);
     await dmSay(ari, direct.id, 'Did the sensor arrive at your place?');
   });
 
   test('a contributor finds every kind she may read, with places, labels and exact targets', async () => {
     const answer = await search(nia, 'sensor');
-    assert.deepEqual(kinds(answer), ['decision', 'dm_message', 'doc', 'message', 'message', 'message', 'thought', 'work'].sort());
+    assert.deepEqual(kinds(answer), ['decision', 'dm_message', 'doc', 'message', 'message', 'message', 'work'].sort());
     const byKind = (kind: string) => answer.items.filter((item) => item.kind === kind);
     const materialHit = byKind('doc')[0]!;
     assert.equal(text(materialHit.title), 'Sensor comparison');
@@ -113,14 +115,14 @@ describe('search: one query across Flux, only what you may read', () => {
     assert.ok(answer.items.filter((item) => item.kind !== 'work').every((item) => item.task === undefined), 'only tasks carry one');
     // The task's number in its project leads its text, so "#n" finds it (#276); the outcome follows.
     assert.equal(text(workHit.snippet), `#${work.number}\nNumbers for the low-light case`);
-    assert.equal(byKind('thought')[0]!.label, 'Thought on the map “Lamp shapes”');
     assert.equal(byKind('decision')[0]!.label, 'Decision · Proposed', 'one word per state, as the card says it (release audit ffcb07c)');
     // The matched word is marked, never as markup.
     const message = answer.items.find((item) => text(item.title).includes('5 lux'))!;
     assert.ok(message.title.some((part) => part.match && /sensor/i.test(part.text)), 'the match is highlighted');
     assert.deepEqual(message.target, { type: 'message', projectId: lamp.id, conversationId: lampThread.id, messageId: (message.target as { messageId: string }).messageId });
     assert.equal(answer.next, null);
-    for (const hidden of ['Ari private ideas', 'Secret sensor pricing', privateSketch.id]) assert.equal(JSON.stringify(answer).includes(hidden), false, hidden);
+    // C-75 (#1688): a space's map and its thoughts are kept, but search finds neither.
+    for (const hidden of ['Lamp shapes', 'Sensor hidden in the base', 'Ari private ideas', 'Secret sensor pricing', privateSketch.id]) assert.equal(JSON.stringify(answer).includes(hidden), false, hidden);
   });
 
   test('a member outside the restricted project and the DM finds only the open project, and nothing hints at the rest', async () => {
@@ -134,13 +136,10 @@ describe('search: one query across Flux, only what you may read', () => {
     assert.deepEqual(await search(olek, { q: 'sensor', place: `dm:${direct.id}` }), { items: [], next: null });
   });
 
-  test('a private map reaches only its author; owners do not see other people’s private maps or DMs they are not in', async () => {
+  test('a former own map is not found even by its author; owners do not see DMs they are not in', async () => {
     const answer = await search(ari, 'sensor');
-    const found = titles(answer);
-    assert.ok(found.includes('Secret sensor pricing'), 'own private thought');
-    const privateHits = await search(ari, { q: 'sensor', place: 'private' });
-    assert.deepEqual(titles(privateHits).sort(), ['Secret sensor pricing']);
-    assert.ok(privateHits.items.every((item) => item.place.type === 'private'));
+    assert.equal(titles(answer).includes('Secret sensor pricing'), false, 'C-75: the map was removed, its rows are kept unread');
+    assert.equal((await searchRaw(ari, { q: 'sensor', place: 'private' })).status, 400, 'there is no private place to search any more');
     // A group DM without Ari stays invisible to the workspace owner.
     const side = await dm(nia, ws.id, [olek, gus]);
     await dmSay(nia, side.id, 'A sensor surprise for Ari’s birthday');
@@ -204,8 +203,7 @@ describe('search: one query across Flux, only what you may read', () => {
     const answer = await search(nia, { q: 'sensor', type: 'doc' });
     assert.deepEqual(kinds(answer), ['doc']);
     assert.equal((await searchRaw(nia, { q: 'sensor', type: 'material' })).status, 400, 'no saved-source kind is left to filter by (#1508)');
-    const sketches = await search(nia, { q: 'sensor', type: 'sketch' });
-    assert.deepEqual(kinds(sketches), ['thought']);
+    assert.equal((await searchRaw(nia, { q: 'sensor', type: 'sketch' })).status, 400, 'C-75: no map kind is left to filter by');
     assert.equal((await searchRaw(nia, { q: 'sensor', type: 'secrets' })).status, 400);
     assert.equal((await searchRaw(nia, { q: 'sensor', place: 'project:not-a-uuid' })).status, 400);
     assert.equal((await searchRaw(nia, { q: '' })).status, 400);
@@ -512,7 +510,7 @@ describe('search: hidden matches never change the answer or the work', () => {
     assert.equal(baseline.items.length, 2);
 
     await inBatches(300, (index) => say(ari, hiddenThread.id, `Prototype launch step ${index + 1}`));
-    await inBatches(100, (index) => thought(ari, hiddenSketch.id, `Prototype idea ${index + 1}`, index * 200));
+    await inBatches(100, (index) => thought(ari, hiddenSketch, `Prototype idea ${index + 1}`, index * 200));
     await inBatches(60, (index) => dmSay(ari, privateDm.id, `Prototype secret ${index + 1}`));
     const hidden = await pool.query("SELECT count(*)::int AS n FROM search_documents WHERE workspace_id = $1 AND tsv @@ to_tsquery('simple', 'prototype')", [ws.id]);
     assert.ok(hidden.rows[0]!.n > 450, 'hundreds of matches the reader cannot see');

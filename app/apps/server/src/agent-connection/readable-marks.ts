@@ -4,7 +4,7 @@ import { fluxMarks, insideAddress, type CitedObject } from '@flux/core';
 import { personalRunRows, schema, type Database } from '@flux/db';
 
 // An agent copies a cite mark (`[task:ID]`, C-62) from its tool results after what it states. In its answer Flux turns the mark into a numbered
-// source; written into a change (a decision's reasons, a task, a page, a thought, a line in a task's thread) it would show every reader an id
+// source; written into a change (a decision's reasons, a task, a page, a line in a task's thread) it would show every reader an id
 // (v0.2.1 real-model gate, rows 28 and 37). So the words a change writes name what a mark cites the way a person writes it in that space: a task
 // of the space is `#12` and a Wiki page of it `[[Title]]`, which every message, decision and preview renders; a decision of the space is its
 // title in quotes. A message, an object of another space (its readers may not read that one) and a mark that points at nothing leave only the

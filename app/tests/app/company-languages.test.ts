@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -359,6 +361,90 @@ describe('OCR packs: the manifest, the image and the files volume (C-84 (3))', (
     await assert.rejects(downloadPack(other, filesDir, { fetch: served(good, { status: 404 }).stub }), /answered 404/);
     assert.equal(await readyPack(other, filesDir), null, 'nothing refused was kept');
     assert.deepEqual((await readdir(join(filesDir, OCR_PACKS_DIRECTORY))).filter((name) => name.startsWith('oth')), []);
+  });
+
+  /**
+   * A real server on this machine that answers each request as the plan says, and the `fetch` that asks it where the manifest's address would
+   * be asked: 'stall' sends half of the bytes and goes silent, 'crawl' sends a byte at a time, 'serve' sends them, 'forged' sends other bytes of
+   * the same length, and a number is the status it answers with.
+   */
+  async function serving(bytes: Buffer, plan: (number | 'stall' | 'crawl' | 'serve' | 'forged')[]) {
+    const requests: { closed: Promise<void> }[] = [];
+    const open = new Set<ServerResponse>();
+    const server = createServer((request, response) => {
+      const step = plan[requests.length] ?? 'serve';
+      requests.push({ closed: new Promise<void>((resolve) => response.on('close', resolve)) });
+      open.add(response);
+      response.on('close', () => open.delete(response));
+      request.resume();
+      if (typeof step === 'number') { response.writeHead(step).end('refused'); return; }
+      response.writeHead(200, { 'content-length': String(bytes.length) });
+      if (step === 'serve') { response.end(bytes); return; }
+      if (step === 'forged') { const forged = Buffer.from(bytes); forged[10] ^= 1; response.end(forged); return; }
+      if (step === 'stall') { response.write(bytes.subarray(0, bytes.length / 2)); return; }
+      let sent = 0;
+      const timer = setInterval(() => { if (response.destroyed || sent >= bytes.length) return clearInterval(timer); response.write(bytes.subarray(sent, ++sent)); }, 20);
+      response.on('close', () => clearInterval(timer));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const stub = ((_url: string | URL | Request, options?: RequestInit) => fetch(`http://127.0.0.1:${port}/pack`, options)) as typeof fetch;
+    return {
+      requests, stub,
+      async stop() { for (const response of open) response.destroy(); server.close(); server.closeAllConnections(); },
+    };
+  }
+  /** The pace the downloads below are held to: a third of a second window that must bring ten thousand bytes (a pack is 40 KB here), and no wait between attempts. */
+  const quick = { stallMs: 300, minWindowBytes: 10_000, backoffMs: [5, 5, 5] };
+
+  test('a download that stalls or crawls is dropped and asked for again on a fresh connection, so the pack still becomes ready; a refusal is final (a weak link, #1586)', async () => {
+    const good = Buffer.from(`pack ${randomUUID()}`.repeat(1000));
+    for (const bad of ['stall', 'crawl', 503] as const) {
+      const entry = madeUp({ stall: 'stal', crawl: 'craw', 503: 'unav' }[bad], good);
+      const server = await serving(good, [bad, 'serve']);
+      try {
+        const told: string[] = [];
+        const progress: number[] = [];
+        const started = Date.now();
+        const path = await downloadPack(entry, filesDir, { ...quick, fetch: server.stub, log: (message) => told.push(message), progress: (done) => progress.push(done) });
+        assert.equal(server.requests.length, 2, `${bad}: the second request got it`);
+        assert.equal(path, await readyPack(entry, filesDir), `${bad}: ready`);
+        assert.equal(await checkedPack(filesDir, entry.pack.name, entry.pack.sha256), path);
+        assert.deepEqual(told, ['An OCR language pack download did not keep going; asking again'], String(bad));
+        assert.deepEqual(progress, [0], `${bad}: the count went back to zero for the new attempt`);
+        await server.requests[0]!.closed;  // the connection that stalled was dropped, not left open
+        assert.ok(Date.now() - started < 8_000, `${bad}: recovered at once, not after minutes`);
+      } finally { await server.stop(); }
+    }
+
+    // It does not ask for ever: four attempts, then the reason, and nothing is kept.
+    const endless = madeUp('endl', good);
+    const dead = await serving(good, ['stall', 'stall', 'stall', 'stall', 'stall']);
+    try {
+      await assert.rejects(downloadPack(endless, filesDir, { ...quick, fetch: dead.stub }), /only \d+ bytes came in/);
+      assert.equal(dead.requests.length, 4);
+      assert.equal(await readyPack(endless, filesDir), null);
+    } finally { await dead.stop(); }
+
+    // What the server said and what the bytes are are final: not asked again.
+    for (const [plan, refused] of [[404, /answered 404/], ['forged', /sha256 is not the one in the release's manifest/]] as const) {
+      const server = await serving(good, [plan, 'serve']);
+      try {
+        await assert.rejects(downloadPack(madeUp('fin', good), filesDir, { ...quick, fetch: server.stub }), refused);
+        assert.equal(server.requests.length, 1, `${plan}: asked once`);
+      } finally { await server.stop(); }
+    }
+
+    // The worker stopping ends the wait, whatever the connection does.
+    const stopping = new AbortController();
+    const hung = await serving(good, ['stall']);
+    try {
+      const pending = downloadPack(madeUp('stp', good), filesDir, { ...quick, stallMs: 60_000, fetch: hung.stub, signal: stopping.signal });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      stopping.abort();
+      await assert.rejects(pending);
+      assert.equal(hung.requests.length, 1);
+    } finally { await hung.stop(); }
   });
 
   test('a release with a new hash: the old pack is read until the new one is in, then it goes; a damaged file is never read', async () => {

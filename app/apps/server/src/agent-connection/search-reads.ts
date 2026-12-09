@@ -22,7 +22,7 @@ import { agentReachesDm, chatReachesDms, givenDm } from './dm-reach.js';
 // space their owner reaches, and a private chat also the direct messages its owner is in (C-73). No direct message whose AI is off is ever
 // an agent's audience. Encrypted spaces are other workspaces, so no audience of an agent is ever one of them.
 
-const SEARCH = 'Search everything you may read in Flux at once: messages, Wiki pages, tasks, decisions, maps and the text inside files people sent (PDF, Word, Markdown, text, CSV), best match first. Any of your words match, '
+const SEARCH = 'Search everything you may read in Flux at once: messages, Wiki pages, tasks, decisions and the text inside files people sent (PDF, Word, Markdown, text, CSV), best match first. Any of your words match, '
   + 'in their other forms too (the company\'s languages, C-84). Search before you say you do not know or that something was not discussed, and whenever the answer may be older than the '
   + 'messages you were given. Search in each language the people here write in, and try other words (a name, a number, a synonym) when little comes back. '
   + 'For a how, what or why question about the space a Wiki page is often the answer: search with kind doc, then read it with flux_get_doc. '
@@ -258,7 +258,7 @@ async function search(ctx: FluxAgentReadContext, claims: FluxMcpClaims, input: z
  */
 async function listPinned(ctx: FluxAgentReadContext, claims: FluxMcpClaims, input: z.output<typeof pinnedInput>) {
   const where = await whereToSearch(ctx, claims, input.in);
-  if (!where.place || where.place.type === 'private') throw placeNotFound();
+  if (!where.place) throw placeNotFound();
   const { id } = where.place;
   const dm = where.place.type === 'dm';
   if (dm && !await agentReachesDm(ctx, claims, id)) throw placeNotFound();

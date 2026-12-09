@@ -1,5 +1,4 @@
 import { ownerInLabel } from './names.js';
-import type { SearchTarget } from './search.js';
 import type { AgentColour } from './agents.js';
 import type { LockedWorkspaceRef } from './encryption.js';
 
@@ -65,17 +64,18 @@ export interface ConversationMessageFields {
    */
   files?: import('./files.js').MessageFile[];
   /**
-   * Present only when the message cites a map thought (#469): one card per reference, in the
-   * order they were attached, resolved for the reader who asks. A target the reader cannot open now is an
-   * `unavailable` card with no id, title or place, so a reference never reveals what the reader may not read.
+   * Present only when the message cited a map thought (#469), before the map was removed (C-75): one card per reference, in the
+   * order they were attached, resolved for the reader who asks. A thought the reader may not read now is an
+   * `unavailable` card with no id, title or place, so a reference never reveals what the reader may not read. A card opens nothing.
    */
   references?: MessageReferenceCard[];
 }
 
-/** What a message may cite besides a Wiki version (#469, F-026 §6): a map thought. (A message was citable too until #867 removed Cite.) */
+/**
+ * What a message cited besides a Wiki version (#469, F-026 §6): a map thought. (A message was citable too until #867 removed Cite.) Nothing
+ * is cited now: the map was removed (C-75), and a stored message keeps what it cited.
+ */
 export type MessageReferenceKind = 'thought';
-export interface MessageReference { kind: MessageReferenceKind; id: string }
-/** At most this many references on one message. */
 /**
  * Who wrote a message posted "via" something, where only text fits (notifications, search results, what an agent reads; #1232, #1424): an
  * agent's answer its person showed everyone is "Ada's Assistant", the one name it has on the message, and a local client's post stays "Ada ·
@@ -87,9 +87,6 @@ export function viaName(author: string, via?: string | null, viaAgent = false): 
   return viaAgent ? `${ownerInLabel(author)}'s ${via}` : `${author} · via ${via}`;
 }
 
-export const MESSAGE_REFERENCE_LIMIT = 4;
-/** Where a card opens; the same targets search results open (`targetHref` in the web app). */
-export type MessageReferenceTarget = Extract<SearchTarget, { type: 'thought' }>;
 export type MessageReferenceCard =
   | {
     kind: MessageReferenceKind; state: 'available';
@@ -99,9 +96,8 @@ export type MessageReferenceCard =
     author: string | null;
     /** When it was written or last changed. */
     at: string;
-    /** The place it lives in: the sketch. */
+    /** The place it lives in: the map's title. */
     place: string;
-    target: MessageReferenceTarget;
   }
   | { kind: MessageReferenceKind; state: 'unavailable' };
 
@@ -425,11 +421,6 @@ export interface SendMessageCommand {
    * together, distinct, in the order they appear. A retry of the same send repeats the same list.
    */
   attachmentIds?: string[];
-  /**
-   * Map thoughts and messages this message cites (#469): at most {@link MESSAGE_REFERENCE_LIMIT}, distinct, each
-   * readable by the sender now and in the sender's workspace; any other is 404 REFERENCE_UNAVAILABLE.
-   */
-  references?: MessageReference[];
 }
 
 export interface MaterialVersionFields {

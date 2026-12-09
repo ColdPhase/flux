@@ -4,8 +4,8 @@ const listeners = new Set<() => void>();
 
 /**
  * A place the person opened, kept per account on this device for Search's "Recent" (F-026 E02). A place is an identity, not
- * an address: Home, the Sketchbook, the Inbox, one direct message, or one space. Opening it again moves it to the front with the
- * address last seen there, so a space is one row whichever of its views (Conversation, Tasks, Map, Wiki) or pages was open (#1424).
+ * an address: Home, My tasks, the Inbox, one direct message, or one space. Opening it again moves it to the front with the
+ * address last seen there, so a space is one row whichever of its views (Conversation, Tasks, Wiki) or pages was open (#1424).
  */
 export interface RecentPlace {
   /** The view's own key (`project:<id>:tasks`); `placeIdentity` is the place it belongs to. */
@@ -31,7 +31,6 @@ export function placeOfPath(pathname: string): RecentPlace | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   if (path === '/') return { key: 'home', path };
   if (path === '/tasks') return { key: 'home:tasks', path };
-  if (/^\/map(\/[^/]+)?$/.test(path)) return { key: 'sketchbook', path };
   if (/^\/inbox(\/[^/]+)?$/.test(path)) return { key: 'inbox', path: '/inbox' };
   const dm = /^\/dm\/([^/]+)$/.exec(path);
   if (dm) return dm[1] === 'new' ? null : { key: `dm:${dm[1]}`, path: `/dm/${dm[1]}` };
@@ -41,7 +40,6 @@ export function placeOfPath(pathname: string): RecentPlace | null {
   const base = `/projects/${id}`;
   if (rest === '' || /^\/conversations\/[^/]+$/.test(rest)) return { key: `project:${id}:conversation`, path };
   if (rest === '/tasks') return { key: `project:${id}:tasks`, path };
-  if (/^\/map(\/[^/]+)?$/.test(rest)) return { key: `project:${id}:map`, path };
   const doc = /^\/docs(?:\/([^/]+)(\/versions\/\d+)?)?$/.exec(rest);
   if (doc && doc[1] !== 'new') return { key: `project:${id}:docs`, path: doc[1] ? `${base}/docs/${doc[1]}` : `${base}/docs` };
   return null;

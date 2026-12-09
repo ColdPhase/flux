@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { Conversation, Project } from '@flux/contracts';
 import { pool } from './support/db.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { createSealed, passphrase, unlock } from './support/encryption.js';
 import { agentConnection, toolFailure } from './support/mcp-actions.js';
 import { mcp, toolValue } from './support/mcp.js';
@@ -159,9 +160,9 @@ describe('flux_search and flux_read_around: the owner\'s rights at the moment of
     assert.deepEqual((await search(client.token, { q: 'czujnik', kind: 'doc' })).results.map((item) => [item.kind, item.id, item.title, item.version]), [['doc', doc.id, 'Calibration notes', 1]]);
     assert.deepEqual((await search(client.token, { q: 'czujnik', kind: 'task' })).results.map((item) => [item.kind, item.id, item.number, item.status]), [['task', task.id, task.number, 'open']]);
     assert.ok((await search(client.token, { q: 'czujnik', kind: 'message' })).results.every((item) => item.kind === 'message'));
-    // A map's thought: a private map is never found by an agent, not even its owner's.
-    const privateMap = expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/sketches`, { body: { title: 'My notes', scope: 'private' } }), 201) as { id: string };
-    expectStatus(await scene.owner.browser.request('POST', `/api/v1/sketches/${privateMap.id}/thoughts`, { body: { text: 'Czujnik: a private thought', x: 0, y: 0 } }), 201);
+    // A map's thought kept from before C-75 (#1688) is never found by an agent, not even its owner's.
+    const privateMap = await oldMap({ workspaceId: scene.ws.id, userId: scene.owner.id, title: 'My notes' });
+    await oldThought({ workspaceId: scene.ws.id, sketchId: privateMap.id, userId: scene.owner.id, text: 'Czujnik: a private thought' });
     assert.ok(!JSON.stringify(await search(client.token, { q: 'czujnik prywatna private thought' })).includes('private thought'));
   });
 

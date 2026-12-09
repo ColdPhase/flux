@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import type { DocRefType, NativeWorkRow, WorkObjectType } from '@flux/contracts';
 import { useRevalidator } from 'react-router';
 import { useShellData } from '../app/data';
-import { listProjectSketches } from '../project/data';
 import { useWorkChoices } from '../work/useDetailReads';
 import { useWorkRead } from '../work/useWorkRead';
 import { WorkPagination } from '../work/WorkPagination';
@@ -20,22 +19,20 @@ export interface PickedRef { type: DocRefType; id: string; title: string }
 
 interface Candidate extends PickedRef { hint: string }
 
-async function candidates(projectId: string, workspaceId: string, selfId: string | null, signal: AbortSignal): Promise<Candidate[]> {
-  const [docs, sketches, threads] = await Promise.all([
+async function candidates(projectId: string, selfId: string | null, signal: AbortSignal): Promise<Candidate[]> {
+  const [docs, threads] = await Promise.all([
     listProjectDocs(projectId, signal),
-    listProjectSketches(workspaceId, projectId, 100, 0, signal).then((page) => page.items),
     listConversations(projectId, signal).then((page) => page.items),
   ]);
   const recent = await Promise.all(threads.slice(0, 3).map((thread) => getConversation(thread.id, signal)));
   const line = (text: string) => { const first = text.trim().split('\n', 1)[0] ?? ''; return first.length > 90 ? `${first.slice(0, 89)}…` : first; };
   return [
     ...docs.filter((doc) => doc.id !== selfId).map((doc) => ({ type: 'doc' as const, id: doc.id, title: doc.title, hint: 'Page' })),
-    ...sketches.filter((sketch) => sketch.scope === 'project' && sketch.projectId === projectId).map((sketch) => ({ type: 'sketch' as const, id: sketch.id, title: sketch.title, hint: 'Map' })),
     ...recent.flatMap((thread) => thread ? [...thread.messages].reverse().map((message) => ({ type: 'message' as const, id: message.id, title: line(message.body), hint: 'Message' })) : []),
   ];
 }
 
-const TYPES = ['all', 'doc', 'decision', 'work', 'sketch', 'message'] as const;
+const TYPES = ['all', 'doc', 'decision', 'work', 'message'] as const;
 type ReferenceType = typeof TYPES[number];
 function nativeCandidate(item: NativeWorkRow): Candidate {
   return { type: item.kind, id: item.id, title: item.title,
@@ -61,8 +58,8 @@ export function LinkPicker({ projectId, workspaceId, selfId, onPick, onClose }: 
   const decisions = useWorkChoices(me.user.id, projectId, selection('decision'), type === 'all' || type === 'decision');
   const work = useWorkChoices(me.user.id, projectId, selection('work'), type === 'all' || type === 'work');
   const nativeReads = [decisions, work].filter((_, index) => type === 'all' || type === ['decision', 'work'][index]);
-  const loadOther = useCallback((signal: AbortSignal) => candidates(projectId, workspaceId, selfId, signal), [projectId, workspaceId, selfId]);
-  const otherNeeded = type === 'all' || type === 'doc' || type === 'sketch' || type === 'message';
+  const loadOther = useCallback((signal: AbortSignal) => candidates(projectId, selfId, signal), [projectId, selfId]);
+  const otherNeeded = type === 'all' || type === 'doc' || type === 'message';
   const other = useWorkRead(otherNeeded ? { accountId: me.user.id, projectId, selector: `doc-refs:other:${workspaceId}:${selfId ?? ''}` } : null,
     loadOther, refresh, revalidator.state === 'idle');
   const failed = nativeReads.some(({ read }) => read.phase === 'unavailable') || (otherNeeded && other.phase === 'unavailable');
@@ -102,7 +99,7 @@ export function LinkPicker({ projectId, workspaceId, selfId, onPick, onClose }: 
   return (
     <div className="doc-picker" role="dialog" aria-label="Link to something in this space">
       <SearchField ref={inputRef} className="doc-picker__search" iconSize={14} role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
-        maxLength={200} aria-label="Find a Wiki page, decision, task, map or message" placeholder={type === 'all' ? 'Find space objects…' : `Find ${kindLabel(type).toLowerCase()}…`} value={query}
+        maxLength={200} aria-label="Find a Wiki page, decision, task or message" placeholder={type === 'all' ? 'Find space objects…' : `Find ${kindLabel(type).toLowerCase()}…`} value={query}
         onValue={(next) => { setQuery(next); setActive(0); }} onKeyDown={onKey} />
       <div className="doc-picker__type"><label htmlFor={`${listId}-type`}>Type</label><Select id={`${listId}-type`} aria-label="Reference type" value={type} onChange={(next) => setType(next as ReferenceType)}>
         {TYPES.map((kind) => <Option key={kind} value={kind}>{kind === 'all' ? 'All types' : kindLabel(kind)}</Option>)}

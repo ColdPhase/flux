@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { Doc, DocVersionSummary, MaterialVersion, Page, ProjectExport } from '@flux/contracts';
 import { loseSpace, pool } from './support/db.js';
+import { oldMap } from './support/old-map.js';
 import { expect, toolValue } from './support/mcp.js';
 import { actionScene, toolFailure } from './support/mcp-actions.js';
 
@@ -90,8 +91,9 @@ test('doc actions never reach a private map, a guessed or other project doc, ano
   const f = await actionScene(pool);
   const docA = expect(await f.owner.request('POST', `/api/v1/projects/${f.projectId}/docs`, { body: { title: 'Wiring' } }), 201) as unknown as Doc;
   const docB = expect(await f.owner.request('POST', `/api/v1/projects/${f.projectId}/docs`, { body: { title: 'Housing' } }), 201) as unknown as Doc;
-  const draft = expect(await f.owner.request('POST', `/api/v1/workspaces/${f.workspaceId}/sketches`, { body: { title: 'Private plan', scope: 'private' } }), 201);
-  const mapVersion = async () => (expect(await f.owner.request('GET', `/api/v1/sketches/${draft.id}`), 200) as unknown as { version: number }).version;
+  // The owner's own map, kept from before C-75 (#1688).
+  const draft = await oldMap({ workspaceId: f.workspaceId, userId: (expect(await f.owner.request('GET', '/api/v1/me'), 200).user as { id: string }).id, title: 'Private plan' });
+  const mapVersion = async () => (await pool.query('SELECT version FROM sketches WHERE id = $1', [draft.id])).rows[0].version as number;
   // Another person's space: the client has its owner's rights and no more.
   const stranger = await actionScene(pool);
   const elsewhere = { id: stranger.projectId };

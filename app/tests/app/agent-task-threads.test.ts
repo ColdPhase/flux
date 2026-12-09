@@ -7,6 +7,7 @@ import { agentLabel, answerLines, askableLines, MAX_EXCHANGE_TURNS, resolveAsked
 import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { taskDiscussionUseCases } from '../../apps/server/src/work/task-discussions.js';
 import { db, pool } from './support/db.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { eventNow, withFault } from './support/db-faults.js';
 import { assistantScene, text, result, type AssistantScene } from './support/assistant-scene.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, workspace as createWorkspace, type Person } from './support/people.js';
@@ -407,8 +408,9 @@ describe('an answer uses only what the task\'s people can all see (TA-4, #841, #
       const elsewhere = await createProject(lead, ws.id, 'Ada elsewhere', 'restricted');
       await grant(lead, elsewhere.id, owner, 'manager');
       const elsewhereDoc = await post(owner, `/api/v1/projects/${elsewhere.id}/docs`, { title: 'Elsewhere', body: ELSEWHERE });
-      const privateMap = await post(owner, `/api/v1/workspaces/${ws.id}/sketches`, { title: PRIVATE_MAP, scope: 'private' });
-      await post(owner, `/api/v1/sketches/${privateMap.id}/thoughts`, { text: PRIVATE_MAP, x: 0, y: 0 });
+      // Ada's own map kept from before C-75 (#1688).
+      const privateMap = await oldMap({ workspaceId: ws.id, userId: owner.id, title: PRIVATE_MAP });
+      await oldThought({ workspaceId: ws.id, sketchId: privateMap.id, userId: owner.id, text: PRIVATE_MAP });
       const opened = await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [lead.id] } });
       assert.ok(opened.status === 201 || opened.status === 200, `open DM: ${opened.status}`);
       await post(owner, `/api/v1/dms/${(opened.json as { id: string }).id}/messages`, { body: DM, clientMessageId: randomUUID() });
@@ -423,13 +425,12 @@ describe('an answer uses only what the task\'s people can all see (TA-4, #841, #
       pi.gateway.script([
         { tool: 'mcp__flux__flux_search', args: { q: 'reading' } },
         { tool: 'mcp__flux__flux_search', args: { q: 'ta4' } },
-        { tool: 'mcp__flux__flux_list_maps', args: { projectId: place.id } },
         { tool: 'mcp__flux__flux_get_doc', args: { projectId: elsewhere.id, id: elsewhereDoc.id } },
         { tool: 'mcp__flux__flux_list_contexts', args: {} },
         { text: '0.82 V means full.' },
       ]);
       assert.equal(await scene.processor!.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
-      assert.equal(pi.gateway.requests.length, 6, 'the five reads and the answer');
+      assert.equal(pi.gateway.requests.length, 5, 'the four reads and the answer');
       const sent = JSON.stringify(pi.gateway.requests);
       for (const canary of [DM, PRIVATE_MAP, ELSEWHERE]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
       assert.ok(JSON.stringify(pi.gateway.requests.at(-1)!.results).includes(SHARED), 'control: what every person of the task can see is read');

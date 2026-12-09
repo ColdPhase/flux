@@ -6,9 +6,8 @@ import { editingContextCharge } from './context-charge.js';
 export const EDITING_QUEUE_PREFIX='FLUX_LIVE_QUEUE ';
 export const EDITING_RESOURCE_GAUGES=[
   'gatePending','gateConnected','wikiConnections','wikiReading','wikiWriting','wikiCursorActive','wikiCursorPending',
-  'assemblyCount','assemblyBytes','httpQueued','nativeQueued','wikiOutputQueued','admissionQueued',
-  'codecLeases','codecWaiting','codecActive','wikiSqlActive','mapQueued','mapActive','mapSqlActive',
-  'mapConnections','mapOperations','mapPendingMovement','mapPendingPresence','externalInputBytes','externalOutputBytes',
+  'assemblyCount','assemblyBytes','httpQueued','wikiOutputQueued','admissionQueued',
+  'codecLeases','codecWaiting','codecActive','wikiSqlActive','externalInputBytes','externalOutputBytes',
 ] as const;
 export type EditingResourceGauge=typeof EDITING_RESOURCE_GAUGES[number];
 export type EditingResourceSnapshot=Record<EditingResourceGauge,number>;
@@ -27,7 +26,7 @@ export class EditingQueueTelemetry {
   private attempted=0;private retained=0;private dropped=0;private bytes=0;
   private backpressured=false;private invalidSource=false;private finished=false;private initial=false;
   private transportFailed=false;
-  private pending:{kind:'wiki'|'map';correlation:Correlation;release:()=>void}|null=null;
+  private pending:{kind:'wiki';correlation:Correlation;release:()=>void}|null=null;
   private sampling:NodeJS.Timeout|null=null;
   private transportError=()=>{this.transportFailed=true;};
   constructor(readonly apiInstance:string,private read:()=>EditingResourceSnapshot,private output:Transport=process.stdout,private budget:EditingOutputBudget=apiEditingOutputBudget) {
@@ -44,7 +43,7 @@ export class EditingQueueTelemetry {
       return value;
     } catch {this.invalidSource=true;return null;}
   }
-  private append(kind:'initial'|'wiki'|'map'|'final',correlation:Correlation|null,finalDrained?:boolean,completed?:(success:boolean)=>void) {
+  private append(kind:'initial'|'wiki'|'final',correlation:Correlation|null,finalDrained?:boolean,completed?:(success:boolean)=>void) {
     if(this.finished)return false;
     this.attempted++;
     const values=this.snapshot();
@@ -72,7 +71,7 @@ export class EditingQueueTelemetry {
     this.sampling=setInterval(()=>{const pending=this.pending;this.pending=null;if(pending){try{this.emit(pending.kind,pending.correlation);}finally{pending.release();}}},200);this.sampling.unref();return accepted;}
   /** At most one ordinary frame each200ms. Coalesced interactions keep their latency rows;
    * optional row-correlated depths remain null. They are not telemetry write attempts. */
-  schedule(kind:'wiki'|'map',correlation:Correlation){
+  schedule(kind:'wiki',correlation:Correlation){
     if(!this.initial||this.finished)return;
     let release=()=>{};
     try {
@@ -84,7 +83,7 @@ export class EditingQueueTelemetry {
   private valid(correlation:Correlation){return UUID.test(correlation.resourceId)&&UUID.test(correlation.generation)&&!Object.keys(correlation).some(field=>!['resourceId','generation','commandId','interactionId','inputSequence','confirmedSequence'].includes(field))
       &&(correlation.commandId===undefined||UUID.test(correlation.commandId))&&(correlation.interactionId===undefined||UUID.test(correlation.interactionId))
       &&(correlation.inputSequence===undefined||integer(correlation.inputSequence))&&(correlation.confirmedSequence===undefined||integer(correlation.confirmedSequence));}
-  emit(kind:'wiki'|'map',correlation:Correlation) {
+  emit(kind:'wiki',correlation:Correlation) {
     if(!this.initial||this.finished)return false;
     if(!this.valid(correlation)) {
       this.attempted++;this.dropped++;return false;

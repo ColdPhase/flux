@@ -199,14 +199,12 @@ source/method/functional and neutral visual evaluation remain required before
 acceptance. Preserve every previous failure; a new observer implementation
 cannot establish an application-only speedup or relabel an old result.
 
-The nine case names are fixed:
+The case names are fixed. Since C-75 (#1688, 2026-12-08) removed the map they are four: the five
+`map-*-drag-*` cases, the `map` record kind and the eight map gauges went with it, so a new run
+plans four cases and 960 rows where this protocol says nine and 2160. Everything retained from the
+nine-case runs below stays as it was measured.
 
 ```text
-map-50-drag-1
-map-50-drag-50
-map-500-drag-1
-map-500-drag-50
-map-500-drag-200
 wiki-10000-editor
 wiki-10000-reader
 wiki-100000-editor
@@ -263,13 +261,13 @@ The raw file is a regular file, never a symlink or FIFO; no handoff/raw file may
 
 ## Closed producer record schema
 
-Each retained record has exactly the common fields below, all 26 resource gauges and their 26 derived peaks, and the three cumulative record counters. Only the enumerated correlation/final fields are optional. The additive `wikiCursorPending` field records the bounded latest waiting cursor; historical 25-gauge evidence, including the failed original nine-case run on `431d4566c4e6a8f3f47ede8e6df17ba272543b7f`, remains tied to its original producer, driver and collector. It cannot certify this later schema.
+Each retained record has exactly the common fields below, all 18 resource gauges and their 18 derived peaks (26 until C-75), and the three cumulative record counters. Only the enumerated correlation/final fields are optional. The additive `wikiCursorPending` field records the bounded latest waiting cursor; historical 25-gauge evidence, including the failed original nine-case run on `431d4566c4e6a8f3f47ede8e6df17ba272543b7f`, remains tied to its original producer, driver and collector. It cannot certify this later schema.
 
 | Field | Required semantics |
 | --- | --- |
 | `schema` | Integer 1. |
 | `apiInstance` | A member of the initial expected inventory. |
-| `kind` | Exactly `initial`, `wiki`, `map` or `final`. Each instance starts with one initial; its final is terminal, with no later record. |
+| `kind` | Exactly `initial`, `wiki` or `final` (`map` until C-75). Each instance starts with one initial; its final is terminal, with no later record. |
 | `resourceId`, `generation` | Null on initial/final, canonical UUIDs on wiki/map. |
 | `backpressured` | Actual cumulative boolean; once true it cannot reset. A Node stdout write returning false is an accepted retained write with backpressure, not a missing line; later deliberately declined writes count as drops. |
 | `commandId`, `interactionId` | Optional canonical UUID correlation, only on wiki/map. No text, names, positions, cursors, credentials or client-provided authority. |
@@ -277,20 +275,18 @@ Each retained record has exactly the common fields below, all 26 resource gauges
 | `finalDrained` | Required only on final. True requires **every resource gauge below to be zero** after actual shutdown settlement; final peaks and record counters remain real nonzero observations where applicable. |
 | `attemptedRecords`, `retainedRecords`, `droppedRecords` | Cumulative per-instance counts **including the current retained record**. Attempts = retained + dropped. Retained count must equal the actual captured lines for that instance. No peak aliases for these counters. |
 
-The 26 gauges are:
+The 18 gauges are (C-75 removed `nativeQueued` and the seven `map*` gauges):
 
 ```text
 gatePending gateConnected
 wikiConnections wikiReading wikiWriting wikiCursorActive wikiCursorPending
 assemblyCount assemblyBytes
-httpQueued nativeQueued wikiOutputQueued admissionQueued
+httpQueued wikiOutputQueued admissionQueued
 codecLeases codecWaiting codecActive wikiSqlActive
-mapQueued mapActive mapSqlActive mapConnections mapOperations
-mapPendingMovement mapPendingPresence
 externalInputBytes externalOutputBytes
 ```
 
-For **every** gauge, derive exactly `peak` plus its first letter capitalized: `peakGatePending`, `peakCodecActive`, `peakAssemblyBytes`, `peakExternalOutputBytes`, and so on for all 26. The producer maintains these actual peaks synchronously on every relevant enqueue/promotion/reservation/release/resource mutation. Sparse receipt/final sample maxima cannot stand in for peaks between samples. Emit bounded initial, accepted wiki receipt/map preview and terminal final records, without an unbounded telemetry queue or samples array. The source candidate samples ordinary frames on a fixed200ms timer (at most5Hz per API), retaining one common-budget-charged primitive latest correlation. Each real accepted receipt/preview may replace that pending correlation; all26 peaks still update on EVERY underlying mutation. Coalesced interactions remain in the original latency denominator; their optional row-correlated depth is null. Unsampled interactions are not telemetry frame attempts. An attempted sampled write that is refused/dropped increments the cumulative counters. Initial/final are outside that ordinary sampling timer; shutdown stops the timer and releases its charged pending metadata before terminal observation. Counts/peaks/backpressure cannot reset within an instance. Each peak must be at least its current gauge.
+For **every** gauge, derive exactly `peak` plus its first letter capitalized: `peakGatePending`, `peakCodecActive`, `peakAssemblyBytes`, `peakExternalOutputBytes`, and so on for all 18. The producer maintains these actual peaks synchronously on every relevant enqueue/promotion/reservation/release/resource mutation. Sparse receipt/final sample maxima cannot stand in for peaks between samples. Emit bounded initial, accepted wiki receipt/map preview and terminal final records, without an unbounded telemetry queue or samples array. The source candidate samples ordinary frames on a fixed200ms timer (at most5Hz per API), retaining one common-budget-charged primitive latest correlation. Each real accepted receipt/preview may replace that pending correlation; all26 peaks still update on EVERY underlying mutation. Coalesced interactions remain in the original latency denominator; their optional row-correlated depth is null. Unsampled interactions are not telemetry frame attempts. An attempted sampled write that is refused/dropped increments the cumulative counters. Initial/final are outside that ordinary sampling timer; shutdown stops the timer and releases its charged pending metadata before terminal observation. Counts/peaks/backpressure cannot reset within an instance. Each peak must be at least its current gauge.
 
 Producer source getters read the actual transport reservations/clients, wiki active connection/read/write/cursor operations (including closed connections whose work is settling), assembly maps/bytes, HTTP/native/wiki preparation queues, codec admission/leases/waiting/active state, held wiki/map SQL operations, map granted/queued admissions and controller operations/coalesced slots. Those component shutdowns retain their operation handles until actual settlement; no missing getter substitutes zero. The source mappings and mutation callbacks remain unverified until current-pin source assessment and runtime falsification.
 

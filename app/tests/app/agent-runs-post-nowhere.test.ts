@@ -158,7 +158,7 @@ describe('an agent\'s run posts in no conversation by itself (#1063)', () => {
     const base: BriefInput = {
       kind: 'ask', tools: ['flux_get_work', 'flux_update_task', 'flux_create_doc'], agentName: 'Assistant', agentId: randomUUID(), ownerName: 'Ada',
       now: new Date(), timeZone: 'UTC', place: { kind: 'space', spaceId: 'p', spaceName: 'Lamp', conversationId: 'c', task: null }, task: null, scheduleTitle: null,
-      agent: null, prompt: 'Tidy the project', requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null, thought: null,
+      agent: null, prompt: 'Tidy the project', requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null,
     };
     for (const kind of ['ask', 'task'] as const) {
       const brief = runtimeBrief({ ...base, kind });
@@ -166,7 +166,7 @@ describe('an agent\'s run posts in no conversation by itself (#1063)', () => {
       assert.ok(!brief.includes('maps and conversations'), `${kind}: a run is not told it works in conversations`);
       assert.ok(!runtimeBrief({ ...base, kind, tools: ['flux_get_work'] }).includes(NO_POSTING_LINE), `${kind}: a run that only reads is told nothing about posting`);
     }
-    assert.ok(runtimeBrief({ ...base, kind: 'task' }).includes('its tasks, Wiki pages and maps, and read its conversations'));
+    assert.ok(runtimeBrief({ ...base, kind: 'task' }).includes('its tasks and Wiki pages, and read its conversations'));
     // A schedule's run is in its agent's private chat (#858): it reads and changes nothing, and its reply is a message of that chat, which Flux posts there.
     const brief = runtimeBrief({ ...base, kind: 'scheduled', place: { kind: 'chat' }, tools: ['flux_get_work'] });
     assert.match(brief, /its result is a short message in your private chat/);

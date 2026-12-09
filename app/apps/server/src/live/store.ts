@@ -41,15 +41,11 @@ function record(row: SessionRow): LiveSessionRecord {
   };
 }
 
-function selected(ref: LivePresentationRef): string[] {
-  return ref.type === 'sketch' ? [...new Set(ref.selectedThoughtIds ?? [])].sort() : [];
-}
-
 type PresentationRow = typeof schema.livePresentations.$inferSelect;
 
-function presentationRef(row: PresentationRow): LivePresentationRef {
-  if (row.refType === 'sketch') return { type: 'sketch', id: row.refId,
-    version: row.refVersion, selectedThoughtIds: row.selectedThoughtIds };
+/** What a presentation shows; null for a map shown before the map was removed (C-75), which nobody can open now. */
+function presentationRef(row: PresentationRow): LivePresentationRef | null {
+  if (row.refType === 'sketch') return null;
   if (row.refType === 'material' && row.refSection !== null) return { type: 'material', id: row.refId, version: row.refVersion, section: row.refSection };
   return { type: row.refType, id: row.refId, version: row.refVersion };
 }
@@ -59,9 +55,9 @@ function section(ref: LivePresentationRef): number | null {
   return ref.type === 'material' && ref.section !== undefined ? ref.section : null;
 }
 
-function presentationView(row: PresentationRow): LivePresentation {
+function presentationView(row: PresentationRow & { ref: LivePresentationRef }): LivePresentation {
   return { id: row.id, generation: row.generation, createdBy: row.createdBy,
-    ref: presentationRef(row), createdAt: row.createdAt.toISOString() };
+    ref: row.ref, createdAt: row.createdAt.toISOString() };
 }
 
 /** The matching fence writer takes NO KEY UPDATE on these rows before commit. */
@@ -92,7 +88,7 @@ export function liveSessionStore(db: Database): LiveRepository {
         const workspaceId = await lockAdmissionScope(tx, projectId);
         const { project } = enforce(await evaluateProject(principal, 'project.read', projectId, accessReader(tx), { lock: true }), 'project');
         await requireClearFence(tx, workspaceId, projectId);
-        await requireLiveContext(principal, context, projectId, tx, context.type === 'doc' || context.type === 'sketch');
+        await requireLiveContext(principal, context, projectId, tx, context.type === 'doc');
         const taskFence = await prepareReferencedTaskUse(tx, projectId, [context]);
         await requireLiveContext(principal, context, projectId, tx, false);
         // One project lock serializes the count and insert across API replicas.
@@ -171,7 +167,7 @@ export function liveSessionStore(db: Database): LiveRepository {
         enforce(await evaluateProject(principal, 'project.read', located.projectId, accessReader(tx), { lock: true }), 'project');
         await requireClearFence(tx, workspaceId, located.projectId);
         const context = record(located).context;
-        await requireLiveContext(principal, context, located.projectId, tx, context.type === 'doc' || context.type === 'sketch');
+        await requireLiveContext(principal, context, located.projectId, tx, context.type === 'doc');
         const taskFence = await prepareReferencedTaskUse(tx, located.projectId, [context]);
         const [row] = await tx.select().from(sessions).where(eq(sessions.id, sessionId)).for('no key update');
         if (!row || !sameContext(row, located.projectId, context)) throw new NotFoundError('Live session', 'LIVE_SESSION_NOT_FOUND');
@@ -213,13 +209,11 @@ export function liveSessionStore(db: Database): LiveRepository {
         // Revocation either commits first and denies this write or waits for this commit.
         enforce(await evaluateProject(principal, 'project.read', located.projectId, accessReader(tx), { lock: true }), 'project');
         const context = record(located).context;
-        await requireLiveContext(principal, context, located.projectId, tx, context.type === 'doc' || context.type === 'sketch');
-        const ids = selected(ref);
+        await requireLiveContext(principal, context, located.projectId, tx, context.type === 'doc');
         const receiptCondition = and(eq(presentations.sessionId, sessionId), eq(presentations.createdBy, principal.id),
           eq(presentations.clientEventId, clientEventId));
         const conflicts = (existing: PresentationRow) => existing.refType !== ref.type || existing.refId !== ref.id ||
-          existing.refVersion !== ref.version || JSON.stringify(existing.selectedThoughtIds) !== JSON.stringify(ids) ||
-          existing.refSection !== section(ref);
+          existing.refVersion !== ref.version || existing.refSection !== section(ref);
         // Immutable command identity conflicts before interpreting a changed source/version.
         // Exact retries still go through current source validation and the complete task fence below.
         const [earlier] = await tx.select().from(presentations).where(receiptCondition);
@@ -248,7 +242,7 @@ export function liveSessionStore(db: Database): LiveRepository {
         const [inserted] = await tx.insert(presentations).values({
           id: randomUUID(), workspaceId: row.workspaceId, projectId: row.projectId,
           sessionId, generation: row.generation, createdBy: principal.id, clientEventId,
-          refType: ref.type, refId: ref.id, refVersion: ref.version, selectedThoughtIds: ids, refSection: section(ref),
+          refType: ref.type, refId: ref.id, refVersion: ref.version, selectedThoughtIds: [], refSection: section(ref),
         }).onConflictDoNothing({ target: [presentations.sessionId, presentations.createdBy, presentations.clientEventId] }).returning();
         if (inserted) {
           if (latest && latest.createdBy === principal.id && latest.refType === 'material' && latest.refId === ref.id && latest.refSection !== null)
@@ -261,7 +255,7 @@ export function liveSessionStore(db: Database): LiveRepository {
           eq(presentations.clientEventId, clientEventId),
         ));
         if (!raced || raced.refType !== ref.type || raced.refId !== ref.id || raced.refSection !== section(ref) ||
-            raced.refVersion !== ref.version || JSON.stringify(raced.selectedThoughtIds) !== JSON.stringify(ids))
+            raced.refVersion !== ref.version)
           throw new ConflictError('This clientEventId was used for another presentation', 'IDEMPOTENCY_CONFLICT');
         // The source was checked under this transaction. Receivers still reauthorize
         // through the ordinary object API because a source can change later.
@@ -305,8 +299,9 @@ export function liveSessionStore(db: Database): LiveRepository {
             eq(presentations.id, after), eq(presentations.sessionId, sessionId),
             eq(presentations.generation, session.generation),
           ));
-          if (!cursor) throw new NotFoundError('Live presentation', 'LIVE_PRESENTATION_NOT_FOUND');
-          try { await requireLivePresentationSource(principal, session.projectId, presentationRef(cursor), tx, true); }
+          const cursorRef = cursor ? presentationRef(cursor) : null;
+          if (!cursorRef) throw new NotFoundError('Live presentation', 'LIVE_PRESENTATION_NOT_FOUND');
+          try { await requireLivePresentationSource(principal, session.projectId, cursorRef, tx, true); }
           catch (error) {
             if (error instanceof DomainError && error.status === 404)
               throw new NotFoundError('Live presentation', 'LIVE_PRESENTATION_NOT_FOUND');
@@ -314,7 +309,7 @@ export function liveSessionStore(db: Database): LiveRepository {
           }
         }
 
-        const visible: PresentationRow[] = [];
+        const visible: (PresentationRow & { ref: LivePresentationRef })[] = [];
         let scanned = 0;
         let scannedAfter = after;
         while (scanned < MAX_PRESENTATION_SCAN) {
@@ -331,14 +326,16 @@ export function liveSessionStore(db: Database): LiveRepository {
           for (const row of rows) {
             scannedAfter = row.id;
             scanned++;
-            try { await requireLivePresentationSource(principal, session.projectId, presentationRef(row), tx, true); }
+            const ref = presentationRef(row);
+            if (!ref) continue;
+            try { await requireLivePresentationSource(principal, session.projectId, ref, tx, true); }
             catch (error) {
               if (error instanceof DomainError && error.code === 'LIVE_SOURCE_NOT_FOUND') continue;
               throw error;
             }
             if (visible.length === limit)
               return { items: visible.map(presentationView), nextAfter: visible.at(-1)!.id };
-            visible.push(row);
+            visible.push({ ...row, ref });
           }
           if (rows.length < take) return { items: visible.map(presentationView), nextAfter: null };
         }

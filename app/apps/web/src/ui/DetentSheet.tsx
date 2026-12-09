@@ -20,7 +20,7 @@ export function SheetGrabber({ full, onToggle }: { full: boolean; onToggle: () =
  * The one phone sheet (F-026 S4): a grabber and two heights, half (the work behind stays in view) and full.
  * A drag up on the grabber or header opens the full height, a drag down steps back to half and from half
  * closes; Esc closes. Mouse input and the grabber's own buttons are not dragged. The content is the children:
- * a task, a decision, a thread, an agent or a thought's tasks, one after another in the same sheet, which keeps its
+ * a task, a decision, a thread or an agent, one after another in the same sheet, which keeps its
  * height while the content changes. It sits in a modal overlay. Its top edge travels to the other height with `transform` over
  * --dur-in on --ease-out, never by animating `height` (#863 rule 8). Going up it takes the full height at once and its top edge
  * rises from where it was; going down it keeps the full height while it travels, so its bottom edge stays on the screen's edge

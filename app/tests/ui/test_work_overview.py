@@ -31,8 +31,6 @@ class OverviewWorkJourney(unittest.TestCase):
         cls.m1 = api(cls.context, "POST", f"/api/v1/conversations/{cls.conversation}/messages", {"body": "Keep both low-light runs linked to their original notes.", "clientMessageId": str(uuid.uuid4())}, 201)["id"]
         for index in range(139):
             api(cls.context, "POST", f"/api/v1/conversations/{cls.conversation}/messages", {"body": f"Measurement {index + 3}: compare the shield and standby current.", "clientMessageId": str(uuid.uuid4())}, 201)
-        cls.sketch = api(cls.context, "POST", f"/api/v1/workspaces/{ws}/sketches", {"title": "Sensing options", "scope": "project", "projectId": cls.project}, 201)["id"]
-        cls.thought = api(cls.context, "POST", f"/api/v1/sketches/{cls.sketch}/thoughts", {"text": "Try the same shield with both low-light runs", "x": 0, "y": 0}, 201)["thought"]["id"]
         sources = [{"type": "message", "id": cls.m0}, {"type": "message", "id": cls.m1}, {"type": "material", "id": cls.material, "version": 1}, {"type": "material", "id": cls.material, "version": 2}]
         for index in range(64):
             api(cls.context, "POST", cls.root + "/work", {"title": f"Compare the library low-light shield measurements · {index + 1:03d}", "owner": {"kind": "human", "id": cls.user}, "sources": sources}, 201)
@@ -41,8 +39,7 @@ class OverviewWorkJourney(unittest.TestCase):
         api(cls.context, "POST", f"/api/v1/decisions/{old['id']}/accept", {"expectedVersion": 1})
         current = api(cls.context, "POST", cls.root + "/decisions", {"title": "Use the distance sensor", "supersedes": old["id"], "sources": [sources[0]]}, 201)
         api(cls.context, "POST", f"/api/v1/decisions/{current['id']}/accept", {"expectedVersion": 1, "stillApplies": [], "park": []})
-        thought = {"type": "thought", "id": cls.thought}
-        api(cls.context, "POST", cls.root + "/decisions", {"title": "Keep the manual off switch", "sources": [sources[0], thought]}, 201)
+        api(cls.context, "POST", cls.root + "/decisions", {"title": "Keep the manual off switch", "sources": [sources[0]]}, 201)
         cls.doc = api(cls.context, "POST", cls.root + "/docs", {"title": "What we learned about shielding", "from": {"type": "decision", "id": current["id"]}}, 201)["id"]
         cls.state = cls.context.storage_state()
         cls.native = cls.records()
@@ -132,8 +129,7 @@ class OverviewWorkJourney(unittest.TestCase):
                             expect(source.locator(".ov-row__t")).to_have_text(title)
                 self.assertEqual(seen, self.expected); self.assertEqual(union, self.edges)
                 self.assertLessEqual(len(self.identities(page)), 50)
-                # Deep document/thought relations are reached on their native edge page.
-                expect(ov.locator(f'a[href="/projects/{self.project}/map/{self.sketch}#thought-{self.thought}"]').filter(has_text="Try the same shield")).to_have_count(1)
+                # Deep document relations are reached on their native edge page.
                 expect(ov.locator(f'a[href="/projects/{self.project}/docs/{self.doc}"]')).to_have_count(1)
                 shot(page, f"bounded-overview-mixed-{'phone' if phone else 'desktop'}")
                 ov.get_by_role("region", name="Wiki").get_by_role("link", name=re.compile("What we learned about shielding")).scroll_into_view_if_needed()
@@ -285,16 +281,3 @@ class OverviewWorkJourney(unittest.TestCase):
         self.assertFalse(requests[-1].get("cursor"),"new native reference set cannot dispatch the previous set-bound cursor")
         self.assertEqual(set(requests[-1]["objects"][0].split(',')),{f"{kind}:{identity}" for kind,identity in new_refs})
         page.unroute("**/work-associations?**messageIds=**",hold)
-
-    def test_08_thought_source_opens_the_exact_native_thought_selected_on_its_sketch(self):
-        page=self.page();ov=self.open(page)
-        ov.get_by_role("navigation",name="Overview object pages").get_by_role("button",name="Next",exact=True).click();self.ready(page)
-        thought=ov.locator(f'a[href="/projects/{self.project}/map/{self.sketch}#thought-{self.thought}"]')
-        for _ in range(3):
-            if thought.count():break
-            ov.get_by_role("navigation",name="Overview relation pages").get_by_role("button",name="Next",exact=True).click();self.ready(page)
-        expect(thought).to_have_count(1);thought.click()
-        expect(page).to_have_url(re.compile(rf"/projects/{self.project}/map/{self.sketch}#thought-{self.thought}$"))
-        node=page.locator(f'.sk-node[data-id="{self.thought}"]')
-        expect(node).to_be_visible()
-        expect(node).to_have_attribute("aria-pressed", "true")

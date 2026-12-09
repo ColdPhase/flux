@@ -6,7 +6,7 @@ import type { PaneCore } from './paneCore';
 /**
  * The pane's two drafts (#264): the public one (a new root in the stream, a reply in a thread) and the private
  * prompt to the person's assistant, with which of them the field edits now ("asking"). What arrives from elsewhere
- * joins them here: `?ask=1`, and a thought cited on the map.
+ * joins them here: `?ask=1`.
  */
 export function useComposerDrafts({ me, project, conversation, composerId, writable, aiOff }: PaneCore) {
   const [asking, setAsking] = useState(false);

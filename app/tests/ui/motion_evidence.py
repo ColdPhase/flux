@@ -135,7 +135,7 @@ class MotionEvidence(unittest.TestCase):
     def ac3(self, page: Page) -> None:
         """Views and places crossfade the content area only; the header, sidebar and tab bar stay still."""
         self.go(page, self.fx.project_url()); self.beat(page, 900)
-        for name in ("Tasks", "Map", "Wiki", "Agents", "Conversation"):
+        for name in ("Tasks", "Wiki", "Conversation"):
             page.locator(TABS).get_by_role("tab", name=name).click(); self.beat(page, 1000)
         page.get_by_role("navigation", name="Places").get_by_role("link", name="Inbox").click(); self.beat(page, 1000)
         page.get_by_role("navigation", name="Places").get_by_role("link", name="Home").click(); self.beat(page, 1000)

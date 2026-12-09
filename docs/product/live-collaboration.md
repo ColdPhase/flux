@@ -17,12 +17,12 @@ production design or architecture. Appearance follows the
 ## 1. Job and complete journey
 
 Two collaborators encounter a problem in existing work and want to solve it
-together. Start a session at a task, selected map material, wiki section or
+together. Start a session at a task, wiki section or
 conversation, with the current context and audience already known. Use the
 ordinary human workflow even when no agent is connected.
 
 **Required journey:** blocked camera test → colleague joins at the task → show
-the relevant map/wiki fragment or external screen → perform the test → save its
+the relevant wiki fragment or external screen → perform the test → save its
 result and any authorized edits → leave and continue independently. Repeat with
 four participants. Joining a person, discussing a task or ending a session never
 automatically resolves a blocker or completes work.
@@ -47,15 +47,15 @@ supersedes the quiet start of #59 (2026-09-27).
 
 1. **Place and label.** A call started from a space's conversation (the stream or an
    open thread) is the space's call: the strip says "Call in Gesture lamp", never the
-   text of a message. A task, a map or a Wiki page is the call's place only when the
-   call is started from it (the task's Call, or the header's Call while that task,
-   map or page is open). The session's context is then `{ type: 'space', id: <space> }`.
+   text of a message. A task or a Wiki page is the call's place only when the
+   call is started from it (the task's Call, or the header's Call while that task
+   or page is open). The session's context is then `{ type: 'space', id: <space> }`.
    From the click on Call or Join the strip is there at once, saying "Connecting…", so a
    slow connection never looks like nothing happened (#1304); a second click starts nothing more.
 2. **Join where you are** (#1230). Any call of the space with someone in it takes the
-   header's Call slot on every view of the space (Conversation, Tasks, Map, Wiki), on
+   header's Call slot on every view of the space (Conversation, Tasks, Wiki), on
    the computer, the tablet and the phone, within 2 s of starting. It says who is in it
-   and, for a call at another task, map or page than the one open, where: "Join · Nia ·
+   and, for a call at another task or page than the one open, where: "Join · Nia ·
    at “Loan rules”". More keeps any further calls and **Start a call here** for a
    separate call. Under 360 px, where Call is in More, More carries the live dot and
    Join takes Call's row (after Search, which stays More's first row, #1239).
@@ -70,7 +70,7 @@ supersedes the quiet start of #59 (2026-09-27).
    The notice is never emailed (a call may be over before the mail is read). Only a
    personal invitation (point 4) waits in the Inbox, and it stops asking anything when the
    call ends (the tab's "(N)" counts it only while the call runs). The same person's
-   notice about the same place (the space, a task, a map or a page) is sent once in
+   notice about the same place (the space, a task or a page) is sent once in
    **5 minutes**: a call that ends and is started again inside that still starts and still shows its Join in the space, but tells
    nobody a second time (#1347; `CALL_NOTICE_PAUSE_MINUTES`). A muted space (#1249) sends no notice of an open call
    there; an invitation to a call still arrives. While a call runs, the space's row in
@@ -100,8 +100,8 @@ supersedes the quiet start of #59 (2026-09-27).
    - When the call ends, the same line becomes "Call · 12 min · Hubert, Maurycy"; a
      call nobody joined becomes "Hubert called · nobody joined".
    - It is anchored to the call's context: a call from a task posts in the task's
-     discussion, a call from the space in its main conversation. A call started at a
-     map or a Wiki page posts no line.
+     discussion, a call from the space in its main conversation. A call started at
+     a Wiki page posts no line.
    - What was decided or made keeps its durable home ([section 4](#4-outcomes-stay-in-existing-work));
      the line may link the optional exit recap.
    - Never in a place the reader can't read. In an encrypted space the line holds only
@@ -134,7 +134,7 @@ The appearance of each piece is drawn in the [final design](../design/final/READ
 | Session available | Show purpose, audience and actual participants only to people with access. Invitations do not grant project membership. |
 | Join | Show the participant, including listen-only participants. Request no microphone, camera or screen access. Devices start off; acknowledge browser playback restrictions before claiming the person can hear. |
 | Enable a device | A direct user action requests that device. Show permission, capture, publication and failure truthfully; a stopped or muted device is never shown as transmitting. |
-| Navigate | Maintain one session across conversation, task, map and wiki routes. Preserve drafts, selection and scroll where possible. Private navigation is not a broadcast. |
+| Navigate | Maintain one session across conversation, task and wiki routes. Preserve drafts, selection and scroll where possible. Private navigation is not a broadcast. |
 | Work quietly | Stop capture/publication of microphone, camera and screen; stop incoming audio and following. Keep visible quiet presence and access to the actual work. |
 | Return | Resume listening when permitted; microphone, camera and screen remain off until explicitly enabled. |
 | Reconnect | Show reconnecting/lost states, recheck access, avoid duplicate identity or sessions, and preserve mute/quiet intent. Never reacquire a stopped screen silently. |
@@ -217,8 +217,7 @@ fixed there. WebKit's behaviour on the Playwright build is for the independent r
 
 ## 3. Two ways to show something
 
-**Show this fragment** sends an authorized object reference and selection: map
-thought IDs/viewport, a stable wiki text anchor and revision, a task result, or a
+**Show this fragment** sends an authorized object reference and selection: a stable wiki text anchor and revision, a task result, or a
 message. The recipient opens usable Flux content, can read sources and navigate
 independently. This is not a screen stream or a new copy of the material.
 
@@ -232,7 +231,7 @@ Showing offers **View**; **Follow** is a separate, reversible choice. Following
 ends on independent navigation or deliberate pan/zoom/editing. It must not pull
 someone back repeatedly. A presenter entering a private project does not change
 what the session sees. Revalidate every later presented target; previous access
-to one map does not authorize another map or project.
+to one page does not authorize another page or project.
 
 **One Show, moving with its presenter, until they stop it (C-79;
 [#1661](https://github.com/ColdPhase/flux/issues/1661), [#1662](https://github.com/ColdPhase/flux/issues/1662);
@@ -318,11 +317,10 @@ that an administrator or another participant can remotely switch them on.
 | --- | --- |
 | Reply or agreement | The existing work conversation, with author and sources |
 | Task blocker/result/status | The existing task through its normal authorized action |
-| Thought or connection | The same map with its normal history |
 | Wiki improvement | A new version of the existing page |
 
 Showing a wiki section does not move the session's conversation into that page.
-Map, conversation, work and knowledge retain their separate identities and
+Conversation, work and knowledge retain their separate identities and
 many-to-many relationships. The session adds a temporary collaboration context.
 
 An optional exit recap links the operations actually committed during the

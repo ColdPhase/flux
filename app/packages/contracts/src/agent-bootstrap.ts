@@ -1,11 +1,10 @@
 import type { AgentOperation, AgentPeerRequestClass, AuthenticatedAgentRuntime } from './agent-execution.js';
 
-export const AGENT_SOURCE_KINDS = ['doc', 'work', 'decision', 'conversation', 'map'] as const;
+export const AGENT_SOURCE_KINDS = ['doc', 'work', 'decision', 'conversation'] as const;
 export type AgentSourceKind = typeof AGENT_SOURCE_KINDS[number];
 export type AgentSourceCheckpoint =
   | { kind: 'doc' | 'work' | 'decision'; id: string; version: number }
-  | { kind: 'conversation'; id: string; sequence: number }
-  | { kind: 'map'; id: string; version: number; updatedAt: string };
+  | { kind: 'conversation'; id: string; sequence: number };
 export interface AgentSourceReference {
   workspaceId: string;
   projectId: string;

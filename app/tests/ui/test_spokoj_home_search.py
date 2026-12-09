@@ -1,9 +1,8 @@
-"""Browser tests for Spokój on Home, My map and search results (#508, #514, #866, #870).
+"""Browser tests for Spokój on Home and search results (#508, #514, #870).
 
-One account in one workspace with a project, a Wiki page written in Markdown, a task and My map with two thoughts.
-Home has no views bar and keeps its quiet links; My map is the one private map, shown at its own address with its
-thoughts; Search lists its results in groups by kind, each row 48 px with one plain line, numbers its tasks and has
-no filters to keep in place.
+One account in one workspace with a project, a Wiki page written in Markdown and a task. Home has no views bar and
+keeps its quiet links (My map went with the map, C-75 #1688); Search lists its results in groups by kind, each row 48 px
+with one plain line, numbers its tasks and has no filters to keep in place.
 """
 
 from __future__ import annotations
@@ -74,7 +73,7 @@ class SpokojHomeSearch(unittest.TestCase):
 
     # ---------------------------------------------------------------- the account and its content
 
-    def test_01_an_account_with_notes_sketches_and_a_wiki_page(self) -> None:
+    def test_01_an_account_with_notes_and_a_wiki_page(self) -> None:
         page = self.page()
         page.goto("/sign-up")
         page.get_by_label("Name").fill(PERSON["name"])
@@ -90,12 +89,9 @@ class SpokojHomeSearch(unittest.TestCase):
         for number in range(1, 5):
             self.api(page, "POST", f"/api/v1/projects/{project['id']}/docs", {"title": f"Radio note {number}", "body": "A radio note for the garden."}, status=201)
         self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Check the radio at the gateway"}, status=201)
-        named = self.api(page, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "My map", "scope": "private"}, status=201)
-        thought = self.api(page, "POST", f"/api/v1/sketches/{named['id']}/thoughts", {"text": "Beans on the south side", "x": 0, "y": 0}, status=201)
-        self.api(page, "POST", f"/api/v1/sketches/{named['id']}/thoughts", {"text": "Radio range along the hedge", "x": 240, "y": 0}, status=201)
         self.api(page, "POST", f"/api/v1/projects/{project['id']}/conversations", {"body": "Should the radio sit near the gateway?", "clientMessageId": str(uuid.uuid4())}, status=201)
         self.api(page, "POST", f"/api/v1/projects/{project['id']}/decisions", {"title": "Use one radio band for the garden", "rationale": "The gateway hears only one band."}, status=201)
-        type(self).ids = {"workspace": ws["id"], "thought": thought["thought"]["id"]}
+        type(self).ids = {"workspace": ws["id"]}
 
     # ---------------------------------------------------------------- Home (#508, AC-1)
 
@@ -105,32 +101,12 @@ class SpokojHomeSearch(unittest.TestCase):
             page.goto("/")
             expect(page.get_by_role("heading", level=2, name=re.compile("Good "))).to_be_visible()
             self.assertEqual(page.locator(".top__views").count(), 0)
-            # No footer links (#865): My tasks and My map are the sidebar's rows on a computer, and Home's rows on the phone.
+            # No footer links (#865): My tasks is the sidebar's row on a computer, and Home's row on the phone; My map went with the map (C-75).
             expect(page.locator(".home__more")).to_have_count(0)
             places = page.get_by_role("list", name="Your places") if kwargs else page.get_by_role("navigation", name="Places")
-            for name in ("My tasks", "My map"):
-                expect(places.get_by_role("link", name=re.compile(rf"^{name}")).first).to_be_visible()
+            expect(places.get_by_role("link", name=re.compile(r"^My tasks")).first).to_be_visible()
+            expect(places.get_by_role("link", name=re.compile(r"^My map"))).to_have_count(0)
             self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), page.evaluate("window.innerWidth"))
-        page = self.page()
-        for path in ("/map",):
-            page.goto(path)
-            expect(page.get_by_role("heading", level=1).first).to_be_visible()
-            self.assertEqual(page.locator(".top__views").count(), 0, path)
-
-    # ---------------------------------------------------------------- My map (#508, #866)
-
-    def test_03_my_map_is_the_one_private_map_with_its_thoughts(self) -> None:
-        for kwargs in ({}, {"phone": True}):
-            page = self.page(**kwargs)
-            page.goto("/map")
-            # One map, shown at its own address, named "My map" and private; its thoughts are what it holds (no list, no notes).
-            expect(page).to_have_url(re.compile(r"/map/[0-9a-f-]{36}$"))
-            expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
-            expect(page.locator(".sk-aud")).to_have_text("Only you")
-            expect(page.get_by_text("Beans on the south side")).to_be_visible()
-            self.assertEqual(page.locator(".top__views").count(), 0)
-            self.assertEqual(page.get_by_role("list", name="Your sketches").count(), 0)
-            shot(page, f"spokoj-my-map-{'phone' if kwargs else 'desktop'}")
 
     # ---------------------------------------------------------------- search results (#514, #870)
 
@@ -150,8 +126,9 @@ class SpokojHomeSearch(unittest.TestCase):
         page = self.page()
         dialog = self.search(page, "radio")
         headings = dialog.locator(".jump__sh").all_inner_texts()
-        for label in ("Tasks", "Messages", "Wiki", "Thoughts"):
+        for label in ("Tasks", "Messages", "Wiki"):
             self.assertIn(label, headings)
+        self.assertNotIn("Thoughts", headings)
         rows = dialog.locator("[role=option].sr")
         # Every kind of result is one row of one height: the tile, the matching text and one line under it.
         for index in range(rows.count()):
@@ -168,9 +145,6 @@ class SpokojHomeSearch(unittest.TestCase):
         for markup in ("##", "|", "**", "](", "`", "\n"):
             self.assertNotIn(markup, text)
         expect(meta.locator(".sr__hit").first).to_be_visible()
-        # A thought on a private map says where it is, once.
-        thought = rows.filter(has_text="Radio range along the hedge")
-        expect(thought.locator(".sr__meta")).to_have_text("My map · only you")
         shot(page, "spokoj-search-desktop")
 
     def test_06_nothing_in_the_dialog_has_a_filter_to_keep_in_place(self) -> None:
@@ -204,10 +178,6 @@ class SpokojHomeSearch(unittest.TestCase):
                 page.goto("/")
                 expect(page.get_by_role("heading", level=2, name=re.compile("Good "))).to_be_visible()
                 shot(page, f"spokoj-home-{size}-{theme}")
-                page.goto("/map")
-                expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
-                expect(page.get_by_text("Beans on the south side")).to_be_visible()
-                shot(page, f"spokoj-my-map-{size}-{theme}")
                 self.search(page, "radio", phone=phone)
                 shot(page, f"spokoj-search-{size}-{theme}")
 

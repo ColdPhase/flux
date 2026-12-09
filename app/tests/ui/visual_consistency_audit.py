@@ -195,7 +195,6 @@ def seed(browser: Browser) -> dict:
     convs = items(call(ada, "GET", f"/api/v1/projects/{garden}/conversations"))
     threaded = [c for c in convs if (c.get("replyCount") or c.get("replies") or 0)] or convs
     ids["conv"] = (threaded or [{"id": ""}])[0]["id"]
-    ids["sketch"] = next((s["id"] for s in items(call(ada, "GET", f"/api/v1/workspaces/{ws}/sketches")) if s.get("projectId") == garden), "")
     ids["doc"] = (items(call(ada, "GET", f"/api/v1/projects/{garden}/docs")) or [{"id": ""}])[0]["id"]
     dms = items(call(ada, "GET", f"/api/v1/workspaces/{ws}/dms"))
     ids["dm"] = next((d["id"] for d in dms if any(p["id"] == me["jonas"] for p in d.get("participants", []))), dms[0]["id"] if dms else "")
@@ -261,7 +260,6 @@ SCREENS = [
     Screen("task-blocked", "/projects/{p}/tasks?view=list&open=work:{blocked}", needs=("blocked",)),
     Screen("decision-panel", "/projects/{p}?open=decision:{decision}", needs=("decision",)),
     Screen("project-people", "/projects/{p}/settings"),
-    Screen("map", "/projects/{p}/map/{sketch}", needs=("sketch",)),
     Screen("wiki-index", "/projects/{p}/docs"),
     Screen("wiki-page", "/projects/{p}/docs/{doc}", needs=("doc",)),
     Screen("wiki-with-panel", "/projects/{p}/docs/{doc}?open=work:{task}", needs=("doc", "task")),   # the Wiki narrowed by the one panel
@@ -270,8 +268,6 @@ SCREENS = [
     Screen("empty-conversation", "/projects/{pe}"),
     Screen("empty-tasks", "/projects/{pe}/tasks"),
     Screen("empty-wiki", "/projects/{pe}/docs"),
-    Screen("empty-map", "/projects/{pe}/map"),
-    Screen("my-map", "/map"),
     Screen("workspace-tasks", "/tasks"),
     Screen("dm-index", "/dm"),
     Screen("dm", "/dm/{dm}", needs=("dm",)),

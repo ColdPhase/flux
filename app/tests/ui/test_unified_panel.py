@@ -11,7 +11,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
-from test_app_shell import ORIGIN, UI_BROWSER, UPSTREAM, shot, show_map_as, start_forwarder
+from test_app_shell import ORIGIN, UI_BROWSER, UPSTREAM, shot, start_forwarder
 from test_work_pagination import api
 from native_touch import drag_touch, native_touch_driver
 from inbox_items import open_item
@@ -116,7 +116,7 @@ class UnifiedPanel(unittest.TestCase):
                 content, side = page.locator("#content").bounding_box(), panel.bounding_box()
                 self.assertGreater(side["x"], content["x"] + 300, "the panel sits to the right of the work")
                 self.assertLessEqual(side["width"], 460)
-                self.assertEqual(page.evaluate("document.querySelectorAll('.thread--docked, .thread--sheet, .sk-tasks-sheet').length"), 0, "no other drawer or sheet for these objects")
+                self.assertEqual(page.evaluate("document.querySelectorAll('.thread--docked, .thread--sheet').length"), 0, "no other drawer or sheet for these objects")
                 panel.locator(".ui-panel__body").focus()
                 page.keyboard.press("Escape")
                 expect(page.locator("aside.ui-panel")).to_have_count(0)
@@ -211,10 +211,9 @@ class UnifiedPanel(unittest.TestCase):
                 expect(card).to_contain_text("Waiting for Jonas Berg")
                 expect(card).to_contain_text("Waiting for the probe dimensions")
                 expect(card.get_by_role("combobox", name="Waiting for", exact=True)).to_have_count(0)  # the field shows only while editing
-                actions = panel.get_by_role("group", name="Task actions")
-                for name in ("Add to a thought",):
-                    box = actions.get_by_role("button", name=name).bounding_box()
-                    self.assertAlmostEqual(box["height"], 32, delta=1, msg=f"{name} is a small action at the 32 px control height (#789)")
+                # The task panel has no thought action and no thoughts (C-75, #1688): "Add to a thought" went with the map.
+                expect(panel.get_by_role("group", name="Task actions")).to_have_count(0)
+                expect(panel.get_by_role("button", name="Add to a thought")).to_have_count(0)
                 # Empty sections are not shown, a single page has no pagination, and nothing is a select.
                 for gone in ("Results", "Decisions", "In docs", "Linked thoughts"):
                     expect(panel.get_by_role("heading", name=gone)).to_have_count(0)
@@ -236,7 +235,7 @@ class UnifiedPanel(unittest.TestCase):
         task = self.new_task("Calibrate the probes at two soil depths")
         page = self.page()
         panel = self.open_task(page, task)
-        names = ["Status", "Owner", "Add to a thought", "Close details"]
+        names = ["Status", "Owner", "Close details"]
         before = self.positions(page, names)
         # Owner: a menu of people and agents, no select; the choice is stored.
         owner = panel.get_by_role("button", name="Owner", exact=True)
@@ -366,14 +365,23 @@ class UnifiedPanel(unittest.TestCase):
         expect(page).to_have_url(re.compile(r"/tasks"))
         expect(panel.get_by_role("link", name="Open in Conversation")).to_be_visible()
 
-    def test_09_link_thought_is_a_real_action(self):
+    def test_09_the_task_panel_links_no_thought_and_records_no_result(self):
+        """C-75 (#1688): the task panel offers no "Add to a thought" and lists no "Linked thoughts", on the computer and on the phone."""
         task = self.new_task("Write the wiring notes")
         page = self.page()
         panel = self.open_task(page, task)
-        panel.get_by_role("button", name="Add to a thought").click()
-        expect(panel.get_by_role("group", name=re.compile("^Thoughts to link to"))).to_be_visible()
-        page.keyboard.press("Escape")
+        expect(panel.locator(".wd[data-detail-kind='work']")).to_be_visible()
+        for gone in ("Add to a thought", "Link a thought"):
+            expect(panel.get_by_role("button", name=gone)).to_have_count(0)
+        expect(panel.get_by_role("heading", name="Linked thoughts")).to_have_count(0)
         expect(panel.get_by_role("group", name=re.compile("^Thoughts to link to"))).to_have_count(0)
+        phone = self.page(phone=True)
+        phone.goto(f"/projects/{self.project}/tasks?open=work:{task['id']}")
+        sheet = phone.get_by_role("dialog", name="Details")
+        expect(sheet.locator(".wd[data-detail-kind='work']")).to_be_visible()
+        expect(sheet.locator("[data-detail-relations-phase]")).to_have_attribute("data-detail-relations-phase", "ready")
+        expect(sheet.get_by_role("button", name="Add to a thought")).to_have_count(0)
+        expect(sheet.get_by_role("heading", name="Linked thoughts")).to_have_count(0)
         # There is no "Record a result" action in the panel (#868): what came of a task is one line at Done.
         expect(panel.get_by_role("button", name="Attach a result")).to_have_count(0)
         expect(panel.locator(".wd[data-detail-kind='work']")).to_be_visible()
@@ -442,34 +450,6 @@ class UnifiedPanel(unittest.TestCase):
         page.get_by_role("status").get_by_role("button", name="Undo").click()
         expect(panel.get_by_role("button", name="Status", exact=True)).to_contain_text("Doing")
         self.assertEqual(self.stored(task)["status"], "in_progress")
-
-    def test_12_a_thoughts_linked_tasks_open_in_the_one_sheet_and_a_task_opens_over_them_with_back(self):
-        """The phone's linked-tasks sheet is the one sheet (#488 AC-1/2): a task opened from it replaces its content, with back."""
-        sketch = api(self.ada_ctx, "POST", f"/api/v1/workspaces/{self.workspace}/sketches", {"title": "Mast options", "scope": "project", "projectId": self.project}, 201)
-        thought = api(self.ada_ctx, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "A taller mast clears the hedge", "x": 0, "y": 0}, 201)["thought"]
-        task = self.new_task("Choose the mast height")
-        api(self.ada_ctx, "POST", self.root + "/links", {"from": {"type": "work", "id": task["id"]}, "to": {"type": "thought", "id": thought["id"]}}, 201)
-        page = self.page(phone=True)
-        page.goto(f"/projects/{self.project}/map/{sketch['id']}")
-        show_map_as(page, "List", touch=True)
-        badge = page.locator(f'.sk-outline-list li[data-id="{thought["id"]}"] > .sk-outline-row .sk-work')
-        expect(badge).to_be_visible()
-        badge.tap()
-        sheet = page.get_by_role("dialog", name=re.compile("^Details"))
-        tasks = sheet.get_by_role("list", name=re.compile("^Tasks linked to"))
-        expect(tasks).to_be_visible()
-        expect(page.locator("[data-detent-sheet]")).to_have_count(1)
-        expect(page.locator(".sk-tasks-sheet")).to_have_count(0)
-        page.wait_for_function(SETTLED)
-        shot(page, "unified-panel-thought-tasks-phone")
-        sheet.get_by_role("link", name=re.compile("Choose the mast height")).tap()
-        expect(sheet.locator(".wd[data-detail-kind='work']")).to_be_visible()
-        expect(page.locator("[data-detent-sheet]")).to_have_count(1)
-        sheet.get_by_role("button", name="Tasks", exact=True).tap()
-        expect(tasks).to_be_visible()
-        sheet.get_by_role("button", name="Close details").tap()
-        expect(sheet).to_have_count(0)
-        expect(badge).to_be_focused()
 
     def test_13_renders_for_the_visual_review_in_both_schemes_on_both_devices(self):
         """Screenshots of the one panel for a separate, neutral visual review (the interaction is proved above)."""

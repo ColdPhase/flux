@@ -10,7 +10,7 @@ and with webkit), on a computer (1440 x 900) and a phone (390 x 844):
 * look-2 P2-2: Back to a conversation whose place was a decision card comes back to that card, on the phone.
 * look-2 P2-3: a `#N` chip in a conversation opens the task's panel beside it, as its card does, and Esc leaves the conversation.
 * look-2 P2-4: composers side by side (the stream's and an open thread's) end at one height, in a space and a direct message.
-* look-2 P2-5: Create › "+ From a message or thought" keeps the window's height until a word is typed, and says what to type.
+* look-2 P2-5: Create › "+ From a message" keeps the window's height until a word is typed, and says what to type.
 * look-2 P2-6: Create task from a long message shows its whole title on the phone (the title wraps).
 """
 
@@ -320,14 +320,14 @@ class RoundFifteenTalk(unittest.TestCase):
         expect(title_field(page)).to_be_focused()
         window = page.locator(".create").first
         height = window.evaluate("e => e.getBoundingClientRect().height")
-        dialog(page).get_by_role("button", name="+ From a message or thought").click()
-        search = dialog(page).get_by_role("searchbox", name="Search messages and thoughts")
+        dialog(page).get_by_role("button", name="+ From a message").click()
+        search = dialog(page).get_by_role("searchbox", name="Search messages")
         expect(search).to_be_focused()
-        expect(dialog(page).get_by_text("Type a few words of the message or the thought.")).to_be_visible()
+        expect(dialog(page).get_by_text("Type a few words of the message.")).to_be_visible()
         self.settle(page)
         self.assertLessEqual(window.evaluate("e => e.getBoundingClientRect().height") - height, 60, "no empty room under an empty search")
         search.fill("shed")
-        expect(dialog(page).get_by_role("list", name="Messages and thoughts").get_by_role("button")).not_to_have_count(0)
+        expect(dialog(page).get_by_role("list", name="Messages").get_by_role("button")).not_to_have_count(0)
 
     # ---------------------------------------------------------------- look-2 P2-6: the whole title on the phone
 

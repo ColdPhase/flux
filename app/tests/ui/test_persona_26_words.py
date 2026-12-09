@@ -8,9 +8,9 @@ Runs with the other tests/ui modules through scripts/check_ui.sh against the run
 - P2 #7: the first run's "Company name" opens with "Company" selected, so typing replaces it.
 - P3 composer: × on "Your assistant" keeps the words; Send without AI opens Connect AI; a damaged picture says it can't be read and offers no
   Retry, and the rest goes once it is removed; a picture shows one size, the stored one.
-- P3 words: a guest with no space has only Thought in New; the owner picker and the @ list say Guest; the company's owner is Owner in Space
+- P3 words: a guest with no space has no New (C-75 took the Thought it once had); the owner picker and the @ list say Guest; the company's owner is Owner in Space
   settings; "(you)" marks you; the AI switch reads the same in New space and Space settings; the company's role control is a menu that
-  changes the role; a phone shows no "Escape cancels".
+  changes the role; a phone shows no "Esc cancels" where a message is edited.
 Desktop 1440 and phone 390; screenshots (persona26-*-<browser>.png) go to FLUX_UI_SCREENSHOTS when set.
 """
 
@@ -27,7 +27,8 @@ import zlib
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from app_select import choose, open_select
-from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, show_map_as, start_forwarder
+from message_gestures import open_message_menu
+from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, start_forwarder
 from test_settings import UI_BROWSER, shot
 
 PASSWORD = "persona round twenty six words"
@@ -172,17 +173,14 @@ class PersonaRound26Words(unittest.TestCase):
         mia.goto("/projects")
         expect(mia.locator("section.proj-index__dms").get_by_role("link", name="New message")).to_be_visible()
 
-    def test_03_a_guest_with_no_space_is_offered_only_a_thought(self) -> None:
+    def test_03_a_guest_with_no_space_is_offered_no_new(self) -> None:
+        # With no space there is nothing a guest can make: the Thought that was once left went with the map (C-75, #1688), so New is not shown.
         page = self.page("gus")
         page.goto("/")
         expect(page.locator(".home__first")).to_contain_text("When someone adds you to a space, it appears under Spaces at once.")
-        page.get_by_role("complementary", name="Sidebar").get_by_role("button", name=re.compile("^New")).click()
-        window = page.get_by_role("dialog", name="New thought")
-        expect(window).to_be_visible()
-        expect(window.get_by_role("tab")).to_have_count(1)
-        expect(window.get_by_role("tab", name="Thought")).to_be_visible()
-        for tab in ("Task", "Decision", "Page", "Space"):
-            expect(window.get_by_role("tab", name=tab, exact=True)).to_have_count(0)
+        expect(page.get_by_role("complementary", name="Sidebar").get_by_role("button", name=re.compile("^New"))).to_have_count(0)
+        page.keyboard.press("c")
+        expect(page.get_by_role("dialog", name=re.compile("^New "))).to_have_count(0)
         shot(page, "persona26-guest-no-space-new")
 
     # ---------------------------------------------------------------- P2 #7: the first run's company name
@@ -322,23 +320,24 @@ class PersonaRound26Words(unittest.TestCase):
         expect(mine).to_contain_text("Owner")
         shot(page, "persona26-company-role-menu")
 
+
     def test_11_a_phone_shows_no_escape_hint(self) -> None:
+        """Editing her own message, a phone shows Save and Cancel and no "Esc cancels"; the computer says Esc cancels."""
+        made = self.api(self.page("mia"), "POST", f"/api/v1/projects/{self.ids['space']}/conversations", {"body": "Proofing starts at five tomorrow.", "clientMessageId": str(uuid.uuid4())}, 201)
+        message_id = made["messages"][0]["id"]
         page = self.page("mia", phone=True)
-        sketch = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['company']}/sketches", {"title": "Shift ideas", "scope": "project", "projectId": self.ids["space"]}, 201)["id"]
-        page.goto(f"/projects/{self.ids['space']}/map/{sketch}")
-        expect(page.locator(".sk-page .sk")).to_be_visible()
-        show_map_as(page, "List", touch=True)
-        page.get_by_role("toolbar", name="Map tools").get_by_role("button", name="Thought", exact=True).tap()
-        draft = page.get_by_role("form", name="New thought draft")
-        expect(draft).to_be_visible()
-        expect(draft).not_to_contain_text("Escape")
-        expect(draft.get_by_role("button", name="Cancel")).to_be_visible()
+        page.goto(f"/projects/{self.ids['space']}")
+        message = page.locator(f"#message-{message_id}")
+        open_message_menu(message, phone=True).get_by_role("menuitem", name="Edit", exact=True).click()
+        form = message.get_by_role("group", name="Edit your message")
+        expect(form).to_be_visible()
+        expect(form).not_to_contain_text("Esc")
+        expect(form.get_by_role("button", name="Cancel")).to_be_visible()
         computer = self.page("mia")
-        computer.goto(f"/projects/{self.ids['space']}/map/{sketch}")
-        expect(computer.locator(".sk-page .sk")).to_be_visible()
-        show_map_as(computer, "List")
-        computer.get_by_role("toolbar", name="Map tools").get_by_role("button", name="Thought", exact=True).click()
-        expect(computer.get_by_role("form", name="New thought draft")).to_contain_text("Escape cancels")
+        computer.goto(f"/projects/{self.ids['space']}")
+        mine = computer.locator(f"#message-{message_id}")
+        open_message_menu(mine, phone=False).get_by_role("menuitem", name="Edit", exact=True).click()
+        expect(mine.get_by_role("group", name="Edit your message")).to_contain_text("Esc cancels")
 
 
 if __name__ == "__main__":

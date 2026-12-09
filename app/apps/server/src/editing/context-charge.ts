@@ -31,11 +31,5 @@ function charge(value: unknown, visitLimit: number, byteLimit: number, binary=fa
 }
 
 export const editingContextCharge = (value: unknown) => charge(value, 512, 65_536);
-/** 200 closed thought-position records fit this conservative parsed-object bound. Raw wire bytes are charged separately. */
-export const editingMapContextCharge = (value: unknown) => charge(value, 4096, 262_144);
-
-/** Bounded postimages/bootstrap objects retained during synchronous protected serialization, charged before SQL with a worst reservation. */
-export const editingMapResultCharge = (value: unknown) => charge(value, 60_000, 24*1024*1024);
-
 /** Wiki protected SQL results may contain one bounded public update backing. */
 export const editingWikiResultCharge = (value: unknown) => charge(value, 60_000, 24*1024*1024, true);

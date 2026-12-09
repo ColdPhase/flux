@@ -17,12 +17,10 @@ import { signOutDevice } from '../pwa';
 import { forgetRecentPlaces } from '../search/recent';
 import { forgetLastSpace } from '../app/lastSpace';
 import { resetStream } from '../api/stream';
-import { forgetThoughtDrafts } from '../sketch/createdDraft';
 import { forgetComposerDrafts } from '../composer/retirement';
 import { forgetBrowserDrafts } from '../drafts/store';
 import { forgetPlaces } from '../place/memory';
 import { forgetDocumentDrafts } from '../docs/drafts';
-import { forgetThoughtImages } from '../sketch/ThoughtImage';
 import { forgetOwnTitles } from '../app/ownLinks';
 import { pacedShellRead } from '../app/shellPace';
 import { forgetKeptPages } from '../app/keepPage';
@@ -362,13 +360,11 @@ export async function signOutAction({ request }: ActionFunctionArgs): Promise<Fo
   // Recent places are per account and never outlive the session in this browser (#114).
   forgetRecentPlaces();
   forgetLastSpace();
-  forgetThoughtDrafts();
   forgetComposerDrafts();
   forgetBrowserDrafts();
   forgetDocumentDrafts();
   forgetKeptReads();
   forgetKeptPages();
-  forgetThoughtImages();
   forgetOwnTitles();
   forgetPlaces();
   // The invite page signs a wrong account out and opens itself again, signed out, with the link this tab still holds (#1424).

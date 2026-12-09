@@ -1,9 +1,9 @@
-"""Every task-creation entry, by two authors, shows one line in Conversation and one discussion in Tasks and Map (#154 AC-5, #868).
+"""Every task-creation entry, by two authors, shows one line in Conversation and one discussion in Tasks (#154 AC-5, #868).
 
-Entries: a message's Create task (Conversation), "+ Task" on the Tasks board, and "Create task
-from selected thoughts" on the Map. Each author creates a task, the other author writes the task's first
+Entries: a message's Create task (Conversation) and "+ Task" on the Tasks board (the Map's went with the map, C-75 #1688).
+Each author creates a task, the other author writes the task's first
 message, and the views must reach the same root: one line for the task in Conversation (the discussion itself is not in the
-stream), and the root's message and the "Open in Conversation" link in Details (Tasks and Map). A first attempt
+stream), and the root's message and the "Open in Conversation" link in Details. A first attempt
 that fails without saving, and a lost answer that does save, are retried from the Create window: exactly one
 task results and the command id stays the same. A source the author cannot read is refused. Runs with the
 other tests/ui modules through scripts/check_ui.sh against the running Compose application.
@@ -33,7 +33,7 @@ OTHER = {"ada": "jonas", "jonas": "ada"}
 
 
 class TaskEntries(unittest.TestCase):
-    """Tests run in name order and share three accounts, one project and one sketch."""
+    """Tests run in name order and share three accounts and one project."""
 
     pw = None
     browser: Browser
@@ -76,11 +76,10 @@ class TaskEntries(unittest.TestCase):
         post("ada", f"/api/v1/workspaces/{ws}/members", {"email": PEOPLE["lee"][1], "role": "admin"})
         pid = post("ada", f"/api/v1/workspaces/{ws}/projects", {"name": "Entry check", "visibility": "restricted"})["id"]
         post("ada", f"/api/v1/projects/{pid}/grants", {"principal": {"kind": "human", "id": cls.ids["jonas"]}, "role": "contributor"})
-        sketch = post("ada", f"/api/v1/workspaces/{ws}/sketches", {"title": "Entry sketch", "scope": "project", "projectId": pid})["id"]
         # A project only Lee can read: its message is a source neither Ada nor Jonas may use.
         vault = post("lee", f"/api/v1/workspaces/{ws}/projects", {"name": "Lee vault", "visibility": "restricted"})["id"]
         vault_message = post("lee", f"/api/v1/projects/{vault}/conversations", {"body": "Only Lee can read this source.", "clientMessageId": str(uuid.uuid4())})
-        cls.ids.update(project=pid, sketch=sketch, workspace=ws, vault_message=vault_message["messages"][0]["id"])
+        cls.ids.update(project=pid, workspace=ws, vault_message=vault_message["messages"][0]["id"])
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -154,8 +153,8 @@ class TaskEntries(unittest.TestCase):
         self.assertIn(statuses[0], (200, 201), "the lost answer had been saved")
         self.assertEqual(self.task_total(), before + 1, "the retry does not create a second task")
 
-    def check_views(self, who: str, work_id: str, title: str, first_word: str, root_id: str, conversation_id: str, on_map: str | None) -> None:
-        """Conversation has one line for the task and no root for its discussion; Tasks, the task's Details (and Map when the task has a thought) show the same root, author and one task each."""
+    def check_views(self, who: str, work_id: str, title: str, first_word: str, root_id: str, conversation_id: str) -> None:
+        """Conversation has one line for the task and no root for its discussion; Tasks and the task's Details show the same root, author and one task each."""
         creator = PEOPLE[who][0]
         root_author = PEOPLE[OTHER[who]][0]
         pid = self.ids["project"]
@@ -183,21 +182,7 @@ class TaskEntries(unittest.TestCase):
         expect(activity.locator("li[data-message-id]").filter(has_text=first_word)).to_contain_text(root_author.split()[0])
         expect(activity.get_by_role("link", name="Open in Conversation")).to_have_attribute("href", thread)
 
-        if on_map:
-            page.goto(f"/projects/{pid}/map/{self.ids['sketch']}")
-            badge = page.locator(f'.sk-node[data-id="{self.ids[f"thought-{who}"]}"] + .sk-work-slot .sk-work')
-            expect(badge).to_have_count(1)
-            expect(badge).to_have_accessible_name(re.compile(r"^1 task linked to"))
-            badge.click()
-            chooser = page.get_by_role("dialog", name=self.ids[f"text-{who}"], exact=True)
-            expect(chooser.get_by_role("link")).to_have_count(1)
-            chooser.get_by_role("link").click()
-            details = page.locator("#details")
-            expect(details.get_by_role("heading", name=title)).to_be_visible()
-            activity = details.get_by_role("region", name="Discussion")
-            expect(activity.locator("li[data-message-id]").filter(has_text=first_word)).to_contain_text(root_author.split()[0])
-            expect(activity.get_by_role("link", name="Open in Conversation")).to_have_attribute("href", thread)
-        shot(page, f"task-entry-{on_map or 'views'}-{who}")
+        shot(page, f"task-entry-views-{who}")
 
     def discussion_root(self, who: str, work_id: str, body: str) -> tuple[str, str]:
         """The other author (who) writes the task's first message; returns the root message and its conversation."""
@@ -236,30 +221,9 @@ class TaskEntries(unittest.TestCase):
         self.submit_with_recovery(page, title)
         return title
 
-    def map_entry(self, who: str) -> str:
-        tag = f"map by {PEOPLE[who][0].split()[0]}"
-        text = f"Compare the two lamp shades, {tag}"
-        thought = self.api(who, "POST", f"/api/v1/sketches/{self.ids['sketch']}/thoughts", {"text": text, "x": 40 if who == "ada" else 360, "y": 40}, status=201)["thought"]["id"]
-        self.ids[f"thought-{who}"] = thought
-        self.ids[f"text-{who}"] = text
-        # #867: the Map has no Create task; a task that has the thought as its source is the same task as any other entry's.
-        page = self.page(who)
-        page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}")
-        expect(page.get_by_role("button", name="Create task from selected thoughts", exact=True)).to_have_count(0)
-        self.api(who, "POST", f"/api/v1/projects/{self.ids['project']}/work", {"title": text, "sources": [{"type": "thought", "id": thought}], "clientCommandId": str(uuid.uuid4())}, status=201)
-        return text
-
     def run_entry(self, entry: str, who: str) -> None:
         other = OTHER[who]
-        if entry == "conversation":
-            title = self.conversation_entry(who)
-            on_map = None
-        elif entry == "tasks":
-            title = self.tasks_entry(who)
-            on_map = None
-        else:
-            title = self.map_entry(who)
-            on_map = "map"
+        title = self.conversation_entry(who) if entry == "conversation" else self.tasks_entry(who)
         work = self.task_by_title(title)
         self.assertEqual(work["title"], title)
         # The creator's draft for the task is kept: after a reload the Details composer has the same text, before the root exists.
@@ -275,7 +239,7 @@ class TaskEntries(unittest.TestCase):
         composer.fill("")
         first_word = f"First word from {other} about {entry}"
         root_id, conversation_id = self.discussion_root(other, work["id"], first_word)
-        self.check_views(who, work["id"], title, first_word, root_id, conversation_id, on_map)
+        self.check_views(who, work["id"], title, first_word, root_id, conversation_id)
         self.ids[f"{entry}-{who}"] = work["id"]
 
     def test_01_conversation_message_task_by_ada(self) -> None:
@@ -289,12 +253,6 @@ class TaskEntries(unittest.TestCase):
 
     def test_04_tasks_column_task_by_jonas(self) -> None:
         self.run_entry("tasks", "jonas")
-
-    def test_05_task_from_a_map_thought_by_ada(self) -> None:
-        self.run_entry("map", "ada")
-
-    def test_06_task_from_a_map_thought_by_jonas(self) -> None:
-        self.run_entry("map", "jonas")
 
     def test_07_a_source_outside_the_project_is_refused_for_both_authors(self) -> None:
         for who in ("ada", "jonas"):

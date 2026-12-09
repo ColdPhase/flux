@@ -44,13 +44,12 @@ export interface ReturnPoint {
   canRestore: boolean;
 }
 
-export type ReturnItemKind = 'decision' | 'work' | 'question' | 'message' | 'sketch' | 'doc';
+export type ReturnItemKind = 'decision' | 'work' | 'question' | 'message' | 'doc';
 
 /** Where an item came from; the client turns it into a link. */
 export type ReturnSource =
   | { type: 'work' | 'decision'; id: string; projectId: string }
   | { type: 'message'; projectId: string; conversationId: string; messageId: string }
-  | { type: 'sketch'; sketchId: string; projectId: string | null }
   /** A project doc (#112): `since` is the last version before these changes, so the client can show what changed. */
   | { type: 'doc'; projectId: string; docId: string; version: number; since: number | null };
 
@@ -68,7 +67,7 @@ export interface ReturnItem {
   /** Who made the latest change, when known. */
   actor: string | null;
   source: ReturnSource;
-  /** The project the item belongs to; `null` for a private sketch. */
+  /** The project the item belongs to. */
   project: { id: string; name: string } | null;
   /** Work only: the task's due day (`YYYY-MM-DD`, #763 H11-5); absent for none. */
   dueOn?: string;

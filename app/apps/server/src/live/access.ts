@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { schema, accessReader, type Executor } from '@flux/db';
 import type { LiveContextRef, LivePresentationRef } from '@flux/contracts';
 import { assertAuthorized, enforce, evaluateProject, NotFoundError, type LiveAccess, type Principal } from '@flux/core';
@@ -25,13 +25,6 @@ export async function requireLiveContext(principal: Principal, ref: LiveContextR
       .from(schema.projectWorkItems).where(and(eq(schema.projectWorkItems.id, ref.id), isNull(schema.projectWorkItems.creationRevertedAt)));
     const [row] = lock ? await query.for('share') : await query;
     if (!row || row.projectId !== projectId) missing();
-    return;
-  }
-  if (ref.type === 'sketch') {
-    const query = db.select({ projectId: schema.sketches.projectId, scope: schema.sketches.scope })
-      .from(schema.sketches).where(eq(schema.sketches.id, ref.id));
-    const [row] = lock ? await query.for('share') : await query;
-    if (!row || row.projectId !== projectId || row.scope !== 'project') missing();
     return;
   }
   if (ref.type === 'doc') {
@@ -74,20 +67,6 @@ export async function requireLivePresentationSource(principal: Principal, projec
     if (!row || row.projectId !== projectId || row.version !== ref.version) missing();
     return;
   }
-  if (ref.type === 'sketch') {
-    const query = db.select({ projectId: s.sketches.projectId, scope: s.sketches.scope, version: s.sketches.version })
-      .from(s.sketches).where(eq(s.sketches.id, ref.id));
-    const [row] = lock ? await query.for('share') : await query;
-    if (!row || row.scope !== 'project' || row.projectId !== projectId || row.version !== ref.version) missing();
-    if (ref.selectedThoughtIds?.length) {
-      const ids = [...new Set(ref.selectedThoughtIds)];
-      const thoughtsQuery = db.select({ id: s.sketchThoughts.id }).from(s.sketchThoughts)
-        .where(and(eq(s.sketchThoughts.sketchId, ref.id), inArray(s.sketchThoughts.id, ids)));
-      const thoughts = lock ? await thoughtsQuery.for('share') : await thoughtsQuery;
-      if (thoughts.length !== ids.length) missing();
-    }
-    return;
-  }
   missing();
 }
 
@@ -110,11 +89,6 @@ export function liveAccess(db: Executor): LiveAccess {
       const [row] = await db.select({ projectId: schema.projectWorkItems.projectId }).from(schema.projectWorkItems)
         .where(and(eq(schema.projectWorkItems.id, id), isNull(schema.projectWorkItems.creationRevertedAt)));
       return row?.projectId ?? null;
-    }
-    if (type === 'sketch') {
-      const [row] = await db.select({ projectId: schema.sketches.projectId, scope: schema.sketches.scope }).from(schema.sketches)
-        .where(eq(schema.sketches.id, id));
-      return row?.scope === 'project' ? row.projectId : null;
     }
     if (type === 'doc' || type === 'material') {
       const [row] = await db.select({ projectId: schema.projectMaterials.projectId }).from(schema.projectMaterials)

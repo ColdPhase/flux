@@ -632,15 +632,6 @@ export function personalRunRows(db: DbExecutor) {
       return (await db.select({ kind: c.kind, id: c.objectId }).from(c).where(eq(c.runId, runId))).map((row) => `${row.kind}:${row.id}`);
     },
 
-    async thought(sketchId: string, thoughtId: string) {
-      const t = schema.sketchThoughts;
-      const [row] = await db.select({ id: t.id, sketchId: t.sketchId, version: t.version, text: t.text,
-        sketchScope: schema.sketches.scope, sketchProjectId: schema.sketches.projectId })
-        .from(t).innerJoin(schema.sketches, eq(schema.sketches.id, t.sketchId))
-        .where(and(eq(t.sketchId, sketchId), eq(t.id, thoughtId)));
-      return row ?? null;
-    },
-
     /** The agent's rights connection is live (not revoked with a deleted agent). */
     async assistantConnectionLive(ownerUserId: string, agentId: string) {
       const [row] = await db.select({ id: k.id }).from(e).innerJoin(k, eq(k.id, e.connectionId)).innerJoin(ag, eq(ag.id, e.agentId))

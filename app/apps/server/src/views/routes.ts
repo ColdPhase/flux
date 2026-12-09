@@ -12,8 +12,6 @@ import { agentQuestionUnitOfWork } from '../agent-connection/agent-questions.js'
 import { conversationStore } from '../conversation/store.js';
 import { docUseCases } from '../docs/adapters.js';
 import { scopedUpdaters } from '../docs/routes.js';
-import { sketchUseCases } from '../sketches/adapters.js';
-import { scopedCreators } from '../sketches/routes.js';
 import { workUseCases } from '../work/adapters.js';
 import { nativeWorkReadUseCases } from '../work-read/adapters.js';
 import { pinUseCases } from '../pins/adapters.js';
@@ -59,7 +57,6 @@ export async function viewRoutes(app: FastifyInstance, { db, sessions, storage }
   const conversations = conversationUseCases(conversationStore(db, { storage }));
   const work = workUseCases(db);
   const docs = docUseCases(db);
-  const sketches = sketchUseCases(db);
   const questions = agentQuestionUseCases(agentQuestionUnitOfWork(db));
   const pins = pinUseCases(db);
 
@@ -69,11 +66,9 @@ export async function viewRoutes(app: FastifyInstance, { db, sessions, storage }
     // The space first: its refusal is the read's answer (#592), and the parts below are read only for a space the person opens.
     const project = await getProject(principal, request.params.projectId, db, accessPorts);
     const reads = nativeWorkReadUseCases(db, sessions, session, request.headers);
-    const [people, sketchPage, docPage, workSummary, pinned] = await Promise.all([
+    const [people, docPage, workSummary, pinned] = await Promise.all([
       // As `GET .../people` answers it: each person's last active, in the reader's time zone (#1225, #1236).
       context(request, 'people', async () => listSpacePeople(principal, project.id, db, accessPorts, { lastActive: { timeZone: await personTimeZones(db).get(principal.id) } })),
-      context(request, 'sketches', async () => scopedCreators(db, project.workspaceId,
-        await sketches.list(principal, project.workspaceId, { limit: SPACE_SHELL_LIMITS.sketches, offset: 0, projectId: project.id, hideEmpty: true }))),
       context(request, 'docs', async () => {
         const found = await docs.listProjectDocs(principal, project.id, { limit: SPACE_SHELL_LIMITS.docs, offset: 0 });
         return { ...found, items: await scopedUpdaters(db, found.items) };
@@ -82,7 +77,7 @@ export async function viewRoutes(app: FastifyInstance, { db, sessions, storage }
       // The header's pinned count (C-74): the space's pins come with its frame, not as a read of their own when the space opens.
       context(request, 'pins', () => pins.list(principal, { type: 'project', id: project.id })),
     ]);
-    return { project, people, sketches: sketchPage, docs: docPage, workSummary, pins: pinned };
+    return { project, people, docs: docPage, workSummary, pins: pinned };
   });
 
   app.get<{ Params: { projectId: string } }>(projectConversationViewPath(':projectId'), async (request): Promise<ConversationView> => {

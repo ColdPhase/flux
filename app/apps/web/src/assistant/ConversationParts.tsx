@@ -261,8 +261,9 @@ function SourceLink({ source, index, lookups }: { source: AssistantSourceRef; in
     const to = source.section ? `/projects/${source.projectId}/docs/${source.id}/versions/${source.section.version}#section-${source.section.n}` : `/projects/${source.projectId}/docs/${source.id}`;
     return <RefLink className="assistant-cite" to={to} data-native-ref={`doc:${source.id}`} aria-label={label} title={label}>{index}</RefLink>;
   }
-  const label = `Source ${index}: a thought on the project map`;
-  return <RefLink className="assistant-cite" to={`/projects/${lookups.projectId}/map/${source.sketchId}#thought-${source.id}`} aria-label={label} title={label}>{index}</RefLink>;
+  // An answer given before the map was removed (C-75) may cite one of its thoughts: the chip keeps its number and opens nothing.
+  const label = `Source ${index}: a thought`;
+  return <span className="assistant-cite" role="note" aria-label={label} title={label}>{index}</span>;
 }
 
 /** The body as formatted text (the one message renderer, #1247) with `[n]` citations as links that open exactly the cited object. */

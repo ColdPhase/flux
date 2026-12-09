@@ -280,7 +280,7 @@ describe('an API-key agent in pi searches with flux_web_search, opens any addres
     const base: BriefInput = {
       kind: 'ask', tools: ['flux_get_conversation', 'flux_read_web'], agentName: 'Assistant', agentId: randomUUID(), ownerName: 'Ada', now: new Date(), timeZone: 'UTC',
       place: { kind: 'space', spaceId: 'p', spaceName: 'Lamp', conversationId: 'c', task: null }, task: null, scheduleTitle: null, agent: null, prompt: 'Anything new?',
-      requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null, thought: null,
+      requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null,
     };
     const without = runtimeBrief(base);
     assert.ok(without.includes(NO_WEB_SEARCH_LINE) && !without.includes(KEY_WEB_SEARCH_LINE));

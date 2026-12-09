@@ -6,7 +6,7 @@ import { before, describe, test } from 'node:test';
 import { sealFor, pruneSearchChanges } from '@flux/db';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
-import { UNTITLED_SKETCH, type Doc, type SearchResponse, type SearchResult, type Sketch } from '@flux/contracts';
+import type { Doc, SearchResponse, SearchResult } from '@flux/contracts';
 import { wikiAuthority } from '../../apps/server/src/editing/authority.js';
 import type { SessionContext } from '../../apps/server/src/identity/session.js';
 import { db, pool } from './support/db.js';
@@ -16,16 +16,16 @@ import { addMember, expectStatus, grant, person, project, workspace, type Person
 
 // F-030 S2b (#655; docs/product/encrypted-workspaces.md#search, #live-wiki-and-maps): search in an encrypted workspace A answers from
 // the in-memory index of the API process and returns what the same content returns in the plain workspace B; the index follows
-// every write, is dropped on lock and reads only the partitions the reader may see; live Wiki and live maps persist sealed; and
+// every write, is dropped on lock and reads only the partitions the reader may see; the live Wiki persists sealed (C-75 removed maps); and
 // nothing of A (the canaries of search and of the live tables) is in any row of the database.
 
 let ada: Person; let ben: Person; let cy: Person;
 let A: string; let B: string;
 const pw = passphrase();
-const ids = {} as Record<'A' | 'B', { project: string; dm: string; doc: string; sketch: string; restricted: string }>;
+const ids = {} as Record<'A' | 'B', { project: string; dm: string; doc: string; restricted: string }>;
 const key = () => ({ 'idempotency-key': randomUUID() });
 const canary = (name: string) => `canary-${name}-${randomUUID()}`;
-const live = (side: 'A' | 'B') => ({ wiki: canary(`live-wiki-${side}`), peer: canary(`live-peer-${side}`), map: canary(`live-map-${side}`), mapLabel: canary(`lbl-${side}`).slice(0, 60) });
+const live = (side: 'A' | 'B') => ({ wiki: canary(`live-wiki-${side}`), peer: canary(`live-peer-${side}`) });
 const liveCanaries = { A: live('A'), B: live('B') };
 /** Words only A's search content holds (spaces, not dashes, so the parser keeps them as words). */
 const followup = canary('followup').replace(/-/g, ' ');
@@ -57,15 +57,13 @@ async function writeSet(ws: string, side: 'A' | 'B') {
   const kept = expectStatus(await ada.browser.request('PATCH', `/api/v1/docs/${sheet.id}`, { body: { body: 'Reference sheet for the distance sensor, with the pinout' },
     headers: { ...key(), 'if-match': '"2"' } }), 200, 'a former source edited as a page') as Doc;
   assert.deepEqual([kept.version, kept.url], [3, 'https://example.test/sheet'], 'the next version keeps the link');
-  const outline = await post(ada, `/api/v1/workspaces/${ws}/sketches`, { title: 'Presentation outline', scope: 'project', projectId: project.id }, 201);
-  await post(ada, `/api/v1/sketches/${outline.id}/thoughts`, { text: 'Open with the lamp story.', x: 0, y: 0 }, 201);
-  const sketch = await post(ada, `/api/v1/workspaces/${ws}/sketches`, { title: 'Sensing options', scope: 'project', projectId: project.id }, 201);
-  await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: 'Ultrasonic is noisy', x: 0, y: 0 }, 201);
-  await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: 'Infrared drifts in sunlight', x: 200, y: 0 }, 201);
+  // Words a map's thoughts held until C-75 (#1688) removed the map: now a message and a task.
+  await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: 'Ultrasonic is noisy; open with the lamp story.', clientMessageId: randomUUID() }, 201);
+  await post(ada, `/api/v1/projects/${project.id}/work`, { title: 'Infrared drifts in sunlight' }, 201);
   const dm = await post(ada, `/api/v1/workspaces/${ws}/dms`, { participantIds: [ben.id, cy.id], title: 'Workshop crew' }, 201);
   await post(ada, `/api/v1/dms/${dm.id}/messages`, { body: 'Lunch plans for the workshop', clientMessageId: randomUUID() }, 201);
   const restricted = await post(ada, `/api/v1/workspaces/${ws}/projects`, { name: 'Closed lab', visibility: 'restricted' }, 201);
-  ids[side] = { project: String(project.id), dm: String(dm.id), doc: String(doc.id), sketch: String(sketch.id), restricted: String(restricted.id) };
+  ids[side] = { project: String(project.id), dm: String(dm.id), doc: String(doc.id), restricted: String(restricted.id) };
 }
 
 /**
@@ -77,7 +75,7 @@ const exactly = (words: string) => `"${words}"`;
 const flat = (parts: { text: string; match: boolean }[]) => parts.map((part) => (part.match ? `[${part.text}]` : part.text)).join('');
 /** What a result tells a reader, without ids and without the workspace's own name. */
 const shape = (item: SearchResult) => [item.kind, item.label, flat(item.title), item.snippet ? flat(item.snippet) : '', item.task ? `#${item.task.number} ${item.task.status}` : '',
-  item.place.type === 'workspace' ? 'workspace' : item.place.type === 'project' || item.place.type === 'dm' ? `${item.place.type}:${item.place.name}` : item.place.type].join(' | ');
+  item.place.type === 'workspace' ? 'workspace' : `${item.place.type}:${item.place.name}`].join(' | ');
 const search = async (who: Person, query: Record<string, string | number>) =>
   expectStatus(await who.browser.request('GET', `/api/v1/search?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`), 200, JSON.stringify(query)) as SearchResponse;
 
@@ -117,7 +115,7 @@ describe('F-030 S2b: search in an encrypted workspace', () => {
       { q: 'sensor' }, { q: 'sens' }, { q: 'SENSOR' }, { q: 'sensor lamp' }, { q: 'lamp camera' }, { q: '"sensor" "lamp"' }, { q: '"sensor comparison"' }, { q: '"comparison sensor"' },
       { q: 'sensor -camera' }, { q: 'camera or privacy' }, { q: 'ensor' }, { q: 'omparison' }, { q: 'presentation' }, { q: 'present' }, { q: '#1' }, { q: 'workshop' },
       { q: 'the' }, { q: 'ultrasonic' }, { q: 'ultra' }, { q: 'zzzz' }, { q: 'sensor', type: 'doc' }, { q: 'sensor', type: 'message' }, { q: 'sensor', type: 'work' },
-      { q: 'lamp', type: 'sketch' }, { q: 'noisy', type: 'sketch' }, { q: 'pavilion' }, { q: 'roadmap pav' }, { q: 'field notes' }, { q: '"field" "notes"' }, { q: 'sunlight' }, { q: 'pinout' }, { q: 'sheet', type: 'doc' },
+      { q: 'lamp', type: 'message' }, { q: 'noisy', type: 'message' }, { q: 'pavilion' }, { q: 'roadmap pav' }, { q: 'field notes' }, { q: '"field" "notes"' }, { q: 'sunlight' }, { q: 'pinout' }, { q: 'sheet', type: 'doc' },
       // Any of the words: one that is nowhere does not hide the others, and a word with a typo in a title still finds it.
       { q: 'sensor zeppelin' }, { q: 'zeppelin camera' }, { q: 'camera privacy workshop' }, { q: 'sensor lamp camera zeppelin' }, { q: 'comparisn sensor' },
     ];
@@ -137,7 +135,7 @@ describe('F-030 S2b: search in an encrypted workspace', () => {
   });
 
   test('several words rank the rarer word first, in A as in B', async () => {
-    // "sunlight" is in one thought and "lamp" in several objects: whichever side answers, the thought with the rare word leads.
+    // "sunlight" is in one task and "lamp" in several objects: whichever side answers, the task with the rare word leads.
     for (const place of [ids.A.project, ids.B.project]) {
       const answer = await search(ben, { q: 'lamp sunlight', place: `project:${place}` });
       assert.ok(answer.items.length >= 3, 'every object with either word');
@@ -165,19 +163,19 @@ describe('F-030 S2b: search in an encrypted workspace', () => {
 
   test('the index follows edits, deletions and access changes at once', async () => {
     const note = followup;
-    const draft = await post(ada, `/api/v1/workspaces/${A}/sketches`, { title: note, scope: 'project', projectId: ids.A.project }, 201);
-    assert.equal((await search(ada, { q: exactly(note) })).items.length, 1, 'a new map is found at once');
+    // A task: a Wiki page keeps every version searchable, a task has one title.
+    const draft = await post(ada, `/api/v1/projects/${ids.A.project}/work`, { title: note }, 201);
+    assert.equal((await search(ada, { q: exactly(note) })).items.length, 1, 'a new task is found at once');
     const renamed = canary('renamed').replace(/-/g, ' ');
-    expectStatus(await ada.browser.request('PATCH', `/api/v1/sketches/${draft.id}`, { body: { title: renamed }, headers: { ...key(), 'if-match': `"${draft.version}"` } }), 200, 'rename');
+    expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${draft.id}`, { body: { title: renamed }, headers: { ...key(), 'if-match': `"${draft.version}"` } }), 200, 'rename');
     assert.equal((await search(ada, { q: exactly(note) })).items.length, 0, 'the old title is gone at once');
     assert.equal((await search(ada, { q: exactly(renamed) })).items.length, 1, 'the new one is found at once');
-    // A deleted thought leaves the index at once.
-    const sketch = await post(ada, `/api/v1/workspaces/${A}/sketches`, { title: 'Scratch map', scope: 'project', projectId: ids.A.project }, 201);
-    const thoughtText = canary('thought').replace(/-/g, ' ');
-    const thought = await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: thoughtText, x: 0, y: 0 }, 201);
-    assert.equal((await search(ada, { q: exactly(thoughtText) })).items.length, 1);
-    expectStatus(await ada.browser.request('DELETE', `/api/v1/sketches/${sketch.id}/thoughts/${(thought.thought as { id: string }).id}`, { headers: { ...key(), 'if-match': `"${(thought.thought as { version: number }).version}"` } }), 204, 'delete thought');
-    assert.equal((await search(ada, { q: exactly(thoughtText) })).items.length, 0, 'a deleted thought is gone at once');
+    // A deleted page leaves the index at once.
+    const pageTitle = canary('page').replace(/-/g, ' ');
+    const page = await post(ada, `/api/v1/projects/${ids.A.project}/docs`, { title: pageTitle, body: 'Scratch' }, 201);
+    assert.equal((await search(ada, { q: exactly(pageTitle) })).items.length, 1);
+    expectStatus(await ada.browser.request('DELETE', `/api/v1/docs/${page.id}`, { headers: { ...key(), 'if-match': `"${page.version}"` } }), 204, 'delete page');
+    assert.equal((await search(ada, { q: exactly(pageTitle) })).items.length, 0, 'a deleted page is gone at once');
     // Access is decided on every request: a restricted project's content is invisible to Cy, then visible after a grant.
     const secret = closed;
     await post(ada, `/api/v1/projects/${ids.A.restricted}/conversations`, { body: secret, clientMessageId: randomUUID() }, 201);
@@ -204,21 +202,21 @@ describe('F-030 S2b: search in an encrypted workspace', () => {
   test('a change committed after a later one has been read still reaches the index (the transaction-id watermark)', async () => {
     // A transaction that holds a LOWER transaction id commits AFTER a higher one has been read: a watermark by sequence number, or one that
     // reads up to xmax, would move past it and never see it. The index reads the transactions below xmin, which have all finished.
-    const sketch = await post(ada, `/api/v1/workspaces/${A}/sketches`, { title: 'Before the rename', scope: 'project', projectId: ids.A.project }, 201);
+    const decision = await post(ada, `/api/v1/projects/${ids.A.project}/decisions`, { title: 'Before the rename', rationale: 'Watermark' }, 201);
     const renamed = canary('renamed').replace(/-/g, ' '); const later = canary('later').replace(/-/g, ' ');
     await search(ben, { q: 'before' }); // the index exists and has caught up
-    const sealed = await sealFor(db as never, 'sketches', A, { title: `${renamed} title` }, { id: String(sketch.id) }) as { title: string };
+    const sealed = await sealFor(db as never, 'project_decisions', A, { title: `${renamed} title` }, { id: String(decision.id) }) as { title: string };
     const open = await pool.connect();
     try {
       await open.query('BEGIN');
-      await open.query('UPDATE sketches SET title = $1 WHERE id = $2', [sealed.title, sketch.id]);
+      await open.query('UPDATE project_decisions SET title = $1 WHERE id = $2', [sealed.title, decision.id]);
       assert.ok((await open.query('SELECT count(*)::int AS n FROM search_changes WHERE xid = pg_current_xact_id()')).rows[0].n >= 1, 'the open transaction logged its change');
       await post(ada, `/api/v1/projects/${ids.A.project}/conversations`, { body: `${later} message`, clientMessageId: randomUUID() }, 201);
       await search(ben, { q: exactly(later) }); // reads while the lower transaction is still open
       await open.query('COMMIT');
     } finally { open.release(); }
     for (let round = 0; round < 3; round += 1) {
-      assert.equal((await search(ben, { q: exactly(renamed) })).items.length, 1, `the renamed map is found (search ${round + 1})`);
+      assert.equal((await search(ben, { q: exactly(renamed) })).items.length, 1, `the renamed decision is found (search ${round + 1})`);
       assert.equal((await search(ben, { q: exactly(later) })).items.length, 1, `the later message is found, once (search ${round + 1})`);
     }
   });
@@ -291,7 +289,7 @@ describe('F-030 S2b: search in an encrypted workspace', () => {
   });
 });
 
-describe('F-030 S2b: live Wiki and live maps in an encrypted workspace', () => {
+describe('F-030 S2b: the live Wiki in an encrypted workspace', () => {
   /** Two people write one doc live (updates, a catch-up from the stored rows, Save), then an ordinary save retires the generation. */
   async function wikiRoom(side: 'A' | 'B') {
     const docId = ids[side].doc; const c = liveCanaries[side];
@@ -351,32 +349,10 @@ describe('F-030 S2b: live Wiki and live maps in an encrypted workspace', () => {
     assert.ok(String(plain.body).includes(liveCanaries.B.wiki), 'B: the head holds the text');
   });
 
-  async function mapEdits(side: 'A' | 'B') {
-    const sketchId = ids[side].sketch; const c = liveCanaries[side];
-    expectStatus(await ben.browser.request('GET', `/api/v1/sketches/${sketchId}/live`), 200, `${side}: live bootstrap`);
-    const thought = await post(ben, `/api/v1/sketches/${sketchId}/thoughts`, { text: c.map, x: 40, y: 40 }, 201);
-    const other = await post(ben, `/api/v1/sketches/${sketchId}/thoughts`, { text: `${c.map} two`, x: 240, y: 40 }, 201);
-    await post(ben, `/api/v1/sketches/${sketchId}/links`, { fromId: (thought.thought as { id: string }).id, toId: (other.thought as { id: string }).id, label: c.mapLabel }, 201);
-    const map = expectStatus(await ada.browser.request('GET', `/api/v1/sketches/${sketchId}`), 200) as Sketch;
-    assert.ok(JSON.stringify(map).includes(c.map), `${side}: the other person reads the live edit`);
-    assert.ok(JSON.stringify(map).includes(c.mapLabel), `${side}: and the link label`);
-  }
-
-  test('a live map journals sealed in A and plain in B; the room opens for a reader and closes when the workspace locks', async () => {
-    await mapEdits('B');
-    await mapEdits('A');
-    const sketchId = ids.A.sketch;
-    const journal = (await pool.query(`SELECT change::text AS change, fingerprint FROM map_live_journal WHERE sketch_id = $1`, [sketchId])).rows;
-    assert.ok(journal.length >= 3, `journalled: ${journal.length}`);
-    for (const entry of journal) assert.match(`${entry.change}${entry.fingerprint}`, /fx1\.[1-9]/, 'A: the journal is sealed');
-    const intents = (await pool.query(`SELECT receipt::text AS receipt FROM live_editing_intents WHERE resource_id = $1`, [sketchId])).rows;
-    for (const intent of intents) assert.match(String(intent.receipt), /fx1\.[1-9]/);
-    const plain = (await pool.query(`SELECT change::text AS change FROM map_live_journal WHERE sketch_id = $1`, [ids.B.sketch])).rows;
-    assert.ok(plain.some((entry) => String(entry.change).includes(liveCanaries.B.map)), 'B: its journal holds the text (positive control)');
-
+  test('a Wiki room opens for a reader of A and closes when the workspace locks', async () => {
     // The room: open for a reader, closed by the lock.
     const upgrade = () => new Promise<{ socket?: WebSocket; status: number }>((resolve) => {
-      const url = new URL(`/api/v1/editing?kind=map&id=${sketchId}`, apiUrl); url.protocol = 'ws:';
+      const url = new URL(`/api/v1/editing?kind=wiki&id=${ids.A.doc}`, apiUrl); url.protocol = 'ws:';
       const ws = new WebSocket(url, { headers: { origin: publicOrigin, host: new URL(publicOrigin).host, cookie: ben.browser.cookieHeader() }, perMessageDeflate: false });
       ws.once('open', () => resolve({ socket: ws, status: 101 }));
       ws.once('unexpected-response', (_request, response) => { resolve({ status: response.statusCode ?? 0 }); ws.terminate(); });
@@ -389,42 +365,27 @@ describe('F-030 S2b: live Wiki and live maps in an encrypted workspace', () => {
     assert.equal(await Promise.race([closed, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 5000))]), 4423, 'the room closed when the workspace locked');
     // While locked the upgrade is refused with 423 and the live routes answer 423.
     assert.equal((await upgrade()).status, 423);
-    assert.equal((await ben.browser.request('GET', `/api/v1/sketches/${sketchId}/live`)).status, 423);
     assert.equal((await ben.browser.request('GET', `/api/v1/docs/${ids.A.doc}/live`)).status, 423);
     const authority = wikiAuthority({ pool });
     try { await assert.rejects(authority.bootstrap(await sessionOf(ada), ids.A.doc), { code: 'WORKSPACE_LOCKED' }); } finally { await authority.close(); }
     assert.equal((await unlock(ada.browser, A, { password: pw })).status, 200);
   });
-
-  test('a map\'s "hide empty maps" list leaves out an empty sealed map and keeps one with a thought or a title', async () => {
-    for (const [side, ws] of [['A', A], ['B', B]] as const) {
-      const empty = await post(ada, `/api/v1/workspaces/${ws}/sketches`, { title: UNTITLED_SKETCH, scope: 'project', projectId: ids[side].project }, 201);
-      const titled = await post(ada, `/api/v1/workspaces/${ws}/sketches`, { title: `Named map ${side}`, scope: 'project', projectId: ids[side].project }, 201);
-      const list = async () => (expectStatus(await ada.browser.request('GET', `/api/v1/workspaces/${ws}/sketches?projectId=${ids[side].project}&hideEmpty=true&limit=50`), 200) as { items: { id: string }[]; total: number });
-      const hidden = await list();
-      assert.equal(hidden.items.some((item) => item.id === String(empty.id)), false, `${side}: the empty map is left out`);
-      assert.equal(hidden.items.some((item) => item.id === String(titled.id)), true, `${side}: a named map stays`);
-      assert.equal(hidden.total, hidden.items.length, `${side}: the total agrees`);
-      await post(ada, `/api/v1/sketches/${empty.id}/thoughts`, { text: 'First idea', x: 0, y: 0 }, 201);
-      assert.equal((await list()).items.some((item) => item.id === String(empty.id)), true, `${side}: a map with a thought is listed`);
-    }
-  });
 });
 
 describe('F-030 S2b: nothing of A is on disk', () => {
-  test('no row of any table holds a canary of A (search, live Wiki, live map); B\'s are found', async () => {
+  test('no row of any table holds a canary of A (search, live Wiki); B\'s are found', async () => {
     const dump = await databaseText();
     const a = liveCanaries.A; const b = liveCanaries.B;
-    const aCanaries = [a.wiki, a.peer, a.map, a.mapLabel, followup, closed];
+    const aCanaries = [a.wiki, a.peer, followup, closed];
     for (const value of aCanaries) for (const form of encodings(value)) assert.equal(dump.includes(form), false, `A: ${value.slice(0, 28)} as ${form.slice(0, 18)}`);
     // The positive controls: the same kinds of text in the plain workspace B are in its rows.
-    for (const value of [b.wiki, b.peer, b.map, b.mapLabel]) assert.ok(encodings(value).some((form) => dump.includes(form)), `B: ${value.slice(0, 28)} is in the rows`);
+    for (const value of [b.wiki, b.peer]) assert.ok(encodings(value).some((form) => dump.includes(form)), `B: ${value.slice(0, 28)} is in the rows`);
     // The placeholder rows of A hold no text; B's rows hold it.
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM search_documents WHERE workspace_id = $1 AND kind <> 'person' AND (title <> '' OR body <> '')`, [A])).rows[0].n, 0);
     assert.ok((await pool.query(`SELECT count(*)::int AS n FROM search_documents WHERE workspace_id = $1 AND title <> ''`, [B])).rows[0].n > 5);
     // scripts/check_encryption.sh scans the data directory and the WAL of PostgreSQL for the canaries of A (none) and of B (found).
     const state = process.env.FLUX_TEST_STATE_DIR ?? '/state';
     await writeFile(join(state, 'encryption-disk-canaries.txt'), aCanaries.flatMap(encodings).join('\n') + '\n');
-    await writeFile(join(state, 'encryption-disk-control.txt'), [b.wiki, b.map, b.mapLabel].join('\n') + '\n');
+    await writeFile(join(state, 'encryption-disk-control.txt'), [b.wiki, b.peer].join('\n') + '\n');
   });
 });

@@ -394,40 +394,9 @@ Ask me first makes a change wait for the owner's OK and never hides a tool (#141
 
 ### Shared project maps
 
-The same executor runs the canonical sketch commands for the project's shared
-maps:
-
-| Tool | Operation | Change |
-| --- | --- | --- |
-| `flux_create_map` | `map.create` | One shared project map |
-| `flux_rename_map` | `map.rename` | The title, at the map version |
-| `flux_add_thought` | `map.thought.create` | One thought, optionally linked from another |
-| `flux_update_thought` | `map.thought.update` | Text, position, size or shape, at the thought version |
-| `flux_remove_thought` | `map.thought.delete` | One thought and its links, at the thought version |
-| `flux_move_thoughts` | `map.positions.update` | Up to 200 thoughts, each at its version; a stale one moves none |
-| `flux_link_thoughts` | `map.link.create` | One link with an optional label |
-| `flux_unlink_thoughts` | `map.link.delete` | One link |
-
-Targets and grants:
-
-- Every command targets the map, so a standing grant can name one map or the
-  whole project.
-- Private and direct-message maps are never targets (`OBJECT_NOT_FOUND`).
-- A grant naming another map is refused (`AGENT_EXECUTION_UNAVAILABLE`).
-
-Post-state and replay:
-
-- The produced post-state is the changed thought(s) plus the map checkpoint (its
-  `updatedAt` after the change).
-- A retry right after a lost response returns the stored outcome.
-- A replay after anything else has changed that map is `COMMAND_POSTSTATE_STALE`,
-  never a second effect.
-
-Composition:
-
-- Sketch commands record their events through the same transaction event session
-  as the work commands (`nativeSketchInEventSession`).
-- Each committed command adds exactly one event, after its receipt.
+Removed for now ([C-75](../product/decisions.md), [#1688](https://github.com/ColdPhase/flux/issues/1688), 2026-12-08): no agent tool
+reads, finds, makes or changes a map or a thought, and the playbook and the brief name none. The maps and thoughts stay in the database,
+untouched.
 
 ### Project wiki docs and conversations
 
@@ -538,8 +507,8 @@ Not yet agent tools:
 - A task's first discussion contribution and explicit blocker, "what came of it" or handoff
   contributions. Once a task thread exists, a reply joins it.
 
-The built-in playbook declares these four tools and the map tools in its
-execute/checkpoint module, and the conversation, wiki and map reads in orient/plan (#160).
+The built-in playbook declares these four tools in its
+execute/checkpoint module, and the conversation and wiki reads in orient/plan (#160; the map tools went with C-75).
 
 ### Co-work tools (#153)
 
@@ -573,9 +542,9 @@ the MCP server registers, and every registered tool is declared by at least one
 module; `mcp-playbook.test.ts` pins both directions against `tools/list` and the
 bootstrap catalog. Where a provider does not exist
 yet (coordination, verified repository context), the text tells the agent to treat
-that step as unavailable rather than simulate it. Orient/plan lists the wiki,
-conversation and map reads, and execute/checkpoint the doc, conversation and
-map writes with the standing-grant operation each needs. The execute/checkpoint module
+that step as unavailable rather than simulate it. Orient/plan lists the wiki
+and conversation reads, and execute/checkpoint the doc and conversation
+writes with the standing-grant operation each needs. The execute/checkpoint module
 takes a task with `flux_create_unit`, then claims, renews, releases and completes the unit
 (#153); the block/transfer module transfers it, and `hand_off` covers the hand-off. The
 task's discussion is read and written with `flux_discuss_task` and `flux_get_task_discussion`.
@@ -663,7 +632,7 @@ test Flux instance with **no vendor account, key or spend**. Per client the test
 
 - five personal connections of two owners: each owner has Codex and Claude Code; the first owner also has a second
   independent Codex connection for the same agent. Each has its own OAuth grant and selected projects;
-- each client offers the same shared domain tool set (bootstrap, reads, task, decision, doc, map and
+- each client offers the same shared domain tool set (bootstrap, reads, task, decision, doc and
   conversation and co-work unit/request/inbox tools) and `flux_list_contexts` returns only that connection's projects;
 - the first connection creates a task under an owner standing grant after `flux_bootstrap`; the bootstrap envelope the
   real client received carries the capability and playbook digest; the task is attributed to the connection's agent

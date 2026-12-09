@@ -29,7 +29,6 @@ import { useShellData } from '../app/data';
 import { Avatar, Icon, MEDIA, sendsOnEnter, useArrivals, useClearOfToast, useMediaQuery, useToast } from '../ui';
 import { aiOffLine, dmTitle, othersIn } from './names';
 import { pageBackTo } from '../app/seekMessage';
-import { taskHref } from '../sketch/ThoughtTasks';
 import { OwnedPanelContent, useOwnedPanel } from '../app/ownedPanel';
 import { DmBubble } from './DmBubble';
 import { onMessageChanged } from '../conversations/messageChanges';
@@ -461,7 +460,7 @@ function DmContent({ initial }: { initial: Dm }) {
   }
   function copied(result: DmTaskCopyResult) {
     stopCopy();
-    toast({ message: `Task created in ${result.project.name}`, action: { label: 'Open task', onClick: () => navigate(taskHref(result.project.id, result.task.id)) } });
+    toast({ message: `Task created in ${result.project.name}`, action: { label: 'Open task', onClick: () => navigate(`/projects/${result.project.id}/tasks?open=work:${result.task.id}`) } });
   }
 
   // A 1:1 whose other person left (or was removed) has nobody to send to: say so, disable sending.

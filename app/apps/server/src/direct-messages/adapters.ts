@@ -21,7 +21,6 @@ import {
 } from '@flux/core';
 import { eventPorts } from '../events.js';
 import { nativeWorkInTransaction } from '../work/adapters.js';
-import { messageReferences } from '../conversation/references.js';
 
 // Adapters that connect the core direct-message use cases to Drizzle, the access policy and the
 // event log (issue #107; #46: core defines the ports, the server assembles them).
@@ -116,8 +115,6 @@ function dmPorts(tx: Transaction, storage?: FileStorage): DmPorts {
   return {
     ...(storage ? { files: dmFiles(tx, storage) } : {}),
     access: policyDmAccess(accessReader(tx)),
-    references: { assertReadable: (principal, workspaceId, references) => messageReferences(tx).assertReadable(principal, workspaceId, references),
-      save: (messageId, workspaceId, references) => messageReferences(tx).save({ kind: 'dm', id: messageId }, workspaceId, references) },
     taskCopy: dmTaskCopy(tx),
     dms: dmRepository(tx),
     // A reply answers what its author was asked or mentioned in this conversation (#1249), as in a space thread (#1170).

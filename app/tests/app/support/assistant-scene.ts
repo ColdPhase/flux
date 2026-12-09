@@ -116,8 +116,6 @@ export async function assistantScene(label: string, options: { pi?: PiRuntime } 
     expectStatus(await who.browser.request('POST', `/api/v1/projects/${place.id}/docs`, { body: { title, body } }), 201) as { id: string; version: number };
   const docBody = async (id: string) => (await pool.query(`SELECT v.body, m.current_version FROM project_materials m JOIN project_material_versions v
     ON v.material_id = m.id AND v.version = m.current_version WHERE m.id = $1`, [id])).rows[0] as { body: string; current_version: number };
-  const map = async (who: Person, title = 'Sensor map') => expectStatus(await who.browser.request('POST', `/api/v1/workspaces/${ws.id}/sketches`,
-    { body: { title, scope: 'project', projectId: place.id } }), 201) as { id: string; version: number };
   const patchWork = async (who: Person, id: string, version: number, body: Record<string, unknown>) =>
     expectStatus(await who.browser.request('PATCH', `/api/v1/work/${id}`, { body, headers: { 'if-match': `"${version}"` } }), 200) as { version: number };
   const taskRow = async (id: string) => (await pool.query(`SELECT title, outcome, status, blocker, waiting_for_user_id, criteria, version FROM project_work_items WHERE id = $1`, [id])).rows[0] as
@@ -156,6 +154,6 @@ export async function assistantScene(label: string, options: { pi?: PiRuntime } 
     (expectStatus(await who.browser.request('GET', `/api/v1/conversations/${conversation.id}/assistant-changes`), 200) as { items: AssistantChange[] }).items;
 
   return { connections, queue, runs, processor, assistantConnectionId, lead, owner, peer, outsider, admin, viewer, stranger, guest, ws, place, agentId, thread, connectionId, settings, setMayDo, reset,
-    liveRun, liveOf, complete, task, doc, docBody, map, patchWork, taskRow, dependencies, holding, listConversation, changesOf };
+    liveRun, liveOf, complete, task, doc, docBody, patchWork, taskRow, dependencies, holding, listConversation, changesOf };
 }
 export type AssistantScene = Awaited<ReturnType<typeof assistantScene>>;

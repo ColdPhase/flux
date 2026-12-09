@@ -216,7 +216,6 @@ export async function runView(ports: PersonalRunPorts, record: RunRecord): Promi
   return {
     id: record.id, clientRunId: record.clientRunId, workspaceId: record.workspaceId, projectId: record.projectId,
     conversationId: record.conversationId, dmId: record.dmId, dmThreadRootId: record.dmThreadRootId, agentId: record.agentId, kind: record.kind, prompt: record.prompt,
-    target: record.targetSketchId && record.targetThoughtId ? { type: 'thought', sketchId: record.targetSketchId, thoughtId: record.targetThoughtId } : null,
     continuesRunId: record.continuesRunId, retryOfRunId: record.retryOfRunId, status: record.status,
     stoppedAtStage: record.stoppedAtStage, stopRequested: record.stopRequestedAt !== null, stopAcknowledged: record.stopAcknowledgedAt !== null,
     engine: record.engine, model: record.model, runtimeClient: record.engine === 'runtime' ? runtimeClientOf(record.provider) : null, endReason: record.endReason, planLimitResetsAt: record.planLimitResetsAt ? iso(record.planLimitResetsAt) : null,
@@ -651,7 +650,6 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
         || earlier.dmThreadRootId !== place.dmThreadRootId) throw runNotFound();
       if (earlier.answerBody === null) throw new ConflictError('Only a committed answer can be continued', 'ASSISTANT_RUN_NOT_CONTINUABLE');
     }
-    if (request.target && (place.projectId === null || !(await ports.access.canReadSketch(principal, request.target.sketchId)))) throw new NotFoundError('Thought', 'THOUGHT_NOT_FOUND');
     if (!enablement) throw new ConflictError('You have no agent to answer yet. Make one in Settings › AI', 'PERSONAL_RUN_NOT_ENABLED');
     const agentId = enablement.agentId;
     // A guest has no AI (AG-2): `agent.invoke` is refused to a guest, whatever agent they once had.
@@ -671,7 +669,7 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
       id: randomUUID(), workspaceId: place.workspaceId, projectId: place.projectId, conversationId: place.conversationId, dmId: place.dmId, dmThreadRootId: place.dmThreadRootId,
       ownerUserId: owner, agentId, connectionId: enablement.connectionId, clientRunId: request.clientRunId,
       requestFingerprint: request.fingerprint, kind: request.kind, prompt: request.prompt,
-      targetSketchId: request.target?.sketchId ?? null, targetThoughtId: request.target?.thoughtId ?? null,
+      targetSketchId: null, targetThoughtId: null,
       continuesRunId: request.continuesRunId, retryOfRunId, ...admitted.fields, engine: enablement.engine, aiEpoch: place.epoch,
       ...(request.carriedFiles ? { attachmentCount: request.carriedFiles } : {}),
     });
@@ -992,6 +990,8 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
         if (earlier.kind === 'task') throw new ConflictError('Try again from the task', 'ASSISTANT_RUN_NOT_RETRYABLE');
         // A schedule's run is fired by its schedule (its result is a line of the chat): Run now is the way to run it again.
         if (earlier.kind === 'scheduled') throw new ConflictError('Run it again from its schedule', 'ASSISTANT_RUN_NOT_RETRYABLE');
+        // A question asked about a map thought before C-75 removed the map has no thought to ask about now.
+        if (earlier.kind === 'map_thought') throw new ConflictError('The map was removed: ask again in your own words', 'ASSISTANT_RUN_NOT_RETRYABLE');
         if (IN_FLIGHT.has(earlier.status)) throw new ConflictError('The run is still in progress', 'ASSISTANT_RUN_NOT_RETRYABLE');
         const started = await start(ports, principal, placeOf(earlier), retryRequest(earlier, command?.clientRunId), earlier.id);
         return { run: await runView(ports, started.run), created: started.created };

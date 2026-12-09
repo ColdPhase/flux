@@ -2,7 +2,8 @@
 
 Foundation 8.12: a person knows something exists but not where or under which name. One search
 covers project messages, direct messages, docs and materials and every version of them, work items,
-decisions, sketches and their thoughts and people. It runs in PostgreSQL only
+decisions and people (sketches and their thoughts until C-75 removed the map for now, #1688: their rows are still indexed by
+the database's triggers, and no search reads them). It runs in PostgreSQL only
 (a BM25 index from `pg_search`, `tsvector`, GIN, `websearch_to_tsquery`, `ts_headline`, `pg_trgm`), in line with O-002:
 there is no separate search server. The #16 rule applies throughout: **access filtering happens before
 ranking, limits and snippets.**
@@ -296,14 +297,13 @@ needs a live session and answers `Cache-Control: no-store`.
 
 - `q`: 1–200 characters (`400 QUERY_REQUIRED` / `QUERY_TOO_LONG`). A query without any letter or
   digit returns an empty answer. Queries are always parameters; operators, quotes and SQL are data.
-- `type`: `project` (project names), `message` (project and direct messages), `doc`, `file`, `work`, `decision`,
-  `sketch` (sketches and thoughts) or `person`.
-- `place`: `project:<id>`, `dm:<id>` or `private` (your private map). A place
+- `type`: `project` (project names), `message` (project and direct messages), `doc`, `file`, `work`, `decision`
+  or `person` (`sketch` went with the map, C-75).
+- `place`: `project:<id>` or `dm:<id>` (`private`, the private map, went with it). A place
   the reader cannot see gives the same empty answer as a place without matches.
 - `author`: `human:<id>` or `agent:<id>`.
 - `limit`: 1–50, default 20.
-- **Answer:** `items` (kind, a human label such as "Decision · current rule" or "Thought in
-  “Sensing options”", the title and snippet as plain and matched parts, never markup, the place,
+- **Answer:** `items` (kind, a human label such as "Decision · current rule", the title and snippet as plain and matched parts, never markup, the place,
   author, time and exact target) and `next`. There are no counts: nothing read them (#944).
 - **Who uses which parameter.** The web sends `q`, `place` (the Create window's look for a duplicate) and
   `limit`. `type` and `cursor` serve the API's own tests; no screen sends them. An agent does not use this endpoint:
@@ -340,13 +340,13 @@ Direct messages were added this way (`dm_message`, audience `dm`), and docs (`do
   sidebar's Search and the phone's round Search button open the same dialog (a floating one near the
   top on the computer, a full-screen sheet on the phone), as `Search.dc.html` draws it. There is no
   Search page and no `/search` route. It searches as you type (140 ms debounce), lists up to 20 results as
-  a combobox listbox in groups by kind (Tasks with decisions, Messages, Wiki, Files, Thoughts
-  with maps and drafts, Spaces, People; the groups keep that order and a group keeps the server's
+  a combobox listbox in groups by kind (Tasks with decisions, Messages, Wiki, Files, Spaces,
+  People; the groups keep that order and a group keeps the server's
   ranking), and has no filter chips, no place filter and no Create group. ↑/↓ move, Enter opens the
   selected row (the first is selected), Esc closes and returns focus. A longer list is narrowed by typing
   more words. The footer (on the phone, the line above the list when there are no recent places) says
-  what it finds in one sentence: "Finds spaces, people, messages, tasks, Wiki pages, files and thoughts you
-  can see." With no text it lists the recent places and one action, Go to Inbox (`recent.ts`); "My tasks" is named as the sidebar names it. There is no
+  what it finds in one sentence: "Finds spaces, people, messages, tasks, decisions, Wiki pages and files
+  you can see." With no text it lists the recent places and one action, Go to Inbox (`recent.ts`); "My tasks" is named as the sidebar names it. There is no
   "Ask my assistant…" and no sidebar toggle there: the assistant's suggestions are in the `/` menu under `/ai` and nowhere else (README S5, #1376). A row is 48 px: a tile
   for the kind, the matching text with the words marked, and one line of where it lives (`ResultRow.tsx`).
   Only the answer to the latest request is shown. A list that has more than the 20 rows ends with one quiet
@@ -354,8 +354,7 @@ Direct messages were added this way (`dm_message`, audience `dm`), and docs (`do
 - **It opens at its final size** (#898): what it lists with no text (the recent places, the spaces waiting to be unlocked and Go to Inbox)
   is known before its code arrives, and the skeleton counts the same rows, so nothing is added to the dialog after it is on screen.
 - **Opening a result** goes to the exact object: a message or DM message opens on that whole
-  message (`#message-<id>`, highlighted and focused), a material or doc at the matched version, a thought
-  selected in its sketch (`#thought-<id>`), a person to a
+  message (`#message-<id>`, highlighted and focused), a material or doc at the matched version, a person to a
   direct message with them, and work and decisions in Details on their project. A message
   older than the conversation's first window is reached by paging back (`app/apps/web/src/app/seekMessage.ts`,
   pages of 100 through the same authorized DM and conversation reads, at most 10,000 messages) and

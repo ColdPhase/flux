@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, webkit, type Browser, type BrowserContext, type Page, type Request, type Route } from 'playwright';
 import { LIVE_SESSIONS_PATH, projectWorkDetailPath, STREAM_PATH, taskCreationUndoPath, taskDiscussionPath, type ConversationMessage,
-  type SketchDetail, type TaskCreationNotice, type UndoTaskCreationResult, type WorkItem } from '@flux/contracts';
+  type TaskCreationNotice, type UndoTaskCreationResult, type WorkItem } from '@flux/contracts';
 import { pool } from '../support/db.js';
 import { agentConnection } from '../support/mcp-actions.js';
 import { toolValue } from '../support/mcp.js';
@@ -371,15 +371,12 @@ test('pending contribution cannot be retried from undone read-only history and b
   });
 });
 
-test('two accounts keep Conversation, Tasks, Map and Agents current after real Undo, with one retained notice history and private draft', { timeout: 120_000 }, async () => {
+test('two accounts keep Conversation, Tasks and Agents current after real Undo, with one retained notice history and private draft', { timeout: 120_000 }, async () => {
   const f = await fixture(); const item = await f.create();
-  const sketch = expectStatus(await f.author.browser.request('POST', `/api/v1/workspaces/${f.ws.id}/sketches`,
-    { body: { title: 'Low-light measurement map', scope: 'project', projectId: f.place.id } }), 201) as { id: string };
-  const mapBefore = expectStatus(await f.author.browser.request('GET', `/api/v1/sketches/${sketch.id}`), 200) as SketchDetail;
   const a = await signedIn(f.author); const b = await signedIn(f.manager);
   await withContexts([a, b], async () => {
     const pages: Page[] = [];
-    for (const surface of ['conversations', 'tasks', `map/${sketch.id}`, 'agents']) pages.push(await open(a, f, item, surface));
+    for (const surface of ['conversations', 'tasks', 'agents']) pages.push(await open(a, f, item, surface));
     const peer = await open(b, f, item, 'tasks', false);
     assert.equal(await undoButton(peer).count(), 0, 'manager B is not the creator, its owner or its agent owner');
     expectStatus(await f.manager.browser.request('POST', taskCreationUndoPath(item.id),
@@ -395,8 +392,8 @@ test('two accounts keep Conversation, Tasks, Map and Agents current after real U
     const list = expectStatus(await f.author.browser.request('GET', `/api/v1/projects/${f.place.id}/work`), 200) as { items: WorkItem[] };
     assert.ok(!list.items.some((entry) => entry.id === item.id), 'the active work list leaves it out');
     await pages[1]!.locator(`.tb-card[data-card-id="${item.id}"]`).waitFor({ state: 'detached' });
-    await pages[3]!.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await finite((async () => { while (await pages[3]!.locator(`#agents-task option[value="${item.id}"]`).count()) await pages[3]!.waitForTimeout(100); })(), 'Agents task choice removed');
+    await pages[2]!.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await finite((async () => { while (await pages[2]!.locator(`#agents-task option[value="${item.id}"]`).count()) await pages[2]!.waitForTimeout(100); })(), 'Agents task choice removed');
     const history = await notices(f, item); assert.equal(history.length, 2);
     const appended = history.find((notice) => notice.kind === 'task.creation_reverted')!;
     assert.equal(appended.id, result.noticeId); assert.equal(appended.createdBy.id, f.author.id);
@@ -413,8 +410,6 @@ test('two accounts keep Conversation, Tasks, Map and Agents current after real U
     }
     assert.equal(await pages[0]!.locator(`.convo-notice[data-work-id="${item.id}"]`).count(), 0, 'no card of the undone task');
     assert.equal(await receipts(item), 1);
-    assert.deepEqual(expectStatus(await f.author.browser.request('GET', `/api/v1/sketches/${sketch.id}`), 200), mapBefore,
-      'the map is unchanged; it never had a task node to remove');
   });
 });
 
@@ -564,17 +559,15 @@ async function settleVisualTransitions(page: Page) {
   });
 }
 
-test('Map and live work never offer a task whose creation was undone, while its link still opens as history', { timeout: 120_000 }, async () => {
+test('Live work never offers a task whose creation was undone, while its link still opens as history', { timeout: 120_000 }, async () => {
   const f = await fixture(); const item = await f.create();
-  const sketch = expectStatus(await f.author.browser.request('POST', `/api/v1/workspaces/${f.ws.id}/sketches`,
-    { body: { title: 'Sensor map', scope: 'project', projectId: f.place.id } }), 201) as { id: string };
   await f.undo(item);
   const context = await signedIn(f.author);
   await withContexts([context], async () => {
     const page = await context.newPage(); watchErrors(page);
     // A space has no Agents view (#857): what it held of a task is in the task's Details, which an undone task opens read-only.
-    // Map: the map surface has no live or task action on it; the Details link still opens read-only history.
-    await page.goto(`/projects/${f.place.id}/map/${sketch.id}?open=work:${item.id}`); await reverted(page, item);
+    // The Details link still opens read-only history.
+    await page.goto(`/projects/${f.place.id}/tasks?open=work:${item.id}`); await reverted(page, item);
     // Live: the work anchor of an undone task is refused by the server, so no session can start on it.
     const started = await context.request.post(LIVE_SESSIONS_PATH, { data: { context: { type: 'work', id: item.id }, clientSessionId: randomUUID() },
       headers: { origin: origin.origin }, timeout: 15_000 });

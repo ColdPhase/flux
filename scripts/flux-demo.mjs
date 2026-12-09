@@ -145,26 +145,6 @@ if (existing) {
     summary.skipped.push('conversation: this build has no conversation API yet (#36)');
   }
 
-  const sketchesPath = `/api/v1/workspaces/${ws.id}/sketches`;
-  if (await hasRoute(owner.session, sketchesPath)) {
-    // A space's Map (the API still calls it a sketch with the scope `project`).
-    const sketch = await owner.session.expect('POST', sketchesPath, { title: 'Where the sensors go', scope: 'project', projectId: project.id });
-    const add = (command) => owner.session.expect('POST', `/api/v1/sketches/${sketch.id}/thoughts`, command);
-    const root = await add({ text: 'Six sensors for twelve beds', x: 0, y: 0 });
-    const thoughts = [
-      ['Raised beds by the fence: overwatered', 'problem'],
-      ['Far beds: test LoRa range first', 'range'],
-      ['Borrow two sensors from the school?', 'budget'],
-    ];
-    for (const [index, [text, label]] of thoughts.entries()) {
-      // Room for a task line under each thought (geometry.ts TASK_LINE_ROOM) and a gap, so linking a task never makes cards overlap.
-      await add({ text, x: 260, y: (index - 1) * 170, linkFrom: { thoughtId: root.thought.id, label } });
-    }
-    summary.seeded.push(`map "${sketch.title}" with ${thoughts.length + 1} connected thoughts`);
-  } else {
-    summary.skipped.push('map: this build has no map API yet (#69)');
-  }
-
   // A 1:1 direct message (#107): only Ada and Jonas can read it, outside every space.
   const dmsPath = `/api/v1/workspaces/${ws.id}/dms`;
   if (await hasRoute(owner.session, dmsPath)) {

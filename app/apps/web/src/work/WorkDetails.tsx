@@ -33,7 +33,6 @@ import { useWorkRead } from './useWorkRead';
 import { useNativeOwn, useWorkChoices, useDetailRelations, type DetailRelations } from './useDetailReads';
 import { WorkPagination } from './WorkPagination';
 import { ActivityTimeline, TaskComposer, useTaskActivity } from './TaskActivity';
-import { LinkThoughtButton, LinkedThoughts, useThoughtLinks } from './TaskThoughtLinks';
 import { PropertyMenu } from './PropertyMenu';
 import { WaitingField } from './WaitingField';
 import { useComposerDraft } from '../composer/draft';
@@ -189,10 +188,11 @@ function Sources({ links, id, project, of }: { links: ObjectLink[]; id: string; 
       {sources.map((link) => {
         const to = link.to.type === 'message'
           ? `/projects/${project.id}/conversations/${link.conversationId}#message-${link.to.id}`
-          : link.to.type === 'material' ? `/materials/${link.to.id}/versions/${link.to.version}`
-            : link.to.type === 'thought' && link.sketchId ? `/projects/${project.id}/map/${link.sketchId}#thought-${link.to.id}` : null;
+          : link.to.type === 'material' ? `/materials/${link.to.id}/versions/${link.to.version}` : null;
         const kind = link.to.type === 'message' ? 'Message' : link.to.type === 'thought' ? 'Thought' : `Wiki page v${link.to.type === 'material' ? link.to.version : ''}`;
-        return <li key={link.id}>{to ? <RefLink className="wd-link" to={to} state={link.to.type === 'message' ? { keepPanel: true, ...(of ? { sourceOf: of } : {}) } : undefined}><span><b>{kind}:</b> {link.toTitle}</span><Icon name="chevron-right" size={14} /></RefLink> : null}</li>;
+        // A task made from a map thought before the map was removed (C-75) names it as plain text: there is no map to open.
+        return <li key={link.id}>{to ? <RefLink className="wd-link" to={to} state={link.to.type === 'message' ? { keepPanel: true, ...(of ? { sourceOf: of } : {}) } : undefined}><span><b>{kind}:</b> {link.toTitle}</span><Icon name="chevron-right" size={14} /></RefLink>
+          : link.to.type === 'thought' ? <span className="wd-link"><span><b>{kind}:</b> {link.toTitle}</span></span> : null}</li>;
       })}
     </ul>
   );
@@ -201,7 +201,7 @@ function Sources({ links, id, project, of }: { links: ObjectLink[]; id: string; 
 /** Wiki pages that include or mention this result or decision (#112), and "Add to a Wiki page" (#763 D6: the view is the Wiki). */
 /** Every native role has a reachable destination, including links outside the named sections. */
 /** One word per object (CW-7, journeys-and-vocabulary.md). */
-const OBJECT_WORD: Record<string, string> = { work: 'Task', decision: 'Decision', doc: 'Wiki page', message: 'Message', material: 'File', thought: 'Thought', sketch: 'Map' };
+const OBJECT_WORD: Record<string, string> = { work: 'Task', decision: 'Decision', doc: 'Wiki page', message: 'Message', material: 'File' };
 
 function OtherRelationships({ object, relations, project }: { object: WorkDetailObject; relations: DetailRelations; project: Project }) {
   const { openDetails } = useShellActions();
@@ -214,8 +214,8 @@ function OtherRelationships({ object, relations, project }: { object: WorkDetail
     // A subtask is listed in its parent's Subtasks (#841); the other way round it is the "Part of" row (C-81), not a second line here.
     if (link.role === 'part_of' && (!outgoing || (object.kind === 'work' && object.parent?.id === other.id))) return [];
     if (object.kind === 'work' && other.type === 'decision') return [];
-    // Thoughts a task is linked to are listed in its own "Linked thoughts" section.
-    if (object.kind === 'work' && other.type === 'thought') return [];
+    // The map was removed (C-75): a link kept to one of its thoughts or maps is not listed, since nothing can open it.
+    if (other.type === 'thought' || other.type === 'sketch') return [];
     if (object.kind === 'decision' && other.type === 'work' && ['affects'].includes(link.role)) return [];
     const body = <><span>{OBJECT_WORD[other.type] ?? other.type}: {title}</span><small>{link.role.replaceAll('_', ' ')}</small><Icon name="chevron-right" size={14} /></>;
     if (other.type === 'work' || other.type === 'decision') {
@@ -224,8 +224,7 @@ function OtherRelationships({ object, relations, project }: { object: WorkDetail
     }
     const to = other.type === 'message' && link.conversationId ? `/projects/${project.id}/conversations/${link.conversationId}#message-${other.id}`
       : other.type === 'material' ? `/materials/${other.id}/versions/${other.version}`
-        : other.type === 'thought' && link.sketchId ? `/projects/${project.id}/map/${link.sketchId}#thought-${other.id}`
-          : other.type === 'doc' ? `/projects/${project.id}/docs/${other.id}` : other.type === 'sketch' ? `/projects/${project.id}/map/${other.id}` : null;
+        : other.type === 'doc' ? `/projects/${project.id}/docs/${other.id}` : null;
     return to ? [<li key={link.id}><RefLink className="wd-link" to={to}>{body}</RefLink></li>] : [];
   });
   return items.length ? <section className="details__sec" aria-label="Also linked"><h4>Also linked</h4><ul className="wd-links">{items}</ul></section> : null;
@@ -455,7 +454,6 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   // A task of your own that waits for you is finished by its Done, as in the Inbox.
   const waitingDone = () => doneAsInbox(item.owner?.kind === 'human' && item.owner.id === me.user.id ? stateWords(item, 'done') : `${taskNumber(item)} can continue`);
   const finished = isFinished(item);
-  const { toggle: thoughtToggle, links: thoughts } = useThoughtLinks({ item, project: context.project, links: relations.links, reload });
   const composer = useComposerDraft(me.user.id, context.project.id, `task:${item.id}`);
   const activity = useTaskActivity({ item, links: relations.links, project: context.project, members: context.members, me: { id: me.user.id, name: me.user.name }, revision: detail.observedAt });
   const composerId = useId();
@@ -545,11 +543,6 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         {reverted ? <p className="wd-muted wd-history" data-task-lifecycle="creation_reverted">Undone by {named(reverted.revertedBy, me.user.id)} {shortDate(reverted.revertedAt) === 'today' ? 'today' : `on ${shortDate(reverted.revertedAt)}`}. This task stays here as history.</p> : null}
         {error ? <p className="wd-error" role="alert">{error}</p> : null}
 
-        {writable ? (
-          <div className="wd-acts" role="group" aria-label="Task actions">
-            <LinkThoughtButton links={thoughts} toggle={thoughtToggle} />
-          </div>
-        ) : null}
         {/* At Done, one optional line (#868). It sits below the actions, so no control above it moves when a task is finished (Spokój rule 7). */}
         {finished && !reverted && (writable || item.cameOfIt) ? <dl className="wd-rows wd-rows--after">
           <div className="wd-row">
@@ -559,7 +552,6 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         </dl> : null}
         <ReadyToClose item={item} writable={writable} busy={busy} done={() => void setState('done')} />
         {!reverted && !finished ? <LiveEntry variant="inline" anchor={liveAnchor} /> : null}
-        <LinkedThoughts links={thoughts} />
 
         {item.creationUndo?.reason === 'eligible' && writable ? <UndoCreation key={`${me.user.id}:${item.id}:${item.version}`} item={item} userId={me.user.id} reload={reload} isCurrent={isCurrent} /> : null}
 

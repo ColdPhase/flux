@@ -11,10 +11,11 @@ import './surface-skeletons.css';
 
 /**
  * The Details panel while its reads arrive. It draws only layout it knows. A task whose title the opener knew (`title`, from the row or card
- * that was pressed) gets the real title in the real title box, however many lines it takes, and below it four property rows, an action
- * row and a section, whose heights do not depend on anything unknown: nothing in it moves when the content takes its place. Every other
- * opening (a task opened from a link, a decision, any other view) shows a title bar and some quiet lines: the heights below a
- * title that wraps, or a decision's lead of unknown length, are not known, so no rows or sections are drawn at guessed places.
+ * that was pressed) gets the real title in the real title box, however many lines it takes, and below it four property rows, the place of
+ * "Add a description" and a section (a task has no action row since its one action, Add to a thought, went with the map, C-75), whose heights
+ * do not depend on anything unknown: nothing in it moves when the content takes its place. Every other opening (a task opened from a link, a decision, any other
+ * view) shows a title bar and some quiet lines: the heights below a title that wraps, or a decision's lead of unknown length, are not
+ * known, so no rows or sections are drawn at guessed places.
  */
 export function DetailsSkeleton({ title }: { title?: string }) {
   if (title) {
@@ -26,7 +27,7 @@ export function DetailsSkeleton({ title }: { title?: string }) {
           <p className="wd-skeleton__ref" aria-hidden="true"><i />&nbsp;</p>
           <h3 className="details__title wd-skeleton__name"><span>{title}</span></h3>
           <div className="wd-skeleton__rows">{[0, 1, 2, 3].map((row) => <div key={row} className="wd-skeleton__row"><i /><i /></div>)}</div>
-          <div className="wd-skeleton__actions"><i /><i /><i /></div>
+          <div className="wd-skeleton__adddesc"><i /></div>
           <div className="wd-skeleton__sec"><i /><i /><i /></div>
         </div>
       </div>

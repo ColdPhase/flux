@@ -2,10 +2,10 @@ import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type 
 import { youLabel } from '../docs/format';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useLocation, useNavigate, useRevalidator } from 'react-router';
-import { SKETCH_LIMITS, WORK_LIMITS, type CreateWorkCommand, type ObjectRef, type Project, type ProjectPerson } from '@flux/contracts';
+import { WORK_LIMITS, type CreateWorkCommand, type LinkableRef, type Project, type ProjectPerson } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
-import { getProject } from '../api/sketches';
+import { getProject } from '../project/api';
 import { listProjectPeople } from '../project/data';
 import { useShellData } from '../app/data';
 import { personLabel, startsSpaces } from '../people/api';
@@ -14,11 +14,9 @@ import { NewSpaceForm } from '../project/NewSpace';
 import { awaitField, isTyping } from '../ui/keys';
 import '../app/settings.css';
 import '../people/space.css';
-import { AccountChangedError, assertSignedInAs } from '../app/personalSpace';
 import { lastSpace } from '../app/lastSpace';
 import { useShellActions, type CreateRequest } from '../app/shellContext';
 import { searchFlux } from '../search/api';
-import { putThoughtOnMyMap } from '../sketch/myMap';
 import { Avatar, Button, Icon, Kreska, MEDIA, Overlay, SearchField, Spinner, Tabs, useMediaQuery, useToast } from '../ui';
 import { Select, Option, OptionGroup } from '../ui/Select';
 import { DateField } from '../ui/DateField';
@@ -35,15 +33,15 @@ import { SpaceFace } from '../ui/SpaceFace';
 import { leaveFocusToDestination } from '../ui/Overlay';
 import { returnFocusToObject } from '../ui/SidePanel';
 import './create.css';
-import { focusOnOpen, touchFirst, writeNow } from '../ui/focusField';
+import { touchFirst, writeNow } from '../ui/focusField';
 import { GrowingTextarea } from '../ui/GrowingTextarea';
 import { useAutoGrow } from '../ui/useAutoGrow';
 
 // The one Create window (F-026 S3, #345, #521): the computer's centred window and the phone's bottom sheet hold the
-// same tabs and fields, whether it opens from New / C, Tasks, a message's menu, the Map or the phone's "+". Task is the default;
-// Thought, Decision and Page are tabs in the same window, and the typed text goes with the person between them. The fifth type, Space, is
+// same tabs and fields, whether it opens from New / C, Tasks, a message's menu or the phone's "+". Task is the default;
+// Decision and Page are tabs in the same window, and the typed text goes with the person between them. The fourth type, Space, is
 // the last tab and opens its own window (Name, People, AI, Encrypted), since it is made in the company and needs no space chosen.
-// The same five on every device (#867): Task, Thought, Decision, Page and Space. A message is written in the composer, so it is not one.
+// The same four on every device (#867, C-75): Task, Decision, Page and Space. A message is written in the composer, so it is not one.
 
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,12 +49,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const flat = (text: string) => text.replace(/\s*\n\s*/g, ' ');
 const oneLine = (text: string) => flat(text).trim();
 
-type Kind = 'task' | 'thought' | 'decision' | 'page';
+type Kind = 'task' | 'decision' | 'page';
 /** The New space window is not one of the four panels: it has its own title, Name and Cancel (F-037, S20). */
 type Shown = Kind | 'space';
 const KINDS: { id: Shown; label: string; name: string; manual?: boolean }[] = [
   { id: 'task', label: 'Task', name: 'New task' },
-  { id: 'thought', label: 'Thought', name: 'New thought' },
   { id: 'decision', label: 'Decision', name: 'New decision' },
   { id: 'page', label: 'Page', name: 'New page' },
   // Space leaves the panels for a window of its own, so the arrow keys only move focus to it; Enter, Space or a click opens it.
@@ -72,10 +69,8 @@ export function CreateHost({ request, onClose, onTask }: { request: CreateReques
   // the window is named after the tab it shows, so no heading repeats the tab.
   const { projects, workspace } = useShellData();
   // A guest cannot start spaces, so with none of their own they open on Task like anyone else, and Space is not one of their tabs (#1424).
-  // A thought needs no space (it goes on My map), so a Thought asked for opens as one for someone with no space yet (#866).
-  // A guest with no space yet has only Thought, which goes on My map (#1424): a task, a decision and a page each need a space they cannot make.
-  const opening: Shown = request?.kind === 'thought' || (!startsSpaces(workspace) && !projects.length) ? 'thought'
-    : startsSpaces(workspace) && (request?.kind === 'space' || !projects.length) ? 'space'
+  // A guest with no space yet is offered no New at all (C-75): a task, a decision and a page each need a space they cannot make.
+  const opening: Shown = startsSpaces(workspace) && (request?.kind === 'space' || !projects.length) ? 'space'
     : request?.kind === 'decision' ? 'decision' : request?.kind === 'page' ? 'page' : 'task';
   const [chosen, setChosen] = useState<{ request: CreateRequest | null; kind: Shown; name?: string }>({ request: null, kind: 'task' });
   const kind = chosen.request === request ? chosen.kind : opening;
@@ -104,15 +99,15 @@ interface PanelIds { id: string; tab: string; field: string; active: boolean }
 
 function CreateBody({ request, phone, kind, onKind, onSpace, onClose, onTask }: { request: CreateRequest; phone: boolean; kind: Kind; onKind: (kind: Kind) => void; onSpace: (name: string) => void; onClose: () => void; onTask?: (projectId: string) => void }) {
   const { me, projects, workspace } = useShellData();
-  // What can be made here and nothing else (#1424): a guest starts no space, and without one a guest's only tab is Thought (My map).
-  const kinds = startsSpaces(workspace) ? KINDS : KINDS.filter((item) => item.id !== 'space' && (projects.length > 0 || item.id === 'thought'));
+  // What can be made here and nothing else (#1424): a guest starts no space.
+  const kinds = startsSpaces(workspace) ? KINDS : KINDS.filter((item) => item.id !== 'space');
   const location = useLocation();
   const here = location.pathname.match(/^\/projects\/([^/]+)/)?.[1];
   const known = (id: string | undefined) => (id && projects.some((project) => project.id === id) ? id : undefined);
   // The space asked for, the one you are in, else the one you last worked in, else the first of the list (#1438 point 6).
   const [projectId, setProjectId] = useState(() => known(request.projectId) ?? known(here) ?? known(lastSpace(me.user.id) ?? undefined) ?? projects[0]?.id ?? '');
   const prefix = useId();
-  // One text for every tab: a task's title, a thought, a message, a decision, a project's name (#521). A blank window keeps
+  // One text for every tab: a task's title, a message, a decision, a project's name (#521). A blank window keeps
   // it as this project's draft on this device, so closing the window or switching tabs never loses it; a window opened
   // with text (a message, ⌘K) holds it for this opening.
   const prefilled = request.title !== undefined || !!request.sources?.length;
@@ -154,7 +149,6 @@ function CreateBody({ request, phone, kind, onKind, onSpace, onClose, onTask }: 
         <button type="button" className="create__x" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button>
       </div>
       <TaskForm {...shared} ids={ids('task')} request={request} prefilled={prefilled} onTask={onTask} />
-      <ThoughtForm {...shared} ids={ids('thought')} />
       <DecisionForm {...shared} ids={ids('decision')} request={request} />
       <PageForm {...shared} ids={ids('page')} />
     </div>
@@ -275,8 +269,8 @@ function DueChip({ value, onChange, disabled }: { value: string; onChange: (day:
 
 interface PanelProps { ids: PanelIds; phone: boolean; carried: Carried; projectId: string; onProject: (id: string) => void; onClose: () => void }
 
-interface SavedForm { title: string; outcome: string; owner: string; due?: string; parent?: { id: string; label: string }; sources: { ref: ObjectRef; label: string }[] }
-const sameRefs = (a: ObjectRef[], b: ObjectRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
+interface SavedForm { title: string; outcome: string; owner: string; due?: string; parent?: { id: string; label: string }; sources: { ref: LinkableRef; label: string }[] }
+const sameRefs = (a: LinkableRef[], b: LinkableRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
 
 /**
  * An unresolved command: sent, its response lost, not yet known to have succeeded. Its key is reused by a retry of the same
@@ -302,7 +296,7 @@ function unresolvedOf(text: string): Unresolved[] {
 }
 
 /** The form of the most recent unresolved command this opening would send (same title; for a message, the same source). */
-function savedForm(records: Unresolved[], title: string, sources: ObjectRef[] | null): SavedForm | null {
+function savedForm(records: Unresolved[], title: string, sources: LinkableRef[] | null): SavedForm | null {
   const match = [...records].reverse().find(({ form }) => form.title === title && (!sources || sameRefs(form.sources.map((s) => s.ref), sources)));
   return match?.form ?? null;
 }
@@ -317,7 +311,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   const created = useCreatedToast(() => revalidator.revalidate());
   const noteId = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  // A task made from a message, thoughts or a typed title starts from that; a blank one keeps its private draft.
+  // A task made from a message or a typed title starts from that; a blank one keeps its private draft.
   const draft = useDraft(me.user.id, `project-work:${projectId || 'none'}`);
   // An uncertain response can be retried after a reload with the same key.
   const pendingContext = `project-work:${projectId || 'none'}:pending`;
@@ -340,7 +334,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   // than failing on submit.
   const [sourcesFor, setSourcesFor] = useState(() => ({ projectId, list: saved?.sources ?? request.sources ?? [] }));
   const sources = sourcesFor.projectId === projectId ? sourcesFor.list : [];
-  const setSources = (list: { ref: ObjectRef; label: string }[]) => setSourcesFor({ projectId, list });
+  const setSources = (list: { ref: LinkableRef; label: string }[]) => setSourcesFor({ projectId, list });
   const [linkingIn, setLinkingIn] = useState<string | null>(null);
   const linking = linkingIn === projectId;
   const setLinking = (open: boolean) => setLinkingIn(open ? projectId : null);
@@ -467,12 +461,12 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
           <div className="create__links">
             {sources.map((source) => (
               <span key={`${source.ref.type}:${source.ref.id}`} className="create__chip create__chip--link">
-                <Icon name={source.ref.type === 'message' ? 'chat' : 'map'} size={13} />{/* Focusable (not in the tab order): a tap on the label is not adjusted onto the nearby Remove target. */}
+                <Icon name="chat" size={13} />{/* Focusable (not in the tab order): a tap on the label is not adjusted onto the nearby Remove target. */}
                 <span tabIndex={-1}>{source.label}</span>
                 <button type="button" className="create__chip-x" aria-label={`Remove link to ${source.label}`} onClick={() => setSources(sources.filter((s) => s !== source))}><Icon name="x" size={12} /></button>
               </span>
             ))}
-            <button type="button" className="create__chip create__chip--add" aria-expanded={linking} onClick={() => { setChoosingParentIn(null); setLinking(!linking); }}>+ From a message or thought</button>
+            <button type="button" className="create__chip create__chip--add" aria-expanded={linking} onClick={() => { setChoosingParentIn(null); setLinking(!linking); }}>+ From a message</button>
           </div>
         </div>
         <div className="create__prop">
@@ -496,51 +490,6 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
         {draft.storage === 'visit' || (pending.text && pending.storage === 'visit')
           ? draft.text ? 'Draft kept for this visit. Reloading may lose it.' : 'Draft changes are kept for this visit. Reloading may restore older text.'
           : 'Draft kept on this device'}</p> : null}
-    </Panel>
-  );
-}
-
-/**
- * Thought: a thought on My map (#866), the person's private map, the same as the phone's "+" Thought. It is saved in the
- * company (F-037), private to the person, and put where the map has room.
- */
-function ThoughtForm({ ids, phone, carried, onClose }: PanelProps) {
-  const { me, workspace } = useShellData();
-  const toast = useToast();
-  const go = useNavigate();
-  const intents = useIntentKeys();
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
-  const [error, setError] = useState('');
-  const body = carried.text.trim();
-  const ready = !!body && body.length <= SKETCH_LIMITS.text && !busy;
-  async function submit() {
-    if (!ready || inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true); setError('');
-    const snapshot = carried.begin();
-    try {
-      const target = workspace?.id;
-      if (!target) { setError('You’re not in a company on this Flux yet. Ask an admin for an invite link.'); return; }
-      await assertSignedInAs(me.user.id);
-      await putThoughtOnMyMap(target, body, intents);
-      carried.made(snapshot);
-      onClose();
-      toast({ message: 'Thought added to My map', tone: 'success', timeout: 4000, action: { label: 'Open', onClick: () => go('/map') } });
-    } catch (cause) {
-      setError(cause instanceof AccountChangedError ? cause.message : 'Could not save the thought. Your text is still here; try again.');
-    } finally { inFlight.current = false; setBusy(false); }
-  }
-  // A window that opens on Thought (a guest with no space, the map's "+") puts the cursor in it, as Task does (F-026 §4, persona round 28).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ids.active) focusOnOpen(document.getElementById(ids.field)); }, []);
-  const where = <span className="create__private"><Icon name="lock" size={13} />Only you see it</span>;
-  return (
-    <Panel ids={ids} where={where} onSubmit={() => void submit()} foot={<><p className="create__note">It goes on My map</p><Go label="Save thought" busy={busy} ready={ready} phone={phone} /></>}>
-      <GrowingTextarea id={ids.field} className="create__text" aria-label="Thought" rows={3} value={carried.text} disabled={busy} placeholder="What’s on your mind?"
-        onChange={(event) => { carried.set(event.target.value); setError(''); }} />
-      <TooLong text={body} limit={SKETCH_LIMITS.text} />
-      {error ? <p className="create__error" role="alert">{error}</p> : null}
     </Panel>
   );
 }
@@ -746,12 +695,12 @@ function ReplaceChoice({ projectId, value, onChange }: { projectId: string; valu
 }
 
 /**
- * Finds a message or a thought of this project with the same search as ⌘K, and links it as the task's source; or, with `kind="task"`, a task of
- * this project, which the new one becomes a part of (C-81).
+ * Finds a message of this project with the same search as ⌘K, and links it as the task's source; or, with `kind="task"`, a task of this
+ * project, which the new one becomes a part of (C-81).
  */
-function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { projectId: string; taken: ObjectRef[]; kind?: 'source' | 'task'; onPick: (ref: ObjectRef, label: string) => void; onDone: () => void }) {
+function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { projectId: string; taken: LinkableRef[]; kind?: 'source' | 'task'; onPick: (ref: LinkableRef, label: string) => void; onDone: () => void }) {
   const [query, setQuery] = useState('');
-  type Found = { ref: ObjectRef; label: string; kind: string };
+  type Found = { ref: LinkableRef; label: string; kind: string };
   const [answer, setAnswer] = useState<{ key: string; items: Found[] | null } | null>(null);
   const listId = useId();
   const text = query.trim();
@@ -760,13 +709,12 @@ function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { pro
     if (!text) return undefined;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchFlux({ q: text, place: `project:${projectId}`, limit: 12, ...(kind === 'task' ? { type: 'work' as const } : {}) }, controller.signal).then((response) => {
+      searchFlux({ q: text, place: `project:${projectId}`, limit: 12, type: kind === 'task' ? 'work' as const : 'message' as const }, controller.signal).then((response) => {
         const found: Found[] = [];
         for (const result of response.items) {
           const label = result.title.map((part) => part.text).join('');
           if (kind === 'task') { if (result.target.type === 'work' && result.task) found.push({ ref: { type: 'work', id: result.target.id }, label: `#${result.task.number} ${label}`, kind: `#${result.task.number}` }); }
           else if (result.target.type === 'message') found.push({ ref: { type: 'message', id: result.target.messageId }, label, kind: 'Message' });
-          else if (result.target.type === 'thought') found.push({ ref: { type: 'thought', id: result.target.thoughtId }, label, kind: 'Thought' });
         }
         setAnswer({ key, items: found });
       }).catch(() => { if (!controller.signal.aborted) setAnswer({ key, items: null }); });
@@ -784,20 +732,20 @@ function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { pro
     // The window grows for results only once something is typed: an empty search keeps its height, with one line that says what to type
     // (round 15 look-2 P2-5: 170 px of empty window under the field).
     <div ref={box} className={`create__picker${text ? ' create__picker--searching' : ''}`}>
-      <SearchField className="ui-input" phoneIcon autoFocus={writeNow} aria-label={kind === 'task' ? 'Search tasks' : 'Search messages and thoughts'} aria-controls={listId} placeholder={kind === 'task' ? 'Search tasks' : 'Search messages and thoughts'} value={query}
+      <SearchField className="ui-input" phoneIcon autoFocus={writeNow} aria-label={kind === 'task' ? 'Search tasks' : 'Search messages'} aria-controls={listId} placeholder={kind === 'task' ? 'Search tasks' : 'Search messages'} value={query}
         onValue={setQuery}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.stopPropagation(); onDone(); }
           else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const first = items[0]; if (first) onPick(first.ref, first.label); }
         }} />
       {state === 'loading' ? <Spinner /> : null}
-      <ul id={listId} className="create__results" aria-label={kind === 'task' ? 'Tasks' : 'Messages and thoughts'}>
+      <ul id={listId} className="create__results" aria-label={kind === 'task' ? 'Tasks' : 'Messages'}>
         {text && state !== 'loading' ? items.map((item) => (
           <li key={`${item.ref.type}:${item.ref.id}`}><button type="button" className="create__result" onClick={() => onPick(item.ref, item.label)}><small>{item.kind}</small><span>{item.label}</span></button></li>
         )) : null}
       </ul>
-      {!text ? <p className="create__note">{kind === 'task' ? 'Type a few words of the task, or its number.' : 'Type a few words of the message or the thought.'}</p> : null}
-      {text && state === 'ready' && !items.length ? <p className="create__note" role="status">{kind === 'task' ? 'No task matches.' : 'No message or thought matches.'}</p> : null}
+      {!text ? <p className="create__note">{kind === 'task' ? 'Type a few words of the task, or its number.' : 'Type a few words of the message.'}</p> : null}
+      {text && state === 'ready' && !items.length ? <p className="create__note" role="status">{kind === 'task' ? 'No task matches.' : 'No message matches.'}</p> : null}
       {state === 'failed' ? <p className="create__error" role="alert">Search is unavailable right now.</p> : null}
     </div>
   );

@@ -1,4 +1,4 @@
-import { EDITING_LIMITS, EDITING_SOCKET_PATH, type EditingClientMessage, type EditingServerMessage, type LiveMapDelta, type LiveMapDeltaChunk, type LivePreviewChunk, type LiveUpdateChunk, type WikiTextEnvelope } from '@flux/contracts';
+import { EDITING_LIMITS, EDITING_SOCKET_PATH, type EditingClientMessage, type EditingServerMessage, type LivePreviewChunk, type LiveUpdateChunk, type WikiTextEnvelope } from '@flux/contracts';
 
 export const encode64 = (bytes: Uint8Array): string => {
   let result = '';
@@ -11,7 +11,7 @@ export const decode64 = (encoded: string): Uint8Array => {
 };
 
 export type ReceivedEditing = EditingServerMessage | (LiveUpdateChunk & { bytes: Uint8Array });
-type Chunk = LiveUpdateChunk | LiveMapDeltaChunk | LivePreviewChunk;
+type Chunk = LiveUpdateChunk | LivePreviewChunk;
 type Assembly = { header: Chunk; chunks: Uint8Array[]; bytes: number; deadline: number };
 
 /** One bounded same-origin connection. Durable pending intents belong to its caller, not a socket. */
@@ -22,7 +22,7 @@ export class EditingConnection {
   private queuedBytes = 0;
   private timer: number;
   private stopped = false;
-  constructor(kind: 'wiki' | 'map', id: string, generation: string, afterSequence: number,
+  constructor(kind: 'wiki', id: string, generation: string, afterSequence: number,
     private receive: (message: ReceivedEditing) => void, private disconnected: () => void) {
     const url = new URL(EDITING_SOCKET_PATH, location.origin);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -59,7 +59,7 @@ export class EditingConnection {
     const length = new DataView(frame).getUint32(0);
     if (length > 4096 || length + 4 > frame.byteLength) throw new Error('Invalid live header');
     const header = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(frame, 4, length))) as Chunk;
-    if ((header.type !== 'update' && header.type !== 'map-delta' && header.type !== 'preview') || !Number.isInteger(header.count) || header.count < 1 || header.count > EDITING_LIMITS.chunks || !Number.isInteger(header.index) || header.index < 0 || header.index >= header.count || typeof header.deliveryId !== 'string') throw new Error('Invalid live chunk');
+    if ((header.type !== 'update' && header.type !== 'preview') || !Number.isInteger(header.count) || header.count < 1 || header.count > EDITING_LIMITS.chunks || !Number.isInteger(header.index) || header.index < 0 || header.index >= header.count || typeof header.deliveryId !== 'string') throw new Error('Invalid live chunk');
     const bytes = new Uint8Array(frame.slice(4 + length));
     if (bytes.length > EDITING_LIMITS.chunkBytes) throw new Error('Large live chunk');
     let assembly = this.assemblies.get(header.deliveryId);
@@ -79,11 +79,7 @@ export class EditingConnection {
     let offset = 0;
     for (const chunk of assembly.chunks) { joined.set(chunk, offset); offset += chunk.length; }
     if (header.type === 'update') this.receive({ ...header, bytes: joined });
-    else if (header.type === 'map-delta') {
-      const delta = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(joined)) as LiveMapDelta;
-      if (delta.generation !== header.generation || delta.sequence !== header.sequence || delta.commandId !== header.commandId) throw new Error('Changed map delivery');
-      this.receive({ ...delta, type: 'map-delta' });
-    } else {
+    else {
       const preview = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(joined)) as { html: string; mentions: Extract<EditingServerMessage, { type: 'preview' }>['mentions'] };
       if (typeof preview.html !== 'string' || !Array.isArray(preview.mentions)) throw new Error('Invalid preview delivery');
       this.receive({ type: 'preview', generation: header.generation, sequence: header.sequence, hash: header.hash, html: preview.html, mentions: preview.mentions });

@@ -12,9 +12,6 @@ function source(scope: AgentOrientationScope, kind: AgentSourceKind): SQL {
     FROM project_materials m JOIN project_material_versions v
       ON v.workspace_id = m.workspace_id AND v.project_id = m.project_id AND v.material_id = m.id AND v.version = m.current_version
     WHERE m.workspace_id = ${scope.workspaceId} AND m.project_id = ${scope.projectId}`;
-  if (kind === 'map') return sql`
-    SELECT id, left(title, 300) AS title, version, updated_at, NULL::integer AS sequence, NULL::text AS state
-    FROM sketches WHERE workspace_id = ${scope.workspaceId} AND project_id = ${scope.projectId} AND scope = 'project'`;
   if (kind === 'conversation') return sql`
     SELECT c.id, coalesce(left(m.body, 300), '') AS title, NULL::integer AS version,
       NULL::timestamptz AS updated_at, c.next_sequence - 1 AS sequence, NULL::text AS state
@@ -27,9 +24,7 @@ function source(scope: AgentOrientationScope, kind: AgentSourceKind): SQL {
     WHERE workspace_id = ${scope.workspaceId} AND project_id = ${scope.projectId} ${kind === 'work' ? sql`AND creation_reverted_at IS NULL` : sql``}`;
 }
 function reference(scope: AgentOrientationScope, kind: AgentSourceKind, row: MetadataRow): AgentSourceReference {
-  const checkpoint: AgentSourceCheckpoint = kind === 'conversation' ? { kind, id: row.id, sequence: row.sequence! }
-    : kind === 'map' ? { kind, id: row.id, version: row.version!, updatedAt: new Date(row.updated_at!).toISOString() }
-      : { kind, id: row.id, version: row.version! };
+  const checkpoint: AgentSourceCheckpoint = kind === 'conversation' ? { kind, id: row.id, sequence: row.sequence! } : { kind, id: row.id, version: row.version! };
   return { ...scope, checkpoint, title: row.title, state: row.state };
 }
 /** Caller holds the current connection, selected-project and canonical project policy locks. */

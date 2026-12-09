@@ -12,6 +12,7 @@ import { createSessionResolver } from '../../apps/server/src/identity/session.js
 import { Browser } from './support/http.js';
 import { addMember, expectStatus, grant, removeFromSpace, person, project, secondSession, workspace, type Person } from './support/people.js';
 import { editPage, savePage, type SavedPage } from './support/pages.js';
+import { oldMap, oldThought } from './support/old-map.js';
 
 // Real native commands, HTTP cookies and PostgreSQL observations. Holds wrap actual
 // reads, never substitute native session/project authority with a fabricated port.
@@ -49,10 +50,13 @@ describe('bounded native work reads through HTTP and current native fences', () 
     zeroMessageId = (await post<{ id: string }>(other, `/api/v1/conversations/${conversation.id}/messages`, { body: 'Zero-link source', clientMessageId: randomUUID() })).id;
     material = await savePage(owner.browser, projectId, { title: 'Source v1', body: 'Version one' });
     await editPage(owner.browser, material.materialId, { title: 'Source v2', expectedVersion: 1 });
-    sketchId = (await post<{ id: string }>(owner, `/api/v1/workspaces/${workspaceId}/sketches`, { title: 'Shared thought scope', scope: 'project', projectId })).id;
-    thoughtId = (await post<{ thought: { id: string } }>(owner, `/api/v1/sketches/${sketchId}/thoughts`, { text: 'Actual thought opening\nOther text', x: 0, y: 0 })).thought.id;
+    // A map and its thought kept from before C-75 (#1688), and the task's source link to the thought that came with them.
+    sketchId = (await oldMap({ workspaceId, userId: owner.id, title: 'Shared thought scope', projectId })).id;
+    thoughtId = (await oldThought({ workspaceId, sketchId, userId: owner.id, text: 'Actual thought opening\nOther text' })).id;
     const message = { type: 'message', id: conversation.messages[0]!.id };
-    main = await addWork('Native main work', { outcome: 'Own full outcome', sources: [message, { type: 'material', id: material.materialId, version: 1 }, { type: 'material', id: material.materialId, version: 2 }, { type: 'thought', id: thoughtId }] });
+    main = await addWork('Native main work', { outcome: 'Own full outcome', sources: [message, { type: 'material', id: material.materialId, version: 1 }, { type: 'material', id: material.materialId, version: 2 }] });
+    await pool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
+      VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), workspaceId, projectId, main.id, thoughtId, owner.id]);
     await post(owner, `${base()}/links`, { from: { type: 'work', id: main.id }, to: message, role: 'related' });
     finished = await addWork('Finished selected work', { status: 'done' });
     const proposal = await post<Decision>(other, `${base()}/decisions`, { title: 'Earlier native rule', rationale: 'Own full rationale', affects: [main.id], sources: [message] });
@@ -217,7 +221,7 @@ describe('bounded native work reads through HTTP and current native fences', () 
     const previous = await get<WorkRelations>(`${path}&cursor=${second.previousCursor}`); assert.deepEqual(previous.items, first.items);
     const all = await get<WorkRelations>(`${base()}/work-relations?objects=work:${main.id}`);
     assert.deepEqual(all.items.filter(({ to }) => to.type === 'material').map(({ to, toTitle }) => [to.type === 'material' && to.version, toTitle]).sort((a, b) => Number(a[0]) - Number(b[0])), [[1, 'Source v1'], [2, 'Source v2']]);
-    assert.equal(all.items.find(({ to }) => to.id === thoughtId)?.sketchId, sketchId);
+    assert.equal(all.items.find(({ to }) => to.id === thoughtId)?.toTitle, 'Actual thought opening', 'a kept thought link reads as its words');
     assert.equal(all.items.find(({ to }) => to.type === 'message')?.toTitle, 'Actual source opening');
     const only = await get<WorkRelations>(`${base()}/work-relations?objects=work:${main.id}&role=source`); assert.equal(only.total, 4);
   });

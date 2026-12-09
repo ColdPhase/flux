@@ -10,7 +10,6 @@ import { AddToDoc } from '../docs/AddToDoc';
 import { ProjectOverview } from '../project/ProjectOverview';
 import { WorkspacePeople } from '../people/WorkspacePeople';
 import type { DetailsView, OwnedView } from './shellContext';
-import { ThoughtTasksPanel } from '../sketch/ThoughtTasks';
 import { PinnedPanel } from '../pins/PinnedPanel';
 
 /**
@@ -28,7 +27,6 @@ export function Details({ view, dm = null, onBack }: {
   if (typeof view === 'object' && view.kind === 'add-to-doc') return <AddToDoc key={`${view.from.type}:${view.from.id}`} view={view} />;
   if (typeof view === 'object' && view.kind === 'overview') return <ProjectOverview key={view.messageId} messageId={view.messageId} selection={view.selection} />;
   if (typeof view === 'object' && view.kind === 'people') return <WorkspacePeople key={view.workspaceId} workspaceId={view.workspaceId} onBack={onBack} />;
-  if (typeof view === 'object' && view.kind === 'thought-tasks') return <ThoughtTasksPanel key={view.thought.id} view={view} />;
   if (typeof view === 'object' && view.kind === 'pins') return <PinnedPanel />;
   if (typeof view === 'object') return <WorkDetails view={view} />;
   if (dm) {

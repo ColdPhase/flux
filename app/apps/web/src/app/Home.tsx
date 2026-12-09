@@ -107,7 +107,6 @@ function continueIds(choice: Continue): string[] {
   const { source } = choice.step;
   switch (source.type) {
     case 'message': return [source.messageId];
-    case 'sketch': return [source.sketchId];
     case 'doc': return [source.docId];
     default: return [source.id];
   }
@@ -464,12 +463,11 @@ export function Home() {
         </section>
       )}
 
-      {/* The phone has no sidebar: My tasks and My map are rows under the waiting items, and the tab bar stays at three tabs. */}
+      {/* The phone has no sidebar: My tasks is a row under the waiting items, and the tab bar stays at three tabs. */}
       {phone && !firstRun ? (
         <ul className="home__rows home__places" aria-label="Your places">
           <HomeRow to="/tasks" face={<span className="nyc__face nyc__face--icon"><Icon name="tasks" size={16} /></span>}
             title={<>My tasks{reads.tasks === null ? null : <span className="home__n">({reads.tasks})</span>}</>} />
-          <HomeRow to="/map" face={<span className="nyc__face nyc__face--icon"><Icon name="map" size={16} /></span>} title="My map" />
         </ul>
       ) : null}
 

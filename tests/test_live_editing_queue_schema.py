@@ -82,12 +82,13 @@ class LiveEditingQueueSchema(unittest.TestCase):
             (directory / 'queue-seal.json').write_bytes(sealed)
             return self.driver['queue_evidence'](metadata, directory, [], finished, sealed)
 
-    def test_all_three_closed_lists_have_exactly_26_unique_gauges(self):
+    def test_all_three_closed_lists_have_exactly_18_unique_gauges(self):
+        # 26 until C-75 (#1688) took the map's eight gauges away with the map.
         producer = (ROOT / 'app/apps/server/src/editing/telemetry.ts').read_text()
         block = producer.split('EDITING_RESOURCE_GAUGES=[', 1)[1].split('] as const', 1)[0]
         gauges = tuple(re.findall(r"'([A-Za-z]+)'", block))
-        self.assertEqual(len(gauges), 26)
-        self.assertEqual(len(set(gauges)), 26)
+        self.assertEqual(len(gauges), 18)
+        self.assertEqual(len(set(gauges)), 18)
         self.assertEqual(gauges, self.collector.GAUGES)
         self.assertEqual(gauges, self.driver['QUEUE_GAUGES'])
         self.assertIn('wikiCursorPending', gauges)

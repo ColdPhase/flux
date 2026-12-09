@@ -2,7 +2,7 @@
  * Search across Flux (issue #114, foundation 8.12).
  *
  * One query over project names, project and direct messages, docs and materials and every version of them, work,
- * decisions, sketches and their thoughts and people. Every result, snippet and the `next`
+ * decisions and people. (Maps and their thoughts are not searched since the map was removed, C-75.) Every result, snippet and the `next`
  * cursor come only from objects the caller may read at the moment of the request: the server
  * applies the access policy inside the SQL before ranking, limiting and highlighting.
  */
@@ -12,12 +12,12 @@ import type { LockedWorkspaceRef } from './encryption.js';
 
 export const SEARCH_PATH = '/api/v1/search';
 
-/** What a result is. `dm_message` results belong to the `message` filter and `thought` results to `sketch`. */
-export type SearchKind = 'project' | 'message' | 'dm_message' | 'doc' | 'file' | 'work' | 'decision' | 'sketch' | 'thought' | 'person';
+/** What a result is. `dm_message` results belong to the `message` filter. */
+export type SearchKind = 'project' | 'message' | 'dm_message' | 'doc' | 'file' | 'work' | 'decision' | 'person';
 
-/** Filter values of `type`: one kind, with project and direct messages together and sketches with their thoughts. */
-export type SearchFilterType = 'project' | 'message' | 'doc' | 'file' | 'work' | 'decision' | 'sketch' | 'person';
-export const SEARCH_FILTER_TYPES: readonly SearchFilterType[] = ['project', 'message', 'doc', 'file', 'work', 'decision', 'sketch', 'person'];
+/** Filter values of `type`: one kind, with project and direct messages together. */
+export type SearchFilterType = 'project' | 'message' | 'doc' | 'file' | 'work' | 'decision' | 'person';
+export const SEARCH_FILTER_TYPES: readonly SearchFilterType[] = ['project', 'message', 'doc', 'file', 'work', 'decision', 'person'];
 
 export const SEARCH_LIMITS = { query: 200, pageDefault: 20, pageMax: 50 } as const;
 
@@ -26,7 +26,7 @@ export const SEARCH_LIMITS = { query: 200, pageDefault: 20, pageMax: 50 } as con
  * - `q`: 1–200 characters in web-search syntax: words, `"exact phrase"`, `or`, `-exclude`.
  *   The last word also matches as a prefix while typing.
  * - `type`: one {@link SearchFilterType}.
- * - `place`: `project:<id>`, `dm:<id>` or `private` (your private map). A place you cannot
+ * - `place`: `project:<id>` or `dm:<id>`. A place you cannot
  *   see gives the same empty answer as a place without matches.
  * - `author`: `human:<id>` or `agent:<id>`, e.g. from a person result.
  * - `cursor`: the `next` of the previous page. It is sealed to you and to this exact query.
@@ -40,7 +40,7 @@ export interface SearchQuery {
   limit?: number;
 }
 
-/** Where a result opens: the exact message, version, thought or object. The web and the agents' links share it. */
+/** Where a result opens: the exact message, version or object. The web and the agents' links share it. */
 export function searchTargetPath(target: SearchTarget): string {
   switch (target.type) {
     case 'project': return `/projects/${target.projectId}`;
@@ -54,8 +54,6 @@ export function searchTargetPath(target: SearchTarget): string {
     case 'dm_file': return `/dm/${target.dmId}?file=${target.fileId}${target.page ? `&page=${target.page}` : ''}#message-${target.messageId}`;
     // A page's file (C-85) opens its page with its preview open, as a message's does.
     case 'page_file': return `/projects/${target.projectId}/docs/${target.docId}?file=${target.fileId}${target.page ? `&page=${target.page}` : ''}`;
-    case 'sketch': return `/map/${target.sketchId}`;
-    case 'thought': return `/map/${target.sketchId}#thought-${target.thoughtId}`;
     case 'person': return `/dm/new?workspace=${encodeURIComponent(target.workspaceId)}&with=${encodeURIComponent(target.userId)}`;
     // A decision opens as a decision: in the one panel over its space's conversation, where its card is (P4), as the Inbox, a
     // notification, Discuss and the conversation's card open it, never over a Tasks view that does not list it.
@@ -80,7 +78,6 @@ export type SearchPlace =
   | { type: 'project'; id: string; name: string }
   /** `name` is the group title, or the other participants' names. */
   | { type: 'dm'; id: string; name: string }
-  | { type: 'private' }
   | { type: 'workspace'; id: string; name: string };
 
 /** The exact object a result opens. A Wiki page's result opens the version that matched. */
@@ -98,8 +95,6 @@ export type SearchTarget =
   /** A picture or file of a Wiki page (C-85, #1711): the page, with the file's preview open, at `page` for a PDF. */
   | { type: 'page_file'; projectId: string; docId: string; fileId: string; page?: number }
   | { type: 'work' | 'decision'; projectId: string; id: string }
-  | { type: 'sketch'; sketchId: string }
-  | { type: 'thought'; sketchId: string; thoughtId: string }
   | { type: 'person'; userId: string; workspaceId: string };
 
 export interface SearchResult {

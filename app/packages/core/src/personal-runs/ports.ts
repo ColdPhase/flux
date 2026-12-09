@@ -174,7 +174,6 @@ export type RunPlaceFilter = { conversationId: string } | { spaceId: string } | 
 
 export interface PlaceNames { spaceName: string | null; task: { number: number; title: string } | null; people: { id: string; name: string }[] }
 export interface WorkSource { id: string; version: number; number: number; title: string; outcome: string; status: string }
-export interface ThoughtSource { id: string; sketchId: string; version: number; text: string; sketchScope: 'project' | 'private'; sketchProjectId: string | null }
 
 /** Rows only; the repository makes no access decisions (the use cases ask {@link PersonalRunAccess}). */
 export interface PersonalRunRepository {
@@ -346,7 +345,6 @@ export interface PersonalRunRepository {
   cites?(scope: { workspaceId: string; projectId: string | null }, refs: readonly CiteRequest[]): Promise<CitedObject[]>;
   /** The objects the run's own tools returned to be cited (`resultCites`, C-62), as `kind:id`. Fakes may omit it: then the run cites nothing by mark. */
   returnedCites?(runId: string): Promise<string[]>;
-  thought(sketchId: string, thoughtId: string): Promise<ThoughtSource | null>;
   /**
    * Whether the agent's rights connection (F-027 AST-3) is live. Runs that hold a run token end `revoked` once it is revoked
    * (the agent was deleted); older isolated fake repositories may omit it.
@@ -379,7 +377,6 @@ export interface PersonalRunAccess {
   /** `agent.invoke`: only the person who owns the unrevoked agent. Throws the policy's 404/403. */
   requireInvoke(principal: Principal, agentId: string, options?: { lock?: boolean }): Promise<{ workspaceId: string }>;
   canInvoke(principal: Principal, agentId: string, options?: { lock?: boolean }): Promise<boolean>;
-  canReadSketch(principal: Principal, sketchId: string, options?: { lock?: boolean }): Promise<boolean>;
   /**
    * AG-10: the space's AI switch (`lock` holds it `FOR SHARE`). `requireSpaceAi` throws SPACE_AI_OFF unless
    * AI is on there and, given an item's admission `epoch`, still at it; it returns the epoch a new run records.

@@ -117,9 +117,8 @@ export function normalizeSearch(query: Partial<SearchQuery> | null | undefined):
   let place: SearchPlan['place'] = null;
   if (query?.place) {
     const match = /^(project|dm):(.+)$/.exec(query.place);
-    if (query.place === 'private') place = { type: 'private' };
-    else if (match && UUID.test(match[2]!)) place = { type: match[1] as 'project' | 'dm', id: match[2]!.toLowerCase() };
-    else throw new InvalidInputError('Place must be project:<id>, dm:<id> or private', 'INVALID_PLACE');
+    if (match && UUID.test(match[2]!)) place = { type: match[1] as 'project' | 'dm', id: match[2]!.toLowerCase() };
+    else throw new InvalidInputError('Place must be project:<id> or dm:<id>', 'INVALID_PLACE');
   }
   let author: SearchPlan['author'] = null;
   if (query?.author) {
@@ -135,7 +134,7 @@ export function normalizeSearch(query: Partial<SearchQuery> | null | undefined):
 
 /** What a cursor is sealed to besides the reader: the query and its filters, not the page size. */
 function cursorScope(search: NormalizedSearch) {
-  const place = search.place ? (search.place.type === 'private' ? 'private' : `${search.place.type}:${search.place.id}`) : '';
+  const place = search.place ? `${search.place.type}:${search.place.id}` : '';
   const author = search.author ? `${search.author.kind}:${search.author.id}` : '';
   return createHash('sha256').update(JSON.stringify([search.text, search.type ?? '', place, author])).digest('base64url');
 }

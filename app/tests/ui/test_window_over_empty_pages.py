@@ -3,7 +3,7 @@ painted over the Create window's space picker and title.
 
 Runs with the other tests/ui journeys through scripts/check_ui.sh against the running Compose app; FLUX_UI_BROWSER picks the engine
 (chromium by default, webkit too). The empty Wiki's New page is an ordinary primary Button with no menu class and no z-index. With the
-empty Wiki, Tasks and Map behind them, the Create window (each tab and New space) and the Search window have nothing of the page
+empty Wiki and Tasks behind them, the Create window (each tab and New space) and the Search window have nothing of the page
 painted over them: `elementFromPoint` over the window's box, its space picker and its title returns the
 window's own elements. Computer and phone widths, light and dark.
 """
@@ -25,7 +25,7 @@ UI_BROWSER = os.environ.get("FLUX_UI_BROWSER", "chromium")
 PASSWORD = "an empty page stays behind"
 EMAIL = f"ola.layers+{int(time.time() * 1000)}@example.test"
 HEADERS = {"origin": ORIGIN, "content-type": "application/json"}
-PAGES = {"Wiki": "docs", "Tasks": "tasks", "Map": "map"}
+PAGES = {"Wiki": "docs", "Tasks": "tasks"}
 
 
 class WindowOverEmptyPages(unittest.TestCase):
@@ -45,7 +45,7 @@ class WindowOverEmptyPages(unittest.TestCase):
         assert response.status == 200, response.text()
         workspace = context.request.post("/api/v1/workspaces", data=json.dumps({"name": "Quiet company"}), headers=HEADERS)
         assert workspace.status == 201, workspace.text()
-        # A space with no page, no task and no map: the three empty states are the pages behind the windows.
+        # A space with no page and no task: the two empty states are the pages behind the windows.
         project = context.request.post(f"/api/v1/workspaces/{workspace.json()['id']}/projects", data=json.dumps({"name": "Quiet shelf", "visibility": "restricted"}), headers=HEADERS)
         assert project.status == 201, project.text()
         cls.ids = {"workspace": workspace.json()["id"], "project": project.json()["id"]}
@@ -127,16 +127,16 @@ class WindowOverEmptyPages(unittest.TestCase):
             page.evaluate("() => document.getElementById('probe-layer')?.remove()")
         self.assertEqual(layers_above(page, window), [], "and the window is whole again without it")
 
-    def test_02_the_create_window_is_whole_over_the_empty_wiki_tasks_and_map_on_the_computer(self) -> None:
+    def test_02_the_create_window_is_whole_over_the_empty_wiki_and_tasks_on_the_computer(self) -> None:
         page = self.page("dark", False)
         for behind in PAGES:
             with self.subTest(behind=behind):
                 self.open_page(page, behind)
                 press_shortcut(page, "c")
-                window = page.get_by_role("dialog", name=re.compile(r"^New (task|thought|decision|page|space)$"))
+                window = page.get_by_role("dialog", name=re.compile(r"^New (task|decision|page|space)$"))
                 expect(window).to_be_visible()
                 tabs = window.get_by_role("tablist", name="Create")
-                for kind in ("Task", "Thought", "Decision", "Page"):
+                for kind in ("Task", "Decision", "Page"):
                     tabs.get_by_role("tab", name=kind, exact=True).click()
                     expect(tabs.get_by_role("tab", name=kind, exact=True)).to_have_attribute("aria-selected", "true")
                     window = page.get_by_role("dialog", name=f"New {kind.lower()}")
@@ -156,18 +156,14 @@ class WindowOverEmptyPages(unittest.TestCase):
                 page.keyboard.press("Escape")
                 expect(page.get_by_role("dialog")).to_have_count(0)
 
-    def test_03_the_create_window_is_whole_over_the_empty_wiki_tasks_and_map_on_the_phone(self) -> None:
+    def test_03_the_create_window_is_whole_over_the_empty_wiki_and_tasks_on_the_phone(self) -> None:
         page = self.page("light", True)
         for behind in PAGES:
             with self.subTest(behind=behind):
                 self.open_page(page, behind)
-                if behind == "Map":
-                    # A space's Map tab is the map itself, empty or not: its one add is "Thought", so it has no "+" (#1424).
-                    expect(page.get_by_role("button", name="Create", exact=True)).to_have_count(0)
-                    continue
-                for kind in ("Task", "Thought", "Decision", "Page", "Space"):
+                for kind in ("Task", "Decision", "Page", "Space"):
                     page.get_by_role("button", name="Create", exact=True).tap()
-                    # The "+" opens Create on Task (#1438 point 8); the other four are its tabs.
+                    # The "+" opens Create on Task (#1438 point 8); the other three are its tabs.
                     expect(page.get_by_role("dialog", name="New task")).to_be_visible()
                     page.get_by_role("dialog", name="New task").get_by_role("tablist", name="Create").get_by_role("tab", name=kind, exact=True).tap()
                     window = page.get_by_role("dialog", name=f"New {kind.lower()}")

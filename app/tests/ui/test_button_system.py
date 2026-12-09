@@ -191,7 +191,6 @@ class ButtonSystem(unittest.TestCase):
             ("Home", "/", "Home"),
             ("Empty wiki", f"/projects/{self.ids['quiet']}/docs", "No pages yet"),
             ("Empty tasks", f"/projects/{self.ids['quiet']}/tasks", None),
-            ("Map", f"/projects/{self.ids['quiet']}/map", None),
             ("Conversation", f"/projects/{self.ids['busy']}", "Which probe goes in the north bed?"),
             ("Account", "/settings/account", None),
             ("Notifications", "/settings/notifications", None),

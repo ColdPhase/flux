@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { test } from 'node:test';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
-import type { Doc, LiveDocBootstrap, LiveMapBootstrap, WikiTextEnvelope } from '@flux/contracts';
+import type { Doc, LiveDocBootstrap, WikiTextEnvelope } from '@flux/contracts';
 import { joinCompany } from '@flux/core';
 import { accessPorts } from '@flux/db';
 import { db } from './support/db.js';
@@ -79,10 +79,6 @@ test('normal install live ACK survives off/native refusal, re-enable recovery/Sa
       { body: { name: 'Normal collaboration', visibility: 'restricted' } }), 201) as { id: string };
     const doc = expectStatus(await browser.request('POST', `/api/v1/projects/${project.id}/docs`,
       { body: { title: 'Retained text', body: 'Saved version.' } }), 201) as Doc;
-    const map = expectStatus(await browser.request('POST', `/api/v1/workspaces/${ws!.id}/sketches`,
-      { body: { title: 'Normal live map', scope: 'project', projectId: project.id } }), 201) as { id: string };
-    const mapHead = expectStatus(await browser.request('GET', `/api/v1/sketches/${map.id}/live`), 200) as LiveMapBootstrap;
-    assert.equal(mapHead.resourceId, map.id); assert.equal(mapHead.canWrite, true);
     const head = expectStatus(await browser.request('GET', `/api/v1/docs/${doc.id}/live`), 200) as LiveDocBootstrap;
     Y.applyUpdate(document, Buffer.from(head.checkpoint, 'base64'));
     expectStatus(await browser.request('POST', `/api/v1/docs/${doc.id}/live/enroll`,
