@@ -47,7 +47,18 @@ const baseExportSchema = {
     },
     conversation: object({ id, createdBy: ref('actor'), createdAt: time, messages: list(ref('message')) }),
     docVersion: object({ version: count, title: text, body: text, url: nullable(text), reason: text, author: ref('actor'), createdAt: time }),
-    doc: object({ id, createdBy: ref('actor'), createdAt: time, currentVersion: count, parentId: nullable(id), position: { type: 'integer', minimum: 0 }, file: { type: 'string', pattern: '^docs/[^/]+\\.md$' }, versions: { ...list(ref('docVersion')), minItems: 1 } }),
+    doc: {
+      ...object({ id, createdBy: ref('actor'), createdAt: time, currentVersion: count, parentId: nullable(id), position: { type: 'integer', minimum: 0 }, file: { type: 'string', pattern: '^docs/[^/]+\\.md$' }, versions: { ...list(ref('docVersion')), minItems: 1 } }),
+      properties: { id, createdBy: ref('actor'), createdAt: time, currentVersion: count, parentId: nullable(id), position: { type: 'integer', minimum: 0 }, file: { type: 'string', pattern: '^docs/[^/]+\\.md$' }, versions: { ...list(ref('docVersion')), minItems: 1 },
+        comments: list(ref('docComment')) },
+    },
+    // C-85 (#1648): a thread of comments on a passage of the page; `author` null once that person is deleted.
+    docComment: object({ id, quote: text, startedOnVersion: count, removed: { type: 'boolean' }, author: nullable(ref('actor')), createdAt: time,
+      resolved: nullable(object({ by: nullable(ref('actor')), at: time })), messages: { ...list(ref('docCommentMessage')), minItems: 1 } }),
+    docCommentMessage: {
+      ...object({ id, author: nullable(ref('actor')), body: text, createdAt: time }),
+      properties: { id, author: nullable(ref('actor')), body: text, createdAt: time, via: text },
+    },
     thought: object({
       id, text, x: { type: 'integer' }, y: { type: 'integer' }, width: { type: 'integer' }, height: { type: 'integer' },
       shape: { enum: ['card', 'pill', 'circle'] }, createdBy: ref('actor'), version: count, createdAt: time,

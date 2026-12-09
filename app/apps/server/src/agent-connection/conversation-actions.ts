@@ -35,7 +35,7 @@ function send(connectionId: string, clientCommandId: string, { body, cite }: Age
  * The mark a local client's post carries: the client it came through, as its owner sees it ("Claude Code", "Codex", or the name of
  * another client), the same as the "via" of an answer posted with Show everyone.
  */
-async function clientMark(tx: Transaction, connectionId: string): Promise<string> {
+export async function clientMark(tx: Transaction, connectionId: string): Promise<string> {
   const connection = await assistantChangeRows(tx as DbExecutor).connection(connectionId);
   return (connection?.label ?? 'Agent client').replace(/ on this computer$/i, '').slice(0, 80);
 }

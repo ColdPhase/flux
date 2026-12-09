@@ -20,6 +20,15 @@ export interface GeneratorEvent {
   data: Record<string, unknown>;
 }
 
+export interface DocCommentMessageFacts {
+  messageId: string; commentId: string; docId: string; projectId: string; projectName: string; workspaceId: string;
+  /** The person who wrote it (null once deleted) and the local client that posted it for them (LC-2). */
+  authorId: string | null; via: string | null; body: string;
+  /** The passage's words, the thread's starter and who wrote in the thread before this message. */
+  quote: string; starterId: string | null; earlierAuthors: string[];
+  pageTitle: string; pageAuthorId: string | null;
+}
+
 export interface ProjectMessageFacts {
   attachmentCount?: number;
   id: string;
@@ -177,6 +186,8 @@ export interface NotificationFacts {
   /** Human user ids in the event's recorded audience (`event_audience`, decided at write time). */
   audience(eventId: string): Promise<string[]>;
   projectMessage(messageId: string): Promise<ProjectMessageFacts | null>;
+  /** A message of a comment thread on a Wiki page (C-85 (21)); null once it is gone. */
+  docCommentMessage?(messageId: string): Promise<DocCommentMessageFacts | null>;
   dmMessage(dmId: string, messageId: string): Promise<DmMessageFacts | null>;
   work(workId: string): Promise<WorkFacts | null>;
   decision(decisionId: string): Promise<ReviewFacts | null>;

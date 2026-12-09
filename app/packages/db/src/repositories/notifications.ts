@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { assistantChangeWords, assistantWorkChangeArgs, DM_NOTIFICATIONS_CHANGED_EVENT, GIVEN_TASKS_WINDOW_MS, messagePreview, PROJECT_NOTIFICATIONS_CHANGED_EVENT } from '@flux/contracts';
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
+import { docCommentRows } from './doc-comments.js';
 import { openRows } from '../sealing.js';
 import { assignmentNotificationActive, windowEvents, type TasksWindow } from './notification-lifecycle.js';
 import { notificationHiddenWhileAiOff } from './space-ai.js';
@@ -264,6 +265,11 @@ export function notificationFactRows(db: DbExecutor) {
       const rows = await db.select({ recipient: schema.eventAudience.recipient }).from(schema.eventAudience)
         .where(and(eq(schema.eventAudience.eventId, eventId), sql`${schema.eventAudience.recipient} LIKE 'human:%'`));
       return rows.map((row) => row.recipient.slice('human:'.length));
+    },
+    /** A message of a comment thread on a Wiki page (C-85 (21)), with its space's name. */
+    async docCommentMessage(messageId: string) {
+      const facts = await docCommentRows(db).noticeFacts(messageId);
+      return facts ? { ...facts, projectName: await projectName(facts.projectId) } : null;
     },
     async projectMessage(messageId: string) {
       const pm = schema.projectMessages;

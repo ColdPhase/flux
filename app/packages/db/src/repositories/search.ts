@@ -26,7 +26,7 @@ export type SearchExecutor = Pick<NodePgDatabase<typeof schema>, 'select' | 'exe
  * the former map's `sketch` and `thought` rows (C-75: nothing of a map is deleted), under their own `sketch:<id>` audience, which no
  * reader is given any more: no search reaches them.
  */
-export type SearchKindRow = 'project' | 'message' | 'dm_message' | 'doc' | 'file' | 'work' | 'decision' | 'person';
+export type SearchKindRow = 'project' | 'message' | 'dm_message' | 'doc' | 'comment' | 'file' | 'work' | 'decision' | 'person';
 type SearchKind = SearchKindRow;
 /** Highlighted text: plain and matched parts. */
 export type SearchTextRow = { text: string; match: boolean }[];

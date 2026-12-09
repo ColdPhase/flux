@@ -5,6 +5,7 @@ import type { TransactionEventSession } from '../work/transaction-events.js';
 import { markdownRenderer } from './markdown.js';
 import { eventPorts } from '../events.js';
 import { withTaskUseErrors } from '../work/task-use-errors.js';
+import { carryComments } from '../doc-comments/anchors.js';
 
 // Adapters that connect the core doc use cases (#112) to the access policy, the Drizzle rows,
 // the #101 link rows, the event log and the Markdown renderer. Core defines the ports (#46).
@@ -17,12 +18,20 @@ export function docPorts(tx: DbExecutor, events?: DocPorts['events']): DocPorts 
   return {
     access: policyWorkAccess(tx),
     docs: docRepository(tx),
-    live: docLiveVersions(tx),
+    live: commentCarrying(tx, docLiveVersions(tx)),
     work: workRepository(tx),
     events: events ?? { record: async (principal, workspaceId, kind, projectId, data) => { await recordEvent(eventPorts(tx), principal, workspaceId, kind, projectId, data); } },
     renderer: markdownRenderer,
     files: fileRows(tx),
   };
+}
+
+/** A native write's new generation of the page's shared text takes the comments' passages with it (C-85 (18)), in the same transaction. */
+function commentCarrying(tx: DbExecutor, live: ReturnType<typeof docLiveVersions>): ReturnType<typeof docLiveVersions> {
+  return { ...live, async rebindSaved(row, generation) {
+    await carryComments(tx, row.doc.id, row.current.body, generation);
+    await live.rebindSaved(row, generation);
+  } };
 }
 
 /** One transaction per use case; on an open transaction (an idempotency scope) it nests as a savepoint. */

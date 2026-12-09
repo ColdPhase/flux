@@ -398,7 +398,7 @@ grey-text "Import a Markdown file" at another height and weight, and a sign-in t
 - **A dialog's Cancel is `secondary`**, beside its one primary.
 - **Not an action button.** Some controls are not buttons of the system and draw themselves: a menu row, a whole row or card that
   opens something, the shell's own controls (the sidebar, the phone's bar), the composer's and a message's controls, an inline text
-  link, a chip, a dismiss cross. Each kind and its classes are listed in `app/tests/app/button-classes.json`.
+  link, a chip, a dismiss cross, a tool of the Wiki's format bar. Each kind and its classes are listed in `app/tests/app/button-classes.json`.
 - **A guard keeps it so.** `app/tests/app/button-system-core.test.ts` (a portable core test: it runs in `./scripts/check_application.sh` and in the pull-request check, with the other
   architecture rules) fails on a `<button>` that is neither a `ui-btn` or `ui-icon-btn`, nor of a role that is not an action (menu
   item, tab, radio, switch), nor one of the listed classes. It fails on `role="button"` on any other element and on a listed class
@@ -717,8 +717,8 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   AI switch and its **GitHub** row are all in the space's settings ([Spaces](#spaces)). It has no row for the sidebar:
   the sidebar folds with its own control and `[`, and the rail and the navigation button open it ([#1376](https://github.com/ColdPhase/flux/issues/1376)). There is no Agents view, no Focus, no goal and no "needs you" count. **⋯ is there only where it has rows** (#1424, #1460): Home, My tasks, an
   agent's chat on the computer and a page of Settings have none, so they show no ⋯ and no empty menu.
-- **One detail panel.** A task, a decision or a thread opens in the same right-hand panel, and the
-  conversation stays visible. Opening another object replaces the panel's content, with "‹ back".
+- **One detail panel.** A task, a decision, a thread or a Wiki page's comment opens in the same right-hand panel, and the
+  conversation stays visible. Its kind chip names what it shows: **Task**, **Decision**, **Thread**, **Comment** ([Wiki](#wiki)). Opening another object replaces the panel's content, with "‹ back".
   `Esc` closes it. It is **one card in one place on every computer and tablet view** (#1365): under the
   header, 10 px from the right edge and the window's bottom, in Conversation, Tasks and Wiki alike,
   and it never covers the header or a call's strip, so the name, the views, the faces, Call and ⋯ stay in
@@ -850,6 +850,16 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   `focusesOnOpen()`, `focusToWrite`, `focusOnOpen`), ESLint refuses a bare `autoFocus` on a text field, and
   `app/tests/ui/test_no_keyboard_on_touch.py` opens every screen, window and sheet on a touch phone and asserts that no editable element has
   focus until a tap.
+- **The Wiki's bar above the keyboard** (founder direction, Hubert, 2026-12-08, [#1710](https://github.com/ColdPhase/flux/issues/1710),
+  board 5). While the caret is in a Wiki page and the keyboard is up, a 52 px bar rides on the keyboard (placed with `visualViewport`):
+  `--el`, a `--line` hairline on top, 44 px buttons with 20 px icons in `--t1`: Bold, Italic, Strikethrough, Code, Link, Heading, List, a
+  `--line2` line, and **one end button**: **+** (Insert, #1709) at a caret, **Comment** while text is selected. At 390 px they all fit; at
+  320 px, or with large text, the format buttons scroll sideways inside the bar and the end button stays pinned at the right: the page never
+  scrolls sideways. **With a selection and no keyboard** (someone reading, or someone who may only comment) the same bar stands at the bottom
+  edge, above the home indicator, with only the buttons that person may use, so Comment is always one tap away. The bar goes when there is no
+  caret and no selection; the system's own selection menu is left as it is. A pressed button has the `--hov` fill. A tap on a commented
+  passage or its marker opens its thread as the sheet (the one sheet of the [detail panel](#computer)), and Comment opens the same sheet
+  with the passage quoted at the top and "Write a comment…" ready; the keyboard comes when the field is tapped.
 - **The edges follow the theme** (founder report, Hubert, 2026-11-19, #1544). On the phone the page is the whole screen: no raised card,
   so no inset hairline and none of the sidebar's colour at its edges, light or dark (a 1 px light frame showed around a dark screen). The
   strip an installed Android app shows under the page (the
@@ -902,6 +912,7 @@ inside a screen (the Create window), not for the views of a space.
 | `]` | Fold the Wiki's page tree |
 | `/` | In a Wiki page, at the start of a line or after a space: the insert menu ([Wiki](#wiki)) |
 | `Esc` | Close a panel or menu |
+| `Alt` `F10` | In a Wiki page with words selected: into the format bar (`←` `→` along it, `Esc` back to the words) |
 
 The keys show next to their actions in menus. In the Inbox, `R` on a decision opens Discuss (the decision's panel with the cursor in its "Write about this decision…", [A decision's discussion](#a-space-header-conversation-and-message-actions)) and on a blocked task its "Write to this task" (persona round 6: Shortcuts says so).
 
@@ -1347,7 +1358,8 @@ Founder pick, Hubert, 2026-11-10 ([#1247](https://github.com/ColdPhase/flux/issu
 renderer (`app/MessageText.tsx`) draws the words of a message in a space, a thread, a task's
 discussion, a direct message, an agent's chat and an assistant's answer. (A Markdown file is not a message: it reads as a Wiki page, #1663, § 6.) It
 draws a small subset, from the stored Markdown text, with existing tokens only; nothing else in
-a message is formatted and there is no formatting toolbar.
+a message is formatted and there is no formatting toolbar for a message. (A Wiki page has one, shown over a selection: [Wiki](#wiki),
+"The format bar".)
 
 | Typed | Drawn |
 | --- | --- |
@@ -2417,7 +2429,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 - **Deleting a page that has pages under it** moves them up one level, into its place in the tree, and the Delete dialog says so; nothing
   else is deleted with it.
 - **The row above the title:** "Saved · just now · Jonas is here too", the faces of people editing,
-  **Contents** (≡) and ⋯ (History, Copy link, Export, Import a Markdown file, Rename page, Move to…, Delete
+  **Contents** (≡) and ⋯ (History, Comments, Copy link, Export, Import a Markdown file, Rename page, Move to…, Delete
   page). Contents lists the page's headings and scrolls to the one you choose; with none it says
   "No headings yet". Rename page puts the caret in the title, where it is edited.
 - **⋯ › Export › This page** downloads the page as one `.md`; a page with pictures or files downloads a `.zip` instead (“This page and its
@@ -2470,6 +2482,43 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   column's width on the phone), 18 px from the block above. The editor, the reading view, History's comparison and an old version draw them
   the same way. The caption is the picture's own line of the text: the caret writes in it under the picture (Arrow Left and Right step over the picture's hidden marks onto its caption), and Backspace at its start
   selects the picture first, so a second Backspace removes it (Undo brings it back, and its file stays for History).
+- **The format bar** (founder direction, Hubert, 2026-12-08, [#1710](https://github.com/ColdPhase/flux/issues/1710), board 2;
+  [C-85](../../product/decisions.md)). Selecting words in the page (with the mouse, Shift and the arrows, or a double-click) shows the bar
+  above the selection, centred on it, or under it when there is no room above. It is the message actions' pill: `--el`, the pop shadow with
+  a `--line` inset, radius 12, 4 px inside, 32 px buttons with 16 px icons in `--t2`, and `--line2` lines between its groups: **Bold**,
+  **Italic**, **Strikethrough**, **Code** | **Link**, **Heading**, **List** | **Comment** (the icon and the word). It shows on mouse-up, never
+  while a drag is still selecting, and goes when the selection collapses, when typing replaces it, and on `Esc`, which keeps the selection.
+  - **Pressed:** a button is pressed (`aria-pressed`, the `--hov` fill) when the whole selection already has its mark, and pressing it takes
+    the mark off: exactly its markers, nothing else. A selection that is only partly marked gets the mark over all of it, with one pair of
+    markers. **Link** opens the link picker (⌘K: a page, a task, a decision, or a web address typed in its field) and links the selected words.
+    **Heading** and **List** turn each selected line into `## ` or `- `, and pressed they turn the lines back into text.
+  - **One form each:** `**text**`, `*text*`, `~~text~~` (struck through in the editor, the reader and History), `` `text` ``,
+    `[text](flux:doc/<id>)`, `[text](flux:work/<id>)` or `[text](https://…)`, `## ` and `- ` at a line's start. Comment writes nothing in the
+    Markdown. Each press is one change of the page's shared text, so it is one Undo step and a co-editor's typing in or beside the
+    selection is kept.
+  - **Who sees which buttons:** the formatting buttons only where the person may edit the page; **Comment** for everyone who may read it, so
+    a reader gets the bar with Comment alone. Inside a code block the bar has Comment only: code is only text.
+  - **Keys:** ⌘B, ⌘I and ⌘K work as before and the tooltips name them ("Bold · ⌘B"). `Alt F10` moves focus into the bar ([Keyboard](#keyboard-computer));
+    it is a `toolbar`, the arrow keys move along it, and `Esc` gives focus back to the words with the selection kept.
+- **Comments on a passage** (founder decision, Hubert, 2026-12-08, [#1648](https://github.com/ColdPhase/flux/issues/1648), board 4 and the
+  phone's 5 and 7; [C-85](../../product/decisions.md)). Select words and press **Comment** (the format bar's last button, the phone bar's end
+  button): the composer ("Write a comment…") opens in the one detail panel (the phone's sheet) with the passage quoted at the top. The first
+  message makes the thread; closing with nothing written leaves nothing behind.
+  - **In the page:** a commented passage has a quiet `--hov` fill and a fine 1.5 px underline at 22 % ink; right after it sits a small
+    **marker**: the comment icon and the number of messages in a 20 px pill, `--el` with a `--line2` hairline, 12 px `--t2`. The open
+    thread's passage and marker are drawn active: `--pick` with a `--t3` underline. A click or a tap on the passage or its marker opens the
+    thread. The marks never change the text, and the caret moves through them as through any word.
+  - **The thread** is the panel's card (chip **Comment**, "on <page title>", **Resolve** and ×): the quoted passage in a `--sub` block with
+    the 2 px `--line2` bar (a click scrolls the page to it), the messages as a thread's (faces, names, times, `--sub` bubbles, an agent's
+    answer with its Agent tag and its page chips) and "Write a reply…" at the bottom. `@` names people, as in a message.
+  - **On removed text:** when every word of the passage is deleted, the thread stays: its quote reads in `--t3` under "On removed text",
+    it is listed and answered as before, and the page draws no mark for it. Undo of that deletion brings the words back,
+    not the mark: the thread stays on removed text for everyone (C-85 (17)).
+  - **Resolve** (the thread's author and anyone who may edit the page) hides the fill and the marker. **⋯ › Comments** lists the page's
+    threads, open first, then resolved ones, each with its quote, its last message and who wrote it; a click opens the thread, and a
+    resolved thread has **Reopen** in its head where Resolve was.
+  - **Width (board 4):** at 1440 px the tree, the page and this panel are all open together and the page's text keeps 434 px. A comment
+    needs the page's shared text: with live editing off (the operator's opt-out) the Wiki has no Comment and draws no comments.
 - **The save line is calm** (founder check, Hubert 2026-11-17: it flickered and jumped at every key). What is typed is kept
   in the tab from the first key, so while the person writes the line keeps "Saved · just now" (its time moving on quietly) and
   never swaps to "Saving…" at a key. "Saving…" shows only once text has waited about a second with no save finished; a problem

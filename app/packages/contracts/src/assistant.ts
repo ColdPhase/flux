@@ -27,12 +27,12 @@ export const ATTACH_PICTURE_TOOL = 'flux_attach_image';
 export const VIEW_PICTURE_TOOL = 'flux_view_image';
 
 /**
- * The tools that post a message in a space's conversation. A run never gets them, whatever its Ask me first (F-036 AG-3 "Never
+ * The tools that post a message in a space's conversation, or in a comment thread on its page (C-85). A run never gets them, whatever its Ask me first (F-036 AG-3 "Never
  * possible: posting in a conversation with other people", AG-8, C-39; #1063): its answer goes only where Flux puts it, the asker's card
  * (which only their Show everyone posts), the task's discussion for a run on a task, or the agent's private chat. A local client, which
  * only its person prompts, keeps them (LC-2, LC-3) and goes through the same change path.
  */
-export const RUN_NEVER_POSTS = ['flux_start_conversation', 'flux_reply_in_conversation'] as const;
+export const RUN_NEVER_POSTS = ['flux_start_conversation', 'flux_reply_in_conversation', 'flux_reply_to_comment'] as const;
 
 /**
  * The exact Flux tools of one assistant run: every read tool the assistant is offered and, unless the run only reads (an answer to another
@@ -160,6 +160,7 @@ const PHRASES: Record<string, { phrase: string; verb: string; noun: string }> = 
   'doc.move': { phrase: 'move', verb: 'Move', noun: 'page' },
   'conversation.create': { phrase: 'post', verb: 'Post', noun: 'message' },
   'conversation.reply': { phrase: 'post', verb: 'Post', noun: 'message' },
+  'doc.comment.reply': { phrase: 'reply to', verb: 'Reply to', noun: 'comment' },
   'cowork.unit.create': { phrase: 'hand off', verb: 'Hand off', noun: 'task' },
   'cowork.unit.transfer': { phrase: 'hand over', verb: 'Hand over', noun: 'unit' },
   // A local client's own work, which waits under Ask me first (#1419).

@@ -544,6 +544,12 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
     case 'decision':
       for (const r of await rowsOf(db, 'project_decisions', sql`SELECT id, workspace_id, title, rationale FROM project_decisions WHERE id = ANY(${uuids(ids)})`)) found.set(String(r.id), { title: str(r.title), body: str(r.rationale) });
       break;
+    // C-85: a comment's message, opened as a message's words are.
+    case 'comment':
+      for (const r of await rowsOf(db, 'doc_comment_messages', sql`SELECT id, workspace_id, body FROM doc_comment_messages WHERE id = ANY(${uuids(rows.map((row) => row.doc_key.slice('comment:'.length)))})`)) {
+        found.set(`comment:${r.id}`, { title: '', body: str(r.body) });
+      }
+      break;
     // A file of an encrypted space is found by its name only (#1424 B, migration 0088): its row is the name's placeholder, never its text.
     case 'file':
       for (const r of await rowsOf(db, 'project_files', sql`SELECT id, workspace_id, name FROM project_files WHERE id = ANY(${uuids(ids)}) AND published_at IS NOT NULL`)) {
@@ -563,7 +569,7 @@ async function docsOf(db: DbExecutor, workspaceId: string, placeholders: Placeho
   for (const [kind, rows] of byKind) {
     const content = await contentOf(db, kind, rows);
     for (const row of rows) {
-      const found = content.get(kind === 'doc' ? `${row.object_id}:${row.version}` : row.object_id);
+      const found = content.get(kind === 'doc' ? `${row.object_id}:${row.version}` : kind === 'comment' ? row.doc_key : row.object_id);
       if (!found) continue;
       docs.push({ id: row.id, key: row.doc_key, kind: row.kind, audience: row.audience_key, workspaceId, projectId: row.project_id, objectId: row.object_id,
         parentId: row.parent_id, version: row.version, status: row.status,

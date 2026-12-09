@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 import { openRows } from '../sealing.js';
+import { docCommentRows } from './doc-comments.js';
 
 /**
  * Read rows of one project for the export (issue #123), already in the wire shape of
@@ -122,6 +123,9 @@ export function projectExportRows(db: DbExecutor) {
     conversations,
 
     async docs(projectId: string) {
+      // C-85 (#1648): a page carries its comment threads, only when it has any (every other page exports exactly as before).
+      const comments = await docCommentRows(db).ofProject(projectId);
+      const person = (id: string | null) => (id === null ? null : human(id));
       return (await versioned(projectId)).map(({ row, versions }) => ({
         // A doc and its versions may be agent-written under a standing grant (#152, migration 0043).
         id: row.id, createdBy: creator(row.createdBy, row.createdByAgentId), createdAt: iso(row.createdAt), currentVersion: row.currentVersion,
@@ -130,6 +134,12 @@ export function projectExportRows(db: DbExecutor) {
           version: version.version, title: version.title, body: version.body, url: version.url, reason: version.reason,
           author: creator(version.authorId, version.authorAgentId), createdAt: iso(version.createdAt),
         })),
+        ...(comments.get(row.id)?.length ? { comments: comments.get(row.id)!.map((thread) => ({
+          id: thread.id, quote: thread.quote, startedOnVersion: thread.startedVersion, removed: thread.removed, author: person(thread.authorId),
+          createdAt: iso(thread.createdAt), resolved: thread.resolved ? { by: person(thread.resolved.by), at: iso(thread.resolved.at) } : null,
+          messages: thread.messages.map((message) => ({ id: message.id, author: person(message.authorId), body: message.body,
+            ...(message.via ? { via: message.via } : {}), createdAt: iso(message.createdAt) })),
+        })) } : {}),
       }));
     },
 

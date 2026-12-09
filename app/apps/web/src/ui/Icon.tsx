@@ -99,6 +99,13 @@ const paths = {
   warning: <><path d="M8 2.4l6.2 10.8H1.8z" /><path d="M8 6.6v3" /><circle cx="8" cy="11.4" r=".8" fill="currentColor" stroke="none" /></>,
   code: <><rect x="1.5" y="2.5" width="13" height="11" rx="2.2" /><path d="M6.3 6.3L4.6 8l1.7 1.7M9.7 6.3L11.4 8 9.7 9.7" /></>,
   divider: <><path d="M2 8h12" /><path d="M5 4.5h6M5 11.5h6" opacity=".45" /></>,
+  // The Wiki's format bar and comments (#1710, #1648; the mockup's board 2 and 4).
+  comment: <path d="M2.5 3.3h11v7.2H7.2l-2.9 2.4v-2.4H2.5z" strokeLinejoin="round" />,
+  bold: <path d="M4.6 2.8h3.9a2.5 2.5 0 0 1 0 5H4.6zM4.6 7.8h4.6a2.6 2.6 0 0 1 0 5.2H4.6z" strokeWidth={1.7} strokeLinejoin="round" />,
+  italic: <path d="M7 3h5M4 13h5M10.2 3L6.8 13" />,
+  strike: <path d="M11.4 4.5C10.9 3.6 9.8 3 8.3 3 6.5 3 5.2 4 5.2 5.3c0 .9.5 1.5 1.5 2M2.5 8.2h11M10.6 9.6c.3.4.5.8.5 1.3 0 1.3-1.4 2.2-3.2 2.2-1.6 0-2.8-.6-3.3-1.6" />,
+  inlineCode: <path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" />,
+  resolve: <><circle cx="8" cy="8" r="6" /><path d="M5.4 8.2l1.8 1.8 3.4-3.7" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

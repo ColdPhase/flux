@@ -1,5 +1,5 @@
 import { redactedError } from '../encryption/redact.js';
-import { agentWords, decisionAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName, WAITING_TASKS_URL } from '@flux/contracts';
+import { agentWords, decisionAppPath, DOC_COMMENT_EVENTS, docCommentAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName, WAITING_TASKS_URL } from '@flux/contracts';
 import { randomUUID } from 'node:crypto';
 import type { NotificationReason } from '@flux/contracts';
 import type { JobRetryPolicy } from '../push/config.js';
@@ -214,6 +214,31 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
           aiOrigin: message.author.kind === 'agent' || !!message.via, who: authorId ? names.get(authorId) ?? 'Someone' : 'An agent', where: message.projectName,
           from: `${message.author.kind}:${message.author.id}`,
           ...(reason === 'question' || reason === 'mention' ? { thread: message.conversationId } : {}), ...(addressed && !named && !askedThis ? { answer: true } : {}) });
+      }
+      return result;
+    }
+    case DOC_COMMENT_EVENTS.posted: {
+      // A message in a comment thread on a Wiki page (C-85 (21)): the people it names are asked or mentioned, as in a message; the thread's
+      // earlier writers and the page's author hear it as a reply. Only people who read the page now (the event's audience), never its writer.
+      const messageId = id(event.data.messageId);
+      const message = messageId && facts.docCommentMessage ? await facts.docCommentMessage(messageId) : null;
+      if (!message || message.projectId !== event.objectId) return [];
+      const people = [...audience].filter((userId) => userId !== message.authorId && reachable(userId));
+      if (!people.length) return [];
+      const names = await facts.names([...(message.authorId ? [message.authorId] : []), ...people]);
+      const writer = message.authorId ? names.get(message.authorId) ?? 'Someone' : 'Someone';
+      const author = viaName(writer, message.via);
+      const involved = new Set([message.starterId, message.pageAuthorId, ...message.earlierAuthors].filter((userId): userId is string => !!userId));
+      const page = quote(excerpt(message.pageTitle || 'Untitled', 60));
+      const url = docCommentAppPath(message.projectId, message.docId, message.commentId);
+      const result: Candidate[] = [];
+      for (const userId of people) {
+        const named = mentions(message.body, names.get(userId) ?? '');
+        const reason: NotificationReason | null = named ? (isQuestion(message.body) ? 'question' : 'mention') : involved.has(userId) ? 'reply' : null;
+        if (!reason) continue;
+        const title = reason === 'question' ? `${author} asked you on ${page}` : reason === 'mention' ? `${author} mentioned you on ${page}` : `${author} commented on ${page}`;
+        result.push({ userId, reason, source: { type: 'project', id: message.projectId }, title, body: excerpt(message.body, MESSAGE_WORDS), url,
+          aiOrigin: !!message.via, who: writer, where: message.projectName, ...(message.authorId ? { from: `human:${message.authorId}` } : {}) });
       }
       return result;
     }

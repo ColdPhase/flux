@@ -65,7 +65,7 @@ const refused = [
 ] as const;
 const content = [
   'workspaces', 'workspace_members', 'project_ai_policies', 'projects', 'project_grants', 'project_conversations',
-  'project_messages', 'message_references', 'message_pins', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
+  'project_messages', 'message_references', 'message_pins', 'doc_comments', 'doc_comment_messages', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
   'project_materials', 'project_material_versions', 'project_work_items', 'project_task_activity', 'project_task_updates', 'project_task_notices',
   'project_task_plan_intents', 'project_task_dependencies', 'project_task_discussions', 'project_decision_discussions', 'project_decision_resumptions', 'task_creation_undo_receipts', 'native_command_receipts',
   'project_decisions', 'project_object_links', 'sketches', 'sketch_thoughts',
@@ -128,6 +128,9 @@ export const SEALED_COLUMNS: Readonly<Record<string, SealedTable>> = Object.free
   table('project_task_activity', ['id'], { detail: 'json' }, 'S2a-2'),
   table('project_task_updates', ['id'], { reason: 'text' }, 'S2a-2'),
   table('project_decision_resumptions', ['decision_id', 'work_id'], { blocker: 'text' }, 'S2a-2'),
+  // C-85 (0120, #1648): a comment thread's quoted words and its messages, sealed like a message's words.
+  table('doc_comments', ['id'], { quote: 'text' }, 'S2a-2'),
+  table('doc_comment_messages', ['id'], { body: 'text' }, 'S2a-2'),
   table('project_task_plan_intents', ['project_id', 'material_id', 'material_version', 'intent_key'], { creation_fingerprint: 'digest' }, 'S2a-2'),
   table('task_creation_undo_receipts', ['project_id', 'actor_kind', 'actor_id', 'client_command_id'], { request_fingerprint: 'digest' }, 'S2a-2'),
   table('native_command_receipts', ['project_id', 'actor_kind', 'actor_id', 'operation', 'client_command_id'], { request_fingerprint: 'digest' }, 'S2a-2'),
@@ -162,6 +165,9 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   message_references: { kind: 'an enum (thought or message)' },
   // C-74 (0112, #1615): which message is pinned, by whom and when; never its words.
   message_pins: { pinned_by: 'a user id', run_part: 'an enum (prompt or answer)' },
+  // C-85 (0120, #1648): who started and resolved a comment thread and where its passage is: Yjs ids and an association, never its words.
+  doc_comments: { author_id: 'a user id', resolved_by: 'a user id', anchor_start: 'a Yjs relative position (a client id, a clock and an association; no text)', anchor_end: 'a Yjs relative position (a client id, a clock and an association; no text)' },
+  doc_comment_messages: { author_id: 'a user id', via: 'the name of the local client that posted for the author, as visible as a message\'s via (a client name is metadata)' },
   project_message_observations: { viewer_id: 'a user id' },
   dm_message_observations: { viewer_id: 'a user id' },
   dm_reads: { user_id: 'a user id' },

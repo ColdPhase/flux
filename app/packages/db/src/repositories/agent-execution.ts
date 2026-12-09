@@ -68,6 +68,13 @@ export function agentExecutionRows(tx: DbExecutor) {
           eq(table.workspaceId, workspaceId), eq(table.projectId, projectId))).for('share');
         return row?.version === condition.version;
       }
+      if (condition.kind === 'comment_message') {
+        // A comment's message is immutable; it must still exist in this project (and on the page the command targeted).
+        const table = schema.docCommentMessages;
+        const [row] = await tx.select({ id: table.id }).from(table).where(and(eq(table.id, condition.id), eq(table.workspaceId, workspaceId),
+          eq(table.projectId, projectId), containerId ? eq(table.docId, containerId) : undefined)).for('share');
+        return !!row;
+      }
       if (condition.kind === 'message') {
         // A project message is immutable; it must still exist in this project (and the targeted conversation).
         const table = schema.projectMessages;

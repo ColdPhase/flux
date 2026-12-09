@@ -85,7 +85,7 @@ const outsideRunPlace = () => new DomainError(403, 'OUTSIDE_RUN_PLACE', 'An assi
  * listed a tool for it (`RUN_NEVER_POSTS`); this refuses a run's post whatever brings it here, a call or an Approve of a saved one.
  * A local client's post (no run) goes on: its person prompts it (LC-2).
  */
-const POSTS: ReadonlySet<string> = new Set(['conversation.create', 'conversation.reply']);
+const POSTS: ReadonlySet<string> = new Set(['conversation.create', 'conversation.reply', 'doc.comment.reply']);
 const runPostsNowhere = () => new DomainError(403, 'RUN_POSTS_NOWHERE', 'An agent\'s run does not post in a conversation; its owner can post the answer with Show everyone');
 export const SKIPPED = 'ASSISTANT_CHANGE_SKIPPED';
 const isVersionConflict = (error: unknown) => error instanceof DomainError && error.status === 409
@@ -94,7 +94,7 @@ const isVersionConflict = (error: unknown) => error instanceof DomainError && er
 const OBJECT: Record<string, AssistantObjectType> = {
   'work.create': 'work', 'work.update': 'work', 'decision.propose': 'decision', 'doc.create': 'doc',
   'doc.update': 'doc', 'doc.delete': 'doc', 'doc.move': 'doc',
-  'conversation.create': 'message', 'conversation.reply': 'message', 'cowork.unit.create': 'work', 'cowork.unit.transfer': 'work', 'work.creation.revert': 'work', 'answer.picture.attach': 'picture',
+  'conversation.create': 'message', 'conversation.reply': 'message', 'doc.comment.reply': 'message', 'cowork.unit.create': 'work', 'cowork.unit.transfer': 'work', 'work.creation.revert': 'work', 'answer.picture.attach': 'picture',
   // #1437: a file on the run's answer, its own object type (migration 0077).
   'answer.file.attach': 'file',
 };
@@ -238,7 +238,8 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       return { ...base, undo: null, title: doc?.title ?? '', mine: ours(doc ?? null), maker: otherPerson(doc ?? null), removal: true,
         beforeVersion: typeof payload.expectedVersion === 'number' ? payload.expectedVersion : doc?.version ?? null };
     }
-    case 'conversation.create': case 'conversation.reply':
+    // A local client's answer in a comment thread is its owner's message there (LC-2): no change line on the page, no Undo.
+    case 'conversation.create': case 'conversation.reply': case 'doc.comment.reply':
       return { ...base, objectId: null, title: plainExcerpt(text((payload as { body?: unknown }).body)) };
     case 'answer.picture.attach': {
       // A picture for the run's own answer (#1217, C-59): the asker's alone until their Show everyone, so it is theirs; Undo removes it.

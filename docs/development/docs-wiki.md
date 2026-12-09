@@ -197,6 +197,49 @@ link to it, a message that cited it, a suggestion or a task plan item made from 
 carries the version the check read, so an edit that lands meanwhile is a version conflict and the page stays. Otherwise the Undo changes nothing
 and says "Changed since. Open it" or "Used since. Open it". The space's AI switch applies (as for any removal Undo).
 
+## Comments on a passage (C-85)
+
+[C-85](../product/decisions.md) (#1648, #1710; founder direction, Hubert, 2026-12-08). Select words in a page and press **Comment** in the
+format bar: the first message makes a thread on that passage. Everyone who may read the page starts and answers threads; the thread's author
+and anyone who may edit the page resolve and reopen them. Someone who cannot read the page gets `404 DOC_NOT_FOUND` (or
+`COMMENT_NOT_FOUND` for a thread), whatever they ask. A thread never changes the page's Markdown and never makes a version.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/v1/docs/:docId/comments` | The page's threads, newest first (at most 500), each with its messages and `canResolve` for the reader. |
+| `POST /api/v1/docs/:docId/comments` | `{ anchor, quote, body }` starts a thread: `201` with it. |
+| `POST /api/v1/doc-comments/:commentId/messages` | `{ body }` answers in it: `201` with the thread. |
+| `PUT /api/v1/doc-comments/:commentId/resolved` | `{ resolved }` resolves or reopens it; doing what is already done records nothing. |
+
+- **Anchor.** `anchor` is `{ generation, start, end }`: the page's shared-text generation and two Yjs relative positions (base64), the start
+  bound to the passage's first character and the end to its last (`assoc` -1), so typing at its edges stays outside it. A thread starts only
+  on the generation the room has now (`409 DOC_LIVE_GENERATION_CHANGED` otherwise: the editor asks to select the words again). The web
+  resolves the positions in its own replica of the room; when every word is deleted the two meet and the thread is **on removed text**.
+  Positions are read with `followUndoneDeletions` off, in the web and on the server: Undo of the deletion brings the words back as new
+  characters, which only the replica that undid could follow (yjs#638), so the thread stays on removed text for everyone alike.
+- **A native write** (`rebindSaved`: an agent's or the API's whole text, Add to docs, a restore without live editing) starts a new
+  generation. In the same transaction, with the head locked, `carryComments` (`apps/server/src/doc-comments/anchors.ts`) reads each placed
+  thread's passage in the old room, carries it into the new text with `textChanges` and `carryPassage` (contracts) and keeps it as two offsets
+  into the new generation's first text, which the server's replica writes as one insert, so the offsets name its characters when that room
+  opens. A passage that is not found has no place any more (`anchor: null`, `removed: true`). History's Restore with live editing writes only
+  the changes between the two texts, so passages the earlier version shares keep their place.
+- **Rows** (migration 0120): `doc_comments` (the thread: page, author, `quote`, `started_version`, the place, resolved) and
+  `doc_comment_messages` (author, `via` for a local client, `body`). Both cascade with the page; a deleted person empties the author, and the
+  thread names a former member. In an encrypted space `quote` and `body` are sealed like a message's words.
+- **Locks.** Starting, answering or resolving a thread takes what a save of the page takes, in the same order: the space's access rows, the
+  page's row (`FOR KEY SHARE`, where a save has `FOR UPDATE`), for a start the shared text's head (`FOR SHARE`), the thread's rows, and the
+  event last (its sequence lock). A thread that took the head before the page's row waited on a save the other way round (SQLSTATE 40P01).
+- **Events:** `project.doc_comment_posted.v1` (`{ docId, commentId, messageId }`) and `project.doc_comment_resolved.v1`
+  (`{ docId, commentId }`), object the space. The open page reads its threads again on them. A posted message makes the notices: the people
+  it names (`question` or `mention`), the thread's earlier writers and the page's author (`reply`); never its writer.
+- **Search:** each message is a `search_documents` row of kind `comment` (`doc_key` `comment:<messageId>`, the thread as its object, the page
+  as its parent, the space's audience); it opens the page with `?comment=<id>`.
+- **Agents:** `flux_get_doc` lists the page's open threads on its first page (the quote, the passage as it reads now or null, the
+  messages). `flux_reply_to_comment` (`doc.comment.reply`, postcondition `comment_message`) answers as the client's owner, marked via the
+  client (LC-2); no run has it (AG-3).
+- **Export:** a page with threads carries `comments` (EXT-2).
+- **Live editing off:** with `FLUX_LIVE_EDITING=off` there is no shared text to anchor to, so the Wiki has no Comment and draws none.
+
 ## Events
 
 A committed create, edit or section records exactly one project event in its transaction:
@@ -250,7 +293,7 @@ draws it since #869 and C-83: the sidebar, the page tree (`WikiTree.tsx`, `wiki-
   every save sent as the tab closed was refused, so it may be the only place the text still is.
 - **The row above the title**: "Saved · just now" (or "Saving…"), "Jonas is here too" and the faces
   of the people writing, **Contents** (≡: the headings, levels 1–3; choosing one scrolls to it,
-  smoothly unless motion is reduced; "No headings yet" without any) and **⋯** (History, Copy link,
+  smoothly unless motion is reduced; "No headings yet" without any) and **⋯** (History, Comments, Copy link,
   Export, Import a Markdown file, Rename page, Move to…, Delete page). The title is only the title: a click
   edits it in place, as Rename page does. "+ New page" names the page in place and opens it with the caret in
   its text. `/projects/:id/docs` opens the page last open in this tab, else the latest change; a space

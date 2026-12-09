@@ -7,13 +7,14 @@
  * applies the access policy inside the SQL before ranking, limiting and highlighting.
  */
 import { decisionAppPath, type WorkStatus } from './work.js';
+import { docCommentAppPath } from './doc-comments.js';
 
 import type { LockedWorkspaceRef } from './encryption.js';
 
 export const SEARCH_PATH = '/api/v1/search';
 
-/** What a result is. `dm_message` results belong to the `message` filter. */
-export type SearchKind = 'project' | 'message' | 'dm_message' | 'doc' | 'file' | 'work' | 'decision' | 'person';
+/** What a result is. `dm_message` results belong to the `message` filter and `comment` results (C-85) to `doc`. */
+export type SearchKind = 'project' | 'message' | 'dm_message' | 'doc' | 'comment' | 'file' | 'work' | 'decision' | 'person';
 
 /** Filter values of `type`: one kind, with project and direct messages together. */
 export type SearchFilterType = 'project' | 'message' | 'doc' | 'file' | 'work' | 'decision' | 'person';
@@ -48,6 +49,8 @@ export function searchTargetPath(target: SearchTarget): string {
     case 'dm_message': return `/dm/${target.dmId}#message-${target.messageId}`;
     // A match in the page as it is now opens the page itself, where it is read and edited; only an earlier version opens as a saved one (round 15).
     case 'doc': return `/projects/${target.projectId}/docs/${target.docId}${target.current ? '' : `/versions/${target.version}`}`;
+    // A comment on a page (C-85) opens the page with its thread open.
+    case 'doc_comment': return docCommentAppPath(target.projectId, target.docId, target.commentId);
     // A file (C-63) opens its message with its preview open, at the page that matched for a PDF.
     case 'file': return `/projects/${target.projectId}/conversations/${target.conversationId}?file=${target.fileId}${target.page ? `&page=${target.page}` : ''}#message-${target.messageId}`;
     // A file sent in a direct message (C-64 (3), #1590) opens its conversation at its message, with its preview open as a space's does.
@@ -88,6 +91,8 @@ export type SearchTarget =
   | { type: 'dm_message'; dmId: string; messageId: string }
   /** A doc (#112) at the version that matched; `current` when that is the page as it is now, which then opens itself. */
   | { type: 'doc'; projectId: string; docId: string; version: number; current?: true }
+  /** A thread of comments on a passage of a page (C-85): the page, with the thread open. */
+  | { type: 'doc_comment'; projectId: string; docId: string; commentId: string }
   /** A file someone sent (C-63): its message, with its preview open at `page` (a PDF's page where the match is). */
   | { type: 'file'; projectId: string; conversationId: string; messageId: string; fileId: string; page?: number }
   /** A file sent in a direct message (C-64 (3), #1590): its conversation, the message it was sent with and its preview, at `page` for a PDF. */

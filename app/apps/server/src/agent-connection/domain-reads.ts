@@ -1,14 +1,15 @@
 import type { AgentToolRegistrar, ToolCall } from './tool-registry.js';
 import { z } from 'zod';
-import { citeMark, docHeadings, type CiteKind } from '@flux/contracts';
+import { citeMark, docHeadings, viaName, type CiteKind } from '@flux/contracts';
 import { conversationUseCases, DomainError, getProject, NotFoundError } from '@flux/core';
-import { accessPorts, schema, type Database } from '@flux/db';
+import { accessPorts, docCommentRows, schema, type Database, type DbExecutor } from '@flux/db';
 import { eq } from 'drizzle-orm';
 import { conversationStore } from '../conversation/store.js';
 import { docUseCases } from '../docs/adapters.js';
 import { workUseCases } from '../work/adapters.js';
 import { taskDiscussionInTransaction } from '../work/task-discussions.js';
 import { withAgentConnection } from './context.js';
+import { currentPassages } from '../doc-comments/anchors.js';
 import { AUTHORS, messagesForAgents, withAgentLabels } from './authors.js';
 import { toolError, toolResult } from './tool-results.js';
 import { taskDiscussionSizes } from './search-reads.js';
@@ -124,14 +125,17 @@ export function registerAgentDomainReads(server: AgentToolRegistrar, db: Databas
     inputSchema: projectPage, annotations }, ({ projectId, ...query }, call) => result(call, projectId, async ({ tx, principal }) => citedItems('doc', await docUseCases(tx).listTree(principal, projectId, capped(call, query)))));
   server.registerTool('flux_get_doc', { title: 'Read project wiki text',
     description: 'Read a Wiki page in 20,000-character pages; continue with nextOffset and the same version. For a how, what or why question about the space, read the page that fits, '
-      + 'not only a search snippet. To cite it, copy its cite, or with a section from its sections (first page, in order) [doc:ID#2].',
+      + 'not only a search snippet. To cite it, copy its cite, or with a section from its sections (first page, in order) [doc:ID#2]. '
+      + 'The first page also lists the open comment threads on passages of the page (comments: the quoted words, the passage as it reads now or null when its words were deleted, the messages); answer one with flux_reply_to_comment.',
     inputSchema: z.object({ projectId: z.uuid(), id: z.uuid(), ...chunk }), annotations },
   ({ projectId, id, offset, version }, call) => result(call, projectId, async ({ tx, principal, requireObject }) => {
     await requireObject(projectId, 'doc', id);
     const { body, html: _html, ...doc } = await docUseCases(tx).getDoc(principal, id);
     void _html;
-    // The page's headings, as its Contents numbers them (C-62): an answer cites a section by its place in this list.
-    return { ...doc, cite: citeMark('doc', doc.id), ...(offset === 0 ? { sections: docHeadings(body).slice(0, SECTIONS_SHOWN) } : {}), ...textChunk(body, doc.version, offset, version, isRun(call)) };
+    // The page's headings, as its Contents numbers them (C-62): an answer cites a section by its place in this list. Its open comment threads
+    // (C-85 (23)) come on the first page too, each with the words its passage has now (null: on removed text).
+    return { ...doc, cite: citeMark('doc', doc.id), ...(offset === 0 ? { sections: docHeadings(body).slice(0, SECTIONS_SHOWN), ...await openComments(tx, doc.id) } : {}),
+      ...textChunk(body, doc.version, offset, version, isRun(call)) };
   }));
 
   server.registerTool('flux_list_conversations', { title: 'List project conversations', description: 'A page of project conversations.',
@@ -160,4 +164,14 @@ export function registerAgentDomainReads(server: AgentToolRegistrar, db: Databas
       return withAgentLabels(tx, task.projectId, workspaceId, { ...discussion, root, messages: await messagesForAgents(tx, task.projectId, discussion.messages) });
     });
   });
+}
+
+/** The page's open comment threads for an agent (C-85 (23)), newest first, at most 50: what was quoted, where it reads now, the messages. */
+async function openComments(tx: DbExecutor, docId: string) {
+  const threads = (await docCommentRows(tx).list(docId, 200)).filter((thread) => thread.resolvedAt === null).slice(0, 50);
+  if (!threads.length) return {};
+  const passages = await currentPassages(tx, docId, threads);
+  return { comments: threads.map((thread) => ({ id: thread.id, quote: thread.quote, passage: passages.get(thread.id) ?? null, startedOnVersion: thread.startedVersion,
+    messages: thread.messages.map((message) => ({ id: message.id, author: viaName(message.author.name, message.author.via),
+      body: message.body, at: message.createdAt.toISOString() })) })) };
 }

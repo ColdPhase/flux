@@ -125,7 +125,9 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
         { kind: principal.kind === 'agent' ? 'agent' : 'human', id: principal.id },
         ...audience, ...grants.map((grant) => grant.principal),
         ...conversations.flatMap((conversation) => [conversation.createdBy, ...conversation.messages.map((message) => message.author)]),
-        ...docs.flatMap((doc) => [doc.createdBy, ...doc.versions.map((version) => version.author)]),
+        ...docs.flatMap((doc) => [doc.createdBy, ...doc.versions.map((version) => version.author),
+          ...(doc.comments ?? []).flatMap((thread) => [thread.author, thread.resolved?.by ?? null, ...thread.messages.map((message) => message.author)])
+            .filter((actor): actor is ExportActor => actor !== null)]),
         ...sketches.flatMap((sketch) => [sketch.createdBy, ...sketch.thoughts.map((thought) => thought.createdBy)]),
         ...work.flatMap((item) => [item.createdBy, ...(item.owner ? [item.owner] : [])]),
         ...decisions.flatMap((item) => [item.proposedBy, ...(item.decidedBy ? [item.decidedBy] : [])]),
