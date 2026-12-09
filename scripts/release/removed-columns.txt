@@ -7,3 +7,5 @@ project_materials            client_mutation_id   0107       C-71 (#1508): the s
 project_materials            request_fingerprint  0107       C-71 (#1508): the saved sources' retry keys go with their API
 project_material_versions    client_mutation_id   0107       C-71 (#1508): the saved sources' retry keys go with their API
 project_material_versions    request_fingerprint  0107       C-71 (#1508): the saved sources' retry keys go with their API
+project_work_items           owner_user_id        0121       C-76 (#1669): a task has owners; each task's person owner is its first row of project_work_owners
+project_work_items           owner_agent_id       0121       C-76 (#1669): a task has owners; each task's agent owner is its first row of project_work_owners
