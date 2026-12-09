@@ -350,6 +350,14 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
   people among the owners and keeps the agents. A task made for other people, or the owner's task given to them, is theirs at once and
   each of them is told, as one for one person is ([#1656](https://github.com/ColdPhase/flux/issues/1656), AG-3); with Ask me first on it waits
   like every change.
+- **A task's checklist, priority, labels and parent are the agent's to use** ([C-89](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override),
+  [#1692](https://github.com/ColdPhase/flux/issues/1692), [#1693](https://github.com/ColdPhase/flux/issues/1693), [#1694](https://github.com/ColdPhase/flux/issues/1694),
+  founder direction, Hubert, 2026-12-08), with the rights of its owner and under Ask me first like every change (AG-3). `flux_get_work` and `flux_list_work` show a task's items
+  (id, words, done, who ticked and when), priority and labels; `flux_create_task` takes `priority`, `checklist` (the items' words) and `labels` (names of the space's labels);
+  `flux_update_task` takes `priority`, `labels` (names, replacing the task's) and `parentTaskId` (a task of the space; null makes it a task of its own); `flux_list_labels` and
+  `flux_create_label` (a name and a colour) read and make the space's labels, `flux_add_checklist_item` adds an item and `flux_tick_checklist_item` ticks or unticks one with the agent as
+  the ticker ("Ada's Planner"). An agent never renames or deletes a label and never edits or deletes an item: people do, in the panel and in Space settings. A tick is no message in the
+  task's discussion, so an agent that wants to say something says it there.
 - **No rule gives tasks away** (founder decision, Hubert, 2026-11-13, [#1419](https://github.com/ColdPhase/flux/issues/1419)
   item 8). A task assigned to a person stays with that person. To give it to one of their agents,
   the person adds it to the Owners field, where everyone sees it. The earlier setting "When someone

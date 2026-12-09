@@ -562,7 +562,12 @@ apart first, so a person's first agents differ at the size of a sidebar row (#13
 task's owner and discussion, Home, the Inbox and Settings › AI. It is the same for every reader: the owner's teammates see the agent in the colour its owner sees, because every read that names an agent carries it (#1528). It replaces "agent colours only in
 the Agents section" of the first Prostota canvas. The v0.2 screens draw Assistant in ink (`--inv`)
 and Planner, Reviewer and Jonas's Fieldbot in Teal, Indigo and Ochre. Kreska's lines take the
-colour, and the face fill is the same colour at 12%. Everything else is monochrome.
+colour, and the face fill is the same colour at 12%. Everything else is monochrome, with one more exception: **a task's labels** (C-89,
+[#1694](https://github.com/ColdPhase/flux/issues/1694), founder direction, Hubert, 2026-12-08) take a colour each from this same muted palette,
+seven of it: Teal, Indigo, Ochre, Clay, Sage and Plum from the table below, and **Grey** (`--t3`: light `#636363`, dark `#A1A1A1`); Rose is for
+agents only. A label is a pill with a 6 px dot in its colour and its name in `--t2` on the colour at 10 % (`color-mix` over the surface), 20 px high on a card
+and a List row, 22 px in the panel; the name carries the meaning, so the colour is never alone (principle 4), and `scripts/check_contrast.py` holds the
+name on every pill to the same APCA bound as `--t2` in both themes.
 
 | Name | Light | Dark |
 | --- | --- | --- |
@@ -2389,7 +2394,10 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   with their face (an agent's Kreska), their first name ("Ada (you)") and a × ("Remove Ada Kowalska as an owner"), and one more chip adds an
   owner: "No owner" with the person glyph while there is none, "+ Add owner" once there is one (beside "Add a date", a bare "Add" would not say what it adds). It opens the people of the space, then Your agents,
   without those already chosen, in the platform's picker as before (a sheet on the phone). A task for two people is one task with both.
-- **A new task is always To do, so Create has no Status** (#1424). The window's properties are Owners, Due and Link. A task that starts in
+- **Create's Task has Priority and Labels, and takes checklist items** (C-89, #1692 to #1694, founder direction, Hubert, 2026-12-08): after Owners come a **Priority** chip and a **Labels** chip (the same menu and
+  picker as the panel's rows; a sheet on the phone, and two rows in its properties card between Owners and Due), then Due and Link; under Details, **+ Add an item** takes the new task's checklist (one line per item,
+  Enter adds, the field stays open, each item with a ×). A label can be made in the picker, as in the panel. The task is made with all of them, so it opens in the panel with its checklist, its mark and its labels.
+- **A new task is always To do, so Create has no Status** (#1424). The window's properties are Owners, Priority, Labels, Due and Link. A task that starts in
   another state is changed in the panel that opens on it at once. **Blocked is one field** (#1438 point 12), in the task panel: its
   Status menu's Blocked adds one field, **Waiting for**, where a task used to ask twice (a person chip, then "What is it waiting
   for?"). Type the reason ("The permit") or pick someone from the list that opens under the field (the people of the space, the
@@ -2440,7 +2448,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   are, each with its count; the server pages the List in the same order, so a page never ends in the middle of a group that an
   earlier page started with other states between. A state that has no task has no group.
 - **Four columns**, the four states: To do, Doing, Blocked and Done, each with its glyph and count.
-  A card holds its title, its number, a due date when it has one, and its owners: one owner's face and name or an agent tag ("Ada's
+  A card holds its title, its labels (pills, under the title), then one line: the priority mark when it is not Normal, its number, a due date when
+  it has one, `☑ 2/5` when it has a checklist (C-89), and its owners: one owner's face and name or an agent tag ("Ada's
   Planner"); **several owners' faces side by side, 2 px apart, up to three, then "+2"** (never overlapped, the receipts' rule) (C-76, [#1669](https://github.com/ColdPhase/flux/issues/1669)), which
   assistive technology reads as one image, "Owners: Ada Kowalska (you), Jonas Berg, Kai Weber"; or "No owner". The List row shows the same faces.
   **"No owner" is the one word for a task nobody owns** (v0.2.1 personas round): Create's
@@ -2476,8 +2485,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   drawn the row is at the nearest edge of what is free, below the sticky controls and above the Undo toast; a focus the app moves to a row far outside the view
   scrolls nothing.
 - **The task panel**: "#4 · Rain barrel monitor", the title, its description, then Status, Owners (people, then
-  Your agents), Due and "In this task" (the people and their agents, owners among them), then subtasks ("1 of 2
-  done"), the one discussion and "Write about this task…".
+  Your agents), Priority, Labels, Due and "In this task" (the people and their agents, owners among them), then the Checklist
+  ("3 of 5"), the subtasks ("1 of 2 done"), the one discussion and "Write about this task…".
   **The description is Markdown, edited where it is read** (C-81, #1671): drawn as text with its line breaks and the same chips as a message (`#4`,
   `[[Page]]`, people), never as HTML (raw HTML shows as typed). A click on it or its "Edit description" opens the raw
   Markdown in a field that grows with the text (to half the window's height, then it scrolls) with Cancel and Save; Esc cancels, Ctrl/⌘+Enter or leaving
@@ -2487,7 +2496,11 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   its message field); it opens the same field in the description's place under the title. The history says "Kai changed the description".
   **Subtasks are added by hand** (C-81, #1670): under the list, "+ Add a subtask" opens a one-line field, Enter makes the subtask and the field
   stays for the next, Esc closes it. With no subtasks the section is that one quiet line. A subtask's panel has a "Part of" row (the task above it,
-  which opens; its menu sets another task or "Not part of a task") and no "+ Add a subtask": there is one level. New › Task has "Part of" beside Link. **Every discussion lists oldest first**, the newest at the bottom just
+  which opens; its menu sets another task or "Not part of a task") and no "+ Add a subtask": there is one level. **A task of its own that has
+  no subtasks has one more quiet line, "+ Part of a task…"**, which opens the same task menu as the "Part of" row and makes it a
+  subtask; a task with subtasks has neither the row nor the line (it cannot become one). **The history says it** (C-89, #1719's review): the subtask's
+  "Ada made this part of #4 Calibrate the probes", "Ada took this out of #4 …" or "Ada moved this from #4 … to #9 …", and the parent's "Ada added the
+  subtask #12 Compare the readings" or "Ada removed the subtask #12 …" (a subtask made with its parent, or taken back with Undo, writes the parent's line only). New › Task has "Part of" beside Link. **Every discussion lists oldest first**, the newest at the bottom just
   above the field, a task's as a decision's and as a conversation (founder decision, Hubert, 2026-11-15, round 8, [#1424](https://github.com/ColdPhase/flux/issues/1424)):
   "Show earlier" is at its top, and the newest stays in view as it arrives or is sent. **Both panels open the same way**
   (personas-34): a task's panel opens as a decision's does, with the discussion's newest line in view just above the field, as
@@ -2523,6 +2536,35 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   never drops the focus. A screen reader hears each chip as its name and the × as its action, and the change is said once ("Removed Kai Tanaka", "Added Jonas Berg").
   One owner reads the same as before: one chip. A line of the task's history names who each change added and removed ("Ada added Jonas as an
   owner", "Jonas left the task", "Ada's Planner handed it back to Ada").
+- **Checklist** (C-89, [#1692](https://github.com/ColdPhase/flux/issues/1692); founder direction, Hubert, 2026-12-08, mockup boards 2 and 6): it replaces "Done when", which
+  Flux never checked off. The panel's **Checklist** section sits between the rows and the subtasks. Its heading reads "Checklist" with "3 of 5" in `--t3` and a
+  thin progress bar (4 px, at most 120 px, `--hov` track, `--t1` fill) after it; with no items the section is one quiet line, **+ Add an item**. Each item is a row of
+  28 px (40 px on the phone) with a 16 px checkbox (20 px on the phone, 6 px radius, `--line2` edge; ticked, a `--inv` fill with a check) and its text: **a tap or
+  Space on the box ticks it**, and a ticked item reads in `--t2` with **who ticked it** at the right in `--t3` ("Jonas", "Ada's Planner"; the phone shows it in the
+  box's name for a screen reader, not in the row). The text is edited where it is read: a click (a tap) on it opens a one-line field with its
+  words, Enter saves, Esc cancels, leaving the field saves; with the field open a **×** at the right ("Delete item") removes the item, and on the computer the same × shows
+  while the row is hovered or has the focus. **+ Add an item** opens a one-line field, Enter adds the item and the field stays open for the next, Esc closes it, as
+  **+ Add a subtask** does. At most 20 items of 1 to 1,000 characters. Ticking writes no line in the task's discussion: the history says it ("Jonas ticked
+  “Dry one probe at 105 °C”", "Ada's Planner unticked …", "Ada added …", "Ada changed …", "Ada deleted …"). Every item change is made on the item as it is now, with no
+  version to match, so two people ticking at once both land; the card's `☑ 2/5` and the panel update live for everyone. A task whose creation was undone is read only.
+  A person's tick is theirs and an agent's is its own, named as its owners are ("Ada's Planner"). **Create's Task takes items** too: under Details, **+ Add an item** (one-line
+  field, Enter adds, the field stays open); each shows unticked with a × and is a checklist item of the new task. **A card and a List row show `☑ 2/5`**
+  (the check-in-a-box icon in `--t3`, done of all) when the task has items, after the due day, and nothing when it has none.
+- **Priority** (C-89, [#1693](https://github.com/ColdPhase/flux/issues/1693)): one field, `priority`: Urgent, High, **Normal** (the default) or Low. The panel's **Priority** row (between Owners and
+  Labels) shows the mark and the word and opens a menu of the four, each with its mark and its key **1 to 4** (a key cap on `--sub` at the right; Urgent 1, High 2, Normal 3, Low 4), the
+  chosen one with a check, and Normal says "· no mark on the card". The marks, 14 px, on a card, a List row and in the panel: **Urgent** a filled `--inv` rounded square (4 px) with a bold "!" in
+  `--oninv`; **High** three `--t1` bars of rising height; **Low** the same three bars with only the first in `--t3` and the other two in `--line2`; **Normal** nothing (the panel shows "Normal"
+  with a dash). Each mark has the name "Priority: Urgent" for a screen reader. **Priority is a mark and a filter; it never sorts a column** (the order in a column is the person's own, #1695).
+  Create's Task has a **Priority** chip beside Owners, Due and Link: "Priority" while Normal, the mark and its word once chosen, opening the same menu (a sheet on the phone, a row in its properties card).
+- **Labels** (C-89, [#1694](https://github.com/ColdPhase/flux/issues/1694)): labels belong to a space: a name of 1 to 40 characters, unique in the space whatever its case, and a colour. A task has 0 to 10. They are
+  pills (see [Agent colours](#agent-colours)) under the title on a card, in a List row's line and in the panel's **Labels** row, which ends with a 24 px **+**. The **+** (and Create's **Labels** chip) opens the
+  picker, a popover of 280 px (a sheet on the phone): a search field, the space's labels each with a checkbox, its colour dot and the number of tasks that have it (`--t3`), a tick adds it to the
+  task and unticking takes it off at once; when the search matches no label, one row, **+ Create label “Irrigation”**, opens a row of the seven colours (20 px dots, the chosen one ringed in `--t1`; Teal
+  first) and makes the label, which the task has at once. A line under it says "Labels belong to the space. Anyone in it can add one; rename or delete in Space settings." **A guest cannot create a label**
+  (they use the labels there are). **Space settings has a Labels section** for the space's admins, under People: each label as a row with its dot (a button that opens the seven colours), its name edited where it is read
+  (Enter saves, Esc cancels) and a **Delete** asked once in place ("Delete Hardware? It comes off 6 tasks."); deleting takes the label off every task and nothing else. A rename or a colour changes every pill at once.
+  The history says "Ada added the label Hardware" and "Ada took off the label Hardware".
+
 - **The link button stays** (founder decision, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438) point 13, amended by
   C-75 on 2026-12-08): Create's **+ From a message** is the only way to link a task to a message, so it is not removed or merged into another
   control. The panel's **Add to a thought** and its linked thoughts went with the map; a thought a task was made from before reads as its
