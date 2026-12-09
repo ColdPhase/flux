@@ -1,13 +1,19 @@
-import { useMatches } from 'react-router';
+import { useMemo } from 'react';
+import { useMatches, useRouteLoaderData } from 'react-router';
 import { plainMessageText, type Conversation, type ConversationRootWindow } from '@flux/contracts';
 import { Icon } from '../ui';
 import { useShellData } from '../app/data';
+import { PROJECT_THREAD_ROUTE, type ProjectViewData } from '../conversations/loader';
 import { audienceLine, useProjectShell } from './data';
 
-/** The Conversation tab's loader data: the open thread, if any, and the stream's newest roots (UI116-1). */
+/**
+ * The Conversation tab's reads: the open thread, if any (its own route, #1689), and the stream's newest roots (UI116-1). Null outside the
+ * conversation.
+ */
 export function useOpenConversation(): { conversation: Conversation | null; roots?: ConversationRootWindow } | null {
-  const match = useMatches().find((entry) => entry.loaderData && typeof entry.loaderData === 'object' && 'conversation' in entry.loaderData);
-  return (match?.loaderData as { conversation: Conversation | null; roots?: ConversationRootWindow } | undefined) ?? null;
+  const thread = useRouteLoaderData(PROJECT_THREAD_ROUTE) as Conversation | undefined;
+  const stream = useMatches().find((entry) => entry.loaderData && typeof entry.loaderData === 'object' && 'roots' in entry.loaderData)?.loaderData as ProjectViewData | undefined;
+  return useMemo(() => (stream ? { conversation: thread ?? null, roots: stream.roots } : null), [thread, stream]);
 }
 
 /**

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { DocMention, MessageFile } from '@flux/contracts';
-import { Link, Navigate, redirect, useLoaderData, useLocation, useNavigate, useSearchParams, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
+import { Link, redirect, useLoaderData, useLocation, useNavigate, useSearchParams, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
 import type { Doc, DocVersion, DocVersionSummary, LiveDocBootstrap } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { Button, Icon } from '../ui';
 import { Select, Option } from '../ui/Select';
 import { useShellData } from '../app/data';
+import { ReplaceWith } from '../place/redirect';
 import { useRegisterLiveHere } from '../live/LiveProvider';
 import { docUrl, getDoc, getLiveDoc, getVersion, listVersions } from './api';
 import { authorLabel, longDate, shortDate } from './format';
@@ -105,7 +106,7 @@ export function VersionPage() {
   // The current version is the page itself (round 15 new P2-4: Search's Wiki result opened "/versions/4", "You are reading a saved
   // version", although version 4 was the page): it opens the page, keeping where it was followed from and the section an answer cited
   // (C-62, `#section-2`), at whose heading the page opens.
-  if (!earlier) return <Navigate to={{ pathname: base, hash: location.hash }} replace state={location.state} />;
+  if (!earlier) return <ReplaceWith to={`${base}${location.hash}`} state={location.state} />;
   return (
     <ReadPage doc={doc} shown={shown} notice={(
       <p className="doc-notice doc-notice--version"><Icon name="undo" size={14} /><span>You are reading an earlier version. It stays as it was written.</span>

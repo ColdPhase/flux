@@ -1,0 +1,5 @@
+- A direct message opened from its link draws the time under each message in its final size from the first frame; it used to be drawn larger for about a second and the thread moved when the space conversation's styles arrived ([#1726](https://github.com/ColdPhase/flux/issues/1726)).
+- The linked-objects panel on a phone names the open thread in its context line again; opening a thread as its own route in v0.2.3 had left the line with the space's name only.
+- The Create window's rows keep their height when the form is taller than the phone's sheet: it scrolls, and a title of two lines shows both lines instead of losing the last 4 px of its second.
+- A Wiki card in a message, followed and then left with Back at once, no longer puts you on the page again: the redirects of a page by its id and of its current version, and the one that leads from a place that is gone to the nearest one you can open, do nothing once the address bar has left them.
+- The marks a message carries ("· edited", "via …") are styled with the message's own code, so a task's activity or a Wiki comment opened from a link does not draw them plain until the space conversation's styles arrive.

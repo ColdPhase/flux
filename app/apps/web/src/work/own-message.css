@@ -8,4 +8,3 @@
 .msg-edit__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .msg-edit__hint { color: var(--t3); font-size: var(--fs-md); }
 .msg-edit__ask { margin: 0; color: var(--t1); }
-.message-edited { color: var(--t3); }

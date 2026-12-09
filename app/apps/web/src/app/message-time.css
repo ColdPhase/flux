@@ -1,0 +1,19 @@
+/* The line under a message, wherever the message is read: a space's conversation, a direct message, a thread, a task's discussion. It is imported by
+   `MessageTime` (messageParts.tsx), not by one conversation's code, so it is there in the frame the first message is (#1726: a direct message opened
+   by its link drew this row in the page's 14 px for the first 1.3 s, until the space conversation's stylesheet arrived, and the thread then moved). */
+/* The line under the last message of a group (#1231): the time in the interface font, then the faces of who read it (receipt-faces.css). One row, the same height with or without faces. */
+.message-time { display: flex; align-items: center; gap: 8px; min-height: calc(var(--fs-xs) * 1.5); margin-top: 5px; color: var(--t3); font-size: var(--fs-xs); line-height: 1.5; }
+/* A `time` is interface text with tabular figures everywhere (ui.css); the one under a message also has normal figures (#1231, #1215, #1373). */
+.message-time time { font-variant-numeric: normal; }
+
+/* The marks beside a message that other places draw too (a task's activity, a decision's discussion, the Wiki's comments), so they come with the
+   message's code and not with the space conversation's styles, which arrive a moment later. */
+/* "· edited" after the time. */
+.message-edited { color: var(--t3); }
+/* "Ada · via Assistant" (#842): the person posted an agent's answer with Show everyone. */
+.project-convo__via { margin-left: 6px; color: var(--t3); font-weight: 400; }
+.project-convo__via:first-child { margin-left: 0; }
+/* Not the time's tabular figures the message meta gives its other spans. */
+.project-convo__message-meta > .project-convo__via, .thread__root-meta > .project-convo__via { font-variant-numeric: normal; }
+/* After a name it reads "Jo Weber · via Assistant" (mockup AiPrivate). */
+strong + .project-convo__via::before, b + .project-convo__via::before { content: "· "; }

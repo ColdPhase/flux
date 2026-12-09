@@ -21,6 +21,9 @@
 /* Its foot: the 16 px under the last row, and, while more is below, a soft fade over what passes under the footer (One look: a window's list
    longer than the window fades at its end). At the end it lies under the last row, never over it. */
 .create__scroll::after { content: ""; position: sticky; bottom: 0; flex: none; height: 16px; margin-top: -10px; background: linear-gradient(transparent, var(--el)); pointer-events: none; }
+/* The rows of the window keep their height: a column taller than the window scrolls, it does not squeeze its fields to their minimum (a two-line title
+   lost its second line's last 4 px under the "Part of" row, a 44 px field with 48 px of text). */
+.create__scroll > * { flex-shrink: 0; }
 
 .create__place { position: relative; min-width: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 28px; padding: 4px 10px 4px 4px; border-radius: 10px; background: var(--sub); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-md); font-weight: 500; cursor: pointer; }
 .create__place:hover { background: var(--hov); }
