@@ -1,6 +1,8 @@
 
 /** Exact operations; an adapter advertises only the ones it actually implements. */
 export const AGENT_OPERATIONS = ['work.create', 'work.update', 'work.creation.revert', 'decision.propose',
+  // C-89 (#1692, #1694): an item added to a task's checklist or ticked, and a label made for the space; people rename and delete the labels.
+  'work.checklist.add', 'work.checklist.tick', 'label.create',
   'doc.create', 'doc.update', 'doc.delete', 'doc.move', 'conversation.create', 'conversation.reply',
   // C-85 (#1648): an answer in a comment thread on a page, posted as its owner by a local client (LC-2).
   'doc.comment.reply',
@@ -21,6 +23,7 @@ export type AgentPeerRequestClass = typeof AGENT_PEER_REQUEST_CLASSES[number];
 export const AGENT_OPERATION_CLASSES: Record<AgentOperation, readonly AgentPeerRequestClass[]> = {
   'work.create': ['execute', 'plan'], 'work.update': ['execute', 'plan'], 'work.creation.revert': ['execute', 'plan'],
   'decision.propose': ['execute', 'plan'],
+  'work.checklist.add': ['execute', 'plan'], 'work.checklist.tick': ['execute', 'plan'], 'label.create': ['execute', 'plan'],
   'doc.create': ['execute', 'plan'], 'doc.update': ['execute', 'plan'], 'doc.delete': ['execute', 'plan'], 'doc.move': ['execute', 'plan'],
   'conversation.create': ['execute', 'plan'], 'conversation.reply': ['execute', 'plan'], 'doc.comment.reply': ['execute', 'plan'],
   'cowork.claim': ['execute', 'review', 'plan'], 'cowork.renew': ['execute', 'review', 'plan'], 'cowork.release': ['execute', 'review', 'plan'],

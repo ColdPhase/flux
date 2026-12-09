@@ -78,7 +78,7 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
       await access.requireManage(principal, projectId);
       const project = await rows.project(projectId);
       if (!project) throw new NotFoundError('Space', 'PROJECT_NOT_FOUND');
-      const [audience, grants, roles, conversations, docs, sketches, work, decisions, links] = await Promise.all([
+      const [audience, grants, roles, conversations, docs, sketches, work, labels, decisions, links] = await Promise.all([
         access.audience(principal, projectId),
         rows.grants(projectId),
         rows.workspaceRoles(project.workspace.id),
@@ -86,6 +86,7 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
         rows.docs(projectId),
         rows.sketches(projectId),
         rows.work(projectId),
+        rows.labels(projectId),
         rows.decisions(projectId),
         rows.links(projectId),
       ]);
@@ -129,7 +130,8 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
           ...(doc.comments ?? []).flatMap((thread) => [thread.author, thread.resolved?.by ?? null, ...thread.messages.map((message) => message.author)])
             .filter((actor): actor is ExportActor => actor !== null)]),
         ...sketches.flatMap((sketch) => [sketch.createdBy, ...sketch.thoughts.map((thought) => thought.createdBy)]),
-        ...work.flatMap((item) => [item.createdBy, ...item.owners]),
+        ...work.flatMap((item) => [item.createdBy, ...item.owners, ...item.checklist.flatMap((entry) => entry.doneBy ? [entry.doneBy] : [])]),
+        ...labels.map((label) => label.createdBy),
         ...decisions.flatMap((item) => [item.proposedBy, ...(item.decidedBy ? [item.decidedBy] : [])]),
         ...exportedLinks.map((link) => link.createdBy),
       ];
@@ -156,6 +158,7 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
         docs: docs.map((doc) => ({ ...doc, file: `docs/${doc.id}.md` })),
         sketches,
         work,
+        labels,
         decisions,
         links: exportedLinks,
       };

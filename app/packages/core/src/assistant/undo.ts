@@ -26,7 +26,7 @@ export type UndoPlan =
 
 export interface UndoRecord { plan: UndoPlan; before: string | null; after: string | null }
 
-/** Equal as stored: a missing value is null, and lists (done-when, prerequisites) are equal item by item. */
+/** Equal as stored: a missing value is null, and lists (labels, prerequisites) are equal item by item. */
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
@@ -43,9 +43,9 @@ export function restorableFields(fields: Record<string, { before: unknown; after
 }
 
 const clip = (value: string, length = 60) => value.length > length ? `${value.slice(0, length - 1)}…` : value;
-/** What a field is called in the message when several changed ("done-when, prerequisites"). */
-const FIELD_NAMES: Record<string, string> = { criteria: 'done-when', dependencyIds: 'prerequisites', waitingFor: 'waiting-for', waitingOn: 'waiting-for', blocker: 'blocker', dropped: 'dropped', cameOfIt: 'what came of it', dueOn: 'due date' };
-const COUNTED: Record<string, string> = { criteria: 'done-when', dependencyIds: 'prerequisites' };
+/** What a field is called in the message when several changed ("priority, prerequisites"). */
+const FIELD_NAMES: Record<string, string> = { priority: 'priority', labelIds: 'labels', parentId: 'part-of', dependencyIds: 'prerequisites', waitingFor: 'waiting-for', waitingOn: 'waiting-for', blocker: 'blocker', dropped: 'dropped', cameOfIt: 'what came of it', dueOn: 'due date' };
+const COUNTED: Record<string, string> = { labelIds: 'labels', dependencyIds: 'prerequisites' };
 /**
  * "Probes" -> "Calibrate the probes" for one changed field; several fields read as their names. A list reads as how many
  * items it holds, and a person to wait for as `names` resolves them (an id is never shown).
@@ -55,9 +55,11 @@ export function fieldWords(fields: Record<string, { before: unknown; after: unkn
   if (keys.length === 1) {
     const key = keys[0]!; const only = fields[key]!;
     const show = (value: unknown) => {
-      if (Array.isArray(value)) return `${value.length ? value.length : 'no'} ${key === 'dependencyIds' && value.length === 1 ? 'prerequisite' : COUNTED[key] ?? 'items'}`;
+      if (Array.isArray(value)) return `${value.length ? value.length : 'no'} ${key === 'dependencyIds' && value.length === 1 ? 'prerequisite' : key === 'labelIds' && value.length === 1 ? 'label' : COUNTED[key] ?? 'items'}`;
       if (key === 'waitingFor') return typeof value === 'string' && value ? names.get(value) ?? 'someone' : 'no one';
       if (key === 'waitingOn') return typeof value === 'string' && value ? (value.startsWith('decision:') ? 'a decision' : 'a task') : 'nothing';
+      if (key === 'parentId') return typeof value === 'string' && value ? 'a task' : 'a task of its own';
+      if (key === 'priority') return typeof value === 'string' && value ? value : 'normal';
       if (key === 'dropped') return value === true ? 'dropped' : 'not dropped';
       if (key === 'dueOn') return typeof value === 'string' && value ? value : 'no due date';
       return typeof value === 'string' ? (value ? clip(value) : 'empty') : value === null || value === undefined ? 'empty' : clip(String(value));

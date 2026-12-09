@@ -1,8 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  CHECKLIST_LIMITS,
+  LABEL_LIMITS,
+  labelKey,
   removedName,
   WORK_LIMITS,
   waitingPhrase,
+  type AddChecklistItemCommand,
+  type ChangeChecklistItemCommand,
+  type CreateLabelCommand,
+  type SpaceLabel,
+  type SpaceLabels,
+  type TaskLabel,
+  type UpdateLabelCommand,
   type CreateObjectLinkCommand,
   type CreateWorkCommand,
   type Decision,
@@ -27,7 +37,7 @@ import {
 } from '@flux/contracts';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, RuleViolationError, VersionConflictError, SpaceAiOffError } from '../access/errors.js';
 import type { Principal } from '../principal.js';
-import type { ActorRef, DecisionRecord, NativeCommandReceipt, NoticeReach, ObjectLinkRecord, NewObjectLink, TaskChangeVia, TaskPlanRecord, WorkChanges, WorkPorts, WorkRecord, WorkRepository, WorkUnitOfWork } from './ports.js';
+import type { ActorRef, ChecklistRecord, DecisionRecord, LabelRecord, NativeCommandReceipt, NoticeReach, ObjectLinkRecord, NewObjectLink, TaskChangeVia, TaskPlanRecord, WorkChanges, WorkPorts, WorkRecord, WorkRepository, WorkUnitOfWork } from './ports.js';
 import { assertNoDependencyCycle, assertPrerequisitesMet, creationFingerprint, decidePlanIntent, directPrerequisiteIds, ELIGIBLE_STATUSES, ownersFingerprint,
   lockProjectGraphs, sortedIds } from './task-graph.js';
 import * as valid from './validation.js';
@@ -45,11 +55,11 @@ import { readTaskActivity } from './task-activity.js';
 // earlier one only marks the earlier one superseded (kept, with its reason). Flux never moves or
 // parks work because a decision changed: people decide about the tasks themselves (#871).
 //
-// Task plans (#152): a task carries criteria, direct same-project prerequisites and an optional
+// Task plans (#152): a task carries a checklist (C-89; first its "Done when" criteria), direct same-project prerequisites and an optional
 // immutable plan intent. Writers that touch the graph or an intent take their locks in one order:
 // project access rows -> the plan material row -> the command identity -> the project task-graph lock
 // -> the complete task rows in ascending id -> everything else. Starting or finishing a task needs every
-// prerequisite done. Nothing infers that listed criteria are satisfied.
+// prerequisite done. Nothing infers that ticked items finish a task, nor that finishing a task ticks its items.
 //
 // Explicit effects on a task's canonical thread (#154): an explicitly saved nonempty blocker and the
 // "what came of it" line contribute through the mandatory `ports.contributions` hook, inside the same unit
@@ -112,12 +122,13 @@ async function presenter(ports: WorkPorts, ids: string[], actors: (ActorRef | nu
   // Everyone a task or a decision names (its owner, the person it waits for, who made, proposed or accepted it) who is no longer in the company
   // says so where their name is shown: "Tomek Nowak (removed)" (personas-33; founder decision, Hubert, 2026-11-17, #1424).
   const humans = [...actors, ...ruleAuthors].filter((ref): ref is ActorRef => ref?.kind === 'human');
-  const [linksOf, names, planOf, waitingOn, gone] = await Promise.all([
+  const [linksOf, names, planOf, waitingOn, gone, labelsOf] = await Promise.all([
     linkReader(ports.work, ids),
     ports.work.names([...actors.filter((item): item is ActorRef => item !== null), ...ruleAuthors]),
     plans && ids.length ? ports.work.taskPlans(ids) : Promise.resolve(new Map<string, TaskPlanRecord>()),
     waits.length ? ports.work.waitingTargets(waits) : Promise.resolve(new Map<string, WaitingOn>()),
     humans.length && records.length && ports.work.formerMembers ? ports.work.formerMembers(records.map((record) => record.workspaceId), humans.map((ref) => ref.id)) : Promise.resolve(new Set<string>()),
+    plans && ids.length ? ports.work.labelsOf(ids) : Promise.resolve(new Map<string, TaskLabel[]>()),
   ]);
   /** A person who left the company of `workspaceId` or was removed from it is "Tomek Nowak (removed)" (`removedName`), so nothing is left with nobody. */
   const named = (ref: ActorRef, workspaceId?: string): NamedPrincipal => {
@@ -139,7 +150,9 @@ async function presenter(ports: WorkPorts, ids: string[], actors: (ActorRef | nu
     work: (record: WorkRecord): WorkItem => {
       const plan = planOf.get(record.id) ?? NO_PLAN;
       return {
-        ...base(record), number: record.number, title: record.title, outcome: record.outcome, criteria: record.criteria, status: record.status, blocker: record.blocker,
+        ...base(record), number: record.number, title: record.title, outcome: record.outcome, status: record.status, blocker: record.blocker,
+        checklist: record.checklist.map((item) => ({ id: item.id, text: item.text, done: item.done, doneBy: item.doneBy ? assignee(item.doneBy, record.workspaceId) : null, doneAt: item.doneAt })),
+        priority: record.priority, labels: labelsOf.get(record.id) ?? [],
         waitingFor: record.waitingFor ? assignee(record.waitingFor, record.workspaceId) : null,
         waitingOn: record.waitingOn ? waitingOn.get(`${record.waitingOn.kind}:${record.waitingOn.id}`) ?? null : null,
         dropped: record.dropped, cameOfIt: record.cameOfIt,
@@ -163,7 +176,7 @@ async function presenter(ports: WorkPorts, ids: string[], actors: (ActorRef | nu
 }
 
 const waitsOf = (records: WorkRecord[]) => records.flatMap((record) => record.waitingOn ? [record.waitingOn] : []);
-const workActors = (records: WorkRecord[]) => records.flatMap((record) => [...record.owners, record.waitingFor, record.createdBy, record.creationRevertedBy ?? null]);
+const workActors = (records: WorkRecord[]) => records.flatMap((record) => [...record.owners, record.waitingFor, record.createdBy, record.creationRevertedBy ?? null, ...record.checklist.map((item) => item.doneBy)]);
 const decisionActors = (records: DecisionRecord[]) => records.flatMap((record) => [record.proposedBy, record.decidedBy ? { kind: 'human' as const, id: record.decidedBy } : null]);
 
 async function presentWork(ports: WorkPorts, record: WorkRecord) {
@@ -217,6 +230,16 @@ async function requireParent(ports: WorkPorts, projectId: string, taskId: string
     throw new RuleViolationError('A subtask cannot have subtasks of its own', 'TASK_SUBTASK_DEPTH');
   }
   if (taskId && await ports.work.hasSubtasks(taskId)) throw new RuleViolationError('A task with subtasks cannot become a subtask', 'TASK_SUBTASK_DEPTH');
+}
+
+/**
+ * The labels a task is to have (#1694): every one is a label of this space, held with a share lock so that its deletion waits for the task's
+ * change (or the change finds it gone). A label of another space is exactly as missing as one that never was.
+ */
+async function requireLabels(ports: WorkPorts, projectId: string, ids: readonly string[]) {
+  if (!ids.length) return;
+  const found = await ports.work.labelsIn(projectId, ids, { lock: true });
+  if (found.length !== ids.length) throw new RuleViolationError('A label of this task is not part of this space', 'LABEL_NOT_FOUND');
 }
 
 /** Under the retained project graph: do not lock a guessed or foreign prerequisite. */
@@ -359,6 +382,33 @@ async function noticeOwners(ports: WorkPorts, first: { projectId: string; worksp
   };
 }
 
+/** A label whose name another label of the space has: the one that has it is named, so a caller can use it. */
+function labelNameTaken(taken: LabelRecord) {
+  const error = new ConflictError('A label of this space has this name', 'LABEL_NAME_TAKEN');
+  error.details = { labelId: taken.id, name: taken.name };
+  return error;
+}
+
+/** The label and its space's admin right: a label of a space the caller cannot see is as missing as one that never was. */
+async function managedLabel(ports: WorkPorts, principal: Principal, labelId: unknown) {
+  const missing = () => new NotFoundError('Label', 'LABEL_NOT_FOUND');
+  if (!valid.isId(labelId)) throw missing();
+  const found = await ports.work.findLabel(labelId.toLowerCase());
+  if (!found) throw missing();
+  let workspaceId: string;
+  try {
+    ({ workspaceId } = await ports.access.requireProject(principal, 'manage', found.projectId, { lock: true }));
+  } catch (error) {
+    if (error instanceof NotFoundError) throw missing();
+    throw error;
+  }
+  // The space's labels are taken in one order, so a rename and a create of the same space never wait on each other's names.
+  await ports.work.lockLabels(found.projectId);
+  const label = await ports.work.findLabel(found.id, { lock: true });
+  if (!label) throw missing();
+  return { label, workspaceId };
+}
+
 /**
  * The names of the people and agents a page of notices names, the person who left the company or was removed as "Tomek Nowak (removed)"
  * (founder decision, Hubert, 2026-11-17, #1424), and anyone the server has no name for as a former member or "Agent".
@@ -385,6 +435,26 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       return { items: await present(ports, items), total, ...window, limit: Math.max(window.limit, items.length) };
     });
   }
+  /**
+   * One change of a task's checklist, in the task's unit of work: the project's graph lock and the task row come first, as for every change
+   * of a task, then `change` computes the list from the one held. It returns null for a change that changes nothing, and nothing is written.
+   */
+  async function changeChecklist(principal: Principal, workId: string, change: (items: ChecklistRecord[]) => { items: ChecklistRecord[] } | null): Promise<WorkItem> {
+    const by = actor(principal);
+    return uow.run(async (ports) => {
+      const { id, projectId, workspaceId } = await authorized(ports, principal, 'work', workId, 'write');
+      await lockProjectGraphs(ports.work, [projectId]);
+      const fence = await ports.work.lockPreparedTaskUse([id]);
+      const current = (await ports.work.findWork(id, { lock: true }))!;
+      const next = change(current.checklist);
+      if (!next) return presentWork(ports, current);
+      const record = await ports.work.updateWork(id, { checklist: next.items }, by);
+      await fence.mark([id]);
+      await ports.events.record(principal, workspaceId, 'project.work_updated.v1', projectId, { workId: id });
+      return presentWork(ports, record);
+    });
+  }
+
   const presentWorks = async (ports: WorkPorts, items: WorkRecord[]) => { const view = await presenter(ports, items.map((i) => i.id), workActors(items), true, waitsOf(items), items); return items.map(view.work); };
   const presentDecisions = async (ports: WorkPorts, items: DecisionRecord[]) => { const view = await presenter(ports, items.map((i) => i.id), decisionActors(items), false, [], items); return items.map(view.decision); };
 
@@ -499,7 +569,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
 
     /**
      * Creates work in one action, e.g. from a message; the source is linked and stays where it is. With
-     * `criteria`, `dependencyIds` and a `planIntent` it is the one native planning command for people,
+     * a `checklist`, `priority`, `labelIds`, `dependencyIds` and a `planIntent` it is the one native planning command for people,
      * the API and (later) agents; see the lock order at the top of this file.
      */
     async createWork(principal: Principal, projectId: string, command: CreateWorkCommand): Promise<WorkItem> {
@@ -520,7 +590,9 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       const dueOn = valid.dueOn(command.dueOn ?? null);
       const sources = valid.refs(command.sources, valid.SOURCE_TYPES, 'sources');
       const related = valid.refs(command.related, valid.ANY_TYPES, 'related');
-      const criteria = valid.criteria(command.criteria);
+      const checklist = valid.checklist(command.checklist);
+      const priority = command.priority === undefined ? 'normal' as const : valid.priority(command.priority);
+      const labelIds = valid.labelIds(command.labelIds);
       const dependencyIds = valid.dependencyIds(command.dependencyIds);
       const planIntent = valid.planIntent(command.planIntent);
       // #841: a subtask is part of one task of this space; the parent does not wait for it.
@@ -528,9 +600,9 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       const clientCommandId = command.clientCommandId === undefined ? undefined : valid.id(command.clientCommandId, 'clientCommandId');
       // The retry fingerprint holds the plan fields only when present. The intent fingerprint is the canonical creation,
       // without retry identity.
-      const plan = { ...(criteria.length ? { criteria } : {}), ...(dependencyIds.length ? { dependencyIds } : {}), ...(planIntent ? { planIntent } : {}), ...(parent.length ? { parentId: parent[0]!.id } : {}) };
+      const plan = { ...(checklist.length ? { checklist } : {}), ...(priority !== 'normal' ? { priority } : {}), ...(labelIds.length ? { labelIds } : {}), ...(dependencyIds.length ? { dependencyIds } : {}), ...(planIntent ? { planIntent } : {}), ...(parent.length ? { parentId: parent[0]!.id } : {}) };
       const requestFingerprint = clientCommandId ? createHash('sha256').update(JSON.stringify({ title, outcome, status, blocker, ...ownersFingerprint(owners), ...(waitingFor ? { waitingFor } : {}), ...(waitingOn ? { waitingOn } : {}), ...(dueOn ? { dueOn } : {}), sources, related, ...plan })).digest('hex') : undefined;
-      const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owners, dueOn, sources, related, criteria, dependencyIds }) : undefined;
+      const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owners, dueOn, sources, related, checklist, dependencyIds }) : undefined;
       return uow.run(async (ports) => {
         const { workspaceId } = await ports.access.requireProject(principal, 'write', project, { lock: true });
         // The plan material's row lock precedes the command identity and the graph lock, like every source.
@@ -571,13 +643,15 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
           if (decision.kind === 'replay') return presentWork(ports, produced!);
         }
         await requireDependencyTargets(ports, project, dependencyIds);
+        await requireLabels(ports, project, labelIds);
         // A task that something waits for is in use (#868): its creation can no longer be undone from under the one that waits.
         const existingTargets = [...new Set([...dependencyIds, ...(waitingOn?.kind === 'task' ? [waitingOn.id] : []), ...await ports.work.taskUseTargets([...sources, ...related, ...parent])])].sort();
         const useFence = await ports.work.lockPreparedTaskUse(existingTargets);
         requireDependencyScope(useFence.projectIds, project);
 
         const scope = { workspaceId, projectId: project };
-        const record = await ports.work.insertWork({ id: randomUUID(), ...scope, title, outcome, status, blocker, waitingFor, waitingOn, dueOn, owners, createdBy: by, criteria, clientCommandId, requestFingerprint });
+        const record = await ports.work.insertWork({ id: randomUUID(), ...scope, title, outcome, status, blocker, waitingFor, waitingOn, dueOn, owners, createdBy: by, checklist: checklist.map((text) => ({ id: randomUUID(), text, done: false, doneBy: null, doneAt: null })), priority, clientCommandId, requestFingerprint });
+        if (labelIds.length) await ports.work.attachTaskLabels(scope, record.id, labelIds);
         // A brand-new task cannot be anyone's prerequisite yet, so these edges cannot close a cycle.
         if (dependencyIds.length) {
           await ports.work.replaceDependencies(scope, record.id, dependencyIds);
@@ -586,6 +660,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (planIntent) await ports.work.insertPlanIntent(scope, planIntent, { taskId: record.id, fingerprint: intentFingerprint!, taskVersion: record.version });
         const from = { type: 'work' as const, id: record.id };
         await ports.work.insertLinks([...linkRows(scope, from, 'source', sources, by), ...linkRows(scope, from, 'related', related, by), ...linkRows(scope, from, 'part_of', parent, by)]);
+        if (parent.length) await ports.work.noteSubtaskCreated(scope, record.id, parent[0]!.id, by);
         await ports.work.insertCreationNotice(record, sources);
         // Making a task from a question answers it (personas-28): it leaves the maker's Inbox, as a reply in its conversation would.
         const fromMessages = sources.filter((source) => source.type === 'message').map((source) => source.id);
@@ -631,11 +706,13 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       if (command.cameOfIt !== undefined) changes.cameOfIt = valid.cameOfIt(command.cameOfIt);
       if (command.dueOn !== undefined) changes.dueOn = valid.dueOn(command.dueOn);
       if (command.restore !== undefined && command.restore !== true) throw new InvalidInputError('restore can only be true');
-      if (command.criteria !== undefined) changes.criteria = valid.criteria(command.criteria);
+      if (command.priority !== undefined) changes.priority = valid.priority(command.priority);
+      // The labels the task is to have, as a whole (#1694); the items of its checklist change one at a time, never here (C-89).
+      const labelIds = command.labelIds === undefined ? undefined : valid.labelIds(command.labelIds);
       const dependencyIds = command.dependencyIds === undefined ? undefined : valid.dependencyIds(command.dependencyIds);
       // C-81: the task it is part of; null makes it a task of its own.
       const parentId = command.parentId === undefined ? undefined : command.parentId === null ? null : valid.id(command.parentId, 'parentId');
-      if (!Object.keys(changes).length && dependencyIds === undefined && parentId === undefined) throw new InvalidInputError('Nothing to change');
+      if (!Object.keys(changes).length && dependencyIds === undefined && parentId === undefined && labelIds === undefined) throw new InvalidInputError('Nothing to change');
       // Status and blocker are what a GitHub rule moves; changing either, also to the same value, overrides it.
       const overrides = command.status !== undefined || command.blocker !== undefined;
       const ruleRevision = command.expectedGithubRuleRevision;
@@ -651,7 +728,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         // Prerequisites are a set: their order is not part of the intent.
         const fingerprint = sha256({ operation: 'work.update', workId: id, expectedVersion: version, changes, ...(command.restore ? { restore: true } : {}),
           ...(ruleRevision !== undefined ? { expectedGithubRuleRevision: ruleRevision } : {}),
-          ...(dependencyIds !== undefined ? { dependencyIds: [...dependencyIds].sort() } : {}), ...(parentId !== undefined ? { parentId } : {}) });
+          ...(dependencyIds !== undefined ? { dependencyIds: [...dependencyIds].sort() } : {}), ...(parentId !== undefined ? { parentId } : {}), ...(labelIds !== undefined ? { labelIds } : {}) });
         if (clientCommandId) {
           // The command identity precedes every other lock below. An exact retry rechecks the current
           // authorization (above), the produced task state and the stored contributions, and writes nothing.
@@ -681,6 +758,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         await lockProjectGraphs(ports.work, [projectId]);
         if (dependencyIds !== undefined) await requireDependencyTargets(ports, projectId, dependencyIds);
         if (parentId) await requireParent(ports, projectId, id, parentId);
+        if (labelIds !== undefined) await requireLabels(ports, projectId, labelIds);
         const previous = await directPrerequisiteIds(ports.work, workspaceId, [id]);
         // Finishing a task resumes the tasks that wait for it (#868): they are found under the graph lock and locked with it.
         const waiters = changes.status === 'done' ? await ports.work.waiters({ kind: 'task', id }) : [];
@@ -730,6 +808,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (overrides && !FINISHED.has(nextStatus)) await ports.work.suspendGithubRule({ id, fromStatus: current.status, status: record.status, version: record.version });
         if (dependencyIds !== undefined) await ports.work.replaceDependencies({ workspaceId, projectId }, id, dependencyIds);
         if (parentId !== undefined) await ports.work.setParent({ workspaceId, projectId }, id, parentId, by);
+        if (labelIds !== undefined) await ports.work.setTaskLabels({ workspaceId, projectId }, id, labelIds, by);
         // The tasks that waited for this one can continue now that it is done (#868).
         if (record.status === 'done' && current.status !== 'done' && waiters.length)
           await resumeWaiting(ports, principal, by, waiters, (task) => task.waitingOn?.kind === 'task' && task.waitingOn.id === id,
@@ -757,6 +836,114 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (clientCommandId) await ports.work.recordNativeCommand({ workspaceId, projectId }, by,
           { operation: 'work.update', commandId: clientCommandId, fingerprint, object: { type: 'work', id, version: record.version }, messageIds });
         return view;
+      });
+    },
+
+    /**
+     * The checklist of a task changes one item at a time (#1692, C-89), never with the task's version: two people ticking two items at once
+     * both land, each on the list as it is when the task row is held. Ticking writes no line in the discussion; the history records it.
+     */
+    async addChecklistItem(principal: Principal, workId: string, command: AddChecklistItemCommand): Promise<WorkItem> {
+      if (!command || typeof command !== 'object') throw new InvalidInputError('Item is required');
+      const text = valid.checklistText(command.text);
+      const itemId = command.id === undefined ? randomUUID() : valid.id(command.id, 'id');
+      return changeChecklist(principal, workId, (items) => {
+        const same = items.find((item) => item.id === itemId);
+        // A retry of the same add (the same id and words) adds once; the same id with other words is another item's.
+        if (same) {
+          if (same.text !== text) throw new ConflictError('This item id is used by another item', 'CHECKLIST_ITEM_ID_TAKEN');
+          return null;
+        }
+        if (items.length >= CHECKLIST_LIMITS.items) throw new RuleViolationError(`A checklist has at most ${CHECKLIST_LIMITS.items} items`, 'CHECKLIST_FULL');
+        return { items: [...items, { id: itemId, text, done: false, doneBy: null, doneAt: null }] };
+      });
+    },
+
+    /** Changes the words of an item, or ticks it as the caller (an agent is named as its ticker) or unticks it. */
+    async changeChecklistItem(principal: Principal, workId: string, itemId: unknown, command: ChangeChecklistItemCommand): Promise<WorkItem> {
+      if (!command || typeof command !== 'object') throw new InvalidInputError('Change is required');
+      const wanted = valid.id(itemId, 'itemId');
+      const text = command.text === undefined ? undefined : valid.checklistText(command.text);
+      if (command.done !== undefined && typeof command.done !== 'boolean') throw new InvalidInputError('done must be true or false');
+      if (text === undefined && command.done === undefined) throw new InvalidInputError('Nothing to change');
+      const by = actor(principal);
+      return changeChecklist(principal, workId, (items) => {
+        const at = items.findIndex((item) => item.id === wanted);
+        if (at < 0) throw new NotFoundError('Checklist item', 'CHECKLIST_ITEM_NOT_FOUND');
+        const item = items[at]!;
+        const next: ChecklistRecord = {
+          ...item, ...(text !== undefined ? { text } : {}),
+          // Ticking a ticked item keeps its first ticker and time.
+          ...(command.done === true && !item.done ? { done: true, doneBy: by, doneAt: new Date().toISOString() } : {}),
+          ...(command.done === false && item.done ? { done: false, doneBy: null, doneAt: null } : {}),
+        };
+        return next.text === item.text && next.done === item.done ? null : { items: items.map((one, index) => index === at ? next : one) };
+      });
+    },
+
+    async removeChecklistItem(principal: Principal, workId: string, itemId: unknown): Promise<WorkItem> {
+      const wanted = valid.id(itemId, 'itemId');
+      return changeChecklist(principal, workId, (items) => {
+        if (!items.some((item) => item.id === wanted)) throw new NotFoundError('Checklist item', 'CHECKLIST_ITEM_NOT_FOUND');
+        return { items: items.filter((item) => item.id !== wanted) };
+      });
+    },
+
+    /** The labels of a space with how many tasks carry each, in the order they were made (#1694). */
+    async listLabels(principal: Principal, projectId: string): Promise<SpaceLabels> {
+      return uow.run(async (ports) => {
+        const project = valid.id(projectId, 'projectId');
+        await ports.access.requireProject(principal, 'read', project);
+        const [labels, counts] = await Promise.all([ports.work.listLabels(project), ports.work.labelCounts(project)]);
+        return { labels: labels.map((label) => ({ id: label.id, name: label.name, colour: label.colour, tasks: counts.get(label.id) ?? 0 })) };
+      });
+    },
+
+    /** Anyone who can change the space's tasks makes a label, a guest of the company not (#1694). Names are unique, whatever their case. */
+    async createLabel(principal: Principal, projectId: string, command: CreateLabelCommand): Promise<SpaceLabel> {
+      if (!command || typeof command !== 'object') throw new InvalidInputError('Label is required');
+      const name = valid.labelName(command.name);
+      const colour = valid.labelColour(command.colour);
+      const by = actor(principal);
+      return uow.run(async (ports) => {
+        const project = valid.id(projectId, 'projectId');
+        const { workspaceId, guest } = await ports.access.requireProject(principal, 'write', project, { lock: true });
+        if (guest) throw new ForbiddenError('A guest cannot create labels', 'LABEL_GUEST_FORBIDDEN');
+        // Names are compared in the application (an encrypted space's cannot be compared in SQL), under one lock per space.
+        await ports.work.lockLabels(project);
+        const labels = await ports.work.listLabels(project);
+        const taken = labels.find((label) => labelKey(label.name) === labelKey(name));
+        if (taken) throw labelNameTaken(taken);
+        if (labels.length >= LABEL_LIMITS.perSpace) throw new RuleViolationError(`A space has at most ${LABEL_LIMITS.perSpace} labels`, 'LABEL_LIMIT');
+        const label = await ports.work.insertLabel({ id: randomUUID(), workspaceId, projectId: project, name, colour, createdBy: by });
+        await ports.events.record(principal, workspaceId, 'project.work_updated.v1', project, { labelId: label.id });
+        return { id: label.id, name: label.name, colour: label.colour, tasks: 0 };
+      });
+    },
+
+    /** Renames or recolours a label (the space's admins, #1694): every task that carries it shows the new name. */
+    async updateLabel(principal: Principal, labelId: string, command: UpdateLabelCommand): Promise<SpaceLabel> {
+      if (!command || typeof command !== 'object') throw new InvalidInputError('Change is required');
+      const name = command.name === undefined ? undefined : valid.labelName(command.name);
+      const colour = command.colour === undefined ? undefined : valid.labelColour(command.colour);
+      if (name === undefined && colour === undefined) throw new InvalidInputError('Nothing to change');
+      return uow.run(async (ports) => {
+        const { label, workspaceId } = await managedLabel(ports, principal, labelId);
+        const labels = await ports.work.listLabels(label.projectId);
+        const taken = name === undefined ? undefined : labels.find((other) => other.id !== label.id && labelKey(other.name) === labelKey(name));
+        if (taken) throw labelNameTaken(taken);
+        const next = await ports.work.updateLabel(label.id, { ...(name !== undefined ? { name } : {}), ...(colour !== undefined ? { colour } : {}) });
+        await ports.events.record(principal, workspaceId, 'project.work_updated.v1', label.projectId, { labelId: label.id });
+        return { id: next.id, name: next.name, colour: next.colour, tasks: (await ports.work.labelCounts(label.projectId)).get(label.id) ?? 0 };
+      });
+    },
+
+    /** Deletes a label of the space (its admins): every task that had it loses it, and their versions do not move (#1694). */
+    async deleteLabel(principal: Principal, labelId: string): Promise<void> {
+      return uow.run(async (ports) => {
+        const { label, workspaceId } = await managedLabel(ports, principal, labelId);
+        await ports.work.deleteLabel(label.id);
+        await ports.events.record(principal, workspaceId, 'project.work_updated.v1', label.projectId, { labelId: label.id });
       });
     },
 

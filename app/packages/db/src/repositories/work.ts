@@ -6,6 +6,8 @@ import type { DbExecutor } from './push.js';
 import { referencedTaskIds } from './task-targets.js';
 import { taskUseRows } from './task-use.js';
 import { taskGraphRows } from './task-graph.js';
+import { taskLabelRows } from './task-labels.js';
+import { readChecklist, type StoredChecklistItem } from '../checklist.js';
 import { agentTaskRows } from './agent-tasks.js';
 import { openField, openRows, openRow, sealFor, sealOf, sealRow, sealsOf, type FieldSeal } from '../sealing.js';
 
@@ -63,7 +65,8 @@ export function toWorkRecord(row: WorkRow) {
     creationRevertedAt: row.creationRevertedAt, creationReversionNoticeId: row.creationReversionNoticeId,
     creationRevertedBy: row.creationRevertedByKind && row.creationRevertedById ? { kind: row.creationRevertedByKind, id: row.creationRevertedById } : null,
     owners: row.owners.map((owner) => ({ kind: owner.kind, id: owner.id })),
-    criteria: row.criteria,
+    checklist: readChecklist(row.id, row.criteria),
+    priority: row.priority,
     createdBy: { kind: row.createdByKind, id: row.createdById }, version: row.version, createdAt: row.createdAt, updatedAt: row.updatedAt,
   };
 }
@@ -114,11 +117,32 @@ async function writeOwners(db: DbExecutor, work: { id: string; workspaceId: stri
 }
 
 type ActivityRow = typeof schema.projectTaskActivity.$inferSelect;
+type LabelEntry = { id: string; name: string; colour: typeof schema.projectLabels.$inferSelect['colour'] };
 
-/** One entry for each of status, owner, due date, title and description that differs between the task before and after a change (#488). */
-async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWorkRecord> | null, after: ReturnType<typeof toWorkRecord>, by: Actor, via?: 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved', undoes = false) {
+type ActivityEntry = { kind: ActivityRow['kind']; detail: Record<string, unknown> };
+type ActivityVia = 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved';
+/** The kinds an Undo can take back when its change is the line's reverse (`from` and `to` that mirror each other). */
+const TAKEN_BACK = new Set<ActivityRow['kind']>(['status', 'owner', 'due', 'title', 'priority']);
+
+/** What one change of a task's checklist did to each item, one entry for every item that differs (C-89): added, ticked, unticked, changed, removed. */
+function checklistEntries(before: readonly StoredChecklistItem[], after: readonly StoredChecklistItem[]): ActivityEntry[] {
+  const entries: ActivityEntry[] = [];
+  const was = new Map(before.map((item) => [item.id, item]));
+  const now = new Set(after.map((item) => item.id));
+  for (const item of after) {
+    const earlier = was.get(item.id);
+    if (!earlier) entries.push({ kind: 'checklist', detail: { change: 'added', itemId: item.id, text: item.text } });
+    else if (earlier.text !== item.text) entries.push({ kind: 'checklist', detail: { change: 'changed', itemId: item.id, text: item.text, from: earlier.text } });
+    if (earlier && earlier.done !== item.done) entries.push({ kind: 'checklist', detail: { change: item.done ? 'ticked' : 'unticked', itemId: item.id, text: item.text } });
+  }
+  for (const item of before) if (!now.has(item.id)) entries.push({ kind: 'checklist', detail: { change: 'removed', itemId: item.id, text: item.text } });
+  return entries;
+}
+
+/** One entry for each of status, owner, due date, title, description, priority and checklist item that differs between the task before and after a change (#488). */
+async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWorkRecord> | null, after: ReturnType<typeof toWorkRecord>, by: Actor, via?: ActivityVia, undoes = false) {
   if (!before) return;
-  const entries: { kind: ActivityRow['kind']; detail: Record<string, unknown> }[] = [];
+  const entries: ActivityEntry[] = [];
   if (before.status !== after.status) {
     // What a move into Blocked said: the reason and the person waited for; nothing for any other state.
     const blocked = after.status === 'blocked';
@@ -133,18 +157,36 @@ async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWo
   if (before.title !== after.title) entries.push({ kind: 'title', detail: { from: before.title, to: after.title } });
   // That it changed, never the text: a description is long, and an encrypted space stores nothing more than before (C-81).
   if (before.outcome !== after.outcome) entries.push({ kind: 'description', detail: {} });
-  const seal = entries.length ? await sealOf(db, after.workspaceId, { write: true }) : null;
+  if (before.priority !== after.priority) entries.push({ kind: 'priority', detail: { from: before.priority, to: after.priority } });
+  entries.push(...checklistEntries(before.checklist, after.checklist));
+  await writeActivity(db, after, entries, by, via, undoes);
+}
+
+/** Keeps the entries of one change of a task (#488), sealed in an encrypted space, in the caller's transaction. */
+async function writeActivity(db: DbExecutor, task: { id: string; workspaceId: string; projectId: string }, entries: readonly ActivityEntry[], by: Actor, via?: ActivityVia, undoes = false) {
+  const seal = entries.length ? await sealOf(db, task.workspaceId, { write: true }) : null;
   for (const entry of entries) {
     // An Undo takes back the task's latest line of that kind when it is the change it undoes, by the same hand, as the conversation does with
     // its moves (personas-28): the change came to nothing, so the history keeps no "marked it done" and "marked it to do" for it.
-    if (undoes && entry.kind !== 'description' && await tookBack(db, after.id, entry, by)) continue;
+    if (undoes && TAKEN_BACK.has(entry.kind) && await tookBack(db, task.id, entry, by)) continue;
     const id = randomUUID();
     const detail = sealRow('project_task_activity', { id, detail: via ? { ...entry.detail, automation: via } : entry.detail }, seal!).detail;
     // clock_timestamp() (not the transaction's now()) keeps entries of one change in order and entries of changes that wait
     // for the same task row in the order they committed.
-    await db.insert(schema.projectTaskActivity).values({ id, workspaceId: after.workspaceId, projectId: after.projectId, workId: after.id,
+    await db.insert(schema.projectTaskActivity).values({ id, workspaceId: task.workspaceId, projectId: task.projectId, workId: task.id,
       kind: entry.kind, actorKind: by.kind, actorId: by.id, detail, createdAt: sql`clock_timestamp()` });
   }
+}
+
+/**
+ * A change of a task's "Part of" (C-81, C-89 (6)): the subtask's history says what it was part of and what it is now, the history of the task
+ * it left says it took it out and the history of the task it joined says it added it. Ids only; the number and title are read with the line.
+ */
+async function recordParentChange(db: DbExecutor, scope: { workspaceId: string; projectId: string }, taskId: string, from: string | null, to: string | null, by: Actor) {
+  if (from === to) return;
+  await writeActivity(db, { id: taskId, ...scope }, [{ kind: 'parent', detail: { from, to } }], by);
+  if (from) await writeActivity(db, { id: from, ...scope }, [{ kind: 'subtask', detail: { change: 'removed', taskId } }], by);
+  if (to) await writeActivity(db, { id: to, ...scope }, [{ kind: 'subtask', detail: { change: 'added', taskId } }], by);
 }
 
 /** Removes the task's latest activity line of `entry`'s kind when it is by `by` and went from what `entry` goes to, to what it comes from. */
@@ -199,6 +241,14 @@ function toActivityRecord(row: ActivityRow, position: string) {
     case 'due': return { ...common, kind: 'due' as const, from: detail.from as string | null, to: detail.to as string | null };
     case 'title': return { ...common, kind: 'title' as const, from: detail.from as string, to: detail.to as string };
     case 'description': return { ...common, kind: 'description' as const };
+    case 'priority': return { ...common, kind: 'priority' as const, from: detail.from as WorkRow['priority'], to: detail.to as WorkRow['priority'] };
+    case 'labels': { const labels = row.detail as { added?: LabelEntry[]; removed?: LabelEntry[] };
+      return { ...common, kind: 'labels' as const, added: labels.added ?? [], removed: labels.removed ?? [] }; }
+    case 'checklist': { const item = row.detail as { change: 'added' | 'ticked' | 'unticked' | 'changed' | 'removed'; itemId: string; text: string; from?: string };
+      return { ...common, kind: 'checklist' as const, change: item.change, itemId: item.itemId, text: item.text, ...(item.from !== undefined ? { from: item.from } : {}) }; }
+    // The tasks of a "Part of" line are ids: their number and title are read when the history is (C-89 (6)).
+    case 'parent': return { ...common, kind: 'parent' as const, from: (row.detail as { from?: string | null }).from ?? null, to: (row.detail as { to?: string | null }).to ?? null };
+    case 'subtask': { const line = row.detail as { change: 'added' | 'removed'; taskId: string }; return { ...common, kind: 'subtask' as const, change: line.change, taskId: line.taskId }; }
   }
 }
 
@@ -231,7 +281,7 @@ async function sealedWork(db: DbExecutor, id: string): Promise<WorkRow | null> {
  */
 const BASELINE_KEYS = ['title', 'outcome', 'status', 'blocker', 'criteria'] as const;
 function baselineOf(row: WorkRow) {
-  return { title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, criteria: row.criteria };
+  return { title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, criteria: readChecklist(row.id, row.criteria) };
 }
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
@@ -241,7 +291,9 @@ function baselineMatches(row: WorkRow): boolean {
   // A sealed baseline written before 0121 still holds the owner, which that migration could not remove (it cannot open it): only the
   // keys a baseline has now are compared.
   const stored = row.creationBaseline as Record<string, unknown>;
-  return canonical(Object.fromEntries(BASELINE_KEYS.map((key) => [key, stored[key]]))) === canonical(baselineOf(row));
+  // A baseline of an encrypted space written before 0122 holds its checklist as statements: read as items with the same ids, as the row is.
+  const earlier: Record<string, unknown> = { ...stored, criteria: readChecklist(row.id, stored.criteria) };
+  return canonical(Object.fromEntries(BASELINE_KEYS.map((key) => [key, earlier[key]]))) === canonical(baselineOf(row));
 }
 
 const TABLE_NAMES = new Map<unknown, string>([[w, 'project_work_items'], [d, 'project_decisions']]);
@@ -300,6 +352,7 @@ function ownedBy(userId: string) {
 export function workRows(db: DbExecutor) {
   return {
     ...taskGraphRows(db),
+    ...taskLabelRows(db),
     taskUseTargets: (refs: readonly { type: string; id: string }[]) => referencedTaskIds(db, refs),
     prepareTaskUse: taskUseRows(db).prepare,
     lockPreparedTaskUse: taskUseRows(db).lockPrepared,
@@ -363,6 +416,9 @@ export function workRows(db: DbExecutor) {
       const now = new Date();
       const [updated] = await db.update(w).set({ creationRevertedAt: now, creationRevertedByKind: by.kind, creationRevertedById: by.id,
         creationReversionNoticeId: noticeId, version: sql`${w.version} + 1`, updatedAt: now }).where(eq(w.id, work.id)).returning();
+      // A subtask taken back is no longer part of its parent: the parent's history says so (C-89 (6)).
+      const [part] = await db.select({ parent: l.toId }).from(l).where(and(eq(l.fromType, 'work'), eq(l.fromId, work.id), eq(l.role, 'part_of'), eq(l.toType, 'work'))).limit(1);
+      if (part) await writeActivity(db, { id: part.parent, workspaceId: work.workspaceId, projectId: work.projectId }, [{ kind: 'subtask', detail: { change: 'removed', taskId: work.id } }], by);
       await db.insert(schema.projectTaskNotices).values({ id: noticeId, workspaceId: work.workspaceId, projectId: work.projectId,
         workId: work.id, kind: 'task.creation_reverted', createdByKind: by.kind, createdById: by.id, sources: [], createdAt: now });
       await db.insert(schema.taskCreationUndoReceipts).values(await sealFor(db, 'task_creation_undo_receipts', work.workspaceId, { workspaceId: work.workspaceId,
@@ -460,12 +516,12 @@ export function workRows(db: DbExecutor) {
       const rows = await openedWorks(db, await db.select(workColumns).from(w).where(inArray(w.id, unique)));
       return new Map(rows.map((row) => [row.id, toWorkRecord(row)]));
     },
-    async insertWork(work: { id: string; workspaceId: string; projectId: string; title: string; outcome: string; status: WorkRow['status']; blocker: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dueOn?: string | null; owners: readonly Actor[]; createdBy: Actor; criteria?: string[]; clientCommandId?: string; requestFingerprint?: string }) {
+    async insertWork(work: { id: string; workspaceId: string; projectId: string; title: string; outcome: string; status: WorkRow['status']; blocker: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dueOn?: string | null; owners: readonly Actor[]; createdBy: Actor; checklist?: StoredChecklistItem[]; priority?: WorkRow['priority']; clientCommandId?: string; requestFingerprint?: string }) {
       const [row] = await db.insert(w).values(await sealFor(db, 'project_work_items', work.workspaceId, {
         id: work.id, workspaceId: work.workspaceId, projectId: work.projectId, title: work.title, outcome: work.outcome,
         status: work.status, blocker: work.blocker, waitingForUserId: work.waitingFor?.id ?? null,
         waitingForDecisionId: work.waitingOn?.kind === 'decision' ? work.waitingOn.id : null, waitingForWorkId: work.waitingOn?.kind === 'task' ? work.waitingOn.id : null, dueOn: work.dueOn ?? null, createdByKind: work.createdBy.kind, createdById: work.createdBy.id,
-        criteria: work.criteria ?? [], clientCommandId: work.clientCommandId ?? null, requestFingerprint: work.requestFingerprint ?? null,
+        criteria: work.checklist ?? [], priority: work.priority ?? 'normal', clientCommandId: work.clientCommandId ?? null, requestFingerprint: work.requestFingerprint ?? null,
       })).returning();
       await writeOwners(db, work, [], work.owners);
       // A task made for an agent is the server's to act on (#856): each agent among its owners takes it (#1669).
@@ -669,8 +725,8 @@ export function workRows(db: DbExecutor) {
         .where(and(eq(m.projectId, projectId), inArray(m.id, [...messageIds]), eq(m.authorId, userId), isNull(m.authorAgentId), isNull(m.removedAt))).limit(1);
       return found.length > 0;
     },
-    async updateWork(id: string, changes: { title?: string; outcome?: string; status?: WorkRow['status']; blocker?: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dropped?: boolean; cameOfIt?: string | null; dueOn?: string | null; owners?: readonly Actor[]; criteria?: string[] },
-      by: Actor, via?: 'github_rule' | 'agent_rule' | 'agent_unable' | 'agent_stopped' | 'agent_deleted' | 'wait_resolved', options: { undoes?: boolean } = {}) {
+    async updateWork(id: string, changes: { title?: string; outcome?: string; status?: WorkRow['status']; blocker?: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dropped?: boolean; cameOfIt?: string | null; dueOn?: string | null; owners?: readonly Actor[]; checklist?: StoredChecklistItem[]; priority?: WorkRow['priority'] },
+      by: Actor, via?: ActivityVia, options: { undoes?: boolean } = {}) {
       // Every path that changes a task ends here, so this is the one place its activity (#488) is kept: the row as it was,
       // then the change, then one entry per field that really differs, all in the caller's transaction. The caller holds the row.
       const [stored] = await db.select(workColumns).from(w).where(eq(w.id, id)).for('update');
@@ -679,7 +735,7 @@ export function workRows(db: DbExecutor) {
       const text = sealRow('project_work_items', {
         ...(changes.title !== undefined ? { title: changes.title } : {}),
         ...(changes.outcome !== undefined ? { outcome: changes.outcome } : {}),
-        ...(changes.criteria !== undefined ? { criteria: changes.criteria } : {}),
+        ...(changes.checklist !== undefined ? { criteria: changes.checklist } : {}),
         ...(changes.blocker !== undefined ? { blocker: changes.blocker } : {}),
         ...(changes.cameOfIt !== undefined ? { cameOfIt: changes.cameOfIt } : {}),
       }, seal, { id });
@@ -697,6 +753,7 @@ export function workRows(db: DbExecutor) {
         // A task that is not Done was not dropped and has nothing come of it.
         ...(changes.status !== undefined && changes.status !== 'done' ? { dropped: false, cameOfIt: null } : changes.dropped !== undefined ? { dropped: changes.dropped } : {}),
         ...(changes.dueOn !== undefined ? { dueOn: changes.dueOn } : {}),
+        ...(changes.priority !== undefined ? { priority: changes.priority } : {}),
         version: sql`${w.version} + 1`, updatedAt: new Date(),
       }).where(eq(w.id, id)).returning();
       // The owners are written with the task's version above, so a change of them alone is a versioned change of the task (#1669).
@@ -764,8 +821,30 @@ export function workRows(db: DbExecutor) {
     },
     /** Makes the task part of `parentId`, or a task of its own (null): its one `part_of` link is replaced. */
     async setParent(scope: { workspaceId: string; projectId: string }, taskId: string, parentId: string | null, by: Actor) {
+      const [was] = await db.select({ parent: l.toId }).from(l).where(and(eq(l.fromType, 'work'), eq(l.fromId, taskId), eq(l.role, 'part_of'), eq(l.toType, 'work'))).limit(1);
       await db.delete(l).where(and(eq(l.fromType, 'work'), eq(l.fromId, taskId), eq(l.role, 'part_of')));
       if (parentId) await db.insert(l).values({ id: randomUUID(), ...scope, role: 'part_of', fromType: 'work', fromId: taskId, toType: 'work', toId: parentId, createdByKind: by.kind, createdById: by.id });
+      await recordParentChange(db, scope, taskId, was?.parent ?? null, parentId, by);
+    },
+    /** The number and title (as they are now, opened) of these tasks: what a "Part of" line of the history names by id. */
+    async taskLines(ids: readonly string[]) {
+      const unique = [...new Set(ids)];
+      if (!unique.length) return new Map<string, { id: string; number: number; title: string }>();
+      const rows = await openRows(db, 'project_work_items', await db.select({ id: w.id, workspaceId: w.workspaceId, number: w.number, title: w.title }).from(w).where(inArray(w.id, unique)));
+      return new Map(rows.map((row) => [row.id, { id: row.id, number: row.number, title: row.title }]));
+    },
+    /** A task made as a subtask (its link is written with its other links): the parent's history and its own say so, as a change of "Part of" does. */
+    async noteSubtaskCreated(scope: { workspaceId: string; projectId: string }, taskId: string, parentId: string, by: Actor) {
+      await recordParentChange(db, scope, taskId, null, parentId, by);
+    },
+    /** Gives the task exactly these labels (#1694); the history says which were added and taken off. The caller holds the task row. */
+    async setTaskLabels(scope: { workspaceId: string; projectId: string }, taskId: string, labelIds: readonly string[], by: Actor) {
+      const change = await taskLabelRows(db).replaceTaskLabels(scope, taskId, labelIds);
+      if (change.added.length || change.removed.length) await writeActivity(db, { id: taskId, ...scope }, [{ kind: 'labels', detail: { ...change } }], by);
+    },
+    /** Gives a task made with labels those labels, without a history line (creation is not an entry). */
+    async attachTaskLabels(scope: { workspaceId: string; projectId: string }, taskId: string, labelIds: readonly string[]) {
+      await taskLabelRows(db).replaceTaskLabels(scope, taskId, labelIds);
     },
     async insertLinks(links: { id: string; workspaceId: string; projectId: string; role: LinkRow['role']; from: { type: LinkRow['fromType']; id: string }; to: Ref; createdBy: Actor }[]) {
       if (!links.length) return [];

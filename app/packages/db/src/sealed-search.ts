@@ -5,6 +5,7 @@ import { AUDIENCE_KEYS, type SearchAudienceRows, type SearchKindRow, type Search
 import type { DbExecutor } from './repositories/push.js';
 import { openRows, sealOf } from './sealing.js';
 import { cleanName } from './display-name.js';
+import { readChecklist } from './checklist.js';
 
 /**
  * Search in an encrypted workspace (F-030, #655, S2b; docs/product/encrypted-workspaces.md#search). PostgreSQL cannot index
@@ -536,9 +537,15 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
       break;
     }
     case 'work':
-      for (const r of await rowsOf(db, 'project_work_items', sql`SELECT id, workspace_id, number, title, outcome, blocker, creation_reverted_at IS NOT NULL AS reverted
+      // C-89: a task is also found by the words of its checklist and the names of its labels, opened as its title is.
+      const names = new Map<string, string[]>();
+      for (const r of await rowsOf(db, 'project_labels', sql`SELECT wl.work_id, l.id, l.workspace_id, l.name FROM project_work_labels wl JOIN project_labels l ON l.id = wl.label_id
+        WHERE wl.work_id = ANY(${uuids(ids)}) ORDER BY wl.position`)) names.set(String(r.work_id), [...(names.get(String(r.work_id)) ?? []), str(r.name)]);
+      for (const r of await rowsOf(db, 'project_work_items', sql`SELECT id, workspace_id, number, title, outcome, blocker, criteria, creation_reverted_at IS NOT NULL AS reverted
         FROM project_work_items WHERE id = ANY(${uuids(ids)})`)) {
-        found.set(String(r.id), { title: str(r.title), body: joined(`#${r.number}`, str(r.outcome) === '' ? null : r.outcome, r.blocker), number: Number(r.number), hidden: r.reverted === true });
+        const items = readChecklist(String(r.id), r.criteria).map((item) => item.text);
+        found.set(String(r.id), { title: str(r.title), body: joined(`#${r.number}`, str(r.outcome) === '' ? null : r.outcome, r.blocker, items.length ? items.join('\n') : null,
+          names.get(String(r.id))?.join('\n') ?? null), number: Number(r.number), hidden: r.reverted === true });
       }
       break;
     case 'decision':

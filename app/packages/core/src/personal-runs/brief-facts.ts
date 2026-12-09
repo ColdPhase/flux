@@ -40,7 +40,7 @@ export async function readBriefFacts(ports: PersonalRunPorts, run: RunRecord, br
   // A task run and an answer about a task are told the task, only when it is in the run's own space.
   const found = run.workId !== null && run.projectId !== null ? await ports.runs.taskBrief(run.workId) : null;
   const task: TaskFacts | null = found && found.projectId === run.projectId ? {
-    id: found.id, number: found.number, title: found.title, status: found.status, outcome: found.outcome, criteria: found.criteria,
+    id: found.id, number: found.number, title: found.title, status: found.status, outcome: found.outcome, checklist: found.checklist,
     dueOn: found.dueOn, blocker: found.blocker, prerequisites: found.prerequisites,
   } : null;
   // The name its owner knows a schedule by is the label its run was started with (`startBackground`).

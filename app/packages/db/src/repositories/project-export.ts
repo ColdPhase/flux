@@ -5,6 +5,8 @@ import type { DbExecutor } from './push.js';
 import { openRows } from '../sealing.js';
 import { docCommentRows } from './doc-comments.js';
 import { workColumns } from './work.js';
+import { taskLabelRows } from './task-labels.js';
+import { readChecklist } from '../checklist.js';
 
 /**
  * Read rows of one project for the export (issue #123), already in the wire shape of
@@ -169,6 +171,7 @@ export function projectExportRows(db: DbExecutor) {
       const rows = await openRows(db, 'project_work_items', await db.select(workColumns).from(w).where(eq(w.projectId, projectId)).orderBy(asc(w.createdAt), asc(w.id)));
       const notices = rows.length ? await db.select().from(schema.projectTaskNotices).where(eq(schema.projectTaskNotices.projectId, projectId))
         .orderBy(asc(schema.projectTaskNotices.createdAt), asc(schema.projectTaskNotices.id)) : [];
+      const labelIds = await taskLabelRows(db).labelsOf(rows.map((row) => row.id));
       return rows.map((row) => ({
         lifecycle: row.creationRevertedAt && row.creationRevertedByKind && row.creationRevertedById && row.creationReversionNoticeId
           ? { state: 'creation_reverted' as const, noticeId: row.creationReversionNoticeId, revertedAt: iso(row.creationRevertedAt), revertedBy: { kind: row.creationRevertedByKind, id: row.creationRevertedById } }
@@ -180,8 +183,18 @@ export function projectExportRows(db: DbExecutor) {
             createdBy: { kind: notice.createdByKind, id: notice.createdById }, sources: notice.sources, createdAt: iso(notice.createdAt) })) },
         id: row.id, number: row.number, title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, dropped: row.dropped, cameOfIt: row.cameOfIt,
         owners: row.owners.map((owner) => owner.kind === 'human' ? human(owner.id) : { kind: 'agent' as const, id: owner.id }),
+        priority: row.priority,
+        checklist: readChecklist(row.id, row.criteria).map((item) => ({ id: item.id, text: item.text, done: item.done, doneAt: item.doneAt,
+          doneBy: item.doneBy ? (item.doneBy.kind === 'human' ? human(item.doneBy.id) : { kind: 'agent' as const, id: item.doneBy.id }) : null })),
+        labelIds: (labelIds.get(row.id) ?? []).map((label) => label.id),
         createdBy: { kind: row.createdByKind, id: row.createdById }, version: row.version, createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt),
       }));
+    },
+
+    /** The space's labels (#1694), in the order they were made. */
+    async labels(projectId: string) {
+      return (await taskLabelRows(db).listLabels(projectId)).map((label) => ({ id: label.id, name: label.name, colour: label.colour,
+        createdBy: { kind: label.createdBy.kind, id: label.createdBy.id }, createdAt: iso(label.createdAt) }));
     },
 
     async decisions(projectId: string) {

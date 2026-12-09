@@ -7,6 +7,7 @@ import type {
   ProjectExportGrant,
   ProjectExportFile,
   ProjectExportGithubSources,
+  ProjectExportLabel,
   ProjectExportLink,
   ProjectExportSketch,
   ProjectExportWork,
@@ -35,6 +36,8 @@ export interface ProjectExportRows {
   /** Sketches shared with the project (scope `project`) only. */
   sketches(projectId: string): Promise<ProjectExportSketch[]>;
   work(projectId: string): Promise<ProjectExportWork[]>;
+  /** The space's labels (#1694), in the order they were made. */
+  labels(projectId: string): Promise<ProjectExportLabel[]>;
   decisions(projectId: string): Promise<ProjectExportDecision[]>;
   links(projectId: string): Promise<ProjectExportLink[]>;
   /** Display names keyed by `<kind>:<id>`. */

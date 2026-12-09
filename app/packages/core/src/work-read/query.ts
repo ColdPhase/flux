@@ -1,9 +1,9 @@
-import { WORK_GROUPS, WORK_READ_LIMITS, type LinkRole, type WorkGroup, type WorkObjectType } from '@flux/contracts';
+import { isTaskPriority, WORK_GROUPS, WORK_READ_LIMITS, type LinkRole, type TaskPriority, type WorkGroup, type WorkObjectType } from '@flux/contracts';
 import { InvalidInputError } from '../access/errors.js';
 
 /** Normalized read selectors owned by core; transport CSV/query strings never reach SQL. */
 export type WorkViewSelection =
-  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean }
+  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean; priority?: TaskPriority; labelId?: string }
   | { purpose: 'choices'; choice: 'accepted_decisions'; q: string }
   | { purpose: 'choices'; choice: 'open_work'; q: string; selected?: string }
   | { purpose: 'choices'; choice: 'doc_refs'; q: string; kind: WorkObjectType };
@@ -65,14 +65,20 @@ export function assertEmptyWorkReadQuery(query: URLSearchParams) { closed(query,
 export function parseWorkViewRead(query: URLSearchParams): WorkViewRead {
   const purpose = query.get('purpose') ?? 'tasks';
   if (purpose === 'tasks') {
-    closed(query, ['purpose', 'group', 'mine', 'kinds', 'limit', 'cursor']);
+    closed(query, ['purpose', 'group', 'mine', 'kinds', 'priority', 'labelId', 'limit', 'cursor']);
     const group = query.get('group') ?? 'all';
     if (group !== 'all' && !WORK_GROUPS.includes(group as WorkGroup)) return workReadInvalid('Unknown Tasks group');
     const mine = query.get('mine') ?? 'false';
     if (mine !== 'true' && mine !== 'false') return workReadInvalid('mine must be true or false');
     const kinds = query.get('kinds');
     if (kinds !== null && kinds !== 'work') return workReadInvalid('kinds must be work');
-    return { ...window(query), selection: { purpose, group: group as 'all' | WorkGroup, mine: mine === 'true', ...(kinds === 'work' ? { workOnly: true } : {}) } };
+    // C-89: tasks of one priority (#1693) or carrying one label of the space (#1694). Decisions have neither, so a filter lists tasks only.
+    const priority = query.get('priority');
+    if (priority !== null && !isTaskPriority(priority)) return workReadInvalid('Unknown priority');
+    const labelId = optionalId(query, 'labelId');
+    const filtered = priority !== null || labelId !== undefined;
+    return { ...window(query), selection: { purpose, group: group as 'all' | WorkGroup, mine: mine === 'true', ...(kinds === 'work' || filtered ? { workOnly: true } : {}),
+      ...(priority !== null ? { priority } : {}), ...(labelId !== undefined ? { labelId } : {}) } };
   }
   if (purpose !== 'choices') return workReadInvalid('Unknown read purpose');
   const choice = query.get('choice');

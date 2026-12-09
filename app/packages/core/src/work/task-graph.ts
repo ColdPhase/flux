@@ -142,7 +142,7 @@ export function decidePlanIntent(existing: PlanIntentRecord | null, fingerprint:
 const refKey = (ref: ObjectRef) => valid.refKey(ref);
 
 /**
- * The normalized creation: references and prerequisites are sets, criteria keep their order, and the
+ * The normalized creation: references and prerequisites are sets, the checklist's words keep their order, and the
  * retry identity and actor are not part of it. Two planners that decompose a plan into the same task
  * produce the same fingerprint.
  */
@@ -155,10 +155,11 @@ export function ownersFingerprint(owners: readonly PrincipalRef[]) {
 }
 
 export function creationFingerprint(creation: { title: string; outcome: string; status: WorkStatus; blocker: string | null;
-  owners: PrincipalRef[]; dueOn?: string | null; sources: ObjectRef[]; related: ObjectRef[]; criteria: string[]; dependencyIds: string[] }): string {
+  owners: PrincipalRef[]; dueOn?: string | null; sources: ObjectRef[]; related: ObjectRef[]; checklist: string[]; dependencyIds: string[] }): string {
   const by = (a: ObjectRef, b: ObjectRef) => refKey(a) < refKey(b) ? -1 : refKey(a) > refKey(b) ? 1 : 0;
   // A due date (#488) joins the canonical creation only when set, so every earlier stored fingerprint stays valid.
   return createHash('sha256').update(JSON.stringify({ title: creation.title, outcome: creation.outcome, status: creation.status,
     blocker: creation.blocker, ...ownersFingerprint(creation.owners), ...(creation.dueOn ? { dueOn: creation.dueOn } : {}), sources: [...creation.sources].sort(by), related: [...creation.related].sort(by),
-    criteria: creation.criteria, dependencyIds: [...creation.dependencyIds].sort() })).digest('hex');
+    // The words of the checklist, under the key the "Done when" list had, so a fingerprint stored before C-89 still matches the same creation.
+    criteria: creation.checklist, dependencyIds: [...creation.dependencyIds].sort() })).digest('hex');
 }

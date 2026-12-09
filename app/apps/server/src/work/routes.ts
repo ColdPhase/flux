@@ -1,6 +1,14 @@
 import { policyWorkAccess } from './access.js';
 import type { FastifyInstance } from 'fastify';
 import {
+  CHECKLIST_LIMITS,
+  LABEL_COLOURS,
+  LABEL_LIMITS,
+  TASK_PRIORITIES,
+  labelPath,
+  projectLabelsPath,
+  taskChecklistItemPath,
+  taskChecklistPath,
   taskCreationUndoPath,
   taskWaitingDonePath,
   type UndoTaskCreationCommand,
@@ -20,6 +28,10 @@ import {
   workspaceAssignedWorkPath,
   workspaceGivenWorkPath,
   type AcceptDecisionCommand,
+  type AddChecklistItemCommand,
+  type ChangeChecklistItemCommand,
+  type CreateLabelCommand,
+  type UpdateLabelCommand,
   type CreateObjectLinkCommand,
   type CreateWorkCommand,
   type PageQuery,
@@ -53,7 +65,10 @@ const version = { type: 'integer', minimum: 1 } as const;
 // A calendar date (#488). Core checks that the day exists and the year is 1970-9999; the schema fixes the type and size.
 const dueOn = { type: ['string', 'null'], maxLength: 10 } as const;
 // Plan fields (#152). Core trims and bounds them exactly; the schema only fixes their shape and size.
-const criteria = { type: 'array', maxItems: WORK_LIMITS.criteria, items: { type: 'string' } } as const;
+// A task's checklist is made with its items' words (C-89); the items then change one at a time. Core trims and bounds each exactly.
+const checklist = { type: 'array', maxItems: CHECKLIST_LIMITS.items, items: { type: 'string' } } as const;
+const priority = { type: 'string', enum: [...TASK_PRIORITIES] } as const;
+const labelIds = { type: 'array', maxItems: LABEL_LIMITS.perTask, items: { type: 'string' } } as const;
 const dependencyIds = { type: 'array', maxItems: WORK_LIMITS.dependencies, items: { type: 'string' } } as const;
 const planIntent = { type: ['object', 'null'], required: ['materialId', 'version', 'intentKey'], additionalProperties: false,
   properties: { materialId: { type: 'string' }, version: { type: 'integer' }, intentKey: { type: 'string' } } } as const;
@@ -65,7 +80,7 @@ const owners = { type: 'array', maxItems: WORK_LIMITS.owners, items: { type: 'ob
 const createWork = { type: 'object', required: ['title'], additionalProperties: false, properties: {
   title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owners, status, waitingFor: principalRef, waitingOn, dueOn,
   blocker: { type: 'string', maxLength: WORK_LIMITS.blocker }, sources: refs, related: refs, clientCommandId: { type: 'string', format: 'uuid' },
-  criteria, dependencyIds, planIntent, parentId: { type: 'string', format: 'uuid' },
+  checklist, priority, labelIds, dependencyIds, planIntent, parentId: { type: 'string', format: 'uuid' },
 } } as const;
 const updateWork = { type: 'object', additionalProperties: false, minProperties: 1, properties: {
   title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owners, status, waitingFor: principalRef, waitingOn, dropped: { type: 'boolean' }, cameOfIt: { type: ['string', 'null'], maxLength: 2000 }, dueOn,
@@ -73,10 +88,16 @@ const updateWork = { type: 'object', additionalProperties: false, minProperties:
   blocker: { type: ['string', 'null'], maxLength: WORK_LIMITS.blocker }, expectedVersion: version,
   expectedGithubRuleRevision: { type: 'integer', minimum: 0 },
   clientCommandId: { type: 'string', format: 'uuid' },
-  criteria, dependencyIds,
+  priority, labelIds, dependencyIds,
   // C-81: the task it is part of; null makes it a task of its own.
   parentId: { type: ['string', 'null'], format: 'uuid' },
 } } as const;
+const addItem = { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' }, id: { type: 'string', format: 'uuid' } } } as const;
+const changeItem = { type: 'object', additionalProperties: false, minProperties: 1, properties: { text: { type: 'string' }, done: { type: 'boolean' } } } as const;
+const createLabel = { type: 'object', required: ['name', 'colour'], additionalProperties: false,
+  properties: { name: { type: 'string' }, colour: { type: 'string', enum: [...LABEL_COLOURS] } } } as const;
+const updateLabel = { type: 'object', additionalProperties: false, minProperties: 1,
+  properties: { name: { type: 'string' }, colour: { type: 'string', enum: [...LABEL_COLOURS] } } } as const;
 const proposeDecision = { type: 'object', required: ['title'], additionalProperties: false, properties: {
   title, rationale: { type: 'string', maxLength: WORK_LIMITS.rationale }, supersedes: { type: 'string' }, sources: refs, affects: ids,
 } } as const;
@@ -175,6 +196,34 @@ export async function workRoutes(app: FastifyInstance, { db, sessions, storage }
       run: (actor, conn) => workUseCases(conn).updateWork(actor, request.params.workId, request.body, expectedVersion(request), undefined, { endsClientHold: true }),
       replay: projectReader,
     }));
+
+  // The items of a task's checklist (C-89): each is its own command, made on the list as it is now and carrying no version, so two ticks at once
+  // both land. They answer with the task, whose version they moved.
+  app.post<{ Params: { workId: string }; Body: AddChecklistItemCommand }>(taskChecklistPath(':workId'), { schema: { body: addItem } },
+    async (request, reply) => {
+      const item = await work.addChecklistItem(await principal(request), request.params.workId, request.body);
+      return reply.code(201).header('etag', versionEtag(item)).send(item);
+    });
+  app.patch<{ Params: { workId: string; itemId: string }; Body: ChangeChecklistItemCommand }>(taskChecklistItemPath(':workId', ':itemId'), { schema: { body: changeItem } },
+    async (request, reply) => {
+      const item = await work.changeChecklistItem(await principal(request), request.params.workId, request.params.itemId, request.body);
+      return reply.header('etag', versionEtag(item)).send(item);
+    });
+  app.delete<{ Params: { workId: string; itemId: string } }>(taskChecklistItemPath(':workId', ':itemId'), async (request, reply) => {
+    const item = await work.removeChecklistItem(await principal(request), request.params.workId, request.params.itemId);
+    return reply.header('etag', versionEtag(item)).send(item);
+  });
+
+  // The labels of a space (C-89): anyone who can change its tasks makes one (never a guest); renaming and deleting are its admins'.
+  app.get<{ Params: { projectId: string } }>(projectLabelsPath(':projectId'), async (request) => work.listLabels(await principal(request), request.params.projectId));
+  app.post<{ Params: { projectId: string }; Body: CreateLabelCommand }>(projectLabelsPath(':projectId'), { schema: { body: createLabel } },
+    async (request, reply) => reply.code(201).send(await work.createLabel(await principal(request), request.params.projectId, request.body)));
+  app.patch<{ Params: { labelId: string }; Body: UpdateLabelCommand }>(labelPath(':labelId'), { schema: { body: updateLabel } },
+    async (request) => work.updateLabel(await principal(request), request.params.labelId, request.body));
+  app.delete<{ Params: { labelId: string } }>(labelPath(':labelId'), async (request, reply) => {
+    await work.deleteLabel(await principal(request), request.params.labelId);
+    return reply.status(204).send();
+  });
 
   app.get<{ Params: { projectId: string }; Querystring: PageQuery }>(projectDecisionsPath(':projectId'), { schema: { querystring: page } },
     async (request) => work.listDecisions(await principal(request), request.params.projectId, request.query));
