@@ -398,6 +398,7 @@ class PlatformRows(LiveBase):
         outcome = {"answer": "cannot change the background" if unsupported else "blur made on the device", "knewBeforeTrying": known_beforehand,
                    "viewport": page.viewport_size}
         shot(page, f"live-platform-{row.name}-background-{'unsupported' if unsupported else 'blur'}")
+        print(f"\nbackground on {row.name}: {outcome}")
         # Put it back: Blur off where it can be, the sheet closed, the camera off (its light goes off), as the row found it.
         if not unsupported:
             if phone:
