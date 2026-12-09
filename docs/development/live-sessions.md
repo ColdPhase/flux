@@ -294,7 +294,7 @@ describes what people see, the placement decisions and the screenshots.
   quality, published tracks, device states and audio playback. It exposes a few verbs:
   connect, `setDevice`, hearing on or off, `startAudio`, disconnect and diagnostics.
   A connection made by a rejoin starts with every device off; a join starts them as the preview left them
-  (#1706): `media.ts` publishes the preview's own tracks (`adopt`), so there is no second capture. A device is
+  (#1706): `media.ts` publishes the preview's own tracks (`PreviewSession.take`), so there is no second capture. A device is
   `on` only after its track is published, and turning it off unpublishes and stops the capture.
 - `LiveProvider.tsx` holds one session per tab above the routes. It handles start or join
   (start joins an existing session at the same anchor instead of opening a second),

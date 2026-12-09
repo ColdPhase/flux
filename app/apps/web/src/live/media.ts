@@ -631,6 +631,8 @@ export class LiveMediaConnection {
     if (!track) return;
     // Unpublish and stop: a muted-but-captured device would keep the browser's recording light on.
     try { await this.room.localParticipant.unpublishTrack(track, true); } catch { track.stop(); }
+    // A camera turned off takes its background with it: frame times of a stopped capture say nothing about this device (#1708).
+    if (kind === 'camera' && track instanceof LocalVideoTrack) this.camera.release(track);
   }
 
   /** Stops a captured track and takes back its publication, if it has one: after the steps already waiting. */

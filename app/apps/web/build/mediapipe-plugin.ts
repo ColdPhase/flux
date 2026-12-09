@@ -9,8 +9,8 @@ import type { Plugin } from 'vite';
  * storage.googleapis.com. Flux fetches nothing from any other host, so the two files the SIMD build needs are copied from the pinned
  * `@mediapipe/tasks-vision` package into `assets/mediapipe-<version>/`, which is immutable (the version is the cache key). MediaPipe asks
  * for them by their own names from one directory (`FilesetResolver.forVisionTasks(directory)`), so they cannot carry a content hash.
- * The no-SIMD build is not served: a browser without WebAssembly SIMD is told it cannot change the background (`camera-support.ts`).
- * The model and the pictures are ordinary hashed assets imported by `camera-assets.ts`.
+ * The no-SIMD build is not served: a browser without WebAssembly SIMD is told it cannot change the background (`browserCanProcess` in `camera.ts`).
+ * The model and the pictures are ordinary hashed assets imported by `background.ts`.
  *
  * The app learns the directory from `__FLUX_MEDIAPIPE_DIR__`, defined here, so the version is written once: in the lockfile.
  * The development server answers the same URLs from node_modules.
