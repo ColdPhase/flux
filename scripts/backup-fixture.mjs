@@ -210,7 +210,7 @@ async function seed() {
   const file = await ada.bytes(`/api/v1/projects/${projectId}/files?uploadId=${ids()}&name=paired-backup.bin`, fileBytes);
   const thread = await ada.expect('POST', `/api/v1/projects/${projectId}/conversations`, { body: token('BACKUP-message'), attachmentIds: [file.id], clientMessageId: ids() });
   await jonas.expect('POST', `/api/v1/conversations/${thread.id}/messages`, { body: token('BACKUP-reply'), clientMessageId: ids() });
-  const work = await ada.expect('POST', `/api/v1/projects/${projectId}/work`, { title: token('BACKUP-work'), owner: { kind: 'human', id: jonasId }, sources: [{ type: 'message', id: thread.messages[0].id }] });
+  const work = await ada.expect('POST', `/api/v1/projects/${projectId}/work`, { title: token('BACKUP-work'), owners: [{ kind: 'human', id: jonasId }], sources: [{ type: 'message', id: thread.messages[0].id }] });
   const decision = await jonas.expect('POST', `/api/v1/projects/${projectId}/decisions`, { title: token('BACKUP-decision'), affects: [work.id] });
   await ada.expect('POST', `/api/v1/decisions/${decision.id}/accept`, {}, [200], { 'if-match': `"${decision.version}"` });
   await jonas.expect('PATCH', `/api/v1/work/${work.id}`, { status: 'done', cameOfIt: token('BACKUP-came-of-it') }, [200], { 'if-match': `"${work.version}"` });

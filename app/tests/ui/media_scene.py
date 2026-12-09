@@ -162,14 +162,14 @@ def build(browser: Browser, admin: BrowserContext) -> dict:
     work = f"/api/v1/projects/{pid}/work"
     ref = lambda created: {"type": "message", "id": message_id(created)}  # noqa: E731
     made = {
-        "order": call(ada, "POST", work, {"title": "Order six capacitive moisture probes", "status": "done", "owner": human("ada"), "sources": [ref(replies[0])]}),
-        "calibrate": call(ada, "POST", work, {"title": "Calibrate the probes in the raised beds", "status": "in_progress", "owner": human("ada")}),
-        "antenna": call(ada, "POST", work, {"title": "Test the far east bed with a second antenna", "status": "in_progress", "owner": human("jonas"), "sources": [ref(update)]}),
-        "rota": call(ada, "POST", work, {"title": "Draft the volunteer watering rota", "status": "in_progress", "owner": {"kind": "agent", "id": planner["id"]}}),
-        "kits": call(ada, "POST", work, {"title": "Ask the school for two ESP32 kits", "owner": human("jonas"), "sources": [ref(school)]}),
+        "order": call(ada, "POST", work, {"title": "Order six capacitive moisture probes", "status": "done", "owners": [human("ada")], "sources": [ref(replies[0])]}),
+        "calibrate": call(ada, "POST", work, {"title": "Calibrate the probes in the raised beds", "status": "in_progress", "owners": [human("ada")]}),
+        "antenna": call(ada, "POST", work, {"title": "Test the far east bed with a second antenna", "status": "in_progress", "owners": [human("jonas")], "sources": [ref(update)]}),
+        "rota": call(ada, "POST", work, {"title": "Draft the volunteer watering rota", "status": "in_progress", "owners": [{"kind": "agent", "id": planner["id"]}]}),
+        "kits": call(ada, "POST", work, {"title": "Ask the school for two ESP32 kits", "owners": [human("jonas")], "sources": [ref(school)]}),
         "labels": call(ada, "POST", work, {"title": "Label the sensor enclosures"}),
-        "box": call(ada, "POST", work, {"title": "Waterproof the gateway box", "status": "blocked", "blocker": "the new seals", "waitingFor": human("basia"), "owner": human("jonas")}),
-        "range": call(ada, "POST", work, {"title": "Test LoRa range from the shed roof", "status": "done", "owner": human("jonas")}),
+        "box": call(ada, "POST", work, {"title": "Waterproof the gateway box", "status": "blocked", "blocker": "the new seals", "waitingFor": human("basia"), "owners": [human("jonas")]}),
+        "range": call(ada, "POST", work, {"title": "Test LoRa range from the shed roof", "status": "done", "owners": [human("jonas")]}),
     }
 
     # Decisions: one accepted, from the message it is based on; two wait for Ada.

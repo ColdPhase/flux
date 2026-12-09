@@ -4,6 +4,7 @@ import { useStreamEvents } from '../api/stream';
 import { Button, EmptyState, ErrorState, Icon, MEDIA, PullToRefresh, Spinner, StatusGlyph, useMediaQuery } from '../ui';
 import { listAssignedWork, listGivenWork } from '../work/api';
 import { STATUS_LABEL, blockedLine, dueShort, taskNumber } from '../work/format';
+import { ownerNames } from '../work/owners';
 import { getProject } from '../project/api';
 import { useShellData } from './data';
 import { startsSpaces } from '../people/api';
@@ -90,7 +91,8 @@ export function HomeTasks() {
   // A row reads as in every other list (personas-33): its state glyph with its word, then its number and title. Under them one quiet line: what a blocked
   // task waits for, who has a task you gave, and its due day (#1519).
   const row = (item: WorkItem, giver: boolean) => {
-    const meta = [giver && item.owner ? item.owner.name : null, item.dueOn ? dueShort(item.dueOn) : null].filter(Boolean).join(' · ');
+    // Who has a task you gave: its owners, "Jonas" or "Jonas, Maja" (#1669).
+    const meta = [giver && item.owners.length ? ownerNames(item.owners, me.user.id) : null, item.dueOn ? dueShort(item.dueOn) : null].filter(Boolean).join(' · ');
     return (
       <li key={item.id}>
         <RefLink className="home-tasks__item" to={`/projects/${item.projectId}/tasks?open=work:${item.id}`}>

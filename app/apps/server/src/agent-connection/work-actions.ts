@@ -26,6 +26,8 @@ function waitingOnOf(decision: string | null | undefined, task: string | null | 
 }
 /** A person of the space by name or user id (#1160), resolved by `spacePerson` before the change is prepared. */
 const person = z.string().min(1).max(200);
+/** The people who own a task (#1669): everyone who is to do it, each by name or user id. */
+const owners = z.array(person).max(WORK_LIMITS.owners);
 const waitingFor = person.describe('Optional: the one person a blocked task waits for, a person of this space by their name as Flux shows it or their user id. They get an Inbox item. Blocked tasks only.');
 /** The day a task is due (#488), as a person sets it: checked by the same rule (a real calendar day, 1970-9999). */
 const dueOn = z.string().max(10).describe('Optional: the day the task is due, as YYYY-MM-DD.');
@@ -39,9 +41,18 @@ async function people<T extends Record<string, unknown>>(db: Database, call: Too
   if (fields.dueOn !== undefined) taskDueOn(fields.dueOn);
   if (call.claims.approval) return fields;
   const resolved: Record<string, unknown> = { ...fields };
-  for (const key of keys) if (typeof fields[key] === 'string') resolved[key] = await spacePerson(db, call.claims, projectId, fields[key] as string);
+  for (const key of keys) {
+    const value = fields[key];
+    if (typeof value === 'string') resolved[key] = await spacePerson(db, call.claims, projectId, value);
+    else if (Array.isArray(value)) {
+      const ids: string[] = [];
+      for (const one of value as string[]) ids.push(await spacePerson(db, call.claims, projectId, one));
+      resolved[key] = [...new Set(ids)];
+    }
+  }
   return resolved as T;
 }
+const human = (id: string) => ({ kind: 'human' as const, id });
 /** The input with the people it names as ids, and the call the change keeps with them (`assistantCall`, set by the change tool's wrapper). */
 function withPeople(input: ActionInput, part: 'task' | 'changes', fields: Record<string, unknown>): ActionInput {
   const call = input.assistantCall;
@@ -54,15 +65,16 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
 
   register('work.create').registerTool('flux_create_task', {
     title: 'Create a project task',
-    description: 'Create one native Flux task with an optional owner (a person of this space, by name or user id), due day, done-when criteria, '
+    description: 'Create one native Flux task with its owners (the people of this space who are to do it, by name or user id), due day, done-when criteria, '
       + 'same-project prerequisites and, only for a task made from an item of a plan page you read, a plan intent. A plan intent names one exact current '
       + 'plan material revision and a key: repeating the same task for it returns the existing task instead of a duplicate. Leave it out otherwise. '
       + 'The cited source material revisions are linked to the task and must still be current.',
     inputSchema: z.strictObject({ ...execution(), task: z.strictObject({
       title: text(WORK_LIMITS.title), outcome: z.string().max(WORK_LIMITS.outcome).optional(),
       status: z.enum(WORK_STATUSES).optional(), blocker: z.string().max(WORK_LIMITS.blocker).optional(),
-      owner: person.describe('The person responsible, a person of this space by their name as Flux shows it ("Bogdan Wiśniewski", or "Bogdan" '
-        + 'when nobody else there is called that) or their user id: your owner, or the person the conversation gives the task to. It is made at once and they are told.').optional(),
+      owners: owners.describe('Optional: everyone who is to do it, each a person of this space by their name as Flux shows it ("Bogdan Wiśniewski", or "Bogdan" '
+        + 'when nobody else there is called that) or their user id: your owner, or the people the conversation gives the task to; name several when several '
+        + 'people are to do it. It is made at once and they are told.').optional(),
       waitingFor: waitingFor.optional(), waitingOnDecisionId: waitingOnDecisionId.optional(), waitingOnTaskId: waitingOnTaskId.optional(),
       dueOn: dueOn.optional(), criteria: criteria.optional(), dependencyIds: dependencyIds.optional(),
       parentTaskId: id.describe('Optional: make this a subtask of this task of the project.').optional(),
@@ -74,12 +86,12 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
     annotations,
   }, async ({ task: { waitingOnDecisionId: onDecision, waitingOnTaskId: onTask, sourceMessageId, parentTaskId, ...named }, ...called }, call) => {
     try {
-      const { owner, waitingFor: waiting, ...task } = await people(db, call, called.projectId, named, ['owner', 'waitingFor']);
-      const input = withPeople(called, 'task', { ...(owner ? { owner } : {}), ...(waiting ? { waitingFor: waiting } : {}) });
+      const { owners: owning, waitingFor: waiting, ...task } = await people(db, call, called.projectId, named, ['owners', 'waitingFor']);
+      const input = withPeople(called, 'task', { ...(owning ? { owners: owning } : {}), ...(waiting ? { waitingFor: waiting } : {}) });
       const waitingOn = waitingOnOf(onDecision, onTask);
       // #844: a task made from a message keeps it as its source, for people and agents alike (the message must be in this project).
       const sources = [...(materialSources(input).sources ?? []), ...(sourceMessageId ? [{ type: 'message' as const, id: sourceMessageId }] : [])];
-      const created: CreateWorkCommand = { ...task, ...(owner ? { owner: { kind: 'human', id: owner } } : {}),
+      const created: CreateWorkCommand = { ...task, ...(owning ? { owners: owning.map(human) } : {}),
         ...(waiting ? { waitingFor: { kind: 'human', id: waiting } } : {}), ...(waitingOn ? { waitingOn } : {}), ...(sources.length ? { sources } : {}), ...(parentTaskId ? { parentId: parentTaskId } : {}) };
       return toolResult(await execute(call)(input, 'work.create', null, created as unknown as AgentJsonValue, async ({ work: native, agent }) => {
         const work = await native.createWork(agent, input.projectId, created);
@@ -92,6 +104,7 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
     title: 'Change a project task',
     description: 'Change one existing native Flux task at the exact version you last read: title, outcome, status, blocker, who it waits for (waitingFor, a person of this space by name or user id, or waitingOnDecisionId / waitingOnTaskId; blocked tasks only, one thing: the task goes back to Doing by itself when it is resolved), '
       + 'its due day (dueOn, YYYY-MM-DD; null clears it), finishing it with an optional one-line cameOfIt (dropped: true when it was dropped, not finished), '
+      + 'the people who own it (owners: everyone who is to do it, replacing the people among its owners; the agents among them stay), '
       + 'done-when criteria (replaces the list) or prerequisites (replaces the set). '
       + 'A changed task is a version conflict; read it again. '
       + 'Starting or finishing requires every prerequisite to be done. A plan intent cannot be changed.',
@@ -100,6 +113,8 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
       status: z.enum(WORK_STATUSES).optional(), blocker: z.string().max(WORK_LIMITS.blocker).nullable().optional(),
       waitingFor: waitingFor.nullable().optional(), waitingOnDecisionId: waitingOnDecisionId.nullable().optional(), waitingOnTaskId: waitingOnTaskId.nullable().optional(),
       dueOn: dueOn.nullable().optional(),
+      owners: owners.describe('Optional: everyone who is to do it, each a person of this space by name or user id. It replaces the people who own the '
+        + 'task; [] leaves it to nobody. On your owner\'s task a person you add is told at once; on anyone else\'s the change waits for your owner\'s OK.').optional(),
       dropped: z.boolean().optional().describe('With status done: the task was dropped, not finished.'),
       cameOfIt: z.string().max(WORK_LIMITS.cameOfIt).nullable().optional().describe('With status done: one line, what came of it. It is also written in the task\'s discussion.'),
       criteria: criteria.optional(), dependencyIds: dependencyIds.optional(),
@@ -107,15 +122,17 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
     annotations,
   }, async ({ workId, expectedVersion, changes: named, ...called }, call) => {
     try {
-      const changes = await people(db, call, called.projectId, named, ['waitingFor']);
-      const input = withPeople(called, 'changes', changes.waitingFor ? { waitingFor: changes.waitingFor } : {});
-      const { waitingFor: waiting, waitingOnDecisionId: onDecision, waitingOnTaskId: onTask, ...rest } = changes;
+      const changes = await people(db, call, called.projectId, named, ['waitingFor', 'owners']);
+      const input = withPeople(called, 'changes', { ...(changes.waitingFor ? { waitingFor: changes.waitingFor } : {}), ...(changes.owners ? { owners: changes.owners } : {}) });
+      const { waitingFor: waiting, waitingOnDecisionId: onDecision, waitingOnTaskId: onTask, owners: owning, ...rest } = changes;
       const waitingOn = waitingOnOf(onDecision, onTask);
       const update: UpdateWorkCommand = { ...rest, ...(waiting === undefined ? {} : { waitingFor: waiting === null ? null : { kind: 'human', id: waiting } }),
-        ...(waitingOn === undefined ? {} : { waitingOn }) };
+        ...(waitingOn === undefined ? {} : { waitingOn }), ...(owning ? { owners: owning.map(human) } : {}) };
       return toolResult(await execute(call)(input, 'work.update', workId, { expectedVersion, changes: update } as unknown as AgentJsonValue,
         async ({ work: native, agent }) => {
-          const work = await native.updateWork(agent, workId, update, expectedVersion);
+          // The tool names people only: the agents among the task's owners keep their place (#1669).
+          const agents = update.owners ? (await native.getWork(agent, workId)).owners.filter((owner) => owner.kind === 'agent').map((owner) => ({ kind: owner.kind, id: owner.id })) : [];
+          const work = await native.updateWork(agent, workId, update.owners ? { ...update, owners: [...update.owners, ...agents] } : update, expectedVersion);
           return { value: { workId: work.id, number: work.number, version: work.version }, postconditions: [{ kind: 'work', id: work.id, version: work.version }] };
         }));
     } catch (error) { return toolError(error); }

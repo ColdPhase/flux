@@ -55,13 +55,27 @@ export function status(value: unknown): WorkStatus {
   return value as WorkStatus;
 }
 
-export function owner(value: unknown): PrincipalRef | null {
+/** A person or an agent named by a command (`field`: what the error calls it), or null for nobody. */
+export function principal(value: unknown, field: string): PrincipalRef | null {
   if (value === null) return null;
   const ref = value as { kind?: unknown; id?: unknown } | undefined;
   if (!ref || typeof ref !== 'object' || (ref.kind !== 'human' && ref.kind !== 'agent') || typeof ref.id !== 'string' || !ref.id)
-    throw new InvalidInputError('owner must be null or { kind: "human" | "agent", id }');
-  if (ref.kind === 'agent' && !isId(ref.id)) throw new InvalidInputError('owner.id must be an agent id');
+    throw new InvalidInputError(`${field} must be null or { kind: "human" | "agent", id }`);
+  if (ref.kind === 'agent' && !isId(ref.id)) throw new InvalidInputError(`${field}.id must be an agent id`);
   return { kind: ref.kind, id: ref.kind === 'agent' ? ref.id.toLowerCase() : ref.id };
+}
+
+/** A task's owners (#1669): at most `WORK_LIMITS.owners` distinct people and agents, in the order given. */
+export function owners(value: unknown): PrincipalRef[] {
+  if (!Array.isArray(value) || value.length > WORK_LIMITS.owners)
+    throw new InvalidInputError(`owners must be a list of at most ${WORK_LIMITS.owners} people and agents`);
+  const list = value.map((item, index) => {
+    const ref = principal(item, `owners[${index}]`);
+    if (!ref) throw new InvalidInputError(`owners[${index}] must be { kind: "human" | "agent", id }`);
+    return ref;
+  });
+  if (new Set(list.map((ref) => `${ref.kind}:${ref.id}`)).size !== list.length) throw new InvalidInputError('owners must name each person or agent once');
+  return list;
 }
 
 /**

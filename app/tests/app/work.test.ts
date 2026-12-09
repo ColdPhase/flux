@@ -57,22 +57,22 @@ describe('work, decisions and results in a project', () => {
     const mine = json<Conversation>(await post(partner, `/api/v1/projects/${bench.id}/conversations`,
       { body: 'I will order the PIR sensor today.', clientMessageId: randomUUID() }), 201).messages[0]!;
     const fromMine = json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Order the PIR sensor', sources: [{ type: 'message', id: mine.id }] }), 201);
-    assert.deepEqual(fromMine.owner, { kind: 'human', id: partner.id, name: 'work-partner' }, 'made from your own message, it is yours');
+    assert.deepEqual(fromMine.owners, [{ kind: 'human', id: partner.id, name: 'work-partner' }], 'made from your own message, it is yours');
     // Nobody is told of a task they gave themselves.
     const stored = (await pool.query("SELECT data FROM events WHERE kind = 'project.work_created.v1' AND data->>'workId' = $1", [fromMine.id])).rows[0].data as Record<string, unknown>;
     assert.equal(stored.assignedTo, undefined);
-    // An owner named in the command wins, and so does "No owner" (null).
-    const nobody = json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Maybe order two', owner: null, sources: [{ type: 'message', id: mine.id }] }), 201);
-    assert.equal(nobody.owner, null);
-    const given = json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Check the order', owner: { kind: 'human', id: viewer.id }, sources: [{ type: 'message', id: mine.id }] }), 201);
-    assert.equal(given.owner?.id, viewer.id);
+    // Owners named in the command win, and so does "No owner" ([]).
+    const nobody = json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Maybe order two', owners: [], sources: [{ type: 'message', id: mine.id }] }), 201);
+    assert.deepEqual(nobody.owners, []);
+    const given = json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Check the order', owners: [{ kind: 'human', id: viewer.id }], sources: [{ type: 'message', id: mine.id }] }), 201);
+    assert.equal(given.owners[0]?.id, viewer.id);
     // Someone else's message keeps the plain rule: nobody owns it until someone is chosen, even when it names the maker.
     const asked = json<Conversation>(await post(owner, `/api/v1/projects/${bench.id}/conversations`,
       { body: 'work-viewer, can you bake the enclosure tonight?', clientMessageId: randomUUID() }), 201).messages[0]!;
     const fromTheirs = json<WorkItem>(await post(viewer, `/api/v1/projects/${bench.id}/work`, { title: 'Bake the enclosure', sources: [{ type: 'message', id: asked.id }] }), 201);
-    assert.equal(fromTheirs.owner, null);
+    assert.deepEqual(fromTheirs.owners, []);
     // A task with no message is as before.
-    assert.equal(json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Sweep the bench' }), 201).owner, null);
+    assert.deepEqual(json<WorkItem>(await post(partner, `/api/v1/projects/${bench.id}/work`, { title: 'Sweep the bench' }), 201).owners, []);
     // Done, so the partner's assigned work below is only what the other tests give them.
     json<WorkItem>(await patch(partner, `/api/v1/work/${fromMine.id}`, { status: 'done' }, { 'if-match': `"${fromMine.version}"` }), 200);
   });
@@ -81,11 +81,11 @@ describe('work, decisions and results in a project', () => {
     const message = conversation.messages[0]!;
     const work = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, {
       title: 'Test the camera in low light', outcome: 'Know whether the camera tracks gestures at 5 lux',
-      owner: { kind: 'human', id: partner.id }, sources: [{ type: 'message', id: message.id }],
+      owners: [{ kind: 'human', id: partner.id }], sources: [{ type: 'message', id: message.id }],
     }), 201);
     assert.equal(work.status, 'open');
     assert.equal(work.version, 1);
-    assert.deepEqual(work.owner, { kind: 'human', id: partner.id, name: 'work-partner' });
+    assert.deepEqual(work.owners, [{ kind: 'human', id: partner.id, name: 'work-partner' }]);
     assert.deepEqual(work.audience, { kind: 'project', projectId: lamp.id });
     assert.deepEqual(work.links.map((link) => [link.role, link.to]), [['source', { type: 'message', id: message.id }]]);
     const thread = json<Conversation>(await get(owner, `/api/v1/conversations/${conversation.id}`), 200);
@@ -106,7 +106,7 @@ describe('work, decisions and results in a project', () => {
     assert.equal((await post(outsider, `/api/v1/projects/${lamp.id}/work`, { title: 'Outsider cannot add' })).status, 404);
 
     // Owners and links must be inside the project's audience.
-    const noAccess = await post(owner, `/api/v1/projects/${lamp.id}/work`, { title: 'Hand to outsider', owner: { kind: 'human', id: outsider.id } });
+    const noAccess = await post(owner, `/api/v1/projects/${lamp.id}/work`, { title: 'Hand to outsider', owners: [{ kind: 'human', id: outsider.id }] });
     assert.equal(noAccess.status, 422);
     assert.equal((noAccess.json as { code: string }).code, 'OWNER_WITHOUT_ACCESS');
     const elsewhere = await createProject(owner, ws.id, 'Other project', 'restricted');
@@ -245,7 +245,7 @@ describe('work, decisions and results in a project', () => {
   });
 
   test('finishing an experiment with a line says what came of it, on the task and in its discussion', async () => {
-    const experiment = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Camera in low light', status: 'in_progress', owner: { kind: 'human', id: partner.id } }), 201);
+    const experiment = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Camera in low light', status: 'in_progress', owners: [{ kind: 'human', id: partner.id }] }), 201);
     const line = 'The camera cannot track gestures below 10 lux';
     const finished = json<WorkItem>(await patch(partner, `/api/v1/work/${experiment.id}`, { status: 'done', cameOfIt: line }, { 'if-match': `"${experiment.version}"` }), 200);
     assert.deepEqual([finished.status, finished.cameOfIt, finished.dropped], ['done', line, false]);
@@ -256,7 +256,7 @@ describe('work, decisions and results in a project', () => {
   });
 
   test('a related link connects a task to a source version, is refused for outsiders and tells the stream', async () => {
-    const task = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Compare two lenses', owner: { kind: 'human', id: partner.id } }), 201);
+    const task = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Compare two lenses', owners: [{ kind: 'human', id: partner.id }] }), 201);
     const link = { from: { type: 'work', id: task.id }, to: { type: 'material', id: material.materialId, version: 1 } };
     const linked = json<{ role: string; from: { type: string; id: string } }>(await post(owner, `/api/v1/projects/${lamp.id}/links`, link), 201);
     assert.deepEqual([linked.role, linked.from], ['related', { type: 'work', id: task.id }]);
@@ -302,7 +302,7 @@ describe('work, decisions and results in a project', () => {
     const [partnerLive, outsiderLive] = await Promise.all([StreamClient.connect(partner.browser), StreamClient.connect(outsider.browser)]);
     try {
       await Promise.all([partnerLive.ready(), outsiderLive.ready()]);
-      const work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, { title: 'Wire the sensor', owner: { kind: 'human', id: partner.id } }), 201);
+      const work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, { title: 'Wire the sensor', owners: [{ kind: 'human', id: partner.id }] }), 201);
       await partnerLive.until(() => partnerLive.events.find((event) => event.kind === 'project.work_created.v1' && event.objectId === lamp.id), 8000, 'work event');
       const rows = await pool.query('SELECT kind, data FROM events WHERE object_id = $1 AND kind = ANY($2)', [lamp.id, KINDS]);
       assert.deepEqual([...new Set(rows.rows.map((row) => row.kind))].sort(), [...KINDS].sort());
@@ -312,7 +312,7 @@ describe('work, decisions and results in a project', () => {
 
       const assigned = json<Page<WorkItem>>(await get(partner, `/api/v1/workspaces/${ws.id}/work/assigned`), 200);
       assert.ok(assigned.items.some((item) => item.id === work.id));
-      assert.ok(assigned.items.every((item) => item.owner?.id === partner.id && item.status !== 'done'));
+      assert.ok(assigned.items.every((item) => item.owners.some((owner) => owner.id === partner.id) && item.status !== 'done'));
       assert.equal(json<Page<WorkItem>>(await get(outsider, `/api/v1/workspaces/${ws.id}/work/assigned`), 200).total, 0);
 
       const grants = json<{ id: string; principal: { id: string } }[]>(await get(owner, `/api/v1/projects/${lamp.id}/grants`), 200);
@@ -331,7 +331,7 @@ describe('work, decisions and results in a project', () => {
     const tomek = await person('work-tomek');
     await addMember(owner, ws.id, tomek, 'member');
     await grant(owner, bench.id, tomek, 'contributor');
-    const given = json<WorkItem>(await post(owner, `/api/v1/projects/${bench.id}/work`, { title: 'Sand the lamp base', owner: { kind: 'human', id: tomek.id } }), 201);
+    const given = json<WorkItem>(await post(owner, `/api/v1/projects/${bench.id}/work`, { title: 'Sand the lamp base', owners: [{ kind: 'human', id: tomek.id }] }), 201);
     const waiting = json<WorkItem>(await post(owner, `/api/v1/projects/${bench.id}/work`, { title: 'Paint the lamp base' }), 201);
     json(await patch(owner, `/api/v1/work/${waiting.id}`, { status: 'blocked', waitingFor: { kind: 'human', id: tomek.id } }, { 'if-match': `"${waiting.version}"` }), 200);
     const names = async () => {
@@ -342,12 +342,12 @@ describe('work, decisions and results in a project', () => {
       const board = json<ProjectWorkView>(await get(owner, `/api/v1/projects/${bench.id}/work-view?kinds=work&limit=100`), 200).items;
       const row = (id: string) => board.find((item) => item.id === id);
       const panel = json<WorkDetailProjection>(await get(owner, `/api/v1/projects/${bench.id}/work-objects/work/${given.id}`), 200);
-      const panelOwner = panel.object.kind === 'work' ? panel.object.owner?.name : undefined;
+      const panelOwner = panel.object.kind === 'work' ? panel.object.owners[0]?.name : undefined;
       const history = json<TaskActivityPage>(await get(owner, `/api/v1/work/${waiting.id}/activity`), 200).items;
       const waitedFor = history.find((entry) => entry.kind === 'status')?.status?.waitingFor?.name;
       const rowOf = (id: string) => { const found = row(id); return found?.kind === 'work' ? found : undefined; };
-      return [one.owner?.name, other.waitingFor?.name, listed.find((item) => item.id === given.id)?.owner?.name, listed.find((item) => item.id === waiting.id)?.waitingFor?.name,
-        rowOf(given.id)?.owner?.name, rowOf(waiting.id)?.waitingFor?.name, panelOwner, waitedFor];
+      return [one.owners[0]?.name, other.waitingFor?.name, listed.find((item) => item.id === given.id)?.owners[0]?.name, listed.find((item) => item.id === waiting.id)?.waitingFor?.name,
+        rowOf(given.id)?.owners[0]?.name, rowOf(waiting.id)?.waitingFor?.name, panelOwner, waitedFor];
     };
     assert.deepEqual(await names(), Array(8).fill('work-tomek'));
     // Tomek moves a task himself, so the history names him as who did it.
@@ -359,7 +359,7 @@ describe('work, decisions and results in a project', () => {
     assert.deepEqual(await names(), Array(8).fill('work-tomek (removed)'), 'the panel, the board and the cards say who is gone');
     assert.equal(await doneBy(), 'work-tomek (removed)', 'the history says who is gone: "work-tomek (removed) marked it done"');
     const still = json<WorkItem>(await get(owner, `/api/v1/work/${given.id}`), 200);
-    assert.equal(still.owner?.id, tomek.id, 'the task stays theirs until someone gives it to another person');
+    assert.equal(still.owners[0]?.id, tomek.id, 'the task stays theirs until someone gives it to another person');
     expectStatus(await post(owner, `/api/v1/workspaces/${ws.id}/removed-people/${tomek.id}/restore`, {}), 201);
     assert.deepEqual(await names(), Array(8).fill('work-tomek'), 'Restore brings the plain name back');
     assert.equal(await doneBy(), 'work-tomek');

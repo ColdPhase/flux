@@ -143,7 +143,7 @@ class ToastSafeArea(unittest.TestCase):
         session.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 0, "left": 0, "bottom": inset, "right": 0}})
 
     def new_task(self, title: str) -> dict:
-        return self.post("ada", f"/api/v1/projects/{self.project_id}/work", {"title": title, "owner": {"kind": "human", "id": self.ids["ada"]}, "clientCommandId": str(uuid.uuid4())})
+        return self.post("ada", f"/api/v1/projects/{self.project_id}/work", {"title": title, "owners": [{"kind": "human", "id": self.ids["ada"]}], "clientCommandId": str(uuid.uuid4())})
 
     def assert_clear(self, page: Page, inset: int, footers: set[str], label: str) -> dict:
         """The toast is at least 8 px above the highest footer element, overlaps none, and every control can be pressed."""

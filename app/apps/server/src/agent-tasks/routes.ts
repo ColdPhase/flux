@@ -34,7 +34,9 @@ export async function agentTaskRoutes(app: FastifyInstance, { db, sessions, boss
     await policyWorkAccess(tx).requireProject(principal, 'read', work.projectId).catch((error) => { throw error instanceof NotFoundError ? missing() : error; });
     const rows = agentTaskRows(tx);
     const recent = await rows.runsOfWork(workId, 8);
-    const holder = work.owner?.kind === 'agent' ? work.owner.id : recent[0]?.agentId ?? null;
+    // The agent among the task's owners (#1669) that worked on it last, else the first one; with none, the agent that last worked on it.
+    const agentOwners = work.owners.filter((owner) => owner.kind === 'agent').map((owner) => owner.id);
+    const holder = recent.find((candidate) => agentOwners.includes(candidate.agentId))?.agentId ?? agentOwners[0] ?? recent[0]?.agentId ?? null;
     // The holder's own latest run says its state; another agent's answer in flight (#841) says it is waiting for it.
     const run = recent.find((candidate) => candidate.agentId === holder && candidate.kind === 'task') ?? null;
     const answering = recent.find((candidate) => candidate.kind === 'task_answer' && IN_FLIGHT.includes(candidate.status)) ?? null;
@@ -44,7 +46,8 @@ export async function agentTaskRoutes(app: FastifyInstance, { db, sessions, boss
     const agent = holder ? await rows.agent(holder) : null;
     const owner = agent?.ownerUserId ? { id: agent.ownerUserId, name: (await rows.personName(agent.ownerUserId)) ?? 'Former member' } : null;
     const admin = (await evaluateProject(principal, 'project.manage', work.projectId, accessReader(tx))).allowed;
-    return { work, run, inFlight: recent.find((candidate) => IN_FLIGHT.includes(candidate.status)) ?? null, waitingForAnswer: answering && answeringLabel ? { name: answeringLabel, ownerId: answering.ownerUserId,
+    // The run that is working: the holder's own, or another agent's answer to it (#841); another agent among the owners has its own line.
+    return { work, run, inFlight: recent.find((candidate) => IN_FLIGHT.includes(candidate.status) && (candidate.agentId === holder || candidate.kind === 'task_answer')) ?? null, waitingForAnswer: answering && answeringLabel ? { name: answeringLabel, ownerId: answering.ownerUserId,
         run: { status: answering.status, engine: answering.engine, provider: answering.provider, endReason: answering.endReason, resumeAt: answering.resumeAt } } : null, rows,
       agent: agent && owner ? { id: agent.id, name: agent.name, owner } : null, admin };
   }
@@ -56,12 +59,14 @@ export async function agentTaskRoutes(app: FastifyInstance, { db, sessions, boss
       const stopper = run?.stopRequestedBy ? { id: run.stopRequestedBy, name: (await rows.personName(run.stopRequestedBy)) ?? 'Former member' } : null;
       const waiting = run ? await tx.execute<{ n: number }>(rawCount(run.id)) : null;
       const lastOwner = await rows.lastOwnerChange(work.id);
-      // Someone who is not the agent's owner may hold the task now (they took it): the line says who.
-      const holderOfTask = work.owner?.kind === 'human' && work.owner.id !== agent?.owner.id ? (await rows.personName(work.owner.id)) ?? 'Former member' : null;
+      // Someone who is not the agent's owner may hold the task now (they took it): the line says who, the first of them.
+      const people = work.owners.filter((owner) => owner.kind === 'human').map((owner) => owner.id);
+      const other = people.find((id) => id !== agent?.owner.id);
+      const holderOfTask = other ? (await rows.personName(other)) ?? 'Former member' : null;
       return taskAgentState({
         taskOwnerName: holderOfTask,
         viewerId: principal.id, viewerIsAdmin: admin,
-        task: { ownerUserId: work.owner?.kind === 'human' ? work.owner.id : null, ownerAgentId: work.owner?.kind === 'agent' ? work.owner.id : null, status: work.status },
+        task: { ownerUserIds: people, ownerAgentIds: work.owners.filter((owner) => owner.kind === 'agent').map((owner) => owner.id), status: work.status },
         agent, successor: run ? await rows.successor(run.id) : null, waitingChanges: Number(waiting?.rows[0]?.n ?? 0), waitingForAnswer,
         handedBackByAgent: lastOwner?.kind === 'agent' && lastOwner.id === agent?.id,
         run: run && { id: run.id, status: run.status, engine: run.engine, provider: run.provider, endReason: run.endReason, resumeAt: run.resumeAt,
@@ -102,7 +107,7 @@ export async function agentTaskRoutes(app: FastifyInstance, { db, sessions, boss
     const principal = await who(request);
     await db.transaction(async (tx) => {
       const { work, inFlight: run, agent, admin } = await read(tx, principal, request.params.workId);
-      if (!run || !agent || work.owner?.id !== agent.id) throw new ConflictError('No agent is working on this task', 'AGENT_NOT_WORKING');
+      if (!run || !agent || !work.owners.some((owner) => owner.kind === 'agent' && owner.id === agent.id)) throw new ConflictError('No agent is working on this task', 'AGENT_NOT_WORKING');
       // The run that is working is stopped by its own agent's owner or a space admin (AG-5): when an agent is waiting for another's answer,
       // that is the answering agent's owner, not the one who asked.
       if (run.ownerUserId !== principal.id && !admin) throw new ForbiddenError('Only the owner of the agent that is working, or a space admin, can stop it', 'AGENT_STOP_FORBIDDEN');
@@ -119,7 +124,7 @@ export async function agentTaskRoutes(app: FastifyInstance, { db, sessions, boss
     await db.transaction(async (tx) => {
       const { work, inFlight, rows, agent } = await read(tx, principal, request.params.workId);
       if (!agent || agent.owner.id !== principal.id) throw new ForbiddenError('Only the agent\'s owner can try again', 'AGENT_RETRY_FORBIDDEN');
-      if (work.owner?.kind !== 'agent' || work.owner.id !== agent.id || inFlight) throw new ConflictError('Nothing to try again', 'AGENT_NOT_FAILED');
+      if (!work.owners.some((owner) => owner.kind === 'agent' && owner.id === agent.id) || inFlight) throw new ConflictError('Nothing to try again', 'AGENT_NOT_FAILED');
       await rows.noteAssigned(work.id, { kind: 'agent', id: agent.id }, { kind: 'human', id: principal.id });
     });
     void drain.drain();

@@ -109,7 +109,7 @@ class CreateWindow(unittest.TestCase):
             window = dialog(page)
             expect(window).to_be_visible()
             expect(title_field(page)).to_be_focused()
-            for control in (window.get_by_label("Details"), window.get_by_role("combobox", name="Owner"),
+            for control in (window.get_by_label("Details"), window.get_by_role("combobox", name="Add an owner"),
                             window.get_by_role("button", name="+ From a message"), submit_button(page)):
                 expect(control).to_be_visible()
             # A new task is always To do, so there is no Status to choose (#1424), and so no Waiting for either.
@@ -327,7 +327,7 @@ class CreateWindow(unittest.TestCase):
             title_field(page).fill("Print labels for the beds")
             choose(window.get_by_role("combobox", name="Space"), self.ids["other"])
             expect(title_field(page)).to_have_value("Print labels for the beds")
-            for control in (window.get_by_label("Details"), window.get_by_role("combobox", name="Owner"),
+            for control in (window.get_by_label("Details"), window.get_by_role("combobox", name="Add an owner"),
                             window.get_by_role("button", name="+ From a message"), submit_button(page)):
                 expect(control).to_be_visible()
             expect(window.get_by_role("combobox", name="Status")).to_have_count(0)

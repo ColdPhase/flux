@@ -40,7 +40,7 @@ class TaskStatuses(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(errors, [], "no uncaught browser errors")); return page
 
     def task(self, title: str, status: str = "in_progress"):
-        made = api(self.ada_ctx, "POST", self.root + "/work", {"title": title, "owner": {"kind": "human", "id": self.ada}}, 201)
+        made = api(self.ada_ctx, "POST", self.root + "/work", {"title": title, "owners": [{"kind": "human", "id": self.ada}]}, 201)
         if status == "open": return made
         return api(self.ada_ctx, "PATCH", f"/api/v1/work/{made['id']}", {"status": status, "expectedVersion": made["version"]})
 

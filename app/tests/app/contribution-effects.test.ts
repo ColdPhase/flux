@@ -67,7 +67,7 @@ test('an explicitly saved nonempty blocker contributes its exact text; clearing 
   const t = await f.task('Compare current measurements');
   const base = await f.counts();
   let item = expectStatus(await f.patch(f.writer, t.id, { status: 'blocked', clientCommandId: randomUUID() }, 1), 200) as WorkItem;
-  item = expectStatus(await f.patch(f.writer, t.id, { owner: { kind: 'human', id: f.writer.id }, clientCommandId: randomUUID() }, item.version), 200) as WorkItem;
+  item = expectStatus(await f.patch(f.writer, t.id, { owners: [{ kind: 'human', id: f.writer.id }], clientCommandId: randomUUID() }, item.version), 200) as WorkItem;
   item = expectStatus(await f.patch(f.writer, t.id, { title: 'Compare measurements', clientCommandId: randomUUID() }, item.version), 200) as WorkItem;
   assert.deepEqual(delta(await f.counts(), base), { messages: 0, conversations: 0, bindings: 0, receipts: 3, events: 3, search: 0 },
     'status, owner and title alone create no comment, no conversation and no binding');

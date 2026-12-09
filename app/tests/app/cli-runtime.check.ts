@@ -450,7 +450,7 @@ const steps: Record<string, (...args: string[]) => Promise<void>> = {
     ]);
     const from = await lastEntry();
     // Only now does the owner give it to their agent (the Owner field): the run may start at once, and the script is already set.
-    expectStatus(await someone.browser.request('PATCH', workItemPath(parent.id), { body: { owner: { kind: 'agent', id: agents![who] } }, headers: { 'if-match': `"${parent.version}"` } }), 200);
+    expectStatus(await someone.browser.request('PATCH', workItemPath(parent.id), { body: { owners: [{ kind: 'agent', id: agents![who] }] }, headers: { 'if-match': `"${parent.version}"` } }), 200);
     const line = await until('the agent to finish the task', async () => expectStatus(await someone.browser.request('GET', taskAgentPath(parent.id)), 200) as TaskAgentState,
       (state) => state.line !== null && !['waiting_for_room', 'working'].includes(state.line), 240);
     assert.ok(line.runId, JSON.stringify(line));

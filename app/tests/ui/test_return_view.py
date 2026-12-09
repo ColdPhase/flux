@@ -170,7 +170,7 @@ class ReturnViewJourney(unittest.TestCase):
         self.api(ari, "POST", f"/api/v1/decisions/{rule['id']}/accept", {}, status=200, headers={"if-match": '"1"'})
         pivot = self.api(ari, "POST", f"/api/v1/projects/{p}/decisions", {"title": "Exclude gestures in the dark; use the PIR sensor at night", "supersedes": rule["id"]}, status=201)
         self.api(ari, "POST", f"/api/v1/decisions/{pivot['id']}/accept", {}, status=200, headers={"if-match": '"1"'})
-        task = self.api(ari, "POST", f"/api/v1/projects/{p}/work", {"title": "Mount the PIR sensor in the lamp base", "owner": {"kind": "human", "id": NIA["id"]}}, status=201)
+        task = self.api(ari, "POST", f"/api/v1/projects/{p}/work", {"title": "Mount the PIR sensor in the lamp base", "owners": [{"kind": "human", "id": NIA["id"]}]}, status=201)
         lens = self.api(ari, "POST", f"/api/v1/projects/{p}/work", {"title": "Order the wide-angle lens"}, status=201)
         self.api(ari, "PATCH", f"/api/v1/work/{lens['id']}", {"status": "blocked"}, status=200, headers={"if-match": '"1"'})
         self.api(ari, "POST", f"/api/v1/projects/{p}/docs", {"title": "Low-light test plan", "body": "5 lux, 20 gestures, two people"}, status=201)
@@ -220,7 +220,7 @@ class ReturnViewJourney(unittest.TestCase):
         ari = self.page("ari")
         asked = self.say(ari, "The PIR mount fits, but the cable needs 2 cm more slack. Nia, can you print the clip with the longer channel?")
         self.api(ari, "POST", f"/api/v1/projects/{self.project_id}/decisions", {"title": "Route the cable through the lamp stem", "rationale": "Keeps the base flat"}, status=201)
-        self.api(ari, "POST", f"/api/v1/projects/{self.project_id}/work", {"title": "Print a new cable clip", "owner": {"kind": "human", "id": NIA["id"]}}, status=201)
+        self.api(ari, "POST", f"/api/v1/projects/{self.project_id}/work", {"title": "Print a new cable clip", "owners": [{"kind": "human", "id": NIA["id"]}]}, status=201)
         # The question waits in her Inbox first; Home offers it under Continue once she has handled it there (#1424).
         self.settle_waiting("nia", asked)
         for label, viewport, phone in (("desktop-1440", {"width": 1440, "height": 900}, False),

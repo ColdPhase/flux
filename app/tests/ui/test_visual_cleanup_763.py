@@ -59,9 +59,9 @@ class VisualCleanup763(unittest.TestCase):
         cls.workspace = workspace
         cls.project = api("ada", f"/api/v1/workspaces/{workspace}/projects", {"name": "Community garden sensors", "visibility": "workspace"})["id"]
         me = {"kind": "human", "id": cls.ids["ada"]}
-        api("ada", f"/api/v1/projects/{cls.project}/work", {"title": "Calibrate the soil moisture probes", "owner": me, "status": "in_progress"})
-        api("ada", f"/api/v1/projects/{cls.project}/work", {"title": "Design a weatherproof enclosure", "owner": me, "status": "blocked", "blocker": "waiting for the probe size"})
-        api("ada", f"/api/v1/projects/{cls.project}/work", {"title": "Order two spare gateways", "owner": me})
+        api("ada", f"/api/v1/projects/{cls.project}/work", {"title": "Calibrate the soil moisture probes", "owners": [me], "status": "in_progress"})
+        api("ada", f"/api/v1/projects/{cls.project}/work", {"title": "Design a weatherproof enclosure", "owners": [me], "status": "blocked", "blocker": "waiting for the probe size"})
+        api("ada", f"/api/v1/projects/{cls.project}/work", {"title": "Order two spare gateways", "owners": [me]})
         for key, context in contexts.items():
             cls.states[key] = context.storage_state()
             context.close()

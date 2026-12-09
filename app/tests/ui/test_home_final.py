@@ -71,9 +71,9 @@ class HomeFinal(unittest.TestCase):
         cls.project_id = cls.post("ada", f"/api/v1/workspaces/{cls.workspace_id}/projects", {"name": "Community garden sensors", "visibility": "workspace"})["id"]
         cls.post("ada", f"/api/v1/workspaces/{cls.workspace_id}/projects", {"name": "Cargo bike co-op", "visibility": "workspace"})
         cls.working = cls.post("ada", f"/api/v1/projects/{cls.project_id}/work", {
-            "title": "Order six capacitive probes from the shortlist", "owner": {"kind": "human", "id": cls.ids["ada"]}, "status": "in_progress"})
+            "title": "Order six capacitive probes from the shortlist", "owners": [{"kind": "human", "id": cls.ids["ada"]}], "status": "in_progress"})
         cls.post("ada", f"/api/v1/projects/{cls.project_id}/work", {
-            "title": "Design a weatherproof enclosure", "owner": {"kind": "human", "id": cls.ids["ada"]}, "status": "blocked", "blocker": "waiting for sizes"})
+            "title": "Design a weatherproof enclosure", "owners": [{"kind": "human", "id": cls.ids["ada"]}], "status": "blocked", "blocker": "waiting for sizes"})
         cls.decision = cls.post("jonas", f"/api/v1/projects/{cls.project_id}/decisions", {"title": DECISION, "rationale": "Overwatering is the problem now."})
         cls.post("jonas", f"/api/v1/projects/{cls.project_id}/conversations", {"body": "@Ada Kowalska can you check the shed roof?", "clientMessageId": str(uuid.uuid4())})
         for key, context in cls.contexts.items():

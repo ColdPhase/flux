@@ -37,6 +37,10 @@ const MAX_NOTES = 400;
 /** `notifying` (#1243) counts at most this many unread notifications, the newest, however many read ones are newer. */
 const NOTIFYING_NEWEST = 100;
 const OVER = new Set(['done']);
+/** Whether the person is among the task's owners (#1669). */
+const ownedBy = (task: WorkRecord, userId: string) => task.owners.some((owner) => owner.kind === 'human' && owner.id === userId);
+/** Who waits on a blocked task, as "Ada is waiting for you" names them: its first owner, or whoever made it when nobody owns it. */
+const askerOf = (task: WorkRecord) => task.owners[0] ?? task.createdBy;
 
 const DAY_MS = 86_400_000;
 
@@ -156,7 +160,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
 
     // The person's blocked tasks.
     const plans = blocked.length ? await ports.work.taskPlans(blocked.map((task) => task.id)) : new Map();
-    const askers = await ports.work.names(blocked.flatMap((task) => (task.waitingFor?.id === userId ? [task.owner ?? task.createdBy] : [])));
+    const askers = await ports.work.names(blocked.flatMap((task) => (task.waitingFor?.id === userId ? [askerOf(task)] : [])));
     const waitedFor = await ports.work.names(blocked.flatMap((task) => (task.waitingFor ? [task.waitingFor] : [])));
     // An item's time is when the task was blocked (C11), not its last edit: put back to Blocked by an Undo, it keeps its place in the list.
     const changedAt = blocked.length ? await ports.repository.statusChangedAt(blocked.map((task) => task.id)) : new Map<string, Date>();
@@ -169,8 +173,8 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
       const waitingTask = waiting ? await work(waiting.id) : null;
       const waitingDecision = task.waitingOn?.kind === 'decision' ? await ports.work.findDecision(task.waitingOn.id) : null;
       // The person waited on hears it as "Ada is waiting for you"; the owner (or an agent owner's person) keeps the plain item.
-      const waitedOn = task.waitingFor?.id === userId && !(task.owner?.kind === 'human' && task.owner.id === userId);
-      const asker = waitedOn ? askers.get(`${(task.owner ?? task.createdBy).kind}:${(task.owner ?? task.createdBy).id}`) ?? 'Someone' : null;
+      const waitedOn = task.waitingFor?.id === userId && !ownedBy(task, userId);
+      const asker = waitedOn ? askers.get(`${askerOf(task).kind}:${askerOf(task).id}`) ?? 'Someone' : null;
       const reason = task.blocker?.trim() ? excerpt(task.blocker, 120) : null;
       // The task is the title, and what it waits for is the line under it, in the words the board, the panel and Home use (personas-28):
       // "#6 Seal the lids", "Waiting for Basia Wrona · the new seals". The person waited on reads who waits, and the reason alone.
@@ -286,7 +290,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
           if (givenSeen.has(workId)) continue;
           givenSeen.add(workId);
           const task = await work(workId);
-          if (task && projects.has(task.projectId) && task.owner?.kind === 'human' && task.owner.id === userId && task.status === 'open' && !task.creationRevertedAt) open.push(task);
+          if (task && projects.has(task.projectId) && ownedBy(task, userId) && task.status === 'open' && !task.creationRevertedAt) open.push(task);
         }
         const head = open[0];
         if (!head) continue;
@@ -306,7 +310,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
       if (!unread(note)) continue;
       const task = await work(note.given);
       const doneByYou = task?.status === 'done' && finished.get(`note:${note.id}`) === task.version;
-      if (!task || !projects.has(task.projectId) || task.owner?.kind !== 'human' || task.owner.id !== userId || (task.status !== 'open' && !doneByYou) || task.creationRevertedAt) continue;
+      if (!task || !projects.has(task.projectId) || !ownedBy(task, userId) || (task.status !== 'open' && !doneByYou) || task.creationRevertedAt) continue;
       if (!projectNames.has(task.projectId)) for (const [id, name] of await ports.access.projectNames([task.projectId])) projectNames.set(id, name);
       items.push({
         key: `note:${note.id}`, kind: 'task', title: `#${task.number} ${excerpt(task.title, 120)}`, detail: '',
@@ -358,7 +362,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
   async function doneBlockedItem(key: string, restore: NeedsYouRestore, projects: ReadonlySet<string>): Promise<NeedsYouItem | null> {
     const task = await ports.work.findWork(restore.workId);
     if (!task || task.version !== restore.version || task.creationRevertedAt || !projects.has(task.projectId)) return null;
-    const asker = task.owner ?? task.createdBy;
+    const asker = askerOf(task);
     const waitedBy = restore.wait ? (await ports.work.names([asker])).get(`${asker.kind}:${asker.id}`) ?? 'Someone' : null;
     const name = (await ports.access.projectNames([task.projectId])).get(task.projectId) ?? 'Space';
     return {

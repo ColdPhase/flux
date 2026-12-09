@@ -18,20 +18,20 @@ async function scene() {
   }), 201) as { id: string };
   // A task is given to your own agent (#904): its owner gives it.
   const task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, {
-    body: { title: 'Keep the retained owner', owner: { kind: 'agent', id: agent.id } },
+    body: { title: 'Keep the retained owner', owners: [{ kind: 'agent', id: agent.id }] },
   }), 201) as WorkItem;
   /** The overview's linked-row read: the task's native row as this viewer sees it. */
   const rowOwner = async (who: Person = reader): Promise<NamedPrincipal> => {
     const { items } = expectStatus(await who.browser.request('GET', `/api/v1/projects/${place.id}/work-reference-rows?objects=work:${task.id}`), 200) as WorkReferenceRows;
     const [row] = items;
-    assert.ok(row?.kind === 'work' && row.owner?.kind === 'agent', 'the task row names its agent owner');
-    return row.owner!;
+    assert.ok(row?.kind === 'work' && row.owners[0]?.kind === 'agent', 'the task row names its agent owner');
+    return row.owners[0]!;
   };
   /** The task's detail read, which the Work details sheet presents. */
   const detailOwner = async (who: Person = reader): Promise<NamedPrincipal | null> => {
     const { object } = expectStatus(await who.browser.request('GET', `/api/v1/projects/${place.id}/work-objects/work/${task.id}`), 200) as WorkDetailProjection;
     assert.equal(object.kind, 'work');
-    return object.kind === 'work' ? object.owner : null;
+    return object.kind === 'work' ? object.owners[0] ?? null : null;
   };
   return { manager, owner, reader, ws, place, agent, task, rowOwner, detailOwner };
 }

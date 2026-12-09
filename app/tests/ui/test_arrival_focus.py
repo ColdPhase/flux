@@ -234,7 +234,7 @@ class ArrivalFocus(unittest.TestCase):
         self.assertTrue(back["top"] >= 72 and back["bottom"] <= 900, f"the card is in view: {back}")
         shot(page, "arrival-focus-link-place-kept")
 
-    # ---------------------------------------------------------------- P2 #6: Status and Owner from the keyboard
+    # ---------------------------------------------------------------- P2 #6: Status and Owners from the keyboard
 
     def test_03_a_property_picked_from_the_keyboard_keeps_focus_and_esc_closes_the_panel(self) -> None:
         page = self.page()
@@ -242,17 +242,19 @@ class ArrivalFocus(unittest.TestCase):
         expect(page.locator("#project-composer")).to_be_focused()
         self.open_task_panel_from_a_card_in_view(page)
         panel = page.locator("#details")
-        for label, pattern in (("Status", re.compile("^Status")), ("Owner", re.compile("^Owner"))):
+        # Owners' + adds one more (#1669): the row then has one more chip, and the + keeps the focus.
+        for label, pattern in (("Status", re.compile("^Status")), ("Add an owner", re.compile("^Add an owner$"))):
             with self.subTest(property=label):
                 value = panel.get_by_role("button", name=pattern)
-                before = value.inner_text()
+                before = value.inner_text() if label == "Status" else panel.locator(".wd-owner").count()
                 value.focus()
                 page.keyboard.press("Enter")
                 expect(page.get_by_role("menu", name=label)).to_be_visible()
                 page.keyboard.press("ArrowDown")
                 page.keyboard.press("Enter")
                 expect(page.get_by_role("menu", name=label)).to_have_count(0)
-                expect(value).not_to_have_text(before)
+                if label == "Status": expect(value).not_to_have_text(before)
+                else: expect(panel.locator(".wd-owner")).to_have_count(before + 1)
                 # While it saves, and after: focus is on the value, never the page body.
                 for _ in range(6):
                     expect(value).to_be_focused()

@@ -19,9 +19,10 @@ export type TasksWindow = 'given' | 'waiting';
  */
 export function windowEvents(kind: TasksWindow, alias: string, userId: string | SQL) {
   const e = sql.raw(alias);
-  return kind === 'given' ? sql`${e}.kind = 'project.work_created.v1' AND ${e}.data->>'assignedTo' = ${userId}`
+  // `assignedTo` is a list of the people the event gave the task to (#1669).
+  return kind === 'given' ? sql`${e}.kind = 'project.work_created.v1' AND ${e}.data->'assignedTo' @> to_jsonb(${userId}::text)`
     : sql`${e}.kind IN ('project.work_created.v1', 'project.work_updated.v1') AND ${e}.data->>'waitingFor' = ${userId}
-      AND ${e}.data->>'assignedTo' IS DISTINCT FROM ${userId}`;
+      AND NOT coalesce(${e}.data->'assignedTo' @> to_jsonb(${userId}::text), false)`;
 }
 
 type GroupNote = { id?: string; reason: string | null; url?: string | null };
@@ -46,7 +47,7 @@ async function groupTasks(db: DbExecutor, kind: TasksWindow, notes: readonly Gro
   const found = new Map<string, string[]>();
   if (!ids.length) return found;
   const window = sql`(${GIVEN_TASKS_WINDOW_MS} * interval '1 millisecond')`;
-  const owned = kind === 'given' ? sql` AND w.owner_user_id = n.user_id` : sql``;
+  const owned = kind === 'given' ? sql` AND EXISTS (SELECT 1 FROM project_work_owners o WHERE o.work_id = w.id AND o.user_id = n.user_id)` : sql``;
   const rows = (await db.execute(sql`SELECT n.id AS note, w.id AS work FROM notifications n
     JOIN events e ON e.id = n.event_id AND ${windowEvents(kind, 'e', sql`n.user_id`)} AND e.actor_id LIKE 'agent:%' AND e.workspace_id IS NOT NULL
     JOIN events g ON g.workspace_id = e.workspace_id AND g.seq >= e.seq AND g.created_at >= e.created_at - ${window} AND g.created_at <= e.created_at + ${window}

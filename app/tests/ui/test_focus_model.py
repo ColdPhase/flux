@@ -77,7 +77,7 @@ class FocusModel(unittest.TestCase):
         cls.ids["full"] = cls.post("piotr", f"/api/v1/workspaces/{workspace}/projects", {"name": "Night shift", "visibility": "restricted",
                                                                                       "people": [cls.ids["kasia"], cls.ids["lee"], cls.ids["ola"]]})["id"]
         # A task given to Kasia: "Task · Piotr Nowak" in her Inbox.
-        cls.ids["given"] = cls.post("piotr", f"/api/v1/projects/{shared}/work", {"title": "Count the screws", "owner": {"kind": "human", "id": cls.ids["kasia"]}})["id"]
+        cls.ids["given"] = cls.post("piotr", f"/api/v1/projects/{shared}/work", {"title": "Count the screws", "owners": [{"kind": "human", "id": cls.ids["kasia"]}]})["id"]
         start = lambda who, body: cls.post(who, f"/api/v1/projects/{shared}/conversations", {"body": body, "clientMessageId": str(uuid.uuid4())})  # noqa: E731
         start("piotr", "Saturday's rota is on the Wiki. Tell me if a shift does not work.")
         cls.ids["lone"] = start("piotr", "The flour delivery moved to Thursday.")["messages"][0]["id"]
@@ -611,7 +611,7 @@ class FocusModel(unittest.TestCase):
         self.fail("the item reached the Inbox")
 
     def test_28_an_item_arriving_live_never_takes_the_open_item_and_e_acts_on_what_has_the_ring(self) -> None:
-        give = lambda title: self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": title, "owner": {"kind": "human", "id": self.ids["lee"]}})["id"]  # noqa: E731
+        give = lambda title: self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": title, "owners": [{"kind": "human", "id": self.ids["lee"]}]})["id"]  # noqa: E731
         give("Sweep the shop floor")
         cups = give("Buy paper cups")
         self.wait_for_item("lee", lambda item: item.get("task") and item["task"].get("workId") == cups)
@@ -724,7 +724,7 @@ class FocusModel(unittest.TestCase):
         expect(page.locator("#thread-composer")).to_be_visible()
 
     def test_33_r_with_nothing_to_write_holds_the_keys_only_for_a_moment(self) -> None:
-        work = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": "Wipe the counters", "owner": {"kind": "human", "id": self.ids["kasia"]}})["id"]
+        work = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": "Wipe the counters", "owners": [{"kind": "human", "id": self.ids["kasia"]}]})["id"]
         self.wait_for_item("kasia", lambda item: item.get("task") and item["task"].get("workId") == work)
         page = self.page()
         page.goto("/inbox")
@@ -805,7 +805,7 @@ class FocusModel(unittest.TestCase):
         # still had the cursor as the Inbox arrived, so the Inbox left the focus alone; the panel then closed and focus went to the page's
         # content, with no ring. Back lands on the open item, as Esc does.
         decision = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/decisions", {"title": "Sell day-old bread at half price", "rationale": "Less waste."})["id"]
-        task = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": "Descale the steam oven", "owner": {"kind": "human", "id": self.ids["kasia"]},
+        task = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": "Descale the steam oven", "owners": [{"kind": "human", "id": self.ids["kasia"]}],
                                                                                   "status": "blocked", "blocker": "Which descaler?", "waitingFor": {"kind": "human", "id": self.ids["lee"]}})["id"]
         self.wait_for_item("kasia", lambda item: item["key"] == f"decision:{decision}")
         self.wait_for_item("kasia", lambda item: item["key"] == f"blocked:{task}")
@@ -831,7 +831,7 @@ class FocusModel(unittest.TestCase):
                                 f"{how} then Back: focus is on the open item, not {page.evaluate('() => document.activeElement?.tagName')}")
 
     def test_37_done_on_waits_for_you_has_an_undo_that_makes_the_task_wait_again(self) -> None:
-        task = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": "Fix the dough mixer", "owner": {"kind": "human", "id": self.ids["piotr"]},
+        task = self.post("piotr", f"/api/v1/projects/{self.ids['shared']}/work", {"title": "Fix the dough mixer", "owners": [{"kind": "human", "id": self.ids["piotr"]}],
                                                                                   "status": "blocked", "blocker": "Which part number?", "waitingFor": {"kind": "human", "id": self.ids["ola"]}})
         self.wait_for_item("ola", lambda item: item["key"] == f"blocked:{task['id']}")
         page = self.page("ola")

@@ -147,7 +147,7 @@ export function notificationGeneratorRows(db: DbExecutor) {
 
 /** The task `w` is one the window still stands for: theirs now, or still waiting for them, and not undone. */
 const standingTask = (kind: TasksWindow, userId: string) => (kind === 'given'
-  ? sql`w.owner_user_id = ${userId} AND w.creation_reverted_at IS NULL`
+  ? sql`EXISTS (SELECT 1 FROM project_work_owners o WHERE o.work_id = w.id AND o.user_id = ${userId}) AND w.creation_reverted_at IS NULL`
   : sql`w.status = 'blocked' AND w.waiting_for_user_id = ${userId} AND w.creation_reverted_at IS NULL`);
 
 /**
@@ -225,8 +225,9 @@ export function notificationFactRows(db: DbExecutor) {
   };
   const workOwners = async (ids: string[]) => {
     if (!ids.length) return [];
-    const rows = await db.selectDistinct({ owner: schema.projectWorkItems.ownerUserId }).from(schema.projectWorkItems)
-      .where(and(inArray(schema.projectWorkItems.id, ids), isNotNull(schema.projectWorkItems.ownerUserId)));
+    // The people among the owners of each task (#1669), each once.
+    const o = schema.projectWorkOwners;
+    const rows = await db.selectDistinct({ owner: o.userId }).from(o).where(and(inArray(o.workId, ids), isNotNull(o.userId)));
     return rows.map((row) => row.owner!);
   };
   const linkedWork = async (fromId: string) => {
@@ -376,7 +377,8 @@ export function notificationFactRows(db: DbExecutor) {
     },
     async work(workId: string) {
       const w = schema.projectWorkItems;
-      const [read] = await openRows(db, 'project_work_items', await db.select({ id: w.id, workspaceId: w.workspaceId, projectId: w.projectId, title: w.title, number: w.number, ownerUserId: w.ownerUserId,
+      const [read] = await openRows(db, 'project_work_items', await db.select({ id: w.id, workspaceId: w.workspaceId, projectId: w.projectId, title: w.title, number: w.number,
+        ownerUserIds: sql<string[]>`(SELECT coalesce(array_agg(o.user_id ORDER BY o.position), '{}') FROM project_work_owners o WHERE o.work_id = "project_work_items"."id" AND o.user_id IS NOT NULL)`,
         waitingForUserId: w.waitingForUserId, status: w.status, blocker: w.blocker, dropped: w.dropped }).from(w).where(and(eq(w.id, workId), isNull(w.creationRevertedAt))));
       if (!read) return null;
       const { workspaceId: _workspace, ...row } = read; void _workspace;

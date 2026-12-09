@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import { isTyping } from '../ui/keys';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useRevalidator } from 'react-router';
-import { NO_BLOCK_REASON, WORK_LIMITS, waitingPhrase, withoutCiteMarks, type ObjectLink, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
+import { NO_BLOCK_REASON, WORK_LIMITS, waitingPhrase, withoutCiteMarks, type ObjectLink, type PrincipalRef, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
 import { AgentIdentity, Avatar, Button, Icon, Kreska, PanelGlyph, StatusGlyph, useToast } from '../ui';
@@ -34,6 +34,7 @@ import { useNativeOwn, useWorkChoices, useDetailRelations, type DetailRelations 
 import { WorkPagination } from './WorkPagination';
 import { ActivityTimeline, TaskComposer, useTaskActivity } from './TaskActivity';
 import { PropertyMenu } from './PropertyMenu';
+import { NO_OWNER, ownerNames, ownerShortName, personOwns, withOwner, withoutOwner } from './owners';
 import { WaitingField } from './WaitingField';
 import { useComposerDraft } from '../composer/draft';
 import { RefLink } from '../place/origin';
@@ -250,7 +251,6 @@ function InDocs({ object, kind, project, relations, notYet }: { object: { id: st
 }
 
 /** The one word for a task nobody owns (F-026 §7 Tasks): Create, the Board, the conversation's card and the panel say it alike. */
-const NO_OWNER = 'No owner';
 
 function WorkPanel({ item, context, detail, relations, reload, commands }: { item: OwnWork; context: Context; detail: WorkDetailProjection; relations: DetailRelations; reload: () => void; commands: PanelCommands }) {
   const { openDetails, labelPanel } = useShellActions();
@@ -308,15 +308,12 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   // Where an empty description's "+ Add a description" is drawn: with the other "Add" lines below the rows.
   const [descriptionSlot, setDescriptionSlot] = useState<HTMLElement | null>(null);
   const fieldEdits = useRef({ title: 0, blocker: 0, outcome: 0 });
-  const ownerBase = useRef<number | null>(null);
-  // The owner the person chose and has not yet saved: it stays shown, with a retry, when the save is refused or conflicts.
-  const [ownerDraft, setOwnerDraft] = useState<string | null>(null);
-  const rebase = useRef<{ title?: number; blocker?: number; owner?: number; outcome?: number }>({});
+  const rebase = useRef<{ title?: number; blocker?: number; outcome?: number }>({});
   useEffect(() => {
-    for (const field of ['title', 'blocker', 'owner', 'outcome'] as const) {
+    for (const field of ['title', 'blocker', 'outcome'] as const) {
       const version = rebase.current[field];
       if (version !== undefined && item.version > version) {
-        (field === 'title' ? titleBase : field === 'blocker' ? blockerBase : field === 'outcome' ? outcomeBase : ownerBase).current = item.version;
+        (field === 'title' ? titleBase : field === 'blocker' ? blockerBase : outcomeBase).current = item.version;
         delete rebase.current[field];
       }
     }
@@ -344,16 +341,31 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
     });
     return ok;
   }
-  // The owner is chosen from the menu against the version the person saw when it opened; a change that came in meanwhile is a
-  // conflict they are told about, and choosing again saves over the latest version.
-  async function saveOwner(value: string) {
+  // The owners are one list (#1669): + adds one to the list the person sees, × takes one off it, each saved at once against the version shown.
+  // A change that came in meanwhile is a conflict they are told about; the panel then shows the latest owners and the same press works on them.
+  // After a remove, focus goes to the next chip's × (the + after the last one; the chip it was on is gone), so the keyboard keeps its place
+  // in the row, and a screen reader hears what changed once ("Removed Jonas Berg").
+  const ownersRow = useRef<HTMLElement>(null);
+  const focusAfter = useRef<number | null>(null);
+  const [ownersSaid, setOwnersSaid] = useState('');
+  useEffect(() => {
+    const at = focusAfter.current;
+    if (at === null) return;
+    focusAfter.current = null;
+    const row = ownersRow.current;
+    (row?.querySelectorAll<HTMLButtonElement>('.wd-owner__x')[at] ?? row?.querySelector<HTMLButtonElement>('.wd-add'))?.focus({ preventScroll: true });
+  }, [item.version]);
+  async function saveOwners(next: PrincipalRef[], said: string, removedAt?: number) {
+    if (busy) return;
+    // Set before the save: the saved version can arrive (live) before the save's own answer does.
+    focusAfter.current = removedAt ?? null;
+    if (!await change({ owners: next }, { id: item.id, version: item.version })) { focusAfter.current = null; return; }
+    setOwnersSaid(said);
+  }
+  function addOwner(value: string) {
     const [kind, ...rest] = value.split(':');
-    const version = ownerBase.current ?? item.version;
-    const ok = await change({ owner: value ? { kind: kind as 'human' | 'agent', id: rest.join(':') } : null }, { id: item.id, version }, () => {
-      ownerBase.current = latest.current.version;
-      if (latest.current.version <= version) rebase.current.owner = version;
-    });
-    if (ok) { ownerBase.current = null; delete rebase.current.owner; setOwnerDraft(null); }
+    const option = addOptions.find((one) => one.value === value);
+    if (kind === 'human' || kind === 'agent') void saveOwners(withOwner(item.owners, { kind, id: rest.join(':') }), `Added ${option?.label ?? 'an owner'}`);
   }
   /** The blocked task's Inbox Done (`POST /needs-you/blocked:<id>`), kept with the person's choice so it is in done today and Undo puts it back. */
   async function doneAsInbox(words: string, mascot?: 'wink') {
@@ -377,7 +389,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   async function setState(next: WorkStatus) {
     if (!writable || busy || next === item.status) return;
     // Done on your own blocked task is the Inbox item's Done (sweep-34 C9: the same action gives the same result wherever it is taken).
-    if (next === 'done' && item.status === 'blocked' && item.owner?.kind === 'human' && item.owner.id === me.user.id) { await doneAsInbox(stateWords(item, 'done'), 'wink'); return; }
+    if (next === 'done' && item.status === 'blocked' && personOwns(item.owners, me.user.id)) { await doneAsInbox(stateWords(item, 'done'), 'wink'); return; }
     // Undo restores what this change replaced: leaving "blocked" clears its reason, so the reason goes back too.
     const before = { status: item.status, blocker: item.status === 'blocked' ? item.blocker : null, waitingFor: item.status === 'blocked' ? item.waitingFor : null,
       waitingOn: item.status === 'blocked' ? item.waitingOn : null, dropped: item.status === 'done' && item.dropped, cameOfIt: item.status === 'done' ? item.cameOfIt : null };
@@ -398,34 +410,29 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
     }
   }
   useStateKeys(writable, (status) => void setState(status));
-  const ownerValue = item.owner ? `${item.owner.kind}:${item.owner.id}` : '';
   // The label says "(you)"; the face is drawn from the name alone, never from that label (#763 H11-9: "M(").
   // A guest is marked as in every list of people (#1424): "Gia Mlyn · Guest".
   const people = context.spacePeople.length ? context.spacePeople.map((member) => ({ value: `human:${member.userId}`, name: member.name, label: personLabel(member, me.user.id) }))
     : [{ value: `human:${me.user.id}`, name: me.user.name, label: youLabel(me.user.name, true) }];
-  if (item.owner && !people.some((person) => person.value === ownerValue) && item.owner.kind === 'human') people.push({ value: ownerValue, name: item.owner.name, label: item.owner.name });
+  for (const owner of item.owners)
+    if (owner.kind === 'human' && !people.some((person) => person.value === `human:${owner.id}`)) people.push({ value: `human:${owner.id}`, name: owner.name, label: owner.name });
   const waitingPeople = people.map((person) => ({ ...person, id: person.value.slice('human:'.length) }));
   if (item.waitingFor && !waitingPeople.some((person) => person.id === item.waitingFor!.id)) waitingPeople.push({ value: `human:${item.waitingFor.id}`, id: item.waitingFor.id, name: item.waitingFor.name, label: item.waitingFor.name });
   // F-029 (#614): a workspace whose AI is off offers no agent as an owner. #904: only your own agents are offered; a task another
-  // person's agent holds keeps showing its name as the current owner, without being a choice.
+  // person's agent holds keeps showing it among the owners, without it being a choice.
   const aiOff = useSpaceAi(context.project.id).blocked;
   const agents = aiOff ? [] : ownAgents.map((agent) => ({ value: `agent:${agent.id}`, label: `${agent.name} (agent)` }));
-  const ownerOptions = [
-    // An empty owner is "No owner" everywhere (Create, the Board, the card, this row and its menu): one word for one state.
-    { value: '', label: NO_OWNER, icon: <Icon name="person" size={16} /> },
-    ...people.map(({ name, ...person }) => ({ ...person, group: 'People', icon: <Avatar name={name} id={humanId(person.value)} size="sm" /> })),
-    ...agents.map((agent) => ({ ...agent, group: 'Your agents', icon: <Kreska size={16} hue={hue(agent.value.slice('agent:'.length))} /> })),
+  // "Add an owner" lists the people of the space and then your agents who are not owners yet (#1669).
+  const owned = new Set(item.owners.map((owner) => `${owner.kind}:${owner.id}`));
+  const addOptions = [
+    ...people.filter((person) => !owned.has(person.value)).map(({ name, ...person }) => ({ ...person, group: 'People', icon: <Avatar name={name} id={humanId(person.value)} size="sm" /> })),
+    ...agents.filter((agent) => !owned.has(agent.value)).map((agent) => ({ ...agent, group: 'Your agents', icon: <Kreska size={16} hue={hue(agent.value.slice('agent:'.length))} /> })),
   ];
-  const shownOwner = ownerDraft ?? ownerValue;
-  // The agent shown is the task's own owner (with its projected owner and colour) or one of the reader's agents being chosen: either way it
-  // is "Planner · Ada's agent" for every reader, as on the card, the List row and the discussion (L1414–1416, L277).
-  const shownAgent = shownOwner.startsWith('agent:')
-    ? (item.owner?.kind === 'agent' && `agent:${item.owner.id}` === shownOwner ? item.owner : { id: shownOwner.slice('agent:'.length) }) : null;
-  const ownerView = shownOwner
-    ? (shownAgent
-      ? <AgentIdentity name={(agents.find((agent) => agent.value === shownOwner)?.label ?? item.owner?.name ?? '').replace(/ \(agent\)$/, '')} owner={agentAuthorOwner(shownAgent, owners)} icon={16} hue={hue(shownAgent)} />
-      : <><Avatar name={people.find((person) => person.value === shownOwner)?.name ?? item.owner?.name ?? ''} id={humanId(shownOwner)} size="sm" tone={shownOwner === `human:${me.user.id}` ? 'me' : 'neutral'} /><span>{people.find((person) => person.value === shownOwner)?.label ?? item.owner?.name}</span></>)
-    : <><Icon name="person" size={16} /><span className="wd-muted">{NO_OWNER}</span></>;
+  // Each owner is its face and first name, "Ada (you)" (#1669); an agent is "Ada's Planner" for every reader, as on the card, the List row and
+  // the discussion (L1414–1416, L277).
+  const ownerFace = (owner: OwnWork['owners'][number]) => owner.kind === 'agent'
+    ? <AgentIdentity name={owner.name} owner={agentAuthorOwner(owner, owners)} icon={16} hue={hue(owner)} />
+    : <><Avatar name={owner.name} id={owner.id} size="sm" tone={owner.id === me.user.id ? 'me' : 'neutral'} /><span>{ownerShortName(owner, item.owners, me.user.id)}</span></>;
   // What it can wait for (#868): a person, a decision still to make or another task, one thing. The last two are read only while the blocker is edited.
   const choosingWait = editingBlocker && writable;
   const decisionChoices = useWorkChoices(me.user.id, context.project.id, choosingWait ? { purpose: 'choices', choice: 'doc_refs', kind: 'decision' } : null, choosingWait);
@@ -452,7 +459,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   // with Undo (Z), the item in done today, and Undo or Put back make the task Blocked again for this person with its reason.
   const waitedOnMe = item.status === 'blocked' && item.waitingFor?.id === me.user.id;
   // A task of your own that waits for you is finished by its Done, as in the Inbox.
-  const waitingDone = () => doneAsInbox(item.owner?.kind === 'human' && item.owner.id === me.user.id ? stateWords(item, 'done') : `${taskNumber(item)} can continue`);
+  const waitingDone = () => doneAsInbox(personOwns(item.owners, me.user.id) ? stateWords(item, 'done') : `${taskNumber(item)} can continue`);
   const finished = isFinished(item);
   const composer = useComposerDraft(me.user.id, context.project.id, `task:${item.id}`);
   const activity = useTaskActivity({ item, links: relations.links, project: context.project, members: context.members, me: { id: me.user.id, name: me.user.name }, revision: detail.observedAt });
@@ -516,14 +523,23 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
             <dd>{writable ? <StatusControl status={item.status} dropped={item.dropped} disabled={busy} onChoose={(status) => void setState(status)} /> : <span className="wd-value"><StatusGlyph status={item.status} size={16} /><span>{reverted ? 'Undone · read-only history' : statusPhrase(item)}</span></span>}</dd>
           </div>
           <div className="wd-row">
-            <dt>Owner</dt>
-            <dd>{writable
-              ? <>
-                <PropertyMenu label="Owner" value={shownOwner} options={ownerOptions} disabled={busy} onOpen={() => { ownerBase.current ??= item.version; }}
-                  onClose={() => { if (ownerDraft === null) ownerBase.current = null; }} onChoose={(value) => { setOwnerDraft(value); void saveOwner(value); }}>{ownerView}</PropertyMenu>
-                {ownerDraft !== null && !busy ? <><span className="wd-muted">Now: {item.owner ? named(item.owner, me.user.id) : NO_OWNER}</span><Button variant="quiet" size="sm" onClick={() => void saveOwner(ownerDraft)}>Retry owner change</Button></> : null}
-              </>
-              : <span className="wd-value">{item.owner ? ownerView : <span className="wd-muted">{NO_OWNER}</span>}</span>}</dd>
+            <dt id={`${item.id}-owners`}>Owners</dt>
+            <dd ref={ownersRow} className="wd-owners">
+              {item.owners.length ? (
+                <ul className="wd-owners__list" aria-labelledby={`${item.id}-owners`}>
+                  {item.owners.map((owner, index) => (
+                    <li key={`${owner.kind}:${owner.id}`} className="wd-owner">
+                      {ownerFace(owner)}
+                      {/* While a change saves the × keeps its focus (aria-disabled), as the property menus do. */}
+                      {writable ? <button type="button" className="wd-owner__x" aria-label={`Remove ${named(owner, me.user.id)} as an owner`} aria-disabled={busy || undefined}
+                        onClick={() => void saveOwners(withoutOwner(item.owners, owner), `Removed ${named(owner, me.user.id)}`, index)}><Icon name="x" size={12} /></button> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : <span className="wd-value"><Icon name="person" size={16} /><span className="wd-muted">{NO_OWNER}</span></span>}
+              {writable && addOptions.length ? <PropertyMenu label="Add an owner" adds value="" options={addOptions} disabled={busy} onChoose={addOwner} /> : null}
+              <span className="wd-owners__said" role="status">{ownersSaid}</span>
+            </dd>
           </div>
           <TaskPeople workId={item.id} revision={`${detail.observedAt}:${activity.lines.length}`} />
           {cameFrom ? <div className="wd-row">
@@ -728,7 +744,7 @@ function Subtasks({ item, writable, reload, openDetails }: { item: OwnWork; writ
               <button type="button" className="wd-link" onClick={() => openDetails({ kind: 'work', id: subtask.id, projectId: item.projectId })}>
                 <StatusGlyph status={subtask.status} size={14} />
                 <span>{subtask.title}</span>
-                <small>{STATUS_LABEL[subtask.status]}{subtask.owner ? ` · ${named(subtask.owner, meId)}` : ''}</small>
+                <small>{STATUS_LABEL[subtask.status]}{subtask.owners.length ? ` · ${ownerNames(subtask.owners, meId)}` : ''}</small>
                 <Icon name="chevron-right" size={14} />
               </button>
             </li>

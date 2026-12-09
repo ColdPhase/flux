@@ -66,7 +66,7 @@ class Round14Core(unittest.TestCase):
                      "Good, the last class ends at 15:00, so come after that.", "Then Thursday after three it is. I will bring the crates."):
             cls.post("jonas", f"/api/v1/decisions/{decision['id']}/discussion", {"body": body, "clientMessageId": str(uuid.uuid4())})
         cls.post("jonas", f"/api/v1/projects/{project}/work", {
-            "title": BLOCKED, "owner": {"kind": "human", "id": cls.ids["jonas"]}, "status": "blocked",
+            "title": BLOCKED, "owners": [{"kind": "human", "id": cls.ids["jonas"]}], "status": "blocked",
             "blocker": "the hall's key is with the caretaker until Thursday morning", "waitingFor": {"kind": "human", "id": cls.ids["ada"]}})
         cls.post("jonas", f"/api/v1/projects/{project}/conversations", {"body": f"@Ada Kowalska {LONG}", "clientMessageId": str(uuid.uuid4())})
         for key, context in cls.contexts.items():

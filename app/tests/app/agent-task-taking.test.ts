@@ -9,6 +9,7 @@ import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/per
 import { AGENT_TASK_EVENT_ATTEMPTS, AGENT_TASK_GIVE_UP_ATTEMPTS, agentTaskRows } from '@flux/db';
 import { eventNow as eventNowOf, withFault as faultOf } from './support/db-faults.js';
 import { db, pool } from './support/db.js';
+import { giveToAgent } from './support/task-owners.js';
 import { addMember, expectStatus, person, project as createProject, workspace as createWorkspace, type Person } from './support/people.js';
 import { FakeConnections, FakeQueue } from './support/personal-runs.js';
 import { waitFor } from './support/wait.js';
@@ -37,7 +38,7 @@ describe('people\'s agents take tasks (#856, #904)', () => {
   const ownAgents = async (someone: Person) => (expectStatus(await someone.browser.request('GET', MY_AGENTS_PATH), 200) as MyAgentList).items.map((agent) => agent.id);
   const readTask = async (id: string) => expectStatus(await ada.browser.request('GET', workItemPath(id)), 200) as WorkItem;
   const createTask = async (by: Person, title: string, owner: { kind: 'human' | 'agent'; id: string } | null) =>
-    post<WorkItem>(by, `/api/v1/projects/${lamp.id}/work`, { title, ...(owner ? { owner } : {}) });
+    post<WorkItem>(by, `/api/v1/projects/${lamp.id}/work`, { title, ...(owner ? { owners: [owner] } : {}) });
   const events = async (workId: string) => (await pool.query(
     'SELECT kind, owner_user_id, owner_agent_id, by_id, handled_at FROM agent_task_events WHERE work_id = $1 ORDER BY created_at, id', [workId])).rows as
     { kind: string; owner_user_id: string | null; owner_agent_id: string | null; by_id: string | null; handled_at: Date | null }[];
@@ -63,23 +64,23 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     assert.deepEqual(await ownAgents(kai), [agents.kai], 'Kai is offered Kai\'s agent only');
     assert.deepEqual(await ownAgents(maja), [], 'a person without an agent is offered none');
     const task = await createTask(ada, 'Calibrate the overflow sensor', null);
-    const refused = await ada.browser.request('PATCH', workItemPath(task.id), { body: { owner: { kind: 'agent', id: agents.kai } }, headers: { 'if-match': `"${task.version}"` } });
+    const refused = await ada.browser.request('PATCH', workItemPath(task.id), { body: { owners: [{ kind: 'agent', id: agents.kai }] }, headers: { 'if-match': `"${task.version}"` } });
     assert.equal(refused.status, 422, refused.text);
     assert.equal((refused.json as { code: string }).code, 'OWNER_NOT_YOUR_AGENT');
-    const create = await ada.browser.request('POST', `/api/v1/projects/${lamp.id}/work`, { body: { title: 'For Kai\'s agent', owner: { kind: 'agent', id: agents.kai } } });
+    const create = await ada.browser.request('POST', `/api/v1/projects/${lamp.id}/work`, { body: { title: 'For Kai\'s agent', owners: [{ kind: 'agent', id: agents.kai }] } });
     assert.equal((create.json as { code: string }).code, 'OWNER_NOT_YOUR_AGENT', 'creating a task for it is refused too');
-    assert.equal((await readTask(task.id)).owner, null, 'nothing was changed');
+    assert.deepEqual((await readTask(task.id)).owners, [], 'nothing was changed');
     assert.equal((await events(task.id)).length, 0, 'a refused change writes no event');
     // Your own agent is fine, and Kai's agent is fine for Kai.
     const mine = await createTask(kai, 'Kai gives it to his agent', { kind: 'agent', id: agents.kai! });
-    assert.equal(mine.owner?.id, agents.kai);
+    assert.equal(mine.owners[0]?.id, agents.kai);
   });
 
   test('#1419: no rule gives a person\'s task to their agent; the setting and its route are gone', async () => {
     // Lee has an agent: a task someone else gives Lee stays with Lee and starts nothing.
     const task = await createTask(ada, 'For Lee', { kind: 'human', id: lee.id });
     assert.deepEqual(await events(task.id), [], 'no event: nothing is waiting to give it away');
-    assert.equal((await readTask(task.id)).owner?.id, lee.id);
+    assert.equal((await readTask(task.id)).owners[0]?.id, lee.id);
     for (const method of ['GET', 'PUT'] as const)
       assert.equal((await lee.browser.request(method, '/api/v1/me/task-taking', method === 'PUT' ? { body: { agentId: agents.lee } } : {})).status, 404, `${method} of the old setting is not a route`);
   });
@@ -88,15 +89,15 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     const task = await createTask(kai, 'Compare the readings', { kind: 'agent', id: agents.kai! });
     assert.deepEqual((await settled(task.id)).map((row) => [row.kind, row.owner_agent_id]), [['assigned', agents.kai]], 'one event, for the agent');
     // The production composition has no provider: the agent says so in the task and the task is back with Kai.
-    const back = await waitFor(async () => { const now = await readTask(task.id); return now.owner?.kind === 'human' ? now : null; }, 'the task to come back to Kai');
-    assert.equal(back.owner?.id, kai.id);
+    const back = await waitFor(async () => { const now = await readTask(task.id); return now.owners[0]?.kind === 'human' ? now : null; }, 'the task to come back to Kai');
+    assert.equal(back.owners[0]?.id, kai.id);
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(task.id)), 200) as TaskDiscussion;
     const said = [...new Map([talk.root, ...talk.messages].filter(Boolean).map((message) => [message!.id, message!])).values()]
       .sort((a, b) => a.sequence - b.sequence).map((message) => [message.authorId === null ? 'agent' : 'human', message.body]);
     assert.deepEqual(said, [['agent', 'I can\'t start: AI is switched off on this Flux.']], 'the discussion opens with the refusal, not with a promise it then breaks');
     const activity = expectStatus(await ada.browser.request('GET', taskActivityPath(task.id)), 200) as TaskActivityPage;
     const owners = activity.items.filter((entry) => entry.kind === 'owner');
-    assert.deepEqual(owners.map((entry) => [entry.automation ?? null, entry.owner?.to?.kind]), [['agent_unable', 'human']],
+    assert.deepEqual(owners.map((entry) => [entry.automation ?? null, entry.owner?.added.map((owner) => owner.kind), entry.owner?.removed.map((owner) => owner.kind)]), [['agent_unable', ['human'], ['agent']]],
       'the agent gave it back for Kai, on the task\'s record, saying it could not take it (#1424), not that it finished');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM personal_runs WHERE work_id = $1', [task.id])).rows[0].n, 0, 'no run was made');
     assert.equal((await events(task.id)).length, 1, 'the give-back is not another assignment');
@@ -110,13 +111,13 @@ describe('people\'s agents take tasks (#856, #904)', () => {
   // A run the agent holds the task with, made as the start would, without the worker: the task's discussion, a queued run on it and
   // the task owned by the agent (written directly, so the events below are the ones under test).
   async function heldByAgent(owner: Person, agentId: string, title: string, project: Project = lamp) {
-    const task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${project.id}/work`, { body: { title, owner: { kind: 'human', id: owner.id } } }), 201) as WorkItem;
+    const task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${project.id}/work`, { body: { title, owners: [{ kind: 'human', id: owner.id }] } }), 201) as WorkItem;
     expectStatus(await owner.browser.request('POST', taskDiscussionPath(task.id), { body: { body: 'Please take this', clientMessageId: randomUUID() } }), 201);
     const talk = expectStatus(await owner.browser.request('GET', taskDiscussionPath(task.id)), 200) as TaskDiscussion;
     const started = await db.transaction((tx) => runs.startTask(personalRunPorts(tx, queue.factory), { ownerUserId: owner.id, agentId, workId: task.id, projectId: project.id,
       conversationId: talk.conversationId!, prompt: `Task #${task.number}: ${title}`, clientRunId: randomUUID() }));
     assert.ok(started.started, JSON.stringify(started));
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, agentId]);
+    await giveToAgent(task.id, agentId);
     return { task: await readTask(task.id), run: started.run };
   }
   const runRow = async (id: string) => (await pool.query('SELECT status, end_reason, stop_requested_by FROM personal_runs WHERE id = $1', [id])).rows[0] as
@@ -134,7 +135,7 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     for (const task of assigned) {
       await settled(task.id);
       const now = await readTask(task.id);
-      assert.equal(now.owner?.kind, 'human', `${task.title} is back with Kai`);
+      assert.equal(now.owners[0]?.kind, 'human', `${task.title} is back with Kai`);
       const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(task.id)), 200) as TaskDiscussion;
       assert.deepEqual([...new Set([talk.root, ...talk.messages].filter(Boolean).map((message) => message!.body))], ['I can\'t start: AI is switched off on this Flux.'],
         `${task.title}: Kai's agent took it and said why it could not start, not silently lost`);
@@ -147,13 +148,13 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     assert.equal(task.status, 'open');
     await pool.query(`UPDATE personal_runs SET status = 'reading' WHERE id = $1`, [run.id]);
     await waitFor(async () => (await readTask(task.id)).status === 'in_progress', 'the task to be Doing');
-    assert.equal((await readTask(task.id)).owner?.id, agents.kai, 'and still the agent\'s');
+    assert.equal((await readTask(task.id)).owners[0]?.id, agents.kai, 'and still the agent\'s');
   });
 
   test('taking a task back while its agent works stops the run, and the line does not claim a hand-back', async () => {
     const { task, run } = await heldByAgent(kai, agents.kai!, 'Taken back while it works');
     const current = await readTask(task.id);
-    expectStatus(await kai.browser.request('PATCH', workItemPath(task.id), { body: { owner: { kind: 'human', id: kai.id } }, headers: { 'if-match': `"${current.version}"` } }), 200);
+    expectStatus(await kai.browser.request('PATCH', workItemPath(task.id), { body: { owners: [{ kind: 'human', id: kai.id }] }, headers: { 'if-match': `"${current.version}"` } }), 200);
     const stopped = await waitFor(async () => { const row = await runRow(run.id); return row.status === 'stopped' ? row : null; }, 'the run to stop');
     assert.equal(stopped.stop_requested_by, kai.id, 'by the person who took the task back');
     const state = await agentState(kai, task.id);
@@ -169,7 +170,7 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     await setSpaceAi(space.id, 'blocked');
     // What the turn-off sweep does to a run in flight.
     await pool.query(`UPDATE personal_runs SET status = 'stopped', stopped_at_stage = 'before_read', end_reason = 'ai_off', cost_state = 'released', charged_micros = 0, completed_at = now() WHERE id = $1`, [run.id]);
-    await waitFor(async () => (await readTask(task.id)).owner?.kind === 'human', 'the task to come back to Kai');
+    await waitFor(async () => (await readTask(task.id)).owners[0]?.kind === 'human', 'the task to come back to Kai');
     const state = await agentState(kai, task.id);
     assert.deepEqual([state.line, state.text], ['stopped', 'Stopped: AI was turned off in this space · the task is back with you']);
     const kaiName = (await pool.query('SELECT name FROM auth_users WHERE id = $1', [kai.id])).rows[0].name as string;
@@ -177,7 +178,9 @@ describe('people\'s agents take tasks (#856, #904)', () => {
   });
 
   const eventNow = (workId: string, kind: string) => eventNowOf(pool, { workId, kind });
-  const withFault = (name: string, table: string, when: string, body: string, run: () => Promise<void>) => faultOf(pool, { name, table, when, body }, run);
+  // The hand-back removes the agent's owner row (#1669): a fault on that table is one on its DELETE.
+  const withFault = (name: string, table: string, when: string, body: string, run: () => Promise<void>) =>
+    faultOf(pool, { name, table, when, body, ...(table === 'project_work_owners' ? { on: 'DELETE' as const } : {}) }, run);
   const agentLines = async (workId: string) => {
     const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(workId)), 200) as TaskDiscussion;
     return [talk.root, ...talk.messages].filter((message) => message && message.authorId === null).map((message) => message!.body);
@@ -190,8 +193,8 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     // one refuses the hand-back until the event has had seven tries, so the give-up itself fails twice before it works.
     const after = `${task.id.replace(/-/g, '')}`;
     await withFault(`atk_doing_${after}`, 'project_work_items', `OLD.id = '${task.id}' AND NEW.status = 'in_progress'`, `RAISE EXCEPTION 'injected fault';`, () =>
-      withFault(`atk_back_${after}`, 'project_work_items', `OLD.id = '${task.id}' AND OLD.owner_agent_id IS NOT NULL AND NEW.owner_agent_id IS NULL`,
-        `IF coalesce((SELECT max(attempts) FROM agent_task_events WHERE work_id = OLD.id AND kind = 'started' AND handled_at IS NULL), 99) < 7 THEN RAISE EXCEPTION 'injected fault'; END IF;`, async () => {
+      withFault(`atk_back_${after}`, 'project_work_owners', `OLD.work_id = '${task.id}' AND OLD.agent_id IS NOT NULL`,
+        `IF coalesce((SELECT max(attempts) FROM agent_task_events WHERE work_id = OLD.work_id AND kind = 'started' AND handled_at IS NULL), 99) < 7 THEN RAISE EXCEPTION 'injected fault'; END IF;`, async () => {
           await pool.query(`UPDATE personal_runs SET status = 'reading' WHERE id = $1`, [run.id]);
           const given = await waitFor(async () => {
             const row = await eventNow(task.id, 'started');
@@ -201,8 +204,8 @@ describe('people\'s agents take tasks (#856, #904)', () => {
           assert.equal(given.attempts, 7, 'five tries, then the give-up, which failed twice and worked the third time');
           assert.ok([...seen].some((attempts) => attempts >= 5), `the event stayed, unhandled, while its give-up failed (saw ${[...seen].join(', ')})`);
         }));
-    const back = await waitFor(async () => { const now = await readTask(task.id); return now.owner?.kind === 'human' ? now : null; }, 'the task to come back to Lee');
-    assert.equal(back.owner?.id, lee.id);
+    const back = await waitFor(async () => { const now = await readTask(task.id); return now.owners[0]?.kind === 'human' ? now : null; }, 'the task to come back to Lee');
+    assert.equal(back.owners[0]?.id, lee.id);
     assert.deepEqual(await agentLines(task.id), ['I couldn\'t take care of this. It\'s back with you.'], 'the agent says it in the task, once');
     assert.equal((await waitFor(async () => { const row = await runRow(run.id); return row.status === 'stopped' ? row : null; }, 'the run to stop')).stop_requested_by, lee.id, 'and its run does not go on for a task that is no longer its own');
   });
@@ -217,14 +220,14 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     await withFault(`atk_stop_${run.id.replace(/-/g, '')}`, 'personal_runs', `OLD.id = '${run.id}' AND NEW.status = 'stopped'`,
       `IF coalesce((SELECT max(attempts) FROM agent_task_events WHERE work_id = '${task.id}' AND kind = 'released' AND handled_at IS NULL), 99) < 5 THEN RAISE EXCEPTION 'injected fault'; END IF;`, async () => {
         const current = await readTask(task.id);
-        expectStatus(await lee.browser.request('PATCH', workItemPath(task.id), { body: { owner: { kind: 'human', id: lee.id } }, headers: { 'if-match': `"${current.version}"` } }), 200);
+        expectStatus(await lee.browser.request('PATCH', workItemPath(task.id), { body: { owners: [{ kind: 'human', id: lee.id }] }, headers: { 'if-match': `"${current.version}"` } }), 200);
         const given = await waitFor(async () => { const row = await eventNow(task.id, 'released'); return row.handled_at ? row : null; }, 'the release to be given up', 60_000);
         assert.equal(given.attempts, 5, `five tries, then the give-up (the run is ${JSON.stringify(await runRow(run.id))}, the event ${JSON.stringify(given)})`);
       });
     const stopped = await waitFor(async () => { const row = await runRow(run.id); return row.status === 'stopped' ? row : null; }, 'the run to stop');
     assert.equal(stopped.stop_requested_by, lee.id, 'stopped as the person who took the task back');
     assert.deepEqual(await agentLines(task.id), [], 'nothing is said: the person took it, and the line "still with you" would be false');
-    assert.equal((await readTask(task.id)).owner?.id, lee.id);
+    assert.equal((await readTask(task.id)).owners[0]?.id, lee.id);
   });
 
   test('a retry that is waiting is found without another notification (a drain sets its timer from the database)', async () => {
@@ -266,12 +269,12 @@ describe('people\'s agents take tasks (#856, #904)', () => {
     // test counts; a run that has ended cannot do that. The task is then held by the agent again, as the faults need it.
     await pool.query(`UPDATE personal_runs SET status = 'stopped', completed_at = now() WHERE id = $1`, [run.id]);
     await settled(task.id);
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, agents.lee]);
+    await giveToAgent(task.id, agents.lee);
     const linesBefore = await agentLines(task.id);
     const after = task.id.replace(/-/g, '');
     try {
       await withFault(`atk_doing_${after}`, 'project_work_items', `OLD.id = '${task.id}' AND NEW.status = 'in_progress'`, `RAISE EXCEPTION 'injected fault';`, () =>
-        withFault(`atk_back_${after}`, 'project_work_items', `OLD.id = '${task.id}' AND OLD.owner_agent_id IS NOT NULL AND NEW.owner_agent_id IS NULL`, `RAISE EXCEPTION 'injected fault';`, async () => {
+        withFault(`atk_back_${after}`, 'project_work_owners', `OLD.work_id = '${task.id}' AND OLD.agent_id IS NOT NULL`, `RAISE EXCEPTION 'injected fault';`, async () => {
           const { rows: [event] } = await pool.query(`INSERT INTO agent_task_events (kind, work_id, run_id) VALUES ('started', $1, $2) RETURNING id`, [task.id, run.id]);
           const left = await waitFor(async () => { const row = await eventNow(task.id, 'started'); return row.attempts >= AGENT_TASK_EVENT_ATTEMPTS + AGENT_TASK_GIVE_UP_ATTEMPTS ? row : null; }, 'the tries to run out', 60_000);
           assert.deepEqual([left.attempts, left.handled_at], [AGENT_TASK_EVENT_ATTEMPTS + AGENT_TASK_GIVE_UP_ATTEMPTS, null], 'five tries, five give-ups, and the count is exact');
@@ -279,7 +282,7 @@ describe('people\'s agents take tasks (#856, #904)', () => {
           for (let i = 0; i < 4; i++) { await eventNow(task.id, 'started'); await new Promise((resolve) => setTimeout(resolve, 300)); }
           const still = (await pool.query(`SELECT attempts, handled_at FROM agent_task_events WHERE id = $1`, [event.id])).rows[0] as { attempts: number; handled_at: Date | null };
           assert.deepEqual([still.attempts, still.handled_at], [left.attempts, null]);
-          assert.equal((await readTask(task.id)).owner?.kind, 'agent', 'the task was never given back: the hand-back failed each time');
+          assert.equal((await readTask(task.id)).owners[0]?.kind, 'agent', 'the task was never given back: the hand-back failed each time');
           assert.deepEqual(await agentLines(task.id), linesBefore, 'and no line was posted, because each give-up rolled back whole');
         }));
     } finally {
@@ -294,7 +297,7 @@ describe('the state line of an agent on a task (#856)', () => {
   const run = (extra: Partial<NonNullable<TaskAgentFacts['run']>> = {}): NonNullable<TaskAgentFacts['run']> => ({
     id: 'r1', status: 'dispatching', engine: 'runtime', provider: 'anthropic', endReason: null, resumeAt: null, stopRequestedAt: null, stopRequestedBy: null, planLimitResetsAt: null, ...extra });
   const facts = (extra: Partial<TaskAgentFacts> = {}): TaskAgentFacts => ({
-    viewerId: 'ada', viewerIsAdmin: false, task: { ownerUserId: null, ownerAgentId: 'a1', status: 'in_progress' }, agent, run: run(), successor: null, waitingChanges: 0, ...extra });
+    viewerId: 'ada', viewerIsAdmin: false, task: { ownerUserIds: [], ownerAgentIds: ['a1'], status: 'in_progress' }, agent, run: run(), successor: null, waitingChanges: 0, ...extra });
   const line = (extra?: Partial<TaskAgentFacts>) => { const state = taskAgentState(facts(extra)); return [state.line, state.text]; };
 
   test('each state says what the agent is doing', () => {
@@ -313,21 +316,21 @@ describe('the state line of an agent on a task (#856)', () => {
     assert.equal(takenWords({ resumeAt: new Date('2026-11-18T00:00:00+01:00'), endReason: 'budget' }), 'Waiting: today’s AI budget is used up, so I’ll start when it starts again.');
     assert.equal(takenWords({ resumeAt: null, endReason: null }), TAKEN_WORDS, 'a run that starts now is on it');
     // Done is the same for every reader (#856, personas-26); only the agent's owner may take it back.
-    const doneFor = (viewerId: string) => { const state = taskAgentState(facts({ viewerId, run: run({ status: 'completed' }), task: { ownerUserId: null, ownerAgentId: 'a1', status: 'done' } })); return [state.line, state.text, state.canTakeBack]; };
+    const doneFor = (viewerId: string) => { const state = taskAgentState(facts({ viewerId, run: run({ status: 'completed' }), task: { ownerUserIds: [], ownerAgentIds: ['a1'], status: 'done' } })); return [state.line, state.text, state.canTakeBack]; };
     assert.deepEqual(doneFor('ada'), ['done', 'Marked done', true]);
     assert.deepEqual(doneFor('jonas'), ['done', 'Marked done', false]);
-    assert.deepEqual(line({ run: run({ status: 'completed' }), task: { ownerUserId: 'ada', ownerAgentId: null, status: 'in_progress' }, handedBackByAgent: true }), ['handed_back', 'Back with you to check']);
-    assert.deepEqual(line({ run: run({ status: 'completed' }), task: { ownerUserId: 'ada', ownerAgentId: null, status: 'in_progress' }, handedBackByAgent: false }), [null, ''], 'a person who took the task back is not "back with you to check"');
-    assert.deepEqual(line({ run: run({ status: 'stopped', endReason: 'ai_off' }), task: { ownerUserId: 'ada', ownerAgentId: null, status: 'in_progress' } }),
+    assert.deepEqual(line({ run: run({ status: 'completed' }), task: { ownerUserIds: ['ada'], ownerAgentIds: [], status: 'in_progress' }, handedBackByAgent: true }), ['handed_back', 'Back with you to check']);
+    assert.deepEqual(line({ run: run({ status: 'completed' }), task: { ownerUserIds: ['ada'], ownerAgentIds: [], status: 'in_progress' }, handedBackByAgent: false }), [null, ''], 'a person who took the task back is not "back with you to check"');
+    assert.deepEqual(line({ run: run({ status: 'stopped', endReason: 'ai_off' }), task: { ownerUserIds: ['ada'], ownerAgentIds: [], status: 'in_progress' } }),
       ['stopped', 'Stopped: AI was turned off in this space · the task is back with you'], 'C-17: the owner is told');
-    assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserId: 'ada', ownerAgentId: null, status: 'in_progress' } }),
+    assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserIds: ['ada'], ownerAgentIds: [], status: 'in_progress' } }),
       ['stopped', 'Stopped by Maja · the task is back with you']);
     // Maja took the task herself: it is not "back with" the agent's owner (#931).
-    assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserId: 'maja', ownerAgentId: null, status: 'in_progress' }, taskOwnerName: 'Maja' }),
+    assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserIds: ['maja'], ownerAgentIds: [], status: 'in_progress' }, taskOwnerName: 'Maja' }),
       ['stopped', 'Stopped by Maja · the task is with Maja']);
-    assert.deepEqual(line({ viewerId: 'maja', run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserId: 'maja', ownerAgentId: null, status: 'in_progress' }, taskOwnerName: 'Maja' }),
+    assert.deepEqual(line({ viewerId: 'maja', run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserIds: ['maja'], ownerAgentIds: [], status: 'in_progress' }, taskOwnerName: 'Maja' }),
       ['stopped', 'Stopped by you · the task is with you']);
-    assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserId: null, ownerAgentId: null, status: 'open' } }),
+    assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }), task: { ownerUserIds: [], ownerAgentIds: [], status: 'open' } }),
       ['stopped', 'Stopped by Maja'], 'a task nobody holds is not said to be anywhere');
     assert.deepEqual(line({ run: run({ status: 'stopped', stopRequestedBy: { id: 'maja', name: 'Maja' } }) }),
       ['stopped', 'Stopped by Maja · the task is back with you'], 'while the agent still holds it, the hand-back is the next step');
@@ -348,9 +351,9 @@ describe('the state line of an agent on a task (#856)', () => {
     assert.equal(working({ viewerId: 'maja', viewerIsAdmin: true }).canStop, true);
     const failed = working({ run: run({ status: 'provider_failed', endReason: 'crashed' }) });
     assert.deepEqual([failed.canTryAgain, failed.canTakeBack], [true, true]);
-    const handed = working({ run: run({ status: 'completed' }), task: { ownerUserId: 'ada', ownerAgentId: null, status: 'in_progress' }, handedBackByAgent: true });
+    const handed = working({ run: run({ status: 'completed' }), task: { ownerUserIds: ['ada'], ownerAgentIds: [], status: 'in_progress' }, handedBackByAgent: true });
     assert.deepEqual([handed.line, handed.canMarkDone], ['handed_back', true], 'the owner closes it from the line');
-    assert.equal(taskAgentState(facts({ viewerId: 'jonas', run: run({ status: 'completed' }), task: { ownerUserId: 'ada', ownerAgentId: null, status: 'in_progress' }, handedBackByAgent: true })).canMarkDone, false);
+    assert.equal(taskAgentState(facts({ viewerId: 'jonas', run: run({ status: 'completed' }), task: { ownerUserIds: ['ada'], ownerAgentIds: [], status: 'in_progress' }, handedBackByAgent: true })).canMarkDone, false);
     const others = working({ viewerId: 'jonas', run: run({ status: 'provider_failed', endReason: 'crashed' }) });
     assert.deepEqual([others.canTryAgain, others.canTakeBack, others.canStop], [false, false, false]);
   });

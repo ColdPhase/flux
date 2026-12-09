@@ -9,6 +9,7 @@ import { buildApp } from '../../apps/server/src/app.js';
 import { loadServerConfig } from '../../apps/server/src/config.js';
 import { assistantScene, human, lockWaiters, type AssistantScene } from './support/assistant-scene.js';
 import { db, pool } from './support/db.js';
+import { setOwners } from './support/task-owners.js';
 import { publicOrigin } from './support/http.js';
 import { mcp } from './support/mcp.js';
 import { addMember, expectStatus, grant, person, type Person } from './support/people.js';
@@ -132,10 +133,10 @@ describe('space AI switch: flip and cutover', () => {
 
   test('a person\'s own write during the flip commits; a held membership row makes the flip wait and see the demotion', async () => {
     const task = await scene.task(scene.owner, 'Wire the lamp');
-    await pool.query('UPDATE project_work_items SET owner_user_id = $2 WHERE id = $1', [task.id, scene.owner.id]);
+    await setOwners(task.id, [{ kind: 'human', id: scene.owner.id }]); // a change of owners is a new version of the task (#1669)
     const written = await behind(
       (query) => query(`UPDATE project_ai_policies SET state = 'blocked', epoch = epoch + 1 WHERE project_id = $1`, [scene.place.id]),
-      () => scene.owner.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { status: 'blocked', blocker: 'No power' }, headers: { 'if-match': `"${task.version}"` } }));
+      () => scene.owner.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { status: 'blocked', blocker: 'No power' }, headers: { 'if-match': `"${task.version + 1}"` } }));
     assert.equal(written.status, 200, `the person's write commits: ${written.text}`);
     await setSpaceAi(scene.place.id, 'allowed');
 

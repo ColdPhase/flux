@@ -44,7 +44,7 @@ describe('an agent\'s run tells no other person anything by itself (#1089)', () 
     pi = await startPiRuntime();
     scene = await assistantScene('rtn', { pi });
     theirs = expectStatus(await scene.peer.browser.request('POST', `/api/v1/projects/${scene.place.id}/work`,
-      { body: { title: 'Jonas calibrates the probes', owner: { kind: 'human', id: scene.peer.id } } }), 201) as { id: string; version: number; number: number };
+      { body: { title: 'Jonas calibrates the probes', owners: [{ kind: 'human', id: scene.peer.id }] } }), 201) as { id: string; version: number; number: number };
   });
   beforeEach(async () => { await scene.reset(); });
   after(async () => { await pi.close(); });
@@ -109,7 +109,7 @@ describe('an agent\'s run tells no other person anything by itself (#1089)', () 
 
   test('a decision about several people\'s tasks names everyone it would tell on its card (#1102)', async () => {
     const outsiders = expectStatus(await scene.outsider.browser.request('POST', `/api/v1/projects/${scene.place.id}/work`,
-      { body: { title: 'Mira sorts the cables', owner: { kind: 'human', id: scene.outsider.id } } }), 201) as { id: string };
+      { body: { title: 'Mira sorts the cables', owners: [{ kind: 'human', id: scene.outsider.id }] } }), 201) as { id: string };
     const live = await scene.liveRun();
     assert.match(text((await live.call('flux_propose_decision', { decision: { title: 'One cable colour', affects: [theirs.id, outsiders.id] } })).message), /^Waiting for /);
     assert.match(text((await live.call('flux_propose_decision', { decision: { title: 'Cables sorted', affects: [outsiders.id, theirs.id] } })).message), /^Waiting for /);
@@ -189,7 +189,7 @@ describe('an agent\'s run tells no other person anything by itself (#1089)', () 
 
   test('a task for someone else that would tell a third person waits because it tells them (#1656: not because it is someone else\'s), and its card names both, with the words', async () => {
     const live = await scene.liveRun();
-    assert.match(text((await live.call('flux_create_task', { task: { title: 'Harmless label task', owner: scene.peer.id, status: 'blocked',
+    assert.match(text((await live.call('flux_create_task', { task: { title: 'Harmless label task', owners: [scene.peer.id], status: 'blocked',
       blocker: 'Third-person words, ship it now', waitingFor: scene.outsider.id } })).message), /^Waiting for /);
     assert.match(text((await live.call('flux_update_task', { workId: theirs.id, expectedVersion: theirs.version,
       changes: { status: 'blocked', blocker: 'Outsider words', waitingFor: scene.outsider.id } })).message), /^Waiting for /);

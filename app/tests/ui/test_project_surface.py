@@ -164,8 +164,8 @@ class ProjectSurfaceJourney(unittest.TestCase):
             messages[f"m{index}"] = self.api(pages[who], "POST", f"/api/v1/conversations/{cid}/messages", command, status=201)["id"]
         messages["m_camera"] = messages["m0"]
         base = f"/api/v1/projects/{pid}"
-        work = self.api(nia, "POST", f"{base}/work", {"title": "Test the camera in low light", "owner": {"kind": "human", "id": NIA["id"]}, "status": "in_progress", "sources": [{"type": "message", "id": messages["m0"]}]}, status=201)
-        self.api(jonas, "POST", f"{base}/work", {"title": "Order two VL53L5CX boards", "owner": {"kind": "human", "id": JONAS["id"]}, "sources": [{"type": "message", "id": messages["m3"]}]}, status=201)
+        work = self.api(nia, "POST", f"{base}/work", {"title": "Test the camera in low light", "owners": [{"kind": "human", "id": NIA["id"]}], "status": "in_progress", "sources": [{"type": "message", "id": messages["m0"]}]}, status=201)
+        self.api(jonas, "POST", f"{base}/work", {"title": "Order two VL53L5CX boards", "owners": [{"kind": "human", "id": JONAS["id"]}], "sources": [{"type": "message", "id": messages["m3"]}]}, status=201)
         rule = self.api(ada, "POST", f"{base}/decisions", {"title": "Use a ToF sensor, not the camera, for gestures", "rationale": "It works in the dark and stores no images", "sources": [{"type": "message", "id": messages["m2"]}]}, status=201)
         self.api(ada, "POST", f"/api/v1/decisions/{rule['id']}/accept", {"expectedVersion": 1}, status=200)
         proposal = self.api(nia, "POST", f"{base}/decisions", {"title": "Keep a manual off switch on the base", "rationale": "Children should not have to wave to turn it off", "sources": [{"type": "message", "id": messages["m4"]}]}, status=201)

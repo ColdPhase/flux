@@ -75,7 +75,7 @@ owner. Its answer is not listed again as a conversation answer; the drain posts 
 room, working, waiting for the OK, paused by the provider's limit, failed, stopped (by whom), done, or handed back.
 Stop (`POST …/agent/stop`) is the owner's of the agent whose run is working, or a space admin's: for an agent that is
 answering a question it is the answering agent's owner, never the one who asked. Try again (`…/agent/retry`) is the owner's;
-Take it back is the owner changing the Owner field. After a Stop the line says where the task is: "back with" its agent's
+Take it back is the owner changing the Owners row: the agent leaves it and its person takes its place (the other owners stay, C-76). After a Stop the line says where the task is: "back with" its agent's
 owner, or "with" the person who took it. An agent waited for is named as the thread names it, "Fieldbot (Carl's agent)".
 
 ## Agents together in a task (#841, #844)
@@ -85,7 +85,7 @@ owner, or "with" the person who took it. An agent waited for is named as the thr
   its subtasks (that is what prerequisites are for). The task panel lists them as "Subtasks · 1 of 2 done". A subtask for
   another person is made at once with that person as owner, like any task the agent makes for them (founder decision #1656, AG-3;
   under Ask me first it waits, with Approve all); it is that person's task, and only they give it to one of their agents, with its
-  Owner field (#1419).
+  Owners field (#1419, C-76).
   People add subtasks by hand with
   "+ Add a subtask" in the panel and "Part of" in New › Task (C-81); the same rules bind agents and people: one level
   (a subtask has no subtasks, and a task with subtasks cannot become one), never itself or its own subtask, the same space.

@@ -1223,8 +1223,6 @@ export const projectWorkItems = pgTable('project_work_items', {
   cameOfIt: text('came_of_it'),
   /** The calendar day it is due (#488, migration 0108): `YYYY-MM-DD`, no time zone, no time; null for none. */
   dueOn: date('due_on', { mode: 'string' }),
-  ownerUserId: text('owner_user_id'),
-  ownerAgentId: uuid('owner_agent_id'),
   createdByKind: text('created_by_kind', { enum: ['human', 'agent'] }).notNull(),
   createdById: text('created_by_id').notNull(),
   clientCommandId: uuid('client_command_id'),
@@ -1246,6 +1244,28 @@ export const projectWorkItems = pgTable('project_work_items', {
   unique().on(table.workspaceId, table.projectId, table.id),
   uniqueIndex('project_work_creation_command_idx').on(table.projectId, table.createdByKind, table.createdById, table.clientCommandId),
   foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),
+]);
+
+/**
+ * A task's owners (#1669, C-76, migration 0121): everyone who is to do it, each a person or an agent of the space, at most once, in the
+ * order they were added (`position`, gaps left by a removal stay). The rows go with their task.
+ */
+export const projectWorkOwners = pgTable('project_work_owners', {
+  workspaceId: uuid('workspace_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  workId: uuid('work_id').notNull(),
+  position: integer('position').notNull(),
+  userId: text('user_id').references(() => authUsers.id),
+  agentId: uuid('agent_id').references((): AnyPgColumn => agents.id),
+}, (table) => [
+  primaryKey({ columns: [table.workId, table.position] }),
+  foreignKey({ columns: [table.workspaceId, table.projectId, table.workId], foreignColumns: [projectWorkItems.workspaceId, projectWorkItems.projectId, projectWorkItems.id] }).onDelete('cascade'),
+  check('project_work_owners_one', sql`num_nonnulls(${table.userId}, ${table.agentId}) = 1`),
+  check('project_work_owners_position_check', sql`${table.position} >= 0`),
+  uniqueIndex('project_work_owners_user_idx').on(table.workId, table.userId).where(sql`${table.userId} IS NOT NULL`),
+  uniqueIndex('project_work_owners_agent_idx').on(table.workId, table.agentId).where(sql`${table.agentId} IS NOT NULL`),
+  index('project_work_owners_person_idx').on(table.workspaceId, table.userId).where(sql`${table.userId} IS NOT NULL`),
+  index('project_work_owners_held_idx').on(table.agentId).where(sql`${table.agentId} IS NOT NULL`),
 ]);
 
 /** Direct same-project prerequisites of a task (#152, migration 0039); the task may start once all are done. */

@@ -42,7 +42,7 @@ export async function readTaskActivity(ports: WorkPorts, task: { id: string; pro
   const window = activityWindow(query);
   const { items, hasMore } = await ports.work.listTaskActivity(task.id, window);
   const waiting = (record: TaskActivityRecord): ActorRef | null => record.kind === 'status' && record.waitingForUserId ? { kind: 'human', id: record.waitingForUserId } : null;
-  const people = items.flatMap((record) => [record.by, waiting(record), ...(record.kind === 'owner' ? [record.from, record.to] : [])].filter((who): who is ActorRef => who !== null));
+  const people = items.flatMap((record) => [record.by, waiting(record), ...(record.kind === 'owner' ? [...record.added, ...record.removed] : [])].filter((who): who is ActorRef => who !== null));
   // Someone who left the company or was removed is "Tomek Nowak (removed)" in the history too, as on the task's board card and panel (personas-33).
   const { names, gone } = !people.length ? { names: new Map<string, string>(), gone: new Set<string>() }
     : ports.work.namesIn ? await ports.work.namesIn(people, task.workspaceId) : { names: await ports.work.names(people), gone: new Set<string>() };
@@ -58,7 +58,7 @@ export async function readTaskActivity(ports: WorkPorts, task: { id: string; pro
     const base = { id: record.id, kind: record.kind, at: record.at.toISOString(), actor: named(record.by), ...(record.automation ? { automation: record.automation } : {}) };
     switch (record.kind) {
       case 'status': return { ...base, status: { from: record.from, to: record.to, blocker: record.blocker, waitingFor: namedOrNull(waiting(record)), waitingOn: record.waitingOn, dropped: record.dropped } };
-      case 'owner': return { ...base, owner: { from: namedOrNull(record.from), to: namedOrNull(record.to) } };
+      case 'owner': return { ...base, owner: { added: record.added.map(named), removed: record.removed.map(named) } };
       case 'due': return { ...base, due: { from: record.from, to: record.to } };
       case 'title': return { ...base, title: { from: record.from, to: record.to } };
       case 'description': return base;

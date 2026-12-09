@@ -83,7 +83,7 @@ class StopAndQuestions(unittest.TestCase):
 
     def new_working_task(self, title: str, key: str) -> None:
         made = self.api(self.page("ada"), "POST", f"/api/v1/projects/{self.ids['project']}/work",
-                        {"title": title, "status": "in_progress", "owner": {"kind": "agent", "id": self.ids["agent"]}}, status=201)
+                        {"title": title, "status": "in_progress", "owners": [{"kind": "agent", "id": self.ids["agent"]}]}, status=201)
         type(self).ids = {**self.ids, key: made["id"]}
 
     def test_01_a_project_with_a_working_agent(self) -> None:
@@ -134,7 +134,7 @@ class StopAndQuestions(unittest.TestCase):
         expect(page.get_by_text("Stopped Claude Code agent on #1")).to_be_visible()
         expect(card).to_have_count(0)
         task = self.task("first")
-        self.assertIsNone(task["owner"])
+        self.assertEqual(task["owners"], [])
         self.assertEqual(task["status"], "open")
         stops = self.api(page, "GET", f"/api/v1/projects/{self.ids['project']}/agent-stops", status=200)["stops"]
         self.assertEqual([(s["taskNumber"], s["stoppedBy"]["name"]) for s in stops], [(1, ADA["name"])])
@@ -272,7 +272,7 @@ class StopAndQuestions(unittest.TestCase):
                 stop.click()
             expect(page.get_by_text(f"Stopped Claude Code agent on #{number}")).to_be_visible()
             expect(page.locator(".agentlive--agent")).to_have_count(0)
-            self.assertIsNone(self.task("fourth")["owner"])
+            self.assertEqual(self.task("fourth")["owners"], [])
             # Restore the agent's hold so the next width starts from a working agent.
             if not phone:
                 title = "Log the soil moisture at dusk"
@@ -299,7 +299,7 @@ class StopAndQuestions(unittest.TestCase):
         header_stop.tap()
         expect(page.get_by_text(f"Stopped Claude Code agent on #{number}")).to_be_visible()
         expect(page.locator(".top").get_by_role("button", name="Stop Claude Code agent")).to_have_count(0)
-        self.assertIsNone(self.task("fifth")["owner"])
+        self.assertEqual(self.task("fifth")["owners"], [])
 
 
 if __name__ == "__main__":

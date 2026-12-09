@@ -649,7 +649,7 @@ describe('F-030 S2c review fixes', () => {
   test('copies outside the registry: any copy of an old-version envelope blocks the finish and is reported; notifications hold none', async () => {
     const c = await club('Copies club', ['Ben'], { Cy: 'member' });
     const { ids } = await seed(c, 2);
-    expectStatus(await c.owner.browser.request('POST', `/api/v1/projects/${ids.project}/work`, { body: { title: `canary-task-${randomUUID()}`, owner: { kind: 'human', id: c.people.Cy!.who.id } }, headers: key() }), 201);
+    expectStatus(await c.owner.browser.request('POST', `/api/v1/projects/${ids.project}/work`, { body: { title: `canary-task-${randomUUID()}`, owners: [{ kind: 'human', id: c.people.Cy!.who.id }] }, headers: key() }), 201);
     await waitFor('the assignment notification', async () => (await pool.query(`SELECT 1 FROM notifications WHERE workspace_id = $1 AND user_id = $2`, [c.ws, c.people.Cy!.who.id])).rows.length > 0);
     // A copy in an unregistered place (as a database writer or a future bug would make it): a v1 envelope in a job payload.
     const [project] = (await pool.query('SELECT name FROM projects WHERE id = $1', [ids.project])).rows;

@@ -62,9 +62,9 @@ textarea:is(.create__title, .create__name) { display: block; resize: none; overf
 /* The Due chip's own date field, in the chip's place while it is open (#1519): the field's frame is the chip's height. */
 .create__date { display: inline-flex; min-width: 0; max-width: 100%; }
 .create__chip--quiet { background: none; box-shadow: none; padding: 0 4px; color: var(--t2); font-weight: 400; }
-.create__chip--link { cursor: default; padding-right: 6px; }
-.create__chip--link button { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--t3); }
-.create__chip--link button:hover { background: var(--hov); color: var(--t1); }
+:is(.create__chip--link, .create__chip--owner) { cursor: default; padding-right: 6px; }
+:is(.create__chip--link, .create__chip--owner) button { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--t3); }
+:is(.create__chip--link, .create__chip--owner) button:hover { background: var(--hov); color: var(--t1); }
 .create__links { display: contents; }
 
 .create__picker { display: flex; flex-direction: column; gap: 6px; scroll-margin-bottom: 12px; }
@@ -106,7 +106,10 @@ textarea:is(.create__title, .create__name) { display: block; resize: none; overf
 /* "+ From a message" wraps in its cell rather than running past the card on a 320 px phone. */
 .ui-overlay--bottom .create .create__chip--add { white-space: normal; text-align: start; line-height: 1.3; }
 .ui-overlay--bottom .create .create__links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.ui-overlay--bottom .create .create__chip--link { box-shadow: inset 0 0 0 1px var(--line2); padding: 0 6px 0 10px; min-height: 36px; }
+/* Owners' chips that wrap to a second line keep "Owners" level with their first line (#1669), as the task panel's Owners row does. */
+.ui-overlay--bottom .create .create__prop:has(.create__chip--owner) { align-items: start; padding: 4px 0; }
+.ui-overlay--bottom .create .create__prop:has(.create__chip--owner) .create__lab { line-height: 36px; }
+.ui-overlay--bottom .create :is(.create__chip--link, .create__chip--owner) { box-shadow: inset 0 0 0 1px var(--line2); padding: 0 6px 0 10px; min-height: 36px; }
 .ui-overlay--bottom .create .create__foot { flex-wrap: wrap; border-top: 0; padding: 8px 20px 14px; }
 .ui-overlay--bottom .create .create__foot .create__note { order: 1; flex-basis: 100%; text-align: center; }
 .ui-overlay--bottom .create .create__go { order: 2; width: 100%; }
@@ -129,9 +132,10 @@ textarea:is(.create__title, .create__name) { display: block; resize: none; overf
   .ui-overlay .create .create__place, .ui-overlay .create .create__place--plain { min-height: 44px; min-width: 44px; }
   /* Remove's 44 x 44 box stays inside the chip's own area and does not reach over the label: the label keeps a clear band
      before it, so a tap on the label is not taken for Remove. The drawn × keeps its place at the chip's end. */
-  .ui-overlay .create .create__chip--link { padding-right: 0; }
-  .ui-overlay .create .create__chip--link > span { padding-right: 16px; }
-  .ui-overlay .create .create__chip--link button { flex: none; width: 44px; height: 44px; margin: 0 -6px 0 -6px; }
+  .ui-overlay .create :is(.create__chip--link, .create__chip--owner) { padding-right: 0; }
+  .ui-overlay .create :is(.create__chip--link, .create__chip--owner) > span { padding-right: 16px; }
+  .ui-overlay .create :is(.create__chip--link, .create__chip--owner) button { flex: none; width: 44px; height: 44px; margin: 0 -6px 0 -6px; }
+  .ui-overlay--bottom .create .create__prop:has(.create__chip--owner) .create__lab { line-height: 44px; }
 }
 
 /* The decision form's "Replace an accepted decision…" link, and the choice it shows in the window (#763 SP-5, #1419). */

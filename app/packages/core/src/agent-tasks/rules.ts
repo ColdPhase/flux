@@ -43,11 +43,22 @@ export function taskRunClientId(eventId: string): string {
 
 const IN_FLIGHT = new Set(['queued', 'reading', 'dispatching']);
 
+type OwnerRef = { kind: 'human' | 'agent'; id: string };
+/**
+ * A task's owners after an agent hands it back (#1669): the agent's place goes to its person, added last, and the other owners stay. A person
+ * who already owns the task is not named twice.
+ */
+export function ownersHandedBack(owners: readonly OwnerRef[], agentId: string, personId: string): OwnerRef[] {
+  const next = owners.filter((owner) => !(owner.kind === 'agent' && owner.id === agentId)).map((owner) => ({ kind: owner.kind, id: owner.id }));
+  return next.some((owner) => owner.kind === 'human' && owner.id === personId) ? next : [...next, { kind: 'human', id: personId }];
+}
+
 export interface TaskAgentFacts {
   viewerId: string;
   /** Whether the viewer is an admin of the task's space. */
   viewerIsAdmin: boolean;
-  task: { ownerUserId: string | null; ownerAgentId: string | null; status: string };
+  /** The people and the agents among the task's owners (#1669), each in the order they were added. */
+  task: { ownerUserIds: string[]; ownerAgentIds: string[]; status: string };
   /** The agent that holds the task now, or else the one whose latest run this is. */
   agent: { id: string; name: string; owner: { id: string; name: string } } | null;
   run: {
@@ -76,7 +87,10 @@ export function taskAgentState(facts: TaskAgentFacts): TaskAgentState {
   const { task, agent, run, successor, viewerId } = facts;
   const none = (): TaskAgentState => ({ agent, line: null, text: '', resumesAt: null, stoppedBy: null, canStop: false, canTryAgain: false, canTakeBack: false, canMarkDone: false, runId: run?.id ?? null });
   if (!agent || !run) return none();
-  const holds = task.ownerAgentId === agent.id;
+  const holds = task.ownerAgentIds.includes(agent.id);
+  const withOwner = task.ownerUserIds.includes(agent.owner.id);
+  // Someone else among the owners who is not the agent's owner (they took it): the first of them.
+  const other = task.ownerUserIds.find((id) => id !== agent.owner.id) ?? null;
   const mine = agent.owner.id === viewerId;
   const who = mine ? 'you' : agent.owner.name;
   const state = (line: TaskAgentLine, text: string, extra: Partial<TaskAgentState> = {}): TaskAgentState => ({
@@ -85,8 +99,8 @@ export function taskAgentState(facts: TaskAgentFacts): TaskAgentState {
   const mayStop = mine || facts.viewerIsAdmin;
   // Where the task is after the run stopped: with the agent's owner it went back to them (or is about to: the hand-back is the drain's next
   // step); if someone else took it, it is theirs.
-  const whereNow = () => holds || task.ownerUserId === agent.owner.id ? ` · the task is back with ${who}`
-    : task.ownerUserId ? ` · the task is with ${task.ownerUserId === viewerId ? 'you' : facts.taskOwnerName ?? 'someone else'}` : '';
+  const whereNow = () => holds || withOwner ? ` · the task is back with ${who}`
+    : other ? ` · the task is with ${other === viewerId ? 'you' : facts.taskOwnerName ?? 'someone else'}` : '';
   if (facts.waitingForAnswer && holds) {
     const answer = facts.waitingForAnswer;
     const mayStopAnswer = viewerId === answer.ownerId || facts.viewerIsAdmin;
@@ -119,7 +133,7 @@ export function taskAgentState(facts: TaskAgentFacts): TaskAgentState {
     // line for it (personas-26: "Marked done" twice). The agent's owner alone may take it back: that same line carries their Undo.
     if (task.status === 'done' && holds) return state('done', 'Marked done', { canTakeBack: mine });
     // Back with its owner to check only when the agent handed it back: a person who took the task back says nothing here.
-    if (!holds && facts.handedBackByAgent && task.ownerUserId === agent.owner.id && task.status !== 'done')
+    if (!holds && facts.handedBackByAgent && withOwner && task.status !== 'done')
       return state('handed_back', mine ? 'Back with you to check' : `Back with ${agent.owner.name} to check`, { canMarkDone: mine });
     return none();
   }

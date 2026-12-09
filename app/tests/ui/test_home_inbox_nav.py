@@ -144,7 +144,7 @@ class HomeInboxNav(unittest.TestCase):
         ids["thread"] = self.api("ada", "GET", f"/api/v1/work/{task['id']}/discussion", status=200)["conversationId"]
         # A second task held by the agent: the working-agent card (S13).
         held = self.api("ada", "POST", f"/api/v1/projects/{project['id']}/work",
-                        {"title": "Log the soil moisture at dawn", "status": "in_progress", "owner": {"kind": "agent", "id": agent["id"]}}, status=201)
+                        {"title": "Log the soil moisture at dawn", "status": "in_progress", "owners": [{"kind": "agent", "id": agent["id"]}]}, status=201)
         ids["held_number"] = str(held["number"])
         # A direct message with a long preview (NV-5).
         dm = self.api("ada", "POST", f"/api/v1/workspaces/{ws['id']}/dms", {"participantIds": [self.ids["jonas"]]})

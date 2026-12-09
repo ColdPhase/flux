@@ -102,7 +102,7 @@ class StreamFocusAndCards(unittest.TestCase):
             root = cls.post(who, f"/api/v1/projects/{pid}/conversations", {"body": body, "clientMessageId": str(uuid.uuid4())})
             messages.append(root["messages"][0])
             if index % 6 == 5:
-                owner = {"owner": {"kind": "human", "id": cls.ids["maja"]}} if index % 12 == 5 else {}
+                owner = {"owners": [{"kind": "human", "id": cls.ids["maja"]}]} if index % 12 == 5 else {}
                 title = LONG_TASK if index == 11 else f"Check the probe in bed {index % 8 + 1} after the next frost and note its reading"
                 tasks.append(cls.post("ada", f"/api/v1/projects/{pid}/work", {"title": title, "sources": [{"type": "message", "id": root["messages"][0]["id"]}], **owner})["id"])
         cls.ids["messages"] = [message["id"] for message in messages]
@@ -115,7 +115,7 @@ class StreamFocusAndCards(unittest.TestCase):
         cls.ids["thread"] = thread_root["conversationId"]
         cls.ids["reply"] = reply["id"]
         cls.ids["reply_task"] = cls.post("ada", f"/api/v1/projects/{pid}/work", {"title": REPLY_TASK, "sources": [{"type": "message", "id": reply["id"]}],
-                                                                              "owner": {"kind": "human", "id": cls.ids["ada"]}})["id"]
+                                                                              "owners": [{"kind": "human", "id": cls.ids["ada"]}]})["id"]
         # A space with a task and no message.
         empty = cls.post("ada", f"/api/v1/workspaces/{workspace}/projects", {"name": EMPTY_SPACE, "visibility": "workspace"})["id"]
         cls.ids["empty_project"] = empty

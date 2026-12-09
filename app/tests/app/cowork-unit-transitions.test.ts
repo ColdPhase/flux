@@ -12,6 +12,7 @@ import { coWorkUnitTransitionInTransaction } from '../../apps/server/src/co-work
 import { coWorkUnitCreateInTransaction } from '../../apps/server/src/co-work/units.js';
 import { addMember, expectStatus, grant, person, project, workspace, type Person } from './support/people.js';
 import { backendPid, barrier, settled, waitUntilBlockedBy } from './support/locks.js';
+import { OWNER_ID_COLUMNS } from './support/owner-columns.js';
 import { savePage, editPage } from './support/pages.js';
 
 // The holder's unit completion and transfer (#153) over real #152 runtimes/grants/ledger and PostgreSQL. Units are
@@ -102,7 +103,7 @@ async function effects(w: World, connections: readonly Connected[]) {
   const units = (await pool.query(`SELECT id, work_id, lineage_work_id, run_id, unit_key, role, assignment_connection_id, state, version,
     generation, lease_id, lease_expires_at, checkpoint_id, outcome_ref FROM cowork_units WHERE workspace_id=$1 ORDER BY id`, [w.ws.id])).rows;
   const receipts = (await pool.query('SELECT count(*)::int AS n FROM agent_command_receipts WHERE connection_id = ANY($1::uuid[])', [ids])).rows[0].n;
-  const tasks = (await pool.query(`SELECT id, version, status, owner_user_id, owner_agent_id, updated_at FROM project_work_items
+  const tasks = (await pool.query(`SELECT id, version, status, ${OWNER_ID_COLUMNS}, updated_at FROM project_work_items
     WHERE workspace_id=$1 ORDER BY id`, [w.ws.id])).rows;
   const slots = (await pool.query('SELECT connection_id FROM cowork_connection_slots WHERE workspace_id=$1 ORDER BY connection_id', [w.ws.id])).rows;
   return { units, receipts, tasks, slots };

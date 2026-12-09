@@ -86,7 +86,7 @@ class ReturnFixes(unittest.TestCase):
             mark = call("marta", "GET", f"/api/v1/return?{query}")["mark"]
             call("marta", "PUT", "/api/v1/return-points", {"place": place, "mark": mark})
         # While she is away.
-        call("tomasz", "PATCH", f"/api/v1/work/{task['id']}", {"owner": {"kind": "human", "id": cls.ids["marta"]}, "dueOn": "2026-11-04"}, {"if-match": f"\"{task['version']}\""})
+        call("tomasz", "PATCH", f"/api/v1/work/{task['id']}", {"owners": [{"kind": "human", "id": cls.ids["marta"]}], "dueOn": "2026-11-04"}, {"if-match": f"\"{task['version']}\""})
         decided = call("tomasz", "POST", f"/api/v1/projects/{pid}/decisions", {"title": DECIDED, "rationale": "The pilot went well"})
         call("tomasz", "POST", f"/api/v1/decisions/{decided['id']}/accept", {}, {"if-match": "\"1\""})
         call("tomasz", "POST", f"/api/v1/projects/{pid}/decisions", {"title": OPEN_RULE, "rationale": "Few volunteers use it"})
@@ -159,11 +159,11 @@ class ReturnFixes(unittest.TestCase):
         card.click()
         expect(page).to_have_url(re.compile(f"/projects/{self.ids['project']}"))
         panel = page.locator("#details")
-        owner = panel.locator(".wd-row", has=page.locator("dt", has_text="Owner"))
+        owner = panel.locator(".wd-row", has=page.locator("dt", has_text="Owners"))
         expect(owner).to_be_visible()
         # H11-9: the face is her initials; the "(you)" of the label is not one.
         expect(owner.locator(".ui-avatar")).to_have_text("MN")
-        expect(owner).to_contain_text("Marta Nowak (you)")
+        expect(owner).to_contain_text("Marta (you)")  # an owner's chip is the first name (#1669)
         expect(panel.locator(".wd-row", has=page.locator("dt", has_text="Due"))).to_contain_text(DUE)
         shot(page, "h11-task-owner-face")
         # Another view of the same project keeps the task beside it.

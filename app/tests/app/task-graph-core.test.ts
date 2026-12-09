@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { WORK_LIMITS, type WorkStatus } from '@flux/contracts';
+import { WORK_LIMITS, type PrincipalRef, type WorkStatus } from '@flux/contracts';
 import { assertNoDependencyCycle, assertPrerequisitesMet, creationFingerprint, decidePlanIntent, directPrerequisiteIds, DomainError,
   ELIGIBLE_STATUSES, lockProjectGraphs, sortedIds, TASK_GRAPH_LIMIT, taskCriteria, taskDependencyIds, taskPlanIntent, unmetPrerequisites,
   type PrerequisiteState, type TaskGraphReader } from '@flux/core';
@@ -166,12 +166,12 @@ test('the creation fingerprint is canonical: sets are order-free, criteria order
   const [d1, d2] = [id(), id()];
   const message = { type: 'message' as const, id: id() };
   const material = { type: 'material' as const, id: id(), version: 2 };
-  const base = { title: 'Measure', outcome: 'A table', status: 'open' as WorkStatus, blocker: null, owner: null as null,
+  const base = { title: 'Measure', outcome: 'A table', status: 'open' as WorkStatus, blocker: null, owners: [] as PrincipalRef[],
     sources: [message, material], related: [], criteria: ['one', 'two'], dependencyIds: [d1, d2] };
   const fingerprint = creationFingerprint(base);
   assert.match(fingerprint, /^[0-9a-f]{64}$/);
   assert.equal(creationFingerprint({ ...base, sources: [material, message], dependencyIds: [d2, d1] }), fingerprint);
-  for (const changed of [{ title: 'Measure again' }, { outcome: '' }, { status: 'blocked' as WorkStatus }, { blocker: 'x' }, { owner: { kind: 'human' as const, id: 'u' } },
+  for (const changed of [{ title: 'Measure again' }, { outcome: '' }, { status: 'blocked' as WorkStatus }, { blocker: 'x' }, { owners: [{ kind: 'human' as const, id: 'u' }] }, { owners: [{ kind: 'human' as const, id: 'u' }, { kind: 'agent' as const, id: 'a' }] },
     { sources: [message] }, { related: [message] }, { criteria: ['two', 'one'] }, { criteria: ['one'] }, { dependencyIds: [d1] }])
     assert.notEqual(creationFingerprint({ ...base, ...changed }), fingerprint, JSON.stringify(changed));
 });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, notExists, notInArray, or, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
+import { ownersOfRow } from './work.js';
 
 /**
  * Drizzle adapter for stopping an external agent's work on a task (#347 S13, migration 0065). Core decides who may
@@ -20,7 +21,8 @@ export interface HeldTaskRow {
   title: string;
   status: 'open' | 'in_progress' | 'blocked' | 'done';
   version: number;
-  ownerAgentId: string | null;
+  /** The task's owners in the order they were added (#1669). */
+  owners: { kind: 'human' | 'agent'; id: string }[];
   createdByKind: 'human' | 'agent';
   createdById: string;
 }
@@ -56,7 +58,7 @@ export function agentStopRows(tx: DbExecutor) {
     },
     async task(projectId: string, taskId: string): Promise<HeldTaskRow | null> {
       const [row] = await tx.select({ id: w.id, projectId: w.projectId, workspaceId: w.workspaceId, number: w.number, title: w.title,
-        status: w.status, version: w.version, ownerAgentId: w.ownerAgentId,
+        status: w.status, version: w.version, owners: ownersOfRow,
         createdByKind: w.createdByKind, createdById: w.createdById })
         .from(w).where(and(eq(w.projectId, projectId), eq(w.id, taskId)));
       return row ?? null;
@@ -80,7 +82,8 @@ export function agentStopRows(tx: DbExecutor) {
     async ownedWorking(userId: string, limit: number) {
       const rows = await tx.select({ agentId: schema.agents.id, agentName: schema.agents.name, taskId: w.id, projectId: w.projectId, projectName: schema.projects.name,
         number: w.number, title: w.title }).from(w)
-        .innerJoin(schema.agents, eq(schema.agents.id, w.ownerAgentId)).innerJoin(schema.projects, eq(schema.projects.id, w.projectId))
+        .innerJoin(schema.projectWorkOwners, eq(schema.projectWorkOwners.workId, w.id))
+        .innerJoin(schema.agents, eq(schema.agents.id, schema.projectWorkOwners.agentId)).innerJoin(schema.projects, eq(schema.projects.id, w.projectId))
         // A server agent (one with its AI set up) is not a client that signs in: its work on a task is its run, which the run's own card shows
         // with the agent, the task and Stop (v0.2.1 release gate, M18). Listed here it read as a second card, "Has #9 · not signed in yet".
         .where(and(eq(schema.agents.ownerUserId, userId), isNull(schema.agents.revokedAt), eq(w.status, 'in_progress'),

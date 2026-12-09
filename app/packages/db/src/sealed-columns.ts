@@ -66,7 +66,7 @@ const refused = [
 const content = [
   'workspaces', 'workspace_members', 'project_ai_policies', 'projects', 'project_grants', 'project_conversations',
   'project_messages', 'message_references', 'message_pins', 'doc_comments', 'doc_comment_messages', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
-  'project_materials', 'project_material_versions', 'project_work_items', 'project_task_activity', 'project_task_updates', 'project_task_notices',
+  'project_materials', 'project_material_versions', 'project_work_items', 'project_work_owners', 'project_task_activity', 'project_task_updates', 'project_task_notices',
   'project_task_plan_intents', 'project_task_dependencies', 'project_task_discussions', 'project_decision_discussions', 'project_decision_resumptions', 'task_creation_undo_receipts', 'native_command_receipts',
   'project_decisions', 'project_object_links', 'sketches', 'sketch_thoughts',
   'sketch_links', 'project_files', 'doc_live_heads', 'doc_live_archives', 'doc_live_updates', 'doc_live_snapshots', 'doc_live_presence',
@@ -179,8 +179,10 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   dm_messages: { author_id: 'a user id', kind: 'an enum (text, ai_used, ai_off or ai_on)', via: 'the name of the agent whose answer the author posted, as visible as an author\'s name (an agent name is metadata)', via_colour: 'an enum (the colour of that agent)' },
   project_materials: { created_by: 'a user id' },
   project_material_versions: { author_id: 'a user id' },
-  project_work_items: { status: 'an enum', owner_user_id: 'a user id', created_by_kind: 'an enum', created_by_id: 'a principal id',
+  project_work_items: { status: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id',
     creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id' },
+  // C-76 (0121, #1669): who owns a task, as the task's one owner column said before; never content.
+  project_work_owners: { user_id: 'a user id' },
   project_task_activity: { kind: 'an enum (status, owner, due or title changed)', actor_kind: 'an enum', actor_id: 'a principal id' },
   project_task_updates: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', waiting_for_user_id: 'a user id' },
   project_task_notices: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', sources: 'object refs (types and ids)' },

@@ -8,6 +8,7 @@ import { personalRunPorts } from '../../apps/server/src/personal-runs/adapters.j
 import { personalRunWorkerUnitOfWork } from '../../apps/worker/src/personal-runs/adapters.js';
 import { assistantScene, human, text, type AssistantScene } from './support/assistant-scene.js';
 import { db, loseSpace, pool } from './support/db.js';
+import { giveToAgent, OWNER_ID_COLUMNS } from './support/task-owners.js';
 import { expectStatus } from './support/people.js';
 import { startPiRuntime, type PiRuntime } from './support/pi-runtime.js';
 import { waitFor } from './support/wait.js';
@@ -32,7 +33,7 @@ describe('the report of a run on a task (#919)', () => {
     const begun = await db.transaction((tx) => scene.runs.startTask(personalRunPorts(tx, scene.queue.factory), { ownerUserId: scene.owner.id, agentId, workId: task.id,
       projectId: scene.place.id, conversationId: talk.conversationId!, prompt: `Task #${task.number}: ${title}`, clientRunId: randomUUID() }));
     assert.ok(begun.started, JSON.stringify(begun));
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, agentId]);
+    await giveToAgent(task.id, agentId);
     return { task, run: begun.run };
   }
   /** The run ends with its report (the worker's commit); the drain then marks the task Done or hands it back. */
@@ -122,9 +123,9 @@ describe('the report of a run on a task (#919)', () => {
         await complete(run.id, 'I need the lens decision first.');
         const line = await reportOf(run.id);
         assert.equal(line.body, `Blocked: #${task.number} Wait for the lens ${mode}`);
-        const after = (await pool.query('SELECT status, owner_agent_id FROM project_work_items WHERE id = $1', [task.id])).rows[0] as { status: string; owner_agent_id: string | null };
+        const after = (await pool.query(`SELECT status, ${OWNER_ID_COLUMNS} FROM project_work_items WHERE id = $1`, [task.id])).rows[0] as { status: string; owner_agent_ids: string[] };
         assert.equal(after.status, 'blocked', 'not Done, and not handed back');
-        assert.equal(after.owner_agent_id, scene.agentId, 'still the agent\'s');
+        assert.deepEqual(after.owner_agent_ids, [scene.agentId], 'still the agent\'s');
         const waits = await pool.query('SELECT status FROM project_work_items WHERE id = $1', [waiter.id]);
         assert.equal(waits.rows[0].status, 'blocked', 'what waited for it did not resume on a false Done');
         // When what it waits for is resolved, the agent takes it up again: the same event as when it was given the task.
@@ -144,14 +145,14 @@ describe('the report of a run on a task (#919)', () => {
       const task = await scene.task(scene.owner, title);
       const live = await scene.liveRun();
       await pool.query(`UPDATE personal_runs SET kind = 'task', work_id = $2, agent_id = $3 WHERE id = $1`, [live.runId, task.id, scene.agentId]);
-      await pool.query(`UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, status = 'in_progress', version = version + 1 WHERE id = $1`, [task.id, scene.agentId]);
+      await giveToAgent(task.id, scene.agentId, `status = 'in_progress'`);
       const { version } = await scene.taskRow(task.id);
       assert.match(text((await live.call('flux_update_task', { workId: task.id, expectedVersion: version, changes: { status: 'blocked', ...changes } })).message), /^Waiting for /);
       await scene.complete(live.runId);
       await waitFor(async () => (await pool.query(`SELECT 1 FROM agent_task_events WHERE run_id = $1 AND kind = 'finished' AND handled_at IS NOT NULL`, [live.runId])).rowCount,
         'the run\'s end handled by the drain');
-      const held = (await pool.query('SELECT status, owner_agent_id FROM project_work_items WHERE id = $1', [task.id])).rows[0] as { status: string; owner_agent_id: string | null };
-      assert.deepEqual([held.status, held.owner_agent_id], ['in_progress', scene.agentId], 'not Done, not handed back: it waits for the owner');
+      const held = (await pool.query(`SELECT status, ${OWNER_ID_COLUMNS} FROM project_work_items WHERE id = $1`, [task.id])).rows[0] as { status: string; owner_agent_ids: string[] };
+      assert.deepEqual([held.status, held.owner_agent_ids], ['in_progress', [scene.agentId]], 'not Done, not handed back: it waits for the owner');
       assert.equal((await chat()).some((line) => line.runId === live.runId), false, 'no outcome is reported while it waits');
       const [change] = (expectStatus(await scene.owner.browser.request('GET', assistantRunChangesPath(live.runId)), 200) as { items: AssistantChange[] }).items
         .filter((item) => item.state === 'waiting');
@@ -164,17 +165,17 @@ describe('the report of a run on a task (#919)', () => {
       const approved = await blockedRun('Send Kowalski the contract signed by both', { blocker: 'Waits for Filip Lewandowski to send back the signed contract' });
       expectStatus(await scene.owner.browser.request('POST', assistantChangeActionPath(approved.change.id, 'apply'), { body: {} }), 200);
       assert.equal((await reportOf(approved.runId)).body, `Blocked: #${approved.task.number} Send Kowalski the contract signed by both`);
-      const after = (await pool.query('SELECT status, blocker, owner_agent_id FROM project_work_items WHERE id = $1', [approved.task.id])).rows[0] as
-        { status: string; blocker: string | null; owner_agent_id: string | null };
-      assert.deepEqual([after.status, after.blocker, after.owner_agent_id], ['blocked', 'Waits for Filip Lewandowski to send back the signed contract', scene.agentId],
+      const after = (await pool.query(`SELECT status, blocker, ${OWNER_ID_COLUMNS} FROM project_work_items WHERE id = $1`, [approved.task.id])).rows[0] as
+        { status: string; blocker: string | null; owner_agent_ids: string[] };
+      assert.deepEqual([after.status, after.blocker, after.owner_agent_ids], ['blocked', 'Waits for Filip Lewandowski to send back the signed contract', [scene.agentId]],
         'Blocked with the agent, as a task Blocked at the run\'s end');
       // Skip: the run ends as any other, back with its owner to check (the switch is on).
       const skipped = await blockedRun('Archive the signed contract', { blocker: 'Waits for the signed contract' });
       expectStatus(await scene.owner.browser.request('POST', assistantChangeActionPath(skipped.change.id, 'skip'), { body: {} }), 200);
       assert.equal((await reportOf(skipped.runId)).body, `Back to you to check: #${skipped.task.number} Archive the signed contract`);
-      const back = (await pool.query('SELECT status, owner_user_id, owner_agent_id FROM project_work_items WHERE id = $1', [skipped.task.id])).rows[0] as
-        { status: string; owner_user_id: string | null; owner_agent_id: string | null };
-      assert.deepEqual([back.status !== 'done' && back.status !== 'blocked', back.owner_user_id, back.owner_agent_id], [true, scene.owner.id, null]);
+      const back = (await pool.query(`SELECT status, ${OWNER_ID_COLUMNS} FROM project_work_items WHERE id = $1`, [skipped.task.id])).rows[0] as
+        { status: string; owner_user_ids: string[]; owner_agent_ids: string[] };
+      assert.deepEqual([back.status !== 'done' && back.status !== 'blocked', back.owner_user_ids, back.owner_agent_ids], [true, [scene.owner.id], []]);
     } finally { await scene.setMayDo('act'); }
     // Do it and tell me, with a person named to wait for: that tells them, so it waits too (#1089); Skip then marks it Done.
     const told = await blockedRun('File the signed contract', { blocker: 'Waits for Jonas', waitingFor: scene.peer.id });
@@ -190,7 +191,7 @@ describe('the report of a run on a task (#919)', () => {
     // becomes this task's run, held by the agent.)
     const live = await scene.liveRun();
     await pool.query(`UPDATE personal_runs SET kind = 'task', work_id = $2, agent_id = $3 WHERE id = $1`, [live.runId, task.id, scene.agentId]);
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, scene.agentId]);
+    await giveToAgent(task.id, scene.agentId);
     const made = JSON.parse(text((await live.call('flux_create_task', { task: { title: 'Replace the corroded probe', parentTaskId: task.id } })).message)) as { workId: string };
     assert.ok(made.workId);
     await scene.complete(live.runId);
@@ -204,8 +205,8 @@ describe('the report of a run on a task (#919)', () => {
     assert.deepEqual([after.changes, after.undone], [0, 1], 'nothing left to undo, and the line can say it was undone');
     // The whole finish is taken back (AG-3, AG-5; v0.2.1 release gate M09/M52): not only its change, the Done too. The task is back with its owner,
     // in Doing, as the task's own Done Undo leaves it, and the agent does not take it up again.
-    const back = (await pool.query('SELECT status, owner_user_id, owner_agent_id FROM project_work_items WHERE id = $1', [task.id])).rows[0];
-    assert.deepEqual(back, { status: 'in_progress', owner_user_id: scene.owner.id, owner_agent_id: null });
+    const back = (await pool.query(`SELECT status, ${OWNER_ID_COLUMNS} FROM project_work_items WHERE id = $1`, [task.id])).rows[0];
+    assert.deepEqual(back, { status: 'in_progress', owner_user_ids: [scene.owner.id], owner_agent_ids: [] });
     assert.equal(undone.message, `Undid 1 change. #${task.number} is back with you`);
   });
 
@@ -214,7 +215,7 @@ describe('the report of a run on a task (#919)', () => {
     const task = await scene.task(scene.owner, 'Write the shift plan page');
     const live = await scene.liveRun();
     await pool.query(`UPDATE personal_runs SET kind = 'task', work_id = $2, agent_id = $3 WHERE id = $1`, [live.runId, task.id, scene.agentId]);
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, scene.agentId]);
+    await giveToAgent(task.id, scene.agentId);
     const made = JSON.parse(text((await live.call('flux_create_doc', { doc: { title: 'Shift plan', body: 'Two half-shifts.' } })).message)) as { docId: string };
     assert.ok(made.docId);
     await scene.complete(live.runId);
@@ -241,7 +242,7 @@ describe('the report of a run on a task (#919)', () => {
     const begun = await db.transaction((tx) => scene.runs.startTask(personalRunPorts(tx, scene.queue.factory), { ownerUserId: scene.owner.id, agentId: scene.agentId, workId: task.id,
       projectId: scene.place.id, conversationId: talk.conversationId!, prompt: `Task #${task.number}: Split the flyer job`, clientRunId: randomUUID() }));
     assert.ok(begun.started, JSON.stringify(begun));
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [task.id, scene.agentId]);
+    await giveToAgent(task.id, scene.agentId);
     const live = await scene.liveOf(begun.run.id);
     // The run began working: the drain moves the task to Doing first (its own version), then the agent reads and closes it.
     const current = await waitFor(async () => { const row = await scene.taskRow(task.id); return row.status === 'in_progress' ? row : null; }, 'the task in Doing');
@@ -270,8 +271,8 @@ describe('the report of a run on a task (#919)', () => {
     const undone = expectStatus(await scene.owner.browser.request('POST', assistantRunChangesActionPath(run.id, 'undo'), { body: {} }), 200) as AssistantRunUndone;
     assert.equal(undone.undone, 1, undone.message);
     // Not left in Doing with the agent and no run: back with the person whose agent it is, as the finish's own Undo leaves it.
-    const back = (await pool.query('SELECT status, owner_user_id, owner_agent_id FROM project_work_items WHERE id = $1', [task.id])).rows[0];
-    assert.deepEqual(back, { status: 'in_progress', owner_user_id: scene.owner.id, owner_agent_id: null });
+    const back = (await pool.query(`SELECT status, ${OWNER_ID_COLUMNS} FROM project_work_items WHERE id = $1`, [task.id])).rows[0];
+    assert.deepEqual(back, { status: 'in_progress', owner_user_ids: [scene.owner.id], owner_agent_ids: [] });
     assert.equal(undone.back, task.number);
     assert.equal(undone.message, `Undid 1 change. #${task.number} is back with you`);
   });

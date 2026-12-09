@@ -114,8 +114,15 @@ export function assistantSettingsRows(tx: Transaction, authority: AssistantAutho
       await tx.delete(m).where(eq(m.agentId, agentId));
       // The schedules and their history, Undo window and all: an agent that is gone has nothing to run them (its row stays, revoked, so the cascade does not).
       await tx.delete(schema.assistantJobs).where(eq(schema.assistantJobs.agentId, agentId));
-      const w = schema.projectWorkItems;
-      await tx.update(w).set({ ownerAgentId: null, ownerUserId, version: sql`${w.version} + 1`, updatedAt: now }).where(and(eq(w.ownerAgentId, agentId), sql`${w.status} <> 'done'`));
+      // Each unfinished task it still owns: its place among the owners goes to its person (#1669), last in their order, or simply goes when
+      // the person already owns the task. The task's version changes with them.
+      const held = sql`SELECT o.work_id FROM project_work_owners o JOIN project_work_items w ON w.id = o.work_id WHERE o.agent_id = ${agentId} AND w.status <> 'done'`;
+      await tx.execute(sql`UPDATE project_work_items SET version = version + 1, updated_at = ${now} WHERE id IN (${held})`);
+      await tx.execute(sql`DELETE FROM project_work_owners o WHERE o.agent_id = ${agentId} AND o.work_id IN (${held})
+        AND EXISTS (SELECT 1 FROM project_work_owners p WHERE p.work_id = o.work_id AND p.user_id = ${ownerUserId})`);
+      await tx.execute(sql`UPDATE project_work_owners o SET agent_id = NULL, user_id = ${ownerUserId},
+          "position" = (SELECT max(p."position") + 1 FROM project_work_owners p WHERE p.work_id = o.work_id)
+        WHERE o.agent_id = ${agentId} AND o.work_id IN (${held})`);
     },
     memory: {
       async list(agentId: string): Promise<AgentMemoryItem[]> {

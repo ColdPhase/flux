@@ -15,6 +15,7 @@ import { useWorkRead } from './useWorkRead';
 import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
 import { useShellPanel } from '../app/shellContext';
+import { NO_OWNER, OwnerFaces, ownedBy } from './owners';
 import './board.css';
 
 // The Tasks board (#136, UI116-4, #868): four columns, the four states, and no
@@ -53,12 +54,12 @@ export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperC
 /** One card: a bounded native task row, not a full WorkItem. */
 type BoardTask = WorkRowProjection;
 
-/** The board's search over its loaded cards: the title, owner, what it waits for, its number ("#12") or its id. */
-export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'owner' | 'blocker'>, query: string) {
+/** The board's search over its loaded cards: the title, its owners, what it waits for, its number ("#12") or its id. */
+export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'owners' | 'blocker'>, query: string) {
   if (!query) return true;
   const q = query.toLowerCase().trim();
   if (/^#\d+$/.test(q)) return taskNumber(item) === q;
-  return [item.title, item.owner?.name ?? '', item.blocker ?? '', shortId(item.id), item.id].some((text) => text.toLowerCase().includes(q));
+  return [item.title, ...item.owners.map((owner) => owner.name), item.blocker ?? '', shortId(item.id), item.id].some((text) => text.toLowerCase().includes(q));
 }
 
 /** A calm sentence for a refused or failed move; the board then shows the stored state. */
@@ -100,7 +101,8 @@ interface CardProps {
 }
 
 /**
- * One card as drawn (#868): its title, its number, a due day when it has one, and its owner's face, an agent tag or "No owner".
+ * One card as drawn (#868): its title, its number, a due day when it has one, and its owner's face, an agent tag or "No owner"; several
+ * owners are their faces, up to three, then "+2" (#1669).
  * A blocked card says what it waits for in one line. There is no ⋯: a card opens its task, whose panel holds the actions; a
  * mouse or pen drags it, and the keyboard moves it (Space, arrows, Space) or sets its state (1–4).
  */
@@ -110,7 +112,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
   // opened or closed draws only the card it marks, not the whole board in the press that moves the sheet (#1689).
   const open = useShellPanel((shown) => shown.shownObject?.kind === 'work' && shown.shownObject.id === item.id);
   const blocked = item.status === 'blocked';
-  const owner = item.owner;
+  const owner = item.owners.length === 1 ? item.owners[0]! : null;
   const dropped = item.status === 'done' && item.dropped;
   const note = saving ? 'Saving…' : dropped ? DROPPED : null;
   const classes = ['tb-card', blocked && 'tb-card--blocked', dropped && 'tb-card--set-aside',
@@ -127,7 +129,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
         <span className="tb-card__id" title={`Task ${taskNumber(item)} · ${item.id}`}><span className="ui-vh">Task </span><span className="ui-task-number">{taskNumber(item)}</span></span>
         {item.dueOn ? <span className="tb-card__due">{dueShort(item.dueOn)}</span> : null}
         {note ? <span className="tb-card__state">{note}</span> : null}
-        {owner ? (
+        {item.owners.length > 1 ? <span className="tb-card__owner"><OwnerFaces owners={item.owners} meId={meId} hue={hue} /></span> : owner ? (
           // A person is a face and a name; an agent is Kreska and its one label, "Planner · Ada's agent", on one line (#1364).
           owner.kind === 'agent'
             ? <span className="tb-card__owner tb-card__owner--agent"><AgentIdentity name={owner.name} owner={agentOwner} icon={20} hue={hue(owner)} /></span>
@@ -136,7 +138,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
               {/* "(you)" stays whole where the column is narrow (beside the open panel), and the name gives way (round 14 daily P2-3). */}
               <PersonName className="tb-card__name" name={owner.name} mark={owner.id === meId ? 'you' : null} />
             </span>
-        ) : <span className="tb-card__owner tb-card__owner--none">No owner</span>}
+        ) : <span className="tb-card__owner tb-card__owner--none">{NO_OWNER}</span>}
       </div>
     </li>
   );
@@ -179,7 +181,7 @@ interface ConfirmedTask {
   generations: readonly number[];
 }
 const withStoredState = (row: BoardTask, saved: WorkItem): BoardTask => ({
-  ...row, status: saved.status, version: saved.version, owner: saved.owner, blocker: saved.blocker, updatedAt: saved.updatedAt,
+  ...row, status: saved.status, version: saved.version, owners: saved.owners, blocker: saved.blocker, updatedAt: saved.updatedAt,
 });
 
 export function TaskBoard({ project, openRead, meId, mine, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
@@ -289,8 +291,9 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
   });
 
   useEffect(() => { latest.current = items; });
-  // "Mine" is the person's tasks and those of their own agents (#865); the server reads it the same way, this only keeps a saved edit in step.
-  const isMine = (item: BoardTask) => item.owner?.id === meId || (item.owner?.kind === 'agent' && item.owner.projectOwner?.id === meId);
+  // "Mine" is the tasks the person or one of their own agents is among the owners of (#865, #1669); the server reads it the same way, this only
+  // keeps a saved edit in step.
+  const isMine = (item: BoardTask) => ownedBy(item.owners, meId);
   const shown = items.filter((item) => (!mine || isMine(item)) && matchesTask(item, query));
   const columnFor = (item: BoardTask) => pending[item.id] ?? columnOf(item.status);
   const cards: Record<ColumnId, BoardTask[]> = { open: [], in_progress: [], blocked: [], done: [] };
@@ -597,7 +600,7 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
                 {list.length ? (
                   <ol className="tb-col__list">
                     {list.map((item) => (
-                      <Card key={item.id} item={item} agentOwner={item.owner?.kind === 'agent' ? agentAuthorOwner(item.owner, owners) : undefined} meId={meId} writable={writable} hintId={hintId}
+                      <Card key={item.id} item={item} agentOwner={item.owners.length === 1 && item.owners[0]!.kind === 'agent' ? agentAuthorOwner(item.owners[0]!, owners) : undefined} meId={meId} writable={writable} hintId={hintId}
                         saving={item.id in pending} dragged={dragging?.id === item.id} lifted={lifted?.id === item.id}
                         onPointerDown={(event) => startDrag(event, item, column.id)}
                         onClickCapture={(event) => { if (suppressClick.current) { event.preventDefault(); event.stopPropagation(); } }}

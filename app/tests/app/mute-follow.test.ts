@@ -132,7 +132,7 @@ describe('mute and follow from where they are (#1249)', () => {
     assert.equal((await waitForItem(cy, (item) => item.url?.endsWith(mention.id) === true, 'the mention in the muted space')).reason, 'mention');
     assert.equal((await waitForItem(cy, (item) => item.url?.endsWith(asked.id) === true, 'the question in the muted space')).reason, 'question');
     // What needs the person arrives too: a task given to them and a decision about their work (the founder's decision on #1249).
-    const work = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: 'Print the October tide table', owner: { kind: 'human', id: cy.id } } }), 201) as { id: string };
+    const work = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: 'Print the October tide table', owners: [{ kind: 'human', id: cy.id }] } }), 201) as { id: string };
     const assigned = await waitForItem(cy, (item) => item.reason === 'assigned' && item.url === `/projects/${projectId}/tasks?open=work:${work.id}`, 'the task given to her in the muted space');
     const decision = expectStatus(await ben.browser.request('POST', `/api/v1/projects/${projectId}/decisions`, { body: { title: 'Print on recycled paper', affects: [work.id] } }), 201) as { id: string };
     const review = await waitForItem(cy, (item) => item.reason === 'review' && item.url?.endsWith(`decision:${decision.id}`) === true, 'the decision about her work in the muted space');

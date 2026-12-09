@@ -46,8 +46,8 @@ describe('selected native reference rows with exact sessions and current members
     projectId = (await project(owner, workspaceId, 'Exact reference scope', 'restricted')).id;
     foreignId = (await project(owner, workspaceId, 'Other reference scope', 'restricted')).id;
     await grant(owner, projectId, writer, 'contributor'); await grant(owner, projectId, viewer, 'contributor');
-    work = await createWork('Current native cited work', projectId, { outcome: 'Long own outcome must not escape', criteria: ['Own full criterion'], owner: { kind: 'human', id: writer.id } });
-    foreign = await createWork('Foreign title must not escape', foreignId, { owner: { kind: 'human', id: owner.id } });
+    work = await createWork('Current native cited work', projectId, { outcome: 'Long own outcome must not escape', criteria: ['Own full criterion'], owners: [{ kind: 'human', id: writer.id }] });
+    foreign = await createWork('Foreign title must not escape', foreignId, { owners: [{ kind: 'human', id: owner.id }] });
     decision = await post<Decision>(owner, `/api/v1/projects/${projectId}/decisions`, { title: 'Selected native decision', rationale: 'Long private-to-detail rationale' });
   });
 
@@ -58,17 +58,17 @@ describe('selected native reference rows with exact sessions and current members
     assert.deepEqual(observation.items.map(key), [`decision:${decision.id}`, `work:${work.id}`]);
     assert.deepEqual(observation.unavailable, [foreign.id, missing].sort().map((id) => ({ kind: 'work', id })));
     const row = observation.items.find(({ kind }) => kind === 'work'); assert.ok(row?.kind === 'work');
-    assert.deepEqual(row.owner, { kind: 'human', id: writer.id, name: 'reference-writer' }); assert.equal(row.version, work.version);
+    assert.deepEqual(row.owners, [{ kind: 'human', id: writer.id, name: 'reference-writer' }]); assert.equal(row.version, work.version);
     for (const item of observation.items) for (const forbidden of ['links', 'outcome', 'criteria', 'dependencyIds', 'prerequisites', 'planIntent', 'rationale', 'evidence']) assert.equal(forbidden in item, false);
     assert.equal(JSON.stringify(observation).includes(foreign.title), false);
     assert.equal(JSON.stringify(observation).includes(foreignId), false);
     const onlyUnavailable = await read(`work:${missing},work:${foreign.id}`);
     assert.deepEqual(onlyUnavailable.items, []); assert.deepEqual(onlyUnavailable.unavailable, observation.unavailable);
     const agent = await post<Agent>(owner, `/api/v1/workspaces/${workspaceId}/agents`, { name: 'Native reference agent', owner: 'self' });
-    const agentWork = await createWork('Actually agent-owned', projectId, { owner: { kind: 'agent', id: agent.id } });
+    const agentWork = await createWork('Actually agent-owned', projectId, { owners: [{ kind: 'agent', id: agent.id }] });
     const agentRow = (await read(`work:${agentWork.id}`)).items[0]; assert.ok(agentRow?.kind === 'work');
     // The agent's native row carries the scoped owner relation (#339 AC-2).
-    assert.deepEqual(agentRow.owner, { kind: 'agent', id: agent.id, name: agent.name, projectOwner: { kind: 'human', id: owner.id } });
+    assert.deepEqual(agentRow.owners, [{ kind: 'agent', id: agent.id, name: agent.name, projectOwner: { kind: 'human', id: owner.id } }]);
     const changed = expectStatus(await owner.browser.request('PATCH', `/api/v1/work/${work.id}`, { body: { title: 'Changed current native title' }, headers: { 'if-match': `"${work.version}"` } }), 200) as WorkItem;
     const updated = (await read(`work:${work.id}`)).items[0]; assert.ok(updated?.kind === 'work');
     assert.equal(updated.title, changed.title); assert.equal(updated.version, changed.version);

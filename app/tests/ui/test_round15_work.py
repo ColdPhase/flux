@@ -133,12 +133,12 @@ class Round15Work(unittest.TestCase):
         human = lambda person: {"kind": "human", "id": person["id"]}  # noqa: E731
         base = f"/api/v1/projects/{pid}/work"
         for title in ("Order six capacitive moisture probes", "Check the battery levels on all six sensors"):
-            self.api(ada, "POST", base, {"title": title, "owner": human(ADA)}, status=201)
+            self.api(ada, "POST", base, {"title": title, "owners": [human(ADA)]}, status=201)
         # A day still ahead whenever this runs: a fixed date became "Overdue" once it had passed.
-        self.api(ada, "POST", base, {"title": DUE_TASK, "owner": human(ADA), "dueOn": (datetime.date.today() + datetime.timedelta(days=10)).isoformat()}, status=201)
-        blocked = self.api(jonas, "POST", base, {"title": BLOCKED, "status": "blocked", "blocker": REASON, "waitingFor": human(ADA), "owner": human(JONAS)}, status=201)
+        self.api(ada, "POST", base, {"title": DUE_TASK, "owners": [human(ADA)], "dueOn": (datetime.date.today() + datetime.timedelta(days=10)).isoformat()}, status=201)
+        blocked = self.api(jonas, "POST", base, {"title": BLOCKED, "status": "blocked", "blocker": REASON, "waitingFor": human(ADA), "owners": [human(JONAS)]}, status=201)
         decision = self.api(jonas, "POST", f"/api/v1/projects/{pid}/decisions", {"title": DECISION, "rationale": WHY}, status=201)
-        long_task = self.api(ada, "POST", base, {"title": "Calibrate the probes in the raised beds", "status": "in_progress", "owner": human(ADA)}, status=201)
+        long_task = self.api(ada, "POST", base, {"title": "Calibrate the probes in the raised beds", "status": "in_progress", "owners": [human(ADA)]}, status=201)
         for index, note in enumerate(NOTES):
             self.api(ada if index % 2 else jonas, "POST", f"/api/v1/decisions/{decision['id']}/discussion", {"body": note, "clientMessageId": str(uuid.uuid4())}, status=201)
             self.api(ada if index % 2 else jonas, "POST", f"/api/v1/work/{long_task['id']}/discussion", {"body": note, "clientMessageId": str(uuid.uuid4())}, status=201)

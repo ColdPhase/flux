@@ -156,7 +156,7 @@ def seed(browser: Browser) -> dict:
         for title in ("Label every drawer in the tool wall", "Fix the band saw guard", "Write the borrowing rules"):
             soft("library task", lambda title=title: call(ada, "POST", f"/api/v1/projects/{ids['p2']}/work", {"title": title}))
     soft("long-name task", lambda: call(ada, "POST", f"/api/v1/projects/{garden}/work", {"title": vca.SEED_MARK + " before the volunteer weekend in May, with the spare probes from the blue box",
-                                                                                         "owner": {"kind": "human", "id": me["maja"]}, "status": "in_progress"}))
+                                                                                         "owners": [{"kind": "human", "id": me["maja"]}], "status": "in_progress"}))
     soft("mention", lambda: call(maja, "POST", f"/api/v1/projects/{garden}/conversations", {"body": "@Ada Kowalska the volunteer rota is in the Wiki now, could you read it before the weekend?",
                                                                                             "clientMessageId": str(uuid.uuid4())}))
     def dm_maja():
@@ -176,7 +176,7 @@ def seed(browser: Browser) -> dict:
     long_space = soft("long space", lambda: call(ada, "POST", f"/api/v1/workspaces/{ws}/projects", {"name": LONG_SPACE})["id"], "")
     if long_space:
         ids["pl"] = long_space
-        soft("long task", lambda: call(ada, "POST", f"/api/v1/projects/{long_space}/work", {"title": LONG_TASK, "owner": {"kind": "human", "id": me["ada"]}}))
+        soft("long task", lambda: call(ada, "POST", f"/api/v1/projects/{long_space}/work", {"title": LONG_TASK, "owners": [{"kind": "human", "id": me["ada"]}]}))
         soft("long page", lambda: call(ada, "POST", f"/api/v1/projects/{long_space}/docs", {"title": LONG_PAGE, "body": "Short page."}))
         soft("long message", lambda: call(ada, "POST", f"/api/v1/projects/{long_space}/conversations", {
             "body": "The supplier's tracking page: https://public.test/tracking/2027/ORDER-CAPACITIVE-PROBES-6x-GATEWAY-LORA-868MHZ-ANTENNA-5DBI-SHIPPED-VIA-FERRY "

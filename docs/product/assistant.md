@@ -174,7 +174,8 @@ names `act` (off) and `ask` (on).
 **The agent decides whom a task is for** (founder decision, Hubert, 2026-11-22,
 [#1656](https://github.com/ColdPhase/flux/issues/1656): "sam ma przypisywać do kogo"). A task or subtask the
 agent makes for another person of the space is created at once with that person as its owner, exactly like
-one for its owner or the owner's agents; it is no longer a proposal that waits for Approve. Flux tells that
+one for its owner or the owner's agents; it is no longer a proposal that waits for Approve. The same holds for
+several people at once and for the owner's task given to more people (its owners, [C-76](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override)): each person added is told. Flux tells that
 person it was given to them, as for any task someone gives them ("Ada's Assistant assigned you …"), and the task
 shows that the owner's agent made it. Its change line carries Undo, which takes the task back while nobody has
 used it. **One notice per giver** (founder decision, Hubert, 2026-12-08,
@@ -341,11 +342,17 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
 
 ## AG-5 — Tasks reach agents through their owner
 
-- **The Owner field.** A task's owner is a person or one of that person's own agents, listed
-  under "Your agents". Nobody else's agent is offered.
+- **The Owners field** ([C-76](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override), founder decision,
+  Hubert, 2026-11-22, [#1669](https://github.com/ColdPhase/flux/issues/1669)). A task's owners are everyone who is to do it: people and the
+  agents of the person adding them, listed under "Your agents". Nobody else's agent is offered. An agent among the owners holds the task and
+  works on it; the other owners keep it too, with the same rights. **Agents choose owners**: `flux_create_task` and `flux_update_task` take
+  `owners`, each a person of the space by name or id, so an agent asked to make a task for two people names both; the update replaces the
+  people among the owners and keeps the agents. A task made for other people, or the owner's task given to them, is theirs at once and
+  each of them is told, as one for one person is ([#1656](https://github.com/ColdPhase/flux/issues/1656), AG-3); with Ask me first on it waits
+  like every change.
 - **No rule gives tasks away** (founder decision, Hubert, 2026-11-13, [#1419](https://github.com/ColdPhase/flux/issues/1419)
   item 8). A task assigned to a person stays with that person. To give it to one of their agents,
-  the person changes its Owner field, where everyone sees it. The earlier setting "When someone
+  the person adds it to the Owners field, where everyone sees it. The earlier setting "When someone
   assigns a task to me: Do nothing / Give it to [agent]" is gone, with its server rule; nobody had it
   set by default (Do nothing was the default).
 - An agent that gets a task starts within seconds and makes no model calls while idle.
@@ -364,7 +371,7 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
   the run ends stays Blocked with the agent in every mode, neither Done nor handed back, because it
   is waiting for something (AG-6, [C-52](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override)). The agent
   sets it Blocked itself, with a blocker that says what it waits for, before it replies; its brief tells it so and never to mark the task
-  Done or change its owner ([#1612](https://github.com/ColdPhase/flux/issues/1612)). Its brief also asks it to name no person to wait for:
+  Done or change its owners ([#1612](https://github.com/ColdPhase/flux/issues/1612)). Its brief also asks it to name no person to wait for:
   that tells the person, so the change would wait for its owner's OK. When that Blocked change of the run waits for the owner's OK
   (Ask me first on, or a person named), the task stays as it is when the run ends, neither Done nor handed back, until the owner
   decides: Approve makes it Blocked with the agent ("Blocked: #4 …" in the agent's chat); Skip, or an Approve that can no longer
@@ -377,12 +384,14 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
   the same line, not an Inbox item (AG-7). In the task the agent says only "Stopped.": the task's history line under it names who
   stopped it in each reader's words, "Maja Nowak (you) stopped Planner" (round 15 ai P3). Stopping gives the admin no other power over the
   agent: only the owner prompts or configures it (AG-2).
-- **Changing the Owner is a Stop.** A person who changes a task's Owner away from an agent
+- **Removing the agent from the Owners is a Stop.** A person who removes an agent from a task's owners
   (taking it back, or giving it to someone else) also ends what a local client had claimed on
   it: its next call is refused and "Stopped by Maja" is kept as for Stop, and a server agent's
-  run stops (#856). Anyone who may change the Owner field may do it, which is more people than
-  the Stop button allows; the Owner field is theirs to change (#936, #985).
-- "Mine" and My tasks include tasks owned by your agents.
+  run stops (#856). Adding someone beside the agent changes nothing for its work. Anyone who may change the Owners field may do it, which is more people than
+  the Stop button allows; the Owners field is theirs to change (#936, #985).
+- **A hand-back keeps the other owners** (C-76): when the agent hands the task back, or is stopped or deleted, its person takes its place
+  among the owners (added last, and once if they already own it), and the other owners stay.
+- "Mine" and My tasks include every task where you or one of your agents is among the owners.
 
 ## AG-6 — Blocked tasks and questions
 
@@ -429,7 +438,7 @@ Server agents act only inside Flux, with their owner's rights:
 
 | Area | Allowed |
 | --- | --- |
-| Tasks | Create tasks for the owner, the owner's agents or another person of the space, given by name (C-56) and made at once (#1656, AG-3); change status and the due day; write in the task discussion |
+| Tasks | Create tasks for the owner, the owner's agents or other people of the space, given by name (C-56), one or several owners (C-76), made at once (#1656, AG-3); change status, the due day and the people among the owners (made at once too); write in the task discussion |
 | Conversations | Read; write only in task discussions and the private conversation. A conversation with other people (a space's or a DM) only through the owner's Show everyone |
 | Wiki | Create and edit pages, with Undo. Undo of a page the agent started deletes it, while only that agent has written it and nothing uses it (no link to it, no message that cited it, no call on it, no one typing in it). Deleting a page always waits for the owner's OK |
 | Decisions | Propose; never accept |

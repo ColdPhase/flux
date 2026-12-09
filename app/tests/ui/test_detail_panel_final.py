@@ -41,7 +41,7 @@ class DetailPanelFinal(unittest.TestCase):
     def new_task(cls, title, owner=False, blocker=None):
         body = {"title": title, "sources": [cls.source]}
         if owner:
-            body["owner"] = {"kind": "human", "id": cls.user}
+            body["owners"] = [{"kind": "human", "id": cls.user}]
         task = api(cls.ctx, "POST", cls.root + "/work", body, 201)
         if blocker:
             task = api(cls.ctx, "PATCH", f"/api/v1/work/{task['id']}", {"status": "blocked", "blocker": blocker, "expectedVersion": task["version"]})
@@ -90,7 +90,7 @@ class DetailPanelFinal(unittest.TestCase):
                 # Rows of label and value; the blocker is a card; the one discussion and its composer follow. Empty Results are not shown.
                 rows = panel.locator(".wd-rows .wd-row")
                 expect(rows).to_have_count(4)
-                for label in ("Status", "Owner", "From", "Due"):
+                for label in ("Status", "Owners", "From", "Due"):
                     expect(panel.locator(".wd-row dt", has_text=label)).to_be_visible()
                 card = panel.get_by_role("region", name="Blocker")
                 expect(card).to_be_visible()

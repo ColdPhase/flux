@@ -5,9 +5,9 @@ Runs with the other tests/ui journeys through scripts/check_ui.sh, whose stack i
 real `@flux/agent-runtime` Anthropic adapter to `tests/ui/anthropic_mock.py`. Nothing here calls a model; no test is a provider,
 billing or compatibility pass.
 
-The journey: Ada assigns Kai a task. Kai gives it to his agent with the task's Owner field (the only way since #1419: no setting
+The journey: Ada assigns Kai a task. Kai gives it to his agent with the task's Owners field (the only way since #1419: no setting
 does it by itself), so his agent takes it, says it is on it, works, writes its report in the task and, with Ask me first off, marks
-it Done. With Ask me first on it hands the task back to Kai instead. The Owner field offers a person's own agents and nobody else's.
+it Done. With Ask me first on it hands the task back to Kai instead. The Owners field offers a person's own agents and nobody else's.
 """
 
 from __future__ import annotations
@@ -89,12 +89,12 @@ class AgentTakesTask(unittest.TestCase):
     def task(self, page: Page, title: str, owner_id: str | None) -> dict:
         body: dict = {"title": title}
         if owner_id:
-            body["owner"] = {"kind": "human", "id": owner_id}
+            body["owners"] = [{"kind": "human", "id": owner_id}]
         return self.api(page, "POST", f"/api/v1/projects/{self.ids['project']}/work", body, status=201)
 
     def give(self, task: dict) -> dict:
         """Kai gives a task he was assigned to his agent with its Owner field (#1419), as the Owner menu does."""
-        return self.api(self.page("kai"), "PATCH", f"/api/v1/work/{task['id']}", {"owner": {"kind": "agent", "id": self.ids["agent"]}},
+        return self.api(self.page("kai"), "PATCH", f"/api/v1/work/{task['id']}", {"owners": [{"kind": "agent", "id": self.ids["agent"]}]},
                         status=200, headers={"if-match": f"\"{task['version']}\""})
 
     def agent_line(self, page: Page, work: str, wanted: str, timeout: float = 60) -> dict:
@@ -137,7 +137,7 @@ class AgentTakesTask(unittest.TestCase):
         self.api(kai, "POST", "/api/v1/my-agents", {"agentId": agent["id"], "connection": pick["connection"], "model": pick["model"]}, status=201)
         type(self).ids = {"workspace": ws["id"], "project": project["id"], "agent": agent["id"]}
 
-    # ---------------------------------------------------------------- #904: the Owner field offers your own agents only
+    # ---------------------------------------------------------------- #904: the Owners field offers your own agents only
 
     def test_02_the_owner_field_offers_only_your_own_agents(self) -> None:
         task = self.task(self.page("ada"), "Which sensor reads full?", None)
@@ -145,12 +145,12 @@ class AgentTakesTask(unittest.TestCase):
         for who, expected in (("ada", 0), ("kai", 1)):
             page = self.open_task(who, task["id"])
             panel = page.get_by_role("complementary", name="Details")
-            panel.get_by_role("button", name="Owner").click()
-            menu = page.get_by_role("menu", name="Owner")
+            panel.get_by_role("button", name="Add an owner").click()
+            menu = page.get_by_role("menu", name="Add an owner")
             expect(menu).to_contain_text("People")
-            self.assertEqual(menu.get_by_role("menuitemradio", name=re.compile(r"Planner")).count(), expected, f"{who}'s Owner choices")
+            self.assertEqual(menu.get_by_role("menuitem", name=re.compile(r"Planner")).count(), expected, f"{who}'s Owner choices")
         # Ada cannot give it to Kai's agent by the API either: she reaches it through Kai.
-        refused = self.api(self.page("ada"), "PATCH", f"/api/v1/work/{task['id']}", {"owner": {"kind": "agent", "id": self.ids["agent"]}},
+        refused = self.api(self.page("ada"), "PATCH", f"/api/v1/work/{task['id']}", {"owners": [{"kind": "agent", "id": self.ids["agent"]}]},
                            status=422, headers={"if-match": f"\"{task['version']}\""})
         self.assertEqual(refused["code"], "OWNER_NOT_YOUR_AGENT")
 
@@ -176,10 +176,11 @@ class AgentTakesTask(unittest.TestCase):
         # Assigned to Kai, it stays with Kai: nothing starts until he gives it to Planner with the Owner field, where everyone sees it.
         kai = self.open_task("kai", task["id"])
         kai.wait_for_timeout(1500)
-        self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owner"]["kind"], "human")
+        self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owners"][0]["kind"], "human")
         panel = kai.get_by_role("complementary", name="Details")
-        panel.get_by_role("button", name="Owner").click()
-        kai.get_by_role("menu", name="Owner").get_by_role("menuitemradio", name=re.compile(r"Planner")).click()
+        # He adds Planner beside himself (#1669): the agent among the owners holds the task and works on it.
+        panel.get_by_role("button", name="Add an owner").click()
+        kai.get_by_role("menu", name="Add an owner").get_by_role("menuitem", name=re.compile(r"Planner")).click()
         state = self.agent_line(self.page("kai"), task["id"], "done")
         self.assertEqual(state["agent"]["name"], "Planner")
         # The task is the agent's, Doing became Done, and Kai is told in the task: the agent's words and one plain line.
@@ -251,9 +252,9 @@ class AgentTakesTask(unittest.TestCase):
         done_line.get_by_role("button", name="Undo").click()
         expect(panel.get_by_role("list", name="Task activity").get_by_role("button", name="Undo")).to_have_count(0)
         task = self.api(page, "GET", f"/api/v1/work/{self.ids['task']}", status=200)
-        self.assertEqual((task["status"], task["owner"]["id"]), ("in_progress", KAI["id"]), "reopened and back with Kai, and not taken again")
+        self.assertEqual((task["status"], task["owners"][0]["id"]), ("in_progress", KAI["id"]), "reopened and back with Kai, and not taken again")
         page.wait_for_timeout(1500)
-        self.assertEqual(self.api(page, "GET", f"/api/v1/work/{self.ids['task']}", status=200)["owner"]["kind"], "human")
+        self.assertEqual(self.api(page, "GET", f"/api/v1/work/{self.ids['task']}", status=200)["owners"][0]["kind"], "human")
 
     def test_05a_a_new_page_is_a_change_and_undo_on_the_done_line_says_the_task_is_back(self) -> None:
         """v0.2.1 real-model gate rows 10, 15, 17: the run's only change is a new Wiki page. The chat's Done line counts it with Undo, and its
@@ -273,7 +274,7 @@ class AgentTakesTask(unittest.TestCase):
         expect(line.locator(".agc__line")).to_contain_text("Undone by you")
         shot(kai, "agent-chat-done-undo-back-1440")
         current = self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)
-        self.assertEqual((current["status"], current["owner"]["id"]), ("in_progress", KAI["id"]))
+        self.assertEqual((current["status"], current["owners"][0]["id"]), ("in_progress", KAI["id"]))
 
     # ---------------------------------------------------------------- Ask me first: handed back to check
 
@@ -287,7 +288,7 @@ class AgentTakesTask(unittest.TestCase):
         state = self.agent_line(kai, task["id"], "handed_back")
         self.assertEqual(state["text"], "Back with you to check")
         current = self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)
-        self.assertEqual((current["status"], current["owner"]["kind"], current["owner"]["id"]), ("in_progress", "human", KAI["id"]))
+        self.assertEqual((current["status"], current["owners"][0]["kind"], current["owners"][0]["id"]), ("in_progress", "human", KAI["id"]))
         page = self.open_task("kai", task["id"])
         expect(page.get_by_role("complementary", name="Details").locator(".wd-act__item--message").filter(has_text="the wiring is the problem")).to_be_visible()
         # AG-7: the hand-back reaches Kai's Inbox as one item for the run (and a notification), not silently.
@@ -317,7 +318,7 @@ class AgentTakesTask(unittest.TestCase):
         self.agent_line(kai, task["id"], "waiting_for_ok")
         # The run has ended and handed the task back with both changes waiting.
         deadline = time.time() + 60
-        while time.time() < deadline and self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owner"]["kind"] != "human":
+        while time.time() < deadline and self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owners"][0]["kind"] != "human":
             kai.wait_for_timeout(500)
         page = self.open_task("kai", task["id"])
         panel = page.get_by_role("complementary", name="Details")
@@ -339,7 +340,7 @@ class AgentTakesTask(unittest.TestCase):
         runs_before = len(self.api(kai, "GET", "/api/v1/assistant-runs?limit=50", status=200)["items"])
         task = self.task(self.page("ada"), "Order six capacitive probes", KAI["id"])
         self.page("kai").wait_for_timeout(2500)
-        self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owner"]["kind"], "human")
+        self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owners"][0]["kind"], "human")
         self.assertEqual(len(self.api(kai, "GET", "/api/v1/assistant-runs?limit=50", status=200)["items"]), runs_before, "no run was made")
         self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}/agent", status=200)["line"], None)
 
@@ -371,10 +372,10 @@ class AgentTakesTask(unittest.TestCase):
         self.assertEqual(state["text"], "Stopped by Ada Kowalska · the task is back with you")
         self.assertEqual(state["stoppedBy"]["id"], ADA["id"])
         current = self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)
-        self.assertEqual((current["owner"]["kind"], current["owner"]["id"]), ("human", KAI["id"]), "back with Kai, and not taken again")
+        self.assertEqual((current["owners"][0]["kind"], current["owners"][0]["id"]), ("human", KAI["id"]), "back with Kai, and not taken again")
         mock("/__script", {"reset": True})
         page.wait_for_timeout(1500)
-        self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owner"]["kind"], "human")
+        self.assertEqual(self.api(kai, "GET", f"/api/v1/work/{task['id']}", status=200)["owners"][0]["kind"], "human")
         view = self.open_task("kai", task["id"])
         expect(view.get_by_role("complementary", name="Details").locator(".wd-act__item--message").filter(has_text="Stopped.")).to_be_visible()
         expect(view.get_by_role("complementary", name="Details").locator(".wd-act__item--message").filter(has_text="Stopped by")).to_have_count(0)

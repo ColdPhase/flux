@@ -187,7 +187,7 @@ class PersonalAssistantJourney(unittest.TestCase):
         thread = self.api(jo, "POST", f"/api/v1/projects/{project['id']}/conversations", {"body": OPENING, "clientMessageId": str(uuid.uuid4())}, status=201)
         kai = self.page("kai")
         self.api(kai, "POST", f"/api/v1/conversations/{thread['id']}/messages", {"body": KAI_REPLY, "clientMessageId": str(uuid.uuid4())}, status=201)
-        work = self.api(kai, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Camera in low light", "owner": {"kind": "human", "id": KAI["id"]}}, status=201)
+        work = self.api(kai, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Camera in low light", "owners": [{"kind": "human", "id": KAI["id"]}]}, status=201)
         # A private DM the assistant must never read.
         dm = self.api(jo, "POST", f"/api/v1/workspaces/{ws['id']}/dms", {"participantIds": [KAI["id"]]}, status=201)
         self.api(jo, "POST", f"/api/v1/dms/{dm['id']}/messages", {"body": f"Between us: {DM_TOKEN}", "clientMessageId": str(uuid.uuid4())}, status=201)

@@ -33,7 +33,7 @@ class OverviewWorkJourney(unittest.TestCase):
             api(cls.context, "POST", f"/api/v1/conversations/{cls.conversation}/messages", {"body": f"Measurement {index + 3}: compare the shield and standby current.", "clientMessageId": str(uuid.uuid4())}, 201)
         sources = [{"type": "message", "id": cls.m0}, {"type": "message", "id": cls.m1}, {"type": "material", "id": cls.material, "version": 1}, {"type": "material", "id": cls.material, "version": 2}]
         for index in range(64):
-            api(cls.context, "POST", cls.root + "/work", {"title": f"Compare the library low-light shield measurements · {index + 1:03d}", "owner": {"kind": "human", "id": cls.user}, "sources": sources}, 201)
+            api(cls.context, "POST", cls.root + "/work", {"title": f"Compare the library low-light shield measurements · {index + 1:03d}", "owners": [{"kind": "human", "id": cls.user}], "sources": sources}, 201)
         api(cls.context, "POST", cls.root + "/work", {"title": "Related notes; no source relationship", "related": [{"type": "message", "id": cls.m0}]}, 201)
         old = api(cls.context, "POST", cls.root + "/decisions", {"title": "Try the camera", "sources": [sources[0]]}, 201)
         api(cls.context, "POST", f"/api/v1/decisions/{old['id']}/accept", {"expectedVersion": 1})

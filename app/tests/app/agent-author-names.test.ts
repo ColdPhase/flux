@@ -5,6 +5,7 @@ import { assistantChangeActionPath, ENCRYPTED_WORKSPACES_PATH, type Conversation
 import { readBriefFacts, runtimeBrief } from '@flux/core';
 import { personalRunPorts } from '../../apps/server/src/personal-runs/adapters.js';
 import { db, pool } from './support/db.js';
+import { ownersOf } from './support/task-owners.js';
 import { passphrase } from './support/encryption.js';
 import { agentConnection, toolFailure } from './support/mcp-actions.js';
 import { toolValue } from './support/mcp.js';
@@ -204,19 +205,24 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     const run = await scene.liveRun();
     const create = (task: Record<string, unknown>) => run.call('flux_create_task', { task });
     // Without case or accents, by the full name; the agent decides whom a task is for, so it is Bogdan's at once, and the change keeps the id.
-    const forBogdan = value((await create({ title: 'Prepare the contract for Bogdan', owner: 'bogdan wisniewski' })).message) as { workId: string };
-    assert.equal((await pool.query('SELECT owner_user_id FROM project_work_items WHERE id = $1', [forBogdan.workId])).rows[0].owner_user_id, scene.outsider.id);
+    const forBogdan = value((await create({ title: 'Prepare the contract for Bogdan', owners: ['bogdan wisniewski'] })).message) as { workId: string };
+    assert.deepEqual(await ownersOf(forBogdan.workId), [{ kind: 'human', id: scene.outsider.id }]);
     assert.deepEqual((await changesOf(run.runId)).filter((row) => row.operation === 'work.create').map((row) => row.state), ['applied']);
     // One word of a name fits when nobody else has it; the owner's own task is made at once.
-    const mine = value((await create({ title: 'Read the draft', owner: 'Nowak' })).message) as { workId: string };
-    assert.equal((await pool.query('SELECT owner_user_id FROM project_work_items WHERE id = $1', [mine.workId])).rows[0].owner_user_id, scene.owner.id);
+    const mine = value((await create({ title: 'Read the draft', owners: ['Nowak'] })).message) as { workId: string };
+    assert.deepEqual(await ownersOf(mine.workId), [{ kind: 'human', id: scene.owner.id }]);
+    // #1669: several people at once, each by name, in that order, made at once as both people's (#1656).
+    const together = value((await create({ title: 'Count the cables together', owners: ['Nowak', 'Jonas'] })).message) as { workId: string };
+    assert.deepEqual(await ownersOf(together.workId), [{ kind: 'human', id: scene.owner.id }, { kind: 'human', id: scene.peer.id }]);
+    // One name among several that fits nobody refuses the whole list.
+    assert.equal(failure((await create({ title: 'One unknown', owners: ['Jonas', 'Nobody Here'] })).message).code, 'PERSON_NOT_IN_SPACE');
     // "Ada" is two people of the space: refused with both names, nothing made.
-    const two = failure((await create({ title: 'For Ada', owner: 'Ada' })).message);
+    const two = failure((await create({ title: 'For Ada', owners: ['Ada'] })).message);
     assert.equal(two.code, 'PERSON_AMBIGUOUS');
     assert.ok(two.error.includes('Ada Nowak') && two.error.includes('Ada Kowalska'), two.error);
     // A company admin who was not added to the space, someone outside the company and a made-up name read the same.
     const misses = [];
-    for (const owner of ['Aldo', 'Stan Obcy', 'Nobody Here']) misses.push(failure((await create({ title: `For ${owner}`, owner })).message));
+    for (const owner of ['Aldo', 'Stan Obcy', 'Nobody Here']) misses.push(failure((await create({ title: `For ${owner}`, owners: [owner] })).message));
     assert.deepEqual(misses.map((miss) => miss.code), ['PERSON_NOT_IN_SPACE', 'PERSON_NOT_IN_SPACE', 'PERSON_NOT_IN_SPACE']);
     assert.deepEqual(new Set(misses.map((miss, index) => miss.error.replace(['Aldo', 'Stan Obcy', 'Nobody Here'][index]!, '…'))).size, 1, 'the same words for each');
     assert.ok(misses.every((miss) => !miss.error.includes('Admin')), 'nobody else is named');
@@ -226,11 +232,11 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     await rename(bogdan, 'Bogdan');
     await addMember(scene.lead, scene.ws.id, bogdan, 'member');
     await grant(scene.lead, scene.place.id, bogdan, 'contributor');
-    const either = failure((await create({ title: 'For Bogdan', owner: 'Bogdan' })).message);
+    const either = failure((await create({ title: 'For Bogdan', owners: ['Bogdan'] })).message);
     assert.equal(either.code, 'PERSON_AMBIGUOUS');
     assert.ok(either.error.includes(`Bogdan (id ${bogdan.id})`) && either.error.includes('Bogdan Wiśniewski'), either.error);
-    const full = value((await create({ title: 'For Bogdan Wiśniewski', owner: 'Bogdan Wiśniewski' })).message) as { workId: string };
-    assert.equal((await pool.query('SELECT owner_user_id FROM project_work_items WHERE id = $1', [full.workId])).rows[0].owner_user_id, scene.outsider.id, 'the full name still fits one');
+    const full = value((await create({ title: 'For Bogdan Wiśniewski', owners: ['Bogdan Wiśniewski'] })).message) as { workId: string };
+    assert.deepEqual(await ownersOf(full.workId), [{ kind: 'human', id: scene.outsider.id }], 'the full name still fits one');
     // Who a blocked task waits for, by name too: it tells Jonas, so it waits, with his id.
     const blocked = await scene.task(scene.owner, 'Sign the contract');
     assert.match(text((await run.call('flux_update_task', { workId: blocked.id, expectedVersion: blocked.version,
@@ -239,7 +245,7 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     assert.equal((told!.prepared_command!.args.changes as { waitingFor: string }).waitingFor, scene.peer.id);
     await scene.complete(run.runId);
     // The task made for Bogdan stays his, whoever else is called that by then.
-    assert.deepEqual((await pool.query(`SELECT owner_user_id FROM project_work_items WHERE title = 'Prepare the contract for Bogdan'`)).rows, [{ owner_user_id: scene.outsider.id }]);
+    assert.deepEqual(await ownersOf(forBogdan.workId), [{ kind: 'human', id: scene.outsider.id }]);
   });
 
   test('#1161: an agent sets, changes and clears a due day as a person does, with Undo; a wrong date is refused at once; on another person\'s task it waits', async () => {
@@ -279,7 +285,7 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     await say(scene.peer, scene.thread, 'Jonas says hello.');
     const run = await scene.liveRun();
     await setSpaceAi(scene.place.id, 'blocked');
-    for (const [name, args] of [['flux_get_conversation', { projectId: scene.place.id, id: scene.thread.id }], ['flux_create_task', { task: { title: 'For Ada', owner: 'Ada' } }]] as const) {
+    for (const [name, args] of [['flux_get_conversation', { projectId: scene.place.id, id: scene.thread.id }], ['flux_create_task', { task: { title: 'For Ada', owners: ['Ada'] } }]] as const) {
       const message = (await run.call(name, args)).message;
       assert.ok(refused(message), JSON.stringify(message));
       for (const name of ['Jonas Berg', 'Ada Nowak', 'Ada Kowalska']) assert.ok(!JSON.stringify(message).includes(name), `${name} is not named`);
@@ -297,7 +303,7 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     const code = (expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/agents`, { body: { name: 'Claude Code', owner: 'self' } }), 201) as { id: string }).id;
     const client = await agentConnection(pool, scene.owner.browser, code, [scene.place.id]);
     for (const message of [await client.tool('flux_get_conversation', { projectId: place.id, id: talk.id }),
-      await client.tool('flux_create_task', { projectId: place.id, clientCommandId: randomUUID(), task: { title: 'Sealed task', owner: 'Ada' } })]) {
+      await client.tool('flux_create_task', { projectId: place.id, clientCommandId: randomUUID(), task: { title: 'Sealed task', owners: ['Ada'] } })]) {
       const refusal = toolFailure(message);
       assert.equal(refusal.code, 'SPACE_AI_OFF', 'refused because the space has no AI');
       for (const words of ['Ada Nowak', 'Ada Kowalska', 'Sealed words']) assert.ok(!JSON.stringify(refusal).includes(words), `${words}: ${refusal.error}`);

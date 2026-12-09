@@ -281,7 +281,7 @@ class PersonaRound26Words(unittest.TestCase):
         page.get_by_role("complementary", name="Sidebar").get_by_role("button", name=re.compile("^New")).click()
         window = page.get_by_role("dialog", name="New task")
         # The space's people arrive after the window opens; the open list shows them as they do.
-        box = open_select(window.get_by_label("Owner"))
+        box = open_select(window.get_by_label("Add an owner"))
         expect(box.get_by_role("option", name="Gia Mlyn · Guest", exact=True)).to_be_visible()
         expect(box.get_by_role("option", name="Ola Nowak (you)", exact=True)).to_be_visible()
         expect(box.get_by_role("option", name="Mia Kran", exact=True)).to_be_visible()

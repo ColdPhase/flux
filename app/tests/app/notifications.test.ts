@@ -245,8 +245,8 @@ describe('notifications from committed events', () => {
     assert.deepEqual(direct.source, { workspaceId, type: 'dm', id: dmId });
     assert.equal(direct.url, `/dm/${dmId}#message-${message.id}`);
 
-    const work = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: 'Proofread the October page', owner: { kind: 'human', id: ben.id } } }), 201) as { id: string };
-    const own = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: 'Ada keeps this', owner: { kind: 'human', id: ada.id } } }), 201) as { id: string };
+    const work = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: 'Proofread the October page', owners: [{ kind: 'human', id: ben.id }] } }), 201) as { id: string };
+    const own = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: 'Ada keeps this', owners: [{ kind: 'human', id: ada.id }] } }), 201) as { id: string };
     const assigned = await waitForItem(ben, (item) => item.reason === 'assigned', 'Ben\'s assignment');
     assert.equal(assigned.title, 'Ada Quill assigned you “Proofread the October page”');
     assert.equal(assigned.url, `/projects/${projectId}/tasks?open=work:${work.id}`);

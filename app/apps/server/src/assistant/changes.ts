@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { assistantChangeRows, assistantRemovalRows, changeGroup, eventRepository, isCompanyGuest, schema, type AssistantChangeInView, type AssistantChangeRow, type DbExecutor, accessReader, type Database } from '@flux/db';
 import { assistantWaitLine, ConflictError, ForbiddenError, InvalidInputError, undoSentence, type UndoRecord, DomainError, evaluateProject, isUuid, NotFoundError,
-  principalKey, type Principal } from '@flux/core';
+  ownersHandedBack, principalKey, type Principal } from '@flux/core';
 import { CHANGED_SINCE, REMOVAL_OPERATIONS, requireAiOn, undoChange } from './undo.js';
 import type { SessionResolver } from '../identity/index.js';
 import { expectedVersion } from '../http/commands.js';
@@ -170,8 +170,9 @@ async function takeBackFinishIn(db: Database, principal: Principal, runId: strin
   if (last?.id !== runId) return null;
   const work = workUseCases(db);
   const task = await work.getWork(principal, run.workId);
-  if (task.owner?.kind !== 'agent' || task.owner.id !== run.agentId || (task.status !== 'done' && !undidDone.has(task.id))) return null;
-  await work.updateWork(principal, task.id, { owner: { kind: 'human', id: principal.id }, ...(task.status === 'done' ? { status: 'in_progress' as const } : {}),
+  if (!task.owners.some((owner) => owner.kind === 'agent' && owner.id === run.agentId) || (task.status !== 'done' && !undidDone.has(task.id))) return null;
+  // The agent's place among the owners goes to its person (#1669); the other owners stay.
+  await work.updateWork(principal, task.id, { owners: ownersHandedBack(task.owners, run.agentId, principal.id), ...(task.status === 'done' ? { status: 'in_progress' as const } : {}),
     clientCommandId: randomUUID() }, task.version);
   return task.number;
 }
@@ -216,8 +217,8 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
       const args = (row.preparedCommand?.args ?? {}) as { decision?: { affects?: unknown } };
       const linked = row.operation === 'decision.propose' ? args.decision?.affects : [];
       for (const workId of new Set((Array.isArray(linked) ? linked : []).filter((value): value is string => typeof value === 'string'))) {
-        const owner = (await rows().work(workId))?.ownerUserId;
-        if (owner && owner !== row.ownerUserId && owner !== row.otherUserId && !ids.includes(owner)) ids.push(owner);
+        for (const one of (await rows().work(workId))?.owners ?? [])
+          if (one.kind === 'human' && one.id !== row.ownerUserId && one.id !== row.otherUserId && !ids.includes(one.id)) ids.push(one.id);
       }
       told.set(row.id, ids);
     }

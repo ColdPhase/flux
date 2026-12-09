@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
+import { ownersOfRow } from './work.js';
 
 /**
  * Rows for people's agents taking tasks (#856, F-036 AG-5): the agents a person may give a task to, and the events the server drains (a task was given to an agent, a run on a task ended).
@@ -42,11 +43,12 @@ export function agentTaskRows(db: DbExecutor) {
       return row ?? null;
     },
 
-    /** The unfinished tasks an agent of this person holds, to hand back when the agent is deleted. */
+    /** The unfinished tasks an agent of this person holds (is one of the owners of, #1669), to hand back when the agent is deleted. */
     async heldBy(agentId: string, ownerUserId: string) {
       const w = schema.projectWorkItems;
-      return db.select({ id: w.id, version: w.version }).from(w).innerJoin(a, eq(a.id, w.ownerAgentId))
-        .where(and(eq(w.ownerAgentId, agentId), eq(a.ownerUserId, ownerUserId), sql`${w.status} <> 'done'`))
+      const o = schema.projectWorkOwners;
+      return db.select({ id: w.id, version: w.version, owners: ownersOfRow }).from(w).innerJoin(o, eq(o.workId, w.id)).innerJoin(a, eq(a.id, o.agentId))
+        .where(and(eq(o.agentId, agentId), eq(a.ownerUserId, ownerUserId), sql`${w.status} <> 'done'`))
         .orderBy(asc(w.createdAt), asc(w.id));
     },
 
@@ -123,13 +125,13 @@ export function agentTaskRows(db: DbExecutor) {
     },
 
     /**
-     * The task's people (TA-1, C-10): its creator, its owner and anyone who wrote in its thread. When an agent made or holds the task, its
-     * owner is the person; a message written by an agent adds nobody (C-5).
+     * The task's people (TA-1, C-10): its creator, its owners (#1669) and anyone who wrote in its thread. When an agent made or holds the
+     * task, its owner is the person; a message written by an agent adds nobody (C-5).
      */
     async taskPeople(workId: string) {
       const result = await db.execute<{ id: string }>(sql`SELECT DISTINCT uid AS id FROM (
         SELECT CASE WHEN w.created_by_kind = 'human' THEN w.created_by_id ELSE (SELECT owner_user_id FROM agents WHERE id::text = w.created_by_id) END AS uid FROM project_work_items w WHERE w.id = ${workId}::uuid
-        UNION ALL SELECT COALESCE(w.owner_user_id, (SELECT owner_user_id FROM agents WHERE id = w.owner_agent_id)) FROM project_work_items w WHERE w.id = ${workId}::uuid
+        UNION ALL SELECT COALESCE(o.user_id, (SELECT owner_user_id FROM agents WHERE id = o.agent_id)) FROM project_work_owners o WHERE o.work_id = ${workId}::uuid
         UNION ALL SELECT m.author_id FROM project_messages m JOIN project_task_discussions d ON d.conversation_id = m.conversation_id WHERE d.work_id = ${workId}::uuid AND m.author_id IS NOT NULL
       ) people WHERE uid IS NOT NULL`);
       return result.rows.map((row) => row.id);

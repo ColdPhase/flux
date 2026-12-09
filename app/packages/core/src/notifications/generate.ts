@@ -289,17 +289,19 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
     }
     case 'project.work_created.v1':
     case 'project.work_updated.v1': {
-      const assignee = typeof event.data.assignedTo === 'string' ? event.data.assignedTo : null;
+      // A change may give the task to several people at once, and each owner hears it can continue (#1669): both name a list.
+      const people = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+      const assignees = people(event.data.assignedTo);
       const waiting = typeof event.data.waitingFor === 'string' ? event.data.waitingFor : null;
-      const resumedFor = typeof event.data.resumedFor === 'string' ? event.data.resumedFor : null;
+      const resumedFor = people(event.data.resumedFor);
       const workId = id(event.data.workId);
-      if (!workId || (!assignee && !waiting && !resumedFor)) return [];
+      if (!workId || (!assignees.length && !waiting && !resumedFor.length)) return [];
       const work = await facts.work(workId);
       if (!work || work.projectId !== event.objectId) return [];
       const result: Candidate[] = [];
       const who = await actorName(facts, event.actorId);
-      // Assigned again to someone else since: that later event notifies them instead.
-      if (assignee && reachable(assignee) && work.ownerUserId === assignee) {
+      // Each person it was given to who still owns it: one taken off it again since is not told.
+      for (const assignee of assignees) if (reachable(assignee) && work.ownerUserIds.includes(assignee)) {
         // An agent that changes who owns an existing task can only be handing it back to its owner (#856, AG-7): it is ready to check.
         const handedBack = event.kind === 'project.work_updated.v1' && isAgentActor(event.actorId);
         // The tasks one giver (an agent, or a local client's agent) gives a person within 10 minutes are one notification (founder decision,
@@ -318,7 +320,7 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
       }
       // Someone named you as the one a blocked task waits for (#550); not if it was unblocked or re-pointed since. The same event that made
       // them the owner has told them already.
-      if (waiting && reachable(waiting) && work.waitingForUserId === waiting && work.status === 'blocked' && !(assignee === waiting && work.ownerUserId === waiting)) {
+      if (waiting && reachable(waiting) && work.waitingForUserId === waiting && work.status === 'blocked' && !(assignees.includes(waiting) && work.ownerUserIds.includes(waiting))) {
         // The tasks one giver (an agent, or a local client's agent) makes wait for a person within 10 minutes are one notification (founder
         // decision, Hubert, 2026-12-08, #1727), a group of its own beside the given tasks: the first says its task and its blocker as any
         // does; with more it says "Ada's Claude Code is waiting for you on 3 tasks" and opens the Inbox, with nothing the agent wrote in it.
@@ -335,14 +337,15 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
           where: work.projectName, ...(wait ? { group: { title: grouped!, url: WAITING_TASKS_URL, body: blockedIn, notice: wait.notice } } : {}),
         });
       }
-      // What a blocked task waited for is resolved (#868): its owner is told once, "#4 can continue: the decision was accepted".
-      if (resumedFor && reachable(resumedFor) && work.ownerUserId === resumedFor && work.status !== 'blocked') {
+      // What a blocked task waited for is resolved (#868): each of its owners is told once, "#4 can continue: the decision was accepted".
+      const told = resumedFor.filter((person) => reachable(person) && work.ownerUserIds.includes(person));
+      if (told.length && work.status !== 'blocked') {
         const finishedId = event.data.reason === 'work' ? id(event.data.taskId) : null;
         const finished = finishedId ? await facts.work(finishedId) : null;
         const because = event.data.reason === 'decision' ? 'the decision was accepted'
           : event.data.reason === 'work' ? (finished ? `#${finished.number} ${finished.dropped ? 'was dropped' : 'is done'}` : 'the task it waited for is done') : `${who} is done`;
-        result.push({
-          userId: resumedFor, reason: 'assigned', source: { type: 'project', id: work.projectId },
+        for (const userId of told) result.push({
+          userId, reason: 'assigned', source: { type: 'project', id: work.projectId },
           title: `#${work.number} can continue: ${because}`, body: excerpt(work.title, 80), url: `/projects/${work.projectId}/tasks?open=work:${work.id}`, who,
           where: work.projectName,
         });

@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { removedName, withoutCiteMarks, type DecisionRowProjection, type NamedPrincipal, type NativeWorkRow, type PrincipalRef, type WorkDetailObject, type WorkRowProjection } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
-import { workRows } from './work.js';
+import { ownersOfRow, workRows } from './work.js';
 import { openRows } from '../sealing.js';
 import { taskGraphRows } from './task-graph.js';
 import { nativePrerequisiteCounts } from './work-read-task-plans.js';
@@ -10,7 +10,7 @@ import { nativeWorkVisibilityRows, type NativeWorkReadObject } from './work-read
 
 const w = schema.projectWorkItems, d = schema.projectDecisions;
 const base = (table: typeof w | typeof d) => ({ id: table.id, workspaceId: table.workspaceId, projectId: table.projectId, title: table.title, createdAt: table.createdAt });
-const workFields = { ...base(w), number: w.number, status: w.status, blocker: w.blocker, waitingForUserId: w.waitingForUserId, waitingForDecisionId: w.waitingForDecisionId, waitingForWorkId: w.waitingForWorkId, dropped: w.dropped, cameOfIt: w.cameOfIt, dueOn: w.dueOn, ownerUserId: w.ownerUserId, ownerAgentId: w.ownerAgentId, version: w.version, updatedAt: w.updatedAt,
+const workFields = { ...base(w), number: w.number, status: w.status, blocker: w.blocker, waitingForUserId: w.waitingForUserId, waitingForDecisionId: w.waitingForDecisionId, waitingForWorkId: w.waitingForWorkId, dropped: w.dropped, cameOfIt: w.cameOfIt, dueOn: w.dueOn, owners: ownersOfRow, version: w.version, updatedAt: w.updatedAt,
   revertedAt: w.creationRevertedAt, revertedByKind: w.creationRevertedByKind, revertedById: w.creationRevertedById, reversionNoticeId: w.creationReversionNoticeId };
 const decisionFields = { ...base(d), rationale: d.rationale, status: d.status, proposedByKind: d.proposedByKind, proposedById: d.proposedById, decidedBy: d.decidedBy, decidedAt: d.decidedAt, supersedesId: d.supersedesId, supersededById: d.supersededById, supersededAt: d.supersededAt, version: d.version, updatedAt: d.updatedAt };
 const iso = (date: Date) => date.toISOString();
@@ -47,12 +47,11 @@ export function nativeWorkObjectRows(db: DbExecutor) {
   async function subtasks(projectId: string, parentId: string) {
     const l = schema.projectObjectLinks;
     const children = await openRows(db, 'project_work_items', await db.select({ id: w.id, workspaceId: w.workspaceId, number: w.number, status: w.status, title: w.title,
-      ownerUserId: w.ownerUserId, ownerAgentId: w.ownerAgentId }).from(l).innerJoin(w, eq(w.id, l.fromId))
+      owners: ownersOfRow }).from(l).innerJoin(w, eq(w.id, l.fromId))
       .where(and(eq(l.projectId, projectId), eq(l.role, 'part_of'), eq(l.toType, 'work'), eq(l.toId, parentId), isNull(w.creationRevertedAt))).orderBy(asc(w.number)).limit(50));
-    const owners = children.flatMap((child): PrincipalRef[] => child.ownerUserId ? [{ kind: 'human' as const, id: child.ownerUserId }] : child.ownerAgentId ? [{ kind: 'agent' as const, id: child.ownerAgentId }] : []);
-    const named = await names(owners, children[0]?.workspaceId ?? null);
+    const named = await names(children.flatMap((child) => child.owners), children[0]?.workspaceId ?? null);
     return children.map((child) => ({ id: child.id, number: child.number, title: child.title, status: child.status,
-      owner: child.ownerUserId ? named({ kind: 'human', id: child.ownerUserId }) : child.ownerAgentId ? named({ kind: 'agent', id: child.ownerAgentId }) : null }));
+      owners: child.owners.map((owner) => named({ kind: owner.kind, id: owner.id })) }));
   }
   /** The task this one is part of (C-81), when it has one that still stands (its creation was not undone). */
   async function parent(projectId: string, childId: string) {
@@ -75,8 +74,7 @@ export function nativeWorkObjectRows(db: DbExecutor) {
     const actors: PrincipalRef[] = [];
     for (const work of works) {
       if (work.waitingForUserId) actors.push({ kind: 'human', id: work.waitingForUserId });
-      if (work.ownerUserId) actors.push({ kind: 'human', id: work.ownerUserId });
-      else if (work.ownerAgentId) actors.push({ kind: 'agent', id: work.ownerAgentId });
+      actors.push(...work.owners);
       if (work.revertedByKind && work.revertedById) actors.push({ kind: work.revertedByKind, id: work.revertedById });
     }
     for (const decision of decisions) {
@@ -98,7 +96,7 @@ export function nativeWorkObjectRows(db: DbExecutor) {
         status: work.status, blocker: work.blocker, waitingFor: work.waitingForUserId ? named({ kind: 'human', id: work.waitingForUserId }) : null,
         waitingOn: waitingOn.get(work.waitingForDecisionId ? `decision:${work.waitingForDecisionId}` : `task:${work.waitingForWorkId}`) ?? null, dropped: work.dropped, cameOfIt: work.cameOfIt, dueOn: work.dueOn, version: work.version, ...audience(work), relations: counts('work', work.id),
         prerequisiteCounts: prerequisites.get(work.id)!,
-        owner: work.ownerUserId ? named({ kind: 'human', id: work.ownerUserId }) : work.ownerAgentId ? named({ kind: 'agent', id: work.ownerAgentId }) : null,
+        owners: work.owners.map((owner) => named({ kind: owner.kind, id: owner.id })),
         rule: facts.get(`work:${work.id}`)!.rule, updatedAt: iso(work.updatedAt),
         // An existing reference to a task whose creation was undone (#238) names it as history.
         lifecycle: work.revertedAt && work.revertedByKind && work.revertedById && work.reversionNoticeId

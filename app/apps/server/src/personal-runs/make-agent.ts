@@ -1,5 +1,5 @@
 import { FIRST_AGENT_NAME, type CreateMyAgentCommand, type MyAgent } from '@flux/contracts';
-import { createAgent, DomainError, InvalidInputError, resumeBudgetWaits, type Principal } from '@flux/core';
+import { createAgent, DomainError, InvalidInputError, ownersHandedBack, resumeBudgetWaits, type Principal } from '@flux/core';
 import { accessPorts, agentTaskRows, assistantJobRows, lockAssistantOwner, type Database } from '@flux/db';
 import { workUseCases } from '../work/adapters.js';
 import { personalRunPorts, personalRunUseCases, type PersonalRunComposition } from './adapters.js';
@@ -38,7 +38,7 @@ export async function removeAgent(tx: Database, composition: PersonalRunComposit
     await lockAssistantOwner(tx, actor.id);
     for (const held of await agentTaskRows(tx).heldBy(agentId.toLowerCase(), actor.id)) {
       try {
-        await workUseCases(tx).updateWork(actor, held.id, { owner: { kind: 'human', id: actor.id } }, held.version, 'agent_deleted');
+        await workUseCases(tx).updateWork(actor, held.id, { owners: ownersHandedBack(held.owners, agentId.toLowerCase(), actor.id) }, held.version, 'agent_deleted');
       } catch (error) {
         if (!(error instanceof DomainError)) throw error;
       }

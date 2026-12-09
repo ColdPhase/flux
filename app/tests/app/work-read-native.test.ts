@@ -45,7 +45,7 @@ describe('bounded native work reads through HTTP and current native fences', () 
     await grant(owner, projectId, other, 'contributor'); await grant(owner, projectId, viewer, 'contributor');
     const agents = await Promise.all([0, 1].map(() => post<Agent>(owner, `/api/v1/workspaces/${workspaceId}/agents`, { name: 'Ada', owner: 'self' })));
     for (const ref of [{ kind: 'human', id: owner.id }, { kind: 'human', id: other.id }, ...agents.map(({ id }) => ({ kind: 'agent', id }))])
-      await addWork(`Active ${ref.kind} ${ref.id}`, { status: 'in_progress', owner: ref });
+      await addWork(`Active ${ref.kind} ${ref.id}`, { status: 'in_progress', owners: [ref] });
     conversation = await post<Conversation>(owner, `${base()}/conversations`, { body: 'Actual source opening\nSecond line stays private to its body', clientMessageId: randomUUID() });
     zeroMessageId = (await post<{ id: string }>(other, `/api/v1/conversations/${conversation.id}/messages`, { body: 'Zero-link source', clientMessageId: randomUUID() })).id;
     material = await savePage(owner.browser, projectId, { title: 'Source v1', body: 'Version one' });

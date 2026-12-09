@@ -13,7 +13,7 @@ export const projectTaskNoticesPath = (projectId: string) => `/api/v1/projects/$
 /** The decisions a project's conversation announces (#694), newest first. */
 export const projectObjectNoticesPath = (projectId: string) => `/api/v1/projects/${projectId}/object-notices`;
 export const taskDiscussionPath = (workId: string) => `/api/v1/work/${workId}/discussion`;
-/** The history of a task's status, owner, due date and title (#488), newest first. */
+/** The history of a task's status, owners, due date and title (#488), newest first. */
 export const taskActivityPath = (workId: string) => `/api/v1/work/${workId}/activity`;
 
 /**
@@ -92,10 +92,10 @@ export type LinkOwnerType = WorkObjectType | 'doc';
 /**
  * `criteria`, `dependencies` and `intentKey` bound a native task's plan fields (#152): at most 20 distinct
  * trimmed criteria of 1-`criterion` characters, at most 50 same-project prerequisites and a trimmed 1-120
- * character plan intent key.
+ * character plan intent key. `owners` bounds a task's owners (#1669, C-76): at most 20 distinct people and agents.
  */
 export const WORK_LIMITS = { title: 200, outcome: 20_000, blocker: 2000, rationale: 20_000, links: 50,
-  criteria: 20, criterion: 1000, dependencies: 50, intentKey: 120, cameOfIt: 500 } as const;
+  criteria: 20, criterion: 1000, dependencies: 50, intentKey: 120, cameOfIt: 500, owners: 20 } as const;
 
 /** A page of a task's activity (#488): `limit` 1-`max`, `default` when omitted. */
 export const TASK_ACTIVITY_PAGE = { default: 30, max: 50 } as const;
@@ -138,7 +138,8 @@ export interface TaskSubtask {
   number: number;
   title: string;
   status: WorkStatus;
-  owner: NamedPrincipal | null;
+  /** Its owners in the order they were added (#1669); empty for "No owner". */
+  owners: NamedPrincipal[];
 }
 
 export interface ObjectLink {
@@ -265,7 +266,12 @@ export interface WorkItem extends ProjectObject {
    * null for none. Years 1970-9999.
    */
   dueOn: string | null;
-  owner: NamedPrincipal | null;
+  /**
+   * Everyone who is to do it (#1669, C-76): people of the space and their own agents, in the order they were added; empty for "No owner".
+   * Every owner has the same rights and gets the same things: the task is in each one's My tasks, each gets its notices, and each can
+   * change its status, set it Done, hand it off or leave it. Done is the task's one state.
+   */
+  owners: NamedPrincipal[];
   createdBy: NamedPrincipal;
   /** "Let linked PRs move this task" (#74 G-1a); null when nobody turned it on. */
   githubRule: GithubTaskRule | null;
@@ -301,7 +307,11 @@ export interface CreateWorkCommand {
   clientCommandId?: string;
   title: string;
   outcome?: string;
-  owner?: PrincipalRef | null;
+  /**
+   * Who is to do it (#1669): at most {@link WORK_LIMITS}`.owners` distinct people of the space and the caller's own agents, in this order.
+   * Omitted: nobody, except that a task a person makes from their own message is theirs (#1424 M); `[]` is nobody.
+   */
+  owners?: PrincipalRef[];
   status?: WorkStatus;
   blocker?: string;
   /** Who a blocked task waits for (#550): a person with access to the project. Applies to blocked work only. */
@@ -395,7 +405,11 @@ export interface UpdateWorkCommand extends VersionPrecondition {
   expectedGithubRuleRevision?: number;
   title?: string;
   outcome?: string;
-  owner?: PrincipalRef | null;
+  /**
+   * Replaces the whole list of owners (#1669), in this order; `[]` is nobody. Owners kept from the current list keep their place. Only the
+   * people and agents added are checked: a person of the space, or one of the caller's own agents. Leaving is this list without yourself.
+   */
+  owners?: PrincipalRef[];
   status?: WorkStatus;
   blocker?: string | null;
   /** Who a blocked task waits for (#550); `null` clears it. It also clears when the task leaves Blocked. */
@@ -430,7 +444,10 @@ export interface UpdateWorkCommand extends VersionPrecondition {
   dependencyIds?: string[];
 }
 
-/** What a task's activity keeps (#488): one entry per changed field. Creation is not an entry; readers derive it from `createdBy`/`createdAt`. */
+/**
+ * What a task's activity keeps (#488): one entry per changed field; a change of owners is one `owner` entry naming each person added and
+ * removed (#1669). Creation is not an entry; readers derive it from `createdBy`/`createdAt`.
+ */
 export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title' | 'description';
 
 export interface TaskActivityEntry {
@@ -453,8 +470,8 @@ export interface TaskActivityEntry {
    * null for any other `to`. `dropped` is for a move into Done.
    */
   status?: { from: WorkStatus; to: WorkStatus; blocker: string | null; waitingFor: NamedPrincipal | null; waitingOn?: string | null; dropped?: boolean };
-  /** `kind: 'owner'`. Null is nobody. */
-  owner?: { from: NamedPrincipal | null; to: NamedPrincipal | null };
+  /** `kind: 'owner'` (#1669): who one change added as owners and who it removed, each in the task's order; either may be empty. */
+  owner?: { added: NamedPrincipal[]; removed: NamedPrincipal[] };
   /** `kind: 'due'`. Calendar dates, `YYYY-MM-DD`, or null for none. */
   due?: { from: string | null; to: string | null };
   /** `kind: 'title'`. */

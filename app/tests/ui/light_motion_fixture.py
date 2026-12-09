@@ -103,7 +103,7 @@ class LightMotion:
         return self
 
     def new_task(self, title: str, status: str | None = None) -> dict:
-        task = api(self.contexts["ada"], "POST", self.root + "/work", {"title": title, "sources": [self.source], "owner": {"kind": "human", "id": self.ids["ada"]}}, 201)
+        task = api(self.contexts["ada"], "POST", self.root + "/work", {"title": title, "sources": [self.source], "owners": [{"kind": "human", "id": self.ids["ada"]}]}, 201)
         if status:
             task = api(self.contexts["ada"], "PATCH", f"/api/v1/work/{task['id']}", {"status": status, "expectedVersion": task["version"]})
         return task

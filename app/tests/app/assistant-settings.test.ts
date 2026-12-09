@@ -10,6 +10,7 @@ import { createPersonalRunUseCases, type Principal } from '@flux/core';
 import { personalRunUnitOfWork, personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { agentSettings } from './support/agent-settings.js';
 import { db, pool } from './support/db.js';
+import { giveToAgent, ownersOf } from './support/task-owners.js';
 import { person, workspace, project, addMember, expectStatus, type Person } from './support/people.js';
 import { beginOauth, mcp, toolValue } from './support/mcp.js';
 import { Browser, publicOrigin } from './support/http.js';
@@ -117,25 +118,24 @@ test('deleting an agent hands the tasks it holds back to its owner with a histor
   // Held by the agent as the rows say it, without the drain meeting an assignment that this composition (no provider) would hand back at once.
   const post = async (title: string) => {
     const made = expectStatus(await f.owner.browser.request('POST', `/api/v1/projects/${f.managed.id}/work`, { body: { title } }), 201) as { id: string; version: number };
-    await pool.query('UPDATE project_work_items SET owner_user_id = NULL, owner_agent_id = $2, version = version + 1 WHERE id = $1', [made.id, f.agent.id]);
+    await giveToAgent(made.id, f.agent.id);
     return made;
   };
   const held = await post('Held by the agent');
   const finished = await post('Finished with the agent');
   await pool.query("UPDATE project_work_items SET status = 'done' WHERE id = $1", [finished.id]);
-  const history = async (id: string) => (await pool.query("SELECT detail FROM project_task_activity WHERE work_id = $1 AND kind = 'owner' ORDER BY created_at, id", [id])).rows as { detail: { from: unknown; to: { kind: string; id: string } | null; automation?: string } }[];
+  const history = async (id: string) => (await pool.query("SELECT detail FROM project_task_activity WHERE work_id = $1 AND kind = 'owner' ORDER BY created_at, id", [id])).rows as { detail: { added: { kind: string; id: string }[]; removed: { kind: string; id: string }[]; automation?: string } }[];
   const before = (await history(held.id)).length;
   expectStatus(await f.owner.browser.request('DELETE', myAgentPath(f.agent.id)), 204);
-  const task = (await pool.query('SELECT owner_user_id, owner_agent_id, version FROM project_work_items WHERE id = $1', [held.id])).rows[0];
-  assert.deepEqual([task.owner_user_id, task.owner_agent_id], [f.owner.id, null], 'the task is its owner\'s again');
+  assert.deepEqual(await ownersOf(held.id), [{ kind: 'human', id: f.owner.id }], 'the task is its owner\'s again');
   const entries = await history(held.id);
   assert.equal(entries.length, before + 1, 'the hand-back is a row in the task\'s history');
-  assert.deepEqual(entries.at(-1)!.detail.to, { kind: 'human', id: f.owner.id });
+  assert.deepEqual([entries.at(-1)!.detail.added, entries.at(-1)!.detail.removed], [[{ kind: 'human', id: f.owner.id }], [{ kind: 'agent', id: f.agent.id }]]);
   assert.equal(entries.at(-1)!.detail.automation, 'agent_deleted', 'and it says the agent was deleted, not that a setting moved it (#1003)');
   const shown = expectStatus(await f.owner.browser.request('GET', taskActivityPath(held.id)), 200) as TaskActivityPage;
-  const handBack = shown.items.find((entry) => entry.kind === 'owner' && entry.owner?.to?.kind === 'human');
-  assert.deepEqual([handBack?.automation, handBack?.owner?.from?.kind, handBack?.owner?.to?.id], ['agent_deleted', 'agent', f.owner.id], 'the task\'s history carries the same');
-  assert.equal((await pool.query('SELECT owner_agent_id FROM project_work_items WHERE id = $1', [finished.id])).rows[0].owner_agent_id, f.agent.id, 'a finished task keeps its record');
+  const handBack = shown.items.find((entry) => entry.kind === 'owner' && entry.owner?.added[0]?.kind === 'human');
+  assert.deepEqual([handBack?.automation, handBack?.owner?.removed[0]?.kind, handBack?.owner?.added[0]?.id], ['agent_deleted', 'agent', f.owner.id], 'the task\'s history carries the same');
+  assert.deepEqual(await ownersOf(finished.id), [{ kind: 'agent', id: f.agent.id }], 'a finished task keeps its record');
 });
 
 test('agent principals cannot enter a person\'s agents, even if they copy an owner id', async () => {

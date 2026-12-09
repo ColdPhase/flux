@@ -5,6 +5,7 @@ import { useStreamEvents } from '../api/stream';
 import { useToast } from '../ui';
 import { getAgentStops, stopAgent } from './api';
 import { getWork, updateWork } from '../work/api';
+import { withOwner } from '../work/owners';
 
 /** The task a stop is about: its number and its status now (in progress: Stop; open or blocked: Take back). */
 export interface StopTarget { id: string; number: number; status: string }
@@ -44,7 +45,8 @@ export function useStopAgent(projectId: string, onSettled: () => void) {
   const handBack = useCallback(async (agentId: string, task: StopTarget, agentName: string) => {
     try {
       const current = await getWork(task.id);
-      await updateWork(current, { owner: { kind: 'agent', id: agentId } }, crypto.randomUUID());
+      // The agent is among the task's owners again, with whoever owns it now (#1669).
+      await updateWork(current, { owners: withOwner(current.owners, { kind: 'agent', id: agentId }) }, crypto.randomUUID());
       toast({ message: `Handed #${task.number} back to ${agentName}`, tone: 'success' });
     } catch (cause) {
       toast({ message: handBackFailure(cause), tone: 'danger' });

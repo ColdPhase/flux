@@ -57,7 +57,7 @@ describe('every reader gets an agent in its own colour (#1528)', () => {
     // The task is the agent's before the agent runs on the server, and its assignment is handled first (#856): an agent with its setup would
     // take the task, and on this stack (no model connection) give it straight back to its owner, so the task would no longer be the agent's.
     task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${projectId}/work`, {
-      body: { title: 'Calibrate the rain gauge', owner: { kind: 'agent', id: agentId } },
+      body: { title: 'Calibrate the rain gauge', owners: [{ kind: 'agent', id: agentId }] },
     }), 201) as WorkItem;
     await waitFor(async () => Number((await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM agent_task_events WHERE work_id = $1 AND handled_at IS NULL',
       [task.id])).rows[0]!.n) === 0, 'the assignment is handled');
@@ -68,11 +68,11 @@ describe('every reader gets an agent in its own colour (#1528)', () => {
     for (const who of [owner, reader]) {
       const { items } = await get<WorkReferenceRows>(who, `/api/v1/projects/${projectId}/work-reference-rows?objects=work:${task.id}`);
       const row = items[0];
-      assert.ok(row?.kind === 'work' && row.owner?.kind === 'agent');
-      assert.equal(row.owner.colour, 'plum', 'the task row names its agent owner in its colour');
+      assert.ok(row?.kind === 'work' && row.owners[0]?.kind === 'agent');
+      assert.equal(row.owners[0].colour, 'plum', 'the task row names its agent owner in its colour');
       const { object } = await get<WorkDetailProjection>(who, `/api/v1/projects/${projectId}/work-objects/work/${task.id}`);
-      assert.ok(object.kind === 'work' && object.owner?.kind === 'agent' && object.owner.id === agentId, 'the task is still the agent\'s');
-      assert.equal(object.owner.colour, 'plum', 'the task panel too');
+      assert.ok(object.kind === 'work' && object.owners[0]?.kind === 'agent' && object.owners[0].id === agentId, 'the task is still the agent\'s');
+      assert.equal(object.owners[0]!.colour, 'plum', 'the task panel too');
       const line = await get<TaskAgentState>(who, taskAgentPath(task.id));
       assert.deepEqual([line.agent?.id, line.agent?.colour], [agentId, 'plum'], 'the task\'s agent line');
       const people = await get<TaskPeople>(who, taskPeoplePath(task.id));
@@ -99,7 +99,7 @@ describe('every reader gets an agent in its own colour (#1528)', () => {
     }
     // A decision the agent proposes about Wren's task reaches Wren (its work's owner): Needs you and the Inbox name the agent with its colour.
     const wrens = expectStatus(await reader.browser.request('POST', `/api/v1/projects/${projectId}/work`, {
-      body: { title: 'Move the gauge off the shed roof', owner: { kind: 'human', id: reader.id } } }), 201) as WorkItem;
+      body: { title: 'Move the gauge off the shed roof', owners: [{ kind: 'human', id: reader.id }] } }), 201) as WorkItem;
     const decision = await workUseCases(db).proposeDecision(actor, projectId, { title: 'Use the bed gauge as the reference', affects: [wrens.id] });
     const note = await waitFor(async () => (await get<NeedsYouResponse>(reader, NEEDS_YOU_PATH)).items.find((item) => item.decision?.id === decision.id),
       'the proposal reaches Wren');
@@ -127,7 +127,7 @@ describe('every reader gets an agent in its own colour (#1528)', () => {
     const actor = { kind: 'agent' as const, id: agentId };
     const made = await workUseCases(db).createWork(actor, projectId, { title: 'Order the spare gauge' });
     const wrens = expectStatus(await reader.browser.request('POST', `/api/v1/projects/${projectId}/work`, {
-      body: { title: 'Paint the gauge post', owner: { kind: 'human', id: reader.id } } }), 201) as WorkItem;
+      body: { title: 'Paint the gauge post', owners: [{ kind: 'human', id: reader.id }] } }), 201) as WorkItem;
     const decision = await workUseCases(db).proposeDecision(actor, projectId, { title: 'Paint the post white', affects: [wrens.id] });
     for (const who of [owner, reader]) {
       const created = (await get<Page<TaskCreationNotice>>(who, `${projectTaskNoticesPath(projectId)}?limit=50`)).items.find((item) => item.workId === made.id);

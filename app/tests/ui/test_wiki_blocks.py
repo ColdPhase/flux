@@ -232,7 +232,7 @@ class WikiBlocks(unittest.TestCase):
         made_id = re.search(r"Paint the shed\]\(flux:work/([0-9a-f-]{36})\)", text_of(text)).group(1)
         task = self.api("GET", f"/api/v1/work/{made_id}")
         self.assertEqual(task["title"], "Paint the shed")
-        self.assertEqual((task.get("owner") or {}).get("id"), self.me, "the person who made it owns it")
+        self.assertEqual([owner["id"] for owner in task.get("owners", [])], [self.me], "the person who made it is its one owner")
 
     def test_05_link_row_opens_the_link_picker(self) -> None:
         target = self.new_doc("Seed list", "Beans, peas.\n")

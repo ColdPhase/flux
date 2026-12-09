@@ -58,7 +58,7 @@ class TypeTokens(unittest.TestCase):
         workspace = cls.api("ada", "POST", "/api/v1/workspaces", {"name": "Type checks"})["id"]
         cls.api("ada", "POST", f"/api/v1/workspaces/{workspace}/members", {"email": PEOPLE["kai"][1], "role": "member"})
         cls.project = cls.api("ada", "POST", f"/api/v1/workspaces/{workspace}/projects", {"name": "Community garden sensors", "visibility": "workspace"})["id"]
-        cls.work = cls.api("ada", "POST", f"/api/v1/projects/{cls.project}/work", {"title": "Calibrate the probes", "owner": {"kind": "human", "id": cls.me("ada")}})["id"]
+        cls.work = cls.api("ada", "POST", f"/api/v1/projects/{cls.project}/work", {"title": "Calibrate the probes", "owners": [{"kind": "human", "id": cls.me("ada")}]})["id"]
         # The task has a discussion (Kai's first message), so its Details show "Open in Conversation" and a timed line.
         cls.api("kai", "POST", f"/api/v1/work/{cls.work}/discussion", {"body": "The probes drift after rain.", "clientMessageId": str(uuid.uuid4())})
         cls.material = cls.api("ada", "POST", f"/api/v1/projects/{cls.project}/docs", {"title": "Probe datasheet notes",

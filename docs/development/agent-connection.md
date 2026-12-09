@@ -311,8 +311,8 @@ runtime from `flux_bootstrap`, a connection can make these native project change
 
 | Tool | Operation | Classes | Change |
 | --- | --- | --- | --- |
-| `flux_create_task` | `work.create` | execute, plan | One task with an optional owner, outcome, status, blocker, due day, done-when criteria, same-project prerequisites and plan intent |
-| `flux_update_task` | `work.update` | execute, plan | One task at the exact version last read; same fields but the owner, and the plan intent never changes; both accept an optional `waitingFor` (blocked tasks only) and `dueOn` (`null` clears it in a change) |
+| `flux_create_task` | `work.create` | execute, plan | One task with its owners (people of the space by name or id, C-76), outcome, status, blocker, due day, done-when criteria, same-project prerequisites and plan intent |
+| `flux_update_task` | `work.update` | execute, plan | One task at the exact version last read; the same fields, its `owners` replacing the people among the owners (the agents among them stay), and the plan intent never changes; both accept an optional `waitingFor` (blocked tasks only) and `dueOn` (`null` clears it in a change) |
 | `flux_link_pull_request` | `work.update` | execute, plan | Link the pull request the agent produced to the task it holds, by its URL, on a repository a person already connected to the project (#160 AC-3, below). It uses the task-change grant; it adds no GitHub permission |
 | `flux_undo_task_creation` | `work.creation.revert` | execute, plan | Undo the creation of a task this agent created natively, at its exact version, while it is unchanged and unused (#238); the task stays as read-only history and a retry returns the same receipt. A `work.update` grant does not authorize it |
 | `flux_propose_decision` | `decision.propose` | execute, plan | One proposed decision with rationale, affected tasks and an optional accepted decision it would replace. An agent never accepts or rejects; a person decides |
@@ -340,7 +340,7 @@ with the agent's authority behind it. `role` is `required_output` (default) or `
 - **Grant.** It is a change to the task, so it needs a live `work.update` standing grant for that task or the whole project, in the
   execute or plan class: the grant of `flux_update_task`. No operation, migration or GitHub permission is added. The owner's
   "Change tasks" switch covers both tools; a connection made before this tool lists it after its owner saves the permissions.
-- **Hold.** The agent must hold the task now: it is the task's owner, and the task is not done.
+- **Hold.** The agent must hold the task now: it is among the task's owners (C-76), and the task is not done.
   Otherwise `TASK_NOT_HELD` (nobody, another agent, or closed); nothing is written or debited.
 - **Repository.** The URL names a repository an active binding of this task's project already connects (case-insensitive owner
   and name); otherwise `GITHUB_REPOSITORY_NOT_BOUND`, and GitHub is not asked. A person connects repositories; an agent cannot.
@@ -687,7 +687,7 @@ HTTP, all under `/api/v1`, `Idempotency-Key` accepted on the POSTs:
 | `POST /agent-questions/:questionId/answer` `{ optionIndex }` or `{ text }` | the person asked, while they can write in the project | `200 AgentQuestion`; the same answer again returns the stored one; `409 QUESTION_ANSWERED`; `403 QUESTION_NOT_FOR_YOU`; `400 QUESTION_ANSWER_SHAPE`/`QUESTION_OPTION` |
 
 - A stop is one transaction: slots of the agent's connections (locked first, as claims lock them), then the task
-  through the canonical update (`owner: null`, `in_progress` to `open`), then the agent's unfinished units set to
+  through the canonical update (`owners` without the agent, `in_progress` to `open`), then the agent's unfinished units set to
   `stopped`, then the `agent_stops` row and `project.agent_stopped.v1`.
 - A person changing a task's Owner in Details (`PATCH /work/:id`, a human principal) away from an agent ends the hold the same way (#936,
   #985): the units of that agent's connections on the task become `stopped` and the agent's next call is told `COWORK_STOPPED`. The

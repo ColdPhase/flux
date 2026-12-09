@@ -114,13 +114,13 @@ class TasksReviewJourney(unittest.TestCase):
         me = lambda key: {"kind": "human", "id": PEOPLE[key]["id"]}  # noqa: E731
         many = self.api(ada, "POST", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Many chores", "visibility": "restricted"}, status=201)
         for index in range(BLOCKED_N):
-            self.api(ada, "POST", f"/api/v1/projects/{many['id']}/work", {"title": f"Blocked chore {index + 1:03d}", "status": "blocked", "blocker": "the next measurement", "owner": me("ada")}, status=201)
+            self.api(ada, "POST", f"/api/v1/projects/{many['id']}/work", {"title": f"Blocked chore {index + 1:03d}", "status": "blocked", "blocker": "the next measurement", "owners": [me("ada")]}, status=201)
         made = {
-            "agent_open": self.api(ada, "POST", base, {"title": "Agent open job", "owner": {"kind": "agent", "id": agent["id"]}}, status=201),
-            "agent_doing": self.api(ada, "POST", base, {"title": "Agent running job", "status": "in_progress", "owner": {"kind": "agent", "id": agent["id"]}}, status=201),
-            "agent_blocked": self.api(ada, "POST", base, {"title": "Agent stuck job", "status": "blocked", "blocker": "a licence key", "owner": {"kind": "agent", "id": agent["id"]}}, status=201),
-            "person_alex": self.api(ada, "POST", base, {"title": "Alex the person's job", "owner": me("alex")}, status=201),
-            "private": self.api(ada, "POST", base, {"title": PRIVATE, "owner": me("ada")}, status=201),
+            "agent_open": self.api(ada, "POST", base, {"title": "Agent open job", "owners": [{"kind": "agent", "id": agent["id"]}]}, status=201),
+            "agent_doing": self.api(ada, "POST", base, {"title": "Agent running job", "status": "in_progress", "owners": [{"kind": "agent", "id": agent["id"]}]}, status=201),
+            "agent_blocked": self.api(ada, "POST", base, {"title": "Agent stuck job", "status": "blocked", "blocker": "a licence key", "owners": [{"kind": "agent", "id": agent["id"]}]}, status=201),
+            "person_alex": self.api(ada, "POST", base, {"title": "Alex the person's job", "owners": [me("alex")]}, status=201),
+            "private": self.api(ada, "POST", base, {"title": PRIVATE, "owners": [me("ada")]}, status=201),
         }
         type(self).ids = {"project": pid, "many": many["id"], **{key: item["id"] for key, item in made.items()}}
         type(self).people = {**PEOPLE, "numbers": {key: item["number"] for key, item in made.items()}}
@@ -264,7 +264,7 @@ class TasksReviewJourney(unittest.TestCase):
         self.check_identity(phone, "phone")
         # Reassigning to the person of the same name removes the tag: it was the agent's, not the name's.
         current = self.task(desktop, "agent_blocked")
-        self.api(desktop, "PATCH", f"/api/v1/work/{self.ids['agent_blocked']}", {"owner": {"kind": "human", "id": PEOPLE["alex"]["id"]}, "clientCommandId": str(uuid.uuid4())},
+        self.api(desktop, "PATCH", f"/api/v1/work/{self.ids['agent_blocked']}", {"owners": [{"kind": "human", "id": PEOPLE["alex"]["id"]}], "clientCommandId": str(uuid.uuid4())},
                  status=200, headers={"if-match": f'"{current["version"]}"'})
         # Load the stored reassignment in a new page while existing stream reads finish.
         # A full-document reload can abandon genuine reads and produces a WebKit transport error.

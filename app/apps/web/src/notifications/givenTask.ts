@@ -8,8 +8,9 @@ import { getNeedsYou, leaveQueues, lookInNeedsYouAside } from './needsYou';
  * was opened from (the Inbox, Tasks, Search, a link), the panel showing a task of yours that has not started reads the notification that
  * gave it to you, and every open queue loses the item at once. Starting, finishing or giving it away takes it out on the server.
  */
-export function useGivenTaskOpened(userId: string, task: { id: string; status: string; owner: { kind: string; id: string } | null }) {
-  const candidate = task.status === 'open' && task.owner?.kind === 'human' && task.owner.id === userId;
+export function useGivenTaskOpened(userId: string, task: { id: string; status: string; owners: readonly { kind: string; id: string }[] }) {
+  // A task given to you: you are among its owners (#1669).
+  const candidate = task.status === 'open' && task.owners.some((owner) => owner.kind === 'human' && owner.id === userId);
   const id = task.id;
   useEffect(() => {
     if (!candidate) return;

@@ -179,12 +179,12 @@ class TasksFinalJourney(unittest.TestCase):
         base = f"/api/v1/projects/{pid}/work"
         human = lambda person: {"kind": "human", "id": person["id"]}  # noqa: E731
         made = {
-            "school": self.api(ada, "POST", base, {"title": SCHOOL, "owner": human(JONAS)}, status=201),
-            "enclosure": self.api(ada, "POST", base, {"title": ENCLOSURE, "status": "blocked", "blocker": BLOCKER, "owner": human(ADA)}, status=201),
-            "supplier": self.api(ada, "POST", base, {"title": SUPPLIER, "owner": human(ADA)}, status=201),
+            "school": self.api(ada, "POST", base, {"title": SCHOOL, "owners": [human(JONAS)]}, status=201),
+            "enclosure": self.api(ada, "POST", base, {"title": ENCLOSURE, "status": "blocked", "blocker": BLOCKER, "owners": [human(ADA)]}, status=201),
+            "supplier": self.api(ada, "POST", base, {"title": SUPPLIER, "owners": [human(ADA)]}, status=201),
             "labels": self.api(ada, "POST", base, {"title": LABELS}, status=201),
-            "calibrate": self.api(ada, "POST", base, {"title": CALIBRATE, "status": "in_progress", "owner": {"kind": "agent", "id": agent["id"]}}, status=201),
-            "lora": self.api(ada, "POST", base, {"title": LORA, "status": "done", "owner": human(ADA)}, status=201),
+            "calibrate": self.api(ada, "POST", base, {"title": CALIBRATE, "status": "in_progress", "owners": [{"kind": "agent", "id": agent["id"]}]}, status=201),
+            "lora": self.api(ada, "POST", base, {"title": LORA, "status": "done", "owners": [human(ADA)]}, status=201),
         }
         type(self).ids = {"workspace": ws["id"], "project": pid, **{key: item["id"] for key, item in made.items()}}
         type(self).numbers = {key: item["number"] for key, item in made.items()}
@@ -397,7 +397,7 @@ class TasksFinalJourney(unittest.TestCase):
             self.wait_status(page,'supplier','in_progress')
             expect(self.card(page.get_by_role('region',name='Doing',exact=True),SUPPLIER).get_by_role('button',name=SUPPLIER,exact=True)).to_be_focused()
             current=self.task(page,'supplier')
-            self.api(peer,'PATCH',f"/api/v1/work/{supplier}",{'owner':{'kind':'human','id':JONAS['id']},'clientCommandId':str(uuid.uuid4())},status=200,headers={'if-match':f'"{current["version"]}"'})
+            self.api(peer,'PATCH',f"/api/v1/work/{supplier}",{'owners':[{'kind':'human','id':JONAS['id']}],'clientCommandId':str(uuid.uuid4())},status=200,headers={'if-match':f'"{current["version"]}"'})
             phase['peer']=True
             page.evaluate("window.dispatchEvent(new Event('focus'))")
             page.wait_for_function("window.__groupControl.peerEmpty.length===4")
@@ -423,8 +423,8 @@ class TasksFinalJourney(unittest.TestCase):
             phase['undo']=False
             for _,route,response in held:route.fulfill(response=response)
             current=self.task(page,'supplier')
-            if current['owner']['id']!=ADA['id']:
-                self.api(page,'PATCH',f"/api/v1/work/{supplier}",{'owner':{'kind':'human','id':ADA['id']},'clientCommandId':str(uuid.uuid4())},status=200,headers={'if-match':f'"{current["version"]}"'})
+            if [owner['id'] for owner in current['owners']]!=[ADA['id']]:
+                self.api(page,'PATCH',f"/api/v1/work/{supplier}",{'owners':[{'kind':'human','id':ADA['id']}],'clientCommandId':str(uuid.uuid4())},status=200,headers={'if-match':f'"{current["version"]}"'})
 
     def test_05b_undo_of_a_blocked_task_restores_status_blocker_and_two_versions(self) -> None:
         page = self.tasks()

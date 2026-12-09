@@ -36,7 +36,8 @@ export interface WorkRecord {
   cameOfIt: string | null;
   /** The calendar day it is due (#488), `YYYY-MM-DD`; null for none. */
   dueOn: string | null;
-  owner: ActorRef | null;
+  /** Everyone who is to do it (#1669), in the order they were added; empty for nobody. */
+  owners: ActorRef[];
   /** Distinct trimmed statements; `[]` for tasks that never had any (#152). */
   criteria: string[];
   createdBy: ActorRef;
@@ -128,12 +129,13 @@ export interface NativeCommandReceipt {
   /** Contribution messages this command made on canonical task threads. */
   messageIds: string[];
 }
-export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'owner' | 'criteria'>>;
+export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'owners' | 'criteria'>>;
 
-/** What one change of a task's status, owner, due date, title or description kept (#488); the repository records it with the change. */
+/** What one change of a task's status, owners, due date, title or description kept (#488); the repository records it with the change. */
 export type TaskActivityDetail =
   | { kind: 'status'; from: WorkStatus; to: WorkStatus; blocker: string | null; waitingForUserId: string | null; waitingOn: string | null; dropped: boolean }
-  | { kind: 'owner'; from: ActorRef | null; to: ActorRef | null }
+  /** Who one change added as owners and who it removed (#1669). */
+  | { kind: 'owner'; added: ActorRef[]; removed: ActorRef[] }
   | { kind: 'due'; from: string | null; to: string | null }
   | { kind: 'title'; from: string; to: string }
   | { kind: 'description' };
