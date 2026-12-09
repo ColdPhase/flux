@@ -16,8 +16,8 @@ turns it on by adding `antigravity` to `FLUX_AGENT_RUNTIME` ([agent runtime guid
 Quiet hours and the day of "last active" are no longer an hour off for people in `America/Havana` ([#1338](https://github.com/ColdPhase/flux/issues/1338);
 the known issue of v0.2.1 and v0.2.2). Node.js still ships time-zone data 2026e, while PostgreSQL has 2026f (Cuba keeps -04 until 2027-11-07), so
 the application image now gives Node the four ICU time-zone files of 2026f (ICU's own, from `unicode-org/icu-data`, each checked by its hash),
-and the database image holds its time-zone data at the same release. The build of either image fails when the two differ, and a test compares
-the wall clock Node and PostgreSQL give in every zone both know. No stored data changes. When a Node 24 ships 2026f or later, the extra files
+and the database image holds its time-zone data at the same release. The database image's build fails when its release is not the one named
+for Node, and a test compares the wall clock Node and PostgreSQL give in every zone both know. No stored data changes. When a Node 24 ships 2026f or later, the extra files
 are deleted ([containers guide](../development/containers.md#time-zone-data-one-iana-release-in-node-and-postgresql)).
 
 ## Known issues
