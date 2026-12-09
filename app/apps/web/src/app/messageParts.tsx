@@ -10,6 +10,7 @@ import { useShellData } from './data';
 import { startsConversations } from '../people/api';
 import { MessageText } from './MessageText';
 import { ReceiptFaces } from './ReceiptFaces';
+import './message-time.css';
 import { clock, when } from './timeFormat';
 import type { Receipt } from './receipts';
 

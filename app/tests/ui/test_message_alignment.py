@@ -14,7 +14,7 @@ import uuid
 from playwright.sync_api import expect, sync_playwright
 
 from author_columns import assert_author_column
-from message_layout import assert_no_sideways_scroll, covered_parts, covered_text, intersects, rect, showing, start_counting, stop_counting, toolbars
+from message_layout import assert_no_sideways_scroll, covered_parts, covered_text, intersects, pointer_read, rect, settle, showing, start_counting, stop_counting, toolbars
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder
 
 PASSWORD = "messages belong to their authors"
@@ -602,6 +602,7 @@ class MessageAlignment(unittest.TestCase):
         expect(messages.first).to_be_visible()
         expect(page.locator(".thread__feed.is-opening")).to_have_count(0)
         page.wait_for_timeout(300)
+        settle(page, pane)
         return page, pane, messages
 
     def test_06_nothing_in_a_pane_sticks_out_of_it_visible_or_hidden(self):
@@ -641,23 +642,49 @@ class MessageAlignment(unittest.TestCase):
                     self.assertGreaterEqual(messages.count(), 4)
                     for index in range(messages.count()):
                         message = messages.nth(index)
-                        message.scroll_into_view_if_needed()
-                        message.locator(".message-bubble").first.hover()
-                        page.wait_for_timeout(200)
-                        bars = showing(page, pane)
+
+                        def read(message=message):
+                            bars = showing(page, pane)
+                            return {"bars": bars, "bubble": rect(message.locator(".message-bubble")),
+                                    "labels": [b.get_attribute("aria-label") for b in message.locator(".msg-acts__b:visible").all()],
+                                    "covered": covered_text(page, pane, bars[0]) if len(bars) == 1 else []}
+                        # A late font or preview re-flows the thread and the browser then moves its scroll: the toolbar and its bubble are read from one layout.
+                        seen = pointer_read(page, pane, message, read)
+                        bars, bubble = seen["bars"], seen["bubble"]
                         self.assertEqual(len(bars), 1, f"{name} {index}: one toolbar")
                         bar = bars[0]
-                        self.assertEqual([b.get_attribute("aria-label") for b in message.locator(".msg-acts__b:visible").all()],
-                                         ["Reply in thread", "Create task", "More actions"], f"{name} {index}: reply and task stay on the pill")
-                        self.assertEqual(covered_text(page, pane, bar), [], f"{name} {index}: the pill covers no text")
+                        self.assertEqual(seen["labels"], ["Reply in thread", "Create task", "More actions"], f"{name} {index}: reply and task stay on the pill")
+                        self.assertEqual(seen["covered"], [], f"{name} {index}: the pill covers no text")
                         self.assertTrue(edge["left"] - 0.5 <= bar["left"] and bar["right"] <= edge["right"] + 0.5, f"{name} {index}: inside the pane")
-                        bubble = rect(message.locator(".message-bubble"))
                         # In the corner: straddling the bubble's top edge, or in the author row above it.
                         self.assertTrue(bubble["top"] - 30 <= bar["top"] and bar["bottom"] <= bubble["top"] + 14, f"{name} {index}: in the top corner of the bubble ({bar} {bubble})")
                     # Bubbles keep their width: nothing is reserved beside them.
                     widest = max(messages.locator(".message-bubble").evaluate_all("els => els.map(el => el.getBoundingClientRect().width)"))
                     self.assertGreaterEqual(widest, width - 44 - 40 - 2, f"{name}: bubbles are not squeezed")
                     page.context.close()
+
+    def test_07b_a_direct_thread_draws_the_time_under_a_message_in_its_first_frame(self):
+        # A direct message opened by its link is drawn before the idle fetch of the space conversation's code and styles (a second later), so a row
+        # whose style lives only there was drawn in the page's 14px without its 18px and 5px, and the whole thread moved when that arrived: the
+        # toolbar and its bubble were then measured from two layouts (#1726). The row's style is read in the frame the row is first in the page.
+        for who in ("ada", "jonas"):
+            for name in ("private thread", "private conversation"):
+                with self.subTest(who=who, surface=name):
+                    page = self.page(who)
+                    page.set_viewport_size({"width": 1100, "height": 800})
+                    page.add_init_script("""
+                      window.__firstTime = null;
+                      new MutationObserver(() => {
+                        if (window.__firstTime) return;
+                        const row = document.querySelector('.message-time');
+                        if (!row) return;
+                        const style = getComputedStyle(row);
+                        window.__firstTime = { fontSize: style.fontSize, minHeight: style.minHeight, marginTop: style.marginTop, height: row.getBoundingClientRect().height };
+                      }).observe(document, { childList: true, subtree: true });""")
+                    page.goto(self.surfaces()[name][0])
+                    page.wait_for_function("window.__firstTime !== null")
+                    self.assertEqual(page.evaluate("window.__firstTime"), {"fontSize": "12px", "minHeight": "18px", "marginTop": "5px", "height": 18},
+                                     f"{name}: the time row has its own style in the frame it appears")
 
     def test_08_one_toolbar_at_a_time_and_a_click_leaves_none_behind(self):
         for name in self.surfaces():
@@ -724,21 +751,23 @@ class MessageAlignment(unittest.TestCase):
                         self.assertTrue(narrow, f"{name} at {width}")
                     for index in range(messages.count()):
                         message = messages.nth(index)
-                        message.scroll_into_view_if_needed()
-                        # The pane holds still before the pointer goes over the bubble, so the toolbar and its bubble are read in one place.
-                        page.wait_for_function("""(pane) => new Promise((done) => { const el = document.querySelector(pane), top = el.scrollTop;
-                          requestAnimationFrame(() => requestAnimationFrame(() => done(el.scrollTop === top))); })""", arg=pane)
-                        message.locator(".message-bubble").first.hover()
-                        page.wait_for_timeout(200)
-                        bars = showing(page, pane)
-                        bubble = rect(message.locator(".message-bubble"))
+
+                        def read(message=message):
+                            bars = showing(page, pane)
+                            one = len(bars) == 1
+                            return {"bars": bars, "bubble": rect(message.locator(".message-bubble")),
+                                    "text": covered_text(page, pane, bars[0]) if one else [],
+                                    "parts": covered_parts(page, pane, bars[0]) if one and not narrow else []}
+                        # The pane holds still before the pointer goes over the bubble and until it was read, so the toolbar and its bubble are read in one place.
+                        seen = pointer_read(page, pane, message, read)
+                        bars, bubble = seen["bars"], seen["bubble"]
                         self.assertEqual(len(bars), 1, f"{name} {index}: exactly one toolbar")
-                        self.assertEqual(covered_text(page, pane, bars[0]), [], f"{name} {index}: the toolbar covers no text")
+                        self.assertEqual(seen["text"], [], f"{name} {index}: the toolbar covers no text")
                         if narrow:
                             self.assertTrue(bubble["top"] - 30 <= bars[0]["top"] and bars[0]["bottom"] <= bubble["top"] + 14,
                                             f"{name} {index}: in the bubble's top corner (bubble {bubble}, toolbar {bars[0]})")
                         else:
-                            self.assertEqual(covered_parts(page, pane, bars[0]), [], f"{name} {index}: the toolbar covers nothing")
+                            self.assertEqual(seen["parts"], [], f"{name} {index}: the toolbar covers nothing")
                             self.assertTrue(bars[0]["right"] <= bubble["left"] + 0.5 or bars[0]["left"] >= bubble["right"] - 0.5, f"{name} {index}: beside its bubble")
                     page.context.close()
 

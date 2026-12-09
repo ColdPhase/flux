@@ -40,6 +40,45 @@ def showing(page: Page, scope: str = "body") -> list[dict]:
     return [bar for bar in toolbars(page, scope) if bar["opacity"] > SHOWING]
 
 
+def layout_key(page: Page, scope: str) -> str:
+    """What a measurement in the pane depends on: its scroll, its size, whether fonts are still arriving, and where every bubble stands."""
+    return page.evaluate("""(scope) => { const feed = document.querySelector(scope);
+      return [feed.scrollTop, feed.scrollHeight, feed.clientHeight, feed.clientWidth, document.fonts.status,
+        ...[...feed.querySelectorAll('.message-bubble')].map((el) => el.getBoundingClientRect().top)].join(); }""", scope)
+
+
+def settle(page: Page, scope: str, frames: int = 12) -> str:
+    """Waits until the pane's fonts are in and its layout is the same for `frames` frames running; returns its key (layout_key).
+
+    A late font or a late preview re-flows a thread a moment after it opened, more than a second after it on a loaded runner, and the browser
+    then moves the pane's scroll to keep what is read (#1726: 6 px, between a toolbar's read and its bubble's). The wait is for the layout,
+    not for a number of milliseconds; it gives up after 8 s, and what is measured after that is judged as it is."""
+    page.evaluate("""([scope, frames]) => new Promise((done) => { const feed = document.querySelector(scope); const stop = performance.now() + 8000;
+      const key = () => [feed.scrollTop, feed.scrollHeight, feed.clientHeight, feed.clientWidth, document.fonts.status,
+        ...[...feed.querySelectorAll('.message-bubble')].map((el) => el.getBoundingClientRect().top)].join();
+      let last = key(), still = 0;
+      const tick = () => { const now = key(); still = now === last && document.fonts.status === 'loaded' ? still + 1 : 0; last = now;
+        if (still >= frames || performance.now() > stop) done(true); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); })""", [scope, frames])
+    return layout_key(page, scope)
+
+
+def pointer_read(page: Page, scope: str, message: Locator, read, attempts: int = 6):
+    """Puts the pointer over `message`'s bubble and returns what `read()` measures, once the pane's layout did not change between the pointer
+    arriving and the last of those reads. Several evaluates cannot be one instant; a re-flow between two of them (#1726) would show a toolbar
+    from one layout and its bubble from the next, so the whole attempt is made again. The last attempt is returned whatever it saw, so a
+    layout that never holds still fails the test instead of passing it."""
+    for _ in range(attempts):
+        message.scroll_into_view_if_needed()
+        before = settle(page, scope)
+        message.locator(".message-bubble").first.hover()
+        page.wait_for_timeout(200)
+        measured = read()
+        if layout_key(page, scope) == before:
+            break
+    return measured
+
+
 def start_counting(page: Page) -> None:
     """Counts, on every frame from now on, how many toolbars are showing at once, to catch a hand-over that overlaps."""
     page.evaluate("""() => {

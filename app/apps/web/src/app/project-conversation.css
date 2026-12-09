@@ -185,10 +185,6 @@ button.project-convo__contribution { cursor: pointer; }
 @keyframes convo-arrived { to { background: transparent; } }
 .convo-source-tag { align-self: flex-start; margin-bottom: 4px; padding: 2px 9px; border-radius: var(--r-pill); background: var(--sub); color: var(--t2); font-size: var(--fs-xs); font-weight: 500; line-height: 1.4; }
 .project-convo__message.is-mine > .convo-source-tag { align-self: flex-end; }
-/* The line under the last message of a group (#1231): the time in the interface font, then the faces of who read it (receipt-faces.css). One row, the same height with or without faces. */
-.message-time { display: flex; align-items: center; gap: 8px; min-height: calc(var(--fs-xs) * 1.5); margin-top: 5px; color: var(--t3); font-size: var(--fs-xs); line-height: 1.5; }
-/* A `time` is interface text with tabular figures everywhere (ui.css); the one under a message also has normal figures (#1231, #1215, #1373). */
-.message-time time { font-variant-numeric: normal; }
 /* On the phone an own message keeps the face column's room on its left, as other people's keep it for their face, so a long own message (one
    not sent yet with its Retry line too) still stands at the right and never reads as someone else's (visual review 2026-11-17, core 31). */
 @media (max-width: 680px) { .project-convo__message.is-mine { padding-right: 0; max-width: calc(100% - 42px); } }
