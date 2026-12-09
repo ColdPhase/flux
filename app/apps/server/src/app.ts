@@ -34,6 +34,7 @@ import { viewRoutes } from './views/routes.js';
 import { liveRoutes } from './live/routes.js';
 import { liveAccess } from './live/access.js';
 import { liveSessionStore } from './live/store.js';
+import { endShowWhenLeft } from './live/show-end.js';
 import { createLiveMediaFromEnv } from './live/media.js';
 import { registerLiveSignaling } from './live/signaling.js';
 import { liveRevocationCoordinator } from './live/revocation.js';
@@ -286,7 +287,10 @@ export async function buildApp(config: ServerConfig, migrationsDir = 'packages/d
     const mediaConfig = liveMedia!.config;
     await app.register(liveWebhookRoutes, { pool, apiKey: mediaConfig.apiKey, apiSecret: mediaConfig.apiSecret,
       requestReconcile: (sessionId, generation, presence) => lifecycle.reconcile(sessionId, generation, { announce: presence }).then(() => undefined),
-      reconcileAdmissions: (roomId) => liveSignaling!.revocation.reconcileRoom(roomId) });
+      reconcileAdmissions: (roomId) => liveSignaling!.revocation.reconcileRoom(roomId),
+      announceJoined: (roomId, identity) => liveMedia!.media.announceParticipant(roomId, identity),
+      // A closed tab runs no Leave: the person's Show ends with their last participant (C-87).
+      participantLeft: endShowWhenLeft(db, liveMedia!.media) });
     const pruneWebhooks = async () => {
       try {
         await pool.query(`DELETE FROM live_webhook_events WHERE event_id IN (

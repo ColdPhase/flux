@@ -24,9 +24,10 @@ const RUN_EFFECT_DESCRIPTIONS: Record<string, string> = {
   flux_update_task: 'Change one task at the version you last read (title, outcome, status, blocker, what it waits for, its due day, what came of it, done-when, prerequisites). '
     + 'It does not change who the task is for.',
   flux_propose_decision: 'Propose one decision. It stays proposed; people decide.',
-  flux_create_doc: 'Start one Wiki page in this project. Its text is the document only: a question to the people or what you will do next goes in your answer, never in the page.',
+  flux_create_doc: 'Start one Wiki page in this project. Its text is the document only: a question to the people or what you will do next goes in your answer, never in the page. With parentId it is a page under that page.',
   flux_update_doc: 'Save the next version of one Wiki page at the version you last read (the complete new text, the document only).',
   flux_delete_doc: 'Delete one Wiki page for everyone (deleting always waits for your owner\'s OK).',
+  flux_move_doc: 'Move one Wiki page in this project\'s page tree: under another page, beside one, or to the top level. Its text does not change.',
   flux_create_unit: 'Hand one task to one of your owner\'s own agents (execute, review or plan) at the task version you last read. The authority is this run: '
     + 'there is no bootstrap. The agent still has to claim it itself. It may need your owner\'s OK first; the result then says so.',
 };

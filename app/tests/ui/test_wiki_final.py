@@ -1,8 +1,8 @@
-"""The Wiki as drawn (#869, design guide "Wiki"): two columns, the title as the page switcher, Contents and ⋯.
+"""The Wiki as drawn (#869, C-83 #1649, design guide "Wiki"): the page tree's column, the title, Contents and ⋯.
 
-Checks the page at 1440x900 and 390x844 in light and dark: there is no pages column and no "On this page" column; the
-title opens the space's pages with "Find a page" and "+ New page"; the row above the title keeps its controls in the
-same places with one page or many; Contents lists the page's headings (or says "No headings yet") and scrolls to the
+Checks the page at 1440x900 and 390x844 in light and dark: the space's pages are the tree beside the page (no "On this
+page" column), with "Find a page" and "+ New page"; the title is only the title, edited in place; the row above the title
+keeps its controls in the same places with one page or many (test_wiki_tree covers the tree itself); Contents lists the page's headings (or says "No headings yet") and scrolls to the
 one chosen; ⋯ holds the page's actions. The text is edited where it is read: test_wiki_panes covers writing,
 History and import, test_live_editing two people at once.
 """
@@ -27,7 +27,7 @@ PASSWORD = "wiki as drawn keeps its shape"
 BODY = ("Six capacitive probes send readings over LoRa to one gateway in the shed.\n\n## Parts\n\n"
         "| Part | Qty |\n| --- | ---: |\n| Probe | 6 |\n\n## Range\n\nThe far bed sits 180 m away.\n\n## Power\n\nBatteries last a season.\n")
 PAGES = ("Overview", "Hardware", "Sensor placement", "Volunteer guide")
-ACTIONS = ["History", "Copy link", "Export", "Import a Markdown file", "Rename page", "Delete page"]
+ACTIONS = ["History", "Copy link", "Export", "Import a Markdown file", "Rename page", "Move to…", "Delete page"]
 
 
 def api_of(page):
@@ -106,12 +106,13 @@ class WikiFinal(unittest.TestCase):
         wait_until_shared(page)
         return page
 
-    def test_computer_two_columns_switcher_and_contents(self) -> None:
+    def test_computer_tree_title_and_contents(self) -> None:
         for theme in ("light", "dark"):
             with self.subTest(theme=theme):
                 page = self.open(DESKTOP, theme)
-                # Two columns: the sidebar and the page. No pages column, no "On this page" column.
-                expect(page.get_by_role("navigation", name="Wiki pages")).to_have_count(0)
+                # The sidebar, the page tree and the page (C-83). No "On this page" column.
+                tree = page.get_by_role("navigation", name="Pages").get_by_role("tree", name="Pages in Community garden sensors")
+                expect(tree).to_be_visible()
                 expect(page.get_by_role("complementary", name="On this page")).to_have_count(0)
                 expect(page.get_by_role("button", name=re.compile("Focus on the page"))).to_have_count(0)
                 expect(page.get_by_role("button", name="Write")).to_have_count(0)
@@ -122,19 +123,18 @@ class WikiFinal(unittest.TestCase):
                 # "Saving…" and "Saved" are not announced at every pause: the save state is in no live region (#950).
                 self.assertEqual(page.evaluate("""() => [...document.querySelectorAll('[role=status], [role=alert], [aria-live]:not([aria-live=off])')]
                   .filter((region) => /Sav(ed|ing)/.test(region.textContent)).length"""), 0)
-                # The title is the page switcher.
+                # The tree lists the space's pages in their order (new pages after the others), the open one current; the title is only the title.
+                expect(tree.get_by_role("treeitem")).to_have_text(["Overview", "Hardware", "Sensor placement", "Volunteer guide", "Wide table", "Notes without headings"])
+                expect(tree.get_by_role("treeitem", name="Hardware")).to_have_attribute("aria-current", "page")
+                expect(page.get_by_role("navigation", name="Pages").get_by_role("button", name="New page")).to_be_visible()
                 title = page.get_by_role("heading", level=2, name="Hardware").get_by_role("button", name="Hardware")
-                expect(title).to_have_attribute("aria-haspopup", "dialog")
-                title.click()
-                pages = page.get_by_role("dialog", name="Pages in Community garden sensors")
-                expect(pages.get_by_label("Find a page")).to_be_focused()
-                expect(pages.get_by_role("link")).to_have_text(["Hardware", "Notes without headings", "Overview", "Sensor placement", "Volunteer guide", "Wide table"])
-                expect(pages.get_by_role("link", name="Hardware")).to_have_attribute("aria-current", "page")
-                expect(pages.get_by_role("button", name="New page")).to_be_visible()
-                pages.get_by_label("Find a page").fill("sens")
-                expect(pages.get_by_role("link")).to_have_text(["Sensor placement"])
-                shot(page, f"wiki-final-switcher-1440-{theme}")
-                page.keyboard.press("Enter")
+                expect(title).not_to_have_attribute("aria-haspopup", re.compile(".*"))
+                expect(page.locator(".wiki-switch")).to_have_count(0)
+                find = page.get_by_role("navigation", name="Pages").get_by_label("Find a page")
+                find.fill("sens")
+                expect(tree.get_by_role("treeitem")).to_have_text(["Sensor placement"])
+                shot(page, f"wiki-final-find-1440-{theme}")
+                find.press("Enter")
                 expect(page.get_by_role("heading", level=2, name="Sensor placement")).to_be_visible()
                 expect(page).to_have_url(re.compile(r"/docs/[0-9a-f-]{36}$"))
                 page.go_back()
@@ -169,12 +169,10 @@ class WikiFinal(unittest.TestCase):
                 self.assertEqual(cursor.evaluate("e => getComputedStyle(e).borderLeftColor"), t1, "the Wiki's caret is the text colour")
                 self.assertGreater(cursor.evaluate("e => parseFloat(getComputedStyle(e).borderLeftWidth)"), 0)
                 shot(page, f"wiki-final-caret-1440-{theme}")
-                # The fields on the page: the switcher's "Find a page" and Rename page.
-                page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button").click()
-                find = page.get_by_label("Find a page")
-                expect(find).to_be_focused()
+                # The fields of the Wiki: the tree's "Find a page" and Rename page.
+                find = page.get_by_role("navigation", name="Pages").get_by_label("Find a page")
+                find.focus()
                 self.assertEqual(find.evaluate("e => getComputedStyle(e).caretColor"), t1, "a field's caret is the text colour")
-                page.keyboard.press("Escape")
                 page.get_by_role("button", name="Page actions").click()
                 page.get_by_role("menuitem", name="Rename page").click()
                 rename = page.locator(".wiki-title input")
@@ -251,7 +249,7 @@ class WikiFinal(unittest.TestCase):
             with self.subTest(width=size["width"]):
                 many = places(self.open(size, "light", touch=size is PHONE))
                 one = places(self.open(size, "light", touch=size is PHONE, path=self.alone_url))
-                self.assertEqual(many, one, "the switcher, Contents and ⋯ are in the same places with one page or six")
+                self.assertEqual(many, one, "the title, Contents and ⋯ are in the same places with one page or six")
 
     def test_contents_without_headings_says_so(self) -> None:
         page = self.open(DESKTOP, "light", path=f"/projects/{self.project_id}/docs/{self.plain_id}")
@@ -320,14 +318,15 @@ class WikiFinal(unittest.TestCase):
                 expect(header.get_by_role("heading", level=1, name="Community garden sensors", exact=True)).to_be_visible()
                 expect(page.get_by_role("navigation", name="Wiki pages")).to_have_count(0)
                 expect(header.get_by_role("button", name="Page actions")).to_have_count(0)  # the header is the same in every view (#507)
-                for control in (page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button"), page.get_by_role("button", name="Contents"),
-                                page.get_by_role("button", name="Page actions")):
+                for control in (page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button"), page.get_by_role("button", name="Pages"),
+                                page.get_by_role("button", name="Contents"), page.get_by_role("button", name="Page actions")):
                     self.assertGreaterEqual(control.bounding_box()["height"], 44, "a 44 px target")
                 self.assertEqual(page.locator(".wiki-editor").evaluate("e => [getComputedStyle(e).fontSize, getComputedStyle(e).lineHeight]"), ["16px", "25px"])
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), PHONE["width"])
-                page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button").tap()
-                pages = page.get_by_role("dialog", name="Pages in Community garden sensors")
-                expect(pages.get_by_role("link", name="Hardware")).to_have_attribute("aria-current", "page")
+                # The tree button starts the row above the title and opens the Pages sheet (C-83).
+                page.locator(".wiki-head").get_by_role("button", name="Pages").tap()
+                pages = page.get_by_role("dialog", name="Pages")
+                expect(pages.get_by_role("treeitem", name="Hardware")).to_have_attribute("aria-current", "page")
                 box = pages.bounding_box()
                 self.assertGreaterEqual(box["x"], 0)
                 self.assertLessEqual(box["x"] + box["width"], PHONE["width"])

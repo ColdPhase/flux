@@ -430,6 +430,14 @@ function AppLayoutContent() {
     try { if (next) localStorage.setItem(SIDEBAR_KEY, 'rail'); else localStorage.removeItem(SIDEBAR_KEY); } catch { /* this visit only */ }
     return next;
   }), []);
+  // The Wiki's page asks for room (C-83, "What folds first" step 2): the sidebar is the rail while it does, on the computer only, and the
+  // person's own choice is untouched. Unfolding it then opens the drawer, as on a tablet.
+  const [crowded, setCrowded] = useState(false);
+  const autoRail = crowded && !railed && !tablet && !navDrawer && !phone;
+  const drawerSide = tablet || autoRail;
+  // A drawer opened from that rail closes when the sidebar is itself again.
+  const [wasDrawerSide, setWasDrawerSide] = useState(drawerSide);
+  if (wasDrawerSide !== drawerSide) { setWasDrawerSide(drawerSide); if (!drawerSide && !navDrawer) setNavOpen(false); }
   // The account this tab shows owns the settings saves still queued (notifications/session.ts).
   useEffect(() => {
     const session = beginNotificationSession(me.user.id);
@@ -498,7 +506,9 @@ function AppLayoutContent() {
     openNavigation() { setDetailsOpen(false); setNavOpen(true); },
     actionSlot,
     metadataSlot,
-  }), [actionSlot, metadataSlot, projectId, detailsOwner, showPanel, hidePanel, reopenPanel, labelOf]);
+    crowdSidebar: setCrowded,
+    sidebarRailed: railed,
+  }), [actionSlot, metadataSlot, projectId, detailsOwner, showPanel, hidePanel, reopenPanel, labelOf, railed]);
   // What the panel shows goes to the few views that read it through a store, so the actions above stay the same as panels open and close and
   // a long conversation under a sheet is not drawn again (#1689).
   const [panelStore] = useState(createShellPanelStore);
@@ -665,7 +675,8 @@ function AppLayoutContent() {
       if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || isTyping(event.target)) return;
       if (document.getElementById('root')?.hasAttribute('data-modal') || document.querySelector('[role="menu"]:not([inert])')) return;
       // On a tablet the sidebar is always the rail (Spokój); "[" opens it as the drawer instead.
-      if (event.key === '[') { event.preventDefault(); if (tablet) setNavOpen((open) => !open); else toggleRail(); return; }
+      // So does a sidebar the Wiki's folding rules made the rail (C-83).
+      if (event.key === '[') { event.preventDefault(); if (drawerSide) setNavOpen((open) => !open); else toggleRail(); return; }
       const key = event.key.toLowerCase();
       if (key === 'g') { leader = Date.now(); return; }
       // G I always lands on the Inbox's open item (persona round 29 P2 2): the sidebar link that kept focus from the last arrival lets it go.
@@ -673,7 +684,7 @@ function AppLayoutContent() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [toggleRail, navigate, tablet]);
+  }, [toggleRail, navigate, drawerSide]);
 
 
   // Typing on a touch phone (#266 PF-3): the view bar steps aside for the keyboard once a text field
@@ -1157,14 +1168,14 @@ function AppLayoutContent() {
         </Drawer>
       ) : (
         // Tablet (Spokój): the sidebar is the 64 px rail (its width is set in CSS); its expand control opens the sidebar as a drawer.
-        <aside className={`app__side${railed ? ' app__side--rail' : ''}`} aria-label="Sidebar" ref={sideRef}>
+        <aside className={`app__side${railed || autoRail ? ' app__side--rail' : ''}`} aria-label="Sidebar" ref={sideRef}>
           {/* Folding to the rail and unfolding take a short size change; the control used keeps focus (#720). */}
-          <SizeSwap id={railed ? 'rail' : 'full'} host={sideRef} dress="app__side" keep=".side__toggle" widths={SIDE_WIDTHS} still={tablet}>
-            <Sidebar {...sidebarProps} collapsed={railed || tablet} onToggleCollapsed={tablet ? () => setNavOpen(true) : toggleRail} />
+          <SizeSwap id={railed || autoRail ? 'rail' : 'full'} host={sideRef} dress="app__side" keep=".side__toggle" widths={SIDE_WIDTHS} still={tablet}>
+            <Sidebar {...sidebarProps} collapsed={railed || drawerSide} onToggleCollapsed={drawerSide ? () => setNavOpen(true) : toggleRail} />
           </SizeSwap>
         </aside>
       )}
-      {!phone && !navDrawer && tablet ? (
+      {!phone && !navDrawer && drawerSide ? (
         <Drawer open={navOpen} onClose={() => setNavOpen(false)} labelledBy={drawerTitleId} id="nav-drawer" className="nav-drawer">
           <Sidebar {...sidebarProps} onClose={() => setNavOpen(false)} titleId={drawerTitleId} />
         </Drawer>

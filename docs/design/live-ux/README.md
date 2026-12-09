@@ -46,10 +46,12 @@ palette, demo data and single-file script were not copied.
 - **Screens and cameras.** Screen sharing always goes through the browser's own picker.
   Your own screen is not previewed back to you, to avoid a mirror loop. Instead a red line
   says you are sharing and offers **Stop sharing**; stopping from the browser is noticed.
-  Viewers open the stage over the work area. With two screens they choose which one to
+  Viewers open the call view over the work area (C-87, #1707: the header's **In call**; the
+  strip has no button for it). Everyone has a tile, in **Grid** or **Speaker**, in join order so
+  they never reshuffle; **Pin** is for you only. With two screens they choose which one to
   focus, then **Fit**, **1:1** (one screen pixel per display pixel), or zoom with ± (keys
-  + − 0 1) and drag to pan. Camera tiles are optional, sorted by join time so they never
-  reshuffle, and can be hidden. **Back to work** or Escape returns to the same place.
+  + − 0 1) and drag to pan: those controls are on the screen, shown on hover and focus. The
+  people column can be hidden. **Back to work** or Escape returns to the same place.
 - **More.** Opens as a popover on desktop and a sheet on phones. It holds:
   - who is here and each person's real state;
   - who can join, with **Invite**;
@@ -90,8 +92,8 @@ palette, demo data and single-file script were not copied.
 - **Strip in the flow, not a floating dock.** The reference's fixed mobile strip covered the
   work. A normal-flow row reserves its own height, so the composer, the virtual keyboard and
   safe areas behave as they do without a session.
-- **Stage over the pane, not a new route.** Screens need the width of the work area. A
-  stage over the pane keeps the route, drafts and scroll underneath intact, so **Back to
+- **Call view over the pane, not a new route.** Screens need the width of the work area. A
+  call view over the pane keeps the route, drafts and scroll underneath intact, so **Back to
   work** is exact.
 - **One status colour.** `--ok` marks "live" and "sending"; the screen-share state uses
   `--danger` because it exposes the most; the accent stays for "needs you" and the primary

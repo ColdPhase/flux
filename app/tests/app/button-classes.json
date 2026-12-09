@@ -7,7 +7,6 @@
         "newmenu__item",
         "ui-list-sheet__row",
         "wiki-menu__row",
-        "wiki-menu__new",
         "wd-menu__item",
         "ui-cal__day",
         "spset__emoji-b",
@@ -17,7 +16,6 @@
     "trigger": {
       "description": "A control that opens a menu, a panel or a picker and shows its current value, like a field. Dropdowns of plain values use Select.",
       "classes": [
-        "wiki-switch",
         "seen",
         "top__audience",
         "top__faces",
@@ -55,11 +53,13 @@
         "wd-due",
         "wd-came__text",
         "wd-title__text",
+        "wiki-title__edit",
         "wd-link",
         "create__result",
         "photo-grid__open",
         "doc-file__picture",
-        "pins__open"
+        "pins__open",
+        "wiki-tree__tw"
       ]
     },
     "inline": {
@@ -101,8 +101,7 @@
         "photo-viewer__close",
         "photo-viewer__prev",
         "photo-viewer__next",
-        "agentlive__stop",
-        "lv-cam__enlarge"
+        "agentlive__stop"
       ]
     },
     "shell": {

@@ -119,9 +119,16 @@ export interface ShellActions {
   guardPanel(guard: (() => boolean) | null): void;
   /** Shows that view-owned panel again when something else closed or covered it while the view kept it open. */
   reopenPanel(key: string): void;
+  /**
+   * The Wiki's page has too little room for its text (C-83, "What folds first" step 2): the computer's sidebar folds to its rail by itself
+   * while this holds, and its expand control and `[` open it as the drawer. A fold the person chose is theirs and stays either way.
+   */
+  crowdSidebar(crowded: boolean): void;
+  /** The sidebar is the person's own rail (`[`), which the Wiki's folding rules count as it is. */
+  sidebarRailed: boolean;
 }
 
-export const ShellContext = createContext<ShellActions>({ openDetails: () => undefined, labelPanel: () => undefined, openCreate: () => undefined, openSearch: () => undefined, openConnectAi: () => undefined, openNavigation: () => undefined, actionSlot: null, metadataSlot: null, showPanel: () => undefined, hidePanel: () => undefined, reopenPanel: () => undefined, closePanel: () => undefined, guardPanel: () => undefined });
+export const ShellContext = createContext<ShellActions>({ openDetails: () => undefined, labelPanel: () => undefined, openCreate: () => undefined, openSearch: () => undefined, openConnectAi: () => undefined, openNavigation: () => undefined, actionSlot: null, metadataSlot: null, showPanel: () => undefined, hidePanel: () => undefined, reopenPanel: () => undefined, closePanel: () => undefined, guardPanel: () => undefined, crowdSidebar: () => undefined, sidebarRailed: false });
 
 /**
  * What the one panel shows now, apart from the actions (#1689): read through `useShellPanel` with a selector, so a view draws again only when

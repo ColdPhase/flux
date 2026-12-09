@@ -250,7 +250,14 @@ export function createSearchUseCases<C>(ports: SearchPorts<C>) {
       const more = rows.length > plan.limit;
       // A pinned message is marked and stands first among the page's messages (C-74); the cursor keeps the ranked order.
       const pinned = ports.pins ? await ports.pins.pinnedAmong(page.flatMap((row) => (isMessageKind(row.kind) ? [row.objectId] : []))) : new Set<string>();
-      const items = page.map((row) => ({ ...toResult(row, marks, plan.reader), ...(isMessageKind(row.kind) && pinned.has(row.objectId) ? { pinned: true as const } : {}) }));
+      // A sub-page names the pages above it (C-83): "Lending rules › Deposits".
+      const docs = page.flatMap((row) => (row.kind === 'doc' && row.projectId ? [{ id: row.objectId, projectId: row.projectId }] : []));
+      const paths = ports.docPaths && docs.length ? await ports.docPaths.pathsOf(docs) : new Map<string, string[]>();
+      const items = page.map((row) => {
+        const path = row.kind === 'doc' ? paths.get(row.objectId) : undefined;
+        return { ...toResult(row, marks, plan.reader), ...(isMessageKind(row.kind) && pinned.has(row.objectId) ? { pinned: true as const } : {}),
+          ...(path?.length ? { path } : {}) };
+      });
       return {
         items: pinnedFirst(items, (item) => isMessageKind(item.kind), (item) => item.pinned === true),
         next: more ? ports.cursors.seal(principal, scope, page[page.length - 1]!.position) : null,

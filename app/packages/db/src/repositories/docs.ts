@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import { TaskUseRefusal, type TaskUseFence } from './task-use.js';
 import { prepareReferencedTaskUse, referencedTaskIds } from './task-targets.js';
@@ -39,7 +39,7 @@ const columns = (by: Actor) => ({ human: by.kind === 'human' ? by.id : null, age
 
 function toDoc(row: MaterialRow) {
   return { id: row.id, workspaceId: row.workspaceId, projectId: row.projectId, createdBy: actor(row.createdBy, row.createdByAgentId),
-    currentVersion: row.currentVersion, createdAt: row.createdAt, updatedAt: row.updatedAt };
+    currentVersion: row.currentVersion, createdAt: row.createdAt, updatedAt: row.updatedAt, parentId: row.parentId, position: row.position };
 }
 
 function toVersion(row: VersionRow, snapshot: SnapshotRow | null = null) {
@@ -121,9 +121,17 @@ export function docRows(db: DbExecutor) {
       return { items: rows.map((row, index) => toVersion(opened[index]!, row.snapshot)), total: counted?.total ?? 0 };
     },
 
-    async insert(doc: { id: string; workspaceId: string; projectId: string; createdBy: Actor }, first: NewVersion) {
+    /**
+     * A new page, after the last page of its parent (C-83): `parentId` null is the top level. The caller holds the space's tree lock and has
+     * checked that the parent is a page of the space.
+     */
+    async insert(doc: { id: string; workspaceId: string; projectId: string; createdBy: Actor; parentId?: string | null }, first: NewVersion) {
       const by = columns(doc.createdBy);
-      await db.insert(m).values({ id: doc.id, workspaceId: doc.workspaceId, projectId: doc.projectId, createdBy: by.human, createdByAgentId: by.agent });
+      const parentId = doc.parentId ?? null;
+      const [last] = await db.select({ next: sql<number>`coalesce(max(${m.position}) + 1, 0)::int` }).from(m)
+        .where(and(eq(m.projectId, doc.projectId), parentId === null ? isNull(m.parentId) : eq(m.parentId, parentId)));
+      await db.insert(m).values({ id: doc.id, workspaceId: doc.workspaceId, projectId: doc.projectId, createdBy: by.human, createdByAgentId: by.agent,
+        parentId, position: last?.next ?? 0 });
       await db.insert(v).values(await versionRow(doc.workspaceId, { workspaceId: doc.workspaceId, projectId: doc.projectId, materialId: doc.id, version: 1, ...versionValues(first) }) as typeof v.$inferInsert);
       return (await find(doc.id))!;
     },
@@ -145,6 +153,33 @@ export function docRows(db: DbExecutor) {
     },
 
     assertTaskUse,
+
+    /**
+     * Every change to a space's page tree holds this lock to its transaction's end (C-83): a create, a move and a delete, each before it locks
+     * a page row, so two moves never make a loop and a page is never put under one being deleted.
+     */
+    async lockTree(projectId: string): Promise<void> {
+      await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`flux.wiki-tree:${projectId}`}, 0))`);
+    },
+
+    /** The space's pages as the tree needs them (C-83): id, current title (opened in a sealed workspace), parent and place. */
+    async tree(projectId: string): Promise<{ id: string; title: string; parentId: string | null; position: number }[]> {
+      const rows = await db.select({ id: m.id, parentId: m.parentId, position: m.position, workspaceId: v.workspaceId, materialId: v.materialId, version: v.version, title: v.title })
+        .from(m).innerJoin(v, current).where(eq(m.projectId, projectId));
+      return (await openRows(db, 'project_material_versions', rows)).map((row) => ({ id: row.id, title: row.title, parentId: row.parentId, position: row.position }));
+    },
+
+    /**
+     * Puts `ordered` (pages of the space) under `parentId`, in that order, numbered from 0 (C-83). Only the place changes: no version, no
+     * text, and the page's last change stays when it was. The caller holds the space's tree lock and has refused a loop.
+     */
+    async arrange(projectId: string, parentId: string | null, ordered: readonly string[]): Promise<void> {
+      if (!ordered.length) return;
+      await db.execute(sql`UPDATE project_materials SET parent_id = ${parentId}::uuid, position = (t.ord - 1)::int
+        FROM unnest(${sql.param([...ordered])}::uuid[]) WITH ORDINALITY AS t(id, ord)
+        WHERE project_materials.id = t.id AND project_materials.project_id = ${projectId}
+          AND (project_materials.parent_id IS DISTINCT FROM ${parentId}::uuid OR project_materials.position <> t.ord - 1)`);
+    },
 
     /**
      * Takes a page away for everyone (#941), in the caller's transaction with the doc row locked. What named the page goes first,

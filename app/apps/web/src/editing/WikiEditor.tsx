@@ -33,6 +33,9 @@ import { decode64 } from './wire';
 import { useRegisterLiveHere } from '../live/LiveProvider';
 import './editing.css';
 
+/** How long a follower's page waits for a heading the presenter just typed (C-87). */
+const HEADING_WAIT_MS = 3000;
+
 /**
  * The page's shared room (#228). A native write elsewhere (an agent, Add to docs) can start a new generation; with
  * nothing of this editor pending, the room is opened afresh (`stale`) instead of keeping text privately.
@@ -591,17 +594,30 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   // Following a Show of this page (C-79, #1662): a Show of its top brings the page to its top; a heading that is no longer there (the page
   // changed since) opens the nearest one, and the page says so in one line.
   const followed = (location.state as { liveFollow?: boolean } | null)?.liveFollow === true;
+  // A Show names a heading the presenter may have typed seconds ago, and this copy of the page may not have it yet (C-87, the #1720 review): it
+  // waits for it, up to HEADING_WAIT_MS, and lands on the heading when it arrives; only then does the nearest heading and its line say it is gone.
+  const [gaveUp, setGaveUp] = useState('');
+  const waitingSince = useRef<{ key: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!followed || !cited || !view) return undefined;
+    const key = `${location.key}${cited}`;
+    if (headings.some((item) => item.id === cited)) return undefined;
+    if (waitingSince.current?.key !== key) waitingSince.current = { key, at: Date.now() };
+    const timer = window.setTimeout(() => setGaveUp(key), Math.max(0, HEADING_WAIT_MS - (Date.now() - waitingSince.current.at)));
+    return () => window.clearTimeout(timer);
+  }, [followed, cited, location.key, headings, view]);
   useEffect(() => {
     const scroller = parent.current?.closest<HTMLElement>('.wiki-main');
     if (!followed || !view || !scroller || landed.current === `${location.key}${cited}`) return;
     if (cited && headings.some((item) => item.id === cited)) return;
+    if (cited && gaveUp !== `${location.key}${cited}`) return;
     landed.current = `${location.key}${cited}`;
     const nearest = cited ? headings[Math.min(Number(cited.slice('section-'.length)), headings.length) - 1] : undefined;
     if (nearest) go(nearest.id);
     else { landing.current(); landing.current = scrollPage(scroller, () => 0); }
     if (cited) toast({ message: 'The heading shown is no longer on this page, so it opens at the nearest one.' });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [followed, cited, location.key, headings, view]);
+  }, [followed, cited, location.key, headings, view, gaveUp]);
 
   // The heading in view is this page's place in a Show (C-79): Show this sends it, and a Show that is on moves with it. It is the last
   // heading above the upper third of the page (at its end, the last one on screen), counted as the Contents counts them (`section-N`);

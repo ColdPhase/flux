@@ -13,6 +13,8 @@ import { InvitePanel, peopleToInvite, useInvited } from './InvitePanel';
 import { LivePanel } from './LivePanel';
 import { Popover } from './Popover';
 import { LiveDot, namesLine } from './LiveEntry';
+import { followersLine } from './callview-model';
+import { canFullscreenCall, leaveCallFullscreen, toggleCallFullscreen, useCallFullscreen } from './fullscreen';
 import { PushOffer } from '../notifications/PushOffer';
 
 function Face({ person, name }: { person: MediaPerson; name: string }) {
@@ -35,7 +37,10 @@ export function LiveBar() {
   const live = useLive();
   const { presentable } = useLiveHere();
   const navigate = useNavigate();
-  const phone = useMediaQuery(MEDIA.phone);
+  // A phone held sideways (the window is wider than tall and under 500 px high) has the phone's strip: one row with the call's own buttons in it (C-87).
+  const landscapePhone = useMediaQuery(MEDIA.phoneLandscape);
+  const phone = useMediaQuery(MEDIA.phone) || landscapePhone;
+  const fullscreen = useCallFullscreen();
   const [moreOpen, setMoreOpen] = useState(false);
   // "Invite someone" is the strip's one invite control and opens its own small list, not ⋯'s panel (F-041 point 4, #1424).
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -116,13 +121,15 @@ export function LiveBar() {
   const others = people.filter((person) => !person.local);
   // Individual tracks: a person sharing from two devices shows two screens (#128).
   const screens = media?.screens ?? [];
-  const cameras = media?.cameras ?? [];
   const me = people.find((person) => person.local);
   // Also while a shared screen switches mode (it is published again): the line and its choice stay in place.
   const sharingScreen = !!me?.screen || media?.devices.screen.state === 'on';
   const screenRefused = !sharingScreen && media?.devices.screen.state === 'denied' && !!media.devices.screen.note;
   const soundBlocked = !!media && media.connection === 'connected' && !media.canPlayAudio && !live.quiet && others.some((person) => person.mic);
   const shown = live.shown;
+  // The call view shows a shared screen big (Speaker, nobody else pinned over it): its own title says whose it is, so the line below does not (C-87).
+  const pinnedPerson = !!live.pinned && people.some((person) => person.userId === live.pinned);
+  const screenBig = live.stage.open && live.callMode === 'speaker' && screens.length > 0 && !pinnedPerson;
   const followingName = live.following ? live.nameOf(live.following) : null;
   const where = live.anchor;
   const status = connecting ? 'Connecting…' : reconnecting ? 'Reconnecting…' : live.quiet ? 'Quiet' : 'Live';
@@ -140,11 +147,12 @@ export function LiveBar() {
     </span>
   );
 
-  const openInvite = () => { if (!inviteOpen) setInviteAs(stripOnly || phone ? 'sheet' : 'popover'); setInviteOpen(true); };
+  // A sheet is drawn on the page, outside the element that is full screen: full screen ends when one opens.
+  const openInvite = () => { if (!inviteOpen) setInviteAs(stripOnly || phone ? 'sheet' : 'popover'); if (stripOnly || phone) leaveCallFullscreen(); setInviteOpen(true); };
   const panel = <LivePanel live={live} presentable={presentable} onShow={() => { setMoreOpen(false); void showThis(); }} onClose={() => setMoreOpen(false)}
     {...(phone ? { onInvite: () => { setMoreOpen(false); openInvite(); } } : {})} />;
   const invitePanel = <InvitePanel live={live} invited={invited} onInvited={onInvited} onClose={() => setInviteOpen(false)} />;
-  const openPanel = () => { if (!moreOpen) setMoreAs(stripOnly ? 'sheet' : 'popover'); setMoreOpen(true); };
+  const openPanel = () => { if (!moreOpen) setMoreAs(stripOnly ? 'sheet' : 'popover'); if (stripOnly || phone) leaveCallFullscreen(); setMoreOpen(true); };
   // Someone the space has who is not in the call: only then is there anything to invite, so the control is not shown otherwise.
   const canInvite = live.phase === 'in' && !live.quiet && peopleToInvite(live).length > 0;
   // Its starter alone in a call nobody else has joined (F-041 point 6): it says so; the way to invite someone is the strip's one control,
@@ -174,16 +182,16 @@ export function LiveBar() {
                 <Button variant="quiet" icon="show" busy={showBusy} onClick={() => void showThis()} aria-disabled={live.phase !== 'in' || undefined}
                   data-tip={`Show “${presentable.label}” to everyone here`}>Show this</Button>
               ) : null}
-              {!phone && screens.length ? (
-                <Button variant="quiet" icon="screen" aria-pressed={live.stage.open} onClick={() => (live.stage.open ? live.closeStage() : live.openStage(screens[0]!.key))}>
-                  {screens.length === 1 ? `${live.nameOf(screens[0]!.userId).split(' ')[0]}’s screen` : `${screens.length} screens`}
-                </Button>
-              ) : !phone && cameras.length && !screens.length ? (
-                <Button variant="quiet" icon="video" aria-pressed={live.stage.open} onClick={() => (live.stage.open ? live.closeStage() : live.openStage(null))}>Cameras</Button>
-              ) : null}
               {!phone && canInvite ? <Button ref={inviteRef} variant="quiet" icon="plus" aria-haspopup="dialog" aria-expanded={inviteOpen} onClick={openInvite}>Invite someone</Button> : null}
+              {landscapePhone && live.stage.open ? (
+                // Sideways, the call view has no bar of its own: its full screen and Back to work are in this row (C-87).
+                <>
+                  {screenBig && canFullscreenCall() ? <IconButton icon={fullscreen ? 'full-exit' : 'full'} label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => void toggleCallFullscreen()} /> : null}
+                  <Button variant="quiet" icon="chevron-left" onClick={live.closeStage}>Back to work</Button>
+                </>
+              ) : null}
               <MicControl live={live} />
-              {!phone ? <DeviceButton kind="camera" live={live} /> : null}
+              <DeviceButton kind="camera" live={live} />
               {!phone && canPublishScreen() ? <DeviceButton kind="screen" live={live} /> : null}
             </>
           )}
@@ -217,27 +225,16 @@ export function LiveBar() {
           <span className="lv-line__text">{media?.devices.screen.note}</span>
         </div>
       ) : null}
-      {screens.length ? (
-        // Someone shares a screen (F-041): one line says who, with View while the stage is closed, and a small live picture of the
+      {screens.length && !screenBig ? (
+        // Someone shares a screen (F-041): one line says who, with View while the call view is not showing it, and a small live picture of the
         // screen that opens it (#1665).
         <div className="lv-line lv-line--screen" role="status">
-          {live.stage.open ? (
-            // The stage shows the screen now; the picture's place stays, so the strip does not move as the stage opens.
-            <span className="lv-preview is-open" aria-hidden="true"><Icon name="screen" size={14} /></span>
-          ) : (
-            // A pointer's shortcut to the stage; View beside it is the one control for the keyboard and screen readers.
-            <span className="lv-preview" aria-hidden="true" onClick={() => live.openStage(screens[0]?.key ?? null)}>
-              <LiveVideo key={screens[0]!.key} video={screens[0]!} className="lv-preview__video" />
-            </span>
-          )}
+          {/* A pointer's shortcut to the call view; View beside it is the one control for the keyboard and screen readers. */}
+          <span className="lv-preview" aria-hidden="true" onClick={() => live.openStage(screens[0]?.key ?? null)}>
+            <LiveVideo key={screens[0]!.key} video={screens[0]!} className="lv-preview__video" />
+          </span>
           <span className="lv-line__text"><b>{namesLine([...new Set(screens.map((p) => p.userId))], live.nameOf, live.meId)}</b> {new Set(screens.map((p) => p.userId)).size === 1 ? 'is' : 'are'} sharing a screen</span>
-          {live.stage.open ? null : <Button variant="secondary" onClick={() => live.openStage(screens[0]?.key ?? null)}>View</Button>}
-        </div>
-      ) : phone && cameras.length ? (
-        <div className="lv-line">
-          <Icon name="video" size={14} />
-          <span className="lv-line__text">Cameras are on</span>
-          <Button variant="quiet" onClick={() => live.openStage(null)}>View</Button>
+          <Button variant="secondary" onClick={() => live.openStage(screens[0]?.key ?? null)}>View</Button>
         </div>
       ) : null}
       {live.screenStopped && !screens.some((screen) => screen.userId === live.screenStopped) ? (
@@ -331,12 +328,16 @@ function ShownLine({ live }: { live: LiveValue }) {
     void play(ref.current, [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], duration('--dur-in'), '--ease-out');
   }, [shown.presentation.createdBy, shown.presentation.ref.id]);
   const following = live.following === shown.presentation.createdBy;
+  // Who follows the presenter (C-87, #1722): each follower's own call field, read from the room, so it changes the moment someone starts or stops.
+  const followers = mine ? (live.media?.people ?? []).filter((person) => !person.local && person.following === live.meId).map((person) => person.userId) : [];
+  const followersText = followersLine(followers, { fullName: live.fullName });
   if (mine) return (
     // The presenter's own line says what happened and how it ends (C-79, #1661).
     <div ref={ref} className="lv-line lv-line--shown" role="status" aria-live="polite">
       <Icon name="show" size={14} />
       <span className="lv-line__text">
         You are showing <b>“{shown.fragment.label}”</b><span className="lv-row__muted"> · {shown.fragment.what}</span>
+        {followersText ? <span className="lv-row__muted lv-line__followers"> · {followersText}</span> : null}
       </span>
       <span className="lv-line__acts"><Button variant="quiet" onClick={() => void live.stopShowing()}>Stop showing</Button></span>
     </div>

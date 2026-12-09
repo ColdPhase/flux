@@ -110,8 +110,10 @@ function pieces(result: SearchResult): Array<Line | null> {
     // A pinned message carries "Pinned" first, with the pin glyph (C-74, #1615).
     case 'message': case 'dm_message': return [result.pinned ? { text: 'Pinned', node: <span key="pin" className="sr__pinned"><Icon name="pin" size={12} />Pinned</span> } : null, author, where, written(result)];
     case 'doc': {
+      // A sub-page names the pages above it (C-83): "Tool library › Lending rules", or "Lending rules" before the matched words.
       const snippet = plainSnippet(result.snippet);
-      return snippet ? [quoted(snippet)] : [where];
+      const path = result.path?.length ? result.path.join(' › ') : null;
+      return snippet ? [path, quoted(snippet)] : [path && where ? `${where} › ${path}` : path ?? where];
     }
     case 'file': {
       // Who sent it, where and when, as a file found by its name says, then what it says where it matched (led by the page, for a PDF): two

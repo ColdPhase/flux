@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
   DOC_LIMITS,
+  docMovePath,
   docPath,
   docSectionsPath,
   docVersionPath,
@@ -11,6 +12,7 @@ import {
   type CreateDocCommand,
   type DocPreviewCommand,
   type DocSummary,
+  type MoveDocCommand,
   type PageQuery,
   type UpdateDocCommand,
 } from '@flux/contracts';
@@ -35,7 +37,11 @@ const source = { type: 'object', required: ['type', 'id'], additionalProperties:
   properties: { type: { type: 'string', enum: ['decision'] }, id: { type: 'string' } } } as const;
 const version = { type: 'integer', minimum: 1 } as const;
 
-const createDoc = { type: 'object', required: ['title'], additionalProperties: false, properties: { title, body, cause, from: source } } as const;
+const pageId = { type: 'string', pattern: '^[0-9a-fA-F-]{36}$' } as const;
+const nullablePage = { anyOf: [pageId, { type: 'null' }] } as const;
+const createDoc = { type: 'object', required: ['title'], additionalProperties: false, properties: { title, body, cause, from: source, parentId: pageId } } as const;
+/** C-83: under `parentId` (null: the top level), after `after` (null: first; absent: last). */
+const moveDoc = { type: 'object', required: ['parentId'], additionalProperties: false, properties: { parentId: nullablePage, after: nullablePage } } as const;
 const updateDoc = { type: 'object', additionalProperties: false, minProperties: 1, properties: { title, body, cause, expectedVersion: version } } as const;
 const addSection = { type: 'object', required: ['from'], additionalProperties: false, properties: { from: source, expectedVersion: version, under: { type: 'string', maxLength: 300 } } } as const;
 const preview = { type: 'object', required: ['body'], additionalProperties: false, properties: { body } } as const;
@@ -106,6 +112,13 @@ export async function docRoutes(app: FastifyInstance, { db, sessions }: Options)
     run: (actor, conn) => docUseCases(conn).deleteDoc(actor, request.params.docId, expectedVersion(request)),
     replay: projectReader,
   }));
+  // A move in the space's page tree (C-83, #1649): no text and no version change, so no If-Match; a retry with its key is one move.
+  app.post<{ Params: { docId: string }; Body: MoveDocCommand }>(docMovePath(':docId'), { schema: { body: moveDoc } },
+    async (request, reply) => command(request, reply, {
+      operation: `POST ${docMovePath(':docId')}`, scope: docScope(request.params.docId),
+      run: (actor, conn) => docUseCases(conn).moveDoc(actor, request.params.docId, request.body),
+      replay: projectReader,
+    }));
   app.post<{ Params: { docId: string }; Body: AddDocSectionCommand }>(docSectionsPath(':docId'), { schema: { body: addSection } },
     async (request, reply) => command(request, reply, {
       operation: `POST ${docSectionsPath(':docId')}`, scope: docScope(request.params.docId), etag: true,

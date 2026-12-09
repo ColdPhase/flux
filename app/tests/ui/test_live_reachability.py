@@ -185,7 +185,7 @@ class ReachabilityRows(LiveBase):
         bar = self.bar(guest)
         # The thread is closed here; test_07 opens the stage from the strip while a thread is open. A phone is offered the shared screen in a sheet.
         self.see_shared_screen(guest)
-        stage = guest.get_by_role("region", name="Shared screens and cameras")
+        stage = guest.get_by_role("region", name="Call view")
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
         back = stage.get_by_role("button", name="Back to work")
         hit = back.evaluate(HIT_TEST)
@@ -220,11 +220,13 @@ class ReachabilityRows(LiveBase):
         # The state is "on" only after a track is published. The host decoding the camera's frames is the
         # product proof that the claim is backed by a live track, independent of any test hook.
         host_bar = self.bar(host)
-        host_bar.get_by_role("button", name="Cameras", exact=True).click()
-        host_stage = host.get_by_role("region", name="Shared screens and cameras")
+        # The call view (C-87, #1707) has a tile for the guest: the header's In call opens it, and the strip has no button for it.
+        expect(host_bar.get_by_role("button", name="Cameras", exact=True)).to_have_count(0)
+        host.locator("header.top").get_by_role("button", name="In call").click()
+        host_stage = host.get_by_role("region", name="Call view")
         expect(host_stage).to_be_visible()
-        host.wait_for_function("() => [...document.querySelectorAll('video.lv-cam__video')].some((v) => v.videoWidth > 0)", timeout=60000)
-        seen = host.evaluate("() => [...document.querySelectorAll('video.lv-cam__video')].map((v) => ({ width: v.videoWidth, height: v.videoHeight }))")
+        host.wait_for_function("() => [...document.querySelectorAll('video.lv-tile__video')].some((v) => v.videoWidth > 0)", timeout=60000)
+        seen = host.evaluate("() => [...document.querySelectorAll('video.lv-tile__video')].map((v) => ({ width: v.videoWidth, height: v.videoHeight }))")
         self.observed["ipad-webkit-session"]["hostSeesCamera"] = seen
         shot(guest, "live-reachability-ipad-session")
 
@@ -234,7 +236,7 @@ class ReachabilityRows(LiveBase):
         self.share_host_screen(host)
         guest = self.guest_join("webkit", device="iPad (gen 7)")
         self.see_shared_screen(guest)
-        stage = guest.get_by_role("region", name="Shared screens and cameras")
+        stage = guest.get_by_role("region", name="Call view")
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
         back = stage.get_by_role("button", name="Back to work")
         hit = back.evaluate(HIT_TEST)
@@ -451,7 +453,7 @@ class ReachabilityRows(LiveBase):
         self.put_off_shared_screen(guest)
         self.open_thread(guest)
         bar.get_by_role("button", name="View").tap(timeout=5000)
-        stage = guest.get_by_role("region", name="Shared screens and cameras")
+        stage = guest.get_by_role("region", name="Call view")
         expect(stage).to_be_visible()
         expect(guest.locator(".ui-overlay[data-state='open']")).to_have_count(0)
         guest.wait_for_function(VIDEO_DECODED, timeout=60000)
@@ -498,11 +500,12 @@ class ReachabilityRows(LiveBase):
         self.share_host_screen(host)
         guest = self.guest_join("chromium", phone=True)
         held: list = []
-        guest.route(re.compile(r"/assets/LiveStage-[^/]+\.js(?:\?.*)?$"), lambda route: held.append(route))
+        guest.route(re.compile(r"/assets/CallView-[^/]+\.js(?:\?.*)?$"), lambda route: held.append(route))
         self.addCleanup(lambda: [route.abort("aborted") for route in held])
         bar = self.bar(guest)
         self.put_off_shared_screen(guest)
-        before = bar.bounding_box()
+        # The strip's row (its controls) stays; the line about the screen goes once the call view shows it (C-87), which shortens the strip.
+        before = bar.locator(".lv-row").bounding_box()
         bar.get_by_role("button", name="View").tap(timeout=5000)
         placeholder = guest.locator(".deferred-surface--stage")
         expect(placeholder).to_be_visible()
@@ -514,8 +517,8 @@ class ReachabilityRows(LiveBase):
         self.observed["phone-390-chromium-stage-placeholder"] = geometry
         self.assertEqual(geometry["position"], "absolute", "the placeholder is over the pane, not in the flow")
         self.assertEqual(geometry["box"], geometry["pane"], "the placeholder covers the pane box")
-        self.assertEqual(bar.bounding_box(), before, "the strip does not move while the stage code is held")
-        placeholder.get_by_role("button", name="Close live view").tap(timeout=5000)
+        self.assertEqual(bar.locator(".lv-row").bounding_box(), before, "the strip's row does not move while the call view's code is held")
+        placeholder.get_by_role("button", name="Close call view").tap(timeout=5000)
         expect(placeholder).to_have_count(0)
 
     # ---- modality details of the strip over a thread sheet (#644) ----
@@ -644,6 +647,129 @@ class ReachabilityRows(LiveBase):
         page.keyboard.press("Escape")
         expect(page.locator(".ui-overlay[data-state='open']")).to_have_count(0)
         self.assert_app_interactive(page)
+
+
+    def test_17_iphone_call_view_grid_pin_screen_landscape_and_the_system_player(self) -> None:
+        # The phone's call view (C-87, #1707) on WebKit with an iPhone's size and touch. iPhone Safari has no full screen for an element: the shared
+        # screen's own video goes to the system player (webkitEnterFullscreen), so the emulation is made to have exactly that, and the call is recorded.
+        host = self.start_host()
+        self.share_host_screen(host)
+        iphone_safari = """(() => {
+          Element.prototype.requestFullscreen = undefined; Element.prototype.webkitRequestFullscreen = undefined;
+          Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, get: () => false });
+          HTMLVideoElement.prototype.webkitEnterFullscreen = function () { window.__systemPlayer = (window.__systemPlayer || 0) + 1; };
+        })();"""
+        guest = self.guest_join("webkit", device="iPhone 13", before=lambda page: page.add_init_script(iphone_safari))
+        self.put_off_shared_screen(guest)
+        header = guest.locator("header.top, header.phead")
+        view = guest.get_by_role("region", name="Call view")
+        # On a phone the header's slot is the quiet "In call" pill (C-87, the founder's calls mockup); a tap opens the call view.
+        pill = header.get_by_role("button", name="In call", exact=True)
+        expect(pill).to_be_visible()
+        hit = pill.evaluate(HIT_TEST)
+        self.assertTrue(hit["ok"], f"In call is covered by {hit['top']} at {hit['centre']}")
+        self.assertGreaterEqual(pill.bounding_box()["height"], 39.5, "a touch target")
+        shot(guest, "live-callview-iphone-webkit-in-call-pill")
+        pill.tap()
+        expect(view).to_be_visible()
+        expect(pill).to_have_attribute("aria-pressed", "true")
+        # The call view opened by hand shows everyone alike (Grid): two tiles, in two columns on a phone's width, and its controls take a tap.
+        tiles = view.locator(".lv-grid > .lv-tile")
+        expect(tiles).to_have_count(2)
+        for control in (view.get_by_role("radio", name="Grid"), view.get_by_role("radio", name="Speaker"), view.get_by_role("button", name="Back to work")):
+            hit = control.evaluate(HIT_TEST)
+            self.assertTrue(hit["ok"], f"covered by {hit['top']} at {hit['centre']}")
+            self.assertGreaterEqual(control.bounding_box()["height"], 31.5)
+        shot(guest, "live-callview-iphone-webkit-grid")
+        # No hover: a tap on a tile shows its Pin for a few seconds; Pin makes that person big for this phone alone.
+        host_tile = view.get_by_role("group", name=re.compile("^Nia"))
+        host_tile.tap(position={"x": 20, "y": 20})
+        pin = host_tile.get_by_role("button", name="Pin Nia, only for you")
+        expect(pin).to_be_visible()
+        pin.tap()
+        expect(view.get_by_role("radio", name="Speaker")).to_have_attribute("aria-checked", "true")
+        expect(view.locator(".lv-big").get_by_role("group", name="Nia Okafor")).to_be_visible()
+        expect(host.get_by_role("button", name=re.compile("^Unpin"))).to_have_count(0)
+        view.locator(".lv-big").get_by_role("button", name="Unpin Nia").tap()
+        # Unpinned, the shared screen is big, with no zoom buttons (a phone pinches); its full screen is the system player.
+        screen = view.locator(".lv-big .lv-screen")
+        expect(screen).to_be_visible()
+        guest.wait_for_function(VIDEO_DECODED, timeout=60000)
+        expect(view.get_by_role("group", name="Zoom")).to_be_hidden()
+        shot(guest, "live-callview-iphone-webkit-screen")
+        view.get_by_role("button", name="Full screen").tap()
+        guest.wait_for_function("() => window.__systemPlayer === 1", timeout=5000)
+        # Sideways: no header, the strip's row holds Back to work, and the screen has the whole height.
+        guest.set_viewport_size({"width": 844, "height": 390})
+        expect(view).to_be_visible()
+        expect(header).to_be_hidden()
+        back = self.bar(guest).get_by_role("button", name="Back to work")
+        expect(view.get_by_role("button", name="Back to work")).to_have_count(0)
+        hit = back.evaluate(HIT_TEST)
+        self.assertTrue(hit["ok"], f"Back to work is covered by {hit['top']} at {hit['centre']}")
+        strip = self.bar(guest).bounding_box()
+        self.assertLessEqual(back.bounding_box()["y"], strip["y"] + strip["height"] + 1, "Back to work is in the strip's row")
+        self.assertGreater(screen.bounding_box()["height"], 280, "the screen has the height the strip leaves")
+        overflow = guest.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        self.assertLessEqual(overflow, 0, "no horizontal overflow sideways")
+        shot(guest, "live-callview-iphone-webkit-landscape")
+        guest.set_viewport_size({"width": 390, "height": 664})
+        view.get_by_role("button", name="Back to work").tap()
+        expect(view).to_be_hidden()
+        self.assert_app_interactive(guest)
+
+
+    def test_18_phone_screen_pinch_zooms_double_tap_fits_and_full_screen_keeps_the_strip(self) -> None:
+        # The phone's way to the screen's zoom (C-87, #1707): two fingers zoom, a double tap fits again, there are no zoom buttons; full screen on a
+        # phone that has it keeps the strip's microphone, camera and Leave. Fingers are pointer events of the touch kind, as the browser sends them.
+        host = self.start_host()
+        self.share_host_screen(host)
+        guest = self.guest_join("chromium", phone=True)
+        self.put_off_shared_screen(guest)
+        header = guest.locator("header.top, header.phead")
+        view = guest.get_by_role("region", name="Call view")
+        header.get_by_role("button", name="In call", exact=True).tap()
+        expect(view).to_be_visible()
+        view.get_by_role("radio", name="Speaker").tap()
+        screen = view.locator(".lv-big .lv-screen")
+        expect(screen).to_be_visible()
+        guest.wait_for_function(VIDEO_DECODED, timeout=60000)
+        pane = view.locator(".lv-stage__view")
+        # No zoom buttons are drawn where there is no hover (the group is display: none); the screen's state is its class.
+        shown = view.locator(".lv-screen")
+        expect(shown).to_have_class(re.compile(r"\bis-fit\b"))
+        expect(view.get_by_role("group", name="Zoom")).to_have_count(0)
+        fingers = """(el, spread) => {
+          const box = el.getBoundingClientRect();
+          const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+          const fire = (type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: id, isPrimary: id === 1, clientX: x, clientY: y }));
+          fire('pointerdown', 1, cx - 40, cy); fire('pointerdown', 2, cx + 40, cy);
+          for (let step = 1; step <= 8; step++) { fire('pointermove', 1, cx - 40 - step * spread, cy); fire('pointermove', 2, cx + 40 + step * spread, cy); }
+          fire('pointerup', 2, cx + 40 + 8 * spread, cy); fire('pointerup', 1, cx - 40 - 8 * spread, cy);
+        }"""
+        pane.evaluate(fingers, 10)
+        expect(shown).to_have_class(re.compile(r"\bis-zoomed\b"))
+        shot(guest, "live-callview-phone-chromium-pinched")
+        taps = """(el) => {
+          const box = el.getBoundingClientRect();
+          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+          const fire = (type) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: x, clientY: y }));
+          fire('pointerdown'); fire('pointerup'); fire('pointerdown'); fire('pointerup');
+        }"""
+        pane.evaluate(taps)
+        expect(shown).to_have_class(re.compile(r"\bis-fit\b"))
+        # Full screen holds the strip and the call view; the microphone, camera and Leave stay where they are, and it ends with the share.
+        bar = self.bar(guest)
+        before = bar.locator(".lv-row").bounding_box()
+        view.get_by_role("button", name="Full screen").tap()
+        guest.wait_for_function("() => !!document.fullscreenElement")
+        expect(bar.get_by_role("button", name="Leave", exact=True)).to_be_visible()
+        self.assertEqual(bar.locator(".lv-row").bounding_box()["height"], before["height"])
+        shot(guest, "live-callview-phone-chromium-full-screen")
+        view.get_by_role("button", name="Exit full screen").tap()
+        guest.wait_for_function("() => !document.fullscreenElement")
+        view.get_by_role("button", name="Back to work").tap()
+        expect(view).to_be_hidden()
 
 
 if __name__ == "__main__":

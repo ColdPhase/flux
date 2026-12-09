@@ -166,7 +166,7 @@ and ICE round-trip time look healthy. The
 module returns specific warning reasons for
 the live interface in [#62](https://github.com/ColdPhase/flux/issues/62) to
 present on demand. #62's integrated LivePanel already displays diagnostics and
-LiveStage provides selected-screen Fit/1:1/zoom. The #63 calibration slice now
+The call view provides selected-screen Fit/1:1/zoom. The #63 calibration slice now
 uses the same receiver interval reader/classifier in those diagnostic rows;
 missing samples and counter resets remain unknown. Intentional quiet/hidden
 track pauses do not warn as failed expected media flow.
@@ -685,10 +685,10 @@ stays the default; Smooth motion is the presenter's explicit choice for a demo.
 ### A larger camera (AC-2 camera profile)
 
 Cameras capture up to 1920×1080 at 30 fps with LiveKit's default simulcast (320×180, 640×360, 1920×1080) and
-`balanced` degradation. On the camera stage each tile is its own toggle, "Show Jonas Berg’s camera large": the
-camera then fills the stage and its tile says "Shown large"; pressed again, every camera is a tile. During a screen
-share cameras stay a side column (screens are primary, #59). Automatic quality asks for the layer the element
-shows, so the 1080p layer is sent only while someone shows a camera large (dynacast).
+`balanced` degradation. In the call view (C-87, #1707) a camera is a tile of Grid or Speaker, and Pin (for the one who
+pins, nothing is sent) makes one person the big tile; during a screen share the people stay a side column (screens are
+primary, #59). Automatic quality asks for the layer the element shows, so the 1080p layer is sent only while someone
+shows a camera big (dynacast).
 
 Measured (`camera-large` window, seven calibration runs `cal2` to `cal8` and the enforced run `full1`, two and four people): Ada received Jonas's
 camera at **1920×1080, 29.7 to 30.1 fps**, 2.9 to 3.0 Mbit/s, no freeze, no loss; as a tile the same camera arrives

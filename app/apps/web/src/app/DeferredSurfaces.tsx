@@ -55,7 +55,7 @@ function Surface<P extends object>({ of, props, fallback }: { of: Deferred<P>; p
 const createWindow = deferred<ComponentProps<typeof CreateHost>>(async () => (await import('../create/CreateWindow')).CreateHost);
 // The notice card's code (#1243) comes when the browser is idle, or at once when the stream announces a notice before that.
 const notices = deferred<ComponentProps<typeof Notices>>(async () => (await import('../notifications/Notices')).Notices);
-const StageContent = lazy(async () => ({ default: (await import('../live/LiveStage')).LiveStage }));
+const StageContent = lazy(async () => ({ default: (await import('../live/CallView')).CallView }));
 
 /**
  * A surface opens with its content (#863 rule 6): the code of Details and Search is fetched before it is asked for, so the panel
@@ -242,10 +242,10 @@ function NoticeListener({ identity, onNotice }: { identity: string; onNotice: (e
 export function DeferredLiveStage() {
   const live = useLive();
   const [requested, setRequested] = useState(false);
-  const open = live.stage.open && !!((live.media?.screens.length ?? 0) + (live.media?.cameras.length ?? 0)) && live.phase !== 'idle';
+  const open = live.stage.open && (live.phase === 'in' || live.phase === 'rejoining');
   if (open && !requested) setRequested(true);
   // The strip stays usable above a thread or Details sheet (a modal that covers the pane), so its View can open
-  // the stage under that sheet. The stage takes the pane, as the sheet's scrim would hide Back to work: the sheet closes.
+  // the call view under that sheet. It takes the pane, as the sheet's scrim would hide Back to work: the sheet closes.
   const { closePanel } = useShellActions();
   const panelMode = useSidePanelMode();
   useEffect(() => {
@@ -254,7 +254,7 @@ export function DeferredLiveStage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   if (!requested) return null;
-  // A stage that opened by itself because someone started sharing (F-041) takes no focus, also while its code loads.
+  // A call view that opened by itself because someone started sharing (F-041) takes no focus, also while its code loads.
   const wrap = (content: ReactNode) => open ? <StagePlaceholder onClose={live.closeStage} focus={!live.stage.auto}>{content}</StagePlaceholder> : null;
   return <SurfaceBoundary label="Live view" wrap={wrap}><Suspense fallback={wrap(<Opening label="Live view" />)}><StageContent /></Suspense></SurfaceBoundary>;
 }
@@ -263,8 +263,8 @@ function StagePlaceholder({ children, onClose, focus }: { children: ReactNode; o
   const close = useRef<HTMLButtonElement>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { if (focus) close.current?.focus({ preventScroll: true }); }, []);
-  return <div className="deferred-surface--stage" role="region" aria-label="Shared screens and cameras"
+  return <div className="deferred-surface--stage" role="region" aria-label="Call view"
     onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-    {children}<Button ref={close} onClick={onClose}>Close live view</Button>
+    {children}<Button ref={close} onClick={onClose}>Close call view</Button>
   </div>;
 }

@@ -404,9 +404,10 @@ The same executor runs the canonical doc (#112) and conversation (#36, #154) com
 
 | Tool | Operation | Target | Change |
 | --- | --- | --- | --- |
-| `flux_create_doc` | `doc.create` | none | One project doc: title, Markdown text, reason |
+| `flux_create_doc` | `doc.create` | none | One project doc: title, Markdown text, reason; with `parentId`, a page under that page (C-83) |
 | `flux_update_doc` | `doc.update` | the doc | The next version at the version last read (like `If-Match`): title, the complete text, reason |
-| `flux_delete_doc` | `doc.delete` | the doc | Deletes one page for everyone at the version last read; always waits for the owner's OK (#941) |
+| `flux_delete_doc` | `doc.delete` | the doc | Deletes one page for everyone at the version last read; always waits for the owner's OK (#941). Its pages move up one level |
+| `flux_move_doc` | `doc.move` | the doc | Moves one page in its space's tree (C-83): under `parentId` (null: top level), after `after` (null: first; omitted: last). No text or version changes; a page never goes under itself or its own pages (`PAGE_UNDER_ITSELF`). Undo puts it back |
 | `flux_start_conversation` | `conversation.create` | none | One new project conversation with its first message, optionally citing one material or doc version. Posted as the owner, marked "via" the client (LC-2, #1091). A local client's tool only: no run has it (#1063) |
 | `flux_reply_in_conversation` | `conversation.reply` | the conversation | One reply in an existing project conversation, including a task's discussion thread. Posted as the owner, marked "via" the client, except in a task's discussion, where it is the agent's own line (C-51). A local client's tool only: no run has it (#1063) |
 | `flux_discuss_task` | `conversation.reply` | the task | One message about a task in the task's one discussion (#868, below) |

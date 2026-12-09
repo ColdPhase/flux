@@ -19,7 +19,13 @@ export interface DocRecord {
   currentVersion: number;
   createdAt: Date;
   updatedAt: Date;
+  /** The page it is under (C-83, #1649), null at the top level, and its place among its siblings. */
+  parentId: string | null;
+  position: number;
 }
+
+/** A page as the tree needs it (C-83): its current title, its parent and its place. */
+export interface DocTreeRecord { id: string; title: string; parentId: string | null; position: number }
 
 export interface DocVersionRecord {
   docId: string;
@@ -64,7 +70,14 @@ export interface DocRepository {
   version(id: string, version: number): Promise<DocVersionRecord | null>;
   /** Versions, newest first. */
   versions(id: string, page: PageWindow): Promise<Paged<DocVersionRecord>>;
-  insert(doc: { id: string; workspaceId: string; projectId: string; createdBy: ActorRef }, first: NewDocVersion): Promise<DocWithCurrent>;
+  /** A new page after the last page of `parentId` (the top level when absent); the caller holds the tree lock and checked the parent. */
+  insert(doc: { id: string; workspaceId: string; projectId: string; createdBy: ActorRef; parentId?: string | null }, first: NewDocVersion): Promise<DocWithCurrent>;
+  /** Holds the space's page tree for the rest of the unit of work (C-83): taken before any page row lock by a create, a move and a delete. */
+  lockTree(projectId: string): Promise<void>;
+  /** Every page of the space, for the tree: id, current title, parent and place. */
+  tree(projectId: string): Promise<DocTreeRecord[]>;
+  /** Puts `ordered` under `parentId` in that order, places numbered from 0; nothing else of the pages changes. */
+  arrange(projectId: string, parentId: string | null, ordered: readonly string[]): Promise<void>;
   /** Adds the next immutable version and makes it current; the caller holds the row lock. */
   append(id: string, next: NewDocVersion): Promise<DocWithCurrent>;
   /**
@@ -93,7 +106,7 @@ export interface DocRenderer {
   render(markdown: string, mentions: Map<string, DocMention>): string;
 }
 
-export type DocEventKind = 'project.doc_created.v1' | 'project.doc_updated.v1' | 'project.doc_deleted.v1';
+export type DocEventKind = 'project.doc_created.v1' | 'project.doc_updated.v1' | 'project.doc_deleted.v1' | 'project.doc_moved.v1';
 
 /** Records a versioned project event in the unit of work (identifiers only, never content). */
 export interface DocEventLog {

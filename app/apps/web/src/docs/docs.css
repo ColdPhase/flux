@@ -1,6 +1,6 @@
-/* A space's Wiki (#112, #869): two columns only, the sidebar and the page. The page is a 680px column with one quiet
-   row above its title; the title is the page switcher; the text is edited where it is read. States are words and
-   marks, never colour alone. */
+/* A space's Wiki (#112, #869): the sidebar, the space's page tree (C-83, wiki-tree.css) and the page. The page is a 680px
+   column with one quiet row above its title; the title is edited in place; the text is edited where it is read. States are
+   words and marks, never colour alone. */
 
 .doc-muted { font-size: var(--fs-sm); color: var(--t3); }
 .doc-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 14px 0; padding: 8px 12px; border-radius: var(--r); background: var(--sub); font-size: var(--fs-sm); color: var(--t2); }
@@ -43,10 +43,17 @@
 .wiki-face { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--inv); color: var(--oninv); font-size: var(--fs-face); font-weight: 600; }
 .wiki-pop-anchor { position: relative; display: inline-flex; }
 
-/* The title is the page switcher: "Lending rules ▾", in one place with one page or fifty. */
+/* The title is only the title (C-83): a click edits it in place. */
 .wiki-title { position: relative; margin: 12px 0 6px; }
+.wiki-title__edit {
+  display: inline; max-width: 100%; margin: 0 0 0 -10px; padding: 0 10px; border-radius: 12px; font: inherit; color: var(--t1);
+  text-align: left; overflow-wrap: anywhere; cursor: text; transition: var(--tr-fill); -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+@media (hover: hover) { .wiki-title__edit:hover { background: var(--hov); } }
+.wiki-title__edit:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
 .wiki-title__h { margin: 0; font-size: var(--fs-doc-title); font-weight: 600; line-height: 44px; letter-spacing: var(--tracking-title); }
 .wiki-title--plain { margin: 12px 0 18px; overflow-wrap: anywhere; line-height: 1.25; }
+/* The map's switcher wears these until the map goes (#1688); the Wiki's title no longer does (C-83). */
 .wiki-switch {
   display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% + 10px); min-height: 44px; margin: 0 0 0 -10px; padding: 0 10px; border-radius: 12px;
   font: inherit; color: var(--t1); text-align: left; transition: var(--tr-fill);
@@ -305,18 +312,24 @@
   .doc-picker__k { width: 84px; }
 }
 
-/* A phone or a narrow pane: the same page with less room around it. */
+/* A narrow pane: History stacks. A phone or a tablet also gives the page less room around it; a computer keeps the page's top, its title
+   and its 40 px sides down to the 500 px column the folding keeps beside the tree and the panel (C-83: 514 px at 1440 with the panel). */
 @container wiki (max-width: 720px) {
-  .wiki-page { padding: 16px 20px 64px; }
-  .wiki-title__h { font-size: var(--fs-2xl); line-height: 44px; }
   .doc-history__grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .doc-history__diff { order: -1; }
 }
+@media (max-width: 1000px) {
+  @container wiki (max-width: 720px) {
+    .wiki-page { padding: 16px 20px 64px; }
+    .wiki-title__h { font-size: var(--fs-2xl); line-height: 44px; }
+  }
+}
 @container wiki (max-width: 499px) {
+  .wiki-page { padding: 16px 20px 64px; }
+  .wiki-title__h { font-size: var(--fs-2xl); line-height: 44px; }
   /* The link picker sits at the top of the Wiki on a phone, clear of the keyboard (the frame is its containing block). */
   .wiki-picker { position: fixed; top: 8px !important; left: 12px !important; right: 12px; width: auto; }
-  /* On a phone the switcher spans the page's column under the title, and the row's menus hang from their buttons within it. */
-  .wiki-switcher { left: 0; right: 0; width: auto; max-width: none; }
+  /* On a phone the row's menus hang from their buttons within the page's column. */
   .wiki-menu--end { width: min(300px, calc(100cqw - 88px)); max-width: none; }
   /* The phone reads at 16px (S17); these follow the page's base type rules, so they name the frame. */
   .wiki-frame .doc-prose { font-size: var(--fs-read); line-height: 1.5625; }

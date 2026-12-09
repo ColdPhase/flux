@@ -445,7 +445,7 @@ class PlatformRows(LiveBase):
         shot(page, f"live-platform-{row.name}-screen")
         # "Back to work" must be reachable by pointer: a real click, with Playwright's hit-target check.
         # (Before the stacking fix in live.css a conversation element painted above the stage on phone and tablet.)
-        stage = page.get_by_role("region", name="Shared screens and cameras")
+        stage = page.get_by_role("region", name="Call view")
         stage.get_by_role("button", name="Back to work").click()
         expect(stage).to_be_hidden()
 

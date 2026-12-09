@@ -45,6 +45,11 @@ export const livePresentPath = (id: string) => `${liveSessionPath(id)}/present`;
 export const livePresentationsPath = (id: string) => `${liveSessionPath(id)}/presentations`;
 /** C-79 (#1661): the presenter stops their Show for everyone in the call. */
 export const liveStopShowingPath = (id: string) => `${liveSessionPath(id)}/stop-showing`;
+/** C-87 (#1722): who the caller follows in the call (the presenter's id), or nobody (null); the presenter's line reads it. */
+export const liveFollowingPath = (id: string) => `${liveSessionPath(id)}/following`;
+export interface SetLiveFollowingCommand { presenterId: string | null }
+/** The media participant attribute that carries it: written by Flux's server only, read by the room (C-87, #1722). */
+export const LIVE_FOLLOWING_ATTRIBUTE = 'following';
 export const liveInvitePath = (id: string) => `${liveSessionPath(id)}/invitations`;
 export const LIVE_INVITATIONS_PATH = '/api/v1/live-invitations';
 /** Every kind of place a call can belong to. */

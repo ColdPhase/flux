@@ -8,7 +8,7 @@ import { announceInboxChange } from '../notifications/api';
 import { listProjectPeople } from '../project/data';
 import { anchorLabel, anchorPath, sameContext, resolveFragment, type LiveAnchor, type Presentable, type ResolvedFragment } from './anchors';
 import {
-  discoverSessions, getSession, joinSession, leaveSession, listPresentations, liveCapability, pendingInvitations,
+  discoverSessions, followInSession, getSession, joinSession, leaveSession, listPresentations, liveCapability, pendingInvitations,
   presentInSession, replyToInvitation, startSession, stopShowingInSession, type LiveCapability,
 } from './api';
 import type { CallAudio } from './call-audio';
@@ -21,6 +21,11 @@ import type { DeviceKind, LiveMediaConnection, MediaSnapshot, ScreenMode } from 
  */
 
 export type Phase = 'idle' | 'starting' | 'joining' | 'in' | 'rejoining' | 'ended';
+export type CallMode = 'grid' | 'speaker';
+const CALL_MODE_KEY = 'flux.live.callMode';
+function storedCallMode(): CallMode {
+  try { return localStorage.getItem(CALL_MODE_KEY) === 'speaker' ? 'speaker' : 'grid'; } catch { return 'grid'; }
+}
 
 export interface ShownFragment {
   presentation: LivePresentation;
@@ -75,11 +80,21 @@ export interface LiveValue {
   answerInvitation(choice: 'join' | 'later' | 'text'): Promise<void>;
   dismissNotice(): void;
   diagnostics: LiveMediaConnection['diagnostics'] | null;
-  /** The screen and camera view over the work area, opened on request only. */
-  /** `auto`: opened by itself because someone started sharing (F-041 point 8): no motion and no focus taken. */
+  /**
+   * The call view over the work area (C-87, #1707; `stage` in code): everyone in the call, and a shared screen big. Opened by the header's In call,
+   * by View on a shared screen and by itself for a new share. `focus` is the screen key it shows; `auto`: opened by itself because someone started
+   * sharing (F-041 point 8): no motion and no focus taken.
+   */
   stage: { open: boolean; focus: string | null; auto?: boolean };
+  /** Opens the call view; `focus`: a shared screen's key, which also puts it in Speaker so it is shown big. */
   openStage(focus?: string | null): void;
   closeStage(): void;
+  /** Grid or Speaker; kept on this device. */
+  callMode: CallMode;
+  setCallMode(mode: CallMode): void;
+  /** Whom you pinned in Speaker: a person's id or a screen's key. Only for you: nothing is sent or stored (C-87). */
+  pinned: string | null;
+  pin(key: string | null): void;
   /** On a phone a new shared screen is offered in a sheet instead of opening the stage (F-041): the screen, until viewed or put off. */
   screenOffer: { key: string; userId: string } | null;
   dismissScreenOffer(): void;
@@ -199,6 +214,12 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const [people, setPeople] = useState<ProjectPerson[]>([]);
   const [connection, setConnection] = useState<LiveMediaConnection | null>(null);
   const [stage, setStage] = useState<{ open: boolean; focus: string | null; auto?: boolean }>({ open: false, focus: null });
+  const [callMode, setCallModeState] = useState<CallMode>(storedCallMode);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const setCallMode = useCallback((mode: CallMode) => {
+    setCallModeState(mode);
+    try { localStorage.setItem(CALL_MODE_KEY, mode); } catch { /* the choice is only not remembered */ }
+  }, []);
   const phoneWide = useMediaQuery(MEDIA.phone);
   const [screenOffer, setScreenOffer] = useState<{ key: string; userId: string } | null>(null);
   const [screenStopped, setScreenStopped] = useState<string | null>(null);
@@ -251,8 +272,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     for (const [key, userId] of now) {
       // Another device of the person's own is not another participant: its screen is theirs, so nothing opens by itself for it.
       if (before.has(key) || screensGone[key] || typing || userId === meId) continue;
-      if (phoneWide) setScreenOffer({ key, userId });
-      else setStage((current) => current.open ? current : { open: true, focus: key, auto: true });
+      // A phone is offered the screen in a sheet, unless its call view is already open: there the screen simply becomes the big one, as on a computer.
+      if (phoneWide && !stage.open) setScreenOffer({ key, userId });
+      else { setStage((current) => current.open ? current : { open: true, focus: key, auto: true }); setCallModeState('speaker'); }
     }
     const gone = [...before].filter(([key]) => !now.has(key));
     if (gone.length) setScreensGone((current) => ({ ...current, ...Object.fromEntries(gone) }));
@@ -300,6 +322,13 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     document.documentElement.dataset.live = on ? 'on' : 'off';
     return () => { document.documentElement.dataset.live = 'off'; };
   }, [phase]);
+  // The call view is open (C-87): the phone drops its dock and, sideways, its header, so the call has the whole window.
+  const callViewOpen = stage.open && (phase === 'in' || phase === 'rejoining');
+  useEffect(() => {
+    if (callViewOpen) document.documentElement.dataset.callview = 'open';
+    else delete document.documentElement.dataset.callview;
+    return () => { delete document.documentElement.dataset.callview; };
+  }, [callViewOpen]);
 
   // Leaving the app (sign-out, closing the tab) releases every device and the room.
   useEffect(() => () => { connection?.dispose(); }, [connection]);
@@ -389,6 +418,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     setShown(null);
     setFollowing(null);
     cursor.current = null;
+    setPinned(null);
     let resolved = targetAnchor ?? null;
     try {
       if (!resolved) {
@@ -441,6 +471,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     const alone = (media?.people.filter((person) => !person.local).length ?? 0) === 0;
     rejoining.current = false;
     setStage({ open: false, focus: null });
+    setPinned(null);
     await connectionRef.current?.disconnect().catch(() => undefined);
     if (current) await leaveSession(current.id).catch(() => undefined);
     toast({ message: alone ? 'You left. Nobody else was here, so the call closes shortly. Your work is saved.' : 'You left the call. Everything you saved stays where it is.' });
@@ -681,12 +712,14 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     audio: connection?.audio ?? null,
     diagnostics: connection ? connection.diagnostics.bind(connection) : null,
     stage,
-    openStage: (focus: string | null = null) => { setScreenOffer(null); setStage({ open: true, focus }); },
+    openStage: (focus: string | null = null) => { setScreenOffer(null); setStage({ open: true, focus }); if (focus) setCallMode('speaker'); },
     closeStage: () => setStage((current) => ({ ...current, open: false })),
+    callMode, setCallMode, pinned, pin: setPinned,
     screenOffer, screenStopped,
     dismissScreenOffer: () => setScreenOffer(null),
   }), [capability, phase, session, anchor, notice, media, quiet, following, shown, invitation, othersJoined, nameOf, fullName, people, meId,
-    start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, stopShowing, view, follow, answerInvitation, connection, stage, screenOffer, screenStopped]);
+    start, join, leave, setDevice, setScreenMode, setQuiet, startAudio, present, stopShowing, view, follow, answerInvitation, connection, stage, screenOffer, screenStopped,
+    callMode, setCallMode, pinned]);
 
   // The registry of what the current views are about.
   const [entries, setEntries] = useState<{ id: number; entry: HereEntry }[]>([]);
@@ -710,6 +743,22 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     return { anchor, presentable };
   }, [entries]);
   const hereValue = useMemo(() => ({ register, update, remove, here }), [register, update, remove, here]);
+
+  // Whom you follow is told to the call, so the presenter's line can name you (C-87, #1722). It is sent when it changes and again after a
+  // reconnect (a new connection is a new participant, which has no field yet); only to the server, which writes it into the media room. The
+  // field goes with your participant when you leave, so nothing is sent for that.
+  const followSent = useRef<{ session: string; presenter: string | null } | null>(null);
+  useEffect(() => {
+    if (phase !== 'in' || !session) { if (phase === 'idle' || phase === 'ended') followSent.current = null; return; }
+    const sent = followSent.current;
+    if (sent && sent.session === session.id && sent.presenter === following) return;
+    // Nothing to say before anyone was followed.
+    if (!following && (!sent || sent.session !== session.id)) { followSent.current = { session: session.id, presenter: null }; return; }
+    followSent.current = { session: session.id, presenter: following };
+    void followInSession(session.id, following).catch(() => { if (followSent.current?.presenter === following) followSent.current = null; });
+  }, [phase, session, following]);
+  // After a reconnect the new participant has no field: say it again.
+  useEffect(() => { if (phase === 'rejoining') followSent.current = null; }, [phase]);
 
   // While your Show is on, it moves with you (C-79, #1662; founder decision 2026-11-22): the heading you have in view, and the next page or
   // task you open. A move within the same page waits for a second since the last one, so scrolling sends a few calm updates, not a stream;

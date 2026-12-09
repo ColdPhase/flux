@@ -418,7 +418,7 @@ live panel and the connection's permissions (#1238).
 - High-contrast mode (`forced-colors`) draws the edge and knob in `ButtonText` and an on switch in `Highlight`.
 
 **Segmented controls** (#1238) are one style: the Map / List switch, Board / List, Model,
-the live stage and screen mode, the Create window's kinds and the phone Board's statuses. (The space views, Conversation | Tasks | Map | Wiki, are
+the call view's layout and screens and the screen mode, the Create window's kinds and the phone Board's statuses. (The space views, Conversation | Tasks | Map | Wiki, are
 underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
 (WCAG 2.2 1.4.11 asks for 3:1 for a state a person needs to see; the design asks for this much at least, and adds an edge):
 - The track is `--seg` and the selected option is a raised pill, `--seg-on`, with a 1 px `--line2` edge and `--sh-raise`. In light that is
@@ -899,6 +899,7 @@ inside a screen (the Create window), not for the views of a space.
 | `T` | Create a task from a message |
 | `1`–`4` | Task state |
 | `[` | Collapse the sidebar |
+| `]` | Fold the Wiki's page tree |
 | `/` | In a Wiki page, at the start of a line or after a space: the insert menu ([Wiki](#wiki)) |
 | `Esc` | Close a panel or menu |
 
@@ -1067,7 +1068,7 @@ The IDs come from the first Prostota canvas; rules that no longer apply are left
 - In Search the reader is named the same way: "Kasia Wójcik (you) · Bakery floor · 22:51" on their own message or file, and "Ana Costa
   (you)" among People (personas-37).
 - First names stay only in the short summaries drawn with them: a notice's preview ("Maja: I moved…"), "Seen by Maurycy", a finished
-  call's list of who was in it, Home's "since you were away" lines ("Ari and Kai replied in …", [return view](../../development/return-view.md))
+  call's list of who was in it, the list of who follows the presenter of a call's Show ("Jonas and Maria are following", C-87), Home's "since you were away" lines ("Ari and Kai replied in …", [return view](../../development/return-view.md))
   and an agent's one label ("Ada's Planner", "Hubert's Assistant"; an owner who left the company or was removed keeps the whole
   marked name, "Stefan Kowal (removed)'s Planner").
 
@@ -2009,7 +2010,7 @@ Conversation, an event line like a task line (reading column)
    ── Call · 12 min · Hubert, Maurycy                                                 10:54
    ── Hubert Lis called · nobody joined                                               11:20
 
-Live strip, someone shares a screen (the stage closed: the screen's small live picture opens it, #1665)
+Live strip, someone shares a screen (the call view not showing it: the screen's small live picture opens it, #1665)
 │ ● Live   Call in Gesture lamp      (N🖥)(J)     …                                              │
 │ ┌──────┐                                                                                      │
 │ │ ▒▒▒▒ │  Nia is sharing a screen                                                    [View]     │
@@ -2019,9 +2020,26 @@ Live strip, the sharer (a still of what goes out, taken each second; the founder
 │ ┌──────┐ Everyone in the call sees your entire screen · with sound                  Stop sharing │
 │ └──────┘                                                                                       │
 
-Live strip, a Show (C-79): the presenter, then everyone else
-│ 👁 You are showing “Low-light test protocol” · Wiki page                               Stop showing │
+Live strip, a Show (C-79, C-87): the presenter (with who follows), then everyone else
+│ 👁 You are showing “Low-light test protocol” · Wiki page · Jonas and Maria are following   Stop showing │
 │ 👁 Nia Okafor is showing “Low-light test protocol” · Wiki page                  [View]  ⚑ Follow Nia        │
+
+The call view (C-87, #1707; the founder's calls mockup, 2026-12-08), computer. The strip above it is the strip of every view.
+│ [Grid | Speaker]                                                                  [Back to work]│   Grid, 4 people: 2 × 2 tiles
+│ ┌────────────────────┐ ┌────────────────────┐                                                   │
+│ │ ▒▒▒ Jonas Berg  📌 │ │ ▒▒▒ Maria Nowak ▂  │   a tile: the camera, or the face on white;       │
+│ └────────────────────┘ └────────────────────┘   the name chip carries 🎙̸, 🖥 and the bars          │
+│ ┌────────────────────┐ ┌────────────────────┐                                                   │
+│ │      (PZ)  Piotr 🎙̸│ │ ▒▒▒ You            │                                                   │
+│ └────────────────────┘ └────────────────────┘                                                   │
+│ [Grid | Speaker]  🖥 Jonas’s screen                                  [▯] [⛶] [Back to work]      │   Speaker, a screen shared
+│ ┌─────────────────────────────────────────┐  ┌────────┐                                         │
+│ │  the screen, contained, on black         │  │ Jonas  │   the people beside it                  │
+│ │                          [Fit|1:1|−|+]   │  │ Maria  │   (the zoom group on hover or focus)   │
+│ └─────────────────────────────────────────┘  └────────┘                                         │
+Phone, portrait: the strip (● Live  Call in …  🎙  📷  ⋯  [Leave]), then [Grid | Speaker]  [Back to work], then 2 × 2 tiles; with a screen
+the screen is on top and the people are a row of tiles under it. Phone, sideways: no header; the strip's row also holds [⛶] [Back to work]
+before the microphone; the screen has the whole height and the tiles are 2 × 2 beside it.
 ```
 
 - **Join in the header.** Any call of the space with someone in it takes Call's slot on every view of the space: the
@@ -2030,9 +2048,12 @@ Live strip, a Show (C-79): the presenter, then everyone else
   Nia", and "Join · Nia · at “Loan rules”" when the call is at another task or page than the one open (a call of
   the space itself has no "at"). Below 44 rem the header has moved Call into ⋯: ⋯ carries the live dot and its first row
   is "Join · Nia". On the phone Join is the dark pill between the name and ⋯ (#1239); under 360 px it takes Call's row in ⋯, after Search, with the dot on ⋯.
-- **In the call, the header's slot shows the call** (#1424): "In call" with the live dot, the same quiet button, which takes you
-  to the call: its place when you are somewhere else, else its stage (a shared screen or the cameras; again to put it away),
-  else the strip's own place button. It never says "You are in a live session" and does nothing. ⋯'s row reads the same. While the
+- **In the call, the header's slot shows the call** (#1424): "In call" with the live dot, the same quiet button. It **opens and closes
+  the call view** ([below](#the-call-view), C-87, #1707) on the computer and the phone, in one click from any view whose header shows it:
+  when you are somewhere else it goes to the call's place first and opens it there. Where there is no space header (Home, Inbox,
+  My tasks) the strip's place button goes to the call's place, as before. **The strip has no call-view button**: it was "Cameras",
+  "Jonas’s screen" or "2 screens" and is gone. It never says "You are in a live session" and does nothing else. ⋯'s row reads the same. **On the phone** it is a
+  quiet pill between the name and ⋯ (the dark Join pill's place, 40 px high); under 360 px it is ⋯'s first row, as Join is. While the
   call connects ([#1378](https://github.com/ColdPhase/flux/issues/1378)) the dot is a spinner and the button only says "Connecting to the call."; the slot keeps
   its width either way, so nothing moves.
 - **The strip's row is centred** on every window: the live dot with its word (**Live**, from 360 px), the place's button, the faces, then the devices; every item shares
@@ -2056,7 +2077,9 @@ Live strip, a Show (C-79): the presenter, then everyone else
   it: ⋯'s sheet has one "Invite someone" row, which opens that same sheet.
 - **Nobody joined.** While the starter is alone in a call nobody else joined, one `lv-line` under the strip says "Nobody
   joined"; on a phone it carries the quiet **Invite someone** (the computer's strip has it in its row, so the line has no
-  second one). After 10 minutes alone the call ends and the strip's ended
+  second one). It goes, and the newcomer's face and tile come, within a second of their joining: the media server
+  tells the others of someone who joined with every device off only every 3 seconds, so Flux asks it to say so at once (C-87, #1721).
+  After 10 minutes alone the call ends and the strip's ended
   row says "Nobody joined, so the call ended. Your work is saved." with Dismiss.
 - **The conversation line** is one line in the reading column, the size, colour and indent of a task line ("Ada created
   #1 …"): the starter's face, "**Hubert Lis** started a call" (the starter by their full name, as every line of a
@@ -2082,18 +2105,19 @@ Live strip, a Show (C-79): the presenter, then everyone else
   It follows Settings › Notifications › **Sounds** (on by default; one switch for the chime and the message tone, #1419 item 18).
 - **A shared screen.** The sharer's face in the strip carries the `screen` icon as a badge, where the muted-microphone
   badge sits. One `lv-line` (the `screen` icon first): "**Nia** is sharing a screen" (Flux does not know anyone's
-  pronouns) and a secondary **View** while the stage is closed (the line keeps its height without it, so the strip does not move when the stage opens). The
-  stage opens by itself once per share, with no motion (motion rule 5), and stays closed when you close it for that
-  share, also after a reconnect. It does not open while a text field has focus: the stage covers the whole pane, so it
-  would hide the composer the person is typing in (WCAG 2.2, 2.4.11 Focus Not Obscured); the line's **View** is the offer
-  then. Joining a call where a screen is already shared opens the stage as a new share does. When the share stops, the
-  stage closes and the line reads "Nia stopped sharing" for a few seconds. On a phone
-  the stage does not open by itself: a half-height sheet offers **View Nia's screen** and Not now (not while a text field
-  has focus either: the strip's View is there).
-  - **A small picture of the screen** (#1665, founder request 2026-11-22): while the stage is closed, the line's icon is
+  pronouns) and a secondary **View** while the call view is closed. **The line hides while the call view shows that screen**
+  (C-87, #1707): the view's title, "Nia’s screen", already says it. The line returns with View when the call view closes;
+  the controls of the strip's row do not move either way. The call view opens by itself once per share, with no motion
+  (motion rule 5), and stays closed when you close it for that share, also after a reconnect. It does not open while a text
+  field has focus: it covers the whole pane, so it would hide the composer the person is typing in (WCAG 2.2, 2.4.11 Focus
+  Not Obscured); the line's **View** is the offer then. Joining a call where a screen is already shared opens it as a new share
+  does. **Cameras never open it by themselves.** When the share stops, the call view keeps showing the people (it closes when
+  the share had opened it) and the line reads "Nia stopped sharing" for a few seconds. On a phone the call view does not open
+  by itself: a half-height sheet offers **View Nia's screen** and Not now (not while a text field has focus either: the
+  strip's View is there). A phone whose call view is already open is not offered a sheet: the screen becomes its big one.
+  - **A small picture of the screen** (#1665, founder request 2026-11-22): while the call view is closed, the line's icon is
     the shared screen itself, live, 96 px wide (16:10, `--r-sm`, the `--line` inset edge, the screen fitted inside), and
-    pressing it opens the stage as View does. The phone's sheet shows the same picture above its words, full width. While
-    the stage is open, the picture's place holds the `screen` icon, so the strip does not move.
+    pressing it opens the call view as View does. The phone's sheet shows the same picture above its words, full width.
   - **The sharer's line is one sentence and Stop sharing** (the founder's calls mockup, 2026-12-08): "**Everyone in the call
     sees your entire screen**" ("the window you chose", "the tab you chose" for what the browser says was picked; "your
     screen" when it does not say), then a quiet "· with sound" only when the screen's sound goes too. There is no line
@@ -2102,7 +2126,7 @@ Live strip, a Show (C-79): the presenter, then everyone else
     motion**) is chosen in ⋯ under "Share a window or screen", remembered for the next share. The screen's sound has its
     own slider, "Nia's screen", under Volume in the sharer's sound popover on their face in the strip and on their row in
     ⋯ › Here now (#1244; drawn under "Call audio"), there only while that sound plays; Mute for me silences both. The
-    viewer's line and the stage's title do not mention sound. The stage shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
+    viewer's line and the call view's title do not mention sound. The call view shows no measured numbers: the size received and the quality are in ⋯ › Connection details.
   - **A screen the system will not let the browser record** (macOS's Screen & System Audio Recording) is an `lv-line`
     with the `screen` icon and the way to allow it: "macOS does not let this browser record the screen. Turn the browser
     on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it." The screen
@@ -2117,7 +2141,59 @@ Live strip, a Show (C-79): the presenter, then everyone else
   says what following does, with no second Stop following (the calls mockup's row 7); it has its own Stop following only
   while the Show on screen is someone else's or cannot be opened. The Show moving within a page does not make the line
   arrive again (no fade).
+- **The presenter sees who follows** (C-87, #1722; the calls mockup's board "Sharer"). Their line goes on after what is shown:
+  "You are showing **“Low-light test protocol”** · Wiki page · **Jonas** and **Maria** are following". One follower is
+  "**Jonas** is following"; two are named with "and"; three or more name the first two and "+N" for the rest ("**Jonas**,
+  **Maria** +3 are following"), in the order they joined the call. The names are first names, as in every short summary drawn with them
+  ([Naming people](#5-behaviour)); two followers who share a first name are named in full. The line says nothing about followers while
+  there are none, and changes in place with no motion when someone starts or stops following or leaves the call.
 
+#### The call view
+
+Everyone in the call, and a shared screen big (C-87, [#1707](https://github.com/ColdPhase/flux/issues/1707); the founder's calls
+mockup, boards 2–4c, 8 and 9, accepted 2026-12-08). It is the pane's second surface, over the work and under the strip, which keeps
+its place; only existing parts and tokens are used (`--bg` and `--sub` ground, `--el` for a face without a picture, `--r-lg` and the
+radius of the cards, `--t1` for the speaking ring, the segmented control of the Task panel, quiet icon buttons).
+
+- **Opened and closed** by the header's **In call** (above) on the computer and the phone; **Back to work** and **Escape** close it
+  and return to exactly where you were. The strip has no button for it. It opens by itself only for a new shared screen (once per
+  share, not while you type; a phone's sheet offers View), never for cameras.
+- **The bar** is one row under the strip: a segmented **Grid | Speaker**, first on the left and remembered on this device; the title
+  "Jonas’s screen" while a screen is shown (with two screens, today's picker of them); then on the right, while a screen is big on a computer,
+  the people-column toggle (an icon, "Hide people" or "Show people"), **Full screen** (an icon with a frame) and **Back to work**. There is
+  no "4 people" or "pinned" text anywhere in it. On a phone the screen's title is over the screen, under the bar, and with two screens the other one is a tile in the row of people (Pin makes it the big one).
+- **Everyone has a tile**: a camera, or the person's face centred on `--el` when there is no picture (the face is the avatar, sized to
+  the tile). The name chip (dark on a picture, `--sub` on a face) carries the muted-microphone mark, the screen mark and the weak-connection
+  bars ([#1700](https://github.com/ColdPhase/flux/issues/1700)); yours reads "You" and is mirrored. A tile names a person in full where it is
+  wide (Grid on a computer, the big tile) and by first name where it is narrow, and in full when two people in the call share a first name. **The speaking ring** is `--t1`,
+  2 px wide with a 2 px gap from the tile's edge in `--sub`, so it shows on a dark picture and a white face alike.
+- **Grid** is 2 × 2, 3 × 3 or 4 × 4 by the number of people (one or two people take one row), up to 16 tiles; a 17th person onwards
+  is one "+N" tile in the 16th place (N people not shown). Tiles keep join order with you last and never reorder when someone speaks.
+- **Speaker** makes one tile big: the person you pinned, else the shared screen, else whoever speaks (after 2 s of speaking, so it does not
+  jump; before anyone has spoken, the first other person, and you when you are alone; your own voice never takes it). The others are a column on the right of the
+  big tile on a computer (scrolling when there are many) and a row under it on a phone in portrait. **Pin** switches to Speaker. A pinned
+  person keeps the big tile while a screen is shared: the screen is then the first small tile, with its own Pin to bring it back.
+- **Pin, only for you.** A round Pin button shows on a tile on hover (computer), on tap (phone) and on keyboard focus, with the tooltip
+  "Pin Jonas, only for you"; on the pinned (big) tile it is a pill, **Unpin**. One pin at a time. Nobody else is told and nothing is
+  stored on the server; it ends with the call.
+- **A shared screen, big.** In Speaker it is drawn `contain` on black with the people beside it. **Zoom is on the screen**, not in the
+  bar: Fit, 1:1, − and + sit together at its bottom-right corner while the pointer is over the screen, while the screen has keyboard
+  focus and while it is zoomed (`--el` pill, `--sh-pop`); the keys + − 0 1 work as before and dragging pans while zoomed. A touch screen
+  has no buttons and no hint line: a pinch zooms, a double tap fits, one finger scrolls. The 96 px still of what you send stays in your own strip.
+- **Full screen** is there while the call view shows a shared screen big. The element that goes full screen holds the strip and the call view, so the
+  sidebar and header go and the microphone, camera and Leave stay where they are. **F** toggles it while the call view has focus;
+  **Esc** or the same button (now with the exit icon) leaves it. iPad and Android use element full screen; iPhone Safari has none, so
+  the button plays the shared screen's video in the system player and Flux's controls return after Done. A sheet (⋯ and Invite someone
+  on a phone) is drawn outside the element that is full screen, so opening one ends full screen first.
+- **The phone.** Portrait: the strip, then the bar (the segmented control first, Back to work at the end, full screen between them
+  while a screen is shared), then tiles two by two; with a screen, the screen is on top at full width and the people are a row of
+  tiles under it, and the segmented control is the taller touch size. The phone's dock is not shown while the call view is open. Sideways
+  (the window is wider than tall and under 500 px high): the space header hides, full screen (while a screen is big) and Back to work join the
+  strip's single row before the microphone, the bar is gone, the screen has the whole height and the tiles are 2 × 2 beside it.
+- **The strip's controls stay in one place** on every view and with the call view open or closed: on the computer, against the right
+  edge, **Show this** (only on a page that can be shown), **Invite someone** (only when someone is left to invite), the microphone and
+  its arrow, the camera and its arrow, the screen, ⋯, **Leave**; on the phone the microphone, the camera, ⋯ and **Leave** (the camera joins the
+  strip; it was only in ⋯). Their x positions are equal within 1 px across the views.
 ### Create
 
 The phone's "+" and the computer's New (`C`) open Create with the same four types: Task,
@@ -2293,19 +2369,57 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 
 ### Wiki
 
-![Wiki with the page switcher open](screens/desktop-wiki.webp)
+![Wiki with the page tree column, a row hovered with its "+"](screens/desktop-wiki-tree.webp)
 
-- Two columns only: the sidebar and the page. There is no pages column and no "On this page"
-  column. A task, a decision or a thread opens in the one detail panel beside the page, in the same
-  place as in every other view (#1365); the page gives it room and goes back to its width when the
-  panel closes.
-- **The title is the page switcher.** "Lending rules ▾" opens the space's pages with "Find a page"
-  and "+ New page" at the bottom. It sits in the same place with 1 page or 50.
+- **The space's pages are a tree in a column** (founder decision, Hubert, 2026-12-08, [#1649](https://github.com/ColdPhase/flux/issues/1649),
+  [C-83](../../product/decisions.md)), like Notion's. A page can have pages under it. On the computer the Wiki has the sidebar, the
+  **page tree** and the page: the tree is the Wiki's one exception to "two columns". There is still no "On this page" column, and a task,
+  a decision or a thread opens in the one detail panel beside the page, in the same place as in every other view (#1365); the page gives it
+  room and goes back to its width when the panel closes.
+- **The column:** 240 px, inside the space's card under its header, between the app sidebar and the page, on the page's background with a
+  `--line` hairline on its right.
+  - **Its top row:** the tree button, which folds the column (key `]`, beside the sidebar's `[`), and **Find a page**, the Wiki's 32 px
+    field, which filters the tree as you type: a match shows with the pages above it, and ↑ ↓ and Enter open one.
+  - **Rows:** 32 px high, 13 px text, indented 16 px per level; ▸/▾ only on a page that has pages under it. The tree is an ARIA `tree`
+    with levels, expanded states and the current page: ↑ ↓ move, ← and → fold and unfold, Enter opens, and **+** names a new page under
+    the focused row (the hover "+" for the keyboard).
+  - **The current page** is drawn like the sidebar's current space (an `--el` row with the small shadow). Its parents are unfolded and it is
+    scrolled into view.
+  - **Hover:** the row takes the `--hov` fill and a **+** with the tooltip "New page under <title>", which names the new page in place,
+    under that page.
+  - **+ New page** (a top-level page) is pinned at the bottom of the column, whatever the number of pages.
+- **Moving a page:** drag a row onto another row to put it under that page, or between rows to put it beside them; without dragging,
+  ⋯ › **Move to…** opens a picker of the tree with "Top level" (on the phone too). A page cannot go under itself or under its own pages:
+  those rows cannot be chosen, and the server refuses such a move. A move shows the usual toast with Undo. It never changes the page's
+  Markdown and makes no version; whoever edits the page live goes on writing.
+- **Folded**, the tree is a 48 px rail with the same button in the same place (on touch the button is a 44 px target, its icon where it
+  was). The folded state and the unfolded branches are remembered on the device.
+- **What folds first** (one rule: **the page's text never goes below 420 px**, about 56 characters). At 1440 with everything open: sidebar
+  248 · tree 240 · page 514 · panel 420 + 10, and the page's text is 434 px, about 60 to 64 characters a line; without the panel it is
+  680 px. When the text would go under 420 px, these fold in order:
+  1. **The tree folds to its rail by itself** (with the panel open, under about 1425 px), and comes back when the panel closes.
+  2. **The app sidebar folds to its 64 px rail by itself** (with the panel open, under about 1235 px; from 1200 px down the panel is
+     380 px, so the sidebar fits again down to about 1195 px), and comes back when the panel closes.
+  3. **At 1000 px and under, as everywhere:** the sidebar is the rail or the drawer and the panel lies over the page. The tree is its rail,
+     and its button opens the tree over the page like the drawer; the tree closes once a page is chosen.
+
+  The panel never folds by itself: it is what the person just opened. A fold the person chose (the button, `]` or `[`) is kept and never
+  undone by these rules; a column the rules folded opens over the page from its button (the sidebar as the drawer), as at 1000 px and
+  under. Without the panel, at 1280 px, the sidebar, the tree and the full 680 px of text all fit. The page's sides are 40 px, and 20 px
+  when its column is under 500 px.
+- **One way to switch pages: the tree.** The title is only the title: clicking it edits it in place (Enter keeps the new name, Esc the old
+  one), and ⋯ › Rename page puts the caret there. There is no ▾ and no page switcher under the title, no "Under <page>" line above it
+  and no list of sub-pages at the end of a page: the tree shows them all the time, and a link to a page in the text is "/" › Link to a page.
+- **The phone** (no room for a column): the **tree button** starts the row above the title, in the same place on every Wiki page. It opens
+  the **Pages** sheet: a grabber, "Pages" and ×; the phone's search field, "Find a page"; the tree in 44 px rows with ▸/▾ in a 44 px
+  target, the current page highlighted in `--sub` with its parents unfolded and **+** on its row only (a new page under it); **New page**
+  at the bottom. A tap on a page closes the sheet and opens the page; Back closes the sheet first. A page moves with ⋯ › Move to….
+- **Deleting a page that has pages under it** moves them up one level, into its place in the tree, and the Delete dialog says so; nothing
+  else is deleted with it.
 - **The row above the title:** "Saved · just now · Jonas is here too", the faces of people editing,
-  **Contents** (≡) and ⋯ (History, Copy link, Export, Import a Markdown file, Rename page, Delete
+  **Contents** (≡) and ⋯ (History, Copy link, Export, Import a Markdown file, Rename page, Move to…, Delete
   page). Contents lists the page's headings and scrolls to the one you choose; with none it says
-  "No headings yet". Rename page edits the title where it is, since the title itself opens the
-  switcher.
+  "No headings yet". Rename page puts the caret in the title, where it is edited.
 - **⋯ › Export › This page** downloads the page as one `.md`; a page with pictures or files downloads a `.zip` instead (“This page and its
   files as .zip”): `<title>.md`, its `flux:file/…` references written as `files/<name>`, and the `files/` folder ([C-85](../../product/decisions.md)).
 - You edit on the rendered page, and versions save by themselves. Live co-editing shows the other
@@ -3421,7 +3535,9 @@ The renders are the approved mockups as drawn; where a later decision differs, f
 - **Tasks:** Not pursued, the Result object, Results and Activity sections, and "Came from". Also
   ⋯ on board cards and the phone's "+" in the Tasks header.
 - **Wiki:**
-  - the pages column and the "On this page" column;
+  - the "On this page" column (the page tree is a column since [C-83](../../product/decisions.md), #1649);
+  - the title's page switcher (▾) with its "New page under this one", the "Under <page>" line above the title and the list of a
+    page's sub-pages at its end: the page tree does all of it (C-83);
   - Write / Preview / Both and raw Markdown editing, and the History's Rendered / Markdown switch: History shows the changes
     as the page reads, only (Hubert, 2026-11-13, [#1376](https://github.com/ColdPhase/flux/issues/1376));
   - version reasons and Draft / Published.
