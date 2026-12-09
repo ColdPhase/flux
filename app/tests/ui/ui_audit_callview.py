@@ -17,6 +17,7 @@ from pathlib import Path
 from playwright.sync_api import Page, expect
 
 import visual_consistency_audit as vca
+from call_preview import confirm_preview
 from test_live_sessions import INSTRUMENT, LIVE, PASSWORD, PEOPLE, STAMP, LiveBase
 
 OUT = Path(os.environ.get("FLUX_UI_SCREENSHOTS", "/screenshots")) / "ui-audit-callview"
@@ -75,6 +76,7 @@ class CallViewCrowds(LiveBase):
         join = header.get_by_role("button", name="Join", exact=True)
         expect(join).to_be_visible()
         join.click()
+        confirm_preview(page)  # every way into a call opens the preview first (#1706)
         expect(self.bar(page).get_by_role("status").first).to_contain_text("Live", timeout=30000)
         if camera:
             self.bar(page).get_by_role("button", name=re.compile("^Camera off")).click()

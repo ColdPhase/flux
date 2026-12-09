@@ -1228,6 +1228,7 @@ class LiveJourney(LiveBase):
             expect(jonas.locator("header.top").get_by_role("button", name="Join", exact=True)).to_be_visible()
             jonas.evaluate(RECORD_LIVE)
             jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            confirm_preview(jonas)
             expect(self.bar(jonas).get_by_role("status").first).to_contain_text("Live", timeout=30000)
             expect(nobody).to_have_count(0, timeout=10000)
             jonas.wait_for_function("() => window.__liveAt !== null")
@@ -1254,6 +1255,7 @@ class LiveJourney(LiveBase):
         for key in (*order, "ada"):
             pages[key].goto(f"/projects/{pid}")
             pages[key].locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            confirm_preview(pages[key])
             expect(self.bar(pages[key]).get_by_role("status").first).to_contain_text("Live", timeout=30000)
         for page in (nia, *pages.values()):
             expect(self.bar(page).locator(".lv-face")).to_have_count(5, timeout=20000)
@@ -1309,6 +1311,7 @@ class LiveJourney(LiveBase):
         self.call(nia)
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
@@ -1370,6 +1373,7 @@ class LiveJourney(LiveBase):
         self.call(nia)
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
@@ -1430,11 +1434,13 @@ class LiveJourney(LiveBase):
         for key, page in (("jonas", jonas), ("kai", kai)):
             page.goto(f"/projects/{pid}")
             page.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            confirm_preview(page)
             expect(self.bar(page).get_by_role("status").first).to_contain_text("Live", timeout=30000)
             joined[key] = page
         ada = self.page("ada")
         ada.goto(f"/projects/{pid}")
         ada.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(ada)
         expect(self.bar(ada).locator(".lv-face")).to_have_count(4, timeout=20000)
         for page in (nia, jonas):
             self.bar(page).get_by_role("button", name=re.compile("^Camera off")).click()
