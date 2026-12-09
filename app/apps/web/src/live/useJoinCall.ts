@@ -7,7 +7,7 @@ import { useLive } from './LiveProvider';
 
 /**
  * Join a call from anywhere it is announced (F-041): the Inbox's call items, and later the in-app notice card (#1243). It opens the call's
- * place and joins with every device off. A call that ended meanwhile says so.
+ * place and its preview, where Join joins (#1706). A call that ended meanwhile says so.
  */
 export function useJoinCall(): (call: { projectId: string; sessionId: string }) => Promise<void> {
   const live = useLive();

@@ -5,6 +5,7 @@ import unittest
 
 from playwright.sync_api import expect
 
+from call_preview import confirm_preview
 from test_live_sessions import LIVE, LiveBase
 
 
@@ -19,6 +20,7 @@ class WikiLiveMenu(LiveBase):
         # On a phone Call is the first row of the space's More (#1239), not a button of the header.
         reader.locator("header.phead").get_by_role("button", name="More", exact=True).click()
         reader.get_by_role("menu", name="More").get_by_role("menuitem", name=re.compile("^Call")).click()
+        confirm_preview(reader)
         bar = self.bar(reader)
         expect(bar.get_by_role("status").first).to_contain_text("Live")
         expect(bar.get_by_role("button", name=re.compile("^Microphone off"))).to_have_attribute("aria-pressed", "false")
@@ -34,6 +36,7 @@ class WikiLiveMenu(LiveBase):
         peer = self.page("jonas", phone=True)
         peer.goto(url)
         peer.locator("header.phead").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(peer)
         expect(self.bar(peer).get_by_role("status").first).to_contain_text("Live")
         self.assertEqual(peer.evaluate("window.__live.gum + window.__live.gdm"), 0)
         self.assertEqual(len(self.api(peer, "GET", f"/api/v1/projects/{self.ids['project']}/live-sessions", status=200)["items"]), 1)

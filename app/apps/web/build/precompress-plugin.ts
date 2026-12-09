@@ -3,7 +3,8 @@ import { join, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import type { Plugin, ResolvedConfig } from 'vite';
 
-const COMPRESSIBLE = /\.(?:js|mjs|css|html|svg|json|webmanifest|txt|xml)$/;
+// `wasm`: the call's background blur (MediaPipe's 9.4 MB WebAssembly, C-86) is about 2.9 MB gzipped.
+const COMPRESSIBLE = /\.(?:js|mjs|css|html|svg|json|webmanifest|txt|xml|wasm)$/;
 
 /**
  * Writes a Brotli (`.br`) and a gzip (`.gz`) copy next to every compressible file of the build

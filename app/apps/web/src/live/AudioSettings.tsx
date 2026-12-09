@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import '../app/settings.css';
 import { Button, Icon, IconButton, MEDIA, Sheet, useMediaQuery, useStripOnlyModal, useToast } from '../ui';
 import { Option, Select } from '../ui/Select';
@@ -21,27 +21,38 @@ const METER_WORDS: Partial<Record<MeterState, string>> = {
   unavailable: 'The level meter is not available in this browser.',
 };
 
-/** The input level: a bar that follows the voice, and one word that is its text alternative. */
-function Meter({ audio, state, sending }: { audio: CallAudio; state: MeterState; sending: boolean }) {
-  const fill = useRef<HTMLSpanElement>(null);
+/**
+ * The level as a bar and one word that is its text alternative (it changes only when the word does): the bar moves with the voice, and
+ * "Speaking" holds for a moment, so the word does not flicker between syllables. Shared by Audio settings and the preview before a call (#1706).
+ */
+export function useLevelWord(active: boolean, read: () => number, fill: RefObject<HTMLSpanElement | null>): 'Speaking' | 'Quiet' {
   const [word, setWord] = useState<'Speaking' | 'Quiet'>('Quiet');
   useEffect(() => {
-    if (state !== 'live') return undefined;
+    if (!active) return undefined;
+    const bar = fill.current;
     let frame = 0;
     let loudAt = -Infinity;
     let shown: 'Speaking' | 'Quiet' = 'Quiet';
     const tick = (now: number) => {
-      const level = audio.level();
+      const level = read();
       fill.current?.style.setProperty('--level', level.toFixed(3));
       if (meterWord(level) === 'Speaking') loudAt = now;
-      // Speaking holds for a moment, so the word does not flicker between syllables.
       const next = now - loudAt < 700 ? 'Speaking' : 'Quiet';
       if (next !== shown) { shown = next; setWord(next); }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); setWord('Quiet'); };
-  }, [audio, state]);
+    return () => { cancelAnimationFrame(frame); bar?.style.setProperty('--level', '0'); setWord('Quiet'); };
+    // `read` is a stable reader of one object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, fill]);
+  return word;
+}
+
+/** The input level: a bar that follows the voice, and one word that is its text alternative. */
+function Meter({ audio, state, sending }: { audio: CallAudio; state: MeterState; sending: boolean }) {
+  const fill = useRef<HTMLSpanElement>(null);
+  const word = useLevelWord(state === 'live', () => audio.level(), fill);
 
   if (state === 'ask') {
     return (

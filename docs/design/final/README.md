@@ -1891,7 +1891,9 @@ While they share a screen with sound (#1665, the calls mockup of 2026-12-08): it
 ```
 
 - **Where it opens.** On a computer the microphone button has a small arrow (`chevron-down`, 20 × 32 px, 28 × 44 px on a touch
-  screen) beside it; it opens the popover under the strip, right-aligned like ⋯'s panel. On every device ⋯'s panel has the row
+  screen) beside it; it opens the popover under the strip, right-aligned like ⋯'s panel. Before the call, the preview's microphone
+  select ([a preview before every join](#calls), #1706) opens the very same Audio settings, so they exist before a call (a popover
+  under the select on a computer, a sheet on the phone from its Microphone row). On every device ⋯'s panel has the row
   **Audio settings** in its "You" section (the `hearing` icon, `chevron-right`), which closes the panel and opens the same
   popover (a sheet on the phone, and wherever ⋯'s own panel is a sheet). The arrow is absent on the phone, which keeps one
   microphone button. While you work quietly the strip has no devices, so there is no arrow. Escape or a click outside closes it
@@ -1933,6 +1935,62 @@ While they share a screen with sound (#1665, the calls mockup of 2026-12-08): it
   Nothing here changes who can hear or see anything.
 - **Words.** "Audio settings", "Microphone", "Microphone volume", "Reduce background noise", "Cancel echo", "Even out my volume",
   "Speakers or headphones", "Test sound", "Everything you hear", "Volume", "Mute for me". No jargon on screen.
+
+### Camera and background
+
+Founder direction (Hubert, 2026-12-08), the accepted calls mockup (board 5) for [#1708](https://github.com/ColdPhase/flux/issues/1708);
+the contract and the browser support are in [live collaboration](../../product/live-collaboration.md#camera-and-background-1708) and
+[C-86](../../product/decisions.md). The camera's device and its background are **one Camera choice**, drawn with the parts of Call
+audio: `lv-pop`, `Sheet`, `Select`, `Button`, `IconButton`, `Avatar`, and the strip's `lv-dev` and `lv-mic__more`. No new colour,
+radius or shadow.
+
+```
+Strip, computer: the camera has a small arrow too, like the microphone's
+ ● Live   Call in Gesture lamp     (A)(J)(N)     [🎙|▾] [📷|▾] [🖥]  ⋯   [Leave]
+
+Camera (a popover under the strip, 360 px; a sheet on the phone, from ⋯ › You › Camera and from the preview's Background row)
+┌──────────────────────────────────────────────┐
+│ Camera                                    ✕  │
+│ [ Built-in camera                      ▾ ]   │
+│ ┌──────────────────────────────────────────┐ │
+│ │ your picture, mirrored                   │ │
+│ │ [You]                                    │ │
+│ └──────────────────────────────────────────┘ │
+│ Background                                   │
+│ ┌──────┐ ┌══════┐ ┌──────┐ ┌──────┐          │
+│ │ None │ │ Blur │ │ Sand │ │ Slate│          │
+│ └──────┘ └══════┘ └──────┘ └──────┘          │
+│ 🔒 Made on this device, before anything is sent. │
+└──────────────────────────────────────────────┘
+
+Where the browser cannot change the background, the Background section is one sentence and the camera still works
+│ Background                                   │
+│ This browser can’t change the background.    │
+```
+
+- **Where it opens.** The camera button has a small arrow beside it exactly like the microphone's (`chevron-down`, 20 × 32 px,
+  28 × 44 px on a touch screen), on a computer only; it opens the popover under the strip, right-aligned. On every device ⋯'s panel has the row **Camera** in its "You" section (the `video` icon, `chevron-right`, next to **Audio settings**),
+  which closes the panel and opens the same popover (a sheet on the phone, which has no arrow), and the preview's Background row opens
+  the same sheet. The arrow is absent while you work quietly, as the microphone's is. Escape or a click outside closes it and focus
+  returns to the arrow (or to ⋯).
+- **The camera** is a `Select` (label "Camera") with the devices the browser lists, "Default" first. Your picture under it is the
+  camera itself, mirrored, 16:9 (`--r-lg`), with the "You" chip; while the camera is off it holds your face (`Avatar`) on `--sub`,
+  so the choice is made before the camera is turned on and is kept for it. A device that is gone starts the default one, and one
+  calm line under the select says so ("“USB camera” was disconnected. Flux uses the default camera.").
+- **Background** is one row of four equal tiles, a `radiogroup` of the choices **None**, **Blur** and two quiet pictures, **Sand** and
+  **Slate**, each a small picture of its effect with its word under it (`--fs-sm`); the chosen one has the `--t1` ring (2 px, 2 px
+  apart) and `aria-checked`. Arrow keys move between them, as in any radio group. Choosing is at once: the picture above changes
+  without a flicker (the processor switches, it does not restart), and nothing is published again. The first choice of a background
+  on this device shows "Getting the background ready…" in the tile's place for a moment (the files are fetched once, #1708); while a background is
+  being made ready the plain picture is still what goes out, and the line says so: "Others still see your camera as it is."
+- **One line** at the bottom, with the `lock` icon: "Made on this device, before anything is sent." (`--fs-xs`, `--t3`).
+- **A device too slow for it** says so in that place, one calm line with the `alert` icon: "This device is too slow for a background:
+  your video may stutter." Flux changes nothing itself, because turning the background off would send what the person chose to hide.
+- **Remembered** on this device: the device and the background hold in the preview and in the call, survive turning the camera off
+  and on, and come back in the next call. The phone's sheet is the same content: a title "Camera" with ✕, the select, the picture, the
+  four tiles, the line.
+- **Counts** (the calls mockup's rule): with the Camera popover open on a computer, at most 19 controls (the four tiles included)
+  and 4 lines; the phone's sheet no more than the popover.
 
 ### Time and who has read it
 
@@ -2013,7 +2071,7 @@ Space header, computer (a call of the space is on; Join keeps Call's fixed slot,
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Gesture lamp   [Conversation | Tasks | Wiki]              (A)(J)(N)   [● (N) Join]   ⋯       │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
-  tooltip and description: "Join · Nia · at “Loan rules” — microphone and camera stay off"
+  tooltip and description: "Join · Nia · at “Loan rules”" (Join opens the preview, below; it does not connect)
 
 Live strip (the starter, alone)
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -2078,10 +2136,80 @@ before the microphone; the screen has the whole height and the tiles are 2 × 2 
   no Call anywhere: not in the header on any view (Tasks and Wiki lists included), not as a greyed row in ⋯ or on the phone, not on a task, and no
   popover that explains it. Its words "media server" and "live sessions" are not said to members: a call that fails says "Calls are not working right now."
   A direct message never has a Call row (it has no calls).
-- **Connecting.** From the click on Call or Join the strip is there, in the place it will keep: the spinner and "Connecting…",
+- **Connecting.** From the preview's **Join** (or **Start call**, a preview before every join, below) the strip is there, in the place it will keep: the spinner and "Connecting…",
   and the call's place (the same button), with nothing else; its devices, Invite someone, ⋯ and Leave come when the call is joined, in the
   same row, so the work below does not move twice. Until then the header's Call (or ⋯'s row) says "Connecting to the call." and
   starts nothing more, so a slow connection never looks like nothing happened and a second click cannot start a second call (#1304).
+- **A preview before every join** (#1706, [C-86](../../product/decisions.md), the founder's accepted calls mockup, 2026-12-08, boards 1 and 7).
+  Every way into a call opens it first: the header's Join and ⋯'s Join rows, the Inbox invitation's and the strip's invitation card's
+  Join, the conversation line's and a task's Join, and **Call**. Its button joins; for a call being started it reads **Start call**. It
+  adds no part: the live dot's faces (`Avatar`), `Select`, the strip's device buttons (`lv-dev`), the level meter and its word (Call
+  audio), `Button`, `IconButton`, `Sheet` and the existing icons (`video`, `video-off`, `mic`, `mic-off`, `image`, `refresh`, `x`).
+
+```
+Computer, from 641 px: in the pane under the header, where the call view will be (not a modal; the header's Join, now pressed, closes it)
+┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+│  ┌─────────────────────────────────────────┐    Community garden sensors                      │
+│  │                                         │    (J)(M) Jonas and Maria are in the call · 12 min │
+│  │      your camera, large and mirrored    │    [📷] [ Built-in camera               ▾ ]      │
+│  │                                         │         [◎ Background: Blur            ▾ ]      │
+│  │ [You]                                   │    [🎙] [ Built-in microphone           ▾ ]      │
+│  └─────────────────────────────────────────┘         ▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯▯  Speaking            │
+│                                                  [  Join  ]   Cancel                          │
+│                                                  Nothing is sent until you join.              │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Phone, under 640 px: a full-height sheet
+┌────────────────────────────┐
+│ Join the call            ✕ │   (the place under it; for a call being started: "Start a call")
+│ Community garden sensors   │
+│ ┌────────────────────────┐ │
+│ │  your camera           │ │
+│ │ [You]                  │ │
+│ └────────────────────────┘ │
+│     [🎙]   [📷]   [⟲]      │   microphone, camera, switch camera: 44 px or more each
+│ ▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯  Speaking │
+│ Microphone       iPhone  › │   opens Audio settings (a sheet)
+│ Background         Blur  › │   opens Camera (a sheet)
+│ (J)(M) Jonas and Maria are in the call · 12 min
+│ [          Join          ] │
+│ Nothing is sent until you join.
+└────────────────────────────┘
+```
+
+  - **Computer.** The pane's content is two columns, centred: your camera on the left (16:9, `--r-lg`, mirrored, the dark stage
+    ground, the "You" chip of a camera tile) and one column of 340 px on the right, top to bottom: the place (`--fs-xl`, `--t1`), the
+    faces of who is in it (`Avatar` 20 px, side by side) with "Jonas and Maria are in the call · 12 min" (`--fs-md`, `--t2`; for a
+    call being started, who can join: "Jonas and Maria can join"); the **camera button** and the **camera select**; under the
+    select, the **background select** ("Background: Blur", the `image` icon first; None, Blur, Sand, Slate); the **microphone
+    button** and the **microphone select**, which is not a list of devices but the button that opens the same **Audio settings**
+    as the strip's microphone arrow (microphone, speakers or headphones, Test sound: the preview has no speakers row of its own,
+    so a function never changes place), showing the chosen microphone's name; the **level meter** and its word, **Speaking** or
+    **Quiet**; **Join** (primary) and **Cancel** (quiet); one line, "Nothing is sent until you join." (`--fs-xs`, `--t3`). It has
+    no section labels: the icon and the device's name say what each row is. Under 980 px the two columns stack (your camera, then
+    the column, at most 560 px wide). The count of what is always visible: 7 controls and 4 lines (the place, who is in it, the word of
+    the meter, "Nothing is sent…").
+  - **Phone.** One full-height `Sheet` with the panel header: "Join the call" (**Start a call** for a call being started) with the
+    place under it and a **×**; your camera (the same tile); a row of three buttons 44 px or more (microphone and camera, the strip's
+    device buttons, and **Switch camera** with the `refresh` icon: front or back, where the phone has two cameras); the level meter
+    and its word; a two-row list, **Microphone** (the chosen device's name, `chevron-right`) and **Background** (None, Blur, Sand or
+    Slate), each opening its sheet over this one; who is in the call; **Join** at full width (**Start call**); the one line.
+    7 controls (×, three buttons, two rows, Join) and 5 lines (the title, the place, the word of the meter, who is in it, the
+    line). On an iPhone the Audio settings sheet says "Use your phone's volume buttons." (Call audio).
+  - **It starts as last time** (C-86): the camera and the microphone are on if they were last turned on here and the browser already
+    allows them (the Permissions API says `granted` for that device); otherwise, and the very first time, both are off, opening the
+    preview asks nothing, and turning one on asks the browser then. The camera button says what it does ("Camera off · turn on");
+    when the browser refuses a device, the same quiet line the strip uses sits under the row (it is the one line that can be a fifth).
+    The meter listens only while the microphone is on; off, its bar is empty and its word is "Off".
+  - **Keys.** Focus starts on **Join**. **Enter** joins unless a select or a menu is open (then it chooses); **Escape** is Cancel (it
+    closes an open select or settings first). Every control is reachable by Tab and has a name; the meter is an image named
+    "Microphone level: Speaking" and its word is its text alternative, as in Audio settings.
+  - **Cancel, Escape, ×, or the header's Join pressed again** close it, stop the camera and the microphone (the browser's recording
+    mark goes off), and tell nobody anything. **Join** publishes these same tracks: no second prompt and no new capture; a camera
+    with a background is published only after its first processed frame, so the plain picture is never sent. For a Call, the call
+    starts, and its notices go out, only on **Start call**.
+  - **Words.** "Join the call", "Start a call", "Start call", "Nothing is sent until you join.", "Jonas and Maria are in the call · 12 min",
+    "Jonas and Maria can join", "Background: Blur", "Speaking", "Quiet", "Off", "Cancel".
 - **⋯ with calls.** Further calls of the space are rows "Join · Kai · at “Order sensors”" (dot first), and **Start a
   call here** starts a separate call at the place open. Starting from the conversation joins the space's call instead.
 - **The strip's place** is the button it always was; a call of the space reads "Call in Gesture lamp" with no kind

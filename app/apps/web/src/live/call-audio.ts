@@ -184,7 +184,7 @@ export class CallAudio {
   }
 
   /** Options for capturing the microphone with what the person chose. A restart always names a device, or LiveKit drops the rest. */
-  private captureOptions(restart = false): AudioCaptureOptions {
+  captureOptions(restart = false): AudioCaptureOptions {
     const { micId, echoCancellation, noiseSuppression, autoGain } = this.prefs;
     const options: AudioCaptureOptions = { echoCancellation, noiseSuppression, autoGainControl: autoGain };
     if (micId) options.deviceId = { exact: micId };
@@ -268,11 +268,25 @@ export class CallAudio {
   }
 
   private async restartMic() {
-    const track = this.mic;
-    if (!track) return;
+    if (this.mic) await this.restartCapture(this.mic);
+  }
+
+  /** A capture restarts with what the person chose now; a device that cannot start gives way to the default one. The preview's microphone (#1706) uses it too. */
+  async restartCapture(track: LocalAudioTrack): Promise<void> {
     try { await track.restartTrack(this.captureOptions(true)); return; } catch { /* the default device is tried next */ }
     this.forgetMic('That microphone could not start. Flux uses the default microphone.');
     try { await track.restartTrack(this.captureOptions(true)); } catch { /* the track's own ending tells the person */ }
+  }
+
+  /**
+   * A level meter on a capture someone else holds, the preview's microphone (#1706): the same measure as the settings' meter and independent
+   * of it, so the preview's meter runs while the settings open and close. `null` where the browser keeps the audio context suspended.
+   */
+  async levelOf(track: MediaStreamTrack): Promise<{ level(): number; close(): void } | null> {
+    const context = await this.runningContext();
+    if (!context) return null;
+    const tap = new LevelTap(context, track);
+    return { level: () => meterLevel(tap.rms(), this.prefs.micVolume), close: () => tap.close() };
   }
 
   // ---- Speakers or headphones and the volumes ----

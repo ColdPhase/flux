@@ -114,10 +114,10 @@ describe('service worker delivery', () => {
       }
     }
     walk(directory);
-    // The build leaves these out of the precache (ONLINE_ONLY in apps/web/build/service-worker-plugin.ts): the sign-in console's terminal and the call library.
+    // The build leaves these out of the precache (ONLINE_ONLY in apps/web/build/service-worker-plugin.ts): the sign-in console's terminal, the call library and the call's background (MediaPipe's WebAssembly, its model, Flux's pictures, #1708).
     // The PDF viewer page (C-60, #1350) is a build of its own after the app's (vite.pdf-viewer.config.ts), outside the offline shell: it shows only bytes the
     // download route hands it, which are never cached, so offline it has nothing to show, and every installed client would download PDF.js for nothing.
-    const onlineOnly = /^\/assets\/(?:SignInConsole|media)-[^/]+\.(?:js|css)$|^\/pdf-viewer\//;
+    const onlineOnly = /^\/assets\/(?:SignInConsole|media)-[^/]+\.(?:js|css)$|^\/assets\/mediapipe-[^/]+\/|^\/assets\/background-[^/]+\.(?:js|webp)$|^\/assets\/selfie_segmenter-[^/]+\.tflite$|^\/pdf-viewer\//;
     const expected = actual.filter((url) => !onlineOnly.test(url)).sort();
     assert.ok(actual.some((url) => /^\/assets\/SignInConsole-[^/]+\.js$/.test(url)), 'the online-only terminal is actually built');
     assert.ok(actual.some((url) => /^\/pdf-viewer\/assets\/.+\.js$/.test(url)), 'the online-only PDF viewer is actually built');

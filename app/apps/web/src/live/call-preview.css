@@ -1,0 +1,47 @@
+/* The preview before a call (#1706, C-86; drawn in docs/design/final/README.md, "A preview before every join"). Parts that exist (the camera
+   tile, the strip's device buttons, Select, Button, the level meter, the panel's rows and sheet) plus the few rules below. Tokens only. */
+
+/* Computer: the pane under the header, where the call view will be, as the stage is; the header and the strip stay usable. */
+.lv-prev { position: absolute; inset: 0; z-index: var(--z-scrim); display: flex; align-items: center; justify-content: center; padding: var(--s-6); overflow-y: auto; background: var(--bg); outline: none; }
+.lv-prev__in { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: center; gap: var(--s-8); width: min(1040px, 100%); }
+/* Under 980 px the two columns stack: your camera, then the column, at most 560 px wide. */
+@media (max-width: 980px) { .lv-prev__in { grid-template-columns: minmax(0, 560px); justify-content: center; } }
+/* The picture is the call view's tile (live.css), here a plain 16:9 picture as wide as its place. */
+.lv-prev__cam, .lv-camera__pic { width: 100%; aspect-ratio: 16 / 9; flex: none; }
+.lv-prev__cam.is-off, .lv-camera__pic.is-off { background: var(--sub); }
+.lv-prev__face, .lv-camera__off { position: absolute; inset: 0; display: grid; place-items: center; }
+.lv-prev__col { position: relative; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.lv-prev__place { margin: 0; font-size: var(--fs-xl); line-height: var(--lh-tight); font-weight: 600; color: var(--t1); overflow-wrap: anywhere; }
+.lv-prev__who { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); line-height: 1.4; color: var(--t2); }
+.lv-prev__faces { display: inline-flex; flex: none; }
+.lv-prev__faces > * + * { margin-left: -4px; }
+.lv-prev__row { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.lv-prev__anchor { position: relative; }
+.lv-prev__select { flex: 1; min-width: 0; width: 100%; }
+/* The microphone's select is the button that opens Audio settings: it looks like the other selects and shows the chosen device's name. */
+.lv-prev__mic { cursor: pointer; }
+.lv-prev__mic[aria-expanded="true"] .ui-select__chev { transform: rotate(180deg); }
+/* The background's row: its icon where the device buttons are, and "Background:" before the choice (spoken by the select's name instead). */
+.lv-prev__icon { display: inline-grid; place-items: center; width: var(--ctl); height: var(--ctl); flex: none; color: var(--t3); }
+.lv-prev__bg .ui-select__value::before { content: "Background: "; content: "Background: " / ""; color: var(--t3); }
+.lv-prev__plain { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--t3); }
+.lv-prev__meter { padding-left: calc(var(--ctl) + var(--s-2)); }
+.lv-prev__acts { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }
+.lv-prev__line { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--t3); }
+.lv-prev__problem { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--t2); }
+.lv-prev__problem svg { flex: none; margin-top: 3px; }
+/* The Audio settings popover opens under the microphone's row, aligned with it. */
+.lv-pop.lv-pop--prev { left: 0; right: auto; }
+
+/* Phone: one full-height sheet; the camera, a row of 44 px buttons, the meter, a two-row list, who is in the call, Join. */
+.ui-overlay--bottom .ui-overlay__surface.lv-prev-sheet { inset: 0; height: 100%; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); overflow-y: auto; overscroll-behavior: contain; }
+.lv-prev__sheet { min-height: 100%; }
+.lv-prev__body { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-4); }
+.lv-prev__buttons { display: flex; align-items: center; justify-content: center; gap: var(--s-4); }
+.lv-prev__buttons .lv-dev, .lv-prev__switch { width: 44px; height: 44px; }
+.lv-prev__list { list-style: none; margin: 0; padding: 0; }
+.lv-prev__list .lv-audio-row { margin: 0; padding: var(--s-2) 0; }
+.lv-prev__list li + li { border-top: 1px solid var(--line); }
+.lv-prev__sheet .lv-prev__acts .ui-btn { width: 100%; }
+.lv-prev__sheet .lv-prev__line { text-align: center; }
+.lv-prev__sheet .lv-prev__meter { padding-left: 0; }

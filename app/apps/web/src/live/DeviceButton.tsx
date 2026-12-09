@@ -2,14 +2,14 @@ import { Icon, Spinner, type IconName } from '../ui';
 import type { LiveValue } from './LiveProvider';
 import type { DeviceKind, DeviceStatus } from './media';
 
-const DEVICE: Record<DeviceKind, { on: IconName; off: IconName; name: string }> = {
+export const DEVICE: Record<DeviceKind, { on: IconName; off: IconName; name: string }> = {
   mic: { on: 'mic', off: 'mic-off', name: 'Microphone' },
   camera: { on: 'video', off: 'video-off', name: 'Camera' },
   screen: { on: 'screen', off: 'screen', name: 'Screen' },
 };
 
 /** What a device button says: never "on" unless it is really captured and published. */
-function deviceLabel(kind: DeviceKind, status: DeviceStatus, sending: boolean) {
+export function deviceLabel(kind: DeviceKind, status: DeviceStatus, sending: boolean) {
   const name = DEVICE[kind].name;
   if (status.state === 'starting') return `${name} is starting`;
   if (sending) return kind === 'screen' ? 'Stop sharing your screen' : `${name} on · turn off`;

@@ -28,7 +28,7 @@ describe('the policy a page gets', () => {
     const policy = documentPolicy({ publicOrigin: 'https://flux.example.com', scriptHashes: ['sha256-AAA='] });
     assert.equal(policy, [
       "default-src 'self'",
-      "script-src 'self' 'sha256-AAA='",
+      "script-src 'self' 'sha256-AAA=' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self'",
@@ -43,7 +43,7 @@ describe('the policy a page gets', () => {
       "frame-ancestors 'none'",
     ].join('; '));
     const parsed = directives(policy);
-    assert.deepEqual(parsed.get('script-src'), ["'self'", "'sha256-AAA='"], "scripts: no 'unsafe-inline', no 'unsafe-eval', no wildcard, no https:");
+    assert.deepEqual(parsed.get('script-src'), ["'self'", "'sha256-AAA='", "'wasm-unsafe-eval'"], "scripts: WebAssembly may compile (C-86); no 'unsafe-inline', no 'unsafe-eval', no wildcard, no https:");
     for (const [name, values] of parsed) {
       assert.ok(!values.includes('*') && !values.includes('http:') && !values.includes('https:'), `${name} names no wildcard or scheme`);
       if (name !== 'style-src') assert.ok(!values.includes("'unsafe-inline'"), `${name} allows no inline code`);
@@ -61,8 +61,8 @@ describe('the policy a page gets', () => {
     const shipped = documentPolicy({ publicOrigin: 'https://flux.example.com', scriptHashes: ['sha256-AAA='], reportUri: '/api/v1/test/csp-reports' });
     const enforced = documentPolicy({ publicOrigin: 'https://flux.example.com', scriptHashes: ['sha256-AAA='], allowEval: true });
     assert.equal(enforced.replace(" 'unsafe-eval'", ''), documentPolicy({ publicOrigin: 'https://flux.example.com', scriptHashes: ['sha256-AAA='] }));
-    assert.ok(!shipped.includes('unsafe-eval'));
-    assert.match(enforced, /script-src 'self' 'sha256-AAA=' 'unsafe-eval';/);
+    assert.ok(!shipped.includes("'unsafe-eval'"));
+    assert.match(enforced, /script-src 'self' 'sha256-AAA=' 'wasm-unsafe-eval' 'unsafe-eval';/);
   });
 
   test('a test deployment adds the report address; the policy of an install has none', () => {
@@ -105,7 +105,7 @@ describe('what the server sends', () => {
       if (testDeployment) assert.equal(policy.replace(" 'unsafe-eval'", ''), shipped.replace(/; report-uri \S+$/, ''), 'the enforced policy is the shipped one plus eval');
       else assert.equal(response.headers.get('content-security-policy-report-only'), null, 'an install sends no report-only policy');
       const script = directives(shipped).get('script-src') ?? [];
-      assert.ok(script.includes("'self'") && !script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'"), shipped);
+      assert.ok(script.includes("'self'") && script.includes("'wasm-unsafe-eval'") && !script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'"), shipped);
       const hashes = inlineScriptHashes(text);
       assert.ok(hashes.length > 0, 'the page has an inline script to hash');
       assert.deepEqual(script.filter((value) => value.startsWith("'sha256-")), hashes.map((hash) => `'${hash}'`), 'the policy hashes exactly the page\'s inline scripts');

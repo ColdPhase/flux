@@ -12,10 +12,17 @@ import type { Plugin, ResolvedConfig } from 'vite';
 /**
  * Chunks that only work online are not precached: the Claude Code sign-in console's terminal (F-022
  * T4) needs a live connection to the runtime, and a call's media client (livekit, 427 KB raw) cannot run without one, so every
- * installed client would download them for nothing (#850 AC-4). The PDF viewer page (`/pdf-viewer/`, C-60) is online-only for the same reason and
+ * installed client would download them for nothing (#850 AC-4); a call's background blur (MediaPipe's WebAssembly, #1708) the same. The PDF viewer page (`/pdf-viewer/`, C-60) is online-only for the same reason and
  * never reaches this list: it is a build of its own after this one (vite.pdf-viewer.config.ts), and it shows only bytes the uncached download route gives it.
  */
-export const ONLINE_ONLY = [/^assets\/SignInConsole-[^/]+\.(js|css)$/, /^assets\/media-[^/]+\.(js|css)$/];
+export const ONLINE_ONLY = [
+  /^assets\/SignInConsole-[^/]+\.(js|css)$/,
+  /^assets\/media-[^/]+\.(js|css)$/,
+  // The call's background blur (C-86, #1708): MediaPipe's 9.4 MB WebAssembly and loader, its model and Flux's pictures. Loaded when a background is first chosen.
+  /^assets\/mediapipe-[^/]+\//,
+  /^assets\/background-[^/]+\.(js|webp)$/,
+  /^assets\/selfie_segmenter-[^/]+\.tflite$/,
+];
 
 export function fluxServiceWorker(source = 'src/pwa/sw.js', onlineOnly: RegExp[] = ONLINE_ONLY): Plugin {
   let config: ResolvedConfig;

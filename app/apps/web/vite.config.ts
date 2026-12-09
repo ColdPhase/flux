@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { fluxMediapipe } from './build/mediapipe-plugin.js';
 import { fluxPrecompress } from './build/precompress-plugin.js';
 import { fluxServiceWorker } from './build/service-worker-plugin.js';
 
@@ -9,7 +10,7 @@ import { fluxServiceWorker } from './build/service-worker-plugin.js';
 const devApi = process.env.FLUX_DEV_API_URL;
 
 export default defineConfig({
-  plugins: [fluxServiceWorker(), fluxPrecompress()],
+  plugins: [fluxMediapipe(), fluxServiceWorker(), fluxPrecompress()],
   build: {
     modulePreload: {
       // A failed dynamic JS modulepreload can poison WebKit's resource cache even across reload

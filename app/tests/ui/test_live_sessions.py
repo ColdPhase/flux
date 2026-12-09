@@ -26,6 +26,7 @@ from urllib.parse import unquote
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
+from call_preview import confirm_preview, preview
 from contrast import MEASURE
 
 from project_views import project_view
@@ -289,6 +290,7 @@ class LiveBase(unittest.TestCase):
         cannot start, and the real button is not there). The strip is there at once; it reads Live when the connection is made (#1304)."""
         header = page.locator("header.top, header.phead")
         header.get_by_role("button", name="Call", exact=True).and_(header.locator(".lv-entry__btn:not(.lv-entry__btn--why)")).click()
+        confirm_preview(page)
         expect(self.bar(page)).to_be_visible(timeout=10000)
         expect(self.bar(page).get_by_role("status").first).to_contain_text("Live", timeout=30000)
 
@@ -517,6 +519,7 @@ class LiveJourney(LiveBase):
         expect(row).to_be_focused()
         folded.keyboard.press("Escape")
         page.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(page)
         expect(self.bar(page)).to_be_visible()
         expect(self.bar(page).locator(".lv-where")).to_contain_text("Loan rules")
         # A phone has Call in its row from 360 px and under it in More; under 360 px the Join row is Call's, after Search.
@@ -585,6 +588,7 @@ class LiveJourney(LiveBase):
         small.keyboard.press("Escape")
         # Joining from Tasks is the same call, named by the space.
         tabs["Tasks"].locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(tabs["Tasks"])
         expect(self.bar(tabs["Tasks"]).locator(".lv-where")).to_have_text("Call in Seed swap")
         expect(self.bar(tabs["Tasks"]).locator(".lv-face")).to_have_count(2)
         expect(bar.locator(".lv-face")).to_have_count(2)
@@ -617,6 +621,7 @@ class LiveJourney(LiveBase):
         views_at = lambda: header.locator(".top__views").bounding_box()["x"]
         before = views_at()
         header.get_by_role("button", name="Call", exact=True).and_(header.locator(".lv-entry__btn:not(.lv-entry__btn--why)")).click()
+        confirm_preview(kai)
         clicked = time.monotonic()
         bar = self.bar(kai)
         expect(bar).to_be_visible(timeout=3000)
@@ -755,6 +760,7 @@ class LiveJourney(LiveBase):
         # She is where the call is read: the space's header carries Join.
         ada.goto(f"/projects/{pid}")
         ada.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(ada)
         expect(self.bar(ada).locator(".lv-where")).to_have_text("Call in Repair cafe")
         expect(bar.get_by_role("status").filter(has_text="Nobody joined")).to_have_count(0)
 
@@ -832,6 +838,7 @@ class LiveJourney(LiveBase):
         expect(line.get_by_role("button", name="Join")).to_be_visible()
         shot(ada, "live-desktop-1440-call-line-running")
         line.get_by_role("button", name="Join").click()
+        confirm_preview(ada)
         expect(self.bar(ada).locator(".lv-where")).to_have_text("Call in Sewing circle")
         expect(line.get_by_role("button", name="Join")).to_have_count(0)
         for leaver in (ada, nia):
@@ -861,6 +868,7 @@ class LiveJourney(LiveBase):
         jonas = self.page("jonas")
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         composer = jonas.get_by_label("Write a message", exact=True)
         composer.click()
@@ -944,6 +952,7 @@ class LiveJourney(LiveBase):
         self.call(nia)
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         ntabs = nia.get_by_role("navigation", name="Space views")
         jtabs = jonas.get_by_role("navigation", name="Space views")
@@ -1113,6 +1122,7 @@ class LiveJourney(LiveBase):
         self.call(kai)
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         # Jonas types, so the stage stays shut and the line is the way to the screen (F-041).
         composer = jonas.get_by_label("Write a message", exact=True)
@@ -1218,6 +1228,7 @@ class LiveJourney(LiveBase):
             expect(jonas.locator("header.top").get_by_role("button", name="Join", exact=True)).to_be_visible()
             jonas.evaluate(RECORD_LIVE)
             jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            confirm_preview(jonas)
             expect(self.bar(jonas).get_by_role("status").first).to_contain_text("Live", timeout=30000)
             expect(nobody).to_have_count(0, timeout=10000)
             jonas.wait_for_function("() => window.__liveAt !== null")
@@ -1244,6 +1255,7 @@ class LiveJourney(LiveBase):
         for key in (*order, "ada"):
             pages[key].goto(f"/projects/{pid}")
             pages[key].locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            confirm_preview(pages[key])
             expect(self.bar(pages[key]).get_by_role("status").first).to_contain_text("Live", timeout=30000)
         for page in (nia, *pages.values()):
             expect(self.bar(page).locator(".lv-face")).to_have_count(5, timeout=20000)
@@ -1299,6 +1311,7 @@ class LiveJourney(LiveBase):
         self.call(nia)
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
@@ -1360,6 +1373,7 @@ class LiveJourney(LiveBase):
         self.call(nia)
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         nia.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Wiki")).click()
         expect(nia.get_by_role("heading", name=SHOWN_DOC, level=2)).to_be_visible()
@@ -1420,11 +1434,13 @@ class LiveJourney(LiveBase):
         for key, page in (("jonas", jonas), ("kai", kai)):
             page.goto(f"/projects/{pid}")
             page.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+            confirm_preview(page)
             expect(self.bar(page).get_by_role("status").first).to_contain_text("Live", timeout=30000)
             joined[key] = page
         ada = self.page("ada")
         ada.goto(f"/projects/{pid}")
         ada.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(ada)
         expect(self.bar(ada).locator(".lv-face")).to_have_count(4, timeout=20000)
         for page in (nia, jonas):
             self.bar(page).get_by_role("button", name=re.compile("^Camera off")).click()
@@ -1573,6 +1589,7 @@ class LiveJourney(LiveBase):
         jonas = self.page("jonas")
         jonas.goto(f"/projects/{pid}")
         jonas.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas).locator(".lv-face")).to_have_count(2)
         self.bar(nia).get_by_role("button", name=re.compile("^Microphone off")).click()
         expect(self.bar(nia).get_by_role("button", name=re.compile("^Microphone on"))).to_be_visible()
@@ -1630,6 +1647,9 @@ class LiveJourney(LiveBase):
 
         # AC-1: one action, no wizard, no device prompt.
         start.click()
+        # The call is made, and its notices go out, at the preview's Start call (#1706): until then nothing is sent and no device is asked for.
+        expect(preview(nia)).to_be_visible()
+        confirm_preview(nia)
         bar = self.bar(nia)
         expect(bar.get_by_role("status").first).to_contain_text("Live")
         expect(bar.get_by_role("button", name=re.compile(re.escape(TASK)))).to_be_visible()
@@ -1689,6 +1709,7 @@ class LiveJourney(LiveBase):
         expect(card.get_by_role("button", name="Reply in text")).to_be_visible()
         shot(jonas, "live-desktop-1440-invitation")
         card.get_by_role("button", name="Join").click()
+        confirm_preview(jonas)
         jbar = self.bar(jonas)
         expect(jbar.get_by_role("status").first).to_contain_text("Live")
         self.assertEqual(jonas.evaluate("window.__live.gum + window.__live.gdm"), 0, "joining requests no device")
@@ -1838,6 +1859,7 @@ class LiveJourney(LiveBase):
         ada.goto(f"/projects/{self.ids['project']}/docs/{self.ids['doc']}")
         expect(ada.get_by_role("heading", name=DOC, level=2)).to_be_visible()
         ada.locator("header.top, header.phead").get_by_role("button", name="Call").click()
+        confirm_preview(ada)
         expect(self.bar(ada).get_by_role("button", name=re.compile(re.escape(DOC)))).to_be_visible()
 
         pages = {"ada": ada}
@@ -1849,6 +1871,7 @@ class LiveJourney(LiveBase):
             join = page.locator("header.top, header.phead").get_by_role("button", name="Join")
             expect(join).to_be_visible()
             join.click()
+            confirm_preview(page)
             expect(self.bar(page).get_by_role("status").first).to_contain_text("Live")
             pages[who] = page
         for page in pages.values():
@@ -1989,10 +2012,12 @@ class LiveJourney(LiveBase):
         nia = self.page("nia")
         self.open_conversation(nia)
         nia.locator("header.top, header.phead").get_by_role("button", name="Call").click()
+        confirm_preview(nia)
         expect(self.bar(nia)).to_be_visible()
         phone = self.page("jonas", phone=True)
         self.open_conversation(phone)
         phone.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        confirm_preview(phone)
         bar = self.bar(phone)
         expect(bar.locator(".lv-where")).to_be_visible()
         # One compact row in the flow: the composer stays visible and above the fold.
@@ -2080,6 +2105,7 @@ class LiveJourney(LiveBase):
         tablet = self.page("kai", viewport=TABLET)
         self.open_conversation(tablet)
         tablet.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        confirm_preview(tablet)
         expect(self.bar(tablet).locator(".lv-where")).to_be_visible()
         overflow = tablet.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         self.assertLessEqual(overflow, 0, "no horizontal overflow on the tablet")
@@ -2093,6 +2119,7 @@ class LiveJourney(LiveBase):
         page = self.page("ada", reduced=True)
         page.goto(self.task_url())
         page.locator("#details").get_by_role("button", name=re.compile("^(Call|Join)")).click()
+        confirm_preview(page)
         bar = self.bar(page)
         expect(bar.get_by_role("status").first).to_contain_text("Live")
         self.assertIn(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--dur-in').trim()"), ("0ms", "0s"))

@@ -50,8 +50,8 @@ export function joinWords(session: LiveSession, opts: { who: string | null; plac
 }
 
 /**
- * “Call” where the work is (#59 §1; one name for a call, #1424): one action starts a call at the current task, doc or the space (from its
- * conversation, F-041), joins it with every device off and tells the space's people. Any call of the space with someone in it turns the
+ * “Call” where the work is (#59 §1; one name for a call, #1424): one action opens the preview of a call at the current task, doc or the space (from its
+ * conversation, F-041), and its Start call starts it and tells the space's people (#1706). Any call of the space with someone in it turns the
  * header's Call into Join wherever the person is in the space (#1230): the one at this place first, else the newest elsewhere.
  */
 export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
@@ -146,8 +146,10 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   const present = target ? (target.participants ?? []).map((p) => p.userId).filter((id) => id !== live.meId) : [];
   const label = target ? joinWords(target, { who: whoIsIn(target, nameOf, live.meId), place: awayLabel, away: target === away }) : 'Call';
 
+  // Join and Call open the preview (#1706); the header's button, pressed again, closes it.
   const act = () => {
-    if (target && target === away) void live.join(away, awayAnchor(away, awayLabel, shell?.project));
+    if (variant === 'header' && live.preview) live.cancelPreview();
+    else if (target && target === away) void live.join(away, awayAnchor(away, awayLabel, shell?.project));
     else if (target) void live.join(target, anchor ?? undefined);
     else if (anchor) void live.start(anchor);
   };
@@ -155,7 +157,7 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   if (variant === 'more') return (
     <button type="button" role="menuitem" className="newmenu__item top__more-narrow lv-now" data-more-row aria-describedby={noteId} onClick={() => { onAction?.(); act(); }}>
       {joinable ? <LiveDot on /> : <Icon name="call" size={16} />}<span className="lv-now__t">{joinable ? label : 'Call'}</span>
-      <span id={noteId} className="ui-vh">{joinable ? 'Microphone and camera stay off.' : `Call about this ${word}. ${audience}.`}</span>
+      <span id={noteId} className="ui-vh">{joinable ? 'A preview first. Nothing is sent until you join.' : `Call about this ${word}. ${audience}.`}</span>
     </button>
   );
 
@@ -163,7 +165,7 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
     return (
       <div className="lv-inline">
         <Button variant={joinable ? 'primary' : 'secondary'} icon="together" busy={busy} onClick={act} aria-describedby={noteId}>{joinable ? (present.length ? `Join ${namesLine(present, nameOf, live.meId)}` : 'Join the call') : label}</Button>
-        <p id={noteId} className="lv-inline__note">{joinable ? `${present.length ? 'Live now · ' : ''}microphone and camera stay off until you turn them on` : `${audience} · nothing turns on until you choose`}</p>
+        <p id={noteId} className="lv-inline__note">{joinable ? `${present.length ? 'Live now · ' : ''}a preview first, nothing is sent until you join` : `${audience} · a preview first, nothing is sent until you start`}</p>
       </div>
     );
   }
@@ -172,13 +174,13 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   return (
     <span className="lv-entry">
       <Button variant={joinable ? 'primary' : 'quiet'} icon={joinable ? undefined : 'call'} busy={busy} className={`lv-entry__btn${joinable ? ' lv-entry__btn--join' : ''}`}
-        onClick={act} data-tip={joinable ? `${label}. Microphone and camera stay off.` : `${audience}. Nothing turns on until you choose.`} aria-describedby={noteId}
+        onClick={act} data-tip={joinable ? label : `${audience}. A preview first.`} aria-describedby={noteId} aria-expanded={live.preview ? true : undefined}
         aria-label={joinable ? 'Join' : 'Call'}>
         {joinable ? <LiveDot on /> : null}
         {joinable && present.length ? <span className="lv-faces" aria-hidden="true">{present.slice(0, 2).map((id) => <Avatar key={id} name={nameOf(id)} id={id} size="sm" />)}</span> : null}
         <span className="lv-entry__label">{joinable ? 'Join' : 'Call'}</span>
       </Button>
-      <span id={noteId} className="ui-vh">{joinable ? `${label}. Microphone and camera stay off.` : `Call about this ${word}. ${audience}. Nothing turns on until you choose.`}</span>
+      <span id={noteId} className="ui-vh">{joinable ? `${label}. A preview first: nothing is sent until you join.` : `Call about this ${word}. ${audience}. A preview first: nothing is sent until you start.`}</span>
     </span>
   );
 }

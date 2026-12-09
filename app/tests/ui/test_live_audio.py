@@ -31,6 +31,7 @@ from pathlib import Path
 
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from call_preview import confirm_preview, preview
 from test_app_shell import DESKTOP, ORIGIN, PHONE, shot
 from test_live_sessions import INSTRUMENT, LIVE, LiveBase, PEOPLE
 
@@ -197,9 +198,11 @@ class LiveAudio(LiveBase):
     def start_call(self, nia: Page, jonas: Page) -> None:
         self.open_conversation(nia)
         nia.locator("header.top, header.phead").get_by_role("button", name="Call").click()
+        confirm_preview(nia)
         expect(self.bar(nia)).to_be_visible()
         self.open_conversation(jonas)
         jonas.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        confirm_preview(jonas)
         expect(self.bar(jonas)).to_be_visible()
         expect(self.bar(nia).locator(".lv-face")).to_have_count(2)
 
@@ -402,10 +405,15 @@ class LiveAudio(LiveBase):
         nia.reload()
         self.open_conversation(nia)
         nia.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        # The preview starts the microphone as it was last time (it was on, and the browser already allows it), with the remembered device; Join then
+        # publishes that same capture and asks the browser for nothing more (#1706).
+        pane = preview(nia)
+        expect(pane.get_by_role("button", name=re.compile("^Microphone on"))).to_be_visible()
+        self.assertEqual(nia.evaluate("window.__audio.gum.length"), 1, "the preview captured the microphone once")
+        confirm_preview(nia)
         expect(self.bar(nia)).to_be_visible()
-        self.assertEqual(nia.evaluate("window.__audio.gum.length"), 0, "joining again captures nothing")
-        self.bar(nia).get_by_role("button", name=re.compile("^Microphone off")).click()
         expect(self.bar(nia).get_by_role("button", name=re.compile("^Microphone on"))).to_have_attribute("aria-pressed", "true")
+        self.assertEqual(nia.evaluate("window.__audio.gum.length"), 1, "joining captures nothing again")
         started = json.loads(nia.evaluate("window.__audio.gum.at(-1)"))
         self.assertEqual(started["deviceId"], {"exact": "fake-mic-b"}, "the remembered microphone starts")
         self.assertEqual((started["echoCancellation"], started["noiseSuppression"], started["autoGainControl"]), (False, False, False))
@@ -438,6 +446,7 @@ class LiveAudio(LiveBase):
         self.open_conversation(nia)
         # The call of the first test may still be joinable for a moment after everyone left: Join then, Call otherwise.
         nia.locator("header.top, header.phead").get_by_role("button", name=re.compile("^(Call|Join)$")).click()
+        confirm_preview(nia)
         expect(self.bar(nia)).to_be_visible()
 
         # An Android-sized phone (Chromium): ⋯ opens the sheet, its Audio settings row opens the same settings as a sheet, with the
@@ -445,6 +454,7 @@ class LiveAudio(LiveBase):
         ada = self.page("ada", phone=True)
         self.open_conversation(ada)
         ada.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        confirm_preview(ada)
         expect(self.bar(ada)).to_be_visible()
         expect(self.bar(ada).get_by_role("button", name="Audio settings")).to_have_count(0)
         self.bar(ada).get_by_role("button", name="Call details and more").click()
@@ -467,6 +477,7 @@ class LiveAudio(LiveBase):
         jonas = self.ios_page("jonas")
         self.open_conversation(jonas)
         jonas.locator("header.top, header.phead").get_by_role("button", name="Join").click()
+        confirm_preview(jonas)
         bar = self.bar(jonas)
         expect(bar).to_be_visible()
         expect(bar.get_by_role("button", name="Audio settings")).to_have_count(0)
@@ -525,9 +536,11 @@ class LiveAudio(LiveBase):
         jonas = self.page("jonas")
         self.open_conversation(nia)
         nia.locator("header.top, header.phead").get_by_role("button", name=re.compile("^(Call|Join)$")).click()
+        confirm_preview(nia)
         expect(self.bar(nia)).to_be_visible()
         self.open_conversation(jonas)
         jonas.locator("header.top, header.phead").get_by_role("button", name=re.compile("^(Call|Join)$")).click()
+        confirm_preview(jonas)
         expect(self.bar(jonas)).to_be_visible()
         self.bar(nia).get_by_role("button", name=re.compile("^Microphone off")).click()
         expect(self.bar(nia).get_by_role("button", name=re.compile("^Microphone on"))).to_have_attribute("aria-pressed", "true")
