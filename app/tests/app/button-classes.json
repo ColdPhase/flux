@@ -103,7 +103,8 @@
         "photo-viewer__close",
         "photo-viewer__prev",
         "photo-viewer__next",
-        "agentlive__stop"
+        "agentlive__stop",
+        "wd-owner__x"
       ]
     },
     "shell": {
