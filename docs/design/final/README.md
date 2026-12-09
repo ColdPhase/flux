@@ -2539,7 +2539,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 - **Checklist** (C-89, [#1692](https://github.com/ColdPhase/flux/issues/1692); founder direction, Hubert, 2026-12-08, mockup boards 2 and 6): it replaces "Done when", which
   Flux never checked off. The panel's **Checklist** section sits between the rows and the subtasks. Its heading reads "Checklist" with "3 of 5" in `--t3` and a
   thin progress bar (4 px, at most 120 px, `--hov` track, `--t1` fill) after it; with no items the section is one quiet line, **+ Add an item**. Each item is a row of
-  28 px (40 px on the phone) with a 16 px checkbox (20 px on the phone, 6 px radius, `--line2` edge; ticked, a `--inv` fill with a check) and its text: **a tap or
+  28 px (44 px on the phone, a finger's width) with a 16 px checkbox (20 px on the phone, 6 px radius, a `--t3` edge, which is the 3:1 a control's edge needs against the page, where `--line2` is not; ticked, a `--inv` fill with a check) and its text: **a tap or
   Space on the box ticks it**, and a ticked item reads in `--t2` with **who ticked it** at the right in `--t3` ("Jonas", "Ada's Planner"; the phone shows it in the
   box's name for a screen reader, not in the row). The text is edited where it is read: a click (a tap) on it opens a one-line field with its
   words, Enter saves, Esc cancels, leaving the field saves; with the field open a **×** at the right ("Delete item") removes the item, and on the computer the same × shows

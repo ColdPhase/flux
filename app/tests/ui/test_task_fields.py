@@ -14,6 +14,7 @@ Real records through the API; Chromium and WebKit (FLUX_UI_BROWSER). Synthetic c
 from __future__ import annotations
 
 import re
+import time
 import unittest
 import uuid
 
@@ -94,7 +95,12 @@ class TaskFields(unittest.TestCase):
 
     def settled(self, read, want):
         """What the server holds once the panel's request has landed (the panel shows a change at once, then saves it)."""
-        expect.poll(read).to_equal(want)
+        deadline = time.monotonic() + 10
+        found = read()
+        while found != want and time.monotonic() < deadline:
+            time.sleep(0.2)
+            found = read()
+        self.assertEqual(found, want)
 
     def discussion_lines(self, task):
         return len(api(self.ctx["ada"], "GET", f"/api/v1/work/{task['id']}/discussion")["messages"])
@@ -380,7 +386,7 @@ class TaskFields(unittest.TestCase):
         # Recolour.
         card.get_by_role("button", name=re.compile(r"^Colour of Retired tags")).click()
         card.get_by_role("radio", name="Plum", exact=True).click()
-        expect.poll(lambda: [label["colour"] for label in api(ada, "GET", f"{self.root}/labels")["labels"] if label["name"] == "Retired tags"]).to_equal(["plum"])
+        self.settled(lambda: [label["colour"] for label in api(ada, "GET", f"{self.root}/labels")["labels"] if label["name"] == "Retired tags"], ["plum"])
         # Delete: asked once, and it goes from the task.
         card.get_by_role("button", name="Delete the label Retired tags", exact=True).click()
         ask = card.get_by_role("group", name="Delete Retired tags")
