@@ -4,6 +4,7 @@ import { PersonPhoto } from '../ui/Avatar';
 import { useLive } from './LiveProvider';
 import type { MediaPerson, VideoRef } from './media';
 import { LiveVideo } from './Video';
+import { SignalBars } from './SignalBars';
 import { bigOf, gridShape, newSpeakerClock, orderPeople, shortName, speakerOf, zoomStep } from './callview-model';
 import { canFullscreenCall, toggleCallFullscreen, useCallFullscreen } from './fullscreen';
 
@@ -182,14 +183,14 @@ export function CallView() {
 function PersonTile({ person, full, first, big, pinned, onPin, onUnpin }: {
   person: MediaPerson; full: string; first: string; big: boolean; pinned: boolean; onPin(): void; onUnpin(): void;
 }) {
-  const weak = person.quality === 'poor' || person.quality === 'lost';
+  // A weak connection is always the signal bars, and video that is not sent always the person's face, never a word (C-88).
   return (
-    <TileFrame k={person.userId} video={person.camera} mirror={person.local} speaking={person.speaking} big={big} face={<Face id={person.userId} name={full} />}
+    <TileFrame k={person.userId} video={person.camera?.paused ? null : person.camera} mirror={person.local} speaking={person.speaking} big={big} face={<Face id={person.userId} name={full} />}
       full={full} first={first} pinLabel={`Pin ${first === 'You' ? 'yourself' : first}, only for you`} pinned={pinned} onPin={onPin} onUnpin={onUnpin}
       marks={<>
         {person.screen ? <Icon name="screen" size={11} /> : null}
         {!person.mic ? <Icon name="mic-off" size={11} /> : null}
-        {weak ? <Icon name="bars" size={11} label="Weak connection" /> : null}
+        {person.weak ? <SignalBars size={12} label="Weak connection" /> : null}
       </>} />
   );
 }

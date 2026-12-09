@@ -322,6 +322,12 @@ describes what people see, the placement decisions and the screenshots.
   `AudioSettings.tsx` and `ParticipantVolume.tsx`. `app/tests/ui/test_live_audio.py` is live-only
   (`scripts/ci_test.sh <ref> live chromium test_live_audio`): its `AUDIO_INSTRUMENT` lists fake microphones and outputs,
   records every audio capture and `setSinkId` call, and measures the received power of a voice on the receiver.
+- Calls on a weak connection (#1700, decision C-88, [live media](live-media.md#weak-networks-1700-c-88-2026-12-08)):
+  `app/tests/ui/test_live_network.py` is live-only (`scripts/ci_test.sh <ref> live chromium test_live_network`; `FLUX_NET_CALIBRATE=1`
+  records the numbers and enforces nothing, `FLUX_NET_ONLY=a,b` runs only those profiles). The run starts one more container,
+  `net-weak` (`docker/compose.live.net.test.yaml`, `net_peer.py`): the weak participant's own computer, a Playwright server with
+  its own network, whose links `tc netem` shapes (egress, and ingress through an IFB device) and whose IP address the test can change.
+  The synthetic media is `net_media.py` (a speech-like sound that never goes silent, and a canvas screen of scrolling text).
 
 ## Reproducing this checkpoint
 

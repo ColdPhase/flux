@@ -569,8 +569,8 @@ reduce everyone to the same quality. LiveKit supplies
 but actual results depend on publication layers, codecs, clients and hardware.
 
 **Screen mode and a larger camera (agent decision, #63, 2026-10-31).** A shared screen
-is sent as **Sharp text** by default: up to 2560×1440 at 15 fps, one layer that keeps
-its resolution. ⋯ offers **Sharp text · Smooth motion** under "Share a window or screen"
+is sent as **Sharp text** by default: up to 2560×1440 at 15 fps, in three layers that keep
+their resolution (see "A weak connection" below). ⋯ offers **Sharp text · Smooth motion** under "Share a window or screen"
 (in the sharing line until C-79 moved it there, 2026-12-08); Smooth motion sends up to 1920×1080 at 60 fps (10 Mbit/s cap,
 frame rate kept over resolution), also one layer: with simulcast layers the browser's
 software encoder delivered about 12 fps at 1080p in the #63 simulation instead of 59.
@@ -581,6 +581,25 @@ a camera is a tile, and Pin makes one person big for the one who pins (C-87), so
 receiver asks for the 1080p layer only while it shows one big. During a
 screen share the people stay a side column. The controls appear only where they act (⋯, the
 camera tiles) and do not move other controls.
+
+**A weak connection (C-88, #1700, 2026-12-08).** The voice comes first; video gives way, and the call says so quietly.
+
+- **Voice.** The microphone is sent with LiveKit's speech preset (24 kbit/s) plus the redundant copy and silence suppression, not the
+  music preset (48 kbit/s); it is never paused. Targets, measured by `test_live_network`: at most 5 % concealed samples at 1 Mbit/s,
+  150 ms RTT and 2 % loss (profile a), 10 % at 500 kbit/s, 300 ms RTT, 5 % loss and 30 ms jitter (b) and on a 3G-like link (c); an
+  estimated one-way delay (RTT/2 plus the jitter buffer's delay per emitted sample) of at most 250 ms in a.
+- **Camera.** While the media server rates your connection poor or lost, your camera is not sent (its upstream pauses; the
+  capture and your own picture stay) and it is sent again 20 s after the last poor rating. Others see your face instead.
+- **A shared screen** (Sharp text) is sent in three layers: the capture at up to 3.5 Mbit/s, 1280×720 at up to 900 kbit/s and
+  15 fps, 320×180 at up to 150 kbit/s and 10 fps. A viewer on 500 kbit/s sees the screen at 5 fps or more with no stretch over 2 s
+  without a frame (profile b) and a viewer on a good link keeps the layer his tile asks for at the same frame rate. Layers nobody
+  watches are not encoded. While your own connection is weak, the screens you watch wait up to 0.8 s for a lost packet to come again
+  instead of dropping the frame and freezing (that screen is 0.8 s later on your screen only).
+- **Recovery.** After the link is lost for 5 s the sound is back within 3 s of its return; after an IP change the call is back within
+  5 s, with no action by anyone (profiles d and e). The client's own reconnection does this; no extra path.
+- **What people see** (design: [Calls](../design/final/README.md#calls)): one line only for you, "Your connection is weak — video
+  paused", and signal bars for the others on your face and in your tile's name chip. It follows LiveKit's connection quality; it
+  appears while it is poor or lost and goes by itself.
 
 Expose measured resolution, fps and a useful reason for degradation on demand.
 Record sender/receiver bitrate, jitter/loss, latency method, interruptions,
