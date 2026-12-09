@@ -153,7 +153,8 @@ release, named once as `ARG TZDATA_VERSION` in `docker/Dockerfile` and in `docke
   `timezoneTypes`, `windowsZones`) from `unicode-org/icu-data` at one commit, each checked by its sha256. `ICU_TIMEZONE_FILES_DIR` points
   ICU at them in the build/test image (`toolchain`) and in the image of the server, the worker and the agent runtime (`node-slim`);
   `process.versions.tz` then names the release. Nothing is patched: they are ICU's own files of that IANA release. The build fails when ICU
-  does not read them, and when Node's own data is not older than the release (it has caught up: delete the stage and the lines that copy it).
+  does not read them, and when Node's own data is not older than the release (it has caught up: the message names what to delete, the
+  stage, the lines that copy it and `ARG TZDATA_VERSION`, and `tests/test_tzdata_versions.py` then expects none of it).
 - **PostgreSQL.** The database image holds Debian's `tzdata` at the base image's release, so it changes only when the base's digest does; the
   build fails when that release is not `TZDATA_VERSION`.
 - **Bumping** to a new IANA release: `TZDATA_VERSION` in both files, the four files of

@@ -15,8 +15,8 @@ ARG TZDATA_VERSION=2026f
 # timezoneTypes, windowsZones: ICU's own, built by its project from the IANA release) from `ICU_TIMEZONE_FILES_DIR` before its own data, so
 # the pinned files below take its place, nothing patched: unicode-org/icu-data at the commit that added that release, each checked by its sha256
 # (little-endian, as both amd64 and arm64 are). `process.versions.tz` then names the release. The build fails (the RUN below) when ICU does not
-# read them, and when Node's own data has caught up (its release is not older than this one): then delete this stage and the lines that
-# copy it, so the files never hold Node back. Bumping: a new IANA release is a new `TZDATA_VERSION` here and in docker/database/Dockerfile,
+# read them, and when Node's own data has caught up (its release is not older than this one): then delete this stage, the lines that
+# copy it and this ARG (tests/test_tzdata_versions.py then expects none of them), so the files never hold Node back. Bumping: a new IANA release is a new `TZDATA_VERSION` here and in docker/database/Dockerfile,
 # the four files of its directory in icu-data (https://github.com/unicode-org/icu-data/tree/main/tzdata/icunew) with their hashes, and the
 # database's base image (its tzdata is held at the base's version).
 # Re-checked 2026-12-09: node:24-alpine is 24.23.0 (2026-11-30) and `node:26-alpine` 26.14.0, both 2026e; 2026f is on Node's `main`
@@ -34,7 +34,7 @@ USER node
 RUN own="$(env -u ICU_TIMEZONE_FILES_DIR node -p process.versions.tz)"; \
   test "$(node -p process.versions.tz)" = "$TZDATA_VERSION" \
     || { echo "ICU does not read the time-zone files of $TZDATA_VERSION (it reports $(node -p process.versions.tz))" >&2; exit 1; }; \
-  node -e 'if (!(process.argv[1] < process.argv[2])) { console.error("Node already has time-zone data " + process.argv[1] + ": remove the tz-icu stage (#1338)"); process.exit(1); }' "$own" "$TZDATA_VERSION"
+  node -e 'if (!(process.argv[1] < process.argv[2])) { console.error("Node already has time-zone data " + process.argv[1] + ", not older than " + process.argv[2] + ": delete this tz-icu stage, every COPY --from=tz-icu and ENV ICU_TIMEZONE_FILES_DIR line and ARG TZDATA_VERSION from docker/Dockerfile (docs/development/containers.md, Time-zone data), so the files never hold Node back; if the release of Node is newer than " + process.argv[2] + ", move docker/database/Dockerfile to it too (#1338)"); process.exit(1); }' "$own" "$TZDATA_VERSION"
 
 # Flux's own native code, each built from its one C file in /native, never beneath a directory of the build context: on a host with
 # SELinux (Fedora, RHEL), `COPY . .` carries the checkout's labels into the image (a checkout in a home directory: user_home_t), a file
