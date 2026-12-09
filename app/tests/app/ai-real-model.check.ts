@@ -618,7 +618,11 @@ const scenarios: Record<string, Scenario> = {
       const expected = mayDo === 'act' ? 'done' : 'handed_back';
       results.push(
         check(`${mayDo}: the run completed`, 'outcome', row?.status === 'completed', { status: row?.status, endReason: row?.end_reason, line: line.line, text: line.text }),
-        check(`${mayDo}: the task ends ${expected}`, 'outcome', line.line === expected, line.line),
+        // C-89: the agent may now tick the task's checklist; with Ask me first a tick waits for its owner's OK, and then the line says so ("waiting for
+        // your OK") while the task is back with its owner all the same. Only ticks may be what waits; anything else is still a miss.
+        check(`${mayDo}: the task ends ${expected}${mayDo === 'ask' ? ' (or waits only for the owner\'s OK of the checklist items it ticked)' : ''}`, 'outcome',
+          line.line === expected || (mayDo === 'ask' && line.line === 'waiting_for_ok' && changes.some((change) => change.state === 'waiting')
+            && changes.filter((change) => change.state === 'waiting').every((change) => change.tool === 'flux_tick_checklist_item')), { line: line.line, waiting: changes.filter((change) => change.state === 'waiting').map((change) => change.tool) }),
         // AG-5: the agent takes the task (Doing while it works) and, off, marks it Done; on, it hands it back to its owner not done.
         check(`${mayDo}: the task was Doing while the agent worked on it`, 'outcome', statuses.has('in_progress'), [...statuses]),
         check(`${mayDo}: the task's status is ${mayDo === 'act' ? 'done, still the agent\'s' : 'not done, back with its owner'}`, 'outcome', mayDo === 'act'

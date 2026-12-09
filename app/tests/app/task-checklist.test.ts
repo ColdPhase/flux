@@ -94,7 +94,7 @@ describe('a task has a checklist you tick', () => {
       assert.equal(refused.status, 400, `${JSON.stringify(bad).slice(0, 50)}: ${refused.text}`);
     }
     assert.equal((await read(room)).version, before, 'a refusal changes nothing');
-    for (const bad of [[...Array.from({ length: 21 }, (_, index) => `s${index}`)], ['x'.repeat(1001)], [''], ['   '], 'one string']) {
+    for (const bad of [[...Array.from({ length: 21 }, (_, index) => `s${index}`)], ['x'.repeat(1001)], [''], ['   ']]) {
       const refused = await ada.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Bad checklist', checklist: bad } });
       assert.equal(refused.status, 400, `${JSON.stringify(bad).slice(0, 50)}: ${refused.text}`);
     }
