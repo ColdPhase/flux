@@ -981,50 +981,50 @@ other agents' suites during every run (load average in the result lines); number
 
 **Results** (before → after; Chromium, three participants; the "before" is a calibration run of the full profiles on the code of the
 branch's base with the same test files, so only the app code differs; the "after" is the enforced run on the branch head, which
-passed; both on 2026-12-09 at a host load average of 1.5 to 7; the result lines and logs are in the PR). Concealed samples are the
+passed; both on 2026-12-09 at a host load average of 3 to 7; the result lines and logs are in the PR). Concealed samples are the
 share of the received audio samples that the receiver made up; the delay is RTT/2 plus the jitter buffer's delay per emitted sample.
 
 | Profile | Weak participant hears: concealed samples | Estimated one-way delay (ms) | Ada hears him: concealed samples |
 | --- | --- | --- | --- |
-| a: 1 Mbit/s, 150 ms RTT, 2 % loss (voices, camera) | 0.1 % → 0.1 % | 115 → 116 | 0 % → 0.1 % |
-| a, a screen shared (recorded, not gated) | 0.6 % → 0 % | 295 → 256 | 0 % → 0 % |
-| b: 500 kbit/s, 300 ms RTT, 5 % loss, 30 ms jitter, a screen shared | 15 % → 0.4 % | 379 → 426 | 0.1 % → 0.6 % |
-| c: 3G-like, a screen shared | 6.1 % → 0 % | 440 → 355 | 0 % → 0 % |
+| a: 1 Mbit/s, 150 ms RTT, 2 % loss (voices, camera) | 0.1 % → 0 % | 115 → 116 | 0 % → 0.1 % |
+| a, a screen shared (recorded, not gated) | 0.6 % → 0.1 % | 295 → 285 | 0 % → 0 % |
+| b: 500 kbit/s, 300 ms RTT, 5 % loss, 30 ms jitter, a screen shared | 15 % → 0.2 % | 379 → 436 | 0.1 % → 0.2 % |
+| c: 3G-like, a screen shared | 6.1 % → 0 % | 440 → 332 | 0 % → 0 % |
 
 | Profile | Weak viewer: frames per second | Longest stretch without a frame (s) | Layer he gets (rows) | Strong viewer: frames per second | Layer he gets (rows) |
 | --- | --- | --- | --- | --- | --- |
-| clean, a screen shared | 15 → 14.3 | 0 → 0 | 1080 → 720 | 15 → 14.3 | 1080 → 720 |
-| a, a screen shared (recorded, not gated) | 0 → 0.9 | 29.5 → 11 | 1080 → 720 | 14.7 → 7.3 | 1080 → 720 |
-| b | 0 → 6.8 | 59.5 → 1 | 1080 → 180 | 14.6 → 14 | 1080 → 720 |
-| c (recorded, not gated) | 0 → 7.1 | 29.5 → 0.5 | 1080 → 180 | 14.5 → 14.4 | 1080 → 720 |
+| clean, a screen shared | 15 → 14.7 | 0 → 0 | 1080 → 720 | 15 → 14.7 | 1080 → 720 |
+| a, a screen shared (recorded, not gated) | 0 → 3.5 | 29.5 → 2 | 1080 → 720 | 14.7 → 14.5 | 1080 → 720 |
+| b | 0 → 6.3 | 59.5 → 1 | 1080 → 180 | 14.6 → 14.7 | 1080 → 720 |
+| c (recorded, not gated) | 0 → 7.5 | 29.5 → 0.5 | 1080 → 180 | 14.5 → 14.7 | 1080 → 720 |
 
 Before, a weak viewer's screen did not move at all in a, b and c: the one layer of 3.4 Mbit/s did not fit the link and the viewer had
 no frame for 30 to 60 s. The sound was already good in a without a screen (the first calibration runs, before the harness settled, read
 4 to 8 % concealed in a and b with a screen going; the settled harness reads 0.1 %), and it is b and the profiles with a screen where
-the change shows. The a-screen row moves between runs (the weak viewer 0.9, 4.4 and 5.4 fps in three enforced runs; the strong viewer
-7.3, 11.2 and 14.3 fps, the host's load at 7.3 in the lowest): a 1 Mbit/s link shared by a 900 kbit/s layer and the voices is the edge
+the change shows. The a-screen row moves between runs (the weak viewer 0.9, 3.5, 4.4 and 5.4 fps in four enforced runs; the strong viewer 7.3,
+11.2, 14.3 and 14.5 fps, the host's load at 7.3 in the lowest): a 1 Mbit/s link shared by a 900 kbit/s layer and the voices is the edge
 of what these layers can serve, and it is not a gate. Recovery (not changed): after the 5 s drop (d) the sound was back at the weak
 participant and at Ada within the half second the test samples at (0 s before, 0 s after); after the IP change (e) the weak
 participant heard again after 2 s → 1.5 s and Ada after 2 s → 2 s, and the strip said Live again after 2.5 s (the bar said
 "Reconnecting" 0.5 s after the switch), with no action.
 
 **The weak-connection notice** (profile b, enforced run): the line "Your connection is weak — video paused" appeared on Jonas's page,
-his face in the strip and the name chip of his tile showed the signal bars on Ada's and Nia's pages, and no tile said "Video paused";
-after the link recovered all of it was gone (the test waits up to 45 s for it to clear; it took 6 s to 25 s in the runs: the line stays 20 s after the last poor rating). **Observed limit:** the media server rates a
+his face in the strip and the name chip of his tile showed the signal bars on Ada's and Nia's pages, and no tile said "Video paused"; the signal was also in the weak person's tile name chip on every page that shows tiles;
+after the link recovered all of it was gone (the test waits up to 45 s for it to clear; it took 5 to 25 s: the line stays 20 s after the last poor rating). **Observed limit:** the media server rates a
 connection poor now and then, from what it receives from the participant, and on profile b as defined (5 % loss) it did so in some
 runs and not in others. The test waits 45 s for the rating at each of 5 %, 10 % and 25 % loss (the random loss of that profile only
 goes up, and only when it has not been rated poor) and counts the state seen on all three pages at once; in the enforced run it needed
-the 25 %. The share of the minute that the state was visible was 10 to 21 % on his own page and on the others'. Flux has no measure of
+the 25 %. The state is on the screens part of the time: 10 to 21 % of the minute's samples in the runs where the sampling saw it (the test then waits for the moment it is on every page). Flux has no measure of
 its own: the notice follows LiveKit's rating, as the founder's mockup says.
 
 **The b screen gate and its variance.** Weak viewer at least 5 fps and no stretch over 2 s without a frame, in b. Without the wait for
 retransmissions (item 2) the same layers passed in 4 of 7 runs (6.1 fps/1.0 s, 5.8/1.0, 6.2/1.0, 6.0/0.5) and missed in 3 (4.6/3.0 s,
 4.7/2.0, 3.0/2.0), on a host with a load of 3 to 28. With it, the first run (15 s to adapt) missed on the stretch (6.5 fps, 4.0 s) and so
 did one with 25 s (6.0 fps, 3.0 s), both in the first seconds of the window, while the viewer was still being moved down from the full
-layer; three runs passed (6.3, 6.3 and 6.8 fps; at most 1.5 s). After that miss the test waits until his screen flows again (at most
-60 s after the link changed; `settledAfterS`) and the one run since did not need to wait (25 s). Five runs of this configuration are
+layer; four runs passed (6.3, 6.3, 6.8 and 6.3 fps; at most 1.5 s). After that miss the test waits until his screen flows again (at most
+60 s after the link changed; `settledAfterS`) and the two runs since did not need to wait (25 s). Six runs with the wait are
 not a pass rate: the gate has about one fps of margin, and a reviewer who sees it miss on a loaded host should read the frame series
-(`net-b-screen-samples.json`) before treating it as a regression. A viewer on a good link kept 14 fps on the 720p layer, the clean
+(`net-b-screen-samples.json`) before treating it as a regression. A viewer on a good link kept 14 to 14.7 fps on the 720p layer, the clean
 call's rate (the gate asks 80 % of it).
 
 **Open, recorded.** The estimated delay with a screen shared on a 1 Mbit/s link (a, a screen shared: 256 to 290 ms in three runs) is above the 250 ms
