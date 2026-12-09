@@ -166,7 +166,7 @@ class WikiComments(unittest.TestCase):
                 self.select(page, "We keep only")
                 self.bar(page).get_by_role("button", name="Link").click()
                 picker = page.get_by_role("dialog", name="Link to something in this space")
-                picker.get_by_label("Find a Wiki page, decision, task, map or message").fill("https://example.org/deposits")
+                picker.get_by_label("Find a Wiki page, decision, task or message").fill("https://example.org/deposits")
                 expect(picker.get_by_role("option")).to_contain_text("https://example.org/deposits")
                 page.keyboard.press("Enter")
                 self.assertIn("[We keep only](https://example.org/deposits) what", text_of(text))

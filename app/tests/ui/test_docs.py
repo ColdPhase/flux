@@ -186,9 +186,9 @@ class DocsJourney(unittest.TestCase):
         # The link picker: keyboard only, filtered to objects of this space.
         page.keyboard.press("Control+k")
         picker = page.get_by_role("dialog", name="Link to something in this space")
-        picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True).fill("ToF distance")
+        picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True).fill("ToF distance")
         expect(picker.get_by_role("listbox", name="Matches").get_by_role("option").first).to_contain_text(RULE)
-        picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True).press("Enter")
+        picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True).press("Enter")
         has_text(text, f"[{RULE}](flux:decision/{self.decision_id})")
         expect(text).to_be_focused()
         shot(page, "docs-writing-desktop-1440")

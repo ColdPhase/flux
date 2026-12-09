@@ -241,7 +241,7 @@ class WikiBlocks(unittest.TestCase):
         self.at_end(page)
         page.keyboard.type("/link")
         page.keyboard.press("Enter")
-        search = page.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message")
+        search = page.get_by_role("combobox", name="Find a Wiki page, decision, task or message")
         expect(search).to_be_focused()
         page.keyboard.type("Seed list")
         page.get_by_role("option", name=re.compile("Seed list")).first.click()
