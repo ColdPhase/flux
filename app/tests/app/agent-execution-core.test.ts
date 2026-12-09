@@ -74,9 +74,12 @@ test('every operation has a registered postcondition entry; an incomplete sample
     'answer.picture.attach': [],
     'answer.file.attach': [],
   };
-  for (const operation of AGENT_OPERATIONS) if (operation !== 'answer.picture.attach' && operation !== 'answer.file.attach') validateAgentPostconditions(operation, samples[operation]);
+  // C-89: a label is no object of the change log's postconditions either, so no command produces one.
+  const producesNothing = new Set<AgentOperation>(['answer.picture.attach', 'answer.file.attach', 'label.create']);
+  for (const operation of AGENT_OPERATIONS) if (!producesNothing.has(operation)) validateAgentPostconditions(operation, samples[operation]);
   assert.throws(() => validateAgentPostconditions('answer.picture.attach', [{ kind: 'message', id: uuid() }]), /produced post-state/);
   assert.throws(() => validateAgentPostconditions('answer.file.attach', [{ kind: 'message', id: uuid() }]), /produced post-state/);
+  assert.throws(() => validateAgentPostconditions('label.create', [{ kind: 'work', id: uuid(), version: 1 }]), /produced post-state/);
   // @ts-expect-error a table without its cowork.claim entry must not satisfy the exhaustive operation record
   const incomplete: Record<AgentOperation, AgentPostcondition[]> = {} as Omit<typeof samples, 'cowork.claim'>;
   assert.equal(incomplete['cowork.claim'], undefined);

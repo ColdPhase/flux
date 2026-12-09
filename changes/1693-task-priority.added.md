@@ -1,0 +1,1 @@
+- A task has a priority: Urgent, High, Normal or Low, set in the panel's Priority row (keys 1 to 4 in the menu) or Create's Priority chip. It is a mark on the card and the row (Normal has none) and a filter in the API; it never sorts a column. Agents set and read it, and every task from an earlier version is Normal ([#1693](https://github.com/ColdPhase/flux/issues/1693)).

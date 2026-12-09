@@ -10,9 +10,10 @@
 --      item above and writes the list in the new shape at the first change (a reader reads both shapes, as the history of an owner change does, 0121).
 --    - The creation baseline of a plain task (#238) holds the same list and is converted with it, so an Undo of a creation still sees a task nobody changed. A sealed one is
 --      compared by the application, which reads both shapes.
---    - A waiting proposal of an agent or a local client (`flux_create_task` with `args.task.criteria`, `flux_update_task` with `args.changes.criteria`) names
---      `checklist` now, the same list of words, with its fingerprint computed again as Approve computes it (the call is repeated as it reads). The Undo plan of a change already
---      made keeps its field under the new name.
+--    - A waiting proposal of an agent or a local client names `checklist` now in `flux_create_task` (`args.task.criteria`, the same list of words), with its fingerprint
+--      computed again as Approve computes it (the call is repeated as it reads). `flux_update_task` no longer replaces the list (the items have their own commands),
+--      so its `args.changes.criteria` leaves the call, and a proposal that changed nothing else is skipped. The Undo of a change already made that replaced the list is
+--      no longer offered; the other fields of the same change stay undoable.
 --    - The check on the column (`project_work_criteria_bounded`) now reads items; the old one read strings.
 -- 2. `priority` is one field with four values; every task is Normal, which is what a task without one was.
 -- 3. Labels belong to a space (`project_labels`: name, colour) and a task has up to 10 of them (`project_work_labels`, in the order they were added). Both are new and empty;

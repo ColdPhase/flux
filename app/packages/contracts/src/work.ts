@@ -347,7 +347,7 @@ export interface CreateWorkCommand {
   checklist?: string[];
   /** Urgent, High, Normal or Low (#1693); omitted: Normal. */
   priority?: TaskPriority;
-  /** The space's labels, up to 10 (#1694), in this order; omitted: none. A label of another space is not found. */
+  /** The space's labels, up to 10 (#1694); omitted: none. A label of the list keeps its place, the others go after the ones the task had. A label of another space is not found. */
   labelIds?: string[];
   /** At most 50 distinct tasks of the same project that must be done first. */
   dependencyIds?: string[];
@@ -461,7 +461,7 @@ export interface UpdateWorkCommand extends VersionPrecondition {
   /** Urgent, High, Normal or Low (#1693). An ordinary versioned change, in the history as `priority`. */
   priority?: TaskPriority;
   /**
-   * Replaces the whole set of the task's labels (#1694), in this order; `[]` takes them all off. The history says which were added and taken off.
+   * Replaces the whole set of the task's labels (#1694); `[]` takes them all off. Labels the task has keep their place and new ones go after them. The history says which were added and taken off.
    * A label of another space is not found.
    */
   labelIds?: string[];

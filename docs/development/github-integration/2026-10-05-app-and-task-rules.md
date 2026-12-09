@@ -34,7 +34,7 @@ The App stays read-only. Flux never writes to GitHub in this scope.
 | A required PR is opened or reopened, including a draft | Open → In progress |
 | A required check fails on the PR's current head | In progress → Blocked, with the check's name and link as the reason |
 | Checks pass again | Blocked (by this rule) → In progress |
-| Every required PR is merged | **Done**, when the rule's completion is "Complete" and the task has no unmet written criteria. Otherwise the task shows **Ready to close** with a one-tap Done. |
+| Every required PR is merged | **Done**, when the rule's completion is "Complete" and the task has no checklist. Otherwise the task shows **Ready to close** with a one-tap Done. |
 | A required PR is closed without merge | Blocked, with "PR #n closed without merge" as the reason. Never Done. |
 
 The safeguards of the accepted design stay:
@@ -119,7 +119,7 @@ shows exactly the blocker the rule wrote; a reworded blocker is the person's.
 
 **Completion.** Merged alone never finishes a task, as in the accepted design. "Complete" marks it done only when
 all of these hold:
-- the task has no written criteria (Flux never records a criterion as met);
+- the task has no checklist (a merge never ticks an item);
 - its prerequisites are done;
 - every merged PR's head has current verified checks: at least one success and nothing failing, pending or truncated.
 

@@ -123,7 +123,7 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
               </Select>
             </div>
           ) : null}
-          {on && rule?.setUpBy ? <p className="wd-muted">Set up by {rule.setUpBy.name}. Written criteria are never checked off by a merge.</p> : null}
+          {on && rule?.setUpBy ? <p className="wd-muted">Set up by {rule.setUpBy.name}. A merge never ticks a checklist item.</p> : null}
         </div>
       ) : on ? <p className="wd-muted">Linked PRs move this task{rule?.setUpBy ? ` · set up by ${rule.setUpBy.name}` : ''}.</p> : null}
       {error ? <p className="wd-error" role="alert">{error}</p> : null}
