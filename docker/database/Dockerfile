@@ -14,6 +14,10 @@
 #   stored search columns and rebuilds the indexes derived from those functions.
 # - The postgres user and group keep Alpine's ids (70), so the data directory's owner does not change in either direction.
 ARG PG_SEARCH_VERSION=0.26.6
+# The one IANA time-zone release (#1338) of PostgreSQL and of Node in the application image: the same line is in docker/Dockerfile (a test keeps
+# the two equal). PostgreSQL on Debian reads Debian's tzdata, which is held at the base image's release below, so it changes only when the base
+# changes; the build then fails until both lines and Node's files (the `tz-icu` stage of docker/Dockerfile) name the new release.
+ARG TZDATA_VERSION=2026f
 
 FROM scratch AS pg-search-amd64
 ARG PG_SEARCH_VERSION
@@ -30,6 +34,7 @@ FROM pg-search-${TARGETARCH} AS pg-search
 # postgres:18.7-trixie (Debian 13), the index read 2026-12-08
 FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 ARG PG_SEARCH_VERSION
+ARG TZDATA_VERSION
 # The pgvector build for this PostgreSQL minor (a later build may require a newer server, which the check below refuses).
 ARG PGVECTOR_VERSION=0.8.7-1.pgdg13+1
 RUN --mount=type=bind,from=pg-search,source=/pg-search.deb,target=/tmp/pg-search.deb \
@@ -37,11 +42,13 @@ RUN --mount=type=bind,from=pg-search,source=/pg-search.deb,target=/tmp/pg-search
   apt-get update; \
   apt-get install -y --no-install-recommends "postgresql-18-pgvector=${PGVECTOR_VERSION}" /tmp/pg-search.deb; \
   # Debian's security updates of the base (the image scan allows no fixable HIGH/CRITICAL finding); PostgreSQL itself stays at
-  # the base's version, which a newer build in the PostgreSQL repository would otherwise replace.
-  apt-mark hold $(dpkg-query -W -f '${db:Status-Abbrev}${Package}\n' 'postgresql*' 'libpq*' | sed -n 's/^ii *//p'); \
+  # the base's version, which a newer build in the PostgreSQL repository would otherwise replace, and so does the time-zone data (tzdata).
+  apt-mark hold tzdata $(dpkg-query -W -f '${db:Status-Abbrev}${Package}\n' 'postgresql*' 'libpq*' | sed -n 's/^ii *//p'); \
   apt-get upgrade -y --no-install-recommends; \
   rm -rf /var/lib/apt/lists/*; \
   test "$(dpkg-query -W -f='${Version}' postgresql-18)" = "$PG_VERSION"; \
+  test "$(sed -n 's/^# version //p;q' /usr/share/zoneinfo/tzdata.zi)" = "$TZDATA_VERSION" \
+    || { echo "tzdata of the base is $(sed -n 's/^# version //p;q' /usr/share/zoneinfo/tzdata.zi), not $TZDATA_VERSION: bump TZDATA_VERSION (see the top of this file)" >&2; exit 1; }; \
   localedef --replace -i C -f UTF-8 -A /usr/share/locale/locale.alias en_US.UTF-8; \
   groupmod -g 70 postgres; usermod -u 70 -g 70 postgres; \
   chown -R postgres:postgres /var/lib/postgresql /var/run/postgresql; \
