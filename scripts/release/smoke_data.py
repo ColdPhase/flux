@@ -58,12 +58,12 @@ GARDEN_FILE_BYTES = bytes([9, 8, 7, 0, 255, 254, 1, 2, 3, 250])
 # above the 5 MiB of other files is accepted and streamed by range.
 VIDEO_CLIP = Path(__file__).resolve().parents[2] / "app" / "tests" / "ui" / "fixtures" / "video" / "clip.mp4"
 VIDEOS_SCHEMA = 71
-# From schema 117 (C-76, #1669) a task has `owners`, a list, where an older release has one `owner`.
-OWNERS_SCHEMA = 117
+# From schema 121 (C-76, #1669) a task has `owners`, a list, where an older release has one `owner`.
+OWNERS_SCHEMA = 121
 
 
 def owners_field(client: Client, owner: dict[str, str]) -> dict[str, Any]:
-    """A task's owner as the release behind `client` takes it: one `owner`, or from schema 117 a one-item `owners`."""
+    """A task's owner as the release behind `client` takes it: one `owner`, or from schema 121 a one-item `owners`."""
     if int(client.expect("GET", "/api/v1/health").get("schemaVersion", 0)) >= OWNERS_SCHEMA:
         return {"owners": [owner]}
     return {"owner": owner}

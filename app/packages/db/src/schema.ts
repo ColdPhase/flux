@@ -1247,7 +1247,7 @@ export const projectWorkItems = pgTable('project_work_items', {
 ]);
 
 /**
- * A task's owners (#1669, C-76, migration 0117): everyone who is to do it, each a person or an agent of the space, at most once, in the
+ * A task's owners (#1669, C-76, migration 0121): everyone who is to do it, each a person or an agent of the space, at most once, in the
  * order they were added (`position`, gaps left by a removal stay). The rows go with their task.
  */
 export const projectWorkOwners = pgTable('project_work_owners', {

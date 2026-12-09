@@ -74,17 +74,17 @@ ALTER TABLE public.events ENABLE TRIGGER a_sealed_event_data;
 -- work on it after the upgrade. Approve compares the call's fingerprint (`assistantCallFingerprint`: sha256 of the JSON of its tool and
 -- arguments, every object's keys sorted), so that is computed again for the call as it now reads. Decided changes keep the call they made.
 -- (assistant_changes is AI data, which an encrypted space never holds, so every call here is plain.)
-CREATE FUNCTION public.flux_0117_call_json(doc jsonb) RETURNS text LANGUAGE plpgsql IMMUTABLE AS $$
+CREATE FUNCTION public.flux_0121_call_json(doc jsonb) RETURNS text LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
   RETURN CASE jsonb_typeof(doc)
-    WHEN 'object' THEN '{' || coalesce((SELECT string_agg(to_json(e.key)::text || ':' || public.flux_0117_call_json(e.value), ','
+    WHEN 'object' THEN '{' || coalesce((SELECT string_agg(to_json(e.key)::text || ':' || public.flux_0121_call_json(e.value), ','
       ORDER BY lower(e.key) COLLATE "C", e.key COLLATE "C") FROM jsonb_each(doc) AS e), '') || '}'
-    WHEN 'array' THEN '[' || coalesce((SELECT string_agg(public.flux_0117_call_json(a.value), ',' ORDER BY a.n)
+    WHEN 'array' THEN '[' || coalesce((SELECT string_agg(public.flux_0121_call_json(a.value), ',' ORDER BY a.n)
       FROM jsonb_array_elements(doc) WITH ORDINALITY AS a(value, n)), '') || ']'
     ELSE doc::text END;
 END $$;
 UPDATE public.assistant_changes AS c SET prepared_command = n.command,
-    fingerprint = encode(sha256(convert_to(public.flux_0117_call_json(jsonb_build_object('tool', n.command->'tool', 'args', n.command->'args')), 'UTF8')), 'hex')
+    fingerprint = encode(sha256(convert_to(public.flux_0121_call_json(jsonb_build_object('tool', n.command->'tool', 'args', n.command->'args')), 'UTF8')), 'hex')
   FROM (SELECT id, jsonb_set(prepared_command #- '{args,task,owner}', '{args,task,owners}',
           CASE WHEN jsonb_typeof(prepared_command #> '{args,task,owner}') = 'string' THEN jsonb_build_array(prepared_command #> '{args,task,owner}')
             ELSE '[]'::jsonb END) AS command
@@ -92,7 +92,7 @@ UPDATE public.assistant_changes AS c SET prepared_command = n.command,
         WHERE state = 'waiting' AND tool = 'flux_create_task' AND jsonb_typeof(prepared_command #> '{args,task}') = 'object'
           AND prepared_command #> '{args,task}' ? 'owner') AS n
   WHERE c.id = n.id;
-DROP FUNCTION public.flux_0117_call_json(jsonb);
+DROP FUNCTION public.flux_0121_call_json(jsonb);
 
 -- The guard of a task whose creation was undone, without the two columns that go.
 CREATE OR REPLACE FUNCTION public.flux_guard_task_creation_history() RETURNS trigger

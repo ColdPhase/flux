@@ -88,7 +88,7 @@ class WikiTree(unittest.TestCase):
             body = {"title": title, "body": BODY.replace("A tool", f"{title}: a tool"), **({"parentId": cls.ids[parent]} if parent else {})}
             cls.ids[title] = cls.call(page, "POST", f"/api/v1/projects/{cls.project_id}/docs", body)["id"]
         cls.task_id = cls.call(page, "POST", f"/api/v1/projects/{cls.project_id}/work",
-                               {"title": "Replace the worn drill bits", "owner": {"kind": "human", "id": ADA["id"]}})["id"]
+                               {"title": "Replace the worn drill bits", "owners": [{"kind": "human", "id": ADA["id"]}]})["id"]
         context.close()
 
     @classmethod

@@ -292,7 +292,7 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
           const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'project_work_items' AND column_name LIKE 'owner_%'");
           assert.equal(columns.rowCount, 0, 'the two owner columns are gone');
           // The counts, for the upgrade's record (the PR states them).
-          console.log(`${tag} → 0117: ${before.length} tasks, ${withOwner.length} with an owner (${withOwner.filter((task) => task.owner_agent_id).length} an agent's), ${rows.length} owner rows; `
+          console.log(`${tag} → 0121: ${before.length} tasks, ${withOwner.length} with an owner (${withOwner.filter((task) => task.owner_agent_id).length} an agent's), ${rows.length} owner rows; `
             + `${assigned.length + 1} events, 2 history lines and 1 waiting task proposal converted`);
         } finally { await pool.end(); }
       });

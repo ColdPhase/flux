@@ -774,7 +774,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     const at = { from: taskPick.from, to: taskPick.to };
     const reference = (number: number, name: string, id: string) => `[#${number} ${name.replace(/([[\]\\])/g, '\\$1')}](${docRef('work', id)})`;
     if (picked.kind === 'task') { setTaskPick(null); replaceSlash(view, at, reference(picked.row.number, picked.row.title, picked.row.id)); view.focus(); return; }
-    // A task made here is made as Create makes it (C-85): its owners are the person, and its card is posted in the space's conversation.
+    // A task made here is made as Create makes it (C-85): its owner is the person who makes it, and its card is posted in the space's conversation.
     setTaskPick({ ...taskPick, busy: true, error: null });
     try {
       const key = crypto.randomUUID();

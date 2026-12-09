@@ -181,7 +181,7 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   project_material_versions: { author_id: 'a user id' },
   project_work_items: { status: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id',
     creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id' },
-  // C-76 (0117, #1669): who owns a task, as the task's one owner column said before; never content.
+  // C-76 (0121, #1669): who owns a task, as the task's one owner column said before; never content.
   project_work_owners: { user_id: 'a user id' },
   project_task_activity: { kind: 'an enum (status, owner, due or title changed)', actor_kind: 'an enum', actor_id: 'a principal id' },
   project_task_updates: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', waiting_for_user_id: 'a user id' },

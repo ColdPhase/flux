@@ -180,8 +180,8 @@ async function waitingLabel(db: DbExecutor, on: { kind: 'decision' | 'task'; id:
 }
 
 /**
- * Who a history line of a change of owners added and removed (#1669). A line of a sealed space written before migration 0117 could not be
- * converted by it (the database cannot open it): its one `from` and `to` are read as one removed and one added, as 0117 converts a plain line.
+ * Who a history line of a change of owners added and removed (#1669). A line of a sealed space written before migration 0121 could not be
+ * converted by it (the database cannot open it): its one `from` and `to` are read as one removed and one added, as 0121 converts a plain line.
  */
 function ownerDetail(detail: unknown): { added: Actor[]; removed: Actor[] } {
   const value = detail as { added?: Actor[]; removed?: Actor[]; from?: Actor | null; to?: Actor | null };
@@ -238,7 +238,7 @@ const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: un
 /** Whether an opened sealed task still equals its opened baseline (the application's form of the SQL comparison). */
 function baselineMatches(row: WorkRow): boolean {
   if (row.creationBaseline === null || typeof row.creationBaseline !== 'object') return false;
-  // A sealed baseline written before 0117 still holds the owner, which that migration could not remove (it cannot open it): only the
+  // A sealed baseline written before 0121 still holds the owner, which that migration could not remove (it cannot open it): only the
   // keys a baseline has now are compared.
   const stored = row.creationBaseline as Record<string, unknown>;
   return canonical(Object.fromEntries(BASELINE_KEYS.map((key) => [key, stored[key]]))) === canonical(baselineOf(row));
