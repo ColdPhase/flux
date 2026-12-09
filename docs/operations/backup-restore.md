@@ -60,7 +60,7 @@ the host except `sh`, `tar` and a SHA-256 tool. The rest of this page is the ref
    | --- | --- |
    | `manifest.json` | Format, time, project, schema and app version, checksums (below). |
    | `database.dump` | `pg_dump` custom format of the whole database, including the pg-boss queue schema. It holds the definition of `auth_idp_standing` but none of its rows: the identity provider's offline refresh tokens never leave the instance ([single sign-on](single-sign-on.md#standing-check)). |
-   | `files.tar.gz` | The files volume (uploaded files; the API's own health probe files are transient). |
+   | `files.tar.gz` | The files volume (uploaded files and the OCR packs downloaded for the company's languages, C-84; the API's own health probe files are transient). A pack missing after a restore is downloaded again. |
    | `flux.env` | A copy of `docker/.env`: the database password, signing secret and VAPID keys that sessions and push subscriptions depend on. |
 
    **Not in the archive: the AI key file** (`FLUX_BACKGROUND_KEY_HOST_FILE`), the 32 random bytes that seal people's AI keys. It stays out of the database backup on purpose, so a leaked archive does not open the keys it holds. `./flux backup` ends with one line naming the file and where it lives. Copy it to the same safe place as the archive; on a new machine, put it at the path the restored `docker/.env` names. Without it people connect their AI keys again.

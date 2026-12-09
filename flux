@@ -2055,6 +2055,21 @@ cmd_reset_link() {
   compose_main exec -T api node apps/server/dist/identity/cli.js reset-link "$1"
 }
 
+# An OCR language pack for a server without internet (C-84, #1586): the file (Tesseract's "fast" pack, the address Settings shows) is checked
+# against this release's manifest (size and sha256) and kept in the files volume; the worker then reads scans in that language if the
+# owner chose it in Settings › Company › Languages.
+cmd_ocr_language() {
+  ocr_usage="usage: ./flux ocr-language add <language> <file>   (language: a code such as vi, or a pack such as vie)"
+  [ "$#" -eq 3 ] && [ "$1" = add ] || die "$ocr_usage"
+  case "$2" in -*|'') die "$ocr_usage" ;; esac
+  [ -f "$3" ] && [ -r "$3" ] || die "No readable file $3"
+  need_docker
+  [ -f "$ENV_FILE" ] || die "No ${ENV_FILE#"$FLUX_ROOT"/}; start Flux with ./flux up first."
+  check_owner "$PROJECT"
+  is_running api || die "Flux is not running. Start it with ./flux up, then run ./flux ocr-language again."
+  compose_main exec -T api node apps/server/dist/languages/cli.js add "$2" < "$3"
+}
+
 cmd_runtime() {
   sub=${1:-status}
   [ $# -gt 0 ] && shift
@@ -2240,6 +2255,9 @@ Flux launcher. Flux runs in Docker; the external cowork action also needs the na
   ./flux reset-link <email>
                          Print a one-time password reset link for that account, the owner's too
                          (works once, for FLUX_PASSWORD_RESET_TTL_SECONDS; a newer link stops it).
+  ./flux ocr-language add <language> <file>
+                         Without internet: add a language's OCR pack (the file at the address
+                         Settings › Company › Languages shows), checked against this release.
   ./flux identity link <userId> --subject <sub> --reason "<why>" [--old-issuer <URL>] [--allow-sso]
                          Audited operator recovery by Flux account id; requires the running API.
   ./flux identity unlink <userId> --reason "<why>"
@@ -2310,6 +2328,7 @@ case "$command" in
   runtime) cmd_runtime "$@" ;;
   identity) cmd_identity "$@" ;;
   reset-link) cmd_reset_link "$@" ;;
+  ocr-language) cmd_ocr_language "$@" ;;
   ai) cmd_ai "$@" ;;
   cowork) cmd_cowork "$@" ;;
   _upgrade-apply) upgrade_apply "$@" ;;  # continues ./flux upgrade --pull in the pulled launcher

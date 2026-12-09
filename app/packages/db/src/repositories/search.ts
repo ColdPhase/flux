@@ -198,7 +198,7 @@ export function visibleKeys(audiences: SearchAudienceRows[]): SQL {
 
 /**
  * How a search matches and ranks (F-042). `prefix`: today's index, every word required, the last as a prefix, ranked by `ts_rank`.
- * `bm25`: the BM25 index of migration 0065 (pg_search) **matches**: any of the words, Polish and English stems, accents folded. It does
+ * `bm25`: the BM25 index of migration 0065 (pg_search) **matches**: any of the words, the company languages' stems (C-84), accents folded. It does
  * not rank. pg_search's own score counts word rarity over the whole index, which holds what the caller may not read (restricted spaces,
  * other people's direct messages, other workspaces), so the order is computed here, in the statement, from the hits the caller may see
  * (see {@link rankedStatement}). Both apply the same audiences and filters in the same statement.
@@ -206,12 +206,26 @@ export function visibleKeys(audiences: SearchAudienceRows[]): SQL {
 export type SearchRanking = 'prefix' | 'bm25' | 'latest';
 
 /**
- * The BM25 index's text fields: title and body, each with a Polish and an English stemmer (migration 0065), and each with its hyphenated
- * words joined (migration 0085: "mock-up" is also "mockup", so "mockup" finds it; the query joins its own, `joinHyphenatedWords`). A field
- * is named by the expression the index holds, so the joined ones repeat `flux_joined_words`.
+ * The BM25 index's text fields: title and body, each with the stemmer of every company language that has one (C-84, `title_pl`, `body_de`, …;
+ * migration 0065 made Polish and English, search-index.ts builds the others), and each with its hyphenated words joined (migration 0085:
+ * "mock-up" is also "mockup", so "mockup" finds it; the query joins its own, `joinHyphenatedWords`). A field is named by the expression the index
+ * holds, so the joined ones repeat `flux_joined_words`. The languages are those the statement's own transaction read (`QUERY_LANGUAGES`).
  */
-const BM25_TITLES = [sql`sd.title::pdb.alias('title_pl')`, sql`sd.title::pdb.alias('title_en')`, sql`flux_joined_words(sd.title)::pdb.alias('title_joined')`];
-const BM25_BODIES = [sql`sd.body::pdb.alias('body_pl')`, sql`sd.body::pdb.alias('body_en')`, sql`flux_joined_words(sd.body)::pdb.alias('body_joined')`];
+interface Bm25Fields { titles: SQL[]; bodies: SQL[] }
+function bm25Fields(languages: readonly string[]): Bm25Fields {
+  // An alias is a type modifier, never a parameter: only a two-letter code reaches it.
+  const codes = languages.filter((code) => /^[a-z]{2}$/.test(code));
+  return {
+    titles: [...codes.map((code) => sql.raw(`sd.title::pdb.alias('title_${code}')`)), sql`flux_joined_words(sd.title)::pdb.alias('title_joined')`],
+    bodies: [...codes.map((code) => sql.raw(`sd.body::pdb.alias('body_${code}')`)), sql`flux_joined_words(sd.body)::pdb.alias('body_joined')`],
+  };
+}
+/**
+ * The stemmed languages a search names (C-84 (2)): those of the index searches read, and while the worker builds the next index beside it, only
+ * those both indexes have, so the statement is valid whichever of the two pg_search plans with.
+ */
+const QUERY_LANGUAGES = sql`(SELECT ARRAY(SELECT t.l FROM unnest(c.search_languages) WITH ORDINALITY AS t(l, n)
+    WHERE c.search_next IS NULL OR t.l = ANY (c.search_next) ORDER BY t.n) FROM company_languages c)`;
 /**
  * What a word counts in a hit (BM25F, F-042, #1387): each time it occurs in the title counts twice each time in the body, as in the exact
  * search. A hit that holds none of the query's whole words but matched only as the word being typed (a prefix of one) or as a title with one
@@ -318,7 +332,7 @@ function lookedUpWords(plan: SearchPlanRows): { words: string[]; typed: string |
  * pg_search can tell which clause matched only through the score. Every clause is therefore a constant-score query (`pdb.const`), so a hit's
  * score is the sum of the constants of the clauses that matched and nothing else: no term frequency, no rarity of any word, no other
  * document. A constant is a power of two, one bit for each time a clause of a kind can match (a word in the title may match through the
- * Polish and through the English field: two clauses, two bits). pg_search keeps a constant only up to 2048 (a larger one scores 2048: before
+ * field of each company language and the joined field: three clauses for Polish and English, two bits). pg_search keeps a constant only up to 2048 (a larger one scores 2048: before
  * #1387 every word after the third was read as the third), and a score is a 32-bit float, exact over 24 binary digits; the audience filter
  * adds exactly 1 (a set of audiences scores a constant 1). The constants are therefore 2^-12 to 2^10, and `score × 2^12 − 2^12` is the
  * code, 23 bits (`SCORE_BITS`). The scan holds no other filter:
@@ -344,40 +358,43 @@ const constantOf = (bit: number) => 2 ** (bit - FRACTION_BITS);
 type Clause = (constant: SQL) => SQL;
 
 /** The clauses that match a word only partly: the word being typed as a prefix of what is indexed (`prefix`), and a title with one typo (`typo`). */
-function partialClauses(plan: SearchPlanRows): { prefix: Clause[]; typo: Clause[] } {
+function partialClauses(plan: SearchPlanRows, fields: Bm25Fields): { prefix: Clause[]; typo: Clause[] } {
   const { words, typed } = lookedUpWords(plan);
   const word = typingWord(plan);
   const prefix: Clause[] = [];
   const typo: Clause[] = [];
   // "sens" finds "sensors": the index holds stems, so a prefix is looked up in them.
   if (word && typed && words.includes(typed))
-    for (const field of [...BM25_TITLES, ...BM25_BODIES]) prefix.push((constant) => sql`${field} @@@ (pdb.regex(${`${word}.*`}::text)::pdb.const(${constant}))`);
+    for (const field of [...fields.titles, ...fields.bodies]) prefix.push((constant) => sql`${field} @@@ (pdb.regex(${`${word}.*`}::text)::pdb.const(${constant}))`);
   // A person's search (`fuzzy`) also tolerates a typo in a title, in any of its longer words; a task number names one task.
   const typos = plan.fuzzy && plan.number === null ? words.filter((one) => [...one].length >= TYPO_MIN_LETTERS).slice(0, TYPO_MAX_WORDS) : [];
   if (typos.length)
-    for (const field of BM25_TITLES) typo.push((constant) => sql`${field} ||| ${typos.join(' ')}::text::pdb.fuzzy(1)::pdb.const(${constant})`);
+    for (const field of fields.titles) typo.push((constant) => sql`${field} ||| ${typos.join(' ')}::text::pdb.fuzzy(1)::pdb.const(${constant})`);
   return { prefix, typo };
 }
 
 const num = (value: number) => sql.raw(String(value));
 
-function rankedChunks(plan: SearchPlanRows): RankedChunk[] {
+function rankedChunks(plan: SearchPlanRows, fields: Bm25Fields): RankedChunk[] {
   const { words } = lookedUpWords(plan);
-  const partial = partialClauses(plan);
+  const partial = partialClauses(plan, fields);
+  // A word may match in each title field and each body field: as many bits as that count needs (two each for Polish and English).
+  const titleBits = bitsFor(fields.titles.length);
+  const bodyBits = bitsFor(fields.bodies.length);
   const part = partial.prefix.length ? { shift: 0, bits: bitsFor(partial.prefix.length) } : null;
   const typo = partial.typo.length ? { shift: part?.bits ?? 0, bits: bitsFor(partial.typo.length) } : null;
   const clauses = [...partial.prefix.map((query) => ({ query, at: part! })), ...partial.typo.map((query) => ({ query, at: typo! }))];
   const chunks: RankedChunk[] = [{ words: [], clauses, part, typo }];
   let used = (part?.bits ?? 0) + (typo?.bits ?? 0);
   words.forEach((word, w) => {
-    if (used + 4 > SCORE_BITS) { chunks.push({ words: [], clauses: [], part: null, typo: null }); used = 0; }
+    if (used + titleBits + bodyBits > SCORE_BITS) { chunks.push({ words: [], clauses: [], part: null, typo: null }); used = 0; }
     const chunk = chunks[chunks.length - 1]!;
-    const title = { shift: used, bits: 2 };
-    const body = { shift: used + 2, bits: 2 };
+    const title = { shift: used, bits: titleBits };
+    const body = { shift: used + titleBits, bits: bodyBits };
     chunk.words.push({ w, word, title, body });
-    for (const field of BM25_TITLES) chunk.clauses.push({ at: title, query: (constant) => sql`${field} ||| ${word}::text::pdb.const(${constant})` });
-    for (const field of BM25_BODIES) chunk.clauses.push({ at: body, query: (constant) => sql`${field} ||| ${word}::text::pdb.const(${constant})` });
-    used += 4;
+    for (const field of fields.titles) chunk.clauses.push({ at: title, query: (constant) => sql`${field} ||| ${word}::text::pdb.const(${constant})` });
+    for (const field of fields.bodies) chunk.clauses.push({ at: body, query: (constant) => sql`${field} ||| ${word}::text::pdb.const(${constant})` });
+    used += titleBits + bodyBits;
   });
   return chunks;
 }
@@ -407,8 +424,8 @@ const decoded = (raw: SQL) => sql`(${raw} - ${num(2 ** FRACTION_BITS)})`;
  * `idf × tf × (k1 + 1) / (tf + k1 × (1 − b + b × length / average))`; a word that every hit holds counts for little. A document that holds
  * no whole word but matched as the word being typed or with a typo counts `part` of the average rarity of the query's words, once.
  */
-function rankedStatement(plan: SearchPlanRows, vector: string | null = null): SQL {
-  const chunks = rankedChunks(plan);
+function rankedStatement(plan: SearchPlanRows, vector: string | null, fields: Bm25Fields): SQL {
+  const chunks = rankedChunks(plan, fields);
   const scans = chunks.map((chunk, index) => sql`chunk${num(index)} AS MATERIALIZED (${rankedScan(chunk, plan)}),`);
   // A document found by several scans is one row, with the code of each; one scan (the usual case) needs no grouping.
   // The caller's filters and the work lifecycle, on each scan's rows (a MATERIALIZED scan keeps them out of pg_search's query and score).
@@ -499,7 +516,8 @@ function rankedStatement(plan: SearchPlanRows, vector: string | null = null): SQ
     ${matched}`;
 }
 
-function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ranking: SearchRanking = 'prefix', vector: string | null = null): SQL {
+function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ranking: SearchRanking = 'prefix', vector: string | null = null,
+  languages: readonly string[] = []): SQL {
   const latest = ranking === 'latest';
   const bm25 = ranking === 'bm25' || latest;
   const q = bm25 ? anyWord(plan) : tsquery(plan);
@@ -515,7 +533,7 @@ function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ra
       SELECT ${columns('sd')}, 0::numeric AS score,
         row_number() OVER (PARTITION BY sd.kind, sd.object_id ORDER BY sd.version DESC NULLS LAST) AS newest
       FROM search_documents sd WHERE ${sql.join([sql`NOT sd.sealed`, AUDIENCE_ANY, WORK_LIFECYCLE, ...scopeConditions(plan)], sql` AND `)}
-    ),` : bm25 ? rankedStatement(plan, vector) : sql`
+    ),` : bm25 ? rankedStatement(plan, vector, bm25Fields(languages)) : sql`
     matched AS (
       SELECT ${columns('sd')},
         round((ts_rank(sd.tsv, ${q}) + 0.5 * word_similarity(${plan.text}, sd.title))::numeric, 6)${exactNumber(plan)} AS score,
@@ -620,25 +638,26 @@ function toRecord(row: PageRow): SearchRowRecord {
  * PostgreSQL always reaches `search_documents` through the audience-leading GIN indexes, also
  * while the table is small. The work then depends only on the audiences the reader may see.
  */
-async function planned(db: SearchExecutor, statement: SQL, ranking: SearchRanking = 'prefix') {
+async function planned(db: SearchExecutor, statement: SQL | ((languages: string[]) => SQL), ranking: SearchRanking = 'prefix') {
   if (ranking === 'bm25') {
     // pg_search's custom scan scores BM25 and is off by default in Flux's database image (docker/database, F-042): on for this
     // statement only. Not read-only: pg_search records each field alias it meets in its own table (paradedb._typmod_cache).
     // When `db` is itself a transaction this is a savepoint, after which SET LOCAL would stay for the rest of the caller's
     // transaction (and pg_search's scan would then refuse its other statements on search_documents): the settings are put back.
     return db.transaction(async (tx) => {
+      // The fields it names come from the same transaction (C-84): the company's stemmed languages the index has now.
       const before = await tx.execute(sql`SELECT (SELECT current_setting('enable_seqscan')) AS seq,
-        (SELECT current_setting('paradedb.enable_custom_scan')) AS scan,
+        (SELECT current_setting('paradedb.enable_custom_scan')) AS scan, ${QUERY_LANGUAGES} AS languages,
         set_config('enable_seqscan', 'off', true), set_config('paradedb.enable_custom_scan', 'on', true)`);
-      const { seq, scan } = before.rows[0] as { seq: string; scan: string };
-      const result = await tx.execute(statement);
+      const { seq, scan, languages } = before.rows[0] as { seq: string; scan: string; languages: string[] | null };
+      const result = await tx.execute(typeof statement === 'function' ? statement(languages ?? []) : statement);
       await tx.execute(sql`SELECT set_config('enable_seqscan', ${seq}, true), set_config('paradedb.enable_custom_scan', ${scan}, true)`);
       return result;
     });
   }
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL enable_seqscan = off`);
-    return tx.execute(statement);
+    return tx.execute(typeof statement === 'function' ? statement([]) : statement);
   }, { accessMode: 'read only' });
 }
 
@@ -717,7 +736,7 @@ export function searchRows(db: SearchExecutor, vectors?: QueryVectors) {
     },
 
     /**
-     * One page like `page`, matched by the BM25 index (F-042, migration 0065): any of the plan's plain words, Polish and English stems, accents
+     * One page like `page`, matched by the BM25 index (F-042, migration 0065): any of the plan's plain words, the company languages' stems, accents
      * folded. pg_search only matches; the order is BM25 over the hits the caller may see, computed in the statement, so nothing the caller
      * may not read moves it. The same audiences, filters, cursor and one-row-per-object rule; the access policy decides the audiences on
      * every call, so a lost grant, a space whose AI was turned off, a removed or edited row is reflected by the next call. With embeddings on,
@@ -726,7 +745,7 @@ export function searchRows(db: SearchExecutor, vectors?: QueryVectors) {
     async ranked(audiences: SearchAudienceRows[], plan: SearchPlanRows): Promise<SearchRowRecord[]> {
       if (!audiences.length || !/[\p{L}\p{N}]/u.test(plan.words)) return [];
       const vector = vectors ? await vectors(plan.words) : null;
-      const result = await planned(db, pageStatement(audiences, plan, 'bm25', vector ? vectorLiteral(vector) : null), 'bm25');
+      const result = await planned(db, (languages) => pageStatement(audiences, plan, 'bm25', vector ? vectorLiteral(vector) : null, languages), 'bm25');
       return (result.rows as unknown as PageRow[]).map(toRecord);
     },
 

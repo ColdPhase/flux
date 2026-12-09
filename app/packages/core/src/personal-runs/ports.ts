@@ -210,6 +210,8 @@ export interface PersonalRunRepository {
   agentBrief(agentId: string): Promise<AgentBrief | null>;
   /** The person's own time zone (their notification settings'; UTC when unset): a schedule they ask for runs in it, and their agents tell time in it (#1064). */
   personTimeZone(userId: string): Promise<string>;
+  /** The company's first language (C-84): agents write in it when nothing they are given says which (a task's or a schedule's own words decide first). */
+  companyLanguage(): Promise<string | null>;
   /**
    * The names a run's brief gives its place (#1064): the space's, the task a conversation of it discusses, and a DM's people. Rows only:
    * callers authorize the place first.

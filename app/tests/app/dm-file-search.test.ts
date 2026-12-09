@@ -274,9 +274,9 @@ describe('the files of a direct message, found by its people and read by /ai in 
     const sent = await send(scene.owner, pair.id, [{ name: 'earlier.txt', bytes: Buffer.from(`Written in v0.2.1 ${earlierWord}`) }, { name: 'earlier.png', bytes: fixture('faktura.png') }]);
     const [textId, pictureId] = sent.fileIds as [string, string];
     await settled(sent.fileIds);
-    // As v0.2.1 left them: no rows, no job, never read by OCR.
+    // As v0.2.1 left them: no rows, no job, never read by OCR (so after 0119 no languages read with either, C-84).
     await pool.query(`DELETE FROM search_documents WHERE kind = 'file' AND object_id = ANY($1::text[])`, [sent.fileIds]);
-    await pool.query(`UPDATE project_files SET ocr_state = NULL WHERE id = ANY($1::uuid[])`, [sent.fileIds]);
+    await pool.query(`UPDATE project_files SET ocr_state = NULL, ocr_languages = NULL WHERE id = ANY($1::uuid[])`, [sent.fileIds]);
     assert.deepEqual(await found(scene.owner, earlierWord), []);
     // The migration's own statements for the files that are already there.
     const migration = readFileSync(join(import.meta.dirname, '../../packages/db/migrations/0109_dm_file_search.sql'), 'utf8');

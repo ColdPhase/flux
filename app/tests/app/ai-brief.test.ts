@@ -261,5 +261,13 @@ describe('the brief of every run (#1064)', () => {
       'a task\'s report keeps the language the task is written in');
     assert.ok(buildBrief(task).request.includes('Done when:\n- The north barrel reads within 2% of the reference probe'), 'a task run gets its outcome and done-when');
     assert.match(runtimeBrief(CASES['runtime-task']!), /Outcome: Readings within 2% of the reference/);
+    // C-84 (#1586): where a task's or a schedule's own words do not tell which language, the company's first one; their words still decide first.
+    assert.ok(buildBrief({ ...task, language: 'German' }).system.includes('in the language of the task (its title and description); when that cannot be told, in German, the company\'s first language, never one guessed from a name, a place or a time zone.'),
+      'a task\'s report falls back to the company\'s first language');
+    assert.ok(buildBrief({ ...scheduled, language: 'German' }).system.includes('Write in the language of the instruction; when that cannot be told, in German, the company\'s first language.'),
+      'a scheduled run falls back to the company\'s first language');
+    assert.ok(!buildBrief({ ...chat, language: 'German' }).system.includes('the company\'s first language') && !buildBrief({ ...dm, language: 'German' }).system.includes('the company\'s first language'),
+      'an answer to a person follows their own words, never the company\'s language');
+    assert.ok(buildBrief(scheduled).system.includes('Write in the language of the instruction. '), 'without a company language the line is as before');
   });
 });

@@ -170,7 +170,8 @@ company alone (#1424, 2026-11-17): every read asks `workspace_removed_people` of
 someone taken out of one encrypted space, still in the company, keeps their plain name there, as after leaving a plain space.
 Joining again any other way (a link, adding) clears the row and what it kept. With
 single sign-on as the only way in, nobody makes an invite link (`INVITES_OFF_WITH_SSO`).
-Owners and admins rename the company (`PATCH /api/v1/workspaces/:id`, `workspace.rename`).
+Owners and admins rename the company (`PATCH /api/v1/workspaces/:id`, `workspace.rename`). Only the owner sets the company's
+languages (`PUT /api/v1/workspaces/:id/languages`, `workspace.manage_languages`, [C-84](../product/decisions.md)); everyone but a guest reads them.
 
 **A space's settings (F-037, #874).** A space admin and a company owner or admin (all `project.manage`) rename the space
 (`PATCH /api/v1/projects/:id`, `renameProject`), add and remove its people (`grants`; any company person, an owner too, as in New space, #905), turn its AI on or off
@@ -249,7 +250,7 @@ and is then refused with `404` or `403` without writing.
 
 | Resource | Actions |
 | --- | --- |
-| workspace | `workspace.read`, `workspace.read_members`, `workspace.manage_members`, `workspace.rename`, `project.create`, `agent.create`, `sketch.create`, `dm.create` |
+| workspace | `workspace.read`, `workspace.read_members`, `workspace.manage_members`, `workspace.rename`, `workspace.manage_languages`, `project.create`, `agent.create`, `sketch.create`, `dm.create` |
 | project | `project.read`, `project.write`, `project.manage` |
 | agent | `agent.read`, `agent.revoke`, `agent.invoke` (only the owning person, while the agent is not revoked; [personal runs](personal-runs.md)) |
 | sketch | `sketch.read`, `sketch.write` |

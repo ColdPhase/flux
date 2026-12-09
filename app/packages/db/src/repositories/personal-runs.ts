@@ -131,6 +131,12 @@ export function personalRunRows(db: DbExecutor) {
     /** The person's own time zone, their browser's (#1168, C-57; UTC until one has said): a schedule they ask for runs in it, and the brief's clock reads in it. */
     personTimeZone: (userId: string) => personTimeZones(db).get(userId),
 
+    /** The company's first language (C-84, migration 0119), its code. */
+    async companyLanguage() {
+      const row = (await db.execute(sql`SELECT languages[1] AS code FROM company_languages`)).rows[0] as { code: string | null } | undefined;
+      return row?.code ?? null;
+    },
+
     /** Today's use of an API key's one daily budget (#854), in the key's time zone; the key's own budget is passed in. */
     keySpend: (connection: { id: string; dailyBudgetCents: number; timeZone: string }, exceptRunId?: string) =>
       apiKeySpendToday(db, connection.id, exceptRunId, { dailyBudgetCents: connection.dailyBudgetCents, timeZone: connection.timeZone }),

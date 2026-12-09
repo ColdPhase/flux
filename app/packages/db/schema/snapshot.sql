@@ -7,7 +7,8 @@
 -- Columns are compared by name, not position: a column a migration added comes last in an old table, which no query can see.
 -- Parentheses are dropped from expressions: PostgreSQL prints `(a AND b) AND c` as written, and a database restored from a dump (every
 -- backup, every released fixture) prints it re-parsed as `a AND b AND c`; the words, operators and values still must be the same.
--- Not the schema but data: the per-space sequences of task numbers (`project_task_number_<space>`), made by a trigger for each space.
+-- Not the schema but data: the per-space sequences of task numbers (`project_task_number_<space>`), made by a trigger for each space, and the
+-- BM25 index's fields for the company's languages (C-84).
 WITH
 relations AS (
   SELECT c.oid, c.relname, c.relkind, c.relrowsecurity FROM pg_class c
@@ -32,7 +33,10 @@ lines AS (
     || CASE WHEN co.convalidated THEN '' ELSE ' not valid' END
   FROM pg_constraint co JOIN relations r ON r.oid = co.conrelid
   UNION ALL
-  SELECT 'index ' || regexp_replace(pg_get_indexdef(i.indexrelid), '[()]', '', 'g') FROM pg_index i JOIN relations r ON r.oid = i.indrelid
+  -- The BM25 index's fields for the company's languages (C-84: title_pl, body_de, …) are the owner's choice, data rather than schema: left out.
+  SELECT 'index ' || regexp_replace(regexp_replace(pg_get_indexdef(i.indexrelid), '[()]', '', 'g'),
+      ', \w+::pdb\.simple''ascii_folding=true'', ''stemmer=[a-z]+'', ''alias=(title|body)_[a-z]{2}''', '', 'g')
+    FROM pg_index i JOIN relations r ON r.oid = i.indrelid
   UNION ALL
   SELECT 'function ' || p.oid::regprocedure::text || ' ' || md5(pg_get_functiondef(p.oid)) FROM pg_proc p
   WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')

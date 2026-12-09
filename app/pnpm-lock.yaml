@@ -422,12 +422,6 @@ importers:
       '@flux/runtime-protocol':
         specifier: workspace:*
         version: link:../../packages/runtime-protocol
-      '@tesseract.js-data/eng':
-        specifier: 1.0.0
-        version: 1.0.0
-      '@tesseract.js-data/pol':
-        specifier: 1.0.0
-        version: 1.0.0
       nodemailer:
         specifier: 10.6.3
         version: 10.6.3
@@ -1603,12 +1597,6 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
-
-  '@tesseract.js-data/eng@1.0.0':
-    resolution: {integrity: sha512-mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg==}
-
-  '@tesseract.js-data/pol@1.0.0':
-    resolution: {integrity: sha512-e9naSi/5kIXIMsymriFMUXJ2XWxRY/09qU9pkmEN28nAeMyF70EYkn4G3iHoB2oF/HNhZpy8lCIe1/I2L/BqKA==}
 
   '@types/dom-mediacapture-record@1.0.22':
     resolution: {integrity: sha512-mUMZLK3NvwRLcAAT9qmcK+9p7tpU2FHdDsntR3YI4+GY88XrgG4XiE7u1Q2LAN2/FZOz/tdMDC3GQCR4T8nFuw==}
@@ -3914,10 +3902,6 @@ snapshots:
   '@stablelib/base64@1.0.1': {}
 
   '@standard-schema/spec@1.1.0': {}
-
-  '@tesseract.js-data/eng@1.0.0': {}
-
-  '@tesseract.js-data/pol@1.0.0': {}
 
   '@types/dom-mediacapture-record@1.0.22': {}
 

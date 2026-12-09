@@ -12,8 +12,30 @@ ranking, limits and snippets.**
 
 | The query | Answered by | What it does |
 | --- | --- | --- |
-| Plain words (`sensor`, `czujnik piatek`, `#12`) | the BM25 index of migration 0065 (`searchRows(db).ranked`) | **Any** of the words matches, Polish and English stems, accents folded; ranked first by **how many of the words** a hit holds, then by how rare they are **among the hits the reader may see**, a word in a title counting double. |
+| Plain words (`sensor`, `czujnik piatek`, `#12`) | the BM25 index of migration 0065 (`searchRows(db).ranked`) | **Any** of the words matches, the company languages' stems (C-84; Polish and English by default), accents folded; ranked first by **how many of the words** a hit holds, then by how rare they are **among the hits the reader may see**, a word in a title counting double. |
 | Quotes, `or` or `-word` (`"exact phrase"`, `sensor -lamp`) | the exact index below (`searchRows(db).page`) | Exactly what it says: every word, no stems, the web search syntax. |
+
+### The company's languages (C-84, #1586)
+
+The BM25 index has a title and a body field for each of the company's languages with a pg_search stemmer (`title_pl`, `body_de`, …, by
+the language's code), and the hyphen-joined `title_joined` / `body_joined` every index has; a language without a stemmer (Ukrainian,
+Vietnamese) is matched by those fields and the others, its words as written, accents folded. `company_languages.search_languages` says which
+fields the index `search_documents_bm25_idx` has; each ranked search reads them in its own transaction (`QUERY_LANGUAGES` in search.ts) and
+gives each word as many score bits as the fields it may match in (two each for Polish and English, as before).
+
+A changed list (as a set of languages: moving one up or down only changes the agents' default and rebuilds nothing), or a release whose `SEARCH_INDEX_DEFINITION` (db's `search-index.ts`) is not the stored one, is rebuilt by the worker
+(`apps/worker/src/languages/`), one at a time under a session lock, on a connection without a statement limit:
+
+1. `search_next` names the new list; from then on searches name only the fields both the old and the new index will have, and the worker
+   waits 10 s for the searches that read the row before.
+2. `CREATE INDEX CONCURRENTLY search_documents_bm25_next`: reads and writes go on; Settings shows `pg_stat_progress_create_index`'s
+   tuples. pg_search plans with the newest valid BM25 index, which then holds every field a search names (observed on 0.26.6).
+3. `DROP INDEX CONCURRENTLY` of the old index, then in one transaction the rename into its place and `search_languages`.
+
+A failed build drops the new index, keeps the old one and stores why (`search_failed`, shown to the owner). A list changed during a build
+throws that build away and builds again. A stop during step 2 leaves an invalid `_next` index, dropped at the next start; a stop between the
+drop and the rename is finished at the next start. The schema snapshot (C-68) reads the index's definition without its per-language fields,
+so an upgraded database compares equal to a new one whatever its languages.
 
 The service (`createSearchUseCases`) picks by `usesSearchSyntax(text)`; the cursor, the audiences, the filters (`type`, `place`,
 `author`), the one result per object and the task-number rule (`#12` first) are the same for both, and so is the answer's shape.
@@ -209,6 +231,14 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   it with nothing of their own; `flux_read_file` puts a scan's pages under `[Page N]` and says it was read by OCR. `ocr_state` records the
   read; with the switch on an empty queue takes the next 50 files OCR has yet to read (`queueOcr`, index `project_files_ocr_pending_idx`), and
   a picture sent wakes the worker (the trigger's NOTIFY) without a job of its own.
+- **OCR's languages** (C-84, migration 0119): each read uses the company's languages whose pack is ready, in the list's order
+  (`Init('/', 'pol+eng+deu')`), and the child may read those pack files and nothing else of theirs (`--allow-fs-read` and Landlock per call).
+  The ten shipped packs are in the image (`apps/worker/ocr-languages/<pack>.traineddata.gz`, Dockerfile stage `ocr-packs`, each `ADD
+  --checksum` of the manifest's sha256; `tests/app/company-languages.test.ts` keeps the two equal); a downloaded one is
+  `<files>/ocr-languages/<pack>.<sha256>.traineddata`. `project_files.ocr_languages` is the set a file was read with: NULL means OCR has yet
+  to read it (the pending index's predicate). Only the batch that starts a read (page 1) records it; a later batch of a long scan (#1658) leaves it, so a language gained between two
+  batches has the file read again from page 1. When OCR gains a language, `readWith` sets it back to NULL on every file read without it,
+  and they are read again in the batches above; with no ready pack nothing is read and the files wait.
 - **Web.** A file hit is the Files group's row (the file's icon, its name and the snippet) and opens its message with the preview open at
   the matched page (`?file=<id>&page=<n>`); a photo opens in the photo viewer, a video in its player (`useFileLink`).
 - **Agents and a file without text.** `flux_read_file` on a photo or a video answers with no text and the note that a picture or a

@@ -134,7 +134,7 @@ function memoryReader(world: World) {
 
 /** Every agent belongs to one person (F-036); these decisions read only the facts the reader returns, so any owner id will do. */
 const OWNER_OF_AGENTS = 'agent-owner';
-const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'project.create', 'agent.create', 'dm.create'] as const;
+const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'workspace.manage_languages', 'project.create', 'agent.create', 'dm.create'] as const;
 const workspaceRef = { type: 'workspace', id: WS } as const;
 
 async function workspaceDecisions(principal: Principal, actor: Actor | undefined) {
@@ -151,7 +151,8 @@ describe('workspace decisions (pure)', () => {
     const ownerId = human('owner');
     const everything = [...WORKSPACE_ACTIONS];
     assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'owner'))).allowed, everything);
-    assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'admin'))).allowed, everything);
+    // C-84: only the owner chooses the company's languages.
+    assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'admin'))).allowed, everything.filter((action) => action !== 'workspace.manage_languages'));
     // F-037: everyone in the company but a guest starts spaces; only owners and admins rename the company.
     assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'member'))).allowed,
       ['workspace.read', 'workspace.read_members', 'project.create', 'agent.create', 'dm.create']);

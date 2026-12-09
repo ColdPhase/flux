@@ -1,4 +1,6 @@
 import {
+  companyLanguagesPath,
+  type CompanyLanguages,
   INVITE_ACCEPT_PATH,
   INVITE_PREVIEW_PATH,
   personResetLinkPath,
@@ -47,6 +49,11 @@ export const listRemovedPeople = (workspaceId: string, signal?: AbortSignal) => 
 export const restorePerson = (workspaceId: string, userId: string) => request<WorkspaceMember>(workspaceRestorePath(workspaceId, userId), { method: 'POST' });
 /** Removes someone, or leaves when `userId` is the caller. */
 export const removeMember = (workspaceId: string, userId: string) => request<null>(workspaceMemberPath(workspaceId, userId), { method: 'DELETE' });
+
+/** The company's languages (C-84): anyone in the company but a guest reads them; the owner sets the whole list, in order. */
+export const getCompanyLanguages = (workspaceId: string, signal?: AbortSignal) => request<CompanyLanguages>(companyLanguagesPath(workspaceId), { signal });
+export const setCompanyLanguages = (workspaceId: string, languages: string[]) =>
+  request<CompanyLanguages>(companyLanguagesPath(workspaceId), { method: 'PUT', body: { languages } });
 
 /** Invite links (F-035): owners and admins create, list and revoke them; whoever has one previews and accepts it. */
 export const listInvites = (workspaceId: string, signal?: AbortSignal) => request<WorkspaceInvite[]>(workspaceInvitesPath(workspaceId), { signal });

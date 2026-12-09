@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { FILE_TEXT_LIMITS } from '@flux/core';
 import { createFileTextSandbox, type ExtractResult } from '../../apps/worker/src/file-text/sandbox.js';
+import { ocrPacksFor } from '../../apps/worker/src/languages/packs.js';
 import { docxBytes, pdfBytes, pdfCycle, pdfDeepArray, pdfNested, pdfOfPictures, zipBytes } from './support/file-text.js';
 
 // C-63, #1382: the files people send are read in a sandboxed process, and a hostile file can neither hurt the worker nor leave the sandbox. These run the
@@ -100,12 +101,15 @@ describe('hostile files cannot hurt the worker', () => {
 
   test('C-70: OCR in its own child reads a picture\'s words, keeps nothing of a landscape or of bytes that are no picture, and holds its bounds', async () => {
     const ocr = createFileTextSandbox({ ocr: true });
-    assert.equal(ocr.ocr, true, 'Tesseract and its data are installed');
+    assert.equal(ocr.ocr, true, 'Tesseract is installed');
+    // C-84: the packs in the image, Polish and English, as an install's default company languages.
+    const { packs } = await ocrPacksFor(['pl', 'en'], join(here, 'no-such-files-dir'));
+    assert.deepEqual(packs.map((pack) => pack.pack), ['pol', 'eng'], 'the image ships the Polish and English packs');
     const fixture = (name: string) => readFileSync(join(here, 'fixtures', 'ocr', name));
-    const read = await ocr.recognise(fixture('faktura.jpg'));
+    const read = await ocr.recognise(fixture('faktura.jpg'), packs);
     assert.ok(read.ok && /kalibratorów/.test(read.text) && /Zażółć gęślą jaźń/.test(read.text), JSON.stringify(read));
-    assert.deepEqual(await ocr.recognise(fixture('landscape.jpg')), { ok: false, reason: 'empty' });
-    const broken = await ocr.recognise(Buffer.from('%PDF-1.4 not a picture at all'));
+    assert.deepEqual(await ocr.recognise(fixture('landscape.jpg'), packs), { ok: false, reason: 'empty' });
+    const broken = await ocr.recognise(Buffer.from('%PDF-1.4 not a picture at all'), packs);
     assert.equal(broken.ok, false);
     assert.ok(!broken.ok && ['unreadable', 'crashed'].includes(broken.reason), JSON.stringify(broken));
     assert.equal(createFileTextSandbox().ocr, false, 'off unless the worker turns it on');
@@ -125,7 +129,7 @@ describe('hostile files cannot hurt the worker', () => {
     };
     for (const [label, bytes] of [['40 Mpx', white(8000, 5000)], ['a header of 8000×8000 over 4×4 pixels', white(4, 4, { width: 8000, height: 8000 })]] as const) {
       const started = Date.now();
-      const result = await ocr.recognise(bytes);
+      const result = await ocr.recognise(bytes, (await ocrPacksFor(['pl', 'en'], join(here, 'no-such-files-dir'))).packs);
       assert.equal(result.ok, false, `${label}: ${JSON.stringify(result)}`);
       assert.ok(!result.ok && ['empty', 'memory', 'timeout', 'unreadable', 'crashed'].includes(result.reason), `${label}: ${JSON.stringify(result)}`);
       assert.ok(Date.now() - started < FILE_TEXT_LIMITS.ocr.timeoutMs + 5_000, `${label} took ${Date.now() - started} ms`);

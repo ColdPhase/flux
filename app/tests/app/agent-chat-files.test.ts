@@ -188,7 +188,7 @@ describe('files in an agent\'s private chat', () => {
     // What the worker keeps when OCR read it (file-text.test.ts reads the real fixture with Tesseract): the text, and that OCR read it.
     await readByWorker(invoice.body.id);
     assert.equal(await fileTextRows(db).store(invoice.body.id, [{ part: 1, page: null, text: 'Kwota do zapłaty: 1 250,00 zł. Uwagi: dostawa kalibratorów.' }],
-      { pictures: [], noText: false, ocr: 'text' }), true);
+      { pictures: [], noText: false, ocr: 'text', ocrLanguages: ['pl', 'en'] }), true);
     pi.gateway.script([{ tool: 'mcp__flux__flux_read_file', args: { fileId: invoice.body.id } }, { text: 'Do zapłaty 1 250,00 zł.' }]);
     assert.equal(await scene.processor!.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
     const [first, second] = pi.gateway.requests;
@@ -205,7 +205,7 @@ describe('files in an agent\'s private chat', () => {
     expectStatus(await scene.owner.browser.request('POST', `/api/v1/projects/${scene.place.id}/conversations`,
       { body: { body: 'Skan kodu', attachmentIds: [staged.id], clientMessageId: randomUUID() } }), 201);
     await readByWorker(staged.id);
-    assert.equal(await fileTextRows(db).store(staged.id, [{ part: 1, page: null, text: 'Kod rabatowy: ZIELONYOGROD2026KALIBRATOR' }], { pictures: [], noText: false, ocr: 'text' }), true);
+    assert.equal(await fileTextRows(db).store(staged.id, [{ part: 1, page: null, text: 'Kod rabatowy: ZIELONYOGROD2026KALIBRATOR' }], { pictures: [], noText: false, ocr: 'text', ocrLanguages: ['pl', 'en'] }), true);
     const live = await scene.liveRun(undefined, 'Zapisz link');
     const read = await live.raw('tools/call', { name: 'flux_read_file', arguments: { fileId: staged.id } });
     assert.match(text(read.message), /ZIELONYOGROD2026KALIBRATOR/);
