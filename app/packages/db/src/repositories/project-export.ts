@@ -125,6 +125,7 @@ export function projectExportRows(db: DbExecutor) {
       return (await versioned(projectId)).map(({ row, versions }) => ({
         // A doc and its versions may be agent-written under a standing grant (#152, migration 0043).
         id: row.id, createdBy: creator(row.createdBy, row.createdByAgentId), createdAt: iso(row.createdAt), currentVersion: row.currentVersion,
+        parentId: row.parentId, position: row.position,
         versions: versions.map((version) => ({
           version: version.version, title: version.title, body: version.body, url: version.url, reason: version.reason,
           author: creator(version.authorId, version.authorAgentId), createdAt: iso(version.createdAt),

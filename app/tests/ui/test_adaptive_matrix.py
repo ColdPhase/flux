@@ -580,8 +580,10 @@ class AdaptiveMatrix(AdaptiveBase):
         # Wiki.
         self.tab(page, "Wiki")
         expect(page.get_by_role("heading", level=2, name=fx.WIKI_PAGE)).to_be_visible()
-        # Two columns at every width: the title switches pages and the page is written where it is read (#869).
-        self.primary(page, page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button", name=fx.WIKI_PAGE), "the page switcher")
+        # The page tree at every width (C-83): its column, its rail or the phone's Pages button; the title is edited in place and the
+        # page is written where it is read (#869).
+        self.primary(page, page.get_by_role("button", name=re.compile("^(Pages|Fold pages|Show pages)$")), "the page tree's button")
+        self.primary(page, page.locator(".wiki-page").get_by_role("heading", level=2).get_by_role("button", name=fx.WIKI_PAGE), "the title")
         self.primary(page, page.get_by_role("button", name="Page actions"), "Page actions")
         expect(page.get_by_role("navigation", name="Wiki pages")).to_have_count(0)
         self.measure(page, ".wiki-editor .cm-line", "Wiki prose")

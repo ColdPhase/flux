@@ -431,6 +431,7 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
       ['flux_update_task', { workId: task.id, expectedVersion: task.version, changes: { title: 'Changed from outside' } }],
       ['flux_update_doc', { docId: page.id, expectedVersion: page.version, changes: { body: 'Changed from outside' } }],
       ['flux_delete_doc', { docId: page.id, expectedVersion: page.version }],
+      ['flux_move_doc', { docId: page.id, parentId: null }],
       ['flux_create_unit', { taskId: task.id, unitKey: 'outside', expectedTaskVersion: task.version, assignmentConnectionId: await scene.assistantConnectionId(), parent: null, peerRequestClass: 'execute' }],
       // Another space named outright.
       ['flux_create_task', { ...elsewhere, task: { title: 'Outside the place' } }],

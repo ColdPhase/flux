@@ -1,7 +1,7 @@
 
 /** Exact operations; an adapter advertises only the ones it actually implements. */
 export const AGENT_OPERATIONS = ['work.create', 'work.update', 'work.creation.revert', 'decision.propose',
-  'doc.create', 'doc.update', 'doc.delete', 'conversation.create', 'conversation.reply',
+  'doc.create', 'doc.update', 'doc.delete', 'doc.move', 'conversation.create', 'conversation.reply',
   'cowork.claim', 'cowork.renew', 'cowork.release',
   'cowork.unit.create', 'cowork.unit.complete', 'cowork.unit.transfer', 'cowork.unit.decline',
   // #1217: a picture the server downloads and attaches to the run's answer (AG-8, C-59).
@@ -19,7 +19,7 @@ export type AgentPeerRequestClass = typeof AGENT_PEER_REQUEST_CLASSES[number];
 export const AGENT_OPERATION_CLASSES: Record<AgentOperation, readonly AgentPeerRequestClass[]> = {
   'work.create': ['execute', 'plan'], 'work.update': ['execute', 'plan'], 'work.creation.revert': ['execute', 'plan'],
   'decision.propose': ['execute', 'plan'],
-  'doc.create': ['execute', 'plan'], 'doc.update': ['execute', 'plan'], 'doc.delete': ['execute', 'plan'],
+  'doc.create': ['execute', 'plan'], 'doc.update': ['execute', 'plan'], 'doc.delete': ['execute', 'plan'], 'doc.move': ['execute', 'plan'],
   'conversation.create': ['execute', 'plan'], 'conversation.reply': ['execute', 'plan'],
   'cowork.claim': ['execute', 'review', 'plan'], 'cowork.renew': ['execute', 'review', 'plan'], 'cowork.release': ['execute', 'review', 'plan'],
   'cowork.unit.create': ['execute', 'review', 'plan'],

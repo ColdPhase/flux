@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
-import type { DocSummary } from '@flux/contracts';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import type { TableControls } from '../editing/livePreview';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
-import { useStreamEvents } from '../api/stream';
-import { useShellData } from '../app/data';
-import { Button, EmptyState, Icon, prefersReducedMotion, SearchField, usePop, useToast, type IconName } from '../ui';
+import { Button, EmptyState, Icon, prefersReducedMotion, usePop, useToast, type IconName } from '../ui';
 import { useShellActions } from '../app/shellContext';
-import { createDoc, docUrl, fetchProjectExport, listProjectDocs } from './api';
+import { createDoc, docUrl, fetchProjectExport } from './api';
 import { DeletePageDialog, type DeletablePage } from './DeletePage';
 import { saveBlob } from './markdown-file';
 import { exportPage, hasPageFiles } from './pageExport';
@@ -17,18 +14,17 @@ import { landOn } from './WikiRead';
 import { holdTyping } from './typeAhead';
 import { ClientChanges } from '../assistant/ClientChanges';
 import { useWiki } from './wiki-context';
+import { PagesIcon, pagesUnder } from './WikiTree';
 import { useFitInWindow } from '../ui/pickerPlace';
-import { focusOnOpen, writeNow } from '../ui/focusField';
+import { writeNow } from '../ui/focusField';
 import { useBackLayer } from '../ui/backLayer';
 
 
-// The Wiki page as drawn (#869, design guide "Wiki"): two columns only, the sidebar and the page. Above the title one
-// quiet row: "Saved · just now · Jonas is here too", the faces of the people writing, Contents (≡) and ⋯. The title is the
-// page switcher, in the same place with one page or fifty. The page's text is edited where it is read.
+// The Wiki page as drawn (#869, design guide "Wiki"): the page beside the space's page tree (C-83, #1649). Above the title one
+// quiet row: "Saved · just now · Jonas is here too", the faces of the people writing, Contents (≡) and ⋯; on the phone the tree
+// button starts it. The title is only the title: a click edits it in place. The page's text is edited where it is read.
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform);
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 
 /** Closes a surface on a press outside it (and its button). */
 function useAway(open: boolean, close: () => void, ...inside: React.RefObject<HTMLElement | null>[]) {
@@ -99,33 +95,55 @@ export interface PageFrameProps {
   children: ReactNode;
 }
 
-/** The page as drawn: the row above the title, the title switcher, then the page itself. */
+/** The page as drawn: the row above the title, the title, then the page itself. */
 export function PageFrame({ docId, title, meta, metaData, faces, headings, onHeading, shown, rename, notices, onBodyClick, children }: PageFrameProps) {
-  const { project, importError, importErrorId } = useWiki();
-  const [renaming, setRenaming] = useState(false);
+  const { project, docs, importError, importErrorId, treeMode, openPages, openMove } = useWiki();
+  // Renaming, and what started it: a click on the title or ⋯ › Rename page.
+  const [renaming, setRenaming] = useState<'title' | 'menu' | false>(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [deleting, setDeleting] = useState<DeletablePage | null>(null);
   const navigate = useNavigate();
   const toast = useToast();
   const titleId = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
+  const titleButton = useRef<HTMLButtonElement>(null);
+  // A rename ended with Enter or Esc gives the focus back to what started it (the title, or ⋯), once the title is drawn again.
+  const focusBack = useRef<'title' | 'menu' | false>(false);
+  useLayoutEffect(() => {
+    if (renaming || !focusBack.current) return;
+    (focusBack.current === 'title' ? titleButton : menuButton).current?.focus();
+    focusBack.current = false;
+  }, [renaming]);
   const base = docUrl(project.id, docId);
   const linkPath = shown.current ? base : `${base}/versions/${shown.version}`;
   return (
     <article className="wiki-page" aria-labelledby={titleId}>
       <div className="wiki-head">
+        {/* The phone has no room for the tree's column: its button starts this row, in the same place on every page (C-83). */}
+        {treeMode === 'sheet' ? (
+          <button type="button" className="ui-icon-btn wiki-head__btn wiki-head__pages" aria-label="Pages" aria-haspopup="dialog" onClick={openPages}><PagesIcon /></button>
+        ) : null}
         {/* Not a live region: "Saving…" and "Saved" are not announced at every pause (#950). The editor announces who joins. */}
         <p className="wiki-head__meta" {...metaData}>{meta}</p>
         {faces}
         <Contents headings={headings} onHeading={onHeading} />
         <PageMenu buttonRef={menuButton} docId={docId} historyTo={`${base}/history`} shown={shown} linkPath={linkPath}
-          onRename={rename ? () => setRenaming(true) : undefined} onDelete={rename ? () => setDeleting({ id: docId, title, version: shown.version }) : undefined}
+          onRename={rename ? () => setRenaming('menu') : undefined} onMove={shown.current ? () => openMove({ id: docId, title }) : undefined}
+          onDelete={rename ? () => setDeleting({ id: docId, title, version: shown.version, under: pagesUnder(docs, docId) }) : undefined}
           onCopyFailed={() => setCopyFailed(true)} />
       </div>
       <div className="wiki-title">
         {renaming && rename
-          ? <div className="wiki-title__h"><RenameField title={title} rename={rename} done={() => { setRenaming(false); menuButton.current?.focus(); }} /></div>
-          : <PageSwitcher docId={docId} title={title} titleId={titleId} />}
+          ? <div className="wiki-title__h"><RenameField title={title} rename={rename} done={(byKey) => { focusBack.current = byKey ? renaming : false; setRenaming(false); }} /></div>
+          : (
+            <>
+              <h2 className="wiki-title__h" id={titleId}>
+                {/* One way to switch pages is the tree (C-83): a click on the title edits it in place, as ⋯ › Rename page does. */}
+                {rename ? <button ref={titleButton} type="button" className="wiki-title__edit" aria-describedby={`${titleId}-hint`} onClick={() => setRenaming('title')}>{title}</button> : title}
+              </h2>
+              {rename ? <span id={`${titleId}-hint`} className="ui-vh">Rename page</span> : null}
+            </>
+          )}
       </div>
       {/* What a local client changed on this page, with its change line and Undo (#868, LC-2). */}
       {shown.current ? <ClientChanges key={docId} projectId={project.id} kind="doc" id={docId} refreshKey={shown.version} /> : null}
@@ -143,95 +161,16 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
   );
 }
 
-/** "Lending rules ▾": the space's pages with "Find a page", and "+ New page" at the bottom (#869). */
-function PageSwitcher({ docId, title, titleId }: { docId: string; title: string; titleId: string }) {
-  const { project, docs: loaded } = useWiki();
-  const userId = useShellData().me.user.id;
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  // The pages read when the switcher opened; until then (and after it closes) the Wiki's own list.
-  const [fresh, setFresh] = useState<DocSummary[] | null>(null);
-  const docs = fresh ?? loaded;
-  const button = useRef<HTMLButtonElement>(null);
-  const surface = useRef<HTMLDivElement>(null);
-  const findRef = useRef<HTMLInputElement>(null);
-  const navigate = useNavigate();
-  // A saved source is a page by its own address: it is followed as a reference, so its way back returns to this Wiki (round 15 confirm S2).
-  const pop = usePop(open);
-  const id = useId();
-  const close = useCallback((restore = true) => { setOpen(false); setQuery(''); setFresh(null); if (restore) button.current?.focus(); }, []);
-  useBackLayer(open, () => close(false));
-  useAway(open, () => close(false), surface, button);
-  useFitInWindow(open, surface, button);
-  // The list as it is now: someone may have added a page since this one opened. A newer read replaces one still on its way.
-  const reading = useRef<AbortController | null>(null);
-  const read = useCallback(() => {
-    reading.current?.abort();
-    const controller = new AbortController();
-    reading.current = controller;
-    listProjectDocs(project.id, controller.signal).then((items) => { if (!controller.signal.aborted) setFresh(items); }, () => undefined);
-  }, [project.id]);
-  useEffect(() => {
-    if (!open) return;
-    // The page picker opens on its list on a touch screen: the keyboard would cover it (#1546).
-    focusOnOpen(findRef.current);
-    read();
-    return () => reading.current?.abort();
-  }, [open, read]);
-  // A page deleted while the list is open leaves it at once (#1021): the event names the space, so the list is read again.
-  useStreamEvents(userId, (event) => { if (open && event.kind === 'project.doc_deleted.v1' && event.objectId === project.id) read(); });
-  // Every page of the space, the former saved sources among them (#1508), by title.
-  const pages = useMemo(() => docs.map((doc) => ({ id: doc.id, title: doc.title, to: docUrl(project.id, doc.id) }))
-    .sort((a, b) => collator.compare(a.title, b.title)), [docs, project.id]);
-  const needle = fold(query.trim());
-  const shown = needle ? pages.filter((doc) => fold(doc.title).includes(needle)) : pages;
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-    const rows = [...(surface.current?.querySelectorAll<HTMLElement>('.wiki-menu__row') ?? [])];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    if (event.key === 'ArrowDown') { event.preventDefault(); rows[(at + 1) % rows.length]?.focus(); }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); if (at <= 0) findRef.current?.focus(); else rows[at - 1]?.focus(); }
-  };
-  return (
-    <>
-      <h2 className="wiki-title__h" id={titleId}>
-        <button ref={button} type="button" className="wiki-switch" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
-          onClick={() => (open ? close() : setOpen(true))}>
-          {/* The chevron follows the last word, also when the title takes two lines (founder direction 2026-11-17 visual review). */}
-          <span className="wiki-switch__t">{title}{'\u2060'}<span className="wiki-switch__go"><Icon name="chevron-down" size={20} /></span></span>
-        </button>
-      </h2>
-      {pop.mounted ? (
-        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-switcher" role="dialog" aria-label={`Pages in ${project.name}`} onKeyDown={onKeyDown}>
-          <SearchField ref={findRef} className="wiki-find" iconSize={15} placeholder="Find a page" aria-label="Find a page" autoComplete="off" value={query} onValue={setQuery}
-            onKeyDown={(event) => { if (event.key === 'Enter' && shown[0]) { event.preventDefault(); close(false); void navigate(shown[0].to); } }} />
-          <ul className="wiki-menu__list" aria-label="Pages">
-            {shown.map((doc) => (
-              <li key={doc.id}>
-                <Link className="wiki-menu__row" to={doc.to} aria-current={doc.id === docId ? 'page' : undefined} title={doc.title}
-                  onClick={() => close(false)}>
-                  <span className="wiki-menu__t">{doc.title}</span>
-                  {doc.id === docId ? <Icon name="check" size={15} /> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {needle && !shown.length ? <p className="wiki-menu__empty" role="status">No page matches “{query.trim()}”.</p> : null}
-          <div className="wiki-menu__sep" />
-          <NewPage name={query.trim()} done={() => close(false)} />
-        </div>
-      ) : null}
-    </>
-  );
-}
-
 /**
- * "New page": names the page in place, then opens it to write. A row of the switcher's menu by default; `primary` is the empty
- * Wiki's one primary Button (#1233, #1234), an ordinary button with no menu class, so nothing of it can stack over a window.
+ * "New page": names the page in place, then opens it to write. The tree's "+ New page" at the bottom of its column or sheet; `primary` is the
+ * empty Wiki's one primary Button (#1233, #1234). With `parentId` the page is made under that page (C-83), and `start` names it at once (the
+ * tree's "+" on a row), where Esc lets it go (`onCancel`).
  */
-export function NewPage({ name, done, primary }: { name?: string; done?: () => void; primary?: boolean }) {
+export function NewPage({ done, primary, parentId, start = false, onCancel, label = 'Name of the new page' }: {
+  done?: () => void; primary?: boolean; parentId?: string; start?: boolean; onCancel?: () => void; label?: string;
+}) {
   const { project } = useWiki();
-  const [naming, setNaming] = useState(false);
+  const [naming, setNaming] = useState(start);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -245,31 +184,34 @@ export function NewPage({ name, done, primary }: { name?: string; done?: () => v
     // What is typed from now on is the new page's first text, kept until its editor is there (#1171).
     const release = holdTyping();
     setBusy(true); setError('');
-    const intent = JSON.stringify(['new-page', project.id, clean]);
+    const intent = JSON.stringify(['new-page', project.id, parentId ?? null, clean]);
     try {
-      const doc = await createDoc(project.id, { title: clean }, intents.keyFor(intent));
+      const doc = await createDoc(project.id, { title: clean, ...(parentId ? { parentId } : {}) }, intents.keyFor(intent));
       intents.settle(intent);
+      if (!start) { setNaming(false); setTitle(''); }
       done?.();
       navigate(docUrl(project.id, doc.id), { state: { writeAt: 'start' } });
     } catch (cause) {
       release();
-      setError(cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add pages to it.' : 'The page was not created. Check the connection and try again.');
+      setError(cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add pages to it.'
+        : cause instanceof ApiError && cause.code === 'PARENT_NOT_FOUND' ? 'The page to put it under was deleted just now. Nothing was created.'
+          : 'The page was not created. Check the connection and try again.');
     } finally { setBusy(false); }
   }
+  const stop = () => { setNaming(false); onCancel?.(); };
   if (!naming) {
-    if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(name ?? ''); setNaming(true); }}>New page</Button>;
+    if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>;
     return (
-      <button type="button" className="wiki-menu__row wiki-menu__new" onClick={() => { setTitle(name ?? ''); setNaming(true); }}>
-        <Icon name="plus" size={15} />New page
-      </button>
+      <Button variant="quiet" icon="plus" className="wiki-tree__new" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>
     );
   }
   return (
-    <form className="wiki-newpage" onSubmit={(event) => void create(event)}>
-      <label className="ui-vh" htmlFor={fieldId}>Name of the new page</label>
-      <input id={fieldId} className="wiki-newpage__field" value={title} placeholder="Name of the new page" maxLength={200} autoFocus={writeNow} autoComplete="off"
+    <form className={`wiki-newpage${primary ? '' : ' wiki-newpage--tree'}`} onSubmit={(event) => void create(event)}>
+      <label className="ui-vh" htmlFor={fieldId}>{label}</label>
+      <input id={fieldId} className="wiki-newpage__field" value={title} placeholder="Name of the new page" maxLength={200} autoFocus={writeNow || start} autoComplete="off"
         onChange={(event) => setTitle(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setNaming(false); } }} />
+        onBlur={(event) => { if (start && !title.trim() && !event.currentTarget.form?.contains(event.relatedTarget as Node | null)) stop(); }}
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stop(); } }} />
       <Button type="submit" variant={primary ? 'primary' : 'soft'} disabled={!title.trim()} busy={busy}>Create</Button>
       {error ? <p className="wiki-menu__error" role="alert">{error}</p> : null}
     </form>
@@ -277,28 +219,28 @@ export function NewPage({ name, done, primary }: { name?: string; done?: () => v
 }
 
 /** The title as a field, in the title's place: Enter keeps the new name, Escape the old one. */
-function RenameField({ title, rename, done }: { title: string; rename: (title: string) => Promise<void>; done: () => void }) {
+function RenameField({ title, rename, done }: { title: string; rename: (title: string) => Promise<void>; done: (byKey: boolean) => void }) {
   const [value, setValue] = useState(title);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
-  async function keep() {
+  async function keep(byKey: boolean) {
     const clean = value.trim();
     if (busy) return;
-    if (!clean || clean === title) { done(); return; }
+    if (!clean || clean === title) { done(byKey); return; }
     setBusy(true); setError('');
-    try { await rename(clean); done(); }
+    try { await rename(clean); done(byKey); }
     catch (cause) { setError(cause instanceof Error && cause.message ? `The page was not renamed: ${cause.message.replace(/\.$/, '')}.` : 'The page was not renamed. Try again.'); }
     finally { setBusy(false); }
   }
   return (
     <span className="wiki-rename">
       <input ref={ref} className="wiki-rename__field" aria-label="Page title" value={value} maxLength={200} disabled={busy}
-        onChange={(event) => setValue(event.target.value)} onBlur={() => void keep()}
+        onChange={(event) => setValue(event.target.value)} onBlur={() => void keep(false)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') { event.preventDefault(); void keep(); }
-          else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); done(); }
+          if (event.key === 'Enter') { event.preventDefault(); void keep(true); }
+          else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); done(true); }
         }} />
       {error ? <span className="wiki-rename__error" role="alert">{error}</span> : null}
     </span>
@@ -387,9 +329,9 @@ function menuKeys(event: KeyboardEvent<HTMLElement>, surface: HTMLElement | null
   else if (event.key === 'Tab') close(false);
 }
 
-/** ⋯ Page actions: History, Copy link, Export, Import a Markdown file, and Rename page and Delete page for the current page. */
-function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onDelete, onCopyFailed }: {
-  buttonRef: React.RefObject<HTMLButtonElement | null>; docId: string; historyTo: string; shown: ShownPage; linkPath: string; onRename?: () => void; onDelete?: () => void; onCopyFailed(): void;
+/** ⋯ Page actions: History, Copy link, Export, Import a Markdown file, and Rename page, Move to… and Delete page for the current page. */
+function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onMove, onDelete, onCopyFailed }: {
+  buttonRef: React.RefObject<HTMLButtonElement | null>; docId: string; historyTo: string; shown: ShownPage; linkPath: string; onRename?: () => void; onMove?: () => void; onDelete?: () => void; onCopyFailed(): void;
 }) {
   const { project, importing, importErrorId, importError, startImport } = useWiki();
   const [open, setOpen] = useState(false);
@@ -463,6 +405,8 @@ function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onRename, onDe
             <MenuRow icon="doc" label={importing ? 'Importing…' : 'Import a Markdown file'} run={() => { close(); startImport(); }} busy={importing}
               describedBy={importError ? importErrorId : undefined} />
             {onRename ? <MenuRow icon="edit" label="Rename page" run={() => { close(false); onRename(); }} /> : null}
+            {/* The tree's other way to move a page, on the phone too (C-83). */}
+            {onMove ? <MenuRow icon="list" label="Move to…" run={() => { close(); onMove(); }} /> : null}
             {/* The menu closes onto its button first, so the dialog gives focus back to it. A line sets the destructive row apart, as every menu does. */}
             {onDelete ? <><div className="wiki-menu__sep" role="separator" /><MenuRow icon="trash" label="Delete page" run={() => { close(); onDelete(); }} /></> : null}
           </>}

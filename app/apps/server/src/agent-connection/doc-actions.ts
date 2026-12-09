@@ -37,8 +37,10 @@ export function registerAgentDocActions(tools: AgentToolRegistry, db: Database) 
   register('doc.create').registerTool('flux_create_doc', {
     title: 'Start a project wiki doc',
     description: 'Start one project doc (wiki page) as the agent, with a title and Markdown text: the document only, never a question to the people. '
+      + 'With parentId it is a page under that page (after its last one); without, a top-level page (C-83). '
       + `Everyone with current project access can read it. Cited source revisions must still be current.`,
-    inputSchema: z.strictObject({ ...execution, doc: z.strictObject({ title, body: body.optional(), reason: reason.optional() }) }),
+    inputSchema: z.strictObject({ ...execution, doc: z.strictObject({ title, body: body.optional(), reason: reason.optional(),
+      parentId: id.optional().describe('A page of this project to put the new page under, from flux_list_docs.') }) }),
     annotations,
   }, ({ doc, ...input }, call) => run(() => execute(call)(input, 'doc.create', null, doc as unknown as AgentJsonValue, async ({ docs, agent, transaction, runtime }) => {
     const { reason: given, ...command } = doc;
@@ -66,11 +68,28 @@ export function registerAgentDocActions(tools: AgentToolRegistry, db: Database) 
         postconditions: [{ kind: 'doc', id: updated.id, version: updated.version }] };
     })));
 
+  register('doc.move').registerTool('flux_move_doc', {
+    title: 'Move a project wiki doc in the page tree',
+    description: 'Move one wiki page in its project\'s page tree (C-83): under parentId (null: the top level), right after the page `after` '
+      + '(null: first; omitted: after the last). Its text, title and versions do not change. A page cannot go under itself or under one of its '
+      + 'own pages (PAGE_UNDER_ITSELF). Read the tree with flux_list_docs first.',
+    inputSchema: z.strictObject({ ...execution, docId: id.describe('A doc of this project, from flux_list_docs.'),
+      parentId: id.nullable().describe('The page to put it under, from flux_list_docs; null for the top level.'),
+      after: id.nullable().optional().describe('A page under parentId that it goes right after; null puts it first, omitted puts it last.') }),
+    annotations,
+  }, ({ docId, parentId, after, ...input }, call) => run(() => execute(call)(input, 'doc.move', docId, { parentId, ...(after === undefined ? {} : { after }) } as unknown as AgentJsonValue,
+    async ({ docs, agent }) => {
+      const place = await docs.moveDoc(agent, docId, { parentId, ...(after === undefined ? {} : { after }) });
+      const { version } = await docs.getDoc(agent, docId);
+      return { value: { docId, parentId: place.parentId, position: place.position, version },
+        postconditions: [{ kind: 'doc', id: docId, version }] };
+    })));
+
   register('doc.delete').registerTool('flux_delete_doc', {
     title: 'Delete a project wiki doc',
     description: 'Ask to delete one project doc (wiki page) for everyone with access, at the version you last read, like If-Match. Deleting always '
       + 'waits for your owner\'s OK: the page stays until they approve, and then nothing of it remains. A message that cited it says the page was '
-      + 'deleted. A doc changed since is VERSION_CONFLICT and nothing is deleted: read it again with flux_get_doc.',
+      + 'deleted. The pages under it move up one level. A doc changed since is VERSION_CONFLICT and nothing is deleted: read it again with flux_get_doc.',
     inputSchema: z.strictObject({ ...execution, docId: id.describe('A doc of this project, from flux_list_docs.'), expectedVersion: version }),
     annotations: { ...annotations, destructiveHint: true },
   }, ({ docId, expectedVersion, ...input }, call) => run(() => execute(call)(input, 'doc.delete', docId, { expectedVersion } as unknown as AgentJsonValue,

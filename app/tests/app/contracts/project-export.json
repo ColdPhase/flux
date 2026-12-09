@@ -201,6 +201,21 @@
             "minLength": 1,
             "type": "string"
           },
+          "parentId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "versions": {
             "items": {
               "$ref": "#/definitions/docVersion"
@@ -215,6 +230,8 @@
           "currentVersion",
           "file",
           "id",
+          "parentId",
+          "position",
           "versions"
         ],
         "type": "object"

@@ -1,7 +1,7 @@
 import {
-  DOC_FILES_PER_READ, docFilesPath, docPath, docSectionsPath, projectExportPath, docVersionPath, docVersionsPath, projectDocPreviewPath, projectDocsPath,
+  DOC_FILES_PER_READ, docFilesPath, docMovePath, docPath, docSectionsPath, projectExportPath, docVersionPath, docVersionsPath, projectDocPreviewPath, projectDocsPath,
   type CreateDocCommand, type Doc, type DocPreview, type DocSectionSource, type DocSummary, type DocVersion, type DocVersionSummary,
-  type DocFiles, type MessageFile, type Page, type UpdateDocCommand,
+  type DocFiles, type DocPlace, type MessageFile, type MoveDocCommand, type Page, type UpdateDocCommand,
 } from '@flux/contracts';
 import { KEEP_MS, request, responseError, send } from '../api/client.js';
 import { liveDocPath, liveDocEnrollPath, liveDocSavePath, type LiveDocBootstrap, type EnrollLiveDoc, type EnrolledLiveDoc, type SaveSharedDoc, type LiveReceipt } from '@flux/contracts';
@@ -47,6 +47,9 @@ export const createDoc = (projectId: string, command: CreateDocCommand, idempote
 /** `keepalive`: the page is being left, and the version is saved anyway. */
 export const updateDoc = (id: string, version: number, command: UpdateDocCommand, idempotencyKey: string, keepalive = false) =>
   request<Doc>(docPath(id), { method: 'PATCH', body: command, keepalive, headers: { ...ifMatch(version), ...key(idempotencyKey) } });
+/** Moves a page in its space's tree (C-83): no text and no version change, so no If-Match. */
+export const moveDoc = (id: string, command: MoveDocCommand, idempotencyKey: string) =>
+  request<DocPlace>(docMovePath(id), { method: 'POST', body: command, headers: key(idempotencyKey) });
 export const addDocSection = (id: string, version: number, from: DocSectionSource, idempotencyKey: string, under?: string) =>
   request<Doc>(docSectionsPath(id), { method: 'POST', body: { from, ...(under ? { under } : {}) }, headers: { ...ifMatch(version), ...key(idempotencyKey) } });
 

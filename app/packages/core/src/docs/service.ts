@@ -21,13 +21,17 @@ import {
   type PageQuery,
   type UpdateDocCommand,
   type SaveLiveDocCommand,
+  type MoveDocCommand,
+  type DocPlace,
+  compareWikiPages,
+  wikiTreeOrder,
 } from '@flux/contracts';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, RuleViolationError, VersionConflictError } from '../access/errors.js';
 import type { Principal } from '../principal.js';
 import { linkReader } from '../work/service.js';
 import * as valid from '../work/validation.js';
 import type { ActorRef } from '../work/ports.js';
-import type { DocPorts, DocTaskUseFence, DocUnitOfWork, DocVersionRecord, DocWithCurrent, NewDocVersion } from './ports.js';
+import type { DocPorts, DocTaskUseFence, DocTreeRecord, DocUnitOfWork, DocVersionRecord, DocWithCurrent, NewDocVersion } from './ports.js';
 import * as text from './text.js';
 
 // Project doc use cases (issue #112). Each runs in one unit of work: it asks the access port
@@ -144,7 +148,7 @@ async function present(ports: DocPorts, row: DocWithCurrent): Promise<Doc> {
   const [view, linksOf, named] = await Promise.all([presentVersion(ports, row.current, row.doc.workspaceId), linkReader(ports.work, [row.doc.id]), names(ports, [row.doc.createdBy], row.doc.workspaceId)]);
   return {
     ...view, id: row.doc.id, workspaceId: row.doc.workspaceId, audience: { kind: 'project', projectId: row.doc.projectId },
-    createdBy: named(row.doc.createdBy), startedAt: iso(row.doc.createdAt), links: linksOf(row.doc.id),
+    createdBy: named(row.doc.createdBy), startedAt: iso(row.doc.createdAt), links: linksOf(row.doc.id), parentId: row.doc.parentId, position: row.doc.position,
   };
 }
 
@@ -153,6 +157,7 @@ async function summaries(ports: DocPorts, rows: DocWithCurrent[]): Promise<DocSu
   return rows.map(({ doc, current, projectName }) => ({
     id: doc.id, projectId: doc.projectId, projectName, workspaceId: doc.workspaceId, title: current.title,
     version: current.version, updatedBy: named(current.author), updatedAt: iso(current.createdAt), reason: current.reason, excerpt: excerpt(current.body),
+    parentId: doc.parentId, position: doc.position,
   }));
 }
 
@@ -186,6 +191,32 @@ async function composeSection(ports: DocPorts, projectId: string, source: DocSec
 function place(body: string, source: DocSectionSource, composed: { title: string }, under?: string) {
   return text.placeDecisionReference(body, source.id, composed.title, under);
 }
+
+const notInSpace = () => new RuleViolationError('The page to put it under is not a page of this space', 'PARENT_NOT_FOUND');
+
+/** The page `parentId` names, a page of the space's tree; an unknown or malformed one is refused. */
+function parentIn(pages: readonly DocTreeRecord[], parentId: unknown): string | null {
+  if (parentId === null || parentId === undefined) return null;
+  if (!valid.isId(parentId)) throw new InvalidInputError('parentId must be a page id or null', 'INVALID_PARENT');
+  const id = parentId.toLowerCase();
+  if (!pages.some((page) => page.id === id)) throw notInSpace();
+  return id;
+}
+
+/** True when `candidate` is `docId` or one of the pages under it (C-83): a page never goes under itself or its own pages. */
+function underItself(pages: readonly DocTreeRecord[], docId: string, candidate: string | null): boolean {
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const seen = new Set<string>();
+  for (let at = candidate; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) {
+    if (at === docId) return true;
+    seen.add(at);
+  }
+  return false;
+}
+
+/** The pages under `parentId` in the tree's order, without `except`. */
+const siblingsOf = (pages: readonly DocTreeRecord[], parentId: string | null, except?: string) =>
+  pages.filter((page) => page.parentId === parentId && page.id !== except).sort(compareWikiPages).map((page) => page.id);
 
 export interface DocUseCaseOptions {
   /**
@@ -258,6 +289,24 @@ export function createDocUseCases(uow: DocUnitOfWork, options: DocUseCaseOptions
       });
     },
 
+    /**
+     * Every page of a space in the tree's order (C-83), each with its depth: what an agent reads as the tree (`flux_list_docs`). Paged by the
+     * caller's window over that order.
+     */
+    async listTree(principal: Principal, projectId: string, query?: PageQuery): Promise<Page<DocSummary & { depth: number }>> {
+      const window = valid.page(query);
+      const project = valid.id(projectId, 'projectId');
+      return uow.run(async (ports) => {
+        await ports.access.requireProject(principal, 'read', project);
+        const order = wikiTreeOrder(await ports.docs.tree(project));
+        const shown = order.slice(window.offset, window.offset + window.limit);
+        const rows = (await Promise.all(shown.map((row) => ports.docs.find(row.page.id)))).filter((row): row is DocWithCurrent => row !== null);
+        const listed = await summaries(ports, rows);
+        const depth = new Map(shown.map((row) => [row.page.id, row.depth]));
+        return { items: listed.map((item) => ({ ...item, depth: depth.get(item.id) ?? 0 })), total: order.length, ...window };
+      });
+    },
+
     getDoc: (principal: Principal, docId: string) => uow.run(async (ports) => {
       const { id } = await authorized(ports, principal, docId, 'read');
       // A delete can commit between locating the page and reading it (#941): it is gone, as for a caller who came a moment later.
@@ -320,6 +369,9 @@ export function createDocUseCases(uow: DocUnitOfWork, options: DocUseCaseOptions
       return uow.run(async (ports) => {
         const { workspaceId } = await ports.access.requireProject(principal, 'write', project, { lock: true });
         const scope = { workspaceId, projectId: project };
+        // A page under another (C-83) waits for the space's tree, so its parent cannot be deleted or moved away meanwhile.
+        await ports.docs.lockTree(project);
+        const parentId = command.parentId === undefined ? null : parentIn(await ports.docs.tree(project), command.parentId);
         let body = initial;
         const caused = await causeSentence(ports, '', by, cause, 0);
         let reason = given || caused || 'Started the page';
@@ -330,7 +382,7 @@ export function createDocUseCases(uow: DocUnitOfWork, options: DocUseCaseOptions
         }
         if (body.length > DOC_LIMITS.body) throw new InvalidInputError(`body must be at most ${DOC_LIMITS.body} characters`);
         const first: NewDocVersion = { title, body, reason, author: by };
-        const row = await ports.docs.insert({ id: randomUUID(), workspaceId, projectId: project, createdBy: by }, first);
+        const row = await ports.docs.insert({ id: randomUUID(), workspaceId, projectId: project, createdBy: by, parentId }, first);
         const taskFence = await prepareDocBodyTaskUse(ports, row, [body], from ? [from] : [], 1);
         if (from) { await requireSourceStill(ports, project, from); await linkSource(ports, scope, row.doc.id, from, by); }
         return commit(ports, principal, scope, row, true, taskFence);
@@ -378,14 +430,55 @@ export function createDocUseCases(uow: DocUnitOfWork, options: DocUseCaseOptions
       const version = valid.expectedVersion(expected);
       return uow.run(async (ports) => {
         const { id, projectId, workspaceId } = await authorized(ports, principal, docId, 'write');
+        // The tree before the page's row, as a move takes them (C-83).
+        await ports.docs.lockTree(projectId);
         const current = await ports.docs.find(id, { lock: true });
         if (!current) throw notFound();
         // The shared text's row is locked after the page's, as every writer does; whatever is typed there unsaved goes with the page.
         await ports.live.lock(id);
         if (current.doc.currentVersion !== version) throw new VersionConflictError(current.doc.currentVersion, await present(ports, current));
+        // Its pages move up one level, into its place among its siblings (C-83): nothing else goes with it.
+        const pages = await ports.docs.tree(projectId);
+        const under = siblingsOf(pages, id);
+        if (under.length) {
+          const parent = current.doc.parentId;
+          await ports.docs.arrange(projectId, parent, siblingsOf(pages, parent).flatMap((sibling) => (sibling === id ? under : [sibling])));
+        }
         await ports.docs.remove({ workspaceId, projectId }, id);
         await ports.events.record(principal, workspaceId, 'project.doc_deleted.v1', projectId, { docId: id, version });
         return { docId: id, projectId, version };
+      });
+    },
+
+    /**
+     * Moves a page in its space's tree (C-83, #1649): under `parentId` (null: the top level), right after `after` (null: first; absent, or a
+     * page no longer under that parent: last). Whoever may edit the space's pages may move them. A page never goes under itself or its own
+     * pages (`PAGE_UNDER_ITSELF`). Only the places change: no text, no version, and one event with ids only. A move to where the page already
+     * is changes nothing and records nothing.
+     */
+    async moveDoc(principal: Principal, docId: string, command: MoveDocCommand): Promise<DocPlace> {
+      authorOf(principal, agentAuthors);
+      if (!command || typeof command !== 'object' || !('parentId' in command)) throw new InvalidInputError('parentId is required (null for the top level)');
+      const after = command.after;
+      if (after !== undefined && after !== null && !valid.isId(after)) throw new InvalidInputError('after must be a page id or null', 'INVALID_AFTER');
+      return uow.run(async (ports) => {
+        const { id, projectId, workspaceId } = await authorized(ports, principal, docId, 'write');
+        await ports.docs.lockTree(projectId);
+        const pages = await ports.docs.tree(projectId);
+        const page = pages.find((item) => item.id === id);
+        if (!page) throw notFound();
+        const parentId = parentIn(pages, command.parentId);
+        if (underItself(pages, id, parentId)) throw new RuleViolationError('A page cannot go under itself or under one of its own pages', 'PAGE_UNDER_ITSELF');
+        const siblings = siblingsOf(pages, parentId, id);
+        const at = after === null ? 0 : after === undefined ? siblings.length : siblings.indexOf(after.toLowerCase()) + 1 || siblings.length;
+        const ordered = [...siblings.slice(0, at), id, ...siblings.slice(at)];
+        const before = siblingsOf(pages, page.parentId);
+        const unchanged = page.parentId === parentId && before.length === ordered.length && before.every((sibling, index) => sibling === ordered[index]);
+        if (!unchanged) {
+          await ports.docs.arrange(projectId, parentId, ordered);
+          await ports.events.record(principal, workspaceId, 'project.doc_moved.v1', projectId, { docId: id });
+        }
+        return { docId: id, projectId, parentId, position: unchanged ? page.position : at };
       });
     },
 

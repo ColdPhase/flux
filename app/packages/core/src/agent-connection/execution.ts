@@ -81,7 +81,7 @@ export function agentOutcomeFingerprint(outcome: AgentExecutionOutcome): string 
 
 const POSTCONDITIONS: Record<AgentExecutionCommand['operation'], readonly AgentPostcondition['kind'][]> = {
   'work.create': ['work'], 'work.update': ['work'], 'work.creation.revert': ['work'], 'decision.propose': ['decision'],
-  'doc.create': ['doc'], 'doc.update': ['doc'], 'doc.delete': ['doc_removed'], 'conversation.create': ['message'], 'conversation.reply': ['message'],
+  'doc.create': ['doc'], 'doc.update': ['doc'], 'doc.delete': ['doc_removed'], 'doc.move': ['doc'], 'conversation.create': ['message'], 'conversation.reply': ['message'],
   'cowork.claim': ['cowork.claim_state'], 'cowork.renew': ['cowork.claim_state'], 'cowork.release': ['cowork.claim_state'],
   'cowork.unit.create': ['cowork.unit_state'],
   'cowork.unit.complete': ['cowork.unit_state'], 'cowork.unit.transfer': ['cowork.unit_state'], 'cowork.unit.decline': ['cowork.unit_state'],

@@ -899,6 +899,7 @@ inside a screen (the Create window), not for the views of a space.
 | `T` | Create a task from a message |
 | `1`–`4` | Task state |
 | `[` | Collapse the sidebar |
+| `]` | Fold the Wiki's page tree |
 | `/` | In a Wiki page, at the start of a line or after a space: the insert menu ([Wiki](#wiki)) |
 | `Esc` | Close a panel or menu |
 
@@ -2368,19 +2369,57 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 
 ### Wiki
 
-![Wiki with the page switcher open](screens/desktop-wiki.webp)
+![Wiki with the page tree column, a row hovered with its "+"](screens/desktop-wiki-tree.webp)
 
-- Two columns only: the sidebar and the page. There is no pages column and no "On this page"
-  column. A task, a decision or a thread opens in the one detail panel beside the page, in the same
-  place as in every other view (#1365); the page gives it room and goes back to its width when the
-  panel closes.
-- **The title is the page switcher.** "Lending rules ▾" opens the space's pages with "Find a page"
-  and "+ New page" at the bottom. It sits in the same place with 1 page or 50.
+- **The space's pages are a tree in a column** (founder decision, Hubert, 2026-12-08, [#1649](https://github.com/ColdPhase/flux/issues/1649),
+  [C-83](../../product/decisions.md)), like Notion's. A page can have pages under it. On the computer the Wiki has the sidebar, the
+  **page tree** and the page: the tree is the Wiki's one exception to "two columns". There is still no "On this page" column, and a task,
+  a decision or a thread opens in the one detail panel beside the page, in the same place as in every other view (#1365); the page gives it
+  room and goes back to its width when the panel closes.
+- **The column:** 240 px, inside the space's card under its header, between the app sidebar and the page, on the page's background with a
+  `--line` hairline on its right.
+  - **Its top row:** the tree button, which folds the column (key `]`, beside the sidebar's `[`), and **Find a page**, the Wiki's 32 px
+    field, which filters the tree as you type: a match shows with the pages above it, and ↑ ↓ and Enter open one.
+  - **Rows:** 32 px high, 13 px text, indented 16 px per level; ▸/▾ only on a page that has pages under it. The tree is an ARIA `tree`
+    with levels, expanded states and the current page: ↑ ↓ move, ← and → fold and unfold, Enter opens, and **+** names a new page under
+    the focused row (the hover "+" for the keyboard).
+  - **The current page** is drawn like the sidebar's current space (an `--el` row with the small shadow). Its parents are unfolded and it is
+    scrolled into view.
+  - **Hover:** the row takes the `--hov` fill and a **+** with the tooltip "New page under <title>", which names the new page in place,
+    under that page.
+  - **+ New page** (a top-level page) is pinned at the bottom of the column, whatever the number of pages.
+- **Moving a page:** drag a row onto another row to put it under that page, or between rows to put it beside them; without dragging,
+  ⋯ › **Move to…** opens a picker of the tree with "Top level" (on the phone too). A page cannot go under itself or under its own pages:
+  those rows cannot be chosen, and the server refuses such a move. A move shows the usual toast with Undo. It never changes the page's
+  Markdown and makes no version; whoever edits the page live goes on writing.
+- **Folded**, the tree is a 48 px rail with the same button in the same place (on touch the button is a 44 px target, its icon where it
+  was). The folded state and the unfolded branches are remembered on the device.
+- **What folds first** (one rule: **the page's text never goes below 420 px**, about 56 characters). At 1440 with everything open: sidebar
+  248 · tree 240 · page 514 · panel 420 + 10, and the page's text is 434 px, about 60 to 64 characters a line; without the panel it is
+  680 px. When the text would go under 420 px, these fold in order:
+  1. **The tree folds to its rail by itself** (with the panel open, under about 1425 px), and comes back when the panel closes.
+  2. **The app sidebar folds to its 64 px rail by itself** (with the panel open, under about 1235 px; from 1200 px down the panel is
+     380 px, so the sidebar fits again down to about 1195 px), and comes back when the panel closes.
+  3. **At 1000 px and under, as everywhere:** the sidebar is the rail or the drawer and the panel lies over the page. The tree is its rail,
+     and its button opens the tree over the page like the drawer; the tree closes once a page is chosen.
+
+  The panel never folds by itself: it is what the person just opened. A fold the person chose (the button, `]` or `[`) is kept and never
+  undone by these rules; a column the rules folded opens over the page from its button (the sidebar as the drawer), as at 1000 px and
+  under. Without the panel, at 1280 px, the sidebar, the tree and the full 680 px of text all fit. The page's sides are 40 px, and 20 px
+  when its column is under 500 px.
+- **One way to switch pages: the tree.** The title is only the title: clicking it edits it in place (Enter keeps the new name, Esc the old
+  one), and ⋯ › Rename page puts the caret there. There is no ▾ and no page switcher under the title, no "Under <page>" line above it
+  and no list of sub-pages at the end of a page: the tree shows them all the time, and a link to a page in the text is "/" › Link to a page.
+- **The phone** (no room for a column): the **tree button** starts the row above the title, in the same place on every Wiki page. It opens
+  the **Pages** sheet: a grabber, "Pages" and ×; the phone's search field, "Find a page"; the tree in 44 px rows with ▸/▾ in a 44 px
+  target, the current page highlighted in `--sub` with its parents unfolded and **+** on its row only (a new page under it); **New page**
+  at the bottom. A tap on a page closes the sheet and opens the page; Back closes the sheet first. A page moves with ⋯ › Move to….
+- **Deleting a page that has pages under it** moves them up one level, into its place in the tree, and the Delete dialog says so; nothing
+  else is deleted with it.
 - **The row above the title:** "Saved · just now · Jonas is here too", the faces of people editing,
-  **Contents** (≡) and ⋯ (History, Copy link, Export, Import a Markdown file, Rename page, Delete
+  **Contents** (≡) and ⋯ (History, Copy link, Export, Import a Markdown file, Rename page, Move to…, Delete
   page). Contents lists the page's headings and scrolls to the one you choose; with none it says
-  "No headings yet". Rename page edits the title where it is, since the title itself opens the
-  switcher.
+  "No headings yet". Rename page puts the caret in the title, where it is edited.
 - **⋯ › Export › This page** downloads the page as one `.md`; a page with pictures or files downloads a `.zip` instead (“This page and its
   files as .zip”): `<title>.md`, its `flux:file/…` references written as `files/<name>`, and the `files/` folder ([C-85](../../product/decisions.md)).
 - You edit on the rendered page, and versions save by themselves. Live co-editing shows the other
@@ -3469,7 +3508,9 @@ The renders are the approved mockups as drawn; where a later decision differs, f
 - **Tasks:** Not pursued, the Result object, Results and Activity sections, and "Came from". Also
   ⋯ on board cards and the phone's "+" in the Tasks header.
 - **Wiki:**
-  - the pages column and the "On this page" column;
+  - the "On this page" column (the page tree is a column since [C-83](../../product/decisions.md), #1649);
+  - the title's page switcher (▾) with its "New page under this one", the "Under <page>" line above the title and the list of a
+    page's sub-pages at its end: the page tree does all of it (C-83);
   - Write / Preview / Both and raw Markdown editing, and the History's Rendered / Markdown switch: History shows the changes
     as the page reads, only (Hubert, 2026-11-13, [#1376](https://github.com/ColdPhase/flux/issues/1376));
   - version reasons and Draft / Published.

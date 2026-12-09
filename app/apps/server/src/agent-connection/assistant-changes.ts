@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { ASSISTANT_CHANGE_LIMITS, assistantChangeWords, assistantWorkChangeArgs, plainPreviewText, type AgentJsonValue, type AgentMayDo, type AgentOperation, type AgentPostcondition,
+import { ASSISTANT_CHANGE_LIMITS, assistantChangeWords, compareWikiPages, assistantWorkChangeArgs, plainPreviewText, type AgentJsonValue, type AgentMayDo, type AgentOperation, type AgentPostcondition,
   type AssistantObjectType, type AuthenticatedAgentRuntime } from '@flux/contracts';
-import { agentExecutionRows, agentProjectObjectRows, assistantChangeRows, assistantRemovalRows, eventRepository, taskDiscussionRows, type AssistantChangeRow, type DbExecutor, loadActor, accessReader, type Database, type Transaction } from '@flux/db';
+import { agentExecutionRows, agentProjectObjectRows, assistantChangeRows, assistantRemovalRows, docRows, eventRepository, taskDiscussionRows, type AssistantChangeRow, type DbExecutor, loadActor, accessReader, type Database, type Transaction } from '@flux/db';
 import { ASSISTANT_REFUSALS, changedParagraphs, classifyAssistantChange, DomainError, fieldWords, principalKey, type UndoRecord, evaluateProject, redactSecrets, requireSpaceAi, SpaceAiOffError, WAITING_CHANGE_EVENT } from '@flux/core';
 import { nativeConversationsInEventSession } from '../conversation/store.js';
 import { agentFileStorage } from './file-storage.js';
@@ -93,7 +93,7 @@ const isVersionConflict = (error: unknown) => error instanceof DomainError && er
 
 const OBJECT: Record<string, AssistantObjectType> = {
   'work.create': 'work', 'work.update': 'work', 'decision.propose': 'decision', 'doc.create': 'doc',
-  'doc.update': 'doc', 'doc.delete': 'doc',
+  'doc.update': 'doc', 'doc.delete': 'doc', 'doc.move': 'doc',
   'conversation.create': 'message', 'conversation.reply': 'message', 'cowork.unit.create': 'work', 'cowork.unit.transfer': 'work', 'work.creation.revert': 'work', 'answer.picture.attach': 'picture',
   // #1437: a file on the run's answer, its own object type (migration 0077).
   'answer.file.attach': 'file',
@@ -219,6 +219,19 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       return { ...base, undo: names.length ? { plan: { kind: 'doc', fields: names }, ...words } : null, title: doc.title, mine, maker: otherPerson(doc),
         beforeVersion: typeof payload.expectedVersion === 'number' ? payload.expectedVersion : doc.version };
     }
+    case 'doc.move': {
+      // A move in the page tree (C-83): yours as an edit of the page is; Undo puts it back where it was, after the page it followed.
+      const doc = objectId ? await rows.doc(objectId) : null;
+      if (!doc) return { ...base, mine: false };
+      const pages = await docRows(tx as DbExecutor).tree(doc.projectId);
+      const siblings = pages.filter((page) => page.parentId === doc.parentId).sort(compareWikiPages).map((page) => page.id);
+      const at = siblings.indexOf(doc.id);
+      const from = { parentId: doc.parentId, after: at > 0 ? siblings[at - 1]! : null };
+      const to = typeof payload.parentId === 'string' ? payload.parentId : null;
+      const where = (id: string | null) => (id ? `under “${pages.find((page) => page.id === id)?.title ?? 'a page'}”` : 'at the top level');
+      return { ...base, title: doc.title, mine: ours(doc) && !await rows.docEditedByOthers(doc.id, owner, agents), maker: otherPerson(doc),
+        undo: { plan: { kind: 'place', parentId: to, from }, before: where(from.parentId), after: where(to) } };
+    }
     case 'doc.delete': {
       // Deleting a page always waits for the owner's OK (F-036 AG-3, #941), and there is nothing to put back: no Undo.
       const doc = objectId ? await rows.doc(objectId) : null;
@@ -331,7 +344,7 @@ async function toldPerson(tx: Transaction, operation: string, objectId: string |
 }
 
 /** What makes or changes a person's things. Coordination (claims, releases, units) touches none, so the waiting rule does not read it. */
-const CHANGES_THINGS: ReadonlySet<string> = new Set(['work.create', 'work.update', 'doc.update', 'doc.delete']);
+const CHANGES_THINGS: ReadonlySet<string> = new Set(['work.create', 'work.update', 'doc.update', 'doc.delete', 'doc.move']);
 
 /** Whether this change always waits for the owner's OK (F-036 AG-3): a deletion, or something of another person's. Read inside the change's transaction. */
 export async function alwaysWaits(tx: Transaction, operation: string, objectId: string | null, payload: Record<string, unknown>, owner: string): Promise<boolean> {

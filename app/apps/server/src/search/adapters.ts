@@ -1,4 +1,4 @@
-import { messagePinRows, searchRows, sealedSearchRows, type QueryVectors, type SearchExecutor, type SQL, visibleFilterOf, memberFilterOf, accessReader, loadActor, type AccessActor, type Database } from '@flux/db';
+import { docRows, messagePinRows, searchRows, sealedSearchRows, type QueryVectors, type SearchExecutor, type SQL, visibleFilterOf, memberFilterOf, accessReader, loadActor, type AccessActor, type Database } from '@flux/db';
 import {
   authorize,
   createSearchUseCases,
@@ -11,6 +11,7 @@ import {
   type SealedSearchRepository,
   type SearchRow,
 } from '@flux/core';
+import { wikiPagePath } from '@flux/contracts';
 import { agentOwnerNamesIn } from '../conversation/author-owners.js';
 
 // Adapters that connect core search (#114) to the access policy and the Drizzle rows. Core
@@ -90,5 +91,16 @@ export function searchUseCases(db: Database, cursors: SearchCursors, vectors?: Q
       ranked: async (audiences, plan) => withAgentOwners(db, await rows.ranked(audiences, plan)) },
     sealed: { search: async (audiences, plan) => { const answer = await sealed.search(audiences, plan); await withAgentOwners(db, answer.rows); return answer; } },
     // C-74: the "Pinned" mark of the page's messages, an encrypted space's too (a pin holds ids only).
-    pins: { pinnedAmong: (ids) => messagePinRows(db).pinnedAmong(ids) } });
+    pins: { pinnedAmong: (ids) => messagePinRows(db).pinnedAmong(ids) },
+    docPaths: { pathsOf: (pages) => wikiPagePaths(db, pages) } });
+}
+
+/** The pages above each Wiki page found (C-83), read from its space's tree: one read per space of the answer, at most a page's 20 rows. */
+async function wikiPagePaths(db: Database, pages: readonly { id: string; projectId: string }[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const projectId of new Set(pages.map((page) => page.projectId))) {
+    const tree = await docRows(db).tree(projectId);
+    for (const page of pages) if (page.projectId === projectId) out.set(page.id, wikiPagePath(tree, page.id));
+  }
+  return out;
 }

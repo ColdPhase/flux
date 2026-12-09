@@ -57,7 +57,7 @@ test('every operation has a registered postcondition entry; an incomplete sample
     'work.creation.revert': [{ kind: 'work', id: uuid(), version: 2 }],
     'decision.propose': [{ kind: 'decision', id: uuid(), version: 1 }],
     'doc.create': [{ kind: 'doc', id: uuid(), version: 1 }], 'doc.update': [{ kind: 'doc', id: uuid(), version: 2 }],
-    'doc.delete': [{ kind: 'doc_removed', id: uuid() }],
+    'doc.delete': [{ kind: 'doc_removed', id: uuid() }], 'doc.move': [{ kind: 'doc', id: uuid(), version: 2 }],
     'conversation.create': [{ kind: 'message', id: uuid() }], 'conversation.reply': [{ kind: 'message', id: uuid() }],
     'cowork.claim': [claim()], 'cowork.renew': [claim()], 'cowork.release': [claim()],
     'cowork.unit.create': [{ kind: 'cowork.unit_state', workspaceId: uuid(), projectId: uuid(), unitId: uuid(), taskId: uuid(),

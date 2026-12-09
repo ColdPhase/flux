@@ -237,8 +237,9 @@ export function assistantChangeRows(db: DbExecutor) {
       return { ...row, waitingOn, dependencyIds: dependencies.map((item) => item.id) };
     },
     async doc(id: string) {
-      return first<{ id: string; projectId: string; title: string; body: string; version: number; userId: string | null; agentId: string | null }>(db, sql`
-        SELECT m.id, m.project_id AS "projectId", v.title, v.body, m.current_version AS version, m.created_by AS "userId", m.created_by_agent_id AS "agentId"
+      return first<{ id: string; projectId: string; title: string; body: string; version: number; userId: string | null; agentId: string | null; parentId: string | null }>(db, sql`
+        SELECT m.id, m.project_id AS "projectId", v.title, v.body, m.current_version AS version, m.created_by AS "userId", m.created_by_agent_id AS "agentId",
+          m.parent_id AS "parentId"
         FROM project_materials m JOIN project_material_versions v ON v.material_id = m.id AND v.version = m.current_version
         WHERE m.id = ${id}`);
     },

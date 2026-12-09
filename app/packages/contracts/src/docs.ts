@@ -18,6 +18,8 @@ export const docVersionsPath = (docId: string) => `${docPath(docId)}/versions`;
 export const docVersionPath = (docId: string, version: number) => `${docVersionsPath(docId)}/${version}`;
 /** Adds or updates the section for a decision ("Add to docs"). */
 export const docSectionsPath = (docId: string) => `${docPath(docId)}/sections`;
+/** Puts a page under another page, beside one, or at the top level (C-83, #1649). */
+export const docMovePath = (docId: string) => `${docPath(docId)}/move`;
 
 export const DOC_LIMITS = { title: 200, body: 100_000, reason: 500, mentions: 200, fileName: 200 } as const;
 
@@ -211,6 +213,9 @@ export interface DocSummary {
   reason: string;
   /** The first words of the text, for the list. */
   excerpt: string;
+  /** The page this one is under (C-83, #1649), null at the top level, and its place among its siblings ({@link compareWikiPages}). */
+  parentId: string | null;
+  position: number;
 }
 
 export interface Doc extends DocVersion {
@@ -225,6 +230,9 @@ export interface Doc extends DocVersion {
    * decisions added to it, and backlinks (other docs and work objects linking here).
    */
   links: ObjectLink[];
+  /** The page this one is under (C-83), null at the top level, and its place among its siblings. */
+  parentId: string | null;
+  position: number;
 }
 
 /** A decision whose section "Add to docs" writes. */
@@ -240,6 +248,26 @@ export interface CreateDocCommand {
   cause?: DocChangeCause;
   /** Starts the doc with the section for this decision and links it as the source. */
   from?: DocSectionSource;
+  /** A page of the same space to put the new page under, after its last page (C-83). Absent: a top-level page. */
+  parentId?: string;
+}
+
+/**
+ * Moves a page in its space's tree (C-83, #1649): under `parentId` (null: the top level), right after its page `after`. `after: null` puts it
+ * first; without `after`, or when `after` is no longer one of that parent's pages, it goes after the last one. A page never goes under itself
+ * or under one of its own pages (`PAGE_UNDER_ITSELF`). A move changes no text and makes no version, so it needs no `If-Match`.
+ */
+export interface MoveDocCommand {
+  parentId: string | null;
+  after?: string | null;
+}
+
+/** Where a move put the page. */
+export interface DocPlace {
+  docId: string;
+  projectId: string;
+  parentId: string | null;
+  position: number;
 }
 
 export interface UpdateDocCommand extends VersionPrecondition {
@@ -278,4 +306,68 @@ export interface SaveLiveDocCommand {
   title?: string;
   /** `restore`, `keep_mine` or `page_left`. */
   cause?: DocChangeCause;
+}
+
+/** What the page tree needs of a page (C-83). */
+export interface WikiTreePage { id: string; title: string; parentId: string | null; position: number }
+
+/**
+ * One order for a space's pages under one parent, on the server and in every client (C-83): by place, then by title in one fixed collation (so
+ * pages that share a place, as every page from before the tree does, read by name the same everywhere), then by id.
+ */
+const pageNames = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+export function compareWikiPages(a: WikiTreePage, b: WikiTreePage): number {
+  return a.position - b.position || pageNames.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** A page in the tree's order, with its depth (0 at the top level). */
+export interface WikiTreeRow<T extends WikiTreePage> { page: T; depth: number; children: number }
+
+/**
+ * The space's pages as the tree reads them, depth first, each parent before its pages. A page whose parent is not among `pages` (a parent
+ * the reader was not sent) stands at the top level, so no page is ever lost from the tree.
+ */
+export function wikiTreeOrder<T extends WikiTreePage>(pages: readonly T[]): WikiTreeRow<T>[] {
+  const ids = new Set(pages.map((page) => page.id));
+  const under = new Map<string | null, T[]>();
+  for (const page of pages) {
+    const parent = page.parentId && ids.has(page.parentId) && page.parentId !== page.id ? page.parentId : null;
+    const list = under.get(parent) ?? [];
+    list.push(page);
+    under.set(parent, list);
+  }
+  for (const list of under.values()) list.sort(compareWikiPages);
+  const rows: WikiTreeRow<T>[] = [];
+  const seen = new Set<string>();
+  // Depth first on a stack of its own: the tree has no depth limit, and a chain of thousands of pages must not overflow the call stack.
+  const walk = (parent: string | null, depth: number) => {
+    const open: { list: readonly T[]; at: number; depth: number }[] = [{ list: under.get(parent) ?? [], at: 0, depth }];
+    while (open.length) {
+      const level = open[open.length - 1]!;
+      const page = level.list[level.at++];
+      if (!page) { open.pop(); continue; }
+      if (seen.has(page.id)) continue;
+      seen.add(page.id);
+      rows.push({ page, depth: level.depth, children: under.get(page.id)?.length ?? 0 });
+      open.push({ list: under.get(page.id) ?? [], at: 0, depth: level.depth + 1 });
+    }
+  };
+  walk(null, 0);
+  // A loop the data should never hold still shows its pages, at the top level.
+  for (const page of pages) if (!seen.has(page.id)) { seen.add(page.id); rows.push({ page, depth: 0, children: under.get(page.id)?.length ?? 0 }); walk(page.id, 1); }
+  return rows;
+}
+
+/** The titles of the pages above a page, the top first ("Lending rules", "Deposits"); empty for a top-level page. */
+export function wikiPagePath(pages: readonly WikiTreePage[], id: string): string[] {
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const path: string[] = [];
+  const seen = new Set<string>([id]);
+  for (let at = byId.get(id)?.parentId ?? null; at && !seen.has(at); at = byId.get(at)?.parentId ?? null) {
+    seen.add(at);
+    const page = byId.get(at);
+    if (!page) break;
+    path.unshift(page.title);
+  }
+  return path;
 }

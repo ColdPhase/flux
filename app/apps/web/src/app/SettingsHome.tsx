@@ -419,6 +419,7 @@ export const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ['T'], action: 'Create a task from a message' },
   { keys: ['1', '–', '4'], action: 'Task state' },
   { keys: ['['], action: 'Collapse the sidebar' },
+  { keys: [']'], action: "Fold the Wiki's page tree" },
   { keys: ['Esc'], action: 'Close a panel or menu' },
 ];
 
