@@ -7,6 +7,7 @@ covered with real agent writes by task-discussion-actors.e2e.ts.
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
 import uuid
@@ -685,6 +686,35 @@ class MessageAlignment(unittest.TestCase):
                     page.wait_for_function("window.__firstTime !== null")
                     self.assertEqual(page.evaluate("window.__firstTime"), {"fontSize": "12px", "minHeight": "18px", "marginTop": "5px", "height": 18},
                                      f"{name}: the time row has its own style in the frame it appears")
+
+    def test_07c_a_direct_thread_holds_still_after_its_first_frame(self):
+        # What a person saw of #1726 was the thread moving 6 to 12 px a second after it opened, not a test's two reads of it. From the frame the
+        # first message is in the page, the pane's whole height holds for two and a half seconds (the space conversation's code and styles come
+        # in the first one and a half), whatever arrives late: a stylesheet, a font, a read.
+        for who in ("ada", "jonas"):
+            for name in ("private thread", "private conversation"):
+                with self.subTest(who=who, surface=name):
+                    path, pane, _ = self.surfaces()[name]
+                    page = self.page(who)
+                    page.set_viewport_size({"width": 1100, "height": 800})
+                    page.add_init_script("""(() => {
+                      const scope = %s; const heights = []; let began = 0;
+                      window.__heights = null;
+                      const tick = (now) => {
+                        const feed = document.querySelector(scope);
+                        if (feed && feed.querySelector('.message-bubble')) { began ||= now; heights.push(feed.scrollHeight); }
+                        if (began && now - began > 2500) { window.__heights = heights; return; }
+                        requestAnimationFrame(tick);
+                      };
+                      requestAnimationFrame(tick);
+                    })();""" % json.dumps(pane))
+                    page.goto(path)
+                    page.wait_for_function("window.__heights !== null", timeout=20000)
+                    heights = page.evaluate("window.__heights")
+                    steps = [(index, height) for index, height in enumerate(heights) if index == 0 or height != heights[index - 1]]
+                    self.assertGreater(len(heights), 30, f"{name}: the pane was watched for two and a half seconds")
+                    self.assertLessEqual(max(heights) - min(heights), 1, f"{name}: the pane's height moved after its first frame (frame, height): {steps}")
+                    page.context.close()
 
     def test_08_one_toolbar_at_a_time_and_a_click_leaves_none_behind(self):
         for name in self.surfaces():

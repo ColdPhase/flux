@@ -5,3 +5,15 @@
 .message-time { display: flex; align-items: center; gap: 8px; min-height: calc(var(--fs-xs) * 1.5); margin-top: 5px; color: var(--t3); font-size: var(--fs-xs); line-height: 1.5; }
 /* A `time` is interface text with tabular figures everywhere (ui.css); the one under a message also has normal figures (#1231, #1215, #1373). */
 .message-time time { font-variant-numeric: normal; }
+
+/* The marks beside a message that other places draw too (a task's activity, a decision's discussion, the Wiki's comments), so they come with the
+   message's code and not with the space conversation's styles, which arrive a moment later. */
+/* "· edited" after the time. */
+.message-edited { color: var(--t3); }
+/* "Ada · via Assistant" (#842): the person posted an agent's answer with Show everyone. */
+.project-convo__via { margin-left: 6px; color: var(--t3); font-weight: 400; }
+.project-convo__via:first-child { margin-left: 0; }
+/* Not the time's tabular figures the message meta gives its other spans. */
+.project-convo__message-meta > .project-convo__via, .thread__root-meta > .project-convo__via { font-variant-numeric: normal; }
+/* After a name it reads "Jo Weber · via Assistant" (mockup AiPrivate). */
+strong + .project-convo__via::before, b + .project-convo__via::before { content: "· "; }
