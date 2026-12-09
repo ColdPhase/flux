@@ -19,7 +19,7 @@ const counting = countingDatabase();
 after(() => counting.close());
 
 const task = async (title: string, assignee?: Person) => expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`,
-  { body: { title, ...(assignee ? { owner: { kind: 'human', id: assignee.id } } : {}) } }), 201) as { id: string; version: number };
+  { body: { title, ...(assignee ? { owners: [{ kind: 'human', id: assignee.id }] } : {}) } }), 201) as { id: string; version: number };
 const undo = async (made: { id: string; version: number }) => expectStatus(await ada.browser.request('POST', `/api/v1/work/${made.id}/creation-undo`,
   { body: { clientCommandId: randomUUID(), expectedVersion: made.version } }), 200);
 

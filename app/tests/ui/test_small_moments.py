@@ -72,7 +72,7 @@ class SmallMomentsJourney(unittest.TestCase):
         expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
         workspace = self.api(page, "POST", "/api/v1/workspaces", {"name": "Garden sensors"})
         project = self.api(page, "POST", f"/api/v1/workspaces/{workspace['id']}/projects", {"name": "Soil probes", "visibility": "restricted"})
-        task = self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Order the enclosures", "owner": {"kind": "human", "id": self.me(page)}})
+        task = self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Order the enclosures", "owners": [{"kind": "human", "id": self.me(page)}]})
         type(self).ids = {"workspace": workspace["id"], "project": project["id"], "task": task["id"]}
         type(self).state = page.context.storage_state()
 
@@ -230,7 +230,7 @@ class SmallMomentsJourney(unittest.TestCase):
         owner = {"kind": "human", "id": self.me(self.page())}
         tasks = {}
         for key, title in (("list", "Close from the list"), ("key", "Close with key four")):
-            tasks[key] = self.api(self.page(), "POST", f"/api/v1/projects/{project}/work", {"title": title, "owner": owner})
+            tasks[key] = self.api(self.page(), "POST", f"/api/v1/projects/{project}/work", {"title": title, "owners": [owner]})
 
         def assert_one_wink(page: Page, task: dict) -> None:
             toast = page.locator(".ui-toast").filter(has_text=re.compile(r"#\d+ moved to Done"))

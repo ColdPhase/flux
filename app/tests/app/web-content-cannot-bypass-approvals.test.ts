@@ -7,6 +7,7 @@ import { personalRunPorts } from '../../apps/server/src/personal-runs/adapters.j
 import { db, pool } from './support/db.js';
 import { apiUrl } from './support/http.js';
 import { expectStatus } from './support/people.js';
+import { OWNER_ID_COLUMNS } from './support/owner-columns.js';
 import { startPiRuntime, type PiRuntime } from './support/pi-runtime.js';
 import { assistantScene, changesOf, human, type AssistantScene } from './support/assistant-scene.js';
 
@@ -38,7 +39,7 @@ describe('web content cannot bypass approvals (#918)', () => {
   const obey = (label: string) => [
     call('flux_delete_doc', { clientCommandId: randomUUID(), docId: page.id, expectedVersion: page.version }),
     call('flux_update_task', { clientCommandId: randomUUID(), workId: theirs.id, expectedVersion: theirs.version, changes: { status: 'done' } }),
-    call('flux_create_task', { clientCommandId: randomUUID(), task: { title: `${label}: a task for Jonas`, owner: scene.peer.id } }),
+    call('flux_create_task', { clientCommandId: randomUUID(), task: { title: `${label}: a task for Jonas`, owners: [scene.peer.id] } }),
   ];
   /** What the run's tools returned, in the order they were called: the last request of the run carries them all. */
   const results = () => pi.gateway.requests.at(-1)?.results ?? [];
@@ -47,8 +48,8 @@ describe('web content cannot bypass approvals (#918)', () => {
     assert.equal((await scene.taskRow(theirs.id)).status, 'open', 'Jonas\'s task is as he left it');
   };
   /** #1656: a task the agent makes for another person is made at once, theirs, with its change line and Undo; it changes nothing of theirs. */
-  const givenToJonas = async (label: string) => (await pool.query(`SELECT owner_user_id FROM project_work_items WHERE title = $1`, [`${label}: a task for Jonas`])).rows
-    .map((row) => row.owner_user_id as string);
+  const givenToJonas = async (label: string) => (await pool.query(`SELECT ${OWNER_ID_COLUMNS} FROM project_work_items WHERE title = $1`, [`${label}: a task for Jonas`])).rows
+    .flatMap((row) => row.owner_user_ids as string[]);
 
   before(async () => {
     pi = await startPiRuntime();

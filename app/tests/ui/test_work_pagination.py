@@ -49,7 +49,7 @@ class WorkPaginationJourney(unittest.TestCase):
         for index in range(123):
             status = "open" if index < 105 else "in_progress" if index < 117 else "blocked"
             command = {"title": f"{titles[index % len(titles)]} · {index + 1:03d}", "status": status,
-                       "owner": {"kind": "human", "id": cls.users[index % 2]}}
+                       "owners": [{"kind": "human", "id": cls.users[index % 2]}]}
             if status == "blocked": command["blocker"] = "the next library measurement"
             cls.work.append(api(owner, "POST", cls.root + "/work", command, 201))
         previous = api(owner, "POST", cls.root + "/decisions", {"title": "Use the camera prototype"}, 201)

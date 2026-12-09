@@ -450,7 +450,7 @@ class DirectMessageJourney(unittest.TestCase):
         self.call("rhea", "POST", f"/api/v1/dms/{group}/threads/{root}/replies", {"body": "The key is under the blue pot.", "clientMessageId": str(uuid.uuid4())}, status=201)
         agent = self.call("rhea", "POST", f"/api/v1/workspaces/{self.workspace_id}/agents", {"name": "Planner", "owner": "self"}, status=201)["id"]
         self.call("rhea", "POST", "/api/v1/integration/agent-connections", {"agentId": agent, "name": "Rhea's laptop", "clientDesignation": "claude_code"}, status=201)
-        task = self.call("rhea", "POST", f"/api/v1/projects/{self.project_id}/work", {"title": "Sort the glaze buckets", "owner": {"kind": "agent", "id": agent}}, status=201)["id"]
+        task = self.call("rhea", "POST", f"/api/v1/projects/{self.project_id}/work", {"title": "Sort the glaze buckets", "owners": [{"kind": "agent", "id": agent}]}, status=201)["id"]
         said = "The bisque kiln is free on Thursday."
         self.call("rhea", "POST", f"/api/v1/projects/{self.project_id}/conversations", {"body": said, "clientMessageId": str(uuid.uuid4())}, status=201)
         self.call("ada", "DELETE", f"/api/v1/workspaces/{self.workspace_id}/members/{self.ids['rhea']}", status=204)

@@ -102,10 +102,12 @@ complicated or different").
   checks stay GitHub's (LC-4).
 - Flux's MCP server gives the client its instructions and tools. The person never copies prompts,
   reads a playbook or installs files (F-018, kept in that sense).
-- Flux gets no new hand-off control for this, and a local client is not offered in the Owner
+- Flux gets no new hand-off control for this, and a local client is not offered in the Owners
   field.
 - How the client holds the task internally (today's co-work claim and lease) is engineering for
-  #859; it is not something people see.
+  #859; it is not something people see. A unit has one holder at a time: a task's owners
+  ([C-76](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override)) are who is responsible
+  for it, and a claim is who works on it now.
 
 ## LC-4 — GitHub
 
@@ -135,7 +137,7 @@ Kept from CO-3, [O-011](decisions.md) and [F-033](decisions.md):
 - The person, or the space admin, can Stop the client's work on a task: its next Flux call is
   refused ([AG-5](assistant.md#ag-5--tasks-reach-agents-through-their-owner)). Flux cannot kill a
   local process, so it shows "Stopped by Ada" (or by the admin's name), not that the client
-  stopped running, and the person is told who stopped it. Taking the task back, or giving it to someone else, by changing its Owner
+  stopped running, and the person is told who stopped it. Taking the task back, or giving it to someone else, by removing its agent from the Owners
   ends the client's claim the same way ([AG-5](assistant.md#ag-5--tasks-reach-agents-through-their-owner)). Only the person prompts the client. That
   the space admin's Stop also reaches a local client is a [coordinator default C-6](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override).
 - A local client may ask a person a question with ready answers, as an agent does (AG-6).

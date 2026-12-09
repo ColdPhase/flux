@@ -56,7 +56,7 @@ class UnifiedPanel(unittest.TestCase):
     def new_task(cls, title, owner=True, blocker=None, **fields):
         body = {"title": title, "sources": [cls.source], **fields}
         if owner:
-            body["owner"] = {"kind": "human", "id": cls.ada}
+            body["owners"] = [{"kind": "human", "id": cls.ada}]
         task = api(cls.ada_ctx, "POST", cls.root + "/work", body, 201)
         if blocker:
             task = api(cls.ada_ctx, "PATCH", f"/api/v1/work/{task['id']}", {"status": "blocked", "blocker": blocker, "waitingFor": {"kind": "human", "id": cls.jonas}, "expectedVersion": task["version"]})
@@ -201,10 +201,10 @@ class UnifiedPanel(unittest.TestCase):
                 page = self.page(scheme=scheme)
                 panel = self.open_task(page, task)
                 # Rows of label and value; empty ones are hidden (#868). This task came from a message, so it has "From".
-                for label in ("Status", "Owner", "From", "Due"):
+                for label in ("Status", "Owners", "From", "Due"):
                     expect(panel.locator(".wd-row dt", has_text=label)).to_be_visible()
                 expect(panel.locator(".wd-row")).to_have_count(4)
-                # A ⋯ that held only Copy link is gone (#868); Hand off is the Owner field (S12), not a button.
+                # A ⋯ that held only Copy link is gone (#868); Hand off is the Owners field (S12), not a button.
                 expect(page.get_by_role("button", name="Task actions")).to_have_count(0)
                 expect(panel.get_by_role("button", name="Hand off to an agent")).to_have_count(0)
                 card = panel.get_by_role("region", name="Blocker")
@@ -231,21 +231,27 @@ class UnifiedPanel(unittest.TestCase):
                 expect(panel.locator(".wd__foot")).not_to_contain_text("Everyone in")
                 shot(page, f"unified-panel-task-desktop-{scheme}")
 
-    def test_06_status_owner_and_due_are_edited_in_place_and_the_activity_names_who_and_when(self):
+    def test_06_status_owners_and_due_are_edited_in_place_and_the_activity_names_who_and_when(self):
         task = self.new_task("Calibrate the probes at two soil depths")
         page = self.page()
         panel = self.open_task(page, task)
-        names = ["Status", "Owner", "Close details"]
+        # The Owners row's + follows its chips, so it is not among the controls that keep their place.
+        names = ["Status", "Close details"]
         before = self.positions(page, names)
-        # Owner: a menu of people and agents, no select; the choice is stored.
-        owner = panel.get_by_role("button", name="Owner", exact=True)
-        owner.click()
-        menu = page.get_by_role("menu", name="Owner")
-        expect(menu.get_by_role("menuitemradio")).to_have_count(3)  # No owner, Ada, Jonas
-        menu.get_by_role("menuitemradio", name="Jonas Berg").click()
-        expect(owner).to_contain_text("Jonas Berg")
-        expect(panel.get_by_role("list", name="Task activity")).to_contain_text("reassigned it to Jonas Berg")
-        self.assertEqual(self.stored(task)["owner"]["id"], self.jonas)
+        # Owners (#1669): + is a menu of the people and agents not yet owners, no select; the one added is stored after the others.
+        owners = panel.get_by_role("list", name="Owners", exact=True)
+        expect(owners.get_by_role("listitem")).to_have_count(1)
+        expect(owners).to_contain_text("Ada (you)")
+        panel.get_by_role("button", name="Add an owner", exact=True).click()
+        menu = page.get_by_role("menu", name="Add an owner")
+        expect(menu.get_by_role("menuitem")).to_have_count(1)  # Jonas: Ada already owns it
+        menu.get_by_role("menuitem", name="Jonas Berg").click()
+        expect(owners.get_by_role("listitem")).to_have_count(2)
+        expect(owners.get_by_role("listitem").nth(0)).to_contain_text("Ada (you)")  # in the order added, by first name
+        expect(owners.get_by_role("listitem").nth(1)).to_contain_text("Jonas")
+        expect(owners).not_to_contain_text("Jonas Berg")
+        expect(panel.get_by_role("list", name="Task activity")).to_contain_text("Ada Kowalska (you) added Jonas Berg as an owner")
+        self.assertEqual([one["id"] for one in self.stored(task)["owners"]], [self.ada, self.jonas])
         # Due: a date saved at once, cleared at once.
         panel.get_by_role("button", name="Due, add a date").click()
         day = (datetime.date.today() + datetime.timedelta(days=9)).isoformat()
@@ -264,7 +270,7 @@ class UnifiedPanel(unittest.TestCase):
         expect(activity.locator("li")).to_have_count(4)
         lines = activity.locator("li").all_inner_texts()
         self.assertIn("Ada Kowalska (you) created it from a message", lines[0])
-        self.assertIn("reassigned it to Jonas Berg", lines[1])
+        self.assertIn("added Jonas Berg as an owner", lines[1])
         self.assertIn("set it due", lines[2])
         self.assertIn("Ada Kowalska (you) marked it done", lines[3])
         for line in activity.locator("time").all():
@@ -278,11 +284,14 @@ class UnifiedPanel(unittest.TestCase):
         page.get_by_role("dialog", name="Due date").get_by_role("button", name="Clear", exact=True).click()
         expect(panel.get_by_role("button", name="Due, add a date")).to_be_visible()
         self.assertIsNone(self.stored(task)["dueOn"])
-        # Taking it yourself is "took it", never "Ada assigned it to Ada Kowalska" (personas-26).
-        owner.click()
-        page.get_by_role("menu", name="Owner").get_by_role("menuitemradio", name=re.compile(r"^Ada Kowalska")).click()
-        expect(activity.locator("li").last).to_contain_text("Ada Kowalska (you) took it from Jonas Berg")
-        expect(activity).not_to_contain_text("to Ada Kowalska")
+        # Leaving is removing yourself, and only yourself: "left the task", never "Ada removed Ada Kowalska" (personas-26, #1669).
+        panel.get_by_role("button", name="Remove Ada Kowalska (you) as an owner", exact=True).click()
+        expect(activity.locator("li").last).to_contain_text("Ada Kowalska (you) left the task")
+        expect(activity).not_to_contain_text("removed Ada Kowalska")
+        expect(owners.get_by_role("listitem")).to_have_count(1)
+        self.assertEqual([one["id"] for one in self.stored(task)["owners"]], [self.jonas])
+        # The keyboard keeps its place: the focus is on the next chip's ×, Jonas's.
+        expect(panel.get_by_role("button", name="Remove Jonas Berg as an owner", exact=True)).to_be_focused()
 
     def test_07_the_blocker_is_a_card_edited_in_place_and_resolve_undoes(self):
         task = self.new_task("Label the cables", blocker="Waiting for the printer")

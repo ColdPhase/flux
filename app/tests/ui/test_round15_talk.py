@@ -143,8 +143,8 @@ class RoundFifteenTalk(unittest.TestCase):
         page.wait_for_timeout(800)
         self.open_new(page)
         expect(title_field(page)).to_be_focused()
-        # The Owner starts as you, before anything is chosen.
-        expect(dialog(page).locator(".create__chip", has=page.get_by_role("combobox", name="Owner"))).to_contain_text("(you)")
+        # The owners start with you, before anything is chosen (#1669).
+        expect(dialog(page).locator(".create__chip--owner")).to_contain_text("(you)")
         title_field(page).fill("Buy two spare probes")
         submit_button(page).click()
         expect(dialog(page)).to_have_count(0)

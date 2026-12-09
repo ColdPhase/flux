@@ -21,7 +21,7 @@ const boundary = (key: { rank: number; createdAt: string; id: string }) => ({ ra
 /** The principals a native row names, in the fields the overview and task details present. */
 function namedPrincipals(item: NativeWorkRow | NativeWorkDetailObject): (NamedPrincipal | null)[] {
   switch (item.kind) {
-    case 'work': return [item.owner, ...('createdBy' in item ? [item.createdBy] : [])];
+    case 'work': return [...item.owners, ...('createdBy' in item ? [item.createdBy] : [])];
     case 'decision': return [item.proposedBy, item.decidedBy];
   }
 }
@@ -34,9 +34,12 @@ function namedPrincipals(item: NativeWorkRow | NativeWorkDetailObject): (NamedPr
 async function withAgentOwners<T extends NativeWorkRow | NativeWorkDetailObject>(db: DbExecutor, items: T[]): Promise<T[]> {
   const agents = [...new Set(items.flatMap((item) => namedPrincipals(item).flatMap((who) => who?.kind === 'agent' ? [who.id] : [])))];
   if (!items.length || !agents.length) return items;
-  // Native rows are bounded to 100 per read and each names at most two agents, so the helper's window holds.
+  // Native rows are bounded to 100 per read, but each names a few agents (its owners and who made it, #1669): they are asked in the
+  // helper's window of 100 at a time.
   const { projectId, workspaceId } = items[0]!;
-  const owners = await projectAuthorOwners(db, projectId, workspaceId, agents);
+  const owners = new Map<string, NonNullable<NamedPrincipal['projectOwner']>>();
+  for (let at = 0; at < agents.length; at += 100)
+    for (const [id, owner] of await projectAuthorOwners(db, projectId, workspaceId, agents.slice(at, at + 100))) owners.set(id, owner);
   const scope = (who: NamedPrincipal): NamedPrincipal => {
     const projectOwner = who.kind === 'agent' ? owners.get(who.id) : undefined;
     return projectOwner ? { ...who, projectOwner } : who;
@@ -44,7 +47,7 @@ async function withAgentOwners<T extends NativeWorkRow | NativeWorkDetailObject>
   const scopeOne = (who: NamedPrincipal | null) => who ? scope(who) : null;
   return items.map((item) => {
     switch (item.kind) {
-      case 'work': return { ...item, owner: scopeOne(item.owner), ...('createdBy' in item ? { createdBy: scope(item.createdBy) } : {}) } as T;
+      case 'work': return { ...item, owners: item.owners.map(scope), ...('createdBy' in item ? { createdBy: scope(item.createdBy) } : {}) } as T;
       case 'decision': return { ...item, proposedBy: scope(item.proposedBy), decidedBy: scopeOne(item.decidedBy) } as T;
     }
   });

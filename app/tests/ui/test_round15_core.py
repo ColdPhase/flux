@@ -73,9 +73,9 @@ class Round15Core(unittest.TestCase):
                      "Good, the last class ends at 15:00, so come after that.", "Then Thursday after three it is. I will bring the crates."):
             cls.post("jonas", f"/api/v1/decisions/{decision['id']}/discussion", {"body": body, "clientMessageId": str(uuid.uuid4())})
         cls.post("jonas", f"/api/v1/projects/{project}/work", {
-            "title": BLOCKED, "owner": {"kind": "human", "id": cls.ids["jonas"]}, "status": "blocked",
+            "title": BLOCKED, "owners": [{"kind": "human", "id": cls.ids["jonas"]}], "status": "blocked",
             "blocker": BLOCKER, "waitingFor": {"kind": "human", "id": cls.ids["ada"]}})
-        cls.post("ada", f"/api/v1/projects/{project}/work", {"title": OWN_TASK, "owner": {"kind": "human", "id": cls.ids["ada"]}})
+        cls.post("ada", f"/api/v1/projects/{project}/work", {"title": OWN_TASK, "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         cls.post("jonas", f"/api/v1/projects/{project}/conversations", {"body": f"@Ada Kowalska {QUESTION}", "clientMessageId": str(uuid.uuid4())})
         # A thread Ada started, with replies she has not read: it opens on the first of them, far above its end.
         thread = cls.post("ada", f"/api/v1/projects/{project}/conversations", {"body": "Can someone tidy the sensor tasks before Saturday?", "clientMessageId": str(uuid.uuid4())})
@@ -128,7 +128,7 @@ class Round15Core(unittest.TestCase):
         expect(page.locator(".pane-scroll").get_by_text(title)).to_be_visible()
         made = [item for item in self.contexts["ada"].request.get(f"/api/v1/projects/{self.ids['project']}/work?limit=100").json()["items"] if item["title"] == title]
         self.assertEqual(len(made), 1)
-        self.assertEqual((made[0]["owner"]["kind"], made[0]["owner"]["id"]), ("human", self.ids["ada"]))
+        self.assertEqual((made[0]["owners"][0]["kind"], made[0]["owners"][0]["id"]), ("human", self.ids["ada"]))
         shot(page, f"round15-my-tasks-new-task-{UI_BROWSER}")
 
     def test_02_offline_home_and_a_space_read_before_keep_what_was_loaded(self) -> None:

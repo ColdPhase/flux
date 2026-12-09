@@ -99,7 +99,7 @@ class NotificationJourney(unittest.TestCase):
         cls.urls["question"] = f"/projects/{cls.project_id}/conversations/{question['id']}#message-{question['messages'][0]['id']}"
         dm = post("kai", f"/api/v1/workspaces/{cls.workspace_id}/dms", {"participantIds": [cls.ids["ada"]]})
         post("kai", f"/api/v1/dms/{dm['id']}/messages", {"body": "Can you bring the soldering iron tomorrow?", "clientMessageId": str(uuid.uuid4())})
-        work = post("kai", f"/api/v1/projects/{cls.project_id}/work", {"title": "Replace the corroded probe in bed 4", "owner": {"kind": "human", "id": cls.ids["ada"]}})
+        work = post("kai", f"/api/v1/projects/{cls.project_id}/work", {"title": "Replace the corroded probe in bed 4", "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         cls.urls["work"] = work["id"]
         post("kai", f"/api/v1/projects/{cls.project_id}/decisions", {"title": "Switch to capacitive probes", "rationale": "They do not corrode in wet soil", "affects": [work["id"]]})
         message("kai", question["id"], "Thanks @Ada Kowalska, the dashboard is live now.")

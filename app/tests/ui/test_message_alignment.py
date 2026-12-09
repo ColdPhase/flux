@@ -148,7 +148,7 @@ class MessageAlignment(unittest.TestCase):
         cls.stream_titles = {"work": cls.card_titles["work"],
                              "decision": "Use the capacitive probe on every raised bed this season"}
         cls.post(owner, f"/api/v1/projects/{cls.cards_project}/work", {
-            "title": cls.card_titles["work"], "status": "in_progress", "owner": {"kind": "human", "id": cls.ids["jonas"]},
+            "title": cls.card_titles["work"], "status": "in_progress", "owners": [{"kind": "human", "id": cls.ids["jonas"]}],
             "sources": [{"type": "message", "id": card_sources[0]["id"]}], "clientCommandId": str(uuid.uuid4()),
         })
         decision = cls.post(owner, f"/api/v1/projects/{cls.cards_project}/decisions", {

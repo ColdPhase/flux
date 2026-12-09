@@ -95,7 +95,7 @@ describe('return view: since you left', () => {
     json(await post(ari, `/api/v1/decisions/${rule.id}/accept`, {}, { 'if-match': '"1"' }), 200);
     const replacement = json<Decision>(await post(ari, `/api/v1/projects/${lamp.id}/decisions`, { title: 'Use a PIR sensor', supersedes: rule.id }), 201);
     json(await post(ari, `/api/v1/decisions/${replacement.id}/accept`, {}, { 'if-match': '"1"' }), 200);
-    json<WorkItem>(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Mount the PIR sensor', owner: { kind: 'human', id: nia.id } }), 201);
+    json<WorkItem>(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Mount the PIR sensor', owners: [{ kind: 'human', id: nia.id }] }), 201);
     const blocked = json<WorkItem>(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Order the lens' }), 201);
     json(await patch(ari, `/api/v1/work/${blocked.id}`, { status: 'blocked' }, { 'if-match': '"1"' }), 200);
     const material = json<{ id: string }>(await post(ari, `/api/v1/projects/${lamp.id}/docs`, { title: 'Low-light test plan', body: '5 lux, 20 gestures' }), 201);
@@ -212,7 +212,7 @@ describe('return view: since you left', () => {
     const open = await createProject(ari, ws.id, 'Open notes', 'workspace');
     const openThread = json<Conversation>(await post(ari, `/api/v1/projects/${open.id}/conversations`, { body: 'Welcome to the open notes', clientMessageId: randomUUID() }), 201);
     await say(ari, thread.id, 'Nia, did the PIR arrive?');
-    json(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Secret restricted task', owner: { kind: 'human', id: nia.id } }), 201);
+    json(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Secret restricted task', owners: [{ kind: 'human', id: nia.id }] }), 201);
 
     const outsiderHome = await summary(outsider, { type: 'home' });
     assert.deepEqual(outsiderHome.items.map((item) => item.project?.id), [open.id], 'only the place the outsider can see');
@@ -285,7 +285,7 @@ describe('return view: a replacing decision moves no task (#871)', () => {
     };
     const tof = 'Switch to a ToF distance sensor';
     const rule = await accept(lamp.id, 'Use the camera for gestures');
-    const mount = json<WorkItem>(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Mount the camera in the lamp head', owner: { kind: 'human', id: nia.id } }), 201);
+    const mount = json<WorkItem>(await post(ari, `/api/v1/projects/${lamp.id}/work`, { title: 'Mount the camera in the lamp head', owners: [{ kind: 'human', id: nia.id }] }), 201);
     const hiddenRule = await accept(backRoom.id, 'Prototype behind the curtain');
     const hidden = json<WorkItem>(await post(ari, `/api/v1/projects/${backRoom.id}/work`, { title: 'Wire the hidden prototype' }), 201);
 
@@ -336,10 +336,10 @@ describe('return view: a task that became yours while you were away (#763 H11-5)
     await view(marta, { type: 'home' });
 
     // While Marta is away: the task is handed to her with a due day, then a rule is proposed (newer).
-    json(await patch(tomasz, `/api/v1/work/${reminders.id}`, { owner: { kind: 'human', id: marta.id }, dueOn: '2026-11-04' }, { 'if-match': `"${reminders.version}"` }), 200);
+    json(await patch(tomasz, `/api/v1/work/${reminders.id}`, { owners: [{ kind: 'human', id: marta.id }], dueOn: '2026-11-04' }, { 'if-match': `"${reminders.version}"` }), 200);
     const proposal = json<Decision>(await post(tomasz, `/api/v1/projects/${signup.id}/decisions`, { title: 'Drop shift swapping', rationale: 'Few use it' }), 201);
     // A task Marta makes for herself is not news to her.
-    const own = json<WorkItem>(await post(marta, `/api/v1/projects/${signup.id}/work`, { title: 'Sketch the email header', owner: { kind: 'human', id: marta.id }, dueOn: '2026-11-06' }), 201);
+    const own = json<WorkItem>(await post(marta, `/api/v1/projects/${signup.id}/work`, { title: 'Sketch the email header', owners: [{ kind: 'human', id: marta.id }], dueOn: '2026-11-06' }), 201);
 
     for (const back of [await summary(marta, place), await summary(marta, { type: 'home' })]) {
       const given = back.items.find((item) => item.source.type === 'work' && item.source.id === reminders.id)!;

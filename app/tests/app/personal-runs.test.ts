@@ -98,7 +98,7 @@ describe('personal assistant runs (#68, pi in the runtime on a scripted model: n
 
     thread = await post<Conversation>(kai, `/api/v1/projects/${lamp.id}/conversations`, { body: 'Camera fails below 5 lux in the low-light test', clientMessageId: randomUUID() });
     await post(hubert, `/api/v1/conversations/${thread.id}/messages`, { body: 'The ToF sensor kept working with swipe + hold', clientMessageId: randomUUID() });
-    work = await post<WorkItem>(kai, `/api/v1/projects/${lamp.id}/work`, { title: 'Camera in low light', owner: { kind: 'human', id: kai.id } });
+    work = await post<WorkItem>(kai, `/api/v1/projects/${lamp.id}/work`, { title: 'Camera in low light', owners: [{ kind: 'human', id: kai.id }] });
 
     // Material the owner can open but a project run must never read.
     const payroll = await post<Conversation>(ada, `/api/v1/projects/${other.id}/conversations`, { body: `Salaries ${TOKENS.otherProject}`, clientMessageId: randomUUID() });

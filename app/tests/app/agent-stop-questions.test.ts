@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { Agent, AgentQuestion, AgentQuestions, AgentStop, AgentStops, Conversation, NeedsYouResponse, OwnWorkingAgents, TaskDiscussion, WorkItem } from '@flux/contracts';
 import { pool } from './support/db.js';
+import { OWNER_ID_COLUMNS } from './support/owner-columns.js';
 import { Browser, type ClientResponse } from './support/http.js';
 import { agentConnection, toolFailure } from './support/mcp-actions.js';
 import { toolValue } from './support/mcp.js';
@@ -32,13 +33,13 @@ async function scene() {
       expectedTaskVersion: item.version, assignmentConnectionId: connected.connectionId, parent: null })) as { unitId: string; version: number };
     const claim = toolValue(await connected.tool('flux_claim_unit', { ...run(), clientCommandId: randomUUID(), unitId: unit.unitId,
       expectedVersion: unit.version })) as { generation: number; version: number; lease: { id: string } };
-    expectStatus(await hubert.browser.request('PATCH', `/api/v1/work/${item.id}`, { body: { owner: { kind: 'agent', id: agent.id }, status: 'in_progress' },
+    expectStatus(await hubert.browser.request('PATCH', `/api/v1/work/${item.id}`, { body: { owners: [{ kind: 'agent', id: agent.id }], status: 'in_progress' },
       headers: { 'if-match': `"${item.version}"` } }), 200);
     return { unitId: unit.unitId, claim };
   };
   const stop = (who: Person, taskId: string, headers: Record<string, string> = {}): Promise<Reply> =>
     who.browser.request('POST', `/api/v1/projects/${p.id}/agent-stops`, { body: { taskId, agentId: agent.id }, headers }) as Promise<Reply>;
-  const taskRow = async (id: string) => (await pool.query('SELECT status, owner_agent_id, owner_user_id, version FROM project_work_items WHERE id=$1', [id])).rows[0];
+  const taskRow = async (id: string) => (await pool.query(`SELECT status, ${OWNER_ID_COLUMNS}, version FROM project_work_items WHERE id=$1`, [id])).rows[0];
   const unitRow = async (id: string) => (await pool.query('SELECT state, generation, version, lease_id FROM cowork_units WHERE id=$1', [id])).rows[0];
   return { hubert, marek, ada, eve, ws, p, agent, connected, run, task, work, stop, taskRow, unitRow };
 }
@@ -47,7 +48,7 @@ test('a manager stops the agent: the task goes back to nobody, its unit stops, t
   const f = await scene();
   const item = await f.task();
   const { unitId, claim } = await f.work(item);
-  assert.equal((await f.taskRow(item.id)).owner_agent_id, f.agent.id);
+  assert.deepEqual((await f.taskRow(item.id)).owner_agent_ids, [f.agent.id]);
   const working = (viewer: Person) => viewer.browser.request('GET', '/api/v1/working-agents');
   assert.deepEqual((expectStatus(await working(f.hubert), 200) as OwnWorkingAgents).items.map((entry) => [entry.agent.id, entry.task.id, entry.task.number, entry.working]),
     [[f.agent.id, item.id, 1, true]], 'the sidebar card marks work only for the task\'s live claimed unit');
@@ -58,7 +59,7 @@ test('a manager stops the agent: the task goes back to nobody, its unit stops, t
   assert.deepEqual([refused.status, refused.json.code], [403, 'STOP_NOT_ALLOWED']);
   assert.equal((await f.stop(f.eve, item.id)).status, 403);
   assert.equal((await f.stop(f.hubert, randomUUID())).status, 404);
-  assert.equal((await f.taskRow(item.id)).owner_agent_id, f.agent.id, 'a refusal changes nothing');
+  assert.deepEqual((await f.taskRow(item.id)).owner_agent_ids, [f.agent.id], 'a refusal changes nothing');
 
   const key = randomUUID();
   const stopped = await f.stop(f.hubert, item.id, { 'idempotency-key': key });
@@ -66,7 +67,7 @@ test('a manager stops the agent: the task goes back to nobody, its unit stops, t
   const stop = stopped.json as AgentStop;
   assert.deepEqual([stop.taskId, stop.taskNumber, stop.agent, stop.stoppedBy.id, stop.unitsStopped], [item.id, 1, { id: f.agent.id, name: 'Hubert Claude' }, f.hubert.id, 1]);
   const after = await f.taskRow(item.id);
-  assert.deepEqual([after.status, after.owner_agent_id, after.owner_user_id], ['open', null, null]);
+  assert.deepEqual([after.status, after.owner_agent_ids, after.owner_user_ids], ['open', [], []]);
   const ended = await f.unitRow(unitId);
   assert.deepEqual([ended.state, ended.lease_id, ended.generation > claim.generation, ended.version > claim.version], ['stopped', null, true, true]);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM events WHERE kind='project.agent_stopped.v1' AND object_id=$1", [f.p.id])).rows[0].n, 1);
@@ -107,12 +108,12 @@ test('the agent\'s owner and the task\'s creator may stop it; a task it does not
   const mine = expectStatus(await f.marek.browser.request('POST', `/api/v1/workspaces/${f.ws.id}/agents`, { body: { name: 'Marek Codex', owner: 'self' } }), 201) as Agent;
   const handed = await f.task(f.hubert, 'Handed to Marek\'s agent');
   // Marek gives the task to his own agent: nobody gives a task to someone else's (#904).
-  expectStatus(await f.marek.browser.request('PATCH', `/api/v1/work/${handed.id}`, { body: { owner: { kind: 'agent', id: mine.id }, status: 'in_progress' },
+  expectStatus(await f.marek.browser.request('PATCH', `/api/v1/work/${handed.id}`, { body: { owners: [{ kind: 'agent', id: mine.id }], status: 'in_progress' },
     headers: { 'if-match': `"${handed.version}"` } }), 200);
   const own = await f.marek.browser.request('POST', `/api/v1/projects/${f.p.id}/agent-stops`, { body: { taskId: handed.id, agentId: mine.id } });
   assert.equal(own.status, 201, own.text);
   assert.equal((expectStatus(own, 201) as AgentStop).unitsStopped, 0, 'a task held without a co-work unit still stops');
-  assert.equal((await f.taskRow(handed.id)).owner_agent_id, null);
+  assert.deepEqual((await f.taskRow(handed.id)).owner_agent_ids, []);
 });
 
 test('an agent asks with ready answers: one message, one card, a question notification for the person asked, one recorded answer', async () => {
@@ -245,7 +246,7 @@ test('a free reply answers a question; invalid questions and people without acce
 test('the sidebar marks Working only for a live claim on its assigned session (#347 C-1)', async () => {
   const handed = await scene();
   const handedTask = await handed.task();
-  expectStatus(await handed.hubert.browser.request('PATCH', `/api/v1/work/${handedTask.id}`, { body: { owner: { kind: 'agent', id: handed.agent.id }, status: 'in_progress' },
+  expectStatus(await handed.hubert.browser.request('PATCH', `/api/v1/work/${handedTask.id}`, { body: { owners: [{ kind: 'agent', id: handed.agent.id }], status: 'in_progress' },
     headers: { 'if-match': `"${handedTask.version}"` } }), 200);
   const heldWithoutClaim = (expectStatus(await handed.hubert.browser.request('GET', '/api/v1/working-agents'), 200) as OwnWorkingAgents).items[0]!;
   assert.deepEqual([heldWithoutClaim.online, heldWithoutClaim.signedIn, heldWithoutClaim.working], [true, true, false],
@@ -273,12 +274,12 @@ test('the sidebar card says whether a working agent was ever signed in (#347 rev
   const f = await scene();
   const item = await f.task();
   // The first agent has signed in (its session exists): signedIn.
-  expectStatus(await f.hubert.browser.request('PATCH', `/api/v1/work/${item.id}`, { body: { owner: { kind: 'agent', id: f.agent.id }, status: 'in_progress' },
+  expectStatus(await f.hubert.browser.request('PATCH', `/api/v1/work/${item.id}`, { body: { owners: [{ kind: 'agent', id: f.agent.id }], status: 'in_progress' },
     headers: { 'if-match': `"${item.version}"` } }), 200);
   // A second agent has never opened a client session, and holds work: not signed in. Negative control: it must not read as signed in.
   const never = expectStatus(await f.hubert.browser.request('POST', `/api/v1/workspaces/${f.ws.id}/agents`, { body: { name: 'Never connected', owner: 'self' } }), 201) as Agent;
   const second = await f.task(f.hubert, 'Never signed in task');
-  expectStatus(await f.hubert.browser.request('PATCH', `/api/v1/work/${second.id}`, { body: { owner: { kind: 'agent', id: never.id }, status: 'in_progress' },
+  expectStatus(await f.hubert.browser.request('PATCH', `/api/v1/work/${second.id}`, { body: { owners: [{ kind: 'agent', id: never.id }], status: 'in_progress' },
     headers: { 'if-match': `"${second.version}"` } }), 200);
   const items = (expectStatus(await f.hubert.browser.request('GET', '/api/v1/working-agents'), 200) as OwnWorkingAgents).items;
   const signed = items.find((entry) => entry.agent.id === f.agent.id);
@@ -301,7 +302,7 @@ test('a person changing the Owner of a task ends the local client\'s hold: its u
   // Taking the task back, or giving it to a person, ends the unit the client had claimed; the next call is told it was stopped.
   const held = await take('Back to nobody');
   assert.equal((await f.unitRow(held.unitId)).state, 'claimed');
-  expectStatus(await owner(held.item.id, { owner: null }), 200);
+  expectStatus(await owner(held.item.id, { owners: [] }), 200);
   const ended = await f.unitRow(held.unitId);
   assert.deepEqual([ended.state, ended.lease_id, ended.generation > held.claim.generation, ended.version > held.claim.version], ['stopped', null, true, true]);
   // Stop's own record is kept, so the agent's owner and the project's readers read "Stopped by Hubert" whichever way the hold ended (AG-5).
@@ -313,29 +314,33 @@ test('a person changing the Owner of a task ends the local client\'s hold: its u
     expectedVersion: held.claim.version, generation: held.claim.generation, leaseId: held.claim.lease.id })).code, 'COWORK_STOPPED');
 
   const handed = await take('To a person');
-  expectStatus(await owner(handed.item.id, { owner: { kind: 'human', id: f.marek.id } }), 200);
+  expectStatus(await owner(handed.item.id, { owners: [{ kind: 'human', id: f.marek.id }] }), 200);
   assert.equal((await f.unitRow(handed.unitId)).state, 'stopped');
 
   // A renewal takes the agent's slots like the change does, so the two queue instead of deadlocking: whichever wins, the unit ends
   // up stopped and no claimed unit is left on a task the agent no longer holds.
   const race = await take('Race');
   const [change, renewal] = await Promise.all([
-    owner(race.item.id, { owner: null }),
+    owner(race.item.id, { owners: [] }),
     f.connected.tool('flux_renew_unit', { ...f.run(), clientCommandId: randomUUID(), unitId: race.unitId, expectedVersion: race.claim.version,
       generation: race.claim.generation, leaseId: race.claim.lease.id }),
   ]);
   assert.equal(change.status, 200, change.text);
   assert.ok(renewal, 'the renewal answered');
   assert.equal((await f.unitRow(race.unitId)).state, 'stopped');
-  assert.equal((await f.taskRow(race.item.id)).owner_agent_id, null);
+  assert.deepEqual((await f.taskRow(race.item.id)).owner_agent_ids, []);
 
   // Changing something else, or setting the Owner it already has, leaves the client's hold alone. (A connection holds one live unit,
   // so this goes last, when the earlier tasks' units are stopped.)
   const kept = await take('Still the agent\'s');
   expectStatus(await owner(kept.item.id, { title: 'Still the agent\'s, renamed' }), 200);
-  expectStatus(await owner(kept.item.id, { owner: { kind: 'agent', id: f.agent.id } }), 200);
+  expectStatus(await owner(kept.item.id, { owners: [{ kind: 'agent', id: f.agent.id }] }), 200);
   assert.equal((await f.unitRow(kept.unitId)).state, 'claimed');
-  assert.equal((await f.taskRow(kept.item.id)).owner_agent_id, f.agent.id);
+  assert.deepEqual((await f.taskRow(kept.item.id)).owner_agent_ids, [f.agent.id]);
+  // A person added beside the agent is one more owner (#1669): the agent still holds the task, and its claim goes on.
+  expectStatus(await owner(kept.item.id, { owners: [{ kind: 'agent', id: f.agent.id }, { kind: 'human', id: f.marek.id }] }), 200);
+  assert.equal((await f.unitRow(kept.unitId)).state, 'claimed');
+  assert.deepEqual([(await f.taskRow(kept.item.id)).owner_agent_ids, (await f.taskRow(kept.item.id)).owner_user_ids], [[f.agent.id], [f.marek.id]]);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_stops WHERE task_id=$1', [kept.item.id])).rows[0].n, 0, 'nothing was stopped, so nothing is recorded');
   // And the route that took Pause is gone.
   assert.equal((await f.hubert.browser.request('POST', `/api/v1/projects/${f.p.id}/agent-pauses`, { body: { taskId: kept.item.id, agentId: f.agent.id, paused: true } })).status, 404);

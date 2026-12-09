@@ -67,9 +67,9 @@ class InboxLists(unittest.TestCase):
         cls.call("ada", "POST", f"/api/v1/workspaces/{workspace}/members", {"email": PEOPLE["jonas"][1], "role": "member"})
         cls.project_id = cls.call("ada", "POST", f"/api/v1/workspaces/{workspace}/projects", {"name": SPACE, "visibility": "workspace"})["id"]
         for key, title in (("given", GIVEN), ("second", SECOND)):
-            cls.tasks[key] = cls.call("jonas", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": title, "owner": {"kind": "human", "id": cls.ids["ada"]}})
+            cls.tasks[key] = cls.call("jonas", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": title, "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         # A task Ada gives herself is no item.
-        cls.tasks["own"] = cls.call("ada", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": "Paint the barrel", "owner": {"kind": "human", "id": cls.ids["ada"]}})
+        cls.tasks["own"] = cls.call("ada", "POST", f"/api/v1/projects/{cls.project_id}/work", {"title": "Paint the barrel", "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         cls.call("jonas", "POST", f"/api/v1/projects/{cls.project_id}/conversations", {"body": f"@Ada Kowalska {ASKED}", "clientMessageId": str(uuid.uuid4())})
         for key, context in cls.contexts.items():
             cls.states[key] = context.storage_state()
@@ -410,7 +410,7 @@ class InboxLists(unittest.TestCase):
         tag = uuid.uuid4().hex[:4]
         below, above = f"can you oil the hinges {tag}?", f"can you sweep the yard {tag}?"
         self.call("jonas", "POST", f"/api/v1/projects/{self.project_id}/conversations", {"body": f"@Ada Kowalska {below}", "clientMessageId": str(uuid.uuid4())})
-        task = self.call("jonas", "POST", f"/api/v1/projects/{self.project_id}/work", {"title": f"Fit the rain cap {tag}", "owner": {"kind": "human", "id": self.ids["ada"]}})
+        task = self.call("jonas", "POST", f"/api/v1/projects/{self.project_id}/work", {"title": f"Fit the rain cap {tag}", "owners": [{"kind": "human", "id": self.ids["ada"]}]})
         time.sleep(1.1)
         self.call("jonas", "POST", f"/api/v1/projects/{self.project_id}/conversations", {"body": f"@Ada Kowalska {above}", "clientMessageId": str(uuid.uuid4())})
         titles: list[str] = []
@@ -465,7 +465,7 @@ class InboxLists(unittest.TestCase):
         # Pre-review P3: every open of a task of yours that has not started read the uncached set-aside list while anything was set aside. It is
         # kept like the queue now: one read for as many opens, and a task given to you that you put off for later is still read when opened.
         tag = uuid.uuid4().hex[:4]
-        given = self.call("jonas", "POST", f"/api/v1/projects/{self.project_id}/work", {"title": f"Fit the spigot {tag}", "owner": {"kind": "human", "id": self.ids["ada"]}})
+        given = self.call("jonas", "POST", f"/api/v1/projects/{self.project_id}/work", {"title": f"Fit the spigot {tag}", "owners": [{"kind": "human", "id": self.ids["ada"]}]})
         for _ in range(80):
             item = next((entry for entry in self.queue()["items"] if entry["kind"] == "task" and entry["task"]["workId"] == given["id"]), None)
             if item:

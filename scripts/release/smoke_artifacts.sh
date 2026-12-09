@@ -252,10 +252,12 @@ table_columns() { # project, environment file, assets directory, [tables: the co
     if [ -n "$columns" ]; then printf '%s %s\n' "$table" "$columns"; fi
   done
 }
+# C-76 (#1669, migration 0121): a task's owners moved to project_work_owners, so the keys ownerUserId and ownerAgentId go out of a task's
+# creation baseline (a recorded copy of what the task was made as); both sides of the comparison read a baseline without them.
 table_snapshot() { # project, environment file, assets directory, file of "table columns" lines
   local table columns
   while read -r table columns; do
-    sql "$1" "$2" "$3" "SELECT '$table:' || count(*) || ':' || md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) FROM (SELECT (SELECT jsonb_object_agg(key, value) FROM jsonb_each(to_jsonb(t)) WHERE key IN ($columns)) AS r FROM $table t) s"
+    sql "$1" "$2" "$3" "SELECT '$table:' || count(*) || ':' || md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) FROM (SELECT (SELECT jsonb_object_agg(key, CASE WHEN '$table' = 'project_work_items' AND key = 'creation_baseline' AND jsonb_typeof(value) = 'object' THEN value - 'ownerUserId' - 'ownerAgentId' ELSE value END) FROM jsonb_each(to_jsonb(t)) WHERE key IN ($columns)) AS r FROM $table t) s"
   done < "$4"
 }
 # C-75 (#1688): the map was removed after v0.2.2 and nothing reads its rows, but the upgrade deletes none of them: the maps, thoughts and

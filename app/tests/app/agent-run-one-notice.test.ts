@@ -31,7 +31,7 @@ type Live = Awaited<ReturnType<AssistantScene['liveRun']>>;
 async function give(live: Live, titles: readonly string[]) {
   const ids: string[] = [];
   for (const title of titles) {
-    const made = JSON.parse(text((await live.call('flux_create_task', { task: { title, owner: scene.peer.id } })).message)) as { workId?: string };
+    const made = JSON.parse(text((await live.call('flux_create_task', { task: { title, owners: [scene.peer.id] } })).message)) as { workId?: string };
     assert.ok(made.workId, `made at once: ${title}`);
     ids.push(made.workId);
   }
@@ -164,7 +164,7 @@ describe('the tasks one giver gives a person in 10 minutes are one notification 
     const client = await agentConnection(pool, scene.owner.browser, clientAgent, [scene.place.id], 'claude_code');
     expectStatus(await scene.owner.browser.request('PATCH', agentConnectionPath(client.connectionId), { body: { mayDo: 'act' } }), 200);
     const fromClient = async (title: string) => String(toolValue(await client.tool('flux_create_task',
-      { projectId: scene.place.id, clientCommandId: randomUUID(), task: { title, owner: scene.peer.id } })).workId);
+      { projectId: scene.place.id, clientCommandId: randomUUID(), task: { title, owners: [scene.peer.id] } })).workId);
     const solder = await fromClient('Solder the probe leads');
     const live = await scene.liveRun();
     const [label] = await give(live, ['Label the drawers']);
@@ -217,7 +217,7 @@ describe('the tasks one giver gives a person in 10 minutes are one notification 
     const waiting = await make({ title: 'Pick up the probe order', status: 'blocked', blocker: 'Needs the delivery slot', waitingFor: scene.peer.id });
     const [asked] = await waitFor(async () => { const rows = await notices([waiting]); return rows.length ? rows : null; }, 'the notification that it waits for him');
     assert.match(asked!.title, / is waiting for you: #\d+ Pick up the probe order$/);
-    const given = await make({ title: 'Wire the probe leads', owner: scene.peer.id });
+    const given = await make({ title: 'Wire the probe leads', owners: [scene.peer.id] });
     const [, own] = await waitFor(async () => { const rows = await notices([waiting, given]); return rows.length === 2 ? rows : null; }, 'the notification of the task it gave him');
     assert.notEqual(own!.id, asked!.id, 'a notification of its own');
     assert.match(own!.title, /assigned you “Wire the probe leads”$/, 'told as any task');
@@ -255,7 +255,7 @@ describe('the tasks one giver makes wait for a person in 10 minutes are one noti
     task: { title, status: 'blocked', blocker: sentence(title), waitingFor: scene.peer.id } })).workId);
   /** The client gives Jonas a task. */
   const give = async (title: string) => String(toolValue(await client.tool('flux_create_task', { projectId: scene.place.id, clientCommandId: randomUUID(),
-    task: { title, owner: scene.peer.id } })).workId);
+    task: { title, owners: [scene.peer.id] } })).workId);
   const undoOf = async (workId: string) => {
     const [change] = (await pool.query(`SELECT id FROM assistant_changes WHERE connection_id = $1 AND scope_id = $2`, [client.connectionId, workId])).rows as { id: string }[];
     expectStatus(await scene.owner.browser.request('POST', assistantRunChangesActionPath(change!.id, 'undo'), { body: {} }), 200);

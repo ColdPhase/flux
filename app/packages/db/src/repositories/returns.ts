@@ -47,9 +47,10 @@ const AUDIENCE_COLUMNS = `SELECT e.id, a.seq, e.kind, e.workspace_id AS "workspa
 const AUDIENCE_FLOOR = 'SELECT seq FROM event_audience WHERE recipient = $1 AND seq > $2 ORDER BY seq DESC OFFSET $3 LIMIT 1';
 // The rows of a summary's tasks and messages, read as they come (#1178). `due_on` as text, as Drizzle's string mode gives it.
 type SummaryWorkRow = { id: string; workspaceId: string; projectId: string; title: string; creationRevertedAt: Date | null; status: string; blocker: string | null;
-  ownerUserId: string | null; ownerAgentId: string | null; createdByKind: string; createdById: string; createdAt: Date; dueOn: string | null };
+  owners: { kind: string; id: string }[]; createdByKind: string; createdById: string; createdAt: Date; dueOn: string | null };
 const SUMMARY_WORK = `SELECT id, workspace_id AS "workspaceId", project_id AS "projectId", title, creation_reverted_at AS "creationRevertedAt", status, blocker,
-  owner_user_id AS "ownerUserId", owner_agent_id AS "ownerAgentId", created_by_kind AS "createdByKind", created_by_id AS "createdById", created_at AS "createdAt",
+  (SELECT coalesce(jsonb_agg(CASE WHEN o.user_id IS NOT NULL THEN jsonb_build_object('kind', 'human', 'id', o.user_id) ELSE jsonb_build_object('kind', 'agent', 'id', o.agent_id) END
+    ORDER BY o.position), '[]'::jsonb) FROM project_work_owners o WHERE o.work_id = project_work_items.id) AS owners, created_by_kind AS "createdByKind", created_by_id AS "createdById", created_at AS "createdAt",
   due_on::text AS "dueOn" FROM project_work_items WHERE id = ANY($1::uuid[])`;
 type SummaryMessageRow = { id: string; workspaceId: string; projectId: string; conversationId: string; authorId: string | null; authorAgentId: string | null;
   body: string; attachmentCount: number; sequence: number; createdAt: Date; via: string | null; viaAgent: boolean };
@@ -181,7 +182,7 @@ export function returnRows(db: DbExecutor) {
       const rows = await openRows(db, 'project_work_items', (await queryPrepared<SummaryWorkRow>(db, SUMMARY_WORK, [ids])).rows);
       return byId(rows.map((row) => ({
         id: row.id, projectId: row.projectId, title: row.creationRevertedAt ? `${row.title} · creation undone` : row.title, status: row.status, blocker: row.blocker,
-        ownerKey: row.ownerUserId ? actorKey('human', row.ownerUserId) : row.ownerAgentId ? actorKey('agent', row.ownerAgentId) : null,
+        ownerKeys: row.owners.map((owner) => actorKey(owner.kind, owner.id)),
         createdByKey: actorKey(row.createdByKind, row.createdById), createdAt: row.createdAt,
         dueOn: row.dueOn ?? null,
       })));

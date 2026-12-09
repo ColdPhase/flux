@@ -2,6 +2,7 @@ import { AI_PROVIDERS, ASSISTANT_PLANS, planClientOfProvider } from '@flux/contr
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
 import { cleanName } from '../display-name.js';
+import { ownersOfRow } from './work.js';
 import { connectionReaches } from './agent-reach.js';
 import type { DbExecutor } from './push.js';
 
@@ -226,9 +227,9 @@ export function assistantChangeRows(db: DbExecutor) {
     async work(id: string) {
       const w = schema.projectWorkItems;
       const [row] = await db.select({ id: w.id, projectId: w.projectId, number: w.number, title: w.title, outcome: w.outcome, status: w.status,
-        blocker: w.blocker, version: w.version, ownerUserId: w.ownerUserId, criteria: w.criteria, waitingForUserId: w.waitingForUserId,
+        blocker: w.blocker, version: w.version, owners: ownersOfRow, criteria: w.criteria, waitingForUserId: w.waitingForUserId,
         waitingForDecisionId: w.waitingForDecisionId, waitingForWorkId: w.waitingForWorkId, dropped: w.dropped, cameOfIt: w.cameOfIt, dueOn: w.dueOn,
-        ownerAgentId: w.ownerAgentId, createdByKind: w.createdByKind, createdById: w.createdById }).from(w).where(eq(w.id, id));
+        createdByKind: w.createdByKind, createdById: w.createdById }).from(w).where(eq(w.id, id));
       if (!row) return null;
       const d = schema.projectTaskDependencies;
       const dependencies = await db.select({ id: d.prerequisiteId }).from(d).where(and(eq(d.projectId, row.projectId), eq(d.taskId, id))).orderBy(asc(d.prerequisiteId));

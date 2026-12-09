@@ -57,6 +57,10 @@ export function parseReturnPlace(value: ReturnSummaryQuery | ReturnPlace | null 
 
 const key = (type: 'project' | 'conversation', id: string) => `${type}:${id}`;
 const str = (value: unknown) => (typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null);
+/** The people an event names in a list (`assignedTo`, #1669). */
+const idList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+/** "Ada", "Ada and Jonas", "Ada, Jonas and Kai". */
+const andList = (names: readonly string[]) => (names.length <= 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const quote = (text: string) => `“${text}”`;
 
 function excerpt(body: string, max = 90) {
@@ -238,7 +242,7 @@ export function createReturnUseCases(ports: ReturnPorts) {
     const projects = await returns.projects(projectIds);
     const actorKeys = new Set<string>([me]);
     for (const group of groups.values()) for (const event of group.events) actorKeys.add(event.actorId);
-    for (const item of work.values()) if (item.ownerKey) actorKeys.add(item.ownerKey);
+    for (const item of work.values()) for (const key of item.ownerKeys) actorKeys.add(key);
     for (const item of decisions.values()) actorKeys.add(item.proposedByKey);
     for (const message of messages.values()) actorKeys.add(`${message.author.kind}:${message.author.id}`);
     const names = await returns.names([...actorKeys], [...new Set(events.flatMap((event) => event.workspaceId ? [event.workspaceId] : []))]);
@@ -277,9 +281,10 @@ export function createReturnUseCases(ports: ReturnPorts) {
         const item = work.get(objectId);
         if (!item || !inProject(item.projectId)) continue;
         const created = group.events.some((event) => event.kind === 'project.work_created.v1');
-        const mine = item.ownerKey === me;
+        // One of its owners is you (#1669): it is as much yours as anyone's.
+        const mine = item.ownerKeys.includes(me);
         // It became yours in this period (#763 H11-5): made for you by someone else, or handed to you (`assignedTo`).
-        const handedTo = group.events.filter((event) => event.kind === 'project.work_updated.v1' && str(event.data.assignedTo) === userId)
+        const handedTo = group.events.filter((event) => event.kind === 'project.work_updated.v1' && idList(event.data.assignedTo).includes(userId))
           .reduce<AudienceEvent | null>((a, b) => (!a || b.seq > a.seq ? b : a), null);
         const madeForYou = created && item.createdByKey !== me;
         const newForYou = mine && (madeForYou || !!handedTo);
@@ -295,12 +300,13 @@ export function createReturnUseCases(ports: ReturnPorts) {
         else if (newForYou && !madeForYou) { text = `${giver} gave you a task: ${item.title}`; }
         else if (created) {
           text = mine ? `${actor} created a task for you: ${item.title}` : `New task: ${item.title}`;
-          const owner = nameOf(item.ownerKey);
-          if (!mine && owner) detail = `${owner} owns it`;
+          const owners = item.ownerKeys.map(nameOf).filter((name): name is string => !!name);
+          if (!mine && owners.length) detail = `${andList(owners)} ${owners.length > 1 ? 'own' : 'owns'} it`;
         } else if (item.status === 'in_progress') {
           text = `In progress: ${item.title}`;
-          const owner = mine ? 'You' : nameOf(item.ownerKey);
-          detail = owner ? `${owner} ${owner === 'You' ? 'are' : 'is'} on it` : null;
+          // You first, then the others in the order they were added.
+          const owners = [...(mine ? ['You'] : []), ...item.ownerKeys.filter((key) => key !== me).map(nameOf).filter((name): name is string => !!name)];
+          detail = owners.length ? `${andList(owners)} ${owners.length > 1 || mine ? 'are' : 'is'} on it` : null;
         } else { text = `Changed: ${item.title}`; }
         const needsYou = mine && !finished;
         // A task that became yours while you were away comes before decisions waiting for a person (#763 H11-5): it is

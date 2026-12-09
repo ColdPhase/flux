@@ -5,6 +5,7 @@ import { useStreamEvents } from '../api/stream';
 import { AgentIdentity, Button, Kreska, type KreskaExpression } from '../ui';
 import { useShellData } from '../app/data';
 import { getWork, updateWork } from '../work/api';
+import { ownerRefs, withoutOwner } from '../work/owners';
 import { useAssistantChanges, WaitingChanges } from '../assistant/WaitingChanges';
 import { useAgentHue } from './hues';
 import { getTaskAgentState, retryTaskAgent, stopTaskAgent } from './taskAgents';
@@ -63,7 +64,13 @@ export function TaskAgentState({ item, projectId, conversationId, revision, onCh
   }, [onChanged]);
 
   // At the version it has now: the agent's own finishing may have moved it since this panel was read.
-  const takeBack = () => act('back', async () => updateWork(await getWork(item.id), { owner: { kind: 'human', id: me.user.id }, ...(state?.line === 'done' ? { status: 'in_progress' as const } : {}) }, crypto.randomUUID()));
+  // The agent's place among the owners goes to you; the other owners stay (#1669).
+  const takeBack = () => act('back', async () => {
+    const current = await getWork(item.id);
+    const owners = state?.agent ? withoutOwner(current.owners, { kind: 'agent', id: state.agent.id }) : ownerRefs(current.owners);
+    return updateWork(current, { owners: owners.some((owner) => owner.kind === 'human' && owner.id === me.user.id) ? owners : [...owners, { kind: 'human', id: me.user.id }],
+      ...(state?.line === 'done' ? { status: 'in_progress' as const } : {}) }, crypto.randomUUID());
+  });
   const back = useRef(takeBack);
   useEffect(() => { back.current = takeBack; });
   const undoDone = useCallback(() => { void back.current(); }, []);

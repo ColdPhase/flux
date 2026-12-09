@@ -32,7 +32,7 @@ describe('agents taking tasks beside the worker and the owner\'s own requests', 
 
   const deadlocks = async () => Number((await pool.query(`SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`)).rows[0].deadlocks);
   const createTask = async (title: string, owner: { kind: 'human' | 'agent'; id: string } | null, by: Person = ada) => expectStatus(await by.browser.request('POST', `/api/v1/projects/${lamp.id}/work`,
-    { body: { title, ...(owner ? { owner } : {}) } }), 201, `create ${title}`) as WorkItem;
+    { body: { title, ...(owner ? { owners: [owner] } : {}) } }), 201, `create ${title}`) as WorkItem;
   // Kai gives tasks to his agent with the Owner field (the only way since #1419).
   const forAgent = (title: string) => createTask(title, { kind: 'agent', id: agentId }, kai);
   // Kai asks his own agent from every place there is (#842): a thread, the space's main conversation, a direct message and the agent's private chat.
@@ -100,7 +100,7 @@ describe('agents taking tasks beside the worker and the owner\'s own requests', 
         return events.length > 0 && events.every((row) => row.handled_at) ? true : null;
       }, `the events of ${id} to be handled`, 60_000);
       const now = expectStatus(await ada.browser.request('GET', workItemPath(id)), 200) as WorkItem;
-      assert.ok(now.status === 'done' || (now.owner?.kind === 'human' && now.owner.id === kai.id), `${now.title} is Done or back with Kai, not lost with the agent (${now.status}, ${JSON.stringify(now.owner)})`);
+      assert.ok(now.status === 'done' || now.owners.some((owner) => owner.kind === 'human' && owner.id === kai.id) && !now.owners.some((owner) => owner.kind === 'agent'), `${now.title} is Done or back with Kai, not lost with the agent (${now.status}, ${JSON.stringify(now.owners)})`);
       const talk = expectStatus(await ada.browser.request('GET', taskDiscussionPath(id)), 200) as TaskDiscussion;
       assert.ok([talk.root, ...talk.messages].some((message) => message && message.authorId === null), `${now.title}: the agent said something in the task`);
     }

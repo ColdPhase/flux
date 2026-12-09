@@ -98,9 +98,9 @@ class InboxFinal(unittest.TestCase):
         cls.workspace_id = cls.post("ada", "/api/v1/workspaces", {"name": "Riverside Makers"})["id"]
         cls.post("ada", f"/api/v1/workspaces/{cls.workspace_id}/members", {"email": PEOPLE["jonas"][1], "role": "member"})
         cls.project_id = cls.post("ada", f"/api/v1/workspaces/{cls.workspace_id}/projects", {"name": "Community garden sensors", "visibility": "workspace"})["id"]
-        cls.task = cls.post("ada", f"/api/v1/projects/{cls.project_id}/work", {"title": "Calibrate the probes", "owner": {"kind": "human", "id": cls.ids["ada"]}})
+        cls.task = cls.post("ada", f"/api/v1/projects/{cls.project_id}/work", {"title": "Calibrate the probes", "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         cls.blocked = cls.post("ada", f"/api/v1/projects/{cls.project_id}/work", {
-            "title": "Design a weatherproof enclosure", "owner": {"kind": "human", "id": cls.ids["ada"]}, "status": "blocked", "blocker": "waiting for the probe dimensions"})
+            "title": "Design a weatherproof enclosure", "owners": [{"kind": "human", "id": cls.ids["ada"]}], "status": "blocked", "blocker": "waiting for the probe dimensions"})
         cls.decision = cls.post("jonas", f"/api/v1/projects/{cls.project_id}/decisions", {"title": DECISION, "rationale": REASON, "affects": [cls.task["id"]]})
         for body in ("@Ada Kowalska can you check the shed roof?", "@Ada Kowalska thanks, the dashboard is live now."):
             cls.post("jonas", f"/api/v1/projects/{cls.project_id}/conversations", {"body": body, "clientMessageId": str(uuid.uuid4())})

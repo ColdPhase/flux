@@ -31,10 +31,10 @@ class NativeDetailsJourney(unittest.TestCase):
         convo=api(cls.ctx,"POST",cls.root+"/conversations",{"body":"Compare the earliest measurements before ordering another sensor.","clientMessageId":str(uuid.uuid4())},201)
         cls.conversation=convo["id"];cls.message=convo["messages"][0]["id"]
         sources=[{"type":"message","id":cls.message},{"type":"material","id":cls.material,"version":1},{"type":"material","id":cls.material,"version":2}]
-        cls.target=api(cls.ctx,"POST",cls.root+"/work",{"title":"Compare both shielded sensor runs","outcome":"A measured comparison of both low-light shielded runs, with original evidence.","owner":{"kind":"human","id":cls.user},"sources":sources,"related":[sources[0]]},201)
+        cls.target=api(cls.ctx,"POST",cls.root+"/work",{"title":"Compare both shielded sensor runs","outcome":"A measured comparison of both low-light shielded runs, with original evidence.","owners":[{"kind":"human","id":cls.user}],"sources":sources,"related":[sources[0]]},201)
         cls.target=api(cls.ctx,"PATCH",f"/api/v1/work/{cls.target['id']}",{"status":"blocked","blocker":"Waiting for the same camera firmware","expectedVersion":cls.target["version"]})
         cls.works=[cls.target]
-        for i in range(66):cls.works.append(api(cls.ctx,"POST",cls.root+"/work",{"title":f"Compare the library shield measurements · {i+1:03d}","owner":{"kind":"human","id":cls.user},"sources":[sources[0]]},201))
+        for i in range(66):cls.works.append(api(cls.ctx,"POST",cls.root+"/work",{"title":f"Compare the library shield measurements · {i+1:03d}","owners": [{"kind":"human","id":cls.user}],"sources":[sources[0]]},201))
         cls.done=api(cls.ctx,"POST",cls.root+"/work",{"title":"Earlier completed calibration","sources":[sources[0]]},201)
         cls.done=api(cls.ctx,"PATCH",f"/api/v1/work/{cls.done['id']}",{"status":"done","expectedVersion":1})
         cls.rules=[]
@@ -65,9 +65,9 @@ class NativeDetailsJourney(unittest.TestCase):
         if field.count()==0:panel.get_by_role("region",name="Blocker").get_by_role("button",name="Edit",exact=True).click()
         return field
     def owner_menu(self,page,panel):
-        """The owner is a menu on its row; opening it keeps the version the person saw."""
-        button=panel.get_by_role("button",name="Owner",exact=True);button.click()
-        return button,page.get_by_role("menu",name="Owner")
+        """The Owners row's + is a menu of who can be added (#1669)."""
+        button=panel.get_by_role("button",name="Add an owner",exact=True);button.click()
+        return button,page.get_by_role("menu",name="Add an owner")
 
     def ready(self,panel):expect(panel.locator("[data-detail-relations-phase]")).to_have_attribute("data-detail-relations-phase","ready")
     def choices_ready(self,panel,name):
@@ -91,7 +91,7 @@ class NativeDetailsJourney(unittest.TestCase):
                     if "/work-relations?" in response.url and response.status==200:observed.append(response.json())
                     if re.search(r"/api/v1/(work|decisions)/[0-9a-f-]+$",response.url):legacy.append(response.url)
                 page.on("response",collect);panel=self.open(page,"work",self.target["id"])
-                expect(panel).to_contain_text(self.target["outcome"]);expect(panel.get_by_role("button",name="Owner",exact=True)).to_contain_text("Ada Kowalska")
+                expect(panel).to_contain_text(self.target["outcome"]);expect(panel.get_by_role("list",name="Owners",exact=True)).to_contain_text("Ada (you)")
                 expect(panel.get_by_role("region",name="Also linked").get_by_role("link")).to_have_attribute("href",f"/projects/{self.project}/conversations/{self.conversation}#message-{self.message}")
                 for version in (1,2):expect(panel.locator(f'a[href="/materials/{self.material}/versions/{version}"]')).to_have_count(1)
                 nav=panel.get_by_role("navigation",name="Object relationship pages");union=set()
@@ -335,31 +335,29 @@ class NativeDetailsJourney(unittest.TestCase):
                 self.assertEqual(saved.value.status, 200)
                 self.assertEqual(api(other, "GET", url)[field], "My carefully preserved draft")
 
-    def test_14_owner_choice_conflicts_keep_the_selection_and_require_explicit_retry(self):
+    def test_14_an_owner_added_or_removed_changes_the_owners_shown_now(self):
+        """+ and × change the owners the panel shows at that moment (#1669): a change someone made meanwhile is kept, never undone."""
         task = api(self.ctx, "POST", self.root + "/work", {"title": "Review who owns the next measurement"}, 201)
         page = self.page(); panel = self.open(page, "work", task["id"])
+        expect(panel.locator(".wd-owners")).to_contain_text("No owner")
         owner, menu = self.owner_menu(page, panel)
         url = f"/api/v1/work/{task['id']}"
-        current = api(self.ctx, "PATCH", url, {"title": "The peer revised the measurement", "expectedVersion": task["version"]})
+        api(self.ctx, "PATCH", url, {"title": "The peer revised the measurement", "expectedVersion": task["version"]})
         expect(panel.get_by_title("Edit title", exact=True)).to_have_text("The peer revised the measurement")
-        with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(url)) as conflict:
-            menu.get_by_role("menuitemradio", name=re.compile("Ada Kowalska")).click()
-        self.assertEqual(conflict.value.status, 409)
-        expect(owner).to_contain_text("Ada Kowalska")
-        expect(panel).to_contain_text("Now: No owner")
-        expect(panel.get_by_role("alert")).to_contain_text("Someone changed this")
-        api(self.ctx, "PATCH", url, {"title": "The peer revised it again", "expectedVersion": current["version"]})
-        expect(panel.get_by_title("Edit title", exact=True)).to_have_text("The peer revised it again")
-        retry = panel.get_by_role("button", name="Retry owner change", exact=True)
-        with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(url)) as second:
-            retry.click()
-        self.assertEqual(second.value.status, 409)
-        expect(owner).to_contain_text("Ada Kowalska")
         with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(url)) as saved:
-            retry.click()
+            menu.get_by_role("menuitem", name=re.compile("Ada Kowalska")).click()
         self.assertEqual(saved.value.status, 200)
-        self.assertEqual(self.native("work", task["id"])["owner"]["id"], self.user)
-        expect(retry).to_have_count(0)
+        stored = self.native("work", task["id"])
+        self.assertEqual([one["id"] for one in stored["owners"]], [self.user])
+        self.assertEqual(stored["title"], "The peer revised the measurement", "the peer's change stays")
+        owners = panel.get_by_role("list", name="Owners", exact=True)
+        expect(owners).to_contain_text("Ada (you)")
+        with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(url)) as removed:
+            panel.get_by_role("button", name="Remove Ada Kowalska (you) as an owner", exact=True).click()
+        self.assertEqual(removed.value.status, 200)
+        self.assertEqual(self.native("work", task["id"])["owners"], [])
+        expect(panel.locator(".wd-owners")).to_contain_text("No owner")
+        expect(panel.get_by_role("button", name="Add an owner", exact=True)).to_be_focused()
 
     def test_15_successful_blocker_save_retires_the_draft_before_a_peer_refresh(self):
         task = api(self.ctx, "POST", self.root + "/work", {"title": "Retire each stored blocker draft"}, 201)
@@ -396,9 +394,8 @@ class NativeDetailsJourney(unittest.TestCase):
         expect(panel.get_by_title("Edit title", exact=True)).to_have_text(task["title"])
         owner, menu = self.owner_menu(page, panel)
         with page.expect_response(lambda response: response.request.method == "PATCH" and response.url.endswith(url)) as assigned:
-            menu.get_by_role("menuitemradio", name=re.compile("Ada Kowalska")).click()
+            menu.get_by_role("menuitem", name=re.compile("Ada Kowalska")).click()
         self.assertEqual(assigned.value.status, 200, "a new clean owner session uses the currently visible version")
-        expect(panel.get_by_role("button", name="Retry owner change", exact=True)).to_have_count(0)
         field = self.blocker(panel)
         panel.get_by_role("region", name="Blocker").get_by_role("button", name="Cancel", exact=True).click()
         expect(field).to_have_count(0)

@@ -3,11 +3,12 @@ import type { Pool } from 'pg';
 /**
  * A fault in the database for one row only, to follow what a drain does when its work fails every time. `when` is the trigger's WHEN
  * condition (name the row: `OLD.id = '…'`), `body` the PL/pgSql that runs when it holds (it raises, or decides by what it reads); the
- * trigger returns NEW otherwise. The fault is always removed, whatever `run` does.
+ * trigger returns NEW otherwise (OLD for a DELETE). The fault is always removed, whatever `run` does.
  */
-export async function withFault(pool: Pick<Pool, 'query'>, fault: { name: string; table: string; on?: 'INSERT' | 'UPDATE'; when: string; body: string }, run: () => Promise<void>) {
+export async function withFault(pool: Pick<Pool, 'query'>, fault: { name: string; table: string; on?: 'INSERT' | 'UPDATE' | 'DELETE'; when: string; body: string }, run: () => Promise<void>) {
   const event = fault.on ?? 'UPDATE';
-  await pool.query(`CREATE FUNCTION ${fault.name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${fault.body} RETURN NEW; END $$`);
+  // A BEFORE DELETE trigger that returned NEW (null there) would skip the delete: it lets the row go with OLD.
+  await pool.query(`CREATE FUNCTION ${fault.name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${fault.body} RETURN ${event === 'DELETE' ? 'OLD' : 'NEW'}; END $$`);
   await pool.query(`CREATE TRIGGER ${fault.name} BEFORE ${event} ON ${fault.table} FOR EACH ROW WHEN (${fault.when}) EXECUTE FUNCTION ${fault.name}()`);
   try { await run(); } finally {
     await pool.query(`DROP TRIGGER IF EXISTS ${fault.name} ON ${fault.table}`);

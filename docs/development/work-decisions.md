@@ -17,7 +17,7 @@ principals with current read access to the project; there is no second audience.
 
 | Object | Fields | Rules |
 | --- | --- | --- |
-| Work item | title, outcome (may be empty), owner (person or #29 agent, or nobody), status `open` · `in_progress` · `blocked` · `done` ([four states](#statuses-waiting-and-what-came-of-it-868)), optional blocker, one thing it waits for and `dropped` and `cameOfIt` (only while blocked or done), optional `dueOn` ([below](#due-date-and-activity-488)), version | The owner must currently be able to read the project (`OWNER_WITHOUT_ACCESS`). Leaving `blocked` clears the blocker. Small tasks need only a title; no report is required. Explicitly saving a nonempty blocker also contributes it to the task conversation ([below](#contributions-to-the-task-conversation-154)). |
+| Work item | title, outcome (may be empty), owners (zero or more people and #29 agents, in the order they were added, at most 20, each once; C-76, #1669), status `open` · `in_progress` · `blocked` · `done` ([four states](#statuses-waiting-and-what-came-of-it-868)), optional blocker, one thing it waits for and `dropped` and `cameOfIt` (only while blocked or done), optional `dueOn` ([below](#due-date-and-activity-488)), version | Each owner a change adds must currently be able to read the project (`OWNER_WITHOUT_ACCESS`); a change names the whole list, and owners it keeps keep their place. Leaving `blocked` clears the blocker. Small tasks need only a title; no report is required. Explicitly saving a nonempty blocker also contributes it to the task conversation ([below](#contributions-to-the-task-conversation-154)). |
 | Decision | title, rationale, status `proposed` · `accepted` · `superseded`, proposed by, decided by (a person), `supersedes` / `supersededBy`, version | People and agents with write access propose. Only a person with write access accepts (`DECISION_NEEDS_PERSON`); see [acceptance authority](#acceptance-authority-o-009-250). Only an accepted decision can be superseded (`SUPERSEDES_NOT_CURRENT`); accepting the replacement marks the earlier one `superseded` and keeps its title and rationale. The screens call a superseded decision "replaced". |
 | Link | role, from (work/decision, or a [doc](docs-wiki.md)), to (message, thought, material version, work, decision, doc, project sketch), titles of both ends | Roles: `source` (created from / based on), `affects`, `related`, and `mentions` (the current text of a doc refers to it, #112). Every target must exist in the same project (`LINK_TARGET_NOT_FOUND`). Identical links are stored once. |
 
@@ -54,7 +54,7 @@ In Details, a person without write access sees **Who decides** in place of the A
 | `GET/POST /api/v1/projects/:projectId/work` | List (page `limit`/`offset`) or create. |
 | `GET/PATCH /api/v1/work/:workId` | `PATCH` needs `If-Match: "<version>"` (or `expectedVersion`): 428 without, 409 `VERSION_CONFLICT` with the current object when stale. Optional `clientCommandId` (UUID, #154): see below. `parentId` (a task of the same space, or `null`) sets or clears the task it is part of (C-81): 422 `TASK_PART_OF_ITSELF`, `TASK_PART_OF_CYCLE`, `TASK_SUBTASK_DEPTH` (one level: a subtask has no subtasks, a task with subtasks cannot become one) or `LINK_TARGET_NOT_FOUND`; the task's detail carries `parent` and `subtasks`. `outcome` is Markdown up to 20,000 characters. |
 | `POST /api/v1/work/:workId/waiting-done` | The person a blocked task waits for says they are done ([below](#statuses-waiting-and-what-came-of-it-868)). Needs `If-Match`; reading the space is enough. |
-| `GET /api/v1/work/:workId/activity` | The task's history of status, owner, due date, title and description changes, newest first: `?limit=` 1-50 (30 when omitted) and `?before=` (the `nextBefore` of the page before). Read by exactly those who can read the task ([below](#due-date-and-activity-488)). |
+| `GET /api/v1/work/:workId/activity` | The task's history of status, owners (who each change added and removed), due date, title and description changes, newest first: `?limit=` 1-50 (30 when omitted) and `?before=` (the `nextBefore` of the page before). Read by exactly those who can read the task ([below](#due-date-and-activity-488)). |
 | `GET/POST /api/v1/projects/:projectId/decisions`, `GET /api/v1/decisions/:id` | Propose with `sources`, `affects`, `supersedes`. |
 | `POST /api/v1/decisions/:id/accept` | Needs `If-Match`; no body (`{ expectedVersion? }` is the same as the header). |
 | `POST /api/v1/decisions/:id/unaccept` | Its accepter's Undo ([below](#accept-at-once-and-undo-takes-it-back-1424-round-8)). Needs `If-Match` (the version the accept returned); `200` with the decision, proposed again. |
@@ -181,11 +181,11 @@ it is not a root of the stream (`conversation-roots` and the receipts' runs of r
 
 ## A task from your own message is yours (#1424 M)
 
-Founder decision M (Hubert, 2026-11-15): `POST /projects/:id/work` with no `owner` field, by a person, with a `source` message of the
-space that this person wrote (and that is not removed), makes the task theirs (`owner` = the creator, so nobody is notified of it). An
-`owner` in the command wins, and `owner: null` keeps it without one; a task made from someone else's message keeps no owner. The
+Founder decision M (Hubert, 2026-11-15): `POST /projects/:id/work` with no `owners` field, by a person, with a `source` message of the
+space that this person wrote (and that is not removed), makes the task theirs (`owners` = the creator, so nobody is notified of it). An
+`owners` list in the command wins, and `owners: []` keeps it without one; a task made from someone else's message keeps no owner. The
 Create window starts with you as Owner for your own message and your own `/task` words (`CreateRequest.ownerMe`) and always sends
-`owner` (`null` for No owner), so what the window shows is what is made.
+`owners` (`[]` for No owner), so what the window shows is what is made.
 
 ## Contributions to the task conversation (#154)
 

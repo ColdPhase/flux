@@ -30,7 +30,7 @@ test('initial native human assignee requires current access to the space at Undo
   const item = await db.transaction(async tx => {
     const native = nativeWorkInTransaction(tx);
     const created = await native.createWork({ kind: 'agent', id: f.agentId }, f.projectId,
-      { title: 'Initially assigned native trial', owner: { kind: 'human', id: f.peer.id } });
+      { title: 'Initially assigned native trial', owners: [{ kind: 'human', id: f.peer.id }] });
     await native.flushEvents(); return created;
   });
   const commandId = randomUUID(); const command = { clientCommandId: commandId, expectedVersion: item.version };

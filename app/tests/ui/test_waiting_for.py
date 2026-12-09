@@ -48,7 +48,7 @@ class WaitingFor(unittest.TestCase):
         self.addCleanup(lambda: self.assertEqual(errors, [], "no uncaught browser errors")); return page
 
     def task(self, title: str, **fields):
-        return api(self.ada_ctx, "POST", self.root + "/work", {"title": title, "owner": {"kind": "human", "id": self.ada}, **fields}, 201)
+        return api(self.ada_ctx, "POST", self.root + "/work", {"title": title, "owners": [{"kind": "human", "id": self.ada}], **fields}, 201)
 
     def block(self, task, **fields):
         return api(self.ada_ctx, "PATCH", f"/api/v1/work/{task['id']}", {"status": "blocked", "expectedVersion": task["version"], **fields})

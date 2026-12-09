@@ -18,12 +18,12 @@ describe('tasks I gave others (#1519)', () => {
     const space = await project(ada, ws.id, 'Seed swap', 'workspace');
     const agent = await post<Agent>(ada, `/api/v1/workspaces/${ws.id}/agents`, { name: 'Ada planner', owner: 'self' });
     const task = (who: Person, title: string, extra: Record<string, unknown> = {}) => post<WorkItem>(who, `/api/v1/projects/${space.id}/work`, { title, ...extra });
-    const forKai = await task(ada, 'Book the hall for Kai', { owner: { kind: 'human', id: kai.id }, dueOn: '2031-05-01' });
-    const forKaiLater = await task(ada, 'Print the posters', { owner: { kind: 'human', id: kai.id } });
-    const forSelf = await task(ada, 'Ada does this herself', { owner: { kind: 'human', id: ada.id } });
-    const forAgent = await task(ada, 'Ada\'s agent does this', { owner: { kind: 'agent', id: agent.id } });
+    const forKai = await task(ada, 'Book the hall for Kai', { owners: [{ kind: 'human', id: kai.id }], dueOn: '2031-05-01' });
+    const forKaiLater = await task(ada, 'Print the posters', { owners: [{ kind: 'human', id: kai.id }] });
+    const forSelf = await task(ada, 'Ada does this herself', { owners: [{ kind: 'human', id: ada.id }] });
+    const forAgent = await task(ada, 'Ada\'s agent does this', { owners: [{ kind: 'agent', id: agent.id }] });
     const forNobody = await task(ada, 'Nobody owns this');
-    const fromKai = await task(kai, 'Kai asks Ada for the keys', { owner: { kind: 'human', id: ada.id } });
+    const fromKai = await task(kai, 'Kai asks Ada for the keys', { owners: [{ kind: 'human', id: ada.id }] });
 
     const given = async (who: Person) => (await get<Page<WorkItem>>(who, `/api/v1/workspaces/${ws.id}/work/given`)).items.map((item) => item.id).sort();
     assert.deepEqual(await given(ada), [forKai.id, forKaiLater.id].sort(), 'Ada gave Kai two tasks, and nothing she kept for herself, her agent or no one');
@@ -32,12 +32,12 @@ describe('tasks I gave others (#1519)', () => {
     const page = await get<Page<WorkItem>>(ada, `/api/v1/workspaces/${ws.id}/work/given`);
     assert.equal(page.total, 2);
     assert.equal(page.items.find((item) => item.id === forKai.id)?.dueOn, '2031-05-01', 'a row carries its due day');
-    assert.equal(page.items.find((item) => item.id === forKai.id)?.owner?.id, kai.id, 'and its owner');
+    assert.equal(page.items.find((item) => item.id === forKai.id)?.owners[0]?.id, kai.id, 'and its owner');
 
     // Done leaves the list, and a task handed to someone else joins it.
     expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${forKai.id}`, { body: { status: 'done' }, headers: { 'if-match': `"${forKai.version}"` } }), 200);
     assert.deepEqual(await given(ada), [forKaiLater.id]);
-    expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${forSelf.id}`, { body: { owner: { kind: 'human', id: kai.id } }, headers: { 'if-match': `"${forSelf.version}"` } }), 200);
+    expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${forSelf.id}`, { body: { owners: [{ kind: 'human', id: kai.id }] }, headers: { 'if-match': `"${forSelf.version}"` } }), 200);
     assert.deepEqual(await given(ada), [forKaiLater.id, forSelf.id].sort(), 'a task handed to Kai is one Ada gave');
   });
 
@@ -49,7 +49,7 @@ describe('tasks I gave others (#1519)', () => {
     const open = await project(ada, ws.id, 'Everyone garden', 'workspace');
     const closed = await project(ada, ws.id, 'Board room', 'restricted');
     await grant(ada, closed.id, kai, 'contributor');
-    const make = async (where: string, title: string) => expectStatus(await kai.browser.request('POST', `/api/v1/projects/${where}/work`, { body: { title, owner: { kind: 'human', id: ada.id } } }), 201) as WorkItem;
+    const make = async (where: string, title: string) => expectStatus(await kai.browser.request('POST', `/api/v1/projects/${where}/work`, { body: { title, owners: [{ kind: 'human', id: ada.id }] } }), 201) as WorkItem;
     const inOpen = await make(open.id, 'Water the beds');
     const inClosed = await make(closed.id, 'Sign the lease');
     const given = async (who: Person) => (await get<Page<WorkItem>>(who, `/api/v1/workspaces/${ws.id}/work/given`)).items.map((item) => item.id).sort();

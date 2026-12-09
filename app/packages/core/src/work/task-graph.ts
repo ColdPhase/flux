@@ -146,11 +146,19 @@ const refKey = (ref: ObjectRef) => valid.refKey(ref);
  * retry identity and actor are not part of it. Two planners that decompose a plan into the same task
  * produce the same fingerprint.
  */
+/**
+ * The owners of a creation as its fingerprint holds them (#1669): none or one as the one `owner` it held before, several as `owners`, so
+ * every fingerprint stored before a task could have several owners stays valid.
+ */
+export function ownersFingerprint(owners: readonly PrincipalRef[]) {
+  return owners.length > 1 ? { owners } : { owner: owners[0] ?? null };
+}
+
 export function creationFingerprint(creation: { title: string; outcome: string; status: WorkStatus; blocker: string | null;
-  owner: PrincipalRef | null; dueOn?: string | null; sources: ObjectRef[]; related: ObjectRef[]; criteria: string[]; dependencyIds: string[] }): string {
+  owners: PrincipalRef[]; dueOn?: string | null; sources: ObjectRef[]; related: ObjectRef[]; criteria: string[]; dependencyIds: string[] }): string {
   const by = (a: ObjectRef, b: ObjectRef) => refKey(a) < refKey(b) ? -1 : refKey(a) > refKey(b) ? 1 : 0;
   // A due date (#488) joins the canonical creation only when set, so every earlier stored fingerprint stays valid.
   return createHash('sha256').update(JSON.stringify({ title: creation.title, outcome: creation.outcome, status: creation.status,
-    blocker: creation.blocker, owner: creation.owner, ...(creation.dueOn ? { dueOn: creation.dueOn } : {}), sources: [...creation.sources].sort(by), related: [...creation.related].sort(by),
+    blocker: creation.blocker, ...ownersFingerprint(creation.owners), ...(creation.dueOn ? { dueOn: creation.dueOn } : {}), sources: [...creation.sources].sort(by), related: [...creation.related].sort(by),
     criteria: creation.criteria, dependencyIds: [...creation.dependencyIds].sort() })).digest('hex');
 }

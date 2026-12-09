@@ -51,7 +51,7 @@ describe('the Undo of an acceptance', () => {
   test('Undo makes the decision proposed again, brings back the one it replaced and puts the waiting tasks back as they were', async () => {
     const earlier = await accept(await propose('Water the beds by hand'));
     const proposal = await propose('Water the beds with drip lines', { supersedes: earlier.id });
-    const waiting = await create({ title: 'Lay the drip lines', owner: human(ada), status: 'blocked', blocker: 'Which hose?', waitingOn: { kind: 'decision', id: proposal.id } });
+    const waiting = await create({ title: 'Lay the drip lines', owners: [human(ada)], status: 'blocked', blocker: 'Which hose?', waitingOn: { kind: 'decision', id: proposal.id } });
     assert.ok((await needsYou(mia)).includes(`decision:${proposal.id}`), 'Mia can accept it too');
     const blockedLines = (await lines(waiting, 'task.blocked')).length;
     const statusesBefore = (await activity(waiting)).filter((entry) => entry.kind === 'status').length;
@@ -97,7 +97,7 @@ describe('the Undo of an acceptance', () => {
 
     // A task it let continue was changed since.
     const proposal = await propose('Buy a rain barrel');
-    const waiting = await create({ title: 'Place the barrel', owner: human(ada), status: 'blocked', waitingOn: { kind: 'decision', id: proposal.id } });
+    const waiting = await create({ title: 'Place the barrel', owners: [human(ada)], status: 'blocked', waitingOn: { kind: 'decision', id: proposal.id } });
     const taken = await accept(proposal);
     await patch(await read(waiting), { title: 'Place the barrel by the shed' });
     await refused(taken, 409, 'DECISION_IN_USE');

@@ -62,7 +62,7 @@ describe('the slow reads\' statements (#1429, #1191)', () => {
     roots = [await start('The overflow pipe sits low'), await start('Barrel two fills second')];
     for (let index = 0; index < 6; index++) {
       expectStatus(await ada.browser.request('POST', `/api/v1/projects/${projectId}/work`, { body: { title: `Raise pipe ${index + 1}`,
-        owner: { kind: 'human', id: ada.id }, ...(index === 0 ? { sources: [{ type: 'message', id: roots[0]!.messages[0]!.id }] } : {}) } }), 201) as WorkItem;
+        owners: [{ kind: 'human', id: ada.id }], ...(index === 0 ? { sources: [{ type: 'message', id: roots[0]!.messages[0]!.id }] } : {}) } }), 201) as WorkItem;
     }
   });
 

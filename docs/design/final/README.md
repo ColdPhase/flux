@@ -217,7 +217,7 @@ looks ugly"). The same element looks the same on every screen, in light and dark
 - **My tasks shows due days and the tasks you gave others** (founder decision, Hubert, 2026-11-14, #1424 item 9, [#1519](https://github.com/ColdPhase/flux/issues/1519)).
   A row with a due day says it on its quiet line under the title, as the card does ("Due 25 Nov", "Overdue · 12 Nov", "Due today"). Under your own tasks is a
   second section, **Tasks you gave others**: the unfinished tasks you created for another person, a space at a time in the same cards of rows, each with its
-  owner's name before its due day on that quiet line ("Jonas · Due 25 Nov"). A task you made for yourself, for your own agent or for no one is not on it, and a
+  owners' names before its due day on that quiet line ("Jonas · Due 25 Nov", "Jonas, Kai · Due 25 Nov"); one you made for yourself and another person is in both lists (C-76). A task you made for yourself, for your own agent or for no one is not on it, and a
   finished one leaves it. The section is there only when you have such a task (a page with none is as before), and when your own list is empty it stands alone.
   Both lists cap at 500 and say "Showing N of M".
 - **Lists of rows are cards**: My tasks' spaces are cards of rows like Home's, the glyph, the word and the chevron on the first line's middle.
@@ -295,7 +295,7 @@ looks ugly"):
   thought; with no notice the plane starts under the header, as before.
 - **Tasks:** below 2000 px the List starts at the toolbar's left edge; a card's number and owner stay on one line (a long name ends in
   an ellipsis); where the number, a due day and the owner's face, mark and a few letters do not fit one line (a column beside the open
-  panel), the owner takes the line under them, at the right, never shrinking to "AK (you)" with "(you)" past the card (round 15 look-3 F1);
+  panel), the owner (or the owners' faces) takes the line under them, at the right, never shrinking to "AK (you)" with "(you)" past the card (round 15 look-3 F1);
   a List row's line says its due day as the card does ("Due 25 Nov"), and the row of the task open in the panel is marked as its card is
   (round 15 look-3 e); a board that runs past the pane fades at its edges and ends with the page's margin; **a panel floating over the board** (641 to 1000 px, or
   200 % on a laptop) leaves the board its room to its left: the board narrows beside it as it does beside a docked panel, its columns no wider
@@ -1023,7 +1023,7 @@ The IDs come from the first Prostota canvas; rules that no longer apply are left
 | S9 | One tap on the state glyph (or `1`–`4`) changes the state. Swipe left, then Done, then a toast with **Undo**. |
 | S10 | Title and properties are edited in place. |
 | S11 | A decision shows who can accept it and who is still waiting. Not now is one button, with no menu: it puts the item off until tomorrow morning, with Undo ([Inbox](#inbox)). |
-| S12 | **Giving a task to an agent is its Owner field.** The picker lists people and then "Your agents", only your own. In a space with AI off, "Your agents" disappear from the picker and it lists people only. Each agent shows its Kreska in its own colour. There is no hand-off window. |
+| S12 | **Giving a task to an agent is its Owners field** (C-76: one owner among the others, or the only one). The picker lists people and then "Your agents", only your own. In a space with AI off, "Your agents" disappear from the picker and it lists people only. Each agent shows its Kreska in its own colour. There is no hand-off window. |
 | S13 | A working agent is always visible: one state line under its last message in the task's discussion, with Stop, and its face in the space header while it works. The agent's owner or the space admin can Stop it. |
 | S14 | An agent's question is a message with two to four ready answers, and an Inbox item for the person asked. |
 | S15 | On the phone the map is arranged as on the computer, on the same plane (founder direction, Hubert, 2026-11-20, [#1600](https://github.com/ColdPhase/flux/issues/1600), C-67): a long press and a drag moves a thought, and a drag from a selected thought's dot links it to another thought or, released on empty space, starts a new thought connected to it. The phone shows the computer's plane with free pan and pinch zoom, never a column layout: the layout is one and the same, only each person's own view (zoom, place) differs. It zooms with two fingers (or a double tap), never with zoom buttons; Fit stays in Map options. The phone selects one thought at a time and never infers a parent: Thought, the keyboard and the clipboard add a plain thought, and only a drag from a dot connects a new one. Naming a connection and the List's Indent, Outdent and Connect… stay on the computer. |
@@ -1043,7 +1043,7 @@ The IDs come from the first Prostota canvas; rules that no longer apply are left
 | P7 | Monochrome with light, dark and system; no accent colour. |
 | P8 | The action is called "Create task", never "Create work". |
 | P9 | **Agents belong to people.** They live in Settings › AI and in Messages, and reach a space only as task owners, in task discussions and as a face in the header while working. |
-| P10 | **Task details are calm:** rows of label and value (Status, Owner, Due, In this task), subtasks, then one discussion with its composer. Empty sections are hidden. A blocked task shows what it waits for. |
+| P10 | **Task details are calm:** rows of label and value (Status, Owners, Due, In this task), subtasks, then one discussion with its composer. Empty sections are hidden. A blocked task shows what it waits for. |
 | P12 | On the map you drag from a thought's dot to connect it. Releasing on empty space adds a connected thought, as a local draft until it is saved. |
 
 **Alignment rules for conversations**
@@ -1056,12 +1056,15 @@ The IDs come from the first Prostota canvas; rules that no longer apply are left
   ([Spokój](../spokoj/README.md#token), 2026-10-15).
   Bubbles, attachments and actions stay together, with a 12 px author gap on the computer,
   10 on the phone. Neutral event rows retain their readable author column on the left.
-- Small 20 px avatars appear only as owners inside task rows.
+- Small 20 px avatars appear only as owners inside task rows (several owners side by side, up to three, then "+2", C-76).
 
 **Naming people** (personas-33, one rule for every view)
 - A person is named by their **full name** wherever they are named as the author or owner of something: a message or a line in a
-  conversation, a thread, a task's or a decision's discussion, a card on the Board or in a conversation, a List row, a panel's Owner,
-  a thought's "From …" on the map, a Wiki version and a call's line. The task panel and the decision panel name the same person the
+  conversation, a thread, a task's or a decision's discussion, a card on the Board or in a conversation, a List row, a decision panel's
+  people, a thought's "From …" on the map, a Wiki version and a call's line. **Owners are the one exception** (C-76): the chips of the
+  task panel's Owners row and of Create name each owner by first name ("Ada (you)", "Kai"), and so does a line that names several
+  ("Jonas, Kai"); a line with one owner names them in full. Where two owners share a first name, both are named in full; the
+  reader is still "(you)", and the faces of a card say the full names to assistive technology. The task panel and the decision panel name the same person the
   same way, as the thread does.
 - **The reader** is "Ada Kowalska (you)" in every one of those places: on a Board card, in a panel, in a fold (S8), on the map ("From
   Ada Kowalska (you) · 13:05"), never "You" alone, "From you" or a first name. A sentence spoken to the reader still says "you"
@@ -1526,11 +1529,12 @@ Community garden sensors, Rain barrel monitor and Tool library.
   the list at its place and the last of it has focus there and is the open item (on the phone the expanded card), so `E` acts on it
   (personas-34). Each row says what its Inbox row says: a blocked task you are waited on is "Blocked · waits for you", your own "Blocked · your task". Inbox keys (J, K, A, E, S, R) do nothing while the window is open.
 - **A task given to you** (founder decision, Hubert, 2026-11-15, [#1424](https://github.com/ColdPhase/flux/issues/1424) C). When
-  someone else or an agent makes a task with you as its Owner, or changes its Owner to you, it is an item of your Inbox:
+  someone else or an agent makes a task with you among its owners, or adds you to its owners, it is an item of your Inbox (each owner
+  added gets their own, C-76):
   **"Task · Jonas · Rain barrel monitor"**, titled by the task ("#12 Seal the lids"), with **Open** (it opens the task in the one
   panel), Not now and Done like the other items. **Done finishes the task** (founder decision, Hubert, 2026-11-15, #1424): it moves to
   Done for everyone, the toast says "#12 moved to Done · Undo", and Undo puts it back to To do and in your Inbox. It leaves the Inbox when you open the task (from here, from Tasks, from Search, a
-  notice or a push), when you start it or finish it, and when it is given to someone else. Giving a task to yourself tells nobody and
+  notice or a push), when you start it or finish it, and when you are no longer among its owners. Giving a task to yourself tells nobody and
   is no item. It reaches you by notice, push and email at your notification level, as a task always did; a task given to you that
   is blocked is the one Blocked item, not a Task too.
 - **Done on your blocked task finishes it** (founder decision, Hubert, 2026-11-15, round 8, [#1424](https://github.com/ColdPhase/flux/issues/1424)),
@@ -1679,7 +1683,7 @@ built. The contract is in [mobile and PWA](../../product/mobile-pwa.md#while-flu
   **one card** where and when it was made (founder decision, Hubert, 2026-11-14, [#1424](https://github.com/ColdPhase/flux/issues/1424)),
   in the author column with its maker's face. Its first line, quiet and beside the face, says who
   made it, from what and when ("Ada Kowalska created a task from Jonas’s message · 8:05"); under it, in the same card, the row is the
-  object (the task's state glyph, `#1`, its title, its owner or "No owner", and its state word; a decision's flag, its title and its state word),
+  object (the task's state glyph, `#1`, its title, its owner, its owners' faces (up to three, then "+2", C-76) or "No owner", and its state word; a decision's flag, its title and its state word),
   which opens it in the one panel. A card's row is read when the card comes near the screen; **until then it states no
   state and no owner** (the glyph's and the word's places stay empty), never a wrong "To do" with no owner that changes as it
   scrolls into view (personas-33). "Jonas’s message" is a link that brings
@@ -1695,7 +1699,7 @@ built. The contract is in [mobile and PWA](../../product/mobile-pwa.md#while-flu
   eyebrow is the state alone ("Proposed", "Accepted 14 Nov"), and the panel shows no row version ("Version 2" on a decision nobody edited
   said nothing). The card's title always keeps room: a long title wraps instead of being cut, whole on a computer (also at 200 % text) and in
   at most two lines on a phone (whole when the text is large); where the card is narrow for its
-  text (beside a docked panel at 1024 px, a phone, 200 % text) the owner's name gives way first (the face alone), and the state word
+  text (beside a docked panel at 1024 px, a phone, 200 % text) the owner's name gives way first (the face or faces alone), and the state word
   stays whole inside the card.
 - **A decision's discussion** (founder decision, Hubert, 2026-11-15, recorded on [#1424](https://github.com/ColdPhase/flux/issues/1424)):
   a decision has **one** discussion, a thread on its card, and its panel shows the same thread, so nobody looks for it (as a task's
@@ -2220,9 +2224,9 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   the phone; the field's box reaches 8 px out round its words, so its ring (only while it is written in) stands round them with room for
   the caret. The window is 384 px tall and grows (to 78vh) only when what it holds needs more, so a long message's chip and
   **+ From a message** are never cut by the footer's line; past 78vh its list fades at its end. On the phone Close is the
-  sheets' plain 44 px ×, the four kinds share the rest of the row, and a list chosen in its own sheet (Space, Owner) rises up to the
+  sheets' plain 44 px ×, the four kinds share the rest of the row, and a list chosen in its own sheet (Space, Owners) rises up to the
   Create sheet's tabs, so no row of the sheet below shows cut in half above it.
-  **+ From a message** grows the window to show the search and its results above the footer ("Search messages"). The Space list shows each space's tile and the Owner list each person's face (an agent's Kreska), as the chips do.
+  **+ From a message** grows the window to show the search and its results above the footer ("Search messages"). The Space list shows each space's tile and the Owners list each person's face (an agent's Kreska), as the chips do.
   In the New space window, Add people open is one box (chosen people, a hairline, the search and the list, then Someone new?) that
   scrolls with the window, never a second scrolling box; its head has a hairline like its foot; Invite stands on its field's middle.
 - **Plain words in the Task tab** (persona round 30): the details field reads "Add details…", and the link to where it came from is
@@ -2248,12 +2252,16 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   (the last space you opened or made a task in, kept on this device for your account), not Everyone; only a person who has not
   opened any space yet starts on the first one in their list. The space picker in the window's first row changes it, as before.
 - **A task can have its due day in Create** (founder decision, Hubert, 2026-11-14, [#1424](https://github.com/ColdPhase/flux/issues/1424) item 9, [#1519](https://github.com/ColdPhase/flux/issues/1519)): the Task tab's
-  properties are **Owner, Due and Link**, so a task for someone with a day is one step, not a second one in the panel. **Due** is a chip with the clock icon that
-  reads "Add a date", or the day once one is set ("14 Nov 2026"); on the phone it is a row, "Due", in the properties card between Owner and Link. A click or tap
+  properties are **Owners, Due and Link**, so a task for someone with a day is one step, not a second one in the panel. **Due** is a chip with the clock icon that
+  reads "Add a date", or the day once one is set ("14 Nov 2026"); on the phone it is a row, "Due", in the properties card between Owners and Link. A click or tap
   opens the date field with its calendar (a popover on a computer, the sheet on a phone), exactly as the task panel's Due does ([Typed entry](#date-and-time-pickers),
   the picker, Today, Tomorrow and Clear): a day saves at once and Esc leaves it unchanged, without closing the window. The day goes with the task when it is
   created ("Due 14 Nov" is on its card at once) and is kept with an unresolved create like the other fields.
-- **A new task is always To do, so Create has no Status** (#1424). The window's properties are Owner, Due and Link. A task that starts in
+- **Create's Owners** (C-76, [#1669](https://github.com/ColdPhase/flux/issues/1669)) are chips as its Links are: each chosen owner is a chip
+  with their face (an agent's Kreska), their first name ("Ada (you)") and a × ("Remove Ada Kowalska as an owner"), and one more chip adds an
+  owner: "No owner" with the person glyph while there is none, "+ Add owner" once there is one (beside "Add a date", a bare "Add" would not say what it adds). It opens the people of the space, then Your agents,
+  without those already chosen, in the platform's picker as before (a sheet on the phone). A task for two people is one task with both.
+- **A new task is always To do, so Create has no Status** (#1424). The window's properties are Owners, Due and Link. A task that starts in
   another state is changed in the panel that opens on it at once. **Blocked is one field** (#1438 point 12), in the task panel: its
   Status menu's Blocked adds one field, **Waiting for**, where a task used to ask twice (a person chip, then "What is it waiting
   for?"). Type the reason ("The permit") or pick someone from the list that opens under the field (the people of the space, the
@@ -2263,13 +2271,13 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   blocked task opens the same one field.
 - **A task made from your own message is yours** (founder decision M, Hubert, 2026-11-15, [#1424](https://github.com/ColdPhase/flux/issues/1424)).
   Create task on your own message, `T` on it, the same action in a thread opened from the Inbox, and your own `/task` words open the
-  window with you as its Owner, so the task is in My tasks at once; the Owner chip still changes it, and No owner is kept as chosen. A
+  window with you as its owner, so the task is in My tasks at once; the Owners chips still change it, and No owner is kept as chosen. A
   task made from someone else's message starts with No owner, as before, even when the message names you or someone else in the space.
   A task made from **My tasks** (New, `C` or the phone's "+" there) is yours as well, so it is on the list it was made from (round 15).
 - **The title wraps** (round 15): a task's and a decision's title is a field whose words go on to the next line, on the computer and the
   phone, never out of sight sideways; Enter still makes it, as in a one-line field. **+ From a message** keeps the window's
-  height until a word is typed ("Type a few words of the message."), then grows for the results. In the Owner list, "No
-  owner" has the person glyph in the face's place. In the New space window "Name" is a heading like "People", 16 px under the head's line,
+  height until a word is typed ("Type a few words of the message."), then grows for the results. Create's "No
+  owner" chip has the person glyph in the face's place. In the New space window "Name" is a heading like "People", 16 px under the head's line,
   and the AI row leads with its icon as Encrypted does.
 - **A guest has no Space tab** (persona round, 2026-11-15, on the founder's "nothing appears that the user cannot use", [#1424](https://github.com/ColdPhase/flux/issues/1424)).
   A guest does not start spaces, so New shows them Task, Decision and Page only, and nothing in Flux offers them New space
@@ -2293,7 +2301,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 - **One control row** for Board and List: the Board / List switch, Mine, Search tasks and, on the
   right, "+ Task". **Search tasks filters both views and is never greyed** (#1424): on the Board it looks through the loaded
   cards, in the List through the page of rows on screen (the List's groups then count what matches, its line says "2 matches · 9 tasks",
-  and when there are more pages one note says that the search looks through this page, with Previous and Next for the others). Mine includes tasks owned by your agents. Mine is the system's outline `Button` with the person icon, pressed
+  and when there are more pages one note says that the search looks through this page, with Previous and Next for the others). Mine is every task you or one of your agents is among the owners of (C-76). Mine is the system's outline `Button` with the person icon, pressed
   with the `--t1` edge; it is a 32 px control (44 on touch), never a circle. **On the phone the search is the flat pill of [Phone › Search fields](#phone) on its own line under Board | List and Mine** (2026-11-20). "+ Task" is the right end of this row on
   every computer and tablet, in both views and in either orientation, and the space's header holds
   only its own slots (#1366). Over the List, a centred column on a wide window (from 2000 px), the row is
@@ -2304,10 +2312,12 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   are, each with its count; the server pages the List in the same order, so a page never ends in the middle of a group that an
   earlier page started with other states between. A state that has no task has no group.
 - **Four columns**, the four states: To do, Doing, Blocked and Done, each with its glyph and count.
-  A card holds its title, its number, a due date when it has one, and its owner's face, an agent
-  tag ("Ada's Planner") or "No owner". **"No owner" is the one word for a task nobody owns** (v0.2.1 personas round): Create's
-  Owner, the Board's card, the List row (the same "No owner" inside its line), the conversation's card and the task panel's Owner row and menu
-  all say it; the control's label stays "Owner", and nothing says "Assign" or "Nobody yet". Cards have no ⋯, and columns have no "+". A column is one card wide and at most 420 px,
+  A card holds its title, its number, a due date when it has one, and its owners: one owner's face and name or an agent tag ("Ada's
+  Planner"); **several owners' faces side by side, 2 px apart, up to three, then "+2"** (never overlapped, the receipts' rule) (C-76, [#1669](https://github.com/ColdPhase/flux/issues/1669)), which
+  assistive technology reads as one image, "Owners: Ada Kowalska (you), Jonas Berg, Kai Weber"; or "No owner". The List row shows the same faces.
+  **"No owner" is the one word for a task nobody owns** (v0.2.1 personas round): Create's
+  Owners, the Board's card, the List row (the same "No owner" inside its line), the conversation's card and the task panel's Owners row and menu
+  all say it; the control's label is "Owners", and nothing says "Assign" or "Nobody yet". Cards have no ⋯, and columns have no "+". A column is one card wide and at most 420 px,
   whatever the window: extra width is margin on the right, never cards flowing sideways inside a state ([#1379](https://github.com/ColdPhase/flux/issues/1379)).
 - **On the phone (up to 640 px) the Board shows one status at a time** (founder direction, Hubert, 2026-11-20, [#1560](https://github.com/ColdPhase/flux/issues/1560), C-66;
   it replaces #868's four columns run on sideways). Under the control row is the **status row**: the four statuses as one segmented control of equal
@@ -2327,7 +2337,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 - **My tasks** lists a task as every other list does (personas-33): its state glyph with its word, then its number and title
   ("Doing · #8 Order two frost sensors"), and a blocked task's line under it.
 - **An agent's label** is one line, "Ada's Planner", on a card, in a List row, in the panel's
-  Owner row, in its discussion and its history ("Kai stopped Ada's Planner"), and on a conversation's task card, never the bare "Planner"
+  Owners row, in its discussion and its history ("Kai stopped Ada's Planner"), and on a conversation's task card, never the bare "Planner"
   (round 15 ai P3). Kreska beside it
   says it is an agent, so a row, a card and a sentence ("Ada's Planner proposed a decision") carry no "Agent" tag; a message's name line
   does, as an answer shown to everyone does (#1232), so an agent's own message and a shown answer look the same (round 15 ai P2-5). Only
@@ -2337,8 +2347,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   glyph, a swipe to Done), so Undo can bring it back to a place the List has scrolled away from, under the sticky search and filter row. Once the change is
   drawn the row is at the nearest edge of what is free, below the sticky controls and above the Undo toast; a focus the app moves to a row far outside the view
   scrolls nothing.
-- **The task panel**: "#4 · Rain barrel monitor", the title, its description, then Status, Owner (people, then
-  Your agents), Due and "In this task" (the people and their agents), then subtasks ("1 of 2
+- **The task panel**: "#4 · Rain barrel monitor", the title, its description, then Status, Owners (people, then
+  Your agents), Due and "In this task" (the people and their agents, owners among them), then subtasks ("1 of 2
   done"), the one discussion and "Write about this task…".
   **The description is Markdown, edited where it is read** (C-81, #1671): drawn as text with its line breaks and the same chips as a message (`#4`,
   `[[Page]]`, people), never as HTML (raw HTML shows as typed). A click on it or its "Edit description" opens the raw
@@ -2374,6 +2384,17 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   thing) from its list; the person waited for has a
   Done button in the Inbox and in the panel, and the stream says "#4 can continue: the decision was
   accepted" when it resumes.
+- **Owners** (C-76, founder decision, Hubert, 2026-11-22, [#1669](https://github.com/ColdPhase/flux/issues/1669)): a task's owners are everyone
+  who is to do it, people and agents, in the order they were added; every owner has the same rights and gets the same notices, and Done is the
+  task's one state, which any owner sets. The panel's **Owners** row lists them as chips, each a face (an agent's Kreska) and a first name
+  ("Jonas", "Kai"; the full name where two owners share a first name, "(you)" after yours, an agent's one label), with a 24 px × that
+  removes that owner ("Remove Kai Tanaka as an owner"), and a **+** at the end of the chips that opens the same menu as before, people then Your
+  agents, without those already in it ("Add an owner"). Removing yourself is leaving the task: only you go. With nobody, the row reads "No owner"
+  with its +. The chips wrap to more lines rather than shrink; on the phone the row is the same, each × and the + a 44 px target. Keyboard: Tab
+  reaches each ×, then the +; Enter or Space acts; after a removal the focus moves to the next chip's × (the + after the last one), so the row
+  never drops the focus. A screen reader hears each chip as its name and the × as its action, and the change is said once ("Removed Kai Tanaka", "Added Jonas Berg").
+  One owner reads the same as before: one chip. A line of the task's history names who each change added and removed ("Ada added Jonas as an
+  owner", "Jonas left the task", "Ada's Planner handed it back to Ada").
 - **The link button stays** (founder decision, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438) point 13, amended by
   C-75 on 2026-12-08): Create's **+ From a message** is the only way to link a task to a message, so it is not removed or merged into another
   control. The panel's **Add to a thought** and its linked thoughts went with the map; a thought a task was made from before reads as its

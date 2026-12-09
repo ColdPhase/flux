@@ -16,16 +16,17 @@ export interface TaskCreationUndoFacts {
   baselineMatches: boolean;
   prerequisites: number;
   createdBy: ActorRef;
-  owner: ActorRef | null;
+  /** Its owners (#1669); any person among them may undo, as its one owner could. */
+  owners: ActorRef[];
   creatorAgentOwnerUserId: string | null;
 }
 
-/** Who may undo: the agent that created it natively; a person who created it, owns it or owns its creator agent. */
-export function mayUndoTaskCreation(facts: Pick<TaskCreationUndoFacts, 'origin' | 'createdBy' | 'owner' | 'creatorAgentOwnerUserId'>, principal: { kind: string; id: string }) {
+/** Who may undo: the agent that created it natively; a person who created it, is one of its owners or owns its creator agent. */
+export function mayUndoTaskCreation(facts: Pick<TaskCreationUndoFacts, 'origin' | 'createdBy' | 'owners' | 'creatorAgentOwnerUserId'>, principal: { kind: string; id: string }) {
   if (principal.kind === 'agent') return facts.origin === 'native_agent' && facts.createdBy.kind === 'agent' && facts.createdBy.id === principal.id;
   if (principal.kind !== 'human') return false;
   return (facts.createdBy.kind === 'human' && facts.createdBy.id === principal.id)
-    || (facts.owner?.kind === 'human' && facts.owner.id === principal.id)
+    || facts.owners.some((owner) => owner.kind === 'human' && owner.id === principal.id)
     || (facts.origin === 'native_agent' && facts.createdBy.kind === 'agent' && facts.creatorAgentOwnerUserId === principal.id);
 }
 

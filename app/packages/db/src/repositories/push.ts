@@ -130,7 +130,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The task each of a page of `assigned` notifications gave its recipient (#1424 C), by notification id: the event it was made from named
- * the recipient as `assignedTo`. One read however long the page; "waiting for you" and "can continue" notifications are absent.
+ * the recipient among `assignedTo` (a list since #1669). One read however long the page; "waiting for you" and "can continue" notifications are absent.
  */
 async function givenTasks(db: DbExecutor, rows: readonly Pick<NotificationRow, 'id' | 'userId' | 'reason' | 'eventId'>[]): Promise<Map<string, string>> {
   const found = new Map<string, string>();
@@ -140,7 +140,7 @@ async function givenTasks(db: DbExecutor, rows: readonly Pick<NotificationRow, '
     .map((event) => [event.id, event.data as { workId?: unknown; assignedTo?: unknown } | null]));
   for (const row of rows) {
     const event = row.reason === 'assigned' && row.eventId ? data.get(row.eventId) : undefined;
-    if (event && event.assignedTo === row.userId && typeof event.workId === 'string' && UUID.test(event.workId)) found.set(row.id, event.workId.toLowerCase());
+    if (event && Array.isArray(event.assignedTo) && event.assignedTo.includes(row.userId) && typeof event.workId === 'string' && UUID.test(event.workId)) found.set(row.id, event.workId.toLowerCase());
   }
   return found;
 }
@@ -219,7 +219,7 @@ export function notificationRows(db: DbExecutor) {
         const later = await db.select({ notification: n, workId: sql<string>`lower(${e.data}->>'workId')` }).from(n).innerJoin(e, eq(e.id, n.eventId))
           .where(and(wanted, eq(n.reason, 'assigned'), sql`${n.readAt} IS NOT NULL`, sql`${n.createdAt} > ${oldest}`,
             sql`NOT (${n.id} = ANY(${sql.param(listed)}::uuid[]))`, sql`lower(${e.data}->>'workId') = ANY(${sql.param(tasks)}::text[])`,
-            sql`${e.data}->>'assignedTo' = ${userId}`))
+            sql`${e.data}->'assignedTo' ? ${userId}`))
           .orderBy(desc(n.createdAt), desc(n.id)).limit(options.limit);
         for (const row of later) given.set(row.notification.id, row.workId);
         rows.push(...later.map((row) => ({ notification: row.notification })));

@@ -115,7 +115,8 @@ export interface DmMessageFacts {
   since?: { authorId: string; askedAuthor: boolean }[];
 }
 
-export interface WorkFacts { id: string; projectId: string; projectName: string; title: string; number: number; ownerUserId: string | null; waitingForUserId: string | null; status: string; blocker: string | null; dropped: boolean }
+/** `ownerUserIds`: the people among its owners (#1669), in the order they were added. */
+export interface WorkFacts { id: string; projectId: string; projectName: string; title: string; number: number; ownerUserIds: string[]; waitingForUserId: string | null; status: string; blocker: string | null; dropped: boolean }
 
 export interface ReviewFacts {
   id: string;

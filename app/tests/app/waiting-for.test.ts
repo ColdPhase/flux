@@ -34,7 +34,7 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('naming who it waits for is validated, optional and cleared when the task leaves Blocked', async () => {
-    const task = await create({ title: 'Order the boards', owner: human(ada) });
+    const task = await create({ title: 'Order the boards', owners: [human(ada)] });
     // Only blocked work waits for someone.
     expectStatus(await send(ada, 'POST', `/api/v1/projects/${place.id}/work`, { title: 'Nope', waitingFor: human(kai) }), 400);
     expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { waitingFor: human(kai), clientCommandId: randomUUID() }, headers: { 'If-Match': `"${task.version}"` } }), 400);
@@ -57,7 +57,7 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('the person waited on gets "Ada is waiting for you"; the owner keeps the plain item', async () => {
-    const task = await create({ title: 'Choose the lens', owner: human(ada), status: 'blocked', blocker: 'Which focal length?', waitingFor: human(kai) });
+    const task = await create({ title: 'Choose the lens', owners: [human(ada)], status: 'blocked', blocker: 'Which focal length?', waitingFor: human(kai) });
     const key = `blocked:${task.id}`;
     const theirs = find(await queue(kai), key);
     assert.ok(theirs, 'the person waited on has an item');
@@ -80,7 +80,7 @@ describe('a blocked task waits for a person', () => {
 
   test('Done on "is waiting for you" lets the task continue, is in done today, and its Undo puts the wait back as it was (personas-33)', async () => {
     const aside = async (someone: Person) => expectStatus(await someone.browser.request('GET', '/api/v1/needs-you/aside'), 200) as { done: { item: NeedsYouItem }[] };
-    const task = await create({ title: 'Fit the hinge', owner: human(ada), status: 'blocked', blocker: 'Which screws fit?', waitingFor: human(kai) });
+    const task = await create({ title: 'Fit the hinge', owners: [human(ada)], status: 'blocked', blocker: 'Which screws fit?', waitingFor: human(kai) });
     // The reason was changed after the task was blocked: that one is what comes back.
     const edited = await patch(task, { blocker: 'Which screws fit, M3 or M4?' });
     const key = `blocked:${task.id}`;
@@ -107,7 +107,7 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('Done on your own blocked task finishes it, is in done today, and Put back makes it wait as it did (personas-33)', async () => {
-    const task = await create({ title: 'Glue the base', owner: human(ada), status: 'blocked', blocker: 'Glue is drying', waitingFor: human(kai) });
+    const task = await create({ title: 'Glue the base', owners: [human(ada)], status: 'blocked', blocker: 'Glue is drying', waitingFor: human(kai) });
     const key = `blocked:${task.id}`;
     const before = await queue(ada);
     expectStatus(await send(ada, 'POST', `/api/v1/needs-you/${encodeURIComponent(key)}`, { action: 'done' }), 200);
@@ -120,7 +120,7 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('a Put back after the task changed is refused and the choice stays (personas-33)', async () => {
-    const task = await create({ title: 'Paint the lid', owner: human(ada), status: 'blocked', blocker: 'Which colour?', waitingFor: human(kai) });
+    const task = await create({ title: 'Paint the lid', owners: [human(ada)], status: 'blocked', blocker: 'Which colour?', waitingFor: human(kai) });
     const key = `blocked:${task.id}`;
     expectStatus(await send(kai, 'POST', `/api/v1/needs-you/${encodeURIComponent(key)}`, { action: 'done' }), 200);
     const resumed = expectStatus(await send(ada, 'GET', `/api/v1/work/${task.id}`), 200) as WorkItem;
@@ -131,7 +131,7 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('the person waited on is told once, with a notification that opens the task', async () => {
-    const task = await create({ title: 'Pick a power supply', owner: human(ada) });
+    const task = await create({ title: 'Pick a power supply', owners: [human(ada)] });
     const blocked = await patch(task, { status: 'blocked', blocker: 'Which voltage?', waitingFor: human(kai) });
     const note = await waitFor(async () => {
       const inbox = expectStatus(await kai.browser.request('GET', '/api/v1/inbox'), 200) as { items: { title: string; reason: string; url: string; body: string }[] };
@@ -147,7 +147,7 @@ describe('a blocked task waits for a person', () => {
   test('an agent-held blocked task is the agent owner\'s item', async () => {
     const agent = expectStatus(await send(kai, 'POST', `/api/v1/workspaces/${ws.id}/agents`, { name: 'Kai bot', owner: 'self' }), 201) as { id: string };
     // Kai gives it to his own agent: nobody gives a task to someone else's (#904).
-    const task = expectStatus(await send(kai, 'POST', `/api/v1/projects/${place.id}/work`, { title: 'Calibrate by agent', owner: { kind: 'agent', id: agent.id }, status: 'blocked', blocker: 'Needs the rig' }), 201) as WorkItem;
+    const task = expectStatus(await send(kai, 'POST', `/api/v1/projects/${place.id}/work`, { title: 'Calibrate by agent', owners: [{ kind: 'agent', id: agent.id }], status: 'blocked', blocker: 'Needs the rig' }), 201) as WorkItem;
     const key = `blocked:${task.id}`;
     const item = find(await queue(kai), key);
     assert.deepEqual([item?.title, item?.detail], [`#${task.number} Calibrate by agent`, 'Needs the rig'], 'the agent\'s human owner');
@@ -156,7 +156,7 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('the conversation gets one line when a task is blocked and one when unblocked, none for reason edits', async () => {
-    const task = await create({ title: 'Mount the sensor', owner: human(ada) });
+    const task = await create({ title: 'Mount the sensor', owners: [human(ada)] });
     const before = (await lines()).filter((line) => line.workId === task.id).length;
     const blocked = await patch(task, { status: 'blocked', blocker: 'Bracket missing', waitingFor: human(kai) });
     const edited = await patch(blocked, { blocker: 'Bracket missing, ordered' });
@@ -177,18 +177,18 @@ describe('a blocked task waits for a person', () => {
   });
 
   test('a blocked task moved straight to Done says it is done, not unblocked (personas-26)', async () => {
-    const task = await create({ title: 'Seal the gateway box', owner: human(ada) });
+    const task = await create({ title: 'Seal the gateway box', owners: [human(ada)] });
     const blocked = await patch(task, { status: 'blocked', blocker: 'The new seals' });
     await patch(blocked, { status: 'done' });
     const ended = (await lines()).filter((line) => line.workId === task.id && line.kind === 'task.unblocked');
     assert.deepEqual(ended.map((line) => line.reason), ['done']);
-    const other = await create({ title: 'Mount the second probe', owner: human(ada) });
+    const other = await create({ title: 'Mount the second probe', owners: [human(ada)] });
     await patch(await patch(other, { status: 'blocked', blocker: 'No bracket' }), { status: 'in_progress' });
     assert.deepEqual((await lines()).filter((line) => line.workId === other.id && line.kind === 'task.unblocked').map((line) => line.reason ?? null), [null], 'back to work is unblocked');
   });
 
   test('a move taken back with Undo leaves no line: it changed nothing (personas-26)', async () => {
-    const task = await create({ title: 'Paint the bike rack', owner: human(ada) });
+    const task = await create({ title: 'Paint the bike rack', owners: [human(ada)] });
     const doing = await patch(task, { status: 'in_progress' });
     const blocked = await patch(doing, { status: 'blocked', blocker: 'Rain all week' });
     // The toast's Undo is a restore of what was there.
@@ -200,14 +200,14 @@ describe('a blocked task waits for a person', () => {
     await patch(open, { status: 'blocked', blocker: 'Rain all week', restore: true });
     assert.deepEqual((await lines()).filter((line) => line.workId === task.id).map((line) => line.kind).sort(), ['task.blocked', 'task.created']);
     // An Undo by someone else is a move of its own: the line it would take back is not theirs.
-    const third = await create({ title: 'Oil the hinges', owner: human(ada) });
+    const third = await create({ title: 'Oil the hinges', owners: [human(ada)] });
     const stuck = await patch(third, { status: 'blocked', blocker: 'No oil' });
     expectStatus(await kai.browser.request('PATCH', `/api/v1/work/${third.id}`, { body: { clientCommandId: randomUUID(), status: 'open', restore: true }, headers: { 'If-Match': `"${stuck.version}"` } }), 200);
     assert.deepEqual((await lines()).filter((line) => line.workId === third.id).map((line) => line.kind).sort(), ['task.blocked', 'task.created', 'task.unblocked']);
   });
 
   test('Undo of an unblock puts the blocker back without saying it again', async () => {
-    const task = await create({ title: 'Flash the firmware', owner: human(ada) });
+    const task = await create({ title: 'Flash the firmware', owners: [human(ada)] });
     const blocked = await patch(task, { status: 'blocked', blocker: 'Programmer cable is lost', waitingFor: human(kai) });
     assert.equal(await blockerMessages(blocked), 1);
     const open = await patch(blocked, { status: 'in_progress' });

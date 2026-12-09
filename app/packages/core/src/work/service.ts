@@ -28,7 +28,7 @@ import {
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, RuleViolationError, VersionConflictError, SpaceAiOffError } from '../access/errors.js';
 import type { Principal } from '../principal.js';
 import type { ActorRef, DecisionRecord, NativeCommandReceipt, NoticeReach, ObjectLinkRecord, NewObjectLink, TaskChangeVia, TaskPlanRecord, WorkChanges, WorkPorts, WorkRecord, WorkRepository, WorkUnitOfWork } from './ports.js';
-import { assertNoDependencyCycle, assertPrerequisitesMet, creationFingerprint, decidePlanIntent, directPrerequisiteIds, ELIGIBLE_STATUSES,
+import { assertNoDependencyCycle, assertPrerequisitesMet, creationFingerprint, decidePlanIntent, directPrerequisiteIds, ELIGIBLE_STATUSES, ownersFingerprint,
   lockProjectGraphs, sortedIds } from './task-graph.js';
 import * as valid from './validation.js';
 import { creationUndoEligibility, mayUndoTaskCreation, type TaskCreationUndoFacts } from './creation-undo.js';
@@ -147,7 +147,7 @@ async function presenter(ports: WorkPorts, ids: string[], actors: (ActorRef | nu
         dependencyIds: plan.prerequisites.map((item) => item.id),
         prerequisites: plan.prerequisites.map((item) => ({ ...item, met: item.status === 'done' })),
         planIntent: plan.planIntent,
-        owner: record.owner ? assignee(record.owner, record.workspaceId) : null,
+        owners: record.owners.map((owner) => assignee(owner, record.workspaceId)),
         lifecycle: record.creationRevertedAt && record.creationRevertedBy && record.creationReversionNoticeId
           ? { state: 'creation_reverted', noticeId: record.creationReversionNoticeId, revertedAt: iso(record.creationRevertedAt), revertedBy: named(record.creationRevertedBy, record.workspaceId) } : { state: 'active' },
         createdBy: named(record.createdBy, record.workspaceId), githubRule: githubRule(record), version: record.version, updatedAt: iso(record.updatedAt),
@@ -163,7 +163,7 @@ async function presenter(ports: WorkPorts, ids: string[], actors: (ActorRef | nu
 }
 
 const waitsOf = (records: WorkRecord[]) => records.flatMap((record) => record.waitingOn ? [record.waitingOn] : []);
-const workActors = (records: WorkRecord[]) => records.flatMap((record) => [record.owner, record.waitingFor, record.createdBy, record.creationRevertedBy ?? null]);
+const workActors = (records: WorkRecord[]) => records.flatMap((record) => [...record.owners, record.waitingFor, record.createdBy, record.creationRevertedBy ?? null]);
 const decisionActors = (records: DecisionRecord[]) => records.flatMap((record) => [record.proposedBy, record.decidedBy ? { kind: 'human' as const, id: record.decidedBy } : null]);
 
 async function presentWork(ports: WorkPorts, record: WorkRecord) {
@@ -233,17 +233,24 @@ function requireDependencyScope(projectIds: readonly string[], projectId: string
     throw new RuleViolationError('Every prerequisite must be a task of this space', 'TASK_DEPENDENCY_NOT_FOUND');
 }
 
-async function requireOwner(ports: WorkPorts, projectId: string, owner: ActorRef | null, by: Principal) {
-  // F-029: no task is handed to an agent while AI is off in the workspace (people stay assignable).
-  if (owner?.kind === 'agent' && !(await ports.access.aiAllowed(projectId))) throw new SpaceAiOffError();
-  // #904 (AG-5): a task is given to your own agent, never to someone else's. Another person's agent takes it only through that person.
-  if (owner?.kind === 'agent' && !(await ports.access.ownsAgent?.(by, owner.id)))
-    throw new RuleViolationError('Give a task to one of your own agents. To reach another person\'s agent, give the task to that person.', 'OWNER_NOT_YOUR_AGENT');
-  if (owner && !(await ports.access.canRead(owner, projectId)))
-    throw new RuleViolationError('The owner needs current access to this space', 'OWNER_WITHOUT_ACCESS');
+/** The owners a change adds (#1669): each is checked as one owner was; those the task keeps were checked when they were added. */
+async function requireOwners(ports: WorkPorts, projectId: string, added: readonly ActorRef[], by: Principal) {
+  for (const owner of added) {
+    // F-029: no task is handed to an agent while AI is off in the workspace (people stay assignable).
+    if (owner.kind === 'agent' && !(await ports.access.aiAllowed(projectId))) throw new SpaceAiOffError();
+    // #904 (AG-5): a task is given to your own agent, never to someone else's. Another person's agent takes it only through that person.
+    if (owner.kind === 'agent' && !(await ports.access.ownsAgent?.(by, owner.id)))
+      throw new RuleViolationError('Give a task to one of your own agents. To reach another person\'s agent, give the task to that person.', 'OWNER_NOT_YOUR_AGENT');
+    if (!(await ports.access.canRead(owner, projectId)))
+      throw new RuleViolationError('The owner needs current access to this space', 'OWNER_WITHOUT_ACCESS');
+  }
 }
 
-const sameOwner = (a: ActorRef | null, b: ActorRef | null) => a?.kind === b?.kind && a?.id === b?.id;
+const sameActor = (a: ActorRef, b: ActorRef) => a.kind === b.kind && a.id === b.id;
+/** The owners in `next` that `current` does not have (#1669). */
+const addedOwners = (current: readonly ActorRef[], next: readonly ActorRef[]) => next.filter((owner) => !current.some((had) => sameActor(had, owner)));
+/** The people among `owners`, by id. */
+const people = (owners: readonly ActorRef[]) => owners.filter((owner) => owner.kind === 'human').map((owner) => owner.id);
 
 /** The one person a blocked task waits for: a person who can read the project (#550). */
 async function requireWaitingFor(ports: WorkPorts, projectId: string, waitingFor: ActorRef | null) {
@@ -272,15 +279,15 @@ async function requireWaitingOn(ports: WorkPorts, projectId: string, taskId: str
 }
 
 const waitingForOf = (value: unknown): ActorRef | null => {
-  const person = valid.owner(value ?? null);
+  const person = valid.principal(value ?? null, 'waitingFor');
   if (person && person.kind !== 'human') throw new InvalidInputError('Only a person can be waited for');
   return person;
 };
 
 /**
  * What was waited for is resolved (#868): each blocked task that still waits for it goes back to Doing by itself (To do when a prerequisite is
- * still open, since Doing needs every prerequisite done), the stream says "#4 can continue: the decision was accepted", and its owner is
- * told once: a person in their Inbox, an agent by taking the task up again. `ids` are the tasks found under the graph lock, locked by the
+ * still open, since Doing needs every prerequisite done), the stream says "#4 can continue: the decision was accepted", and each of its owners
+ * is told once: a person in their Inbox, an agent by taking the task up again. `ids` are the tasks found under the graph lock, locked by the
  * caller; each is read again, locked, and left alone if it no longer waits. Every path that finishes a task goes through here: a person's change,
  * a decision's acceptance and a pull request's rule (#1055).
  */
@@ -297,7 +304,7 @@ export async function resumeWaiting(ports: Pick<WorkPorts, 'work' | 'events'>, p
     const record = await ports.work.updateWork(id, { status, blocker: null }, by, 'wait_resolved');
     await ports.work.insertTaskUpdate(record, { kind: 'task.resumed', by, waitingFor: null, reason: because.said });
     await ports.events.record(principal, task.workspaceId, 'project.work_updated.v1', task.projectId, { workId: id,
-      ...(task.owner?.kind === 'human' ? { resumedFor: task.owner.id, reason: because.token, ...(because.taskId ? { taskId: because.taskId } : {}) } : {}) });
+      ...(people(task.owners).length ? { resumedFor: people(task.owners), reason: because.token, ...(because.taskId ? { taskId: because.taskId } : {}) } : {}) });
     resumed.push({ task: record, blocker: task.blocker });
   }
   return resumed;
@@ -330,7 +337,7 @@ async function undoFacts(ports: WorkPorts, record: WorkRecord, lock = false): Pr
   const prerequisites = (await ports.work.taskPlans([record.id])).get(record.id)?.prerequisites.length ?? 0;
   return { reverted: !!record.creationRevertedAt, origin: record.creationOrigin ?? null, baselineVersion: record.creationBaselineVersion ?? null,
     version: record.version, used: !!record.firstPersistedUseAt, baselineMatches: await ports.work.creationBaselineMatches(record.id), prerequisites,
-    createdBy: record.createdBy, owner: record.owner, creatorAgentOwnerUserId: nativeAgent ? await ports.work.creatorAgentOwner(record.createdBy.id, { lock }) : null };
+    createdBy: record.createdBy, owners: record.owners, creatorAgentOwnerUserId: nativeAgent ? await ports.work.creatorAgentOwner(record.createdBy.id, { lock }) : null };
 }
 async function undoEligibility(ports: WorkPorts, principal: Principal, record: WorkRecord): Promise<TaskCreationUndoEligibility> {
   let canWrite = true;
@@ -504,7 +511,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       const status = command.status === undefined ? 'open' : valid.status(command.status);
       const blocker = command.blocker === undefined || command.blocker === '' ? null : valid.text(command.blocker, 'blocker', WORK_LIMITS.blocker) || null;
       if (blocker && status !== 'blocked') throw new InvalidInputError('A blocker applies to blocked work only');
-      let owner = command.owner === undefined ? null : valid.owner(command.owner);
+      let owners = command.owners === undefined ? [] : valid.owners(command.owners);
       const waitingFor = waitingForOf(command.waitingFor);
       if (waitingFor && status !== 'blocked') throw new InvalidInputError('A person to wait for applies to blocked work only');
       const waitingOn = command.waitingOn === undefined ? null : valid.waitingOn(command.waitingOn);
@@ -522,8 +529,8 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       // The retry fingerprint holds the plan fields only when present. The intent fingerprint is the canonical creation,
       // without retry identity.
       const plan = { ...(criteria.length ? { criteria } : {}), ...(dependencyIds.length ? { dependencyIds } : {}), ...(planIntent ? { planIntent } : {}), ...(parent.length ? { parentId: parent[0]!.id } : {}) };
-      const requestFingerprint = clientCommandId ? createHash('sha256').update(JSON.stringify({ title, outcome, status, blocker, owner, ...(waitingFor ? { waitingFor } : {}), ...(waitingOn ? { waitingOn } : {}), ...(dueOn ? { dueOn } : {}), sources, related, ...plan })).digest('hex') : undefined;
-      const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owner, dueOn, sources, related, criteria, dependencyIds }) : undefined;
+      const requestFingerprint = clientCommandId ? createHash('sha256').update(JSON.stringify({ title, outcome, status, blocker, ...ownersFingerprint(owners), ...(waitingFor ? { waitingFor } : {}), ...(waitingOn ? { waitingOn } : {}), ...(dueOn ? { dueOn } : {}), sources, related, ...plan })).digest('hex') : undefined;
+      const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owners, dueOn, sources, related, criteria, dependencyIds }) : undefined;
       return uow.run(async (ports) => {
         const { workspaceId } = await ports.access.requireProject(principal, 'write', project, { lock: true });
         // The plan material's row lock precedes the command identity and the graph lock, like every source.
@@ -544,12 +551,12 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
             return presentWork(ports, earlier.work);
           }
         }
-        // A task a person makes from their own message is theirs (#1424 M) unless the command names an owner (or `null`, nobody).
+        // A task a person makes from their own message is theirs (#1424 M) unless the command names its owners (or `[]`, nobody).
         // A task made from someone else's message keeps the plain rule: nobody owns it until someone is chosen.
-        const fromOwnMessage = command.owner === undefined && by.kind === 'human'
+        const fromOwnMessage = command.owners === undefined && by.kind === 'human'
           && await ports.work.messageWrittenBy(project, sources.filter((source) => source.type === 'message').map((source) => source.id), by.id);
-        if (fromOwnMessage) owner = by;
-        await requireOwner(ports, project, owner, principal);
+        if (fromOwnMessage) owners = [by];
+        await requireOwners(ports, project, owners, principal);
         await requireWaitingFor(ports, project, waitingFor);
         await requireTargets(ports, project, [...sources, ...related, ...parent]);
         await lockProjectGraphs(ports.work, [project]);
@@ -570,7 +577,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         requireDependencyScope(useFence.projectIds, project);
 
         const scope = { workspaceId, projectId: project };
-        const record = await ports.work.insertWork({ id: randomUUID(), ...scope, title, outcome, status, blocker, waitingFor, waitingOn, dueOn, owner, createdBy: by, criteria, clientCommandId, requestFingerprint });
+        const record = await ports.work.insertWork({ id: randomUUID(), ...scope, title, outcome, status, blocker, waitingFor, waitingOn, dueOn, owners, createdBy: by, criteria, clientCommandId, requestFingerprint });
         // A brand-new task cannot be anyone's prerequisite yet, so these edges cannot close a cycle.
         if (dependencyIds.length) {
           await ports.work.replaceDependencies(scope, record.id, dependencyIds);
@@ -587,9 +594,9 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         await ports.work.recordCreationBaseline(record);
         const fresh = (await ports.work.findWork(record.id))!;
         const view = { ...await presentWork(ports, fresh), creationUndo: await undoEligibility(ports, principal, fresh) };
-        // `assignedTo` names a person given this work by someone else (notifications, #116).
-        const assignedTo = owner?.kind === 'human' && owner.id !== by.id ? owner.id : undefined;
-        await ports.events.record(principal, workspaceId, 'project.work_created.v1', project, { workId: record.id, ...(assignedTo ? { assignedTo } : {}), ...(waitingFor ? { waitingFor: waitingFor.id } : {}) });
+        // `assignedTo` names each person given this work by someone else (notifications, #116; several owners, #1669).
+        const assignedTo = people(owners).filter((id) => id !== by.id);
+        await ports.events.record(principal, workspaceId, 'project.work_created.v1', project, { workId: record.id, ...(assignedTo.length ? { assignedTo } : {}), ...(waitingFor ? { waitingFor: waitingFor.id } : {}) });
         return view;
       });
     },
@@ -597,11 +604,11 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
     /**
      * Changes a task at the version its author saw. A nonempty explicitly saved blocker is also one authored
      * contribution to the task's canonical thread, with exactly the saved text, in the same unit; clearing a
-     * blocker or changing only status/owner/text contributes nothing. With `clientCommandId` an exact retry
+     * blocker or changing only status/owners/text contributes nothing. With `clientCommandId` an exact retry
      * returns the original outcome without contributing again.
      */
     async updateWork(principal: Principal, workId: string, command: UpdateWorkCommand, expected: number | undefined, via?: TaskChangeVia,
-      /** `endsClientHold`: a person's change of Owner in Details also ends the units of a local client that held the task (#985). */
+      /** `endsClientHold`: a person's change of Owners in Details that removes a local client also ends the units it held on the task (#985). */
       options: { endsClientHold?: boolean } = {}): Promise<WorkItem> {
       const by = actor(principal);
       if (!command || typeof command !== 'object') throw new InvalidInputError('Change is required');
@@ -612,7 +619,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       if (command.title !== undefined) changes.title = valid.title(command.title);
       if (command.outcome !== undefined) changes.outcome = valid.text(command.outcome, 'outcome', WORK_LIMITS.outcome);
       if (command.status !== undefined) changes.status = valid.status(command.status);
-      if (command.owner !== undefined) changes.owner = valid.owner(command.owner);
+      if (command.owners !== undefined) changes.owners = valid.owners(command.owners);
       if (command.blocker !== undefined) changes.blocker = command.blocker === null || command.blocker === '' ? null : valid.text(command.blocker, 'blocker', WORK_LIMITS.blocker) || null;
       if (command.waitingFor !== undefined) changes.waitingFor = waitingForOf(command.waitingFor);
       if (command.waitingOn !== undefined) changes.waitingOn = valid.waitingOn(command.waitingOn);
@@ -661,13 +668,13 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         const contribution = savedBlocker || savedCameOfIt ? await ports.contributions.prepare(principal, projectId,
           { operation: 'work.update', commandId: clientCommandId ?? randomUUID() },
           [savedBlocker ? { workId: id, kind: 'blocker', body: savedBlocker } : { workId: id, kind: 'came_of_it', body: savedCameOfIt! }]) : null;
-        // A person taking the task from an agent also ends a local client's hold (#936, #985). Claims take the agent's connection slots
-        // before the graph and the task, so they are taken first here too. The owner is read without a lock: if it changes before the
-        // task is locked, the version check below refuses the change.
-        const takenFrom = options.endsClientHold && by.kind === 'human' && changes.owner !== undefined && ports.work.lockAgentSlots
-          ? (await ports.work.findWork(id))?.owner : null;
-        const heldBy = takenFrom?.kind === 'agent' && !sameOwner(takenFrom, changes.owner ?? null) ? takenFrom.id : null;
-        if (heldBy) await ports.work.lockAgentSlots!(workspaceId, heldBy);
+        // A person taking the task from an agent also ends a local client's hold (#936, #985): each agent the change removes from its owners
+        // (#1669). Claims take the agent's connection slots before the graph and the task, so they are taken first here too, in one order. The
+        // owners are read without a lock: if they change before the task is locked, the version check below refuses the change.
+        const takenFrom = options.endsClientHold && by.kind === 'human' && changes.owners !== undefined && ports.work.lockAgentSlots
+          ? (await ports.work.findWork(id))?.owners ?? [] : [];
+        const heldBy = takenFrom.filter((owner) => owner.kind === 'agent' && !changes.owners!.some((kept) => sameActor(kept, owner))).map((owner) => owner.id).sort();
+        for (const agentId of heldBy) await ports.work.lockAgentSlots!(workspaceId, agentId);
         // Replacing prerequisites, or starting/finishing a task, is a graph writer: graph lock (after the command
         // and message identities above), then every task it reads in one ascending pass (itself and the
         // prerequisites it will have).
@@ -706,16 +713,17 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
           delete changes.dropped;
           delete changes.cameOfIt;
         }
-        if (changes.owner !== undefined && !sameOwner(current.owner, changes.owner)) await requireOwner(ports, projectId, changes.owner, principal);
+        if (changes.owners !== undefined) await requireOwners(ports, projectId, addedOwners(current.owners, changes.owners), principal);
         if (changes.waitingFor) await requireWaitingFor(ports, projectId, changes.waitingFor);
         if (changes.waitingOn && !(current.waitingOn?.kind === changes.waitingOn.kind && current.waitingOn.id === changes.waitingOn.id))
           await requireWaitingOn(ports, projectId, id, changes.waitingOn);
         if (dependencyIds !== undefined) await assertNoDependencyCycle(ports.work, workspaceId, id, dependencyIds);
         const record = await ports.work.updateWork(id, changes, by, via, command.restore ? { undoes: true } : {});
-        if (heldBy && current.owner?.kind === 'agent' && current.owner.id === heldBy) {
-          const ended = await ports.work.endAgentHold?.({ workspaceId, projectId, taskId: id, agentId: heldBy, stoppedBy: principal.id });
+        for (const agentId of heldBy) {
+          if (!current.owners.some((owner) => owner.kind === 'agent' && owner.id === agentId)) continue;
+          const ended = await ports.work.endAgentHold?.({ workspaceId, projectId, taskId: id, agentId, stoppedBy: principal.id });
           // As for Stop: the project's readers and the agent's owner are told who stopped it (AG-5).
-          if (ended) await ports.events.record(principal, workspaceId, 'project.agent_stopped.v1', projectId, { stopId: ended.stopId, taskId: id, agentId: heldBy });
+          if (ended) await ports.events.record(principal, workspaceId, 'project.agent_stopped.v1', projectId, { stopId: ended.stopId, taskId: id, agentId });
         }
         // A person's override suspends the task's rule now, not at the next delivery. Finishing work leaves it: a rule
         // never acts on finished work, and its one-tap Done is how "Ready to close" ends.
@@ -731,12 +739,11 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (ELIGIBLE_STATUSES.has(nextStatus) && (dependencyIds !== undefined || nextStatus !== current.status)) await assertPrerequisitesMet(ports.work, workspaceId, id);
         await useFence.mark(used);
         const view = await presentWork(ports, record);
-        const newOwner = changes.owner;
-        const assignedTo = newOwner?.kind === 'human' && newOwner.id !== principal.id
-          && !(current.owner?.kind === 'human' && current.owner.id === newOwner.id) ? newOwner.id : undefined;
+        // Each person the change adds as an owner, but not whoever made it, is told (#1669).
+        const assignedTo = changes.owners === undefined ? [] : people(addedOwners(current.owners, changes.owners)).filter((id) => id !== principal.id);
         // Naming a person to wait for tells them once; an Undo that puts the same name back does not tell them again.
         const newlyWaitedOn = record.waitingFor && record.waitingFor.id !== current.waitingFor?.id && !command.restore ? record.waitingFor.id : undefined;
-        await ports.events.record(principal, workspaceId, 'project.work_updated.v1', projectId, { workId: id, ...(assignedTo ? { assignedTo } : {}), ...(newlyWaitedOn ? { waitingFor: newlyWaitedOn } : {}) });
+        await ports.events.record(principal, workspaceId, 'project.work_updated.v1', projectId, { workId: id, ...(assignedTo.length ? { assignedTo } : {}), ...(newlyWaitedOn ? { waitingFor: newlyWaitedOn } : {}) });
         // One short line in the project conversation when a task becomes blocked or unblocked; not for edits of the reason alone.
         if ((current.status === 'blocked') !== (record.status === 'blocked')) {
           // A task that waits for a decision or a task says so in the line, as the card does: "waiting for #7".

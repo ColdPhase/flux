@@ -55,8 +55,8 @@ class PmEssentials(unittest.TestCase):
         ws = call("ada", "POST", "/api/v1/workspaces", {"name": "Allotment club"})
         call("ada", "POST", f"/api/v1/workspaces/{ws['id']}/members", {"email": PEOPLE["kai"][1], "role": "member"})
         project = call("ada", "POST", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Seed swap", "visibility": "workspace"})
-        call("ada", "POST", f"/api/v1/projects/{project['id']}/work", {"title": GIVEN, "owner": {"kind": "human", "id": cls.ids["kai"]}, "dueOn": GIVEN_DAY})
-        call("ada", "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Ada keeps this one", "owner": {"kind": "human", "id": cls.ids["ada"]}})
+        call("ada", "POST", f"/api/v1/projects/{project['id']}/work", {"title": GIVEN, "owners": [{"kind": "human", "id": cls.ids["kai"]}], "dueOn": GIVEN_DAY})
+        call("ada", "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Ada keeps this one", "owners": [{"kind": "human", "id": cls.ids["ada"]}]})
         cls.ids.update(workspace=ws["id"], project=project["id"])
         for context in contexts.values():
             context.close()

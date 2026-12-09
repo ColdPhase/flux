@@ -174,13 +174,16 @@ class WorkDecisionsJourney(unittest.TestCase):
         expect(page.locator("#details .wd__ref .ui-task-number")).to_have_text("#1")
         expect(card.locator(".convo-notice__task .ui-task-number")).to_have_text("#1")
         self.assertTrue(card.locator(".convo-notice__task").evaluate("node => node.querySelector('.ui-task-number').compareDocumentPosition(node.querySelector('.convo-notice__title')) & Node.DOCUMENT_POSITION_FOLLOWING"), "the number leads the title in a task reference")
-        panel.get_by_role("button", name="Owner", exact=True).click()
-        page.get_by_role("menuitemradio", name=re.compile(PARTNER["name"])).click()
+        # Owners (#1669): the task from your own message is yours; add Kai, and the card shows you both; leave it, and it is Kai's.
+        panel.get_by_role("button", name="Add an owner", exact=True).click()
+        page.get_by_role("menuitem", name=re.compile(PARTNER["name"])).click()
+        expect(card.locator(".convo-notice__owner")).to_contain_text(re.compile(r"\(you\), Kai$"))
+        panel.get_by_role("button", name=re.compile(r"^Remove .+ \(you\) as an owner$")).click()
         expect(card.locator(".convo-notice__owner")).to_contain_text("Kai Berg")
         stored = self.work(page)["work"]
         self.assertEqual(len(stored), 1, "one action creates exactly one work item")
         item = stored[0]
-        self.assertEqual((item["title"], item["status"], item["owner"]["id"]), (IDEA, "in_progress", PARTNER["id"]))
+        self.assertEqual((item["title"], item["status"], item["owners"][0]["id"]), (IDEA, "in_progress", PARTNER["id"]))
         self.assertEqual([(link["role"], link["to"]) for link in item["links"]], [("source", {"type": "message", "id": self.messages["idea"]})])
         thread = self.api(page, "GET", f"/api/v1/conversations/{self.conversation_id}", status=200)
         self.assertEqual([m["body"] for m in thread["messages"]], [IDEA, FINDING, PIVOT], "no message was moved or copied")
@@ -373,9 +376,9 @@ class WorkDecisionsJourney(unittest.TestCase):
         mine = "Solder the ToF sensor board for the second prototype enclosure"
         theirs = "Order spare ToF sensors"
         me = {"kind": "human", "id": PARTNER["id"]}
-        self.api(owner, "POST", base, {"title": mine, "status": "blocked", "blocker": "the sensor delivery", "owner": me}, status=201)
-        self.api(owner, "POST", base, {"title": theirs, "status": "blocked", "blocker": "a supplier reply", "owner": {"kind": "human", "id": OWNER["id"]}}, status=201)
-        self.api(owner, "POST", base, {"title": "Measure the lamp current", "status": "in_progress", "owner": me}, status=201)
+        self.api(owner, "POST", base, {"title": mine, "status": "blocked", "blocker": "the sensor delivery", "owners": [me]}, status=201)
+        self.api(owner, "POST", base, {"title": theirs, "status": "blocked", "blocker": "a supplier reply", "owners": [{"kind": "human", "id": OWNER["id"]}]}, status=201)
+        self.api(owner, "POST", base, {"title": "Measure the lamp current", "status": "in_progress", "owners": [me]}, status=201)
 
         page = self.page("partner", phone=True)
         page.goto(f"/projects/{self.project_id}/tasks?view=list")
@@ -523,7 +526,7 @@ class WorkDecisionsJourney(unittest.TestCase):
         me = {"kind": "human", "id": PARTNER["id"]}
         for index in range(1, 46):
             self.api(owner, "POST", f"/api/v1/projects/{self.project_id}/work",
-                     {"title": f"Blocked step {index:02d}: check the ToF bracket", "status": "blocked", "blocker": "parts", "owner": me}, status=201)
+                     {"title": f"Blocked step {index:02d}: check the ToF bracket", "status": "blocked", "blocker": "parts", "owners": [me]}, status=201)
         page = self.page("partner", phone=True)
         page.goto(f"/projects/{self.project_id}/tasks?view=list")
         pane = page.locator(".pane-scroll").first

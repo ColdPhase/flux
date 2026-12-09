@@ -570,7 +570,7 @@ class ScenarioJourney:
         self.close_details(page)
 
         # The camera plan becomes committed work for Jonas.
-        camera_task = self.api("ada", "POST", f"/api/v1/projects/{lamp}/work", {"title": CAMERA_TASK, "owner": {"kind": "human", "id": self.ids["jonas"]}}, status=201)
+        camera_task = self.api("ada", "POST", f"/api/v1/projects/{lamp}/work", {"title": CAMERA_TASK, "owners": [{"kind": "human", "id": self.ids["jonas"]}]}, status=201)
         s["camera_task"] = camera_task["id"]
 
         # One experiment from several ideas: the camera, low light and privacy messages are its sources.

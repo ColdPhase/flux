@@ -19,10 +19,11 @@ import { inOwnersZone } from './owner-times.js';
  * client sees the public schema, with the same note about waiting.
  */
 const RUN_EFFECT_DESCRIPTIONS: Record<string, string> = {
-  flux_create_task: 'Add one task to this project. Give it to a person of this space by their name (owner): your owner, or someone else the conversation gives it to; '
-    + 'it is made at once and that person is told. A due day is dueOn, YYYY-MM-DD. A task made from a message names it (sourceMessageId). To split a task, make each step a subtask of it (parentTaskId).',
-  flux_update_task: 'Change one task at the version you last read (title, outcome, status, blocker, what it waits for, its due day, what came of it, done-when, prerequisites). '
-    + 'It does not change who the task is for.',
+  flux_create_task: 'Add one task to this project. Give it to the people of this space who are to do it, by their names (owners, one or several): your owner, '
+    + 'or whoever the conversation gives it to; it is made at once and each of them is told. '
+    + 'A due day is dueOn, YYYY-MM-DD. A task made from a message names it (sourceMessageId). To split a task, make each step a subtask of it (parentTaskId).',
+  flux_update_task: 'Change one task at the version you last read (title, outcome, status, blocker, what it waits for, its due day, what came of it, done-when, prerequisites, '
+    + 'the people who own it). A person you add is told at once.',
   flux_propose_decision: 'Propose one decision. It stays proposed; people decide.',
   flux_create_doc: 'Start one Wiki page in this project. Its text is the document only: a question to the people or what you will do next goes in your answer, never in the page. With parentId it is a page under that page.',
   flux_update_doc: 'Save the next version of one Wiki page at the version you last read (the complete new text, the document only).',

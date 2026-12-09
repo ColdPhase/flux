@@ -118,10 +118,10 @@ describe('a task has a due date and a history of who changed it', () => {
 
   describe('the activity', () => {
     test('keeps one entry per changed field with the real person, in the order they happened', async () => {
-      const task = await create({ title: 'Mount the sensor', dueOn: '2026-11-03', status: 'open', owner: human(ada) });
+      const task = await create({ title: 'Mount the sensor', dueOn: '2026-11-03', status: 'open', owners: [human(ada)] });
       assert.deepEqual((await activity(task)).items, [], 'creation is not an entry; the task carries createdBy and createdAt');
       // Four fields in one command are four entries, all by the person who made it.
-      const everything = await patch(task, { title: 'Mount the distance sensor', status: 'in_progress', owner: human(kai), dueOn: '2026-12-01' });
+      const everything = await patch(task, { title: 'Mount the distance sensor', status: 'in_progress', owners: [human(kai)], dueOn: '2026-12-01' });
       const first = await activity(task);
       assert.equal(first.items.length, 4);
       assert.deepEqual(first.items.map((entry) => entry.kind).sort(), ['due', 'owner', 'status', 'title']);
@@ -134,16 +134,16 @@ describe('a task has a due date and a history of who changed it', () => {
       assert.deepEqual(byKind(first.items, 'status').status, { from: 'open', to: 'in_progress', blocker: null, waitingFor: null, waitingOn: null, dropped: false });
       assert.deepEqual(byKind(first.items, 'title').title, { from: 'Mount the sensor', to: 'Mount the distance sensor' });
       assert.deepEqual(byKind(first.items, 'due').due, { from: '2026-11-03', to: '2026-12-01' });
-      assert.deepEqual(byKind(first.items, 'owner').owner, { from: { kind: 'human', id: ada.id, name: 'da-ada' }, to: { kind: 'human', id: kai.id, name: 'da-kai' } });
+      assert.deepEqual(byKind(first.items, 'owner').owner, { added: [{ kind: 'human', id: kai.id, name: 'da-kai' }], removed: [{ kind: 'human', id: ada.id, name: 'da-ada' }] });
       // Another person's change is theirs, and it sorts before the earlier ones.
-      const cleared = await patch(everything, { dueOn: null, owner: null }, kai);
+      const cleared = await patch(everything, { dueOn: null, owners: [] }, kai);
       const second = await activity(task);
       assert.equal(second.items.length, 6);
       const newest = second.items.slice(0, 2);
       assert.deepEqual(newest.map((entry) => entry.kind).sort(), ['due', 'owner']);
       for (const entry of newest) assert.deepEqual([entry.actor.id, entry.actor.name], [kai.id, 'da-kai']);
       assert.deepEqual(byKind(newest, 'due').due, { from: '2026-12-01', to: null });
-      assert.deepEqual(byKind(newest, 'owner').owner, { from: { kind: 'human', id: kai.id, name: 'da-kai' }, to: null });
+      assert.deepEqual(byKind(newest, 'owner').owner, { added: [], removed: [{ kind: 'human', id: kai.id, name: 'da-kai' }] });
       const times = second.items.map((entry) => Date.parse(entry.at));
       assert.deepEqual(times, [...times].sort((a, b) => b - a), 'newest first');
       assert.ok(Math.abs(Date.parse(second.items[0]!.at) - Date.now()) < 120_000);
@@ -153,13 +153,13 @@ describe('a task has a due date and a history of who changed it', () => {
     });
 
     test('keeps nothing for a change that changes nothing, a refusal, a stale version or creation with values', async () => {
-      const task = await create({ title: 'Quiet', dueOn: '2026-11-03', status: 'in_progress', owner: human(kai) });
+      const task = await create({ title: 'Quiet', dueOn: '2026-11-03', status: 'in_progress', owners: [human(kai)] });
       assert.equal(await count(task.id), 0, 'a task created with an owner, state and date has no change entries');
-      const same = await patch(task, { title: 'Quiet', status: 'in_progress', owner: human(kai), dueOn: '2026-11-03' });
+      const same = await patch(task, { title: 'Quiet', status: 'in_progress', owners: [human(kai)], dueOn: '2026-11-03' });
       assert.equal(await count(task.id), 0, 'the same values are not a change');
       assert.equal((await send(ada, same, { title: 'x'.repeat(201) })).status, 400);
       assert.equal((await send(ada, task, { title: 'Stale' })).status, 409);
-      assert.equal((await send(ada, same, { owner: { kind: 'human', id: olga.id } })).status, 422, 'an owner without access is refused');
+      assert.equal((await send(ada, same, { owners: [{ kind: 'human', id: olga.id }] })).status, 422, 'an owner without access is refused');
       assert.equal(await count(task.id), 0);
       const withCriteria = await patch(same, { criteria: ['Both runs are attached'], blocker: null });
       assert.equal(await count(task.id), 0, 'criteria are not tracked');
@@ -173,7 +173,7 @@ describe('a task has a due date and a history of who changed it', () => {
     });
 
     test('records a block with its reason and the person it waits for, and an Undo that restores it', async () => {
-      const task = await create({ title: 'Choose the lens', owner: human(ada) });
+      const task = await create({ title: 'Choose the lens', owners: [human(ada)] });
       const blocked = await patch(task, { status: 'blocked', blocker: 'Which focal length?', waitingFor: human(kai) });
       const edited = await patch(blocked, { blocker: 'Which focal length, and which mount?' });
       assert.equal((await activity(task)).items.length, 1, 'editing the reason of a blocked task is not a status change');
@@ -214,11 +214,11 @@ describe('a task has a due date and a history of who changed it', () => {
       assert.equal((await readEntries()).items.length, 2);
       // The owner then hands it to the agent: the owner is recorded as the agent, named and scoped like the agent's own entries.
       const current = expectStatus(await f.owner.request('GET', `/api/v1/work/${task.id}`), 200) as WorkItem;
-      expectStatus(await f.owner.request('PATCH', `/api/v1/work/${task.id}`, { body: { owner: { kind: 'agent', id: f.agentId }, clientCommandId: randomUUID() }, headers: { 'If-Match': `"${current.version}"` } }), 200);
+      expectStatus(await f.owner.request('PATCH', `/api/v1/work/${task.id}`, { body: { owners: [{ kind: 'agent', id: f.agentId }], clientCommandId: randomUUID() }, headers: { 'If-Match': `"${current.version}"` } }), 200);
       const handed = (await readEntries()).items[0]!;
       assert.equal(handed.kind, 'owner');
       assert.deepEqual([handed.actor.kind, handed.actor.id], ['human', ownerId]);
-      assert.deepEqual(handed.owner, { from: null, to: { kind: 'agent', id: f.agentId, name: 'Planning agent', projectOwner: { kind: 'human', id: ownerId } } });
+      assert.deepEqual(handed.owner, { added: [{ kind: 'agent', id: f.agentId, name: 'Planning agent', projectOwner: { kind: 'human', id: ownerId } }], removed: [] });
       // A task finished by the agent with a line of what came of it.
       const finishing = (expectStatus(await f.owner.request('GET', `/api/v1/work/${task.id}`), 200) as WorkItem);
       toolValue(await f.tool('flux_update_task', command(finishing.version, { status: 'done', cameOfIt: 'Both runs agree' })));

@@ -774,11 +774,11 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     const at = { from: taskPick.from, to: taskPick.to };
     const reference = (number: number, name: string, id: string) => `[#${number} ${name.replace(/([[\]\\])/g, '\\$1')}](${docRef('work', id)})`;
     if (picked.kind === 'task') { setTaskPick(null); replaceSlash(view, at, reference(picked.row.number, picked.row.title, picked.row.id)); view.focus(); return; }
-    // A task made here is made as Create makes it (C-85): its owner is the person, and its card is posted in the space's conversation.
+    // A task made here is made as Create makes it (C-85): its owner is the person who makes it, and its card is posted in the space's conversation.
     setTaskPick({ ...taskPick, busy: true, error: null });
     try {
       const key = crypto.randomUUID();
-      const made = await createWork(project.id, { title: picked.title, owner: { kind: 'human', id: me.user.id } }, key);
+      const made = await createWork(project.id, { title: picked.title, owners: [{ kind: 'human', id: me.user.id }] }, key);
       setTaskPick(null);
       // The "/" and its letters may have moved while the task was made: they are found again where the text now has them.
       const shift = view.state.sliceDoc(at.from, at.from + 1) === '/' ? at : null;

@@ -92,7 +92,7 @@ test('a replaced decision shows as replaced on its card and the new rule leads',
 test('a proposal reaches a watcher at once, and its proposer\'s Undo withdraws it for everyone with its notifications and Inbox items (#1424 L)', async () => {
   const f = await scene();
   // The reader owns a task the proposal is about: the proposal reaches their Inbox and their notifications.
-  const task = expectStatus(await f.reader.browser.request('POST', `/api/v1/projects/${f.place.id}/work`, { body: { title: 'Mount the sensor', owner: { kind: 'human', id: f.reader.id } } }), 201) as WorkItem;
+  const task = expectStatus(await f.reader.browser.request('POST', `/api/v1/projects/${f.place.id}/work`, { body: { title: 'Mount the sensor', owners: [{ kind: 'human', id: f.reader.id }] } }), 201) as WorkItem;
   const watcher = await StreamClient.connect(f.reader.browser);
   await watcher.ready();
   const decision = await f.propose({ title: 'Mount it under the shade', sources: [{ type: 'message', id: f.replyOne.id }], affects: [task.id] });

@@ -6,7 +6,8 @@ import type { Principal } from '../types.js';
 /**
  * Stopping an external agent's work on a task (F-026 S13, #347; docs/product/mcp-cowork.md "Stop and questions").
  * A person who may write in the project and is a manager, the agent's owner or the task's creator ends the hold:
- * the task goes back to nobody, the agent's unfinished co-work units are stopped, and the stop is recorded.
+ * the agent is no longer among the task's owners (#1669: the other owners keep it), the agent's unfinished co-work units are stopped, and
+ * the stop is recorded.
  * Flux cannot kill the local client; it ends what Flux itself granted, and the agent's next call is told.
  */
 export interface HeldTask {
@@ -15,7 +16,8 @@ export interface HeldTask {
   title: string;
   status: 'open' | 'in_progress' | 'blocked' | 'done';
   version: number;
-  ownerAgentId: string | null;
+  /** The task's owners in the order they were added (#1669). */
+  owners: { kind: 'human' | 'agent'; id: string }[];
   createdByKind: 'human' | 'agent';
   createdById: string;
 }
@@ -35,8 +37,11 @@ export interface AgentStopPorts {
   requireProject(principal: Principal, projectId: string, action: 'project.read' | 'project.write'): Promise<{ workspaceId: string }>;
   isManager(principal: Principal, projectId: string): Promise<boolean>;
   canRead(principal: Principal, projectId: string): Promise<boolean>;
-  /** The canonical task update that clears the owner (and leaves `in_progress`), with its events and history. */
-  releaseTask(principal: Principal, task: HeldTask): Promise<void>;
+  /**
+   * The canonical task update that takes the agent out of the owners, with its events and history; with nobody left the task also leaves
+   * `in_progress`.
+   */
+  releaseTask(principal: Principal, task: HeldTask, agentId: string): Promise<void>;
   rows: {
     agent(workspaceId: string, agentId: string): Promise<{ id: string; name: string; ownerUserId: string | null } | null>;
     /** Locks the agent's co-work connection slots; called before the task is locked, as claims do. */
@@ -105,9 +110,9 @@ export function agentStopUseCases(uow: AgentStopUnitOfWork) {
       const allowed = agent.ownerUserId === principal.id || (task.createdByKind === 'human' && task.createdById === principal.id)
         || await ports.isManager(principal, projectId);
       if (!allowed) throw new ForbiddenError('Only a project manager, the agent\'s owner or the task\'s creator can stop it', 'STOP_NOT_ALLOWED');
-      if (task.ownerAgentId !== agentId || task.status === 'done')
+      if (!task.owners.some((owner) => owner.kind === 'agent' && owner.id === agentId) || task.status === 'done')
         throw new ConflictError('That agent is not working on this task now', 'AGENT_NOT_WORKING');
-      await ports.releaseTask(principal, task);
+      await ports.releaseTask(principal, task, agentId);
       const unitsStopped = await ports.rows.stopUnits(workspaceId, projectId, taskId, agentId);
       const stopId = await ports.rows.insert({ workspaceId, projectId, taskId, agentId, stoppedBy: principal.id, unitsStopped });
       await ports.events.record(principal, workspaceId, 'project.agent_stopped.v1', projectId, { stopId, taskId, agentId });

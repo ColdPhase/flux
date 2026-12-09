@@ -48,7 +48,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke_data import ANSWER, VIDEO_CLIP, Client, await_run, has_map, new_id  # noqa: E402
+from smoke_data import ANSWER, VIDEO_CLIP, Client, await_run, has_map, new_id, owners_field  # noqa: E402
+from smoke_data import owner_id as task_owner_id  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OCR_FIXTURES = ROOT / "app" / "tests" / "app" / "fixtures" / "ocr"
@@ -312,10 +313,10 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
     # Tasks in every status, with owners, due dates and a discussion.
     tasks = {}
     for status, extra in (
-        ("open", {"owner": {"kind": "human", "id": ben_id}, "dueOn": "2027-06-01"}),
-        ("in_progress", {"owner": {"kind": "human", "id": owner_id}, "dueOn": "2027-06-02"}),
+        ("open", {**owners_field(owner, {"kind": "human", "id": ben_id}), "dueOn": "2027-06-01"}),
+        ("in_progress", {**owners_field(owner, {"kind": "human", "id": owner_id}), "dueOn": "2027-06-02"}),
         ("blocked", {"blocker": "waiting for the owner", "waitingFor": {"kind": "human", "id": owner_id}, "dueOn": "2027-06-03"}),
-        ("done", {"owner": {"kind": "human", "id": owner_id}}),
+        ("done", owners_field(owner, {"kind": "human", "id": owner_id})),
     ):
         task = owner.expect("POST", f"/api/v1/projects/{sid}/work", {"title": f"journeytask{status.replace('_', '')}{tag}", "status": status, **extra})
         if task["status"] != status:
@@ -625,8 +626,8 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
                 change: dict[str, Any] = {"status": target, "clientCommandId": new_id()}
                 if target == "blocked":
                     change.update(blocker="waiting again", waitingFor={"kind": "human", "id": ben_id})
-                if target == "in_progress" and not item.get("owner"):
-                    change["owner"] = {"kind": "human", "id": s["owner_id"]}
+                if target == "in_progress" and not task_owner_id(item):
+                    change.update(owners_field(owner, {"kind": "human", "id": s["owner_id"]}))
                 moved = owner.expect("PATCH", f"/api/v1/work/{task['id']}", change, (200,), {"If-Match": item_version(item)})
                 if moved["status"] != target:
                     raise RuntimeError(f"the old {status} task moved to {moved['status']!r}, not {target!r}")

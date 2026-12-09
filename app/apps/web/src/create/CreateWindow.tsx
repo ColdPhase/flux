@@ -8,7 +8,7 @@ import { useIntentKeys } from '../api/intent-keys';
 import { getProject } from '../project/api';
 import { listProjectPeople } from '../project/data';
 import { useShellData } from '../app/data';
-import { personLabel, startsSpaces } from '../people/api';
+import { firstName, personLabel, startsSpaces } from '../people/api';
 import { readDraft, useDraft, writeDraft } from '../drafts/store';
 import { NewSpaceForm } from '../project/NewSpace';
 import { awaitField, isTyping } from '../ui/keys';
@@ -229,18 +229,6 @@ function ProjectWhere({ ids, projectId, onProject, phone }: { ids: PanelIds; pro
   return ids.active ? <PlacePicker projectId={projectId} onChange={onProject} compact plain={phone} /> : null;
 }
 
-/** A chip with a native select over it: shows the chosen option, opens the platform's picker. */
-function PickChip({ label, icon, shown, value, onChange, children }: { label: string; icon?: ReactNode; shown: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
-  return (
-    <div className="create__prop">
-      <span className="create__lab" aria-hidden="true">{label}</span>
-      <label className="create__chip">{icon}<span>{shown}</span>
-        <Select aria-label={label} value={value} onChange={(next) => onChange(next)}>{children}</Select>
-      </label>
-    </div>
-  );
-}
-
 /**
  * The task's due day (#1519, README Create): the chip reads "Add a date" or the day, and a click opens the date field with its calendar, as the task
  * panel's Due does; a day, Today, Tomorrow or Clear saves at once, Esc leaves it unchanged (and keeps the window open).
@@ -269,7 +257,7 @@ function DueChip({ value, onChange, disabled }: { value: string; onChange: (day:
 
 interface PanelProps { ids: PanelIds; phone: boolean; carried: Carried; projectId: string; onProject: (id: string) => void; onClose: () => void }
 
-interface SavedForm { title: string; outcome: string; owner: string; due?: string; parent?: { id: string; label: string }; sources: { ref: LinkableRef; label: string }[] }
+interface SavedForm { title: string; outcome: string; owners: string[]; due?: string; parent?: { id: string; label: string }; sources: { ref: LinkableRef; label: string }[] }
 const sameRefs = (a: LinkableRef[], b: LinkableRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
 
 /**
@@ -323,11 +311,12 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   const [saved] = useState(() => savedForm(unresolvedOf(readDraft(me.user.id, pendingContext)), prefilled ? (request.title || '') : draft.text.trim(), prefilled ? (request.sources ?? []).map((s) => s.ref) : null));
   const [outcome, setOutcome] = useState(saved?.outcome ?? '');
   // A task from your own message, your own `/task` words or made on My tasks starts as yours (#1424 M, round 15); any other starts with no owner.
-  const mine = request.ownerMe ? `human:${me.user.id}` : '';
-  const [ownerPick, setOwnerPick] = useState({ projectId, value: saved?.owner ?? mine });
-  // An owner belongs to one project's people: another project starts with none, or with you where the task starts as yours.
-  const owner = ownerPick.projectId === projectId ? ownerPick.value : mine;
-  const setOwner = (value: string) => setOwnerPick({ projectId, value });
+  const mine = useMemo(() => (request.ownerMe ? [`human:${me.user.id}`] : []), [request.ownerMe, me.user.id]);
+  // A task has several owners (#1669): the chosen ones in the order they were added, each `human:<id>` or `agent:<id>`.
+  const [ownerPick, setOwnerPick] = useState({ projectId, value: Array.isArray(saved?.owners) ? saved.owners : mine });
+  // Owners belong to one project's people: another project starts with none, or with you where the task starts as yours.
+  const chosen = ownerPick.projectId === projectId ? ownerPick.value : mine;
+  const setChosen = (value: string[]) => setOwnerPick({ projectId, value });
   // The day it is due, if one is set here (#1519): kept with the other fields of an unresolved command, and the same in every space.
   const [due, setDue] = useState(saved?.due ?? '');
   // Sources belong to the project they were picked in: another project (from any tab's picker) starts with none, rather
@@ -373,7 +362,18 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   // F-029 (#614): no agent owners while the workspace's AI is off.
   const aiOff = useSpaceAi(loaded?.project.id).blocked;
   const agents = (aiOff || !loaded ? [] : ownAgents).map((agent) => ({ value: `agent:${agent.id}`, label: `${agent.name} (agent)`, colour: agent.colour }));
-  const ownerLabel = [...people, ...agents].find((o) => o.value === owner)?.label.replace(/ (\((you|agent)\)|· Guest)$/, '') ?? 'No owner';
+  // An owner's chip names them by first name, "Ada (you)", and an agent by its name, as the task panel's Owners do (#1669).
+  const shortOf = (value: string) => {
+    const agent = agents.find((one) => one.value === value);
+    if (agent) return agent.label.replace(/ \(agent\)$/, '');
+    const person = people.find((one) => one.value === value);
+    if (!person) return 'Someone';
+    const first = firstName(person.name);
+    const shared = chosen.some((other) => other !== value && firstName(people.find((one) => one.value === other)?.name ?? '') === first);
+    return youLabel(shared ? person.name : first, person.id === me.user.id);
+  };
+  // An agent chosen while AI was on is not sent once it is off (F-029).
+  const owners = chosen.filter((value) => people.some((one) => one.value === value) || agents.some((one) => one.value === value) || (!loaded && value.startsWith('human:')));
 
   const text = oneLine(title);
   const ready = !!text && text.length <= WORK_LIMITS.title && !!projectId;
@@ -385,8 +385,8 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
     const command: CreateWorkCommand = {
       title: text,
       ...(outcome.trim() ? { outcome: outcome.trim() } : {}),
-      // Always said, `null` for No owner: the server makes a task from your own message yours only when no owner is named (#1424 M).
-      owner: owner && !(aiOff && owner.startsWith('agent:')) ? { kind: owner.startsWith('agent:') ? 'agent' as const : 'human' as const, id: owner.slice(owner.indexOf(':') + 1) } : null,
+      // Always said, `[]` for No owner: the server makes a task from your own message yours only when no owners are named (#1424 M).
+      owners: owners.map((value) => ({ kind: value.startsWith('agent:') ? 'agent' as const : 'human' as const, id: value.slice(value.indexOf(':') + 1) })),
       ...(due ? { dueOn: due } : {}),
       ...(sources.length ? { sources: sources.map((s) => s.ref) } : {}),
       ...(parent ? { parentId: parent.id } : {}),
@@ -398,7 +398,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
     let key = records.find((record) => record.payload === payload)?.key ?? crypto.randomUUID() as string;
     if (attempt.current?.payload === payload) key = attempt.current.key;
     attempt.current = { payload, key };
-    const form: SavedForm = { title: text, outcome, owner, ...(due ? { due } : {}), ...(parent ? { parent } : {}), sources };
+    const form: SavedForm = { title: text, outcome, owners, ...(due ? { due } : {}), ...(parent ? { parent } : {}), sources };
     const next = [...records.filter((record) => record.payload !== payload), { payload, key, form }].slice(-UNRESOLVED_LIMIT);
     pending.setText(JSON.stringify(next));
     setBusy(true); setError('');
@@ -448,13 +448,33 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
       <GrowingTextarea className="create__details" aria-label="Details" rows={2} value={outcome} maxLength={WORK_LIMITS.outcome} disabled={busy}
         placeholder="Add details…" onChange={(event) => setOutcome(event.target.value)} />
       <div className="create__props">
-        <PickChip label="Owner" icon={<Icon name="person" size={14} />} shown={ownerLabel} value={owner} onChange={setOwner}>
-          {/* "No owner" has the person glyph in the face's place, as the task card's (round 15 look-2 P3-7): its word starts where the names do. */}
-          <Option value=""><span className="create__opt"><span className="create__noface" aria-hidden="true"><Icon name="person" size={16} /></span>No owner</span></Option>
-          {/* A face on every row, as in the mention and New message lists (visual review 2026-11-17). */}
-          <OptionGroup label="People">{people.map((p) => <Option key={p.value} value={p.value}><span className="create__opt"><Avatar name={p.name} id={p.id} size="sm" />{p.label}</span></Option>)}</OptionGroup>
-          {agents.length ? <OptionGroup label="Your agents" data-ai-surface="create-agent-owners">{agents.map((a) => <Option key={a.value} value={a.value}><span className="create__opt"><Kreska size={20} hue={a.colour} />{a.label}</span></Option>)}</OptionGroup> : null}
-        </PickChip>
+        {/* Owners (#1669): each chosen owner a chip with its face and ×, then the chip that adds one, "No owner" while there is none. */}
+        <div className="create__prop">
+          <span className="create__lab" aria-hidden="true">Owners</span>
+          <div className="create__links">
+            {owners.map((value) => {
+              const agent = agents.find((one) => one.value === value);
+              const person = people.find((one) => one.value === value);
+              return (
+                <span key={value} className="create__chip create__chip--owner">
+                  {agent ? <Kreska size={16} hue={agent.colour} /> : <Avatar name={person?.name ?? ''} id={value.slice('human:'.length)} size="xs" />}
+                  <span tabIndex={-1}>{shortOf(value)}</span>
+                  <button type="button" className="create__chip-x" aria-label={`Remove ${agent ? agent.label.replace(/ \(agent\)$/, '') : person?.label ?? 'this owner'} as an owner`}
+                    onClick={() => setChosen(owners.filter((other) => other !== value))}><Icon name="x" size={12} /></button>
+                </span>
+              );
+            })}
+            {people.some((p) => !owners.includes(p.value)) || agents.some((a) => !owners.includes(a.value)) ? (
+              <label className="create__chip create__chip--add create__chip--owner-add">{owners.length ? <Icon name="plus" size={14} /> : <Icon name="person" size={14} />}<span>{owners.length ? 'Add owner' : 'No owner'}</span>
+                <Select aria-label="Add an owner" value="" onChange={(next) => { if (next && !owners.includes(next)) setChosen([...owners, next]); }}>
+                  {/* A face on every row, as in the mention and New message lists (visual review 2026-11-17). */}
+                  <OptionGroup label="People">{people.filter((p) => !owners.includes(p.value)).map((p) => <Option key={p.value} value={p.value}><span className="create__opt"><Avatar name={p.name} id={p.id} size="sm" />{p.label}</span></Option>)}</OptionGroup>
+                  {agents.some((a) => !owners.includes(a.value)) ? <OptionGroup label="Your agents" data-ai-surface="create-agent-owners">{agents.filter((a) => !owners.includes(a.value)).map((a) => <Option key={a.value} value={a.value}><span className="create__opt"><Kreska size={20} hue={a.colour} />{a.label}</span></Option>)}</OptionGroup> : null}
+                </Select>
+              </label>
+            ) : null}
+          </div>
+        </div>
         <DueChip value={due} onChange={setDue} disabled={busy} />
         <div className="create__prop">
           <span className="create__lab" aria-hidden="true">Link</span>

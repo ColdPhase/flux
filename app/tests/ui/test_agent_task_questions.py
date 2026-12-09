@@ -103,7 +103,7 @@ class AgentTaskQuestions(unittest.TestCase):
         """Jonas makes a task; Ada gives it to her own agent, which takes it."""
         jonas, ada = self.page("jonas"), self.page("ada")
         task = self.api(jonas, "POST", f"/api/v1/projects/{self.ids['project']}/work", {"title": title}, status=201)
-        self.api(ada, "PATCH", f"/api/v1/work/{task['id']}", {"owner": {"kind": "agent", "id": self.ids["planner"]}},
+        self.api(ada, "PATCH", f"/api/v1/work/{task['id']}", {"owners": [{"kind": "agent", "id": self.ids["planner"]}]},
                  status=200, headers={"if-match": f"\"{task['version']}\""})
         return task
 
@@ -211,8 +211,8 @@ class AgentTaskQuestions(unittest.TestCase):
         mock("/__script", {"reset": True, "text": FIRST + "\n" + ASK.replace("Fieldbot", "Ghost")})
         task = self.given_to_planner("Weigh the full barrel")
         ada = self.page("ada")
-        current = self.wait_for("the task to come back to Ada", lambda: (lambda item: item if item["owner"]["kind"] == "human" else None)(self.api(ada, "GET", f"/api/v1/work/{task['id']}", status=200)))
-        self.assertEqual(current["owner"]["id"], ADA["id"])
+        current = self.wait_for("the task to come back to Ada", lambda: (lambda item: item if item["owners"][0]["kind"] == "human" else None)(self.api(ada, "GET", f"/api/v1/work/{task['id']}", status=200)))
+        self.assertEqual(current["owners"][0]["id"], ADA["id"])
         self.assertNotEqual(current["status"], "done")
         said = [body for _, body in self.thread(ada, task["id"])]
         self.assertIn("I can't ask Ghost (Jonas's agent): they are not in this task. This needs a person.", said)
@@ -230,7 +230,7 @@ class AgentTaskQuestions(unittest.TestCase):
             self.wait_for("the task to be done", lambda: self.api(ada, "GET", f"/api/v1/work/{task['id']}", status=200)["status"] == "done", timeout=60)
         except AssertionError as problem:
             current = self.api(ada, "GET", f"/api/v1/work/{task['id']}", status=200)
-            raise AssertionError(f"{problem}; owner {current['owner']}, status {current['status']}, thread {self.thread(ada, task['id'])}") from None
+            raise AssertionError(f"{problem}; owners {current['owners']}, status {current['status']}, thread {self.thread(ada, task['id'])}") from None
         said = self.thread(ada, task["id"])
         self.assertEqual(said, [("agent", "Got it, I'm on it."), ("agent", FIRST), ("agent", f"@Fieldbot (Jonas's agent), {QUESTION}"), ("agent", ANSWER), ("agent", LAST)],
                          "the answer is in the thread without its block")

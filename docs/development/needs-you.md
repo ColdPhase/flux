@@ -36,13 +36,13 @@ you: #6 Seal the lids" with the reason alone under it. A task made from a messag
 maker: their question and mention items of it are done, as a reply in the conversation takes them (persona round 28).
 
 **A task given to you** (founder decision 2026-11-15, #1424 C). The generator already tells a person when a task is made with them
-as its Owner or its Owner becomes them (`assigned`, event data `assignedTo`), and never when they give it to themselves (the actor is
+among its owners or they are added to its owners (`assigned`, event data `assignedTo`, a list of the people added, C-76), and never when they give it to themselves (the actor is
 never told, and `assignedTo` is only set for someone other than the actor). The queue lists the newest such notification of each task
 as a `task` item, keyed `note:<notification id>` like a mention, while all of these hold at the moment of reading:
 
 - the notification is unread, and its event named this person as `assignedTo` (the notification read gives it as `given: <task id>`,
   read from the event it was made from; "waiting for you" and "can continue" notifications have no `given`);
-- the task is still theirs (a person Owner, them), still `open` (not started, blocked, done or dropped) and its creation was not undone;
+- the task is still theirs (they are among its owners), still `open` (not started, blocked, done or dropped) and its creation was not undone;
 - they can read its space.
 
 Its `from` is who gave it (the notification's sender), its `project` the space, its title the task ("#12 Seal the lids"), its `detail`
@@ -62,7 +62,7 @@ task given to you is its one `blocked` item. Push and email follow the person's 
 said as everywhere ("#6 moved to Done"). For the person the task waits for (`blocked.waitedBy`) it is what `POST /work/:id/waiting-done` does:
 they are done and the task resumes ("#6 can continue"). The task panel takes both through this same call, with the same toast and Undo
 (persona round 10 and sweep-34 C9: one action, one result, wherever it is taken; on the phone a tap on the Inbox row opens the panel): the
-waited-for person's Done on the Blocked card, and the owner's Done on their own blocked task (Status › Done, its key `4`, as a person Owner).
+waited-for person's Done on the Blocked card, and the owner's Done on their own blocked task (Status › Done, its key `4`, as one of its owners).
 Done from the Board or the List stays the task's own change (`PATCH`), since those are not the Inbox's item. Either way the item is in done today, and Undo and Put back (the `DELETE`) put the task
 back to Blocked with what it waited for (the person, decision or task the item carried) and the reason it had when it left Blocked (kept on
 the activity entry of that move, sealed with it), as `restore: true` (the "done" or "can continue" line, the activity entry and the owner's

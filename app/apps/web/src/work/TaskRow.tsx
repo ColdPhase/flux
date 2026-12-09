@@ -9,6 +9,7 @@ import { named } from '../docs/format';
 import { STATUS_LABEL, blockedLine, dueShort, isFinished, statusPhrase, taskNumber } from './format';
 import { STATE_KEYS, nextStatus, type StateTarget } from './taskState';
 import { useShellPanel } from '../app/shellContext';
+import { NO_OWNER, OwnerFaces, ownerNames } from './owners';
 
 // A task row as drawn (F-026 S-P-Tasks): the state glyph (one tap changes the state), the title, "#number" and
 // who or what it waits for, then the owner or a "Blocked" pill. Swipe left (touch or pen) reveals Done.
@@ -18,10 +19,12 @@ const LOCK = 8;
 
 function meta(item: WorkRowProjection, meId: string, owners: AgentOwners, hue: (agent: ColouredAgent) => AgentHue | undefined) {
   const waiting = isFinished(item) ? 0 : item.prerequisiteCounts.unmet;
-  const owner = item.owner;
+  const owner = item.owners.length === 1 ? item.owners[0]! : null;
   // An agent keeps its one label, "Planner · Ada's agent", in every state and for every reader (L1414–1416, L277): its owner comes from the
-  // row's projected owner when the reader's audience does not list the agent; a person with the same name does not get it.
-  const who = !owner ? 'No owner'
+  // row's projected owner when the reader's audience does not list the agent; a person with the same name does not get it. Several owners
+  // are their short names, "Ada (you), Jonas" (#1669).
+  const who = !item.owners.length ? NO_OWNER
+    : !owner ? ownerNames(item.owners, meId)
     : owner.kind === 'agent'
       ? <AgentIdentity icon={false} name={owner.name} owner={agentAuthorOwner(owner, owners)} hue={hue(owner)} />
       : named(owner, meId);
@@ -124,7 +127,7 @@ export function TaskRow({ item, meId, owners, writable, muted, onOpen, onChange 
   const word = STATUS_LABEL[item.status];
   const label = writable ? `${word}. Set to ${STATUS_LABEL[nextStatus(item.status)]}` : word;
   return (
-    <li ref={row} className={`ws-task${item.owner?.kind === 'agent' ? ' ws-task--agent' : ''}${dragging ? ' is-dragging' : ''}${open ? ' is-open' : ''}`} data-work-kind="work" data-work-id={item.id} data-status={item.status}>
+    <li ref={row} className={`ws-task${item.owners.length === 1 && item.owners[0]!.kind === 'agent' ? ' ws-task--agent' : ''}${dragging ? ' is-dragging' : ''}${open ? ' is-open' : ''}`} data-work-kind="work" data-work-id={item.id} data-status={item.status}>
       {writable && !finished ? (
         <div className="ws-task__acts">
           <button type="button" className="ws-task__done" tabIndex={open ? 0 : -1} aria-hidden={open ? undefined : true}
@@ -142,8 +145,9 @@ export function TaskRow({ item, meId, owners, writable, muted, onOpen, onChange 
         <button type="button" className={`ws-item${muted ? ' ws-item--muted' : ''}`} aria-current={shown ? 'true' : undefined} onClick={click}>
           <span className="ws-item__b"><span className="ws-item__t">{item.title}</span><span className="ws-item__s">{meta(item, meId, owners, hue)}</span></span>
           <span className="ws-item__r">
-            {item.owner?.kind === 'agent' ? <Kreska size={20} hue={hue(item.owner)} />
-              : item.owner ? <span className="ws-av" aria-hidden="true">{initials(item.owner.name)}</span> : null}
+            {item.owners.length > 1 ? <OwnerFaces owners={item.owners} meId={meId} hue={hue} decorative />
+              : item.owners[0]?.kind === 'agent' ? <Kreska size={20} hue={hue(item.owners[0])} />
+              : item.owners[0] ? <span className="ws-av" aria-hidden="true">{initials(item.owners[0].name)}</span> : null}
           </span>
         </button>
       </div>

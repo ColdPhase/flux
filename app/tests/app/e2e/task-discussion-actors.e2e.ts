@@ -383,13 +383,13 @@ test('native agent owners retry failed reads, fence stale permission answers and
     }), 201) as { id: string };
     const work = workUseCases(db);
     const actor = { kind: 'agent' as const, id: agent.id };
-    const task = await work.createWork({ kind: 'human', id: casey.id }, place.id, { title: 'Scoped owner task', owner: actor });
+    const task = await work.createWork({ kind: 'human', id: casey.id }, place.id, { title: 'Scoped owner task', owners: [actor] });
     const proposal = await work.proposeDecision(actor, place.id, { title: 'Scoped agent decision', rationale: 'Measured by an actual authorized actor' });
     await taskDiscussionUseCases(db).contribute(actor, task.id, { body: 'Current scoped agent reply', clientMessageId: randomUUID() });
     const elsewhere = await project(owner, ws.id, 'Other owner scope', 'restricted');
     await grant(owner, elsewhere.id, guest, 'contributor');
     await grant(owner, elsewhere.id, casey, 'contributor');
-    const otherTask = await work.createWork({ kind: 'human', id: casey.id }, elsewhere.id, { title: 'Other scoped task', owner: actor });
+    const otherTask = await work.createWork({ kind: 'human', id: casey.id }, elsewhere.id, { title: 'Other scoped task', owners: [actor] });
     await removeFromSpace(owner, elsewhere.id, casey);
     const context = await signedIn(owner, 1440);
     const page = await context.newPage();
