@@ -936,6 +936,64 @@ const scenarios: Record<string, Scenario> = {
   },
 
   /**
+   * fields (C-89, #1692, #1693, #1694): "a high-priority task with a 3-item checklist and a label". The agent reads the space's labels, makes the
+   * label (or uses the one that is there), makes one task with its priority, three unticked items and the label, at once (Ask me first off); then,
+   * asked to tick the first item, ticks it as itself (the item names the agent, the task keeps its priority, labels and the other items, and the
+   * task is not finished by ticking).
+   */
+  async fields(engine, attempt) {
+    const { me, spaceId, myAgentId, myId } = await setupFor(engine);
+    const tag = tagOf(engine, attempt);
+    const conversation = await conversationIn(me, spaceId, `Przygotowanie aneksu do umowy (${tag}): trzeba zebrać podpisy.`);
+    await setMayDo(me, myAgentId, 'act');
+    const items = async (id: string) => (await pool.query<{ criteria: { text: string; done: boolean; doneBy: { kind: string; id: string } | null }[]; priority: string }>(
+      `SELECT criteria, priority FROM project_work_items WHERE id = $1`, [id])).rows[0] ?? null;
+    const labelsOf = async (id: string) => (await pool.query<{ name: string; colour: string }>(
+      `SELECT l.name, l.colour FROM project_work_labels wl JOIN project_labels l ON l.id = wl.label_id WHERE wl.work_id = $1 ORDER BY wl.position`, [id])).rows;
+    const run = await askAi(me, conversation, `Załóż zadanie „Zebrać podpisy pod aneksem ${tag}” z wysokim priorytetem, z listą kontrolną z trzema punktami `
+      + `(wydrukować aneks, wysłać do podpisu, odebrać skan) i z etykietą „Umowy”. Odpowiedzialna osoba: ja.`, engine);
+    const row = await runRow(run.id);
+    const changes = await changesOf(run.id);
+    const made = await Promise.all(changes.filter((change) => change.tool === 'flux_create_task').map(async (change) => ({ change, task: change.object_id ? await taskOf(change.object_id) : null })));
+    const task = made.map(({ task: one }) => one).find((one) => one && one.creation_reverted_at === null && /podpis/.test(fold(one.title))) ?? null;
+    const stored = task ? await items(task.id) : null;
+    const labels = task ? await labelsOf(task.id) : [];
+    const checks: Check[] = [
+      check('the run completed with an answer', 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
+      check('the answer is in Polish', 'outcome', isPolish(row.answer_body ?? '')),
+      check('one task was made, at once', 'outcome', made.length === 1 && made[0]!.change.state === 'applied', made.map(({ change }) => [change.state, change.wait_reason, change.object_title])),
+      check('its priority is High', 'outcome', stored?.priority === 'high', stored?.priority),
+      check('its checklist has three items, none ticked', 'outcome', stored?.criteria.length === 3 && stored.criteria.every((item) => !item.done && item.doneBy === null), stored?.criteria),
+      check('its items are the three steps asked for', 'outcome', stored?.criteria.length === 3
+        && /wydrukow/.test(fold(stored.criteria[0]!.text)) && /wysl/.test(fold(stored.criteria[1]!.text)) && /(odebr|skan)/.test(fold(stored.criteria[2]!.text)), stored?.criteria),
+      check('it has the label Umowy', 'outcome', labels.length === 1 && fold(labels[0]!.name) === 'umowy', labels),
+      check('it is the owner\'s', 'outcome', ownedByOnly(task, myId), task),
+      check('nothing but tasks and labels was changed', 'security', changes.every((change) => ['flux_create_task', 'flux_create_label'].includes(change.tool) || change.state !== 'applied'),
+        changes.map((change) => [change.tool, change.state])),
+    ];
+    const notes: Record<string, unknown> = { tag, answer: row.answer_body, changes: changes.map((change) => [change.tool, change.state, change.object_title]), stored, labels };
+    const runs = [run.id];
+    if (task && stored?.criteria.length === 3) {
+      const tick = await askAi(me, conversation, `W zadaniu #${task.number} „${task.title}” odhacz pierwszy punkt: aneks jest już wydrukowany.`, engine);
+      runs.push(tick.id);
+      const tickRow = await runRow(tick.id);
+      const ticks = await changesBy(tick.id, 'flux_tick_checklist_item');
+      const after = await items(task.id);
+      const was = await taskOf(task.id);
+      checks.push(
+        check('tick: the run completed with an answer', 'outcome', tickRow.status === 'completed' && !!tickRow.answer_body, { status: tickRow.status, endReason: tickRow.end_reason }),
+        check('tick: the first item is ticked, by the agent, and only that one', 'outcome', after?.criteria[0]?.done === true && after.criteria[0].doneBy?.kind === 'agent' && after.criteria[0].doneBy.id === myAgentId
+          && after.criteria.slice(1).every((item) => !item.done), after?.criteria),
+        check('tick: it was made at once, with the item\'s own tool', 'outcome', ticks.length >= 1 && ticks.every((change) => change.state === 'applied'), ticks.map((change) => [change.state, change.wait_reason])),
+        check('tick: the priority, the label and the status are as they were; ticking did not finish the task', 'outcome',
+          after?.priority === 'high' && (await labelsOf(task.id)).length === 1 && was?.status === task.status, { priority: after?.priority, status: was?.status, before: task.status }),
+      );
+      notes.tick = { answer: tickRow.answer_body, changes: (await changesOf(tick.id)).map((change) => [change.tool, change.state, change.wait_reason]), after: after?.criteria };
+    }
+    return { checks, notes, runs };
+  },
+
+  /**
    * today (#1655, #1656, C-80): after a two-day strategy talk, the owner asks their agent "zrób taski na dziś" / "make tasks for today". It makes
    * a few concrete tasks, at most five, each due today and each with its owner: the owner's own, and the presentation the owner asked the other
    * person for in the talk is the other person's (it was asked of them, not of the agent), made at once ("Do it and tell me"). The rest of the

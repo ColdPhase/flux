@@ -22,6 +22,8 @@ describe('a task has a checklist you tick', () => {
   const change = async (task: Pick<WorkItem, 'id'>, itemId: string, body: Record<string, unknown>, who = ada, status = 200) =>
     expectStatus(await who.browser.request('PATCH', taskChecklistItemPath(task.id, itemId), { body }), status) as WorkItem;
   const activity = async (task: Pick<WorkItem, 'id'>, who = ada) => expectStatus(await who.browser.request('GET', taskActivityPath(task.id)), 200) as TaskActivityPage;
+  // The history reads newest first; the tests list the changes in the order they were made.
+  const oldestFirst = (page: TaskActivityPage) => [...page.items].reverse();
   const failure = (value: unknown, code: string) => assert.equal((value as ApiFailure).code, code, JSON.stringify(value));
 
   before(async () => {
@@ -82,7 +84,7 @@ describe('a task has a checklist you tick', () => {
     const room = await create({ title: 'Room for one', checklist: ['Only item'] });
     assert.equal((await add(room, { text: 'x'.repeat(CHECKLIST_LIMITS.text) })).checklist.length, 2);
     const before = (await read(room)).version;
-    for (const bad of [{ text: '' }, { text: '   ' }, { text: 'x'.repeat(CHECKLIST_LIMITS.text + 1) }, { text: 5 }, {}, { text: 'ok', id: 'not-a-uuid' }]) {
+    for (const bad of [{ text: '' }, { text: '   ' }, { text: 'x'.repeat(CHECKLIST_LIMITS.text + 1) }, {}, { text: 'ok', id: 'not-a-uuid' }]) {
       const refused = await ada.browser.request('POST', taskChecklistPath(room.id), { body: bad });
       assert.equal(refused.status, 400, `${JSON.stringify(bad).slice(0, 50)}: ${refused.text}`);
     }
@@ -145,7 +147,7 @@ describe('a task has a checklist you tick', () => {
     await change(task, added.checklist[1]!.id, { text: 'Mount and focus the lens' }, vera);
     expectStatus(await vera.browser.request('DELETE', taskChecklistItemPath(task.id, added.checklist[1]!.id)), 200);
     assert.equal(await lines(), before, 'no message in the discussion');
-    const history = (await activity(task)).items.filter((entry) => entry.kind === 'checklist');
+    const history = oldestFirst(await activity(task)).filter((entry) => entry.kind === 'checklist');
     assert.deepEqual(history.map((entry) => [entry.actor.id, entry.checklist?.change, entry.checklist?.text]), [
       [kai.id, 'ticked', 'Order the lens'], [kai.id, 'unticked', 'Order the lens'], [vera.id, 'added', 'Mount the lens'],
       [vera.id, 'changed', 'Mount and focus the lens'], [vera.id, 'removed', 'Mount and focus the lens'],

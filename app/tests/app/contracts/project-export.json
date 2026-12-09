@@ -94,8 +94,8 @@
           "decidedAt": {
             "anyOf": [
               {
-                "format": "date-time",
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -132,8 +132,8 @@
           "supersededById": {
             "anyOf": [
               {
-                "minLength": 1,
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -143,8 +143,8 @@
           "supersedesId": {
             "anyOf": [
               {
-                "minLength": 1,
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -204,8 +204,8 @@
           "parentId": {
             "anyOf": [
               {
-                "minLength": 1,
-                "type": "string"
+                "type": "string",
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -434,22 +434,22 @@
           "source": {
             "anyOf": [
               {
+                "type": "object",
                 "additionalProperties": false,
-                "properties": {
-                  "materialId": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "version": {
-                    "minimum": 1,
-                    "type": "integer"
-                  }
-                },
                 "required": [
                   "materialId",
                   "version"
                 ],
-                "type": "object"
+                "properties": {
+                  "materialId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
               },
               {
                 "type": "null"
@@ -497,12 +497,13 @@
       "objectRef": {
         "oneOf": [
           {
+            "type": "object",
             "additionalProperties": false,
+            "required": [
+              "id",
+              "type"
+            ],
             "properties": {
-              "id": {
-                "minLength": 1,
-                "type": "string"
-              },
               "type": {
                 "enum": [
                   "message",
@@ -512,35 +513,34 @@
                   "work",
                   "decision"
                 ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
               }
-            },
-            "required": [
-              "id",
-              "type"
-            ],
-            "type": "object"
+            }
           },
           {
+            "type": "object",
             "additionalProperties": false,
-            "properties": {
-              "id": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "type": {
-                "const": "material"
-              },
-              "version": {
-                "minimum": 1,
-                "type": "integer"
-              }
-            },
             "required": [
               "id",
               "type",
               "version"
             ],
-            "type": "object"
+            "properties": {
+              "type": {
+                "const": "material"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
           }
         ]
       },
@@ -712,8 +712,8 @@
               "baselineVersion": {
                 "anyOf": [
                   {
-                    "minimum": 1,
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1
                   },
                   {
                     "type": "null"
@@ -723,8 +723,8 @@
               "firstPersistedUseAt": {
                 "anyOf": [
                   {
-                    "format": "date-time",
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   {
                     "type": "null"
@@ -787,8 +787,8 @@
               "proposalId": {
                 "anyOf": [
                   {
-                    "minLength": 1,
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                   },
                   {
                     "type": "null"
@@ -813,42 +813,42 @@
           "lifecycle": {
             "oneOf": [
               {
+                "type": "object",
                 "additionalProperties": false,
+                "required": [
+                  "state"
+                ],
                 "properties": {
                   "state": {
                     "const": "active"
                   }
-                },
-                "required": [
-                  "state"
-                ],
-                "type": "object"
+                }
               },
               {
+                "type": "object",
                 "additionalProperties": false,
-                "properties": {
-                  "noticeId": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "revertedAt": {
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "revertedBy": {
-                    "$ref": "#/definitions/actor"
-                  },
-                  "state": {
-                    "const": "creation_reverted"
-                  }
-                },
                 "required": [
                   "noticeId",
                   "revertedAt",
                   "revertedBy",
                   "state"
                 ],
-                "type": "object"
+                "properties": {
+                  "state": {
+                    "const": "creation_reverted"
+                  },
+                  "noticeId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "revertedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "revertedBy": {
+                    "$ref": "#/definitions/actor"
+                  }
+                }
               }
             ]
           },
@@ -896,20 +896,85 @@
           },
           "dropped": {
             "type": "boolean"
+          },
+          "priority": {
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "done",
+                "doneAt",
+                "doneBy",
+                "id",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string"
+                },
+                "done": {
+                  "type": "boolean"
+                },
+                "doneBy": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/actor"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "doneAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "labelIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "required": [
           "blocker",
           "cameOfIt",
+          "checklist",
           "createdAt",
           "createdBy",
           "creationHistory",
           "dropped",
           "id",
+          "labelIds",
           "lifecycle",
           "number",
           "outcome",
           "owners",
+          "priority",
           "status",
           "title",
           "updatedAt",
@@ -1032,6 +1097,44 @@
           },
           "via": {
             "type": "string"
+          }
+        }
+      },
+      "label": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "colour",
+          "createdAt",
+          "createdBy",
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "colour": {
+            "enum": [
+              "teal",
+              "indigo",
+              "ochre",
+              "clay",
+              "sage",
+              "plum",
+              "grey"
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/definitions/actor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
@@ -1407,6 +1510,12 @@
           "$ref": "#/definitions/work"
         },
         "type": "array"
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/label"
+        }
       }
     },
     "required": [
@@ -1420,6 +1529,7 @@
       "format",
       "formatVersion",
       "grants",
+      "labels",
       "links",
       "people",
       "project",

@@ -355,8 +355,16 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
           assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE priority <> 'normal'`)).rows[0].n, 0, 'every task is Normal');
           assert.equal((await pool.query('SELECT (SELECT count(*) FROM project_labels)::int + (SELECT count(*) FROM project_work_labels)::int AS n')).rows[0].n, 0, 'no label exists yet');
           const baselines = (await pool.query(`SELECT id, creation_baseline -> 'criteria' AS criteria FROM project_work_items WHERE creation_baseline ? 'criteria'`)).rows as { id: string; criteria: Stored[] }[];
-          assert.deepEqual(baselines.map((row) => row.id).sort(), given.filter((task) => task.statements.length).map((task) => task.id).sort(), 'the creation baseline keeps the list it was made with');
-          for (const row of baselines) assert.deepEqual(row.criteria.map((item) => item.text), given.find((task) => task.id === row.id)!.statements);
+          // The ones written above keep their words as items; a baseline the dump already held (a task an agent made) is a list of items too.
+          const written = given.filter((task) => task.statements.length);
+          const baselineOf = new Map(baselines.map((row) => [row.id, row]));
+          for (const task of written) {
+            const row = baselineOf.get(task.id);
+            assert.ok(row, 'the creation baseline keeps the list it was made with');
+            assert.deepEqual(row.criteria.map((item) => item.text), task.statements);
+            assert.deepEqual(row.criteria.map((item) => item.id), task.statements.map((_, place) => legacyChecklistItemId(task.id, place)));
+          }
+          for (const row of baselines) assert.ok(row.criteria.every((item) => typeof item === 'object' && item !== null && typeof item.id === 'string' && item.done === false), `${row.id}: a baseline holds items`);
           const changes = new Map((await pool.query('SELECT id, state, wait_reason, prepared_command, fingerprint FROM assistant_changes WHERE id = ANY($1::uuid[])', [Object.values(ids)])).rows.map((row) => [row.id, row]));
           const made = { tool: 'flux_create_task', args: { task: { title: 'Zamówić 30 czujników', checklist: calls.made.args.task.criteria, dueOn: '2026-12-01' } } };
           const both = { tool: 'flux_update_task', args: { workId: site.id, expectedVersion: 1, changes: { title: 'Nowy tytuł' } } };

@@ -29,7 +29,8 @@ const kinds = ['project', 'message', 'reply', 'large', 'dmTitle', 'dmMessage', '
 type Kind = typeof kinds[number];
 const canaries: Record<'A' | 'B', Record<Kind, string>> = { A: {} as Record<Kind, string>, B: {} as Record<Kind, string> };
 for (const side of ['A', 'B'] as const) {
-  for (const kind of kinds) canaries[side][kind] = `canary-${side}-${kind}-${randomUUID()}`;
+  // A label's name has at most 40 characters: its canary is as long as the name may be.
+  for (const kind of kinds) canaries[side][kind] = kind === 'label' ? `canary-${side}-${randomUUID().slice(0, 20)}` : `canary-${side}-${kind}-${randomUUID()}`;
   // Over 8 KiB of repetitive text, so PostgreSQL TOASTs and compresses it (the dump decompresses; the scan reads values).
   canaries[side].large = `${canaries[side].large} ${'garden '.repeat(1500).trim()}`;
 }

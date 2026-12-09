@@ -44,7 +44,7 @@ test('an agent reads a task\'s checklist, priority and labels, adds an item and 
   assert.deepEqual([(await get(f, task.id)).checklist[0]!.done, (await get(f, task.id)).checklist[0]!.doneBy], [false, null]);
 
   // The history names the agent for each; nothing is written in the discussion.
-  const history = (expect(await f.owner.request('GET', taskActivityPath(task.id)), 200) as unknown as TaskActivityPage).items.filter((entry) => entry.kind === 'checklist');
+  const history = (expect(await f.owner.request('GET', taskActivityPath(task.id)), 200) as unknown as TaskActivityPage).items.filter((entry) => entry.kind === 'checklist').reverse();
   assert.deepEqual(history.map((entry) => [entry.actor.kind, entry.actor.id, entry.checklist?.change]), [['agent', f.agentId, 'ticked'], ['agent', f.agentId, 'added'], ['agent', f.agentId, 'unticked']]);
   const discussion = expect(await f.owner.request('GET', `/api/v1/work/${task.id}/discussion`), 200) as unknown as { messages: unknown[] };
   assert.equal(discussion.messages.length, 0, 'ticking writes no line in the discussion');

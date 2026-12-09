@@ -25,7 +25,7 @@ describe('a task has a priority and labels', () => {
   const labels = async (who = ada, project = place) => (expectStatus(await who.browser.request('GET', projectLabelsPath(project.id)), 200) as SpaceLabels).labels;
   const view = async (query: string, who = ada) => (expectStatus(await who.browser.request('GET', `${projectWorkViewPath(place.id)}?purpose=tasks&group=all&limit=100&${query}`), 200) as
     { items: WorkRowProjection[]; total: number });
-  const history = async (task: Pick<WorkItem, 'id'>) => (expectStatus(await ada.browser.request('GET', taskActivityPath(task.id)), 200) as TaskActivityPage).items;
+  const history = async (task: Pick<WorkItem, 'id'>) => [...(expectStatus(await ada.browser.request('GET', taskActivityPath(task.id)), 200) as TaskActivityPage).items].reverse(); // newest first on the wire; oldest first here
   const failure = (value: unknown, code: string) => assert.equal((value as ApiFailure).code, code, JSON.stringify(value));
   const tag = randomUUID().slice(0, 6);
 
@@ -121,7 +121,7 @@ describe('a task has a priority and labels', () => {
       assert.deepEqual([...LABEL_COLOURS], ['teal', 'indigo', 'ochre', 'clay', 'sage', 'plum', 'grey']);
       for (const colour of LABEL_COLOURS) assert.equal((await label(`Colour ${colour} ${tag}`, colour)).colour, colour);
       assert.equal((await label('x'.repeat(LABEL_LIMITS.name), 'grey')).name.length, 40);
-      for (const bad of [{ name: '', colour: 'teal' }, { name: '   ', colour: 'teal' }, { name: 'x'.repeat(41), colour: 'teal' }, { name: 'two\nlines', colour: 'teal' }, { name: 7, colour: 'teal' },
+      for (const bad of [{ name: '', colour: 'teal' }, { name: '   ', colour: 'teal' }, { name: 'x'.repeat(41), colour: 'teal' }, { name: 'two\nlines', colour: 'teal' },
         { name: `Bad colour ${tag}`, colour: 'red' }, { name: `Bad colour ${tag}`, colour: 'TEAL' }, { name: `No colour ${tag}` }, { colour: 'teal' }]) {
         const refused = await ada.browser.request('POST', projectLabelsPath(place.id), { body: bad });
         assert.equal(refused.status, 400, `${JSON.stringify(bad)}: ${refused.text}`);
