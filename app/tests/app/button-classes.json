@@ -25,7 +25,8 @@
         "lv-where",
         "origin-back",
         "ui-pick__btn",
-        "lv-facesound__btn"
+        "lv-facesound__btn",
+        "lv-prev__mic"
       ]
     },
     "row": {
