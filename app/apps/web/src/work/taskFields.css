@@ -70,11 +70,12 @@ button.chk__text { cursor: text; }
 @media (hover: hover) { .chk__item:hover .chk__x.ui-icon-btn, .chk__item:focus-within .chk__x.ui-icon-btn { opacity: 1; } }
 .chk__full { margin: 4px 0 0; }
 @media (pointer: coarse) {
-  .chk__item { min-height: 40px; }
+  /* A finger finds 44 px: the row is that high and the box reaches the row's edges (README: touch targets). */
+  .chk__item { min-height: 44px; }
   .chk__box { width: 20px; height: 20px; }
-  button.chk__box::after { inset: -10px -6px; }
-  .chk__text, .chk__field { min-height: 40px; display: flex; align-items: center; }
-  .chk__item.is-editing .chk__x.ui-icon-btn { width: 32px; height: 32px; }
+  button.chk__box::after { inset: -12px; }
+  .chk__text, .chk__field { min-height: 44px; display: flex; align-items: center; }
+  .chk__item.is-editing .chk__x.ui-icon-btn { width: 44px; height: 44px; }
 }
 
 /* ---------- The labels picker: a popover of 280 px, the phone's sheet ---------- */

@@ -36,9 +36,6 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
   const adder = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
-  // A list that is another task's, or that has been read again, starts from what is stored.
-  useEffect(() => { setMine(null); setAdding(false); setEditing(null); }, [taskId]);
-
   const show = (next: ChecklistItem[]) => setMine({ items: next, since: version });
   async function run(request: () => Promise<unknown>, next: ChecklistItem[]) {
     show(next);

@@ -613,7 +613,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
 
         {item.creationUndo?.reason === 'eligible' && writable ? <UndoCreation key={`${me.user.id}:${item.id}:${item.version}`} item={item} userId={me.user.id} reload={reload} isCurrent={isCurrent} /> : null}
 
-        <Checklist taskId={item.id} version={item.version} items={item.checklist} writable={writable} me={{ kind: 'human', id: me.user.id, name: me.user.name }}
+        <Checklist key={item.id} taskId={item.id} version={item.version} items={item.checklist} writable={writable} me={{ kind: 'human', id: me.user.id, name: me.user.name }}
           ticker={(by) => by.kind === 'agent' ? <AgentIdentity icon={false} name={by.name} owner={agentAuthorOwner(by, owners)} />
             : by.id === me.user.id ? 'You' : ownerShortName(by, item.owners, me.user.id)}
           reload={reload} onFail={(cause) => setError(readable(cause))} />

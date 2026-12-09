@@ -536,7 +536,7 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
         ON v.material_id = k.id AND v.version = k.version`)) found.set(`${r.material_id}:${r.version}`, { title: str(r.title), body: joined(pageText(str(r.body)), r.url) });
       break;
     }
-    case 'work':
+    case 'work': {
       // C-89: a task is also found by the words of its checklist and the names of its labels, opened as its title is.
       const names = new Map<string, string[]>();
       for (const r of await rowsOf(db, 'project_labels', sql`SELECT wl.work_id, l.id, l.workspace_id, l.name FROM project_work_labels wl JOIN project_labels l ON l.id = wl.label_id
@@ -548,6 +548,7 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
           names.get(String(r.id))?.join('\n') ?? null), number: Number(r.number), hidden: r.reverted === true });
       }
       break;
+    }
     case 'decision':
       for (const r of await rowsOf(db, 'project_decisions', sql`SELECT id, workspace_id, title, rationale FROM project_decisions WHERE id = ANY(${uuids(ids)})`)) found.set(String(r.id), { title: str(r.title), body: str(r.rationale) });
       break;
