@@ -42,6 +42,7 @@ from pathlib import Path
 
 from playwright.sync_api import Page, expect, sync_playwright
 
+from app_select import choose
 from call_preview import confirm_preview, join_button, preview
 from test_app_shell import DESKTOP, ORIGIN, SHOTS, UPSTREAM, shot, start_forwarder
 from test_live_sessions import INSTRUMENT, LIVE, LiveBase
@@ -354,6 +355,62 @@ class PlatformRows(LiveBase):
         return {"controls": controls, "buttonSizes": sizes, "counts": counts, "backgroundCapability": capability,
                 "saysCannotChangeBackground": "This browser can’t change the background." in words or "Not available" in words}
 
+    def background_evidence(self, page: Page, row: "Row") -> dict:
+        """What the engine answers when Blur is chosen on the preview's own camera (#1708): it makes the background and the camera goes on
+        processed, or it says "This browser can’t change the background." and the camera goes on as it is (at once, when it knows it cannot,
+        or after the processor failed to start). Those are the two designed answers; a camera that stops, a choice that hangs on "Getting the
+        background ready…" or neither is a failure. The preview is left as it was found (camera off, Blur not chosen where that can be undone)."""
+        sentence = "This browser can’t change the background."
+        pane = preview(page)
+        phone = page.viewport_size["width"] <= 640
+        pane.get_by_role("button", name=re.compile("^Camera off")).click()
+        expect(pane.get_by_role("button", name=re.compile("^Camera on"))).to_be_visible(timeout=30000)
+        if phone:
+            # The Background row opens the Camera choice, the call's own, as a sheet.
+            pane.get_by_role("button", name=re.compile("^Background")).click()
+            area = page.get_by_role("dialog", name="Camera settings")
+            expect(area).to_be_visible()
+        else:
+            area = pane
+        blur = area.get_by_role("radio", name="Blur") if phone else area.get_by_role("combobox", name="Background")
+        none = area.get_by_role("radio", name="None") if phone else area.get_by_role("combobox", name="Background")
+        known_beforehand = area.get_by_text(sentence).count() == 1
+        if not known_beforehand:
+            if phone:
+                blur.click()
+            else:
+                choose(blur, label="Blur")
+            preparing = area.get_by_text("Getting the background ready…")
+            # The files and the model load and the first frame is waited for (15 s at most); then the answer stands.
+            expect(preparing.or_(area.get_by_text(sentence))).to_be_visible(timeout=30000)
+            expect(preparing).to_have_count(0, timeout=60000)
+        unsupported = area.get_by_text(sentence).count() == 1
+        if unsupported:
+            expect(area.get_by_role("radio", name="Blur")).to_have_count(0)
+        elif phone:
+            expect(blur).to_have_attribute("aria-checked", "true")
+        else:
+            expect(blur).to_contain_text("Blur")
+        # Either way the camera goes on playing, and nothing was sent or asked of the media server.
+        expect(area.locator("video")).to_have_count(1)
+        page.wait_for_function("(root) => { const v = root.querySelector('video'); return !!v && v.videoWidth > 0 && !v.paused; }", arg=area.element_handle())
+        self.assertEqual(page.evaluate("window.__live.sockets"), 0, "choosing a background sends nothing")
+        outcome = {"answer": "cannot change the background" if unsupported else "blur made on the device", "knewBeforeTrying": known_beforehand,
+                   "viewport": page.viewport_size}
+        shot(page, f"live-platform-{row.name}-background-{'unsupported' if unsupported else 'blur'}")
+        # Put it back: Blur off where it can be, the sheet closed, the camera off (its light goes off), as the row found it.
+        if not unsupported:
+            if phone:
+                none.click()
+            else:
+                choose(none, label="None")
+        if phone:
+            area.get_by_role("button", name="Close camera settings").click()
+            expect(area).to_have_count(0)
+        pane.get_by_role("button", name=re.compile("^Camera on")).click()
+        expect(pane.get_by_role("button", name=re.compile("^Camera off"))).to_be_visible()
+        return outcome
+
     def leave_quietly(self, page: Page) -> None:
         bar = self.bar(page)
         try:
@@ -405,6 +462,9 @@ class PlatformRows(LiveBase):
         self.open_conversation(page, conversation)
         page.locator("header.top, header.phead").get_by_role("button", name="Join").click()
         self.observed[row.name]["preview"] = self.preview_evidence(page, row)
+        if row.engine == "webkit":
+            # Chromium's answer is test_live_preview's; the engines that are not Chromium say what they can do for a background (#1708).
+            self.observed[row.name]["background"] = self.background_evidence(page, row)
         confirm_preview(page)
         bar = self.bar(page)
         try:
