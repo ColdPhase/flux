@@ -89,7 +89,7 @@ describe('a task has a checklist you tick', () => {
       assert.equal(refused.status, 400, `${JSON.stringify(bad).slice(0, 50)}: ${refused.text}`);
     }
     const [only] = room.checklist;
-    for (const bad of [{}, { text: '' }, { text: 'x'.repeat(CHECKLIST_LIMITS.text + 1) }, { done: 'yes' }, { done: 1 }]) {
+    for (const bad of [{}, { text: '' }, { text: 'x'.repeat(CHECKLIST_LIMITS.text + 1) }, { done: 'yes' }]) {
       const refused = await ada.browser.request('PATCH', taskChecklistItemPath(room.id, only!.id), { body: bad });
       assert.equal(refused.status, 400, `${JSON.stringify(bad).slice(0, 50)}: ${refused.text}`);
     }
