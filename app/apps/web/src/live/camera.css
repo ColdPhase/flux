@@ -3,8 +3,6 @@
    plus the few rules below. Tokens only. */
 
 /* The popover under the strip, in the position of the audio popover's. */
-/* The stage's phone rule gives .lv-cam a 60% flex basis; the picture here is a plain 16:9 tile. */
-.lv-camera .lv-camera__pic { width: 100%; flex: none; }
 .lv-camera__tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
 .lv-camera__tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 0; border-radius: var(--r); color: var(--t2); font-size: var(--fs-sm); text-align: center; }
 .lv-camera__tile img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }

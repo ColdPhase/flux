@@ -40,11 +40,11 @@ function who(live: LiveValue, request: PreviewRequest, now: number): { ids: stri
 function Tile({ live, preview }: { live: LiveValue; preview: PreviewSnapshot | null }) {
   const video = preview?.video ?? null;
   return (
-    <div className={`lv-cam lv-prev__cam${video ? '' : ' is-off'}`}>
-      {video ? <LiveVideo video={video} className="lv-cam__video is-mirror" /> : (
+    <div className={`lv-tile lv-prev__cam${video ? ' has-video' : ' is-off'}`}>
+      {video ? <LiveVideo video={video} className="lv-tile__video is-mirror" /> : (
         <span className="lv-prev__face"><Avatar name={live.fullName(live.meId)} id={live.meId} size="lg" tone="me" /></span>
       )}
-      <span className="lv-cam__name">You</span>
+      <span className="lv-tile__name"><span>You</span></span>
     </div>
   );
 }
@@ -176,7 +176,7 @@ function Parts({ live, request, phone, join }: { live: LiveValue; request: Previ
             {(cameraSnap?.devices ?? [{ id: 'default', label: 'Default' }]).map((device) => <Option key={device.id} value={device.id}>{device.label}</Option>)}
           </Select>
         </div>
-        <div className="lv-prev__row lv-prev__row--bg">
+        <div className="lv-prev__row">
           <span className="lv-prev__icon" aria-hidden="true"><Icon name="image" size={16} /></span>
           {cameraSnap?.canBackground === false ? <span className="lv-prev__plain">This browser can’t change the background.</span> : (
             <Select aria-label="Background" className="lv-prev__select lv-prev__bg" value={bg} onChange={(id) => void live.camera?.setBackground(id as typeof bg)}>

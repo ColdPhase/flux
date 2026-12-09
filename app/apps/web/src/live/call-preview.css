@@ -6,7 +6,8 @@
 .lv-prev__in { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: center; gap: var(--s-8); width: min(1040px, 100%); }
 /* Under 980 px the two columns stack: your camera, then the column, at most 560 px wide. */
 @media (max-width: 980px) { .lv-prev__in { grid-template-columns: minmax(0, 560px); justify-content: center; } }
-.lv-prev__cam { width: 100%; flex: none; }
+/* The picture is the call view's tile (live.css), here a plain 16:9 picture as wide as its place. */
+.lv-prev__cam, .lv-camera__pic { width: 100%; aspect-ratio: 16 / 9; flex: none; }
 .lv-prev__cam.is-off, .lv-camera__pic.is-off { background: var(--sub); }
 .lv-prev__face, .lv-camera__off { position: absolute; inset: 0; display: grid; place-items: center; }
 .lv-prev__col { position: relative; display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }

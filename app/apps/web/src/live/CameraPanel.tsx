@@ -23,11 +23,11 @@ function CameraPicture({ live }: { live: LiveValue }) {
   const preview = usePreviewSnapshot(live.previewSession);
   const own = live.media?.cameras.find((camera) => camera.local) ?? preview?.video ?? null;
   return (
-    <div className={`lv-cam lv-camera__pic${own ? '' : ' is-off'}`}>
-      {own ? <LiveVideo video={own} className="lv-cam__video is-mirror" /> : (
+    <div className={`lv-tile lv-camera__pic${own ? ' has-video' : ' is-off'}`}>
+      {own ? <LiveVideo video={own} className="lv-tile__video is-mirror" /> : (
         <span className="lv-camera__off"><Avatar name={live.fullName(live.meId)} id={live.meId} size="lg" tone="me" /></span>
       )}
-      <span className="lv-cam__name">You</span>
+      <span className="lv-tile__name"><span>You</span></span>
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function CameraControl({ live }: { live: LiveValue }) {
       {live.camera ? (
         as === 'sheet'
           ? <Sheet open={open} onClose={closeCameraSettings} label="Camera settings" className="lv-sheet">{panel}</Sheet>
-          : <Popover open={open} onClose={closeCameraSettings} anchorRef={arrow} label="Camera settings" className="lv-pop--audio lv-pop--camera">{panel}</Popover>
+          : <Popover open={open} onClose={closeCameraSettings} anchorRef={arrow} label="Camera settings" className="lv-pop--audio">{panel}</Popover>
       ) : null}
     </>
   );
