@@ -39,8 +39,8 @@ span.pri--normal { display: inline-grid; place-items: center; width: 14px; heigh
 .wd-row:has(> dd.wd-labels) dt { padding-top: calc(4px + (24px - 1.43 * var(--fs-sm)) / 2); }
 .wd-labels .lbls { display: contents; }
 .wd-labels .wd-add { width: 24px; height: 24px; }
-.wd-menu__item small { font-size: var(--fs-xs); color: var(--t3); }
-.wd-menu__item .pri { margin: 0 1px; }
+.wd-menu__item small { font-size: var(--fs-xs); color: var(--t3); white-space: nowrap; }
+.wd-menu__item .pri { flex: none; margin: 0 1px; }
 @media (pointer: coarse) { .wd-row dd.wd-labels { gap: 8px; padding: 6px 0; } .wd-labels .wd-add { width: 32px; height: 32px; } .wd-row:has(> dd.wd-labels) dt { padding-top: calc(6px + (32px - 1.43 * var(--fs-sm)) / 2); } }
 
 /* ---------- The panel's Checklist ---------- */
@@ -150,3 +150,6 @@ button.chk__text { cursor: text; }
 .ws-item__s .chk-count { vertical-align: top; margin-left: 2px; }
 .ws-item__lbls { display: inline-flex; vertical-align: middle; margin-left: 2px; }
 .ws-item__lbls .lbl { height: 20px; }
+
+/* "+ Part of a task…" is a quiet line like "+ Add a subtask": its menu wraps the button, so the first-child optical alignment of the panel's quiet actions (ui.css) is repeated for it. */
+.wd .wd-actions > .wd-menu:first-child > .ui-btn--quiet:not(.ui-btn--sm, .ui-btn--lg, .ui-btn--block) { margin-inline-start: -14px; }

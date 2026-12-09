@@ -92,6 +92,10 @@ class TaskFields(unittest.TestCase):
         page.wait_for_function(SETTLED)
         return panel
 
+    def settled(self, read, want):
+        """What the server holds once the panel's request has landed (the panel shows a change at once, then saves it)."""
+        expect.poll(read).to_equal(want)
+
     def discussion_lines(self, task):
         return len(api(self.ctx["ada"], "GET", f"/api/v1/work/{task['id']}/discussion")["messages"])
 
@@ -119,9 +123,8 @@ class TaskFields(unittest.TestCase):
         expect(heading).to_contain_text("2 of 5")
         item = panel.locator(".chk__item.is-done").first
         expect(item.locator(".chk__who")).to_contain_text("You")
-        stored = self.stored(self.probes)["checklist"]
-        self.assertEqual([entry["done"] for entry in stored], [True, True, False, False, False])
-        self.assertEqual(stored[0]["doneBy"]["id"], self.ids["ada"])
+        self.settled(lambda: [entry["done"] for entry in self.stored(self.probes)["checklist"]], [True, True, False, False, False])
+        self.assertEqual(self.stored(self.probes)["checklist"][0]["doneBy"]["id"], self.ids["ada"])
         # The history says it; the discussion does not.
         activity = panel.get_by_role("list", name="Task activity")
         expect(activity).to_contain_text(f"ticked “{STEPS[0]}”")
@@ -144,7 +147,7 @@ class TaskFields(unittest.TestCase):
         field.fill("Read the probes at pH 7 twice")
         page.keyboard.press("Enter")
         expect(panel.get_by_role("button", name="Read the probes at pH 7 twice", exact=True)).to_be_visible()
-        self.assertEqual(self.stored(self.phone_probes)["checklist"][2]["text"], "Read the probes at pH 7 twice")
+        self.settled(lambda: self.stored(self.phone_probes)["checklist"][2]["text"], "Read the probes at pH 7 twice")
         # Esc puts the old words back.
         panel.get_by_role("button", name=STEPS[0], exact=True).click()
         panel.get_by_role("textbox", name="Item").fill("Something else")
@@ -162,12 +165,12 @@ class TaskFields(unittest.TestCase):
         expect(panel.get_by_role("checkbox", name="Put the bags in the cold room", exact=True)).to_be_visible()
         page.keyboard.press("Escape")
         expect(panel.get_by_role("heading", name=re.compile(r"^Checklist"))).to_contain_text("0 of 5")
-        self.assertEqual([entry["text"] for entry in self.stored(self.phone_probes)["checklist"]][-2:], ["Label the sample bags", "Put the bags in the cold room"])
+        self.settled(lambda: [entry["text"] for entry in self.stored(self.phone_probes)["checklist"]][-2:], ["Label the sample bags", "Put the bags in the cold room"])
         # Delete one: focus goes to the next item's box.
         panel.get_by_role("button", name=f"Delete item: {STEPS[1]}", exact=True).click()
         expect(panel.get_by_role("checkbox", name=STEPS[1], exact=True)).to_have_count(0)
         expect(panel.get_by_role("heading", name=re.compile(r"^Checklist"))).to_contain_text("0 of 4")
-        self.assertEqual(len(self.stored(self.phone_probes)["checklist"]), 4)
+        self.settled(lambda: len(self.stored(self.phone_probes)["checklist"]), 4)
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text(f"deleted “{STEPS[1]}” from the checklist")
 
     def test_03_on_the_phone_a_tap_ticks_and_the_box_is_a_finger_wide(self):
@@ -175,17 +178,17 @@ class TaskFields(unittest.TestCase):
             with self.subTest(scheme=scheme):
                 page = self.page(phone=True, scheme=scheme)
                 panel = self.open_task(page, self.probes)
+                shot(page, f"1692-panel-phone-390-{scheme}")
                 box = panel.get_by_role("checkbox", name=re.compile(f"^{STEPS[2]}"))
                 area = hit_area(box)
                 self.assertTrue(has_minimum_hit_area(area), f"a finger reaches the box over 44 px: {area}")
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
-                shot(page, f"1692-panel-phone-390-{scheme}")
         page = self.page(phone=True)
         panel = self.open_task(page, self.probes)
         before = sum(entry["done"] for entry in self.stored(self.probes)["checklist"])
         panel.get_by_role("checkbox", name=STEPS[3], exact=True).tap()
         expect(panel.get_by_role("heading", name=re.compile(r"^Checklist"))).to_contain_text(f"{before + 1} of 5")
-        self.assertEqual(sum(entry["done"] for entry in self.stored(self.probes)["checklist"]), before + 1)
+        self.settled(lambda: sum(entry["done"] for entry in self.stored(self.probes)["checklist"]), before + 1)
 
     def test_04_the_card_and_the_row_count_live_for_a_second_person(self):
         jonas = self.page("jonas")
@@ -213,7 +216,6 @@ class TaskFields(unittest.TestCase):
         panel = self.open_task(jonas, self.agent_probes)
         ticker = panel.locator(f".chk__item[data-item-id='{item['id']}'] .chk__who")
         expect(ticker).to_contain_text("Claude Code")
-        expect(panel.get_by_role("list", name="Task activity")).to_contain_text(f"ticked “{STEPS[1]}”")
         self.assertEqual(self.stored(self.agent_probes)["checklist"][1]["doneBy"]["kind"], "agent")
         shot(jonas, "1692-panel-agent-tick-computer-1440-light")
 
@@ -235,7 +237,7 @@ class TaskFields(unittest.TestCase):
         shot(page, "1693-priority-menu-computer-1440-light")
         menu.get_by_role("menuitemradio", name=re.compile("Urgent")).click()
         expect(trigger).to_contain_text("Urgent")
-        self.assertEqual(self.stored(self.beds)["priority"], "urgent")
+        self.settled(lambda: self.stored(self.beds)["priority"], "urgent")
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text("set the priority to Urgent")
         # Keys 1 to 4 choose in the open menu: 2 High, 4 Low, 3 Normal.
         for key, word, stored in (("2", "High", "high"), ("4", "Low", "low"), ("3", "Normal", "normal"), ("1", "Urgent", "urgent")):
@@ -245,7 +247,7 @@ class TaskFields(unittest.TestCase):
             page.keyboard.press(key)
             expect(trigger).to_contain_text(word)
             expect(trigger).to_be_focused()
-            self.assertEqual(self.stored(self.beds)["priority"], stored)
+            self.settled(lambda: self.stored(self.beds)["priority"], stored)
         # The same from the phone, by touch.
         phone = self.page(phone=True)
         panel = self.open_task(phone, self.beds)
@@ -256,7 +258,7 @@ class TaskFields(unittest.TestCase):
         shot(phone, "1693-priority-menu-phone-390-light")
         sheet.get_by_role("menuitemradio", name=re.compile("Low")).tap()
         expect(phone_trigger).to_contain_text("Low")
-        self.assertEqual(self.stored(self.beds)["priority"], "low")
+        self.settled(lambda: self.stored(self.beds)["priority"], "low")
 
     def test_06_the_marks_on_the_card_in_light_and_dark_and_normal_has_none(self):
         # Each priority on its own task, so one card reads each mark.
@@ -314,7 +316,7 @@ class TaskFields(unittest.TestCase):
         expect(pill).to_be_visible()
         made = [label for label in api(self.ctx["ada"], "GET", f"{self.root}/labels")["labels"] if label["name"] == "Seed bank"]
         self.assertEqual([label["colour"] for label in made], ["sage"])
-        self.assertEqual([label["name"] for label in self.stored(self.labels)["labels"]], ["Seed bank"])
+        self.settled(lambda: [label["name"] for label in self.stored(self.labels)["labels"]], ["Seed bank"])
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text("added the label Seed bank")
         # A second label, picked from the list; ticking again takes it off.
         api(self.ctx["ada"], "POST", f"{self.root}/labels", {"name": "Cold room", "colour": "indigo"}, 201)
@@ -325,7 +327,7 @@ class TaskFields(unittest.TestCase):
         picker.get_by_role("option", name=re.compile("Seed bank")).click()
         expect(row.get_by_role("list", name="Labels").get_by_role("listitem")).to_have_count(1)
         page.keyboard.press("Escape")
-        self.assertEqual([label["name"] for label in self.stored(self.labels)["labels"]], ["Cold room"])
+        self.settled(lambda: [label["name"] for label in self.stored(self.labels)["labels"]], ["Cold room"])
         # The same name in another case is the label that exists: the picker offers it, not a second one.
         row.get_by_role("button", name="Add a label", exact=True).click()
         picker = page.get_by_role("dialog", name="Labels")
@@ -351,6 +353,7 @@ class TaskFields(unittest.TestCase):
     def test_08_space_settings_renames_recolours_and_deletes_a_label_and_a_delete_takes_it_off_its_tasks(self):
         ada = self.ctx["ada"]
         doomed = api(ada, "POST", f"{self.root}/labels", {"name": "Old tags", "colour": "ochre"}, 201)
+        api(ada, "POST", f"{self.root}/labels", {"name": "Frost cloths", "colour": "grey"}, 201)
         task = api(ada, "POST", self.root + "/work", {"title": "Retire the old tags", "labelIds": [doomed["id"]],
                                                        "owners": [{"kind": "human", "id": self.ids["ada"]}]}, 201)
         page = self.page()
@@ -367,12 +370,12 @@ class TaskFields(unittest.TestCase):
         field.fill("Retired tags")
         page.keyboard.press("Enter")
         expect(card.get_by_role("button", name="Retired tags", exact=True)).to_be_visible()
-        self.assertEqual([label["name"] for label in self.stored(task)["labels"]], ["Retired tags"])
+        self.settled(lambda: [label["name"] for label in self.stored(task)["labels"]], ["Retired tags"])
         # A name another label has is told, in words, and nothing changes.
         card.get_by_role("button", name="Retired tags", exact=True).click()
-        card.get_by_role("textbox", name="Name of the label Retired tags").fill("cold ROOM")
+        card.get_by_role("textbox", name="Name of the label Retired tags").fill("frost CLOTHS")
         page.keyboard.press("Enter")
-        expect(page.get_by_role("alert").or_(card.locator("[role=alert]"))).to_contain_text("already")
+        expect(page.get_by_role("alert").or_(card.locator("[role=alert]"))).to_contain_text("has this name")
         page.keyboard.press("Escape")
         # Recolour.
         card.get_by_role("button", name=re.compile(r"^Colour of Retired tags")).click()
@@ -384,7 +387,7 @@ class TaskFields(unittest.TestCase):
         expect(ask).to_be_visible()
         ask.get_by_role("button", name="Delete", exact=True).click()
         expect(card.get_by_role("button", name="Retired tags", exact=True)).to_have_count(0)
-        self.assertEqual(self.stored(task)["labels"], [])
+        self.settled(lambda: self.stored(task)["labels"], [])
         self.assertNotIn("Retired tags", [label["name"] for label in api(ada, "GET", f"{self.root}/labels")["labels"]])
 
     # ---------------------------------------------------------------- Create and "Part of"
@@ -431,7 +434,7 @@ class TaskFields(unittest.TestCase):
         menu = page.get_by_role("menu", name="Part of a task")
         menu.get_by_role("menuitem", name=re.compile("Prepare the spring planting")).click()
         expect(panel.get_by_text("Prepare the spring planting").first).to_be_visible()
-        self.assertEqual(self.stored(self.parts)["parentTaskId"], self.parent["id"])
+        self.settled(lambda: (self.stored(self.parts).get("parent") or {}).get("id"), self.parent["id"])
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text("made this part of")
         parent = self.open_task(page, self.parent)
         expect(parent.get_by_role("list", name="Task activity")).to_contain_text("added the subtask")

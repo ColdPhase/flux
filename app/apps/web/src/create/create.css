@@ -5,7 +5,7 @@
    panel's scroll area takes up the difference. */
 /* The window is 384 px tall, and taller (up to 78vh) only when what it holds needs more, so a long message's chip and "+ From a
    message" are never cut by the footer's line (round 14: the panel scrolled 19 px with the last chip under the line). */
-.ui-overlay--center .create { top: 11vh; width: min(640px, calc(100% - 32px)); height: auto; min-height: min(384px, 78vh); max-height: 78vh; border-radius: var(--r-lg); overflow: hidden; }
+.ui-overlay--center .create { top: 11vh; width: min(640px, calc(100% - 32px)); height: auto; min-height: min(440px, 78vh); max-height: 78vh; border-radius: var(--r-lg); overflow: hidden; }
 .create__in { display: flex; flex-direction: column; min-height: 0; max-height: inherit; flex: 1; }
 /* One head row (E02): the kinds as tabs, then Close. Each kind's panel below has the same rows: where it goes, its text
    and properties, and its foot with the one primary action. */

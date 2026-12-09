@@ -201,9 +201,10 @@ class UnifiedPanel(unittest.TestCase):
                 page = self.page(scheme=scheme)
                 panel = self.open_task(page, task)
                 # Rows of label and value; empty ones are hidden (#868). This task came from a message, so it has "From".
-                for label in ("Status", "Owners", "From", "Due"):
+                # Priority and Labels are rows of every task a person may change (C-89): Normal reads "–", no label reads "+".
+                for label in ("Status", "Owners", "From", "Due", "Priority", "Labels"):
                     expect(panel.locator(".wd-row dt", has_text=label)).to_be_visible()
-                expect(panel.locator(".wd-row")).to_have_count(4)
+                expect(panel.locator(".wd-row")).to_have_count(6)
                 # A ⋯ that held only Copy link is gone (#868); Hand off is the Owners field (S12), not a button.
                 expect(page.get_by_role("button", name="Task actions")).to_have_count(0)
                 expect(panel.get_by_role("button", name="Hand off to an agent")).to_have_count(0)
