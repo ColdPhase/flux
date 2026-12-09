@@ -7,7 +7,7 @@ import { searchPlaceOf, SEARCH_SOURCES } from './sources.js';
 // the query's meaning and what a hit is told as; the server decides, on every call, which audiences the caller may read (never this file) and
 // labels each author as people see them (#1160).
 
-/** The kinds an agent may ask for. A message covers a direct message too (in a run in that DM). Not people, not a space's own row. */
+/** The kinds an agent may ask for. A message covers a direct message too (in a run in that DM), a doc the comments on its page (C-85 (21)). Not people, not a space's own row. */
 export const AGENT_SEARCH_KINDS = ['message', 'doc', 'file', 'task', 'decision'] as const;
 export type AgentSearchKind = typeof AGENT_SEARCH_KINDS[number];
 

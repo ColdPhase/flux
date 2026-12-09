@@ -59,7 +59,9 @@
         "photo-grid__open",
         "doc-file__picture",
         "pins__open",
-        "wiki-tree__tw"
+        "wiki-tree__tw",
+        "ccomments__row",
+        "cthread__quote-t"
       ]
     },
     "inline": {
@@ -127,6 +129,12 @@
         "msg-touch__sr",
         "photo-grid__retry",
         "photo-viewer__act"
+      ]
+    },
+    "toolbar": {
+      "description": "A tool of a floating toolbar over text: an icon toggle that takes no focus when pressed, so the selection stays (the Wiki's format bar, drawn as the message actions' pill).",
+      "classes": [
+        "wiki-format__b"
       ]
     },
     "hidden": {
