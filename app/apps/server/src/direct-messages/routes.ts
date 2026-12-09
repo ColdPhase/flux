@@ -32,7 +32,6 @@ const WORKSPACE_DMS = '/api/v1/workspaces/:workspaceId/dms';
 const DM = `${DMS_PATH}/:dmId`;
 const id = { type: 'string', minLength: 1, maxLength: 64 } as const;
 /** The items are checked by the one normalizer (kind, UUID, distinct), which names what is wrong. */
-const references = { type: 'array', maxItems: 4, items: { type: 'object' } } as const;
 
 /**
  * `/api/v1` direct-message routes (issue #107). Handlers resolve the session on every request
@@ -100,7 +99,7 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
         type: 'object', required: ['body', 'clientMessageId'], additionalProperties: false,
         // An unsupported source must reach the core refusal instead of being silently stripped; the words may be empty only with files, which core decides.
         properties: { body: { type: 'string', maxLength: 100_000 }, clientMessageId: { type: 'string' },
-          source: { type: 'object' }, attachmentIds: { type: 'array', maxItems: 10, items: { type: 'string' } }, references },
+          source: { type: 'object' }, attachmentIds: { type: 'array', maxItems: 10, items: { type: 'string' } } },
       },
     },
   }, async (request, reply) => command(request, reply, {
@@ -139,7 +138,7 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
     schema: {
       body: {
         type: 'object', required: ['body', 'clientMessageId'], additionalProperties: false,
-        properties: { body: { type: 'string', maxLength: 100_000 }, clientMessageId: { type: 'string' }, source: { type: 'object' }, attachmentIds: { type: 'array', maxItems: 10, items: { type: 'string' } }, references },
+        properties: { body: { type: 'string', maxLength: 100_000 }, clientMessageId: { type: 'string' }, source: { type: 'object' }, attachmentIds: { type: 'array', maxItems: 10, items: { type: 'string' } } },
       },
     },
   }, async (request, reply) => command(request, reply, {

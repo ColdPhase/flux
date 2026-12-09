@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import type { DocSummary, NamedPrincipal, Page, SketchPage } from '@flux/contracts';
+import type { DocSummary, NamedPrincipal, Page } from '@flux/contracts';
 import { pool } from './support/db.js';
 import { agentConnection } from './support/mcp-actions.js';
 import { toolValue } from './support/mcp.js';
@@ -69,26 +69,4 @@ test('a doc an agent last changed names its owner in the project list while that
   // Leaving ended the grant: the admin is back in the company, and in the space once they are added again (Add me).
   await grant(f.manager, f.place.id, f.owner, 'contributor');
   assert.deepEqual((await listed()).updatedBy.projectOwner, { kind: 'human', id: f.owner.id }, 'restored access restores the scoped owner');
-});
-
-test('a project sketch an agent created names its creator with the scoped owner, drops it when access ends, and marks it "(removed)" once they leave the company', async () => {
-  const f = await scene();
-  const created = toolValue(await f.connection.tool('flux_create_map', {
-    projectId: f.place.id, runtimeSessionId: f.connection.runtimeSessionId, clientCommandId: randomUUID(),
-    peerRequestClass: 'plan', sources: [], title: 'Scoped list sketch',
-  }));
-  const sketchId = String(created.mapId);
-  const listed = async (who: Person = f.reader) => {
-    const page = expectStatus(await who.browser.request('GET', `/api/v1/workspaces/${f.ws.id}/sketches?projectId=${f.place.id}`), 200) as SketchPage;
-    const item = page.items.find((sketch) => sketch.id === sketchId);
-    assert.ok(item, 'the agent-created sketch is listed');
-    return item.createdBy;
-  };
-  assert.deepEqual(await listed(), expectedAgent(f, { kind: 'human', id: f.owner.id }), 'the authorized owner is named while the agent is in the audience');
-
-  await losesAccessThenTheCompany(f, listed);
-
-  await addMember(f.manager, f.ws.id, f.owner, 'admin');
-  await grant(f.manager, f.place.id, f.owner, 'contributor');
-  assert.deepEqual((await listed()).projectOwner, { kind: 'human', id: f.owner.id }, 'restored access restores the scoped owner');
 });

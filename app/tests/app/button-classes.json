@@ -9,8 +9,6 @@
         "wiki-menu__row",
         "wiki-menu__new",
         "wd-menu__item",
-        "sk-outline-menu__item",
-        "sk-options__action",
         "ui-cal__day",
         "spset__emoji-b",
         "lv-audio-row"
@@ -61,7 +59,6 @@
         "create__result",
         "photo-grid__open",
         "doc-file__picture",
-        "connection-labels__row",
         "pins__open"
       ]
     },
@@ -75,8 +72,7 @@
         "ask__connect",
         "assistant-cite",
         "ws-attach__more",
-        "doc-file__link",
-        "sk-outline-also__b"
+        "doc-file__link"
       ]
     },
     "chip": {
@@ -132,28 +128,6 @@
         "msg-touch__sr",
         "photo-grid__retry",
         "photo-viewer__act"
-      ]
-    },
-    "canvas": {
-      "description": "A tool of the map's canvas or its outline: the canvas has its own tool language.",
-      "classes": [
-        "sk-add",
-        "sk-edit-btn",
-        "sk-fab",
-        "sk-outline-back",
-        "sk-outline-more",
-        "sk-outline-toggle",
-        "sk-plus",
-        "sk-tool",
-        "sk-undo",
-        "sk-zoom__fit",
-        "sk-zoom__level",
-        "sk-zoom__step",
-        "sk-el",
-        "sk-dot",
-        "sk-node",
-        "sk-work",
-        "sk-outline-action"
       ]
     },
     "hidden": {

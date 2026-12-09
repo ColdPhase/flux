@@ -231,10 +231,8 @@ reaches Anthropic, and it passes when every scenario runs to its end (the mock c
 
 The scenarios (`FLUX_AI_SCENARIOS` picks them) run on each engine, Claude Code as Ada, Codex as Bogdan, pi as Celina and the Anthropic key
 as Ewa, on a seeded space with Polish threads (`app/tests/app/ai-real-model.check.ts`), with Ask me first off and on wherever it applies
-(founder direction, Hubert, 2026-11-20: "mocny test … sprawdzenie wszystkiego"): thoughts and links added to a space map that people have
-open, with Ask me first off (at once, Undo) and on (each waits, Approve) (#1555); on a map people have open, a thought renamed (Undo puts it
-back), one moved, the map renamed (the map setting an agent's tools change), a thought removed (it waits for Delete in both modes) and a task
-made from a thought, and with Ask me first on nothing changes before Approve (`mapedit`); a task made from a conversation with its title, owner
+(founder direction, Hubert, 2026-11-20: "mocny test … sprawdzenie wszystkiego"; the map's two scenarios went with the map, C-75
+#1688): a task made from a conversation with its title, owner
 and due day (Undo; one for the other person waits and Approve makes it theirs), and a due day moved on request while who the task is for stays
 (AG-8: no agent tool changes it) (`tasks`); a task given to the agent goes Doing to Done with a report, or is handed back, by its Ask me first
 switch; a task it cannot finish ends Blocked with a reason (`blocked`); a Wiki page started and its next version saved (Undo, Approve), and

@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
-import { useNavigate } from 'react-router';
 import { agentNamed, messagePreview, type ConversationMessage, type NativeWorkRow, type Project, type WorkRowProjection } from '@flux/contracts';
 import { Avatar, Icon, Kreska, StatusGlyph } from '../ui';
 import { useShellActions } from '../app/shellContext';
@@ -28,7 +27,7 @@ export function DiscussedTask({ task, row }: { task: { workId: string; title: st
 }
 
 /** A calm chip under a message for an object made from it: icon, title and a quiet state. */
-function ObjectChip({ icon, number, state, title, need, onOpen, label, objectKind, objectId, nativeRef }: { icon: 'tasks' | 'flag' | 'map'; number?: number; state: StatePiece[]; title: string; need?: boolean; onOpen: () => void; label: string; objectKind: string; objectId: string; nativeRef?: string }) {
+function ObjectChip({ icon, number, state, title, need, onOpen, label, objectKind, objectId, nativeRef }: { icon: 'tasks' | 'flag'; number?: number; state: StatePiece[]; title: string; need?: boolean; onOpen: () => void; label: string; objectKind: string; objectId: string; nativeRef?: string }) {
   return (
     <button type="button" data-work-kind={objectKind} data-work-id={objectId} data-native-ref={nativeRef} className={`ws-chip${need ? ' ws-chip--need' : ''}`} onClick={onOpen} aria-label={`${label}: ${title}`}>
       <Icon name={icon} size={14} />
@@ -116,13 +115,11 @@ export function MessageObjects({ message, projectId, preview, thread = null, thr
 }) {
   const { openDetails } = useShellActions();
   const { me } = useShellData();
-  const navigate = useNavigate();
   const shown = useContext(ShownHere);
   const cards = useContext(CardsHere);
   const counts = preview?.counts ?? { work: 0, decisions: 0 };
   const read = preview?.items ?? [];
   const total = counts.work + counts.decisions;
-  const thoughts = preview?.thoughts ?? [];
   // The discussed task, unless the task was also made from this message (then its own chip, or its card, shows it).
   const discussed = thread && !read.some((item) => item.kind === 'work' && item.id === thread.workId) ? thread : null;
   // What the conversation shows as its own card is not repeated here (#1424).
@@ -131,14 +128,11 @@ export function MessageObjects({ message, projectId, preview, thread = null, thr
   const items = read.filter((item) => !(shown?.has(shownKey(message.id, item.kind, item.id))) && !(cards && item.kind === 'work')
     && !(item.kind === 'work' && item.lifecycle?.state === 'creation_reverted'));
   const more = read.length < total;
-  if (!discussed && !items.length && !more && !thoughts.length) return null;
+  if (!discussed && !items.length && !more) return null;
   return (
     <div className="ws-attach">
       {discussed ? <DiscussedTask task={discussed} row={threadRow} /> : null}
       {items.map((item) => <ObjectChip key={`${item.kind}:${item.id}`} objectKind={item.kind} objectId={item.id} icon={item.kind === 'work' ? 'tasks' : 'flag'} number={item.kind === 'work' ? item.number : undefined} state={item.kind === 'work' ? workPieces(item, me.user.id) : decisionPieces(item)} title={item.title} need={item.kind === 'decision' && item.status === 'proposed'} label={item.kind === 'work' ? `Task #${item.number}` : 'Decision'} onOpen={() => openDetails({ kind: item.kind, id: item.id })} />)}
-      {/* CW-2: the thought made from this message, as its decisions are; it opens the map with the thought selected. */}
-      {thoughts.map((thought) => <ObjectChip key={`thought:${thought.thoughtId}`} objectKind="thought" objectId={thought.thoughtId} icon="map" title={thought.text} state={[{ text: `On the map · ${thought.sketchTitle}` }]} label="On the map"
-        onOpen={() => navigate(`/projects/${projectId}/map/${thought.sketchId}#thought-${thought.thoughtId}`)} />)}
       {more ? <button type="button" className="ws-attach__more" onClick={() => openDetails({ kind: 'overview', messageId: message.id, selection: { accountId: me.user.id, projectId, message } })}>{[counts.work ? `${counts.work} ${counts.work === 1 ? 'task' : 'tasks'}` : null, counts.decisions ? `${counts.decisions} ${counts.decisions === 1 ? 'decision' : 'decisions'}` : null].filter(Boolean).join(' · ')} · view linked objects</button> : null}
     </div>
   );

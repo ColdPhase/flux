@@ -62,7 +62,7 @@ const StageContent = lazy(async () => ({ default: (await import('../live/LiveSta
  * and ⌘K do not open on a fallback that is then replaced. It happens when the browser is idle soon after the shell is up (the first
  * screen is already painted, and the first-load contract of `test_route_chunks` is about what that screen imports), and at once on
  * the first press of anything: a pointer going down, or ⌘ or Ctrl, which is pressed a moment before the K that opens search. Inside a
- * project the code of its other views (Tasks, Map, Wiki, Agents) comes the same way, so a switch finds it here.
+ * project the code of its other views (Tasks, Wiki, Agents) comes the same way, so a switch finds it here.
  */
 const PRELOAD_AFTER_MS = 1200;
 const PRELOAD_IDLE_MS = 1000;

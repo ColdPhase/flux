@@ -33,12 +33,12 @@ type Option = { id: string; section: string } & (
  */
 interface PlaceName { label: string; side?: string; icon: IconName }
 const PROJECT_VIEW: Record<string, { side: string; icon: IconName }> = {
-  conversation: { side: 'Conversation', icon: 'chat' }, tasks: { side: 'Tasks', icon: 'tasks' }, map: { side: 'Map', icon: 'map' },
+  conversation: { side: 'Conversation', icon: 'chat' }, tasks: { side: 'Tasks', icon: 'tasks' },
   docs: { side: 'Wiki', icon: 'doc' },
 };
 const OWN_PLACE: Record<string, PlaceName> = {
   home: { label: 'Home', icon: 'home' }, 'home:tasks': { label: 'My tasks', icon: 'tasks' },
-  sketchbook: { label: 'My map', icon: 'map' }, inbox: { label: 'Inbox', icon: 'inbox' },
+  inbox: { label: 'Inbox', icon: 'inbox' },
 };
 const placeName = (name: PlaceName) => (name.side ? `${name.label} · ${name.side}` : name.label);
 

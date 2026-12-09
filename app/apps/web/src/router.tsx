@@ -12,7 +12,7 @@ import { NotFoundView } from './app/views';
 import { Home } from './app/Home';
 import { AiNotForGuests } from './ai/AiNotForGuests';
 import { projectShellLoader } from './project/data';
-import { authPages, conversationPage, docViewsPage, mapPage, tasksPage, wikiPage } from './app/viewChunks';
+import { authPages, conversationPage, docViewsPage, tasksPage, wikiPage } from './app/viewChunks';
 import {
   forgotPasswordAction,
   forgotPasswordLoader,
@@ -74,7 +74,6 @@ function ConversationCodeBoundary() {
   return <PlaceError />;
 }
 
-const sketch = secondary(async () => ({ Component: (await import('./sketch/SketchView')).SketchRoute }));
 // A page by its id alone (a citation in a message, a task's source) goes to its place in its space's Wiki, as a message by its id does.
 const material = secondary(async () => {
   const [page, data] = await Promise.all([import('./materials/MaterialView'), import('./materials/loader')]);
@@ -191,8 +190,6 @@ export const router = createBrowserRouter([
               { path: 'settings', ...secondary(async () => ({ Component: (await import('./people/SpaceSettings')).SpaceSettings })) },
               // Opening or closing a card's task (`?open=`) reads nothing of the board (#1689).
               { path: 'tasks', shouldRevalidate: ignoringOpen(), ...secondary(async () => { const page = await tasksPage(); return { Component: page.ProjectTasks, loader: page.projectTasksLoader }; }) },
-              { path: 'map', ...secondary(async () => ({ Component: (await mapPage()).ProjectMap })) },
-              { path: 'map/:sketchId', ...sketch },
               {
                 // The Wiki (#112, #869): the page, edited where it is read; its title switches pages.
                 id: 'wiki',
@@ -212,8 +209,6 @@ export const router = createBrowserRouter([
           { path: 'materials/:materialId', ...material },
           { path: 'materials/:materialId/versions/:version', ...material },
           { path: 'tasks', ...secondary(async () => ({ Component: (await import('./app/TasksView')).TasksView })) },
-          { path: 'map', ...secondary(async () => ({ Component: (await import('./sketch/MyMap')).MyMap })) },
-          { path: 'map/:sketchId', ...sketch },
           { path: 'dm', ...secondary(async () => ({ Component: (await import('./dm/DmIndex')).DmIndex })) },
           { path: 'dm/new', ...secondary(async () => ({ Component: (await import('./dm/DmIndex')).NewDm })) },
           { path: 'dm/:dmId', ...secondary(async () => { const page = await import('./dm/DmConversation'); return { Component: page.DmConversation, loader: page.dmLoader }; }) },

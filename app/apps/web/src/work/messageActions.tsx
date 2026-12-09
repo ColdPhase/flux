@@ -13,15 +13,15 @@ import { usePins } from '../pins/pins';
 // Actions on one message (F-026 S6, #867). On a computer they appear on hover and focus: Reply in thread, Create task and ⋯. On a phone
 // they are two gestures, a long press (the message menu) and a swipe right (Reply in thread), plus the same menu for keyboards and
 // screen readers (founder direction 2026-10-16 on #343). A message has no done or snooze state, so nothing swipes left.
-// The ⋯ menu is one level, in the same order everywhere: Add to map, Copy link, Copy text, Pin (or Unpin, key P), then (on your own messages)
+// The ⋯ menu is one level, in the same order everywhere: Copy link, Copy text, Pin (or Unpin, key P), then (on your own messages)
 // Edit and Delete. Copy text is on every message that has words and was not deleted (founder direction 2026-11-08). Pin is on every message
 // of a conversation the person may write in (C-74, #1615): a pin is the conversation's, so Unpin is everyone's too.
 // The phone's list starts with the two actions the computer shows beside the message, and opens as one bottom sheet with the message
 // at the top (MessageSheet, #1013): the list is this file's, so the computer's menu and the phone's sheet never differ.
 
 /**
- * A private direct-message bubble (#536, #537): reply in its thread, create a task from an excerpt, add its words to My map and copy
- * its link. Nothing else is offered, because nothing else exists for a private message.
+ * A private direct-message bubble (#536, #537): reply in its thread, create a task from an excerpt and copy its link or words. Nothing
+ * else is offered, because nothing else exists for a private message.
  */
 export interface DmActionOptions {
   kind: 'dm';
@@ -29,15 +29,13 @@ export interface DmActionOptions {
   messageId?: string;
   /** The root a reply belongs to: a reply's link opens its thread, at the reply. */
   threadRootId?: string | null;
-  /** The message text, for Add to map. */
+  /** The message text, for Copy text. */
   body: string;
   /** False when the conversation takes no new messages (a 1:1 whose other person left). */
   writable: boolean;
   /** Creating a task needs a project the person can change; the preview says so when there is none. */
   onCreateWork: () => void;
   onReply?: () => void;
-  /** Puts the words on My map. */
-  onAddToMap?: () => void;
   /** Edit and Delete, only on a message the signed-in person wrote and that is not deleted (#1006). */
   onEdit?: () => void;
   onDelete?: () => void;
@@ -56,7 +54,7 @@ export interface AgentChatActionOptions {
   part?: PinPart;
   body: string;
   writable: true;
-  onCreateWork?: undefined; onReply?: undefined; onAddToMap?: undefined; onEdit?: undefined; onDelete?: undefined; removed?: undefined;
+  onCreateWork?: undefined; onReply?: undefined; onEdit?: undefined; onDelete?: undefined; removed?: undefined;
 }
 
 export interface MessageActionOptions {
@@ -68,8 +66,6 @@ export interface MessageActionOptions {
   onCreateWork: () => void;
   /** Opens the thread beside the stream for a reply, or focuses the reply field. */
   onReply?: () => void;
-  /** Opens the project map with this message ready to become a thought. */
-  onAddToMap?: () => void;
   /** Edit and Delete, only on a message the signed-in person wrote and that is not deleted (#1006). */
   onEdit?: () => void;
   onDelete?: () => void;
@@ -99,7 +95,7 @@ const linkOf = (options: MessageActionOptions | DmActionOptions) => `${window.lo
 
 /**
  * The menu's items, in the one order: Reply in thread and Create task (only where the message has no toolbar beside it, that is on a
- * phone), then Add to map, Copy link and Copy text. The same list on every device and for every kind of message.
+ * phone), then Copy link, Copy text and Pin. The same list on every device and for every kind of message.
  */
 function useMenuItems(options: AnyActionOptions | null, touch: boolean): MenuItem[] {
   const toast = useToast();
@@ -119,12 +115,10 @@ function useMenuItems(options: AnyActionOptions | null, touch: boolean): MenuIte
   const pin: MenuItem[] = target && options.writable && pins.canPin && !options.removed && pins.place ? [{ id: 'pin', label: pinned ? 'Unpin' : 'Pin', icon: 'pin', keys: 'P', stays: true,
     run: () => pins.toggle(target.id, target.part) }] : [];
   if (options.kind === 'agent') return [...(words ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []), ...pin];
-  const { writable, onCreateWork, onReply, onAddToMap, onEdit, onDelete, removed } = options;
+  const { writable, onCreateWork, onReply, onEdit, onDelete, removed } = options;
   return [
     ...(touch && writable && onReply ? [{ id: 'reply', label: 'Reply in thread', icon: 'reply' as const, run: onReply }] : []),
     ...(touch && writable && !removed ? [{ id: 'task', label: 'Create task', icon: 'tasks' as const, run: onCreateWork }] : []),
-    // A private message goes on My map, which does not depend on the conversation taking new messages (a 1:1 whose other person left).
-    ...((writable || options.kind === 'dm') && onAddToMap && !removed ? [{ id: 'map', label: 'Add to map', icon: 'map' as const, run: onAddToMap }] : []),
     { id: 'link', label: 'Copy link', icon: 'link' as const, run: () => copyToClipboard('link', linkOf(options)), stays: true },
     // Every message a person can read, not only their own; a deleted one has no words, and a message of files alone has none to copy.
     ...(words && !removed ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []),

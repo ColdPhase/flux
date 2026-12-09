@@ -12,7 +12,8 @@ export const FOLD_AT = 3;
 /** Where a task came from, as the announcement says it. */
 export type NoticeSource =
   | { kind: 'message'; messageId: string; author: string | null }
-  | { kind: 'map' }
+  /** A thought of a map, before the map was removed (C-75): said as plain words, with nothing to open. */
+  | { kind: 'thought' }
   | { kind: 'none' }
   | { kind: 'material' }
   | { kind: 'other' };
@@ -22,7 +23,7 @@ export function noticeSource(notice: Pick<TaskCreationNotice, 'sources'>, author
   const pick = (type: ObjectRef['type']) => notice.sources.find((source) => source.type === type);
   const message = pick('message');
   if (message) return { kind: 'message', messageId: message.id, author: authorOf(message.id) };
-  if (pick('thought') || pick('sketch')) return { kind: 'map' };
+  if (pick('thought') || pick('sketch')) return { kind: 'thought' };
   if (pick('material')) return { kind: 'material' };
   // No source is not "made in Tasks": a task typed in the conversation or sent through the API has none either.
   return notice.sources.length ? { kind: 'other' } : { kind: 'none' };
@@ -47,16 +48,16 @@ export function messageOf(author: string, actor?: { name: string; mine: boolean 
 export function sourcePhrase(source: NoticeSource, actor?: { name: string; mine: boolean }): { lead: string; link?: string } {
   switch (source.kind) {
     case 'message': return source.author ? { lead: 'created a task from', link: messageOf(source.author, actor) } : { lead: 'created a task from', link: 'a message' };
-    case 'map': return { lead: 'created a task from the map' };
+    case 'thought': return { lead: 'created a task from a thought' };
     case 'material': return { lead: 'created a task from a source' };
     default: return { lead: 'created a task' };
   }
 }
 
 /**
- * Plain words for the folded line, each person named once (persona round 6): "Ada created 2 tasks, Claude Code created a task from the map",
- * "Stefan Nowak created 2 tasks and updated a task". Where every task of a person came from one place it is said ("from a message", "from the
- * map"); tasks from several places are only counted.
+ * Plain words for the folded line, each person named once (persona round 6): "Ada created 2 tasks, Claude Code created a task from a message",
+ * "Stefan Nowak created 2 tasks and updated a task". Where every task of a person came from one place it is said ("from a message", "from a
+ * source"); tasks from several places are only counted.
  */
 export function foldSummary(notices: TaskCreationNotice[], authorOf: (messageId: string) => string | null, nameOf: (notice: TaskCreationNotice) => string): string {
   const people = new Map<string, { name: string; created: number; wheres: Set<string>; messages: Set<string>; updated: Set<string> }>();
@@ -68,7 +69,7 @@ export function foldSummary(notices: TaskCreationNotice[], authorOf: (messageId:
     if (notice.kind === 'task.blocked' || notice.kind === 'task.unblocked' || notice.kind === 'task.resumed') { person.updated.add(notice.workId); continue; }
     const source = noticeSource(notice, authorOf);
     person.created += 1;
-    person.wheres.add(source.kind === 'map' ? ' from the map' : source.kind === 'message' ? '\0message' : source.kind === 'material' ? ' from a source' : '');
+    person.wheres.add(source.kind === 'message' ? '\0message' : source.kind === 'material' ? ' from a source' : '');
     if (source.kind === 'message') person.messages.add(source.messageId);
   }
   const count = (n: number) => (n === 1 ? 'a task' : `${n} tasks`);

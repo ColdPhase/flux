@@ -37,8 +37,8 @@ LARGE = {"width": 1920, "height": 1080}
 WIDE = {"width": 2560, "height": 1440}
 TABLET = {"width": 820, "height": 1180}
 PHONES = ({"width": 390, "height": 844}, {"width": 375, "height": 667})
-VIEWS = ("", "/map", "/tasks", "/docs")
-VIEW_NAMES = ("Conversation", "Map", "Tasks", "Wiki")
+VIEWS = ("", "/tasks", "/docs")
+VIEW_NAMES = ("Conversation", "Tasks", "Wiki")
 PEOPLE = re.compile("who can see this space$")
 SETTLED = "() => document.getAnimations().every((a) => a.playState !== 'running')"
 
@@ -355,7 +355,7 @@ class SpokojLayout(unittest.TestCase):
         rail = page.locator(".side--rail")
         expect(rail).to_be_visible()
         names = rail.locator("a, button").evaluate_all("els => els.map(el => el.getAttribute('aria-label') || el.getAttribute('title'))")
-        order = ["Expand sidebar", "New", "Search", "Home", "Inbox", "My tasks", "My map", "Community garden sensors", "Messages", "Kai Spokoj", "Ada Spokoj, Settings"]
+        order = ["Expand sidebar", "New", "Search", "Home", "Inbox", "My tasks", "Community garden sensors", "Messages", "Kai Spokoj", "Ada Spokoj, Settings"]
         positions = [next((index for index, name in enumerate(names) if name and name.startswith(item)), -1) for item in order]
         self.assertTrue(all(position >= 0 for position in positions), names)
         self.assertEqual(positions, sorted(positions), f"the sidebar's order, the account (the one way to Settings, #1419) last: {names}")
@@ -567,10 +567,10 @@ class SpokojLayout(unittest.TestCase):
         self.goto_view(page, "")
         header = page.locator("header.top")
         links = header.get_by_role("navigation", name="Space views").get_by_role("tab")
-        widths = [self.box(links.nth(index))["width"] for index in range(4)]
+        widths = [self.box(links.nth(index))["width"] for index in range(3)]
         # Underline tabs (#1239): left-aligned, each as wide as its word plus 22 px, side by side; "Conversation" is the widest.
         self.assertGreater(widths[0], widths[2] + 20, f"each tab is as wide as its word: {widths}")
-        for index in range(4):
+        for index in range(3):
             self.assertGreaterEqual(widths[index], 44, f"a tab is at least 44 px wide: {widths}")
             word = links.nth(index).locator(".ui-tabs__label").evaluate("el => el.getBoundingClientRect().width")
             self.assertAlmostEqual(widths[index], word + 22, delta=1.5, msg=f"22 px between words: {widths}")
@@ -583,7 +583,7 @@ class SpokojLayout(unittest.TestCase):
         self.assertEqual([round(width) for width in compact], [round(width) for width in widths], f"the tablet's tabs are the computer's: {compact}")
 
     def header_places(self, page: Page) -> dict:
-        """Where the header's items are, by accessible name, in the state the page is in: the four views, the people and More (Call only with a media server)."""
+        """Where the header's items are, by accessible name, in the state the page is in: the three views, the people and More (Call only with a media server)."""
         header = page.locator("header.top")
         places = {name: self.box(header.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile(f"^{name}"))) for name in VIEW_NAMES}
         places["name"] = self.box(header.locator(".top__title"))

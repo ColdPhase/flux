@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import type { CreatedThought, Decision, Doc, GithubPullFacts, Sketch, Thought, WorkItem } from '@flux/contracts';
+import type { Decision, Doc, GithubPullFacts, WorkItem } from '@flux/contracts';
 import { NotFoundError, type GithubProvider, type Principal } from '@flux/core';
 import { createGithubUseCases } from '../../apps/server/src/github/adapters.js';
 import { nativeWorkInTransaction, workUseCases } from '../../apps/server/src/work/adapters.js';
@@ -12,7 +12,7 @@ import { backendPid, barrier, waitUntilBlockedBy } from './support/locks.js';
 import { upload } from './support/project-erasure-scene.js';
 
 // What counts as use of a task for the Undo of an unused AI-created task (#394, #238): a decision about it, a pull request or a published file does, an edit of a doc
-// or a thought it cites does not (#553). The turn limit of an agent in the task's discussion does not depend on any of this (#868).
+// it cites does not (#553). The turn limit of an agent in the task's discussion does not depend on any of this (#868).
 type Scene = Awaited<ReturnType<typeof actionScene>>;
 
 async function unusedAiTask(f: Scene, command: Record<string, unknown>) {
@@ -57,26 +57,6 @@ test('editing a doc an unused AI-created task links to keeps Undo; a decision ab
   assert.equal(used.undo?.eligible, false);
   assert.equal(used.undo?.reason, 'task_used');
   assert.equal((await undoRequest(f, item)).status, 409);
-});
-
-test('editing a thought an unused AI-created task links to keeps Undo; a decision about the task still ends it (#553)', async () => {
-  const f = await actionScene(pool);
-  const map = expect(await f.owner.request('POST', `/api/v1/workspaces/${f.workspaceId}/sketches`,
-    { body: { title: 'Canonical source map', scope: 'project', projectId: f.projectId } }), 201) as unknown as Sketch;
-  let thought = (expect(await f.owner.request('POST', `/api/v1/sketches/${map.id}/thoughts`,
-    { body: { id: randomUUID(), text: 'Initial task source', x: 20, y: 20 }, headers: { 'idempotency-key': randomUUID() } }), 201) as unknown as CreatedThought).thought;
-  const item = await unusedAiTask(f, { title: 'Unused thought-linked task', sources: [{ type: 'thought', id: thought.id }] });
-  assert.deepEqual(await state(f, item), eligible);
-  thought = expect(await f.owner.request('PATCH', `/api/v1/sketches/${map.id}/thoughts/${thought.id}`,
-    { body: { text: 'A genuinely new measured result' }, headers: { 'if-match': `"${thought.version}"`, 'idempotency-key': randomUUID() } }), 200) as unknown as Thought;
-  assert.deepEqual(await state(f, item), eligible, 'a linked thought edit is not use of the task');
-  toolValue(await f.tool('flux_update_thought', { projectId: f.projectId, runtimeSessionId: f.runtimeSessionId, clientCommandId: randomUUID(), peerRequestClass: 'execute',
-    sources: [], mapId: map.id, thoughtId: thought.id, expectedVersion: thought.version, changes: { text: 'Native content progress' } }));
-  assert.deepEqual(await state(f, item), eligible);
-  expect(await decide(f, item), 201);
-  const used = await state(f, item);
-  assert.ok(used.used);
-  assert.equal(used.undo?.reason, 'task_used');
 });
 
 /**

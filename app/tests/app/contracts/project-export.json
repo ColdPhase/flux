@@ -939,52 +939,93 @@
       },
       "files": {
         "items": {
-          "additionalProperties": false,
-          "properties": {
-            "conversationId": {
-              "minLength": 1,
-              "type": "string"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "conversationId",
+                "id",
+                "messageId",
+                "name",
+                "path",
+                "position",
+                "sha256",
+                "size"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "messageId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "conversationId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "position": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^files/[0-9a-f-]+$"
+                }
+              }
             },
-            "id": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "messageId": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "name": {
-              "type": "string"
-            },
-            "path": {
-              "pattern": "^files/[0-9a-f-]+$",
-              "type": "string"
-            },
-            "position": {
-              "maximum": 9,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "sha256": {
-              "pattern": "^[0-9a-f]{64}$",
-              "type": "string"
-            },
-            "size": {
-              "minimum": 1,
-              "type": "integer"
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "docId",
+                "id",
+                "name",
+                "path",
+                "sha256",
+                "size"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "docId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^files/[0-9a-f-]+$"
+                }
+              }
             }
-          },
-          "required": [
-            "conversationId",
-            "id",
-            "messageId",
-            "name",
-            "path",
-            "position",
-            "sha256",
-            "size"
-          ],
-          "type": "object"
+          ]
         },
         "type": "array"
       },

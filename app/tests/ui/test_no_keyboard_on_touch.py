@@ -6,8 +6,6 @@ and menu of the app and asserts after each one that `document.activeElement` is 
 panel, Create with each of its tabs, Search, the message actions sheet, a Settings page, an agent's chat, sign-in. The write-now actions are
 checked the other way: Reply in thread and Edit put the cursor in the field, and a tap on a field focuses it.
 
-Map drafts (the map's "+ Thought" and the dot) are write-now actions of the map; the race of their focus is #1554 and is not part of this sweep.
-
 Runs through scripts/check_ui.sh; FLUX_UI_BROWSER selects the engine.
 """
 
@@ -84,9 +82,9 @@ class NoKeyboardOnTouch(unittest.TestCase):
         project = f"/projects/{self.ids['project']}"
         routes = [
             ("/", "Home"), ("/projects", "Spaces"), (project, "a space's conversation"), (f"{project}/conversations/{self.ids['conversation']}", "a thread"),
-            (f"{project}/tasks", "the space's Tasks"), (f"{project}/map", "the space's Map"), (f"{project}/docs", "the space's Wiki"),
+            (f"{project}/tasks", "the space's Tasks"), (f"{project}/docs", "the space's Wiki"),
             (f"{project}/settings", "Space settings"), (f"{project}?open=work:{self.ids['task']}", "a task's panel"),
-            (f"{project}?open=decision:{self.ids['decision']}", "a decision's panel"), ("/tasks", "My tasks"), ("/map", "My map"),
+            (f"{project}?open=decision:{self.ids['decision']}", "a decision's panel"), ("/tasks", "My tasks"),
             ("/dm", "Messages"), ("/dm/new", "New message"), (f"/dm/{self.ids['dm']}", "a direct message"), ("/inbox", "the Inbox"),
             (f"/agents/{self.ids['agent']}", "an agent's chat"), (f"/settings/agents/{self.ids['agent']}", "an agent's page"),
             ("/settings", "Settings"), ("/settings/appearance", "Appearance"), ("/settings/account", "Account"), ("/settings/company", "Company"),
@@ -107,10 +105,10 @@ class NoKeyboardOnTouch(unittest.TestCase):
         page = self.phone()
         self.visit(page, "/projects", "Spaces")
         page.get_by_role("button", name="Create", exact=True).click()
-        create = page.get_by_role("dialog", name=re.compile(r"^New (task|thought|decision|page|space)$"))
+        create = page.get_by_role("dialog", name=re.compile(r"^New (task|decision|page|space)$"))
         expect(create).to_be_visible()
         self.calm(page, "the Create window opened on Task")
-        for tab in ("Thought", "Decision", "Page", "Task"):
+        for tab in ("Decision", "Page", "Task"):
             create.get_by_role("tablist", name="Create").get_by_role("tab", name=tab, exact=True).click()
             expect(create.get_by_role("tab", name=tab, exact=True)).to_have_attribute("aria-selected", "true")
             self.calm(page, f"the Create window's {tab} tab", 600)

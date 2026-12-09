@@ -252,15 +252,10 @@ async function sendInTransaction(tx: Tx, principal: Principal, conversation: Con
     return { message: message({ ...existing, files: (await fileRows(tx).messageFiles([existing.id])).get(existing.id), references: cards.get(existing.id) }, names), inserted: false };
   }
   await sourceExists(conversation.projectId, input.source, tx);
-  // The sender must be able to read what the message cites, now, in this workspace (#469).
-  const references = messageReferences(tx);
-  await references.assertReadable(principal, conversation.workspaceId, input.references);
   // The one append (C-51): in a task's discussion an agent's sixth message in a row waits for a person, whatever tool sent it.
   const inserted = await appendMessage(taskDiscussionRows(tx), conversation, author, { ...input, files });
-  await references.save({ kind: 'project', id: inserted.id }, conversation.workspaceId, input.references);
   if(files?.length)await taskDiscussionRows(tx).publishFiles(conversation,inserted.id,retained??await taskUseRows(tx).lockPrepared([]));
-  const cards = await references.cards(principal, { kind: 'project', workspaceId: conversation.workspaceId }, [inserted.id]);
-  return { message: message({ ...inserted, references: cards.get(inserted.id) }, names), inserted: true };
+  return { message: message(inserted, names), inserted: true };
 }
 
 export function conversationStore(db: Database, options: ConversationStoreOptions = {}) {

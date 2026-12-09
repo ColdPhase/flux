@@ -9,9 +9,6 @@
 .pending-view__row + .pending-view__row { border-top: 1px solid var(--line); }
 .pending-view__row i { flex: none; width: 18px; height: 18px; border-radius: 50%; }
 .pending-view__row span { flex: 1; }
-.pending-view__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; max-width: calc(var(--col) + 220px); margin: 0 auto; padding: 20px 24px; }
-.pending-view__card { display: grid; align-content: center; gap: 12px; height: 132px; padding: 0 18px; border-radius: var(--r-card); background: var(--sub); }
-.pending-view__card b { background: var(--hov); }
 /* Tasks (#902): the control row and the four columns, as the board lays them out; a narrow board's columns run on sideways. */
 .pending-view__tasks { height: 100%; container: pending-tasks / inline-size; }
 .pending-view__bar { display: flex; align-items: center; gap: 10px; padding: 16px var(--space-page, 24px) 0; }
@@ -33,10 +30,10 @@
 .pending-view__title { height: 26px; width: 40%; margin: 14px 0 10px; }
 @media (max-width: 640px) {
   .pending-view__page { padding: 26px 20px; }
-  .pending-view__list, .pending-view__cards { padding: 16px; }
+  .pending-view__list { padding: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root .pending-view__list, :root .pending-view__cards, :root .pending-view__wiki, :root .pending-view__tasks { animation: opening-pulse var(--dur-loop) var(--ease-loop) infinite; }
+  :root .pending-view__list, :root .pending-view__wiki, :root .pending-view__tasks { animation: opening-pulse var(--dur-loop) var(--ease-loop) infinite; }
 }
 /* The thread's panel while the thread's reads are out: the panel's earlier content stays mounted (it names itself for "‹ back") but is not shown.
    Two classes, so it outranks a content's own `display` (a task's `.wd--task` is a flex column that loads later and would otherwise stay on screen). */

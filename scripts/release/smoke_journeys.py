@@ -9,14 +9,16 @@ company has after some use, each kind in a place of its own so that smoke_data's
 * a space with a thread of three people that mentions and asks, a message to edit and one to delete;
 * files of each kind in one message: a PDF with text, a scanned PDF (a picture of Polish text, no text layer), a picture with text, a CSV,
   a DOCX and a short video; a PDF in the 1:1 direct message and a DOCX in a new group conversation;
-* a map with thoughts and a link, tasks in every status with owners, due dates and a discussion, a Wiki page with two versions, on v0.2.1 a
-  saved source (a "material" with its link: #1508's migration 0107 makes it a Wiki page, and from v0.2.2 on none can be saved), a proposed decision with a discussion and an accepted one;
+* a map with thoughts and a link (on a release that has the map), tasks in every status with owners, due dates and a discussion, a Wiki
+  page with two versions, on v0.2.1 a saved source (a "material" with its link: #1508's migration 0107 makes it a Wiki page, and from v0.2.2
+  on none can be saved), a proposed decision with a discussion and an accepted one;
 * the Inbox items those messages make, a schedule of the agent (switched off), a file and a message in the encrypted space;
 * a member who wrote in the space and a direct message and was then removed from the company.
 
 `exercise` runs on the UPGRADED instance and uses each of those old rows: it reads, replies to, edits and deletes old messages, opens the old
 thread and direct messages and downloads every old file byte for byte, searches for the words of old messages, pages and files (and, with
---ocr, for a word of the old scan and picture once OCR has read them), adds a thought and a link to the old map, moves every old task through
+--ocr, for a word of the old scan and picture once OCR has read them), checks that the old map is kept and no route serves it any more (C-75,
+#1688: its rows stay for a returning map module), moves every old task through
 its statuses, saves a new version of the old page, opens the old source and its link, accepts the old decision, resolves the old Inbox items,
 fires the old schedule by Run now and by its clock on the provider mock, unlocks the encrypted space and reads its old file, and checks that
 the guest still sees only their space, that the removed member is still out, and that a new mention in an old thread still reaches the Inbox.
@@ -44,7 +46,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke_data import ANSWER, VIDEO_CLIP, Client, await_run, new_id  # noqa: E402
+from smoke_data import ANSWER, VIDEO_CLIP, Client, await_run, has_map, new_id  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OCR_FIXTURES = ROOT / "app" / "tests" / "app" / "fixtures" / "ocr"
@@ -247,12 +249,20 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
     rita_c.expect("POST", f"/api/v1/dms/{rita_dm['id']}/messages", {"body": f"journeyritadm{tag} before I go", "clientMessageId": new_id()})
     s["rita_dm"] = rita_dm["id"]
 
-    # A map: two thoughts and a link.
-    sketch = owner.expect("POST", f"/api/v1/workspaces/{company}/sketches", {"title": f"Journey map {tag}", "scope": "project", "projectId": sid})
-    seedling = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Seedlings", "x": 10, "y": 10})["thought"]
-    light = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Light", "x": 240, "y": 10, "linkFrom": {"thoughtId": seedling["id"], "label": "need"}})["thought"]
-    owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Frost", "x": 240, "y": 140})
-    s["map"] = {"id": sketch["id"], "thoughts": sorted(["Seedlings", "Light", "Frost"]), "links": 1}
+    # A map: two thoughts and a link, where the release still has the map (C-75 removed it after v0.2.2).
+    if has_map(owner, company):
+        sketch = owner.expect("POST", f"/api/v1/workspaces/{company}/sketches", {"title": f"Journey map {tag}", "scope": "project", "projectId": sid})
+        seedling = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Seedlings", "x": 10, "y": 10})["thought"]
+        owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Light", "x": 240, "y": 10, "linkFrom": {"thoughtId": seedling["id"], "label": "need"}})
+        owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Frost", "x": 240, "y": 140})
+        s["map"] = {"id": sketch["id"], "thoughts": sorted(["Seedlings", "Light", "Frost"]), "links": 1}
+        # A second map of seventeen thoughts (twenty with the first map's) and three tasks made from thoughts: the upgrade must keep two maps,
+        # twenty thoughts and three task-thought links (C-75, #1688; smoke_artifacts.sh counts them before and after).
+        second_map = owner.expect("POST", f"/api/v1/workspaces/{company}/sketches", {"title": f"Journey map two {tag}", "scope": "project", "projectId": sid})
+        thought_ids = [owner.expect("POST", f"/api/v1/sketches/{second_map['id']}/thoughts", {"text": f"Journey thought {number} {tag}", "x": number * 30, "y": 300})["thought"]["id"]
+                       for number in range(17)]
+        for number in range(3):
+            owner.expect("POST", f"/api/v1/projects/{sid}/work", {"title": f"journeymaptask{number}{tag}", "sources": [{"type": "thought", "id": thought_ids[number]}]})
 
     # Tasks in every status, with owners, due dates and a discussion.
     tasks = {}
@@ -508,18 +518,20 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
     r.run("OCR backfill: search finds a word in the old scan", ocr_search)
 
     def maps() -> str:
+        # C-75 (#1688): the map was removed, its rows kept. Where the release still has it (the previous one), the old map reads as written.
+        if not s.get("map"):
+            return "SKIP no map was seeded: the seeding release had no map"
+        if not has_map(owner, company):
+            status = owner.status("GET", f"/api/v1/sketches/{s['map']['id']}")
+            if status != 404:
+                raise RuntimeError(f"a removed map's route answered {status}")
+            return "old map kept; no route serves it since C-75 (its rows stay for a returning map module)"
         sketch = owner.expect("GET", f"/api/v1/sketches/{s['map']['id']}")
-        texts = {t["id"]: t["text"] for t in sketch["thoughts"]}
-        if sorted(texts.values()) != s["map"]["thoughts"] or len(sketch["links"]) != s["map"]["links"]:
-            raise RuntimeError(f"the old map reads {sorted(texts.values())!r} with {len(sketch['links'])} links")
-        ids = {text: tid for tid, text in texts.items()}
-        owner.expect("POST", f"/api/v1/sketches/{s['map']['id']}/thoughts", {"text": f"Water {after}", "x": 10, "y": 200, "linkFrom": {"thoughtId": ids["Seedlings"], "label": "need"}})
-        owner.expect("POST", f"/api/v1/sketches/{s['map']['id']}/links", {"fromId": ids["Light"], "toId": ids["Frost"], "label": "against"})
-        again = owner.expect("GET", f"/api/v1/sketches/{s['map']['id']}")
-        if len(again["thoughts"]) != 4 or len(again["links"]) != 3:
-            raise RuntimeError(f"the old map has {len(again['thoughts'])} thoughts and {len(again['links'])} links after adding")
-        return "old map opened; a thought linked from an old one and a link between two old ones added"
-    r.run("Old map: open, add thought and link", maps)
+        texts = sorted(t["text"] for t in sketch["thoughts"])
+        if texts != s["map"]["thoughts"] or len(sketch["links"]) != s["map"]["links"]:
+            raise RuntimeError(f"the old map reads {texts!r} with {len(sketch['links'])} links")
+        return "old map opened as it was written"
+    r.run("Old map: kept", maps)
 
     def tasks() -> str:
         moves = {"open": ["in_progress", "blocked", "done"], "in_progress": ["blocked", "done", "open"], "blocked": ["in_progress", "done"], "done": ["open", "in_progress"]}
@@ -767,6 +779,8 @@ def real(origin: str, email: str, password: str, report_file: Path | None) -> in
         for w in workspaces:
             if (w.get("encryption") or {}).get("state") == "locked":
                 continue
+            if not has_map(me, w["id"]):
+                return "SKIP this release has no map (C-75): the old maps are kept, not read"
             listed = {sk["id"] for sk in me.all(f"/api/v1/workspaces/{w['id']}/sketches?scope=private")}
             for p in spaces:
                 if p["_ws"] == w["id"]:

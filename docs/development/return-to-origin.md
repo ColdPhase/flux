@@ -149,7 +149,7 @@ older message (read back through the older pages) with newer ones below. Browser
 with `go_back`; Alt+← and the phone gesture are the same router POP and are not separately scripted.
 
 `app/tests/ui/test_phone_back.py` (Chromium, 390 × 844 with touch): Back closes the message actions sheet and the Create window and
-the next Back leaves the space; a sheet closed with its own control leaves no dead Back; switching Conversation, Tasks, Map and Wiki adds no
+the next Back leaves the space; a sheet closed with its own control leaves no dead Back; switching Conversation, Tasks and Wiki adds no
 entry and Back leaves the space (the computer's browser Back too).
 
 Not decided here and left as it was: restoring scroll inside every nested scroller (the Map canvas, the live editor),

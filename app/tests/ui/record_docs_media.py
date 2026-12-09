@@ -202,17 +202,7 @@ def highlights(browser: Browser, ids: dict) -> None:
     shoot(page, "highlight-home", rect(396, 30, 888, 470))
     window.close()
 
-    # 3. The Map: the space's thoughts, linked.
-    window = context(browser)
-    page = window.new_page()
-    page.goto(f"/projects/{project}/map")
-    page.get_by_role("link", name=re.compile("^Where the sensors go")).click()
-    expect(page.get_by_text("Gateway on the shed roof").first).to_be_visible()
-    page.mouse.click(700, 640)  # the last thought made is selected; the picture shows the Map at rest
-    shoot(page, "highlight-map", rect(256, 8, 760, 500))
-    window.close()
-
-    # 4. The Wiki: a page of the space, edited where it is read.
+    # 3. The Wiki: a page of the space, edited where it is read.
     window = context(browser)
     page = window.new_page()
     page.goto(f"/projects/{project}/docs/{ids['wiki']}")
@@ -220,7 +210,7 @@ def highlights(browser: Browser, ids: dict) -> None:
     shoot(page, "highlight-wiki", rect(456, 84, 760, 560))
     window.close()
 
-    # 5. The phone: the space's conversation with its marks, and the "+" that makes anything.
+    # 4. The phone: the space's conversation with its marks, and the "+" that makes anything.
     window = context(browser, phone=True)
     page = window.new_page()
     page.goto(f"/projects/{project}")

@@ -222,7 +222,7 @@ class HomeNewMessages(unittest.TestCase):
             page.goto("/")
             expect(self.news(page)).to_be_visible()
             expect(self.rows(page)).to_have_count(5)
-            # My tasks and My map keep their place under the waiting items; New messages follows them.
+            # My tasks keeps its place under the waiting items; New messages follows it.
             order = page.evaluate("""() => [...document.querySelectorAll('.home > section, .home > ul')].map((s) => (s.classList.contains('home__places') ? 'home__places' : s.classList[0]))""")
             self.assertLess(order.index("home__places"), order.index("home__news"))
             overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")

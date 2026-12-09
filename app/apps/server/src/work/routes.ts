@@ -45,7 +45,7 @@ const principalRef = { type: ['object', 'null'], required: ['kind', 'id'], addit
 const waitingOn = { type: ['object', 'null'], required: ['kind', 'id'], additionalProperties: false,
   properties: { kind: { type: 'string', enum: ['decision', 'task'] }, id: { type: 'string', minLength: 1 } } } as const;
 const objectRef = { type: 'object', required: ['type', 'id'], additionalProperties: false,
-  properties: { type: { type: 'string', enum: ['message', 'thought', 'material', 'work', 'decision', 'doc', 'sketch'] }, id: { type: 'string' }, version: { type: 'integer' } } } as const;
+  properties: { type: { type: 'string', enum: ['message', 'material', 'work', 'decision', 'doc'] }, id: { type: 'string' }, version: { type: 'integer' } } } as const;
 const refs = { type: 'array', maxItems: WORK_LIMITS.links, items: objectRef } as const;
 const ids = { type: 'array', maxItems: WORK_LIMITS.links, items: { type: 'string' } } as const;
 const status = { type: 'string', enum: [...WORK_STATUSES] } as const;
@@ -115,7 +115,6 @@ export async function workRoutes(app: FastifyInstance, { db, sessions, storage }
     }, schema: { body: { type: 'object', required: ['body', 'clientMessageId'], additionalProperties: false,
       properties: { body: { type: 'string', minLength: 0, maxLength: 100_000 }, attachmentIds: { type: 'array', maxItems: 10, items: { type: 'string' } }, clientMessageId: { type: 'string' },
         kind: { type: 'string', enum: ['text', 'handoff'] },
-        references: { type: 'array', maxItems: 4, items: { type: 'object' } },
         source: { type: 'object', required: ['materialId', 'version'], additionalProperties: false,
           properties: { materialId: { type: 'string' }, version: { type: 'integer' } } } } } } },
     async (request, reply) => reply.code(201).send(await discussion.contribute(await principal(request), request.params.workId, request.body)));

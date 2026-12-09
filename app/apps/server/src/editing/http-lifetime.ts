@@ -13,7 +13,7 @@ export function editingHTTPLifetime(raw: ServerResponse, budget: EditingOutputBu
   let releaseOwner = () => {}, charged = false;
   const retained: (() => void)[] = [];
   let workSettled = false, disposed = false;
-  // Ordinary roomless map requests observe terminal transport immediately but
+  // Ordinary roomless requests observe terminal transport immediately but
   // have no protected live representation. A retained/new room acquires this
   // charge synchronously before its first protected input or admission.
   function protect() {

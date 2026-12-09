@@ -103,13 +103,11 @@ export function createDatabase(connectionString: string, connectTimeoutMs = data
 export * from './repositories/push.js';
 export { inviteNoticeRows } from './repositories/invite-notices.js';
 export * from './repositories/stream.js';
-export * from './repositories/sketches.js';
 export * from './repositories/work.js';
 export * from './repositories/work-read-keys.js';
 export * from './repositories/work-read-visibility.js';
 export * from './repositories/work-read-objects.js';
 export * from './repositories/work-read-references.js';
-export * from './repositories/work-read-thoughts.js';
 export * from './repositories/work-read-summary.js';
 export * from './repositories/work-read-associations.js';
 export * from './repositories/task-graph.js';
@@ -222,7 +220,6 @@ export * from './repositories/agent-playbook.js';
 export * from './repositories/live-editing.js';
 export * from './editing-transactions.js';
 
-export * from './repositories/live-map.js';
 
 export * from './repositories/files.js';
 export * from './repositories/message-references.js';

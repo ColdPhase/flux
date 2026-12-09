@@ -356,7 +356,7 @@ describe('the check of an address, after the review of #1134 (#1136)', () => {
       now: new Date('2026-11-08T09:02:00Z'), timeZone: 'Europe/Warsaw', place: { kind: 'chat' }, task: null, scheduleTitle: null,
       agent: { name: 'Assistant', instructions: 'Answer briefly. Use metric units.', memory: ['The north barrel is the reference barrel.'] },
       prompt: 'Find a general knowledge quiz for Friday, and remind me what the language of the contract is', requestedAt: new Date('2026-11-08T09:01:30Z'),
-      messages: [], leftOut: false, turns: [{ prompt: 'remember that the lamp is blue', answer: 'Saved: the lamp is blue.' }], earlier: null, thought: null };
+      messages: [], leftOut: false, turns: [{ prompt: 'remember that the lamp is blue', answer: 'Saved: the lamp is blue.' }], earlier: null };
     const rules = runtimeBrief(input);
     for (const flux of ['general knowledge', 'the language of', '2026-11-08']) assert.ok(rules.includes(flux), `the brief says "${flux}"`);
     const index = await privateTextIndex([keptPrivateText(briefPrivateText({ ...input, prompt: 'What is blocked?' })),

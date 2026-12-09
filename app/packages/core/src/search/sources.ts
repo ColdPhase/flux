@@ -1,4 +1,4 @@
-import { UNTITLED_SKETCH, type SearchFilterType, type SearchKind, type SearchPlace, type SearchTarget } from '@flux/contracts';
+import { type SearchFilterType, type SearchKind, type SearchPlace, type SearchTarget } from '@flux/contracts';
 import type { SearchAudienceType, SearchRow } from './ports.js';
 
 /**
@@ -10,7 +10,7 @@ import type { SearchAudienceType, SearchRow } from './ports.js';
 export interface SearchSource {
   filter: SearchFilterType;
   audience: SearchAudienceType;
-  /** Messages and thoughts show their matching text as the main line. */
+  /** Messages show their matching text as the main line. */
   textIsTitle: boolean;
   label(row: SearchRow): string;
   target(row: SearchRow): SearchTarget;
@@ -30,7 +30,6 @@ function docLabel(row: SearchRow) {
   return version >= current ? 'Wiki page' : `Wiki page · version ${version} of ${current}`;
 }
 
-const quote = (text: string) => `“${text}”`;
 
 function inProject(row: SearchRow) {
   return row.projectId ?? '';
@@ -75,17 +74,6 @@ export const SEARCH_SOURCES: Record<SearchKind, SearchSource> = {
     filter: 'decision', audience: 'project', textIsTitle: false, label: (row) => DECISION_STATUS[row.status ?? ''] ?? 'Decision',
     target: (row) => ({ type: 'decision', projectId: inProject(row), id: row.objectId }),
   },
-  sketch: {
-    filter: 'sketch', audience: 'sketch', textIsTitle: false, label: (row) => (row.status === 'private' ? 'My map' : 'Map'),
-    target: (row) => ({ type: 'sketch', sketchId: row.objectId }),
-  },
-  thought: {
-    filter: 'sketch', audience: 'sketch', textIsTitle: true,
-    // A map nobody named is not named in a result (round 14 new h: every result read "Thought on the map “Untitled map”"): the space beside
-    // it already says where it is.
-    label: (row) => (row.sketchTitle && row.sketchTitle.trim() !== UNTITLED_SKETCH ? `Thought on the map ${quote(row.sketchTitle)}` : 'Thought on the map'),
-    target: (row) => ({ type: 'thought', sketchId: row.parentId ?? '', thoughtId: row.objectId }),
-  },
   person: {
     filter: 'person', audience: 'members', textIsTitle: false,
     label: (row) => (row.status === 'guest' ? 'Person · Guest' : 'Person'),
@@ -106,5 +94,5 @@ export function searchPlaceOf(row: SearchRow): SearchPlace {
   if (row.kind === 'person') return { type: 'workspace', id: row.workspaceId, name: row.workspaceName ?? '' };
   // The project is named only when it is itself visible to the reader (the rows check it).
   if (row.projectId && row.projectName !== null) return { type: 'project', id: row.projectId, name: row.projectName };
-  return { type: 'private' };
+  return { type: 'workspace', id: row.workspaceId, name: row.workspaceName ?? '' };
 }

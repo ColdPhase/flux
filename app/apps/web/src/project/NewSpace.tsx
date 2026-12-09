@@ -18,7 +18,7 @@ import { focusOnOpen } from '../ui/focusField';
 /**
  * A new space in one window (F-037, #874, S20): its name, the people (chosen from the company), an AI switch that starts on, an Encrypted
  * switch that starts off, and Create space. You are its admin. There are no templates and no goal: every space starts with Conversation,
- * Tasks, Map and Wiki. Every way in (New › Space, Home, the Spaces list, the phone's plus) opens this one form.
+ * Tasks and Wiki. Every way in (New › Space, Home, the Spaces list, the phone's plus) opens this one form.
  *
  * Encrypted is chosen here and never later (F-030, C-24). Turned on, the space has no AI, and the window asks for the creator's unlock
  * password (twice) and for the recovery code to be downloaded before Create: the browser makes the code, the person keeps the file, and

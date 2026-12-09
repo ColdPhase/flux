@@ -2,7 +2,7 @@
 
 Home is a date and a greeting, "Waiting for you" (the top three of the Inbox, every decision folded into one row, with
 the same count and the way to the whole Inbox) and "Continue where you left off"; every row is a link that ends in an
-arrow, and nothing on Home acts. On a phone the rows "My tasks (N)" and "My map" follow the waiting items and a working
+arrow, and nothing on Home acts. On a phone the row "My tasks (N)" follows the waiting items (My map went with C-75) and a working
 agent shows with Stop. There is no spaces card, no footer links, no key hints and no assistant banner. Checked at 1440x900
 and 390x844 (touch), light and dark, against the API. Screenshots (home-final-*.png) go to FLUX_UI_SCREENSHOTS when set.
 """
@@ -155,7 +155,7 @@ class HomeFinal(unittest.TestCase):
         # Home has no Details: a company's people are in Settings › Company, an encrypted space's people and keys in its own settings (#964).
         expect(page.locator("#content .home").get_by_role("button", name="Details", exact=True)).to_have_count(0)
         expect(page.locator("#content").get_by_role("link", name="Wiki", exact=True)).to_have_count(0)
-        # The computer's sidebar carries My tasks and My map; Home's rows for them are the phone's.
+        # The computer's sidebar carries My tasks; Home's row for it is the phone's.
         expect(page.locator(".home__places")).to_have_count(0)
         page.mouse.move(1000, 880)
         shot(page, "home-final-desktop-1440")
@@ -223,7 +223,7 @@ class HomeFinal(unittest.TestCase):
 
     # ---------------------------------------------------------------- the phone's Home
 
-    def test_05_phone_home_orders_waiting_then_my_tasks_and_my_map_then_continue(self) -> None:
+    def test_05_phone_home_orders_waiting_then_my_tasks_then_continue(self) -> None:
         page = self.page(phone=True)
         page.goto("/")
         expect(page.get_by_role("heading", level=2, name=GREETING)).to_be_visible()
@@ -232,10 +232,10 @@ class HomeFinal(unittest.TestCase):
         cont = page.get_by_role("region", name="Continue where you left off")
         expect(cont).to_be_visible()
         self.assertLess(box(page, need)["y"], box(page, places)["y"], "the waiting items come first on the phone")
-        self.assertLess(box(page, places)["y"], box(page, cont)["y"], "My tasks and My map sit between them and Continue")
-        # "My tasks (N)": the two tasks Ada owns; "My map" next to it. Both lead where the sidebar's rows do.
+        self.assertLess(box(page, places)["y"], box(page, cont)["y"], "My tasks sits between them and Continue")
+        # "My tasks (N)": the two tasks Ada owns; it leads where the sidebar's row does. There is no My map (C-75, #1688).
         expect(places.get_by_role("link", name=re.compile(r"^My tasks\s*\(2\)"))).to_be_visible()
-        expect(places.get_by_role("link", name="My map")).to_be_visible()
+        expect(places.get_by_role("link", name="My map")).to_have_count(0)
         # "Open Inbox" and every row are touch targets (#393 review).
         self.assertGreaterEqual(box(page, need.get_by_role("link", name=re.compile("^Open Inbox")))["height"], 44)
         for row in page.locator(".home__row").all():

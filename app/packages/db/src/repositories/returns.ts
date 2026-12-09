@@ -76,7 +76,6 @@ const LAST_POSTS = `SELECT conversation_id AS id, max(created_at) AS at FROM pro
   GROUP BY conversation_id`;
 const SUMMARY_DOCS = `SELECT pm.id, pm.workspace_id AS "workspaceId", pm.project_id AS "projectId", v.title, pm.current_version AS version, v.reason
   FROM project_materials pm JOIN project_material_versions v ON v.material_id = pm.id AND v.version = pm.current_version WHERE pm.id = ANY($1::uuid[])`;
-const SUMMARY_SKETCHES = 'SELECT id, workspace_id AS "workspaceId", project_id AS "projectId", title FROM sketches WHERE id = ANY($1::uuid[])';
 // A person who left the company of a workspace these lines are about, or was removed from it, and has not come back, is marked, as an agent's
 // owner is below (#1424, 2026-11-17; delta review N2).
 const PEOPLE_NAMES = `SELECT u.id, u.name, EXISTS (SELECT 1 FROM workspaces w JOIN workspace_removed_people r ON r.workspace_id = coalesce(w.company_workspace_id, w.id)
@@ -87,8 +86,8 @@ const AGENT_NAMES = `SELECT a.id, a.name, u.name AS owner_name, EXISTS (SELECT 1
   FROM agents a LEFT JOIN auth_users u ON u.id = a.owner_user_id WHERE a.id = ANY($1::uuid[])`;
 type PointRow = { key: string; seq: string | number; savedAt: Date; previousSeq: string | number | null; previousSavedAt: Date | null };
 
-// A space's rows: its own events (their object is the space) and its sketches'; a conversation's: its messages.
-const OF_PROJECT = ` AND (e.object_id = $P::uuid OR (e.kind LIKE 'sketch.%' AND EXISTS (SELECT 1 FROM sketches s WHERE s.id = e.object_id AND s.project_id = $P::uuid)))`;
+// A space's rows: its own events (their object is the space); a conversation's: its messages.
+const OF_PROJECT = ` AND e.object_id = $P::uuid`;
 const OF_CONVERSATION = ` AND e.kind IN ('project.conversation_created.v1', 'project.message_sent.v1') AND lower(e.data->>'conversationId') = $P`;
 
 export function returnRows(db: DbExecutor) {
@@ -230,11 +229,6 @@ export function returnRows(db: DbExecutor) {
       if (!ids.length) return new Map();
       const rows = await openVersionText((await queryPrepared<{ id: string; workspaceId: string; projectId: string; title: string; version: number; reason: string }>(db, SUMMARY_DOCS, [ids])).rows);
       return byId(rows.map(({ id, projectId, title, version, reason }) => ({ id, projectId, title, version, reason })));
-    },
-
-    async sketches(ids: string[]) {
-      if (!ids.length) return new Map();
-      return byId(await openRows(db, 'sketches', (await queryPrepared<{ id: string; workspaceId: string; projectId: string | null; title: string }>(db, SUMMARY_SKETCHES, [ids])).rows));
     },
 
     /** `workspaceIds`: the workspaces of the lines that name them, whose company decides who is "(removed)". */

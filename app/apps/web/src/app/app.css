@@ -246,7 +246,7 @@ body:has(.app) { background: var(--side); }
   .side--rail { padding-top: max(8px, env(safe-area-inset-top)); }
   .side--rail, .side__rail-places, .side__rail-middle { gap: 2px; }
 }
-/* Home, Inbox, My tasks and My map stay pinned while there is room for them and a few tiles (round 14 P2, 200 % zoom on a 900 px screen, 450 px:
+/* Home, Inbox and My tasks stay pinned while there is room for them and a few tiles (round 14 P2, 200 % zoom on a 900 px screen, 450 px:
    the band scrolled the open space into view and took Home off the top); only a window too short for that (a phone on its side) scrolls them too. */
 @media (max-height: 419px) {
   .side__rail-middle { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 0; }

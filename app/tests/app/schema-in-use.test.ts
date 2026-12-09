@@ -105,14 +105,20 @@ test('every table, column, sequence and function of the schema is used by the ap
   assert.deepEqual(stale, [], 'KEPT lists objects the schema no longer has: remove them from the list');
 });
 
-test('the search kinds the database allows are the kinds the application reads and writes (C-68 (2))', async () => {
+/** Search kinds the database keeps though the application no longer reads them, each with its reason. */
+const KEPT_SEARCH_KINDS: Record<string, string> = {
+  sketch: '#1688: kept for a returning map module (C-75): the rows of kept maps still have it, and their triggers still index them',
+  thought: '#1688: kept for a returning map module (C-75): the rows of kept thoughts still have it, and their triggers still index them',
+};
+
+test('the search kinds the database allows are the kinds the application reads and writes, or kept with their reason (C-68 (2))', async () => {
   // A check's values are data the word check cannot see: 0106 removed `result` and `draft`, and a later migration that copied an older list of
-  // the kinds put them back. The kinds of `SEARCH_SOURCES` (one per `SearchKind`) are the whole list.
+  // the kinds put them back. The kinds of `SEARCH_SOURCES` (one per `SearchKind`) and the kept ones are the whole list.
   const row = (await pool.query(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
     WHERE conrelid = 'public.search_documents'::regclass AND conname = 'search_documents_kind_check'`)).rows[0] as { def: string } | undefined;
   assert.ok(row, 'search_documents has its kind check');
   const allowed = [...row.def.matchAll(/'([a-z_]+)'::text/g)].map((match) => match[1]).sort();
-  assert.deepEqual(allowed, Object.keys(SEARCH_SOURCES).sort());
+  assert.deepEqual(allowed, [...Object.keys(SEARCH_SOURCES), ...Object.keys(KEPT_SEARCH_KINDS)].sort());
 });
 
 test('every model id check of the database is the contract\'s model id rule (#1593, migration 0111)', async () => {

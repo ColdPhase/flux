@@ -192,7 +192,7 @@ class MessageFormatting(unittest.TestCase):
     def test_01_a_space_draws_the_message_and_stores_it_unchanged(self) -> None:
         sent = self.api("ada", "POST", f"/api/v1/projects/{self.ids['project']}/conversations", {"body": BODY, "clientMessageId": str(uuid.uuid4())}, status=201)
         self.assertEqual(sent["messages"][0]["body"], BODY, "the stored body is the typed text")
-        # A conversation's opening words are the text as typed (a thread root and `/map` use them as they are); its list preview is plain.
+        # A conversation's opening words are the text as typed (a thread root uses them as they are); its list preview is plain.
         listed = self.api("ada", "GET", f"/api/v1/projects/{self.ids['project']}/conversations")["items"]
         opening = next(item for item in listed if item["id"] == sent["id"])
         self.assertEqual(opening["firstMessageBody"], BODY)

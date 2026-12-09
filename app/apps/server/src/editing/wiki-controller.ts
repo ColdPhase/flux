@@ -72,8 +72,8 @@ export function wikiController(authority: ControllerAuthority, outputBudget: Edi
   }
   /**
    * The page changed underneath this room: a version written outside the editor (a client's or the API's edit, a restore) starts a new
-   * generation, and this connection's generation is no longer the page's. The editor is told to read the page again, as the map's is
-   * (`map-controller.ts`): it opens the new text, or keeps its own pending text privately. Left as an error frame it showed "Sharing is
+   * generation, and this connection's generation is no longer the page's. The editor is told to read the page again: it opens the new
+   * text, or keeps its own pending text privately. Left as an error frame it showed "Sharing is
    * not confirmed (EDITING_GENERATION_CHANGED)" and kept the old text (#1116).
    */
   function resync(c: Connection) {

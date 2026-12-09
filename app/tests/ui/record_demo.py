@@ -2,9 +2,9 @@
 
 Not a test: scripts/record_demo.sh seeds the `./flux demo` data (scripts/flux-demo.mjs), then runs this file in the pinned
 Playwright container, against the TEST-ONLY provider mock (nothing here calls a model). It first makes the scene the media show
-(media_scene.py: the company, Ada's agents, a day of conversation, tasks, decisions, the Map and the Wiki), then Ada Kowalska walks the
+(media_scene.py: the company, Ada's agents, a day of conversation, tasks, decisions and the Wiki), then Ada Kowalska walks the
 v0.2 journey in one real browser: what waits for her on Home, the question that opens the space's conversation, `/ai` asked there and the
-answer shared with Show everyone ("Ada's Assistant"), a task made from that message, the Tasks board, the Map and the Wiki. Every frame is a
+answer shared with Show everyone ("Ada's Assistant"), a task made from that message, the Tasks board and the Wiki. Every frame is a
 Playwright screenshot of the real app; only a pointer is drawn on top so the viewer can follow the clicks. The frames become one looping GIF
 with Pillow.
 
@@ -162,18 +162,7 @@ def journey(page: Page, rec: Recorder) -> None:
     expect(page.get_by_role("button", name=TASK_TITLE, exact=True).first).to_be_visible()
     rec.hold(2800)
 
-    # 6. The Map: the thoughts the conversation led to.
-    rec.click(tabs.get_by_role("tab", name=re.compile("^Map")))
-    listed = page.get_by_role("link", name=re.compile("^Where the sensors go"))
-    rec.hold(700)
-    if listed.count():
-        rec.click(listed.first)
-    expect(page.get_by_text("Gateway on the shed roof").first).to_be_visible()
-    # The last thought made is selected; a click on the empty canvas puts the selection away before the picture is held.
-    page.mouse.click(700, 640)
-    rec.hold(3000)
-
-    # 7. The Wiki, where the space writes down what it knows.
+    # 6. The Wiki, where the space writes down what it knows.
     rec.click(tabs.get_by_role("tab", name=re.compile("^Wiki")))
     expect(page.get_by_role("heading", level=1).first).to_be_visible()
     rec.hold(2400)

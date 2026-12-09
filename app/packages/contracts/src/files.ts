@@ -215,12 +215,11 @@ export function messageOpening(body: string, count = 0): string {
   return body || attachedFiles(count);
 }
 
-/** Images a map thought may show (#252): checked by their bytes' signature, never by name or a declared type. SVG is never one. */
-export type ThoughtImageType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
-export const THOUGHT_IMAGE_TYPES: readonly ThoughtImageType[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+/** Images Flux shows inline (#252): checked by their bytes' signature, never by name or a declared type. SVG is never one. */
+export type ImageType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
 
 /** The image type these bytes start with, or null for anything else (including SVG, which can carry script). */
-export function imageTypeOf(bytes: Uint8Array): ThoughtImageType | null {
+export function imageTypeOf(bytes: Uint8Array): ImageType | null {
   const starts = (...signature: number[]) => signature.every((value, index) => bytes[index] === value);
   if (bytes.length >= 8 && starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
   if (bytes.length >= 3 && starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
@@ -306,7 +305,7 @@ export function pictureBounds(b: Uint8Array): { width: number; height: number } 
 }
 
 /** The image type these bytes are, only when it is within `PICTURE_BOUNDS`: what the web app may ask a browser to draw inline (#1343). */
-export function drawablePictureType(bytes: Uint8Array): ThoughtImageType | null {
+export function drawablePictureType(bytes: Uint8Array): ImageType | null {
   const type = imageTypeOf(bytes);
   const size = type ? pictureBounds(bytes) : null;
   if (!type || !size || size.width > PICTURE_BOUNDS.side || size.height > PICTURE_BOUNDS.side || size.width * size.height > PICTURE_BOUNDS.pixels) return null;

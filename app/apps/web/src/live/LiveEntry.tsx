@@ -41,7 +41,7 @@ function whoIsIn(session: LiveSession, nameOf: (id: string) => string, meId: str
 }
 
 /**
- * The words of a Join (F-041, #1230): "Join · Nia", and "Join · Nia · at “Loan rules”" for a call at another task, map or page than the
+ * The words of a Join (F-041, #1230): "Join · Nia", and "Join · Nia · at “Loan rules”" for a call at another task or page than the
  * one open. A call of the space itself is never "at" anything: it is the space's.
  */
 export function joinWords(session: LiveSession, opts: { who: string | null; place: string | null; away: boolean }): string {
@@ -50,7 +50,7 @@ export function joinWords(session: LiveSession, opts: { who: string | null; plac
 }
 
 /**
- * “Call” where the work is (#59 §1; one name for a call, #1424): one action starts a call at the current task, map, doc or the space (from its
+ * “Call” where the work is (#59 §1; one name for a call, #1424): one action starts a call at the current task, doc or the space (from its
  * conversation, F-041), joins it with every device off and tells the space's people. Any call of the space with someone in it turns the
  * header's Call into Join wherever the person is in the space (#1230): the one at this place first, else the newest elsewhere.
  */
@@ -137,9 +137,9 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
     return null;
   }
 
-  // Nothing open to start at (Tasks, Map or Wiki without an object open) and no call of the space to join: Call says why (the order of #763:
+  // Nothing open to start at (Tasks or Wiki without an object open) and no call of the space to join: Call says why (the order of #763:
   // the place first).
-  if (!anchor && !(hereJoinable ?? away)) return dimmed('Open a conversation, task, map or page to start a call there.');
+  if (!anchor && !(hereJoinable ?? away)) return dimmed('Open a conversation, task or page to start a call there.');
 
   const target = hereJoinable ?? away;
   const word = anchor ? KIND_WORD[anchor.context.type] : 'space';

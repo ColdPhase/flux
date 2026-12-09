@@ -56,16 +56,15 @@ STAMP = uuid.uuid4().hex[:10]
 # layoutGap: the worst frame gap during it. layoutRequests: API reads a resize causes (a shell that swaps for another reads its two small agent lists on mount; a bigger window of
 # the same shell reads nothing).
 # heapGrowthMB: the JavaScript heap after a forced collection, at the end of the profile against its start (a single ceiling, not a p95).
-# listScroll: a wheel over a long list (the Tasks board's pane, the conversation stream) to the frame after it moved. mapPan: a wheel over the
-# map to the frame after its view moved. mapZoom: a zoom (Ctrl+wheel on the computer, the zoom control's tap on the phone) to the
-# frame after the map took its new scale. scrollGap: the worst frame gap from that input to its paint.
+# listScroll: a wheel over a long list (the Tasks board's pane, the conversation stream) to the frame after it moved.
+# scrollGap: the worst frame gap from that input to its paint. (mapPan and mapZoom went with the map, C-75 #1688.)
 BUDGETS = {
     "desktop": {"selectionFeedback": 150, "motionEnd": 370, "selectionCommitted": 200, "keyInput": 100, "frameGap": 50,
                 "layoutSwitch": 100, "layoutGap": 100, "layoutRequests": 3, "heapGrowthMB": 20,
-                "listScroll": 100, "mapPan": 100, "mapZoom": 100, "scrollGap": 50},
+                "listScroll": 100, "scrollGap": 50},
     "phone-cpu4": {"selectionFeedback": 300, "motionEnd": 420, "selectionCommitted": 420, "keyInput": 200, "frameGap": 100,
                    "layoutSwitch": 250, "layoutGap": 250, "layoutRequests": 3, "heapGrowthMB": 20,
-                   "listScroll": 200, "mapPan": 200, "mapZoom": 200, "scrollGap": 100},
+                   "listScroll": 200, "scrollGap": 100},
 }
 # A frame time is a requestAnimationFrame timestamp, quantised to the 16.7 ms frame: three frames read 50.0 to 50.1 ms. A p95 within
 # half a millisecond of its budget passes; nothing else is allowed over.
@@ -95,7 +94,6 @@ LAYOUT_PAIRS = {
     "desktop": {"phone": {"width": 390, "height": 844}, "tablet": {"width": 820, "height": 1180}, "wide": {"width": 3840, "height": 2160}},
     "phone-cpu4": {"landscape": {"width": 844, "height": 390}, "unfolded": {"width": 820, "height": 1180}},
 }
-MAP_THOUGHTS = 60
 LAYOUT_SAMPLES = int(os.environ.get("FLUX_MOTION_LAYOUT_SAMPLES", "100"))
 LAYOUT_WARMUPS = int(os.environ.get("FLUX_MOTION_LAYOUT_WARMUPS", "15"))
 # The shell's landmarks whose place and size settle when the layout switches (the sidebar or its rail, the header or the
@@ -166,21 +164,21 @@ PROBE = r"""(() => {
     };
     requestAnimationFrame(step);
   }, true);
-  // A wheel, Ctrl+wheel or tap the harness armed on a scroller (a list or the map): from the trusted event to the frame after the
-  // scroller's position (or the map's scale) changed, then the following frame; the worst frame gap meanwhile. An input that
-  // moves nothing (a list at its end) is not a sample: it times out and the harness fails it rather than counting it.
+  // A wheel the harness armed on a scroller (a list): from the trusted event to the frame after the scroller's position changed,
+  // then the following frame; the worst frame gap meanwhile. An input that moves nothing (a list at its end) is not a sample: it
+  // times out and the harness fails it rather than counting it.
   const moved = window.__movedProbe = { armed: null, result: null };
   moved.arm = (kind, selector) => {
     const el = document.querySelector(selector);
     if (!el) throw new Error(`no ${selector}`);
-    const state = kind === 'zoom' ? () => document.querySelector('.sk-zoomed')?.style.width ?? '' : () => `${el.scrollTop},${el.scrollLeft}`;
+    const state = () => `${el.scrollTop},${el.scrollLeft}`;
     moved.result = null;
     moved.armed = { kind, el, state, before: state() };
   };
   const onInput = (event) => {
     const armed = moved.armed;
     if (!armed || !event.isTrusted || !(event.target instanceof Node) || !armed.el.contains(event.target)) return;
-    if (armed.kind === 'zoom' ? !(event.type === 'click' || (event.type === 'wheel' && (event.ctrlKey || event.metaKey))) : event.type !== 'wheel') return;
+    if (event.type !== 'wheel') return;
     moved.armed = null;
     const start = event.timeStamp;
     let last = performance.now(), maxGap = 0;
@@ -197,7 +195,7 @@ PROBE = r"""(() => {
     };
     requestAnimationFrame(step);
   };
-  for (const type of ['wheel', 'click']) document.addEventListener(type, onInput, { capture: true, passive: true });
+  document.addEventListener('wheel', onInput, { capture: true, passive: true });
   // A resize the harness armed: from the resize event to the frame after the last one in which a landmark of the shell
   // changed place or size, once nothing has changed for SETTLE ms (the layout has settled); the worst frame gap meanwhile.
   const SETTLE = 150;
@@ -276,16 +274,8 @@ def build_fixture(browser):
     thread = post(f"/api/v1/projects/{projects[0]}/conversations", {"body": "Where should the manual switch go?", "clientMessageId": str(uuid.uuid4())})
     for index in range(40):
         post(f"/api/v1/conversations/{thread['id']}/messages", {"body": f"Reply {index + 1}: the switch should stay reachable in the dark.", "clientMessageId": str(uuid.uuid4())})
-    # A map of MAP_THOUGHTS thoughts on a grid wider and taller than the computer's window, each linked to the one before it in its row.
-    sketch = post(f"/api/v1/workspaces/{workspace}/sketches", {"title": "Lamp wiring", "scope": "project", "projectId": projects[0]})["id"]
-    previous = None
-    for index in range(MAP_THOUGHTS):
-        column, row = index % 10, index // 10
-        extra = {"linkFrom": {"thoughtId": previous}} if previous and column else {}
-        previous = post(f"/api/v1/sketches/{sketch}/thoughts", {"text": f"Wire {index + 1}: route it along the shelf, then test the dimmer at dusk.",
-                                                                 "x": 40 + column * 300, "y": 40 + row * 220, **extra})["thought"]["id"]
     owner.close()
-    return {"states": states, "ids": ids, "projects": projects, "thread": thread, "sketch": sketch, "seconds": round(time.monotonic() - started, 3)}
+    return {"states": states, "ids": ids, "projects": projects, "thread": thread, "seconds": round(time.monotonic() - started, 3)}
 
 
 # The profiles: label, window, CPU throttling, reduced motion. The phone is a touch device with a mobile viewport.
@@ -301,11 +291,11 @@ class MotionPerformance(unittest.TestCase):
         cls.browser = cls.pw.chromium.launch()
         fixture = build_fixture(cls.browser)
         cls.p95s = {}
-        cls.states, cls.ids, cls.projects, cls.thread, cls.sketch = fixture["states"], fixture["ids"], fixture["projects"], fixture["thread"], fixture["sketch"]
+        cls.states, cls.ids, cls.projects, cls.thread = fixture["states"], fixture["ids"], fixture["projects"], fixture["thread"]
         cls.measured = set()
         cls.report = {"schema": 2, "sourceCommit": os.environ.get("FLUX_GIT_COMMIT", "unavailable"), "browser": cls.browser.version,
                       "startedUTC": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "fixtureSeconds": fixture["seconds"],
-                      "fixture": {"projects": 3, "rootsPerProject": 60, "tasksPerProject": 40, "threadReplies": 40, "people": 2, "mapThoughts": MAP_THOUGHTS},
+                      "fixture": {"projects": 3, "rootsPerProject": 60, "tasksPerProject": 40, "threadReplies": 40, "people": 2},
                       "method": {"warmups": WARMUPS, "samples": SAMPLES, "minSeconds": SECONDS, "layoutWarmups": LAYOUT_WARMUPS, "layoutSamples": LAYOUT_SAMPLES},
                       "budgets": BUDGETS, "profiles": []}
 
@@ -351,15 +341,11 @@ class MotionPerformance(unittest.TestCase):
             index += 1
         return results, round(time.monotonic() - begun, 3)
 
-    def wheel_at(self, page, selector, dx, dy, ctrl=False):
+    def wheel_at(self, page, selector, dx, dy):
         def act():
             box = page.locator(selector).first.bounding_box()
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            if ctrl:
-                page.keyboard.down("Control")
             page.mouse.wheel(dx, dy)
-            if ctrl:
-                page.keyboard.up("Control")
         return act
 
     def sample(self, page, act, kind):
@@ -508,8 +494,8 @@ class MotionPerformance(unittest.TestCase):
         self.assertEqual(unexpected, [], "every p95 is within its budget, or its known miss's ceiling")
         self.assertEqual(closed, [], "a known miss that no longer misses is deleted from KNOWN_MISSES")
 
-    def test_map_and_list_latency_budgets(self):
-        """#151 AC-4: list scroll, map pan and map zoom, wheel or tap to the following paint, per profile (not reduced motion)."""
+    def test_list_latency_budgets(self):
+        """#151 AC-4: list scroll, a wheel to the following paint, per profile (not reduced motion)."""
         failures = []
         for label, viewport, cpu, reduced in PROFILES:
             if reduced:
@@ -517,7 +503,7 @@ class MotionPerformance(unittest.TestCase):
             phone = label.startswith("phone")
             budget = BUDGETS[label]
             profile = {"label": label, "viewport": viewport, "cpuThrottle": cpu, "touch": phone, "distributions": {},
-                       "note": "wheel input on both profiles (a touch drag has no trusted start event to time from); the phone zooms with the zoom control in its Map options sheet"}
+                       "note": "wheel input on both profiles (a touch drag has no trusted start event to time from)"}
             lists = (("tasksList", f"/projects/{self.projects[0]}/tasks", ".tb-board, .ws-task", "closest"), ("stream", f"/projects/{self.projects[0]}", ".project-convo__feed", "self"))
             for name, path, selector, how in lists:
                 context, page = self.open("ada", viewport, cpu, path, phone=phone)
@@ -534,34 +520,6 @@ class MotionPerformance(unittest.TestCase):
                 profile["distributions"][name] = {"seconds": seconds, "scrollRoom": room, "listScroll": summary([r["ms"] for r in results], budget["listScroll"]),
                                                   "maxFrameGap": summary([r["maxGap"] for r in results], budget["scrollGap"])}
                 context.close()
-            context, page = self.open("ada", viewport, cpu, f"/projects/{self.projects[0]}/map/{self.sketch}", phone=phone)
-            page.wait_for_function(f"() => document.querySelectorAll('.sk-node').length === {MAP_THOUGHTS}", timeout=30000)
-            page.wait_for_timeout(500)
-            canvas = ".sk-canvas"
-            # Pan from the middle of the map, down and back (and sideways on the computer, where the plane is wider than the window).
-            page.evaluate("(s) => { const el = document.querySelector(s); el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; }", canvas)
-            page.wait_for_timeout(300)
-            pans = [self.wheel_at(page, canvas, 0, 180), self.wheel_at(page, canvas, 0, -180)]
-            if not phone:
-                pans += [self.wheel_at(page, canvas, 180, 0), self.wheel_at(page, canvas, -180, 0)]
-            results, seconds = self.moved_series(page, "scroll", canvas, pans)
-            profile["distributions"]["mapPan"] = {"seconds": seconds, "mapPan": summary([r["ms"] for r in results], budget["mapPan"]),
-                                                  "maxFrameGap": summary([r["maxGap"] for r in results], budget["scrollGap"])}
-            if phone:
-                # The phone zooms with two fingers or a double tap, never buttons (S15, #1600): double taps zoom in, Fit (in Map options) back.
-                from test_app_shell import double_tap_empty
-                def fit():
-                    page.get_by_role("button", name="Map options", exact=True).tap()
-                    page.get_by_role("dialog", name="Map options", exact=True).get_by_role("button", name="Fit the map to the view").tap()
-                    page.get_by_role("button", name="Close map options", exact=True).tap()
-                zooms, scope = [lambda: double_tap_empty(page), fit], canvas
-            else:
-                zooms, scope = [self.wheel_at(page, canvas, 0, -100, ctrl=True), self.wheel_at(page, canvas, 0, 100, ctrl=True)], canvas
-            results, seconds = self.moved_series(page, "zoom", scope, zooms)
-            profile["distributions"]["mapZoom"] = {"seconds": seconds, "input": "the zoom control, tapped" if phone else "Ctrl+wheel",
-                                                   "mapZoom": summary([r["ms"] for r in results], budget["mapZoom"]),
-                                                   "maxFrameGap": summary([r["maxGap"] for r in results], budget["scrollGap"])}
-            context.close()
             self.finish(profile, label, failures)
         misses, unexpected, closed = classify_misses(failures, self.p95s, self.measured)
         self.report.setdefault("knownMisses", {}).update(misses)

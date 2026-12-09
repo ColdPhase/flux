@@ -67,7 +67,7 @@ function Toolbar({ mode, onMode, query, onQuery, mine, onMine, onNew, phone }: {
   mine: boolean; onMine: (mine: boolean) => void; onNew: () => void; phone: boolean;
 }) {
   const radios = useRef<HTMLDivElement>(null);
-  // One radio group: arrows choose and focus the other view, as the Map's Map | List does.
+  // One radio group: arrows choose and focus the other view.
   const onRadioKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();

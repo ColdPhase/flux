@@ -77,7 +77,7 @@ export function MoreMenu({ items, label = 'More', icon = 'more', className, size
     else if (event.key === 'ArrowUp') { event.preventDefault(); shown[(at - 1 + shown.length) % shown.length]?.focus(); }
     else if (event.key === 'Tab') setOpen(false);
   };
-  // A place with nothing for ⋯ (Home, My map, My tasks) has no ⋯: an empty menu would open on nothing and keep the focus on its button (#1376
+  // A place with nothing for ⋯ (Home, My tasks) has no ⋯: an empty menu would open on nothing and keep the focus on its button (#1376
   // took the sidebar row, the one row these places had).
   if (!items.length) return null;
   return (

@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "release" / "smoke_artifacts.sh"
 sys.path.insert(0, str(ROOT / "scripts" / "release"))
-from smoke_data import PROJECT_NAME, WORKSPACE_NAME, check, check_more, check_next_times, seed_vault  # noqa: E402
+from smoke_data import PROJECT_NAME, WORKSPACE_NAME, check, check_more, check_next_times, has_map, seed_vault  # noqa: E402
 
 POSTGRES = "postgres@sha256:" + "f" * 64
 # The engine's kernel check of the candidate's agent runtime (Yama ptrace_scope, read with `docker run ... cat`) is answered, as 1 unless the
@@ -159,6 +159,11 @@ class ContentCheckTest(unittest.TestCase):
         ))
         self.assertEqual(len(problems), 7, problems)
 
+    def test_a_release_without_the_map_does_not_read_the_kept_private_map(self) -> None:
+        # C-75 (#1688): the rows are kept by the upgrade, but no route reads them.
+        self.assertEqual(check(self.state, self.observed(note_titles=None)), [])
+        self.assertEqual(check({**self.state, "note_id": None}, self.observed(note_titles={})), [])
+
 
 class FakeClient:
     """The calls `seed_vault` makes, recording what it sends."""
@@ -195,7 +200,7 @@ def recorded_more() -> dict:
         "garden_id": "g1", "garden_file_hex": "0900", "garden_video_sha256": "c1ip", "garden_messages": [[1, "u-ada", "root"], [2, "u-ben", "hi"]],
         "dm_bodies": ["hello", "reply"], "group_bodies": ["all"], "group_title": "Crew",
         "wiki_title": "Wiki", "wiki_versions": [[2, "Edited the text"], [1, "Started the page"]],
-        "map_thoughts": [["Soil", 10, 10]], "map_links": [["Soil", "Water", "needs"]],
+        "map_id": "m1", "map_thoughts": [["Soil", 10, 10]], "map_links": [["Soil", "Water", "needs"]],
         "tasks": [{"id": "t1", "title": "Calibrate", "status": "open", "dueOn": "2027-03-01", "owner": "u-ben", "waitingOn": None, "waitingFor": None},
                   {"id": "t2", "title": "Ship", "status": "blocked", "dueOn": "2027-03-15", "owner": None, "waitingOn": "t1", "waitingFor": None}],
         "second_task_depends_on": "t1",
@@ -250,6 +255,11 @@ class MoreContentCheckTest(unittest.TestCase):
                      "wiki version [2", "wiki version 1 reads", "map thoughts", "map links", "task 'Calibrate' missing", "prerequisites",
                      "notification settings", "quiet hours", "second device", "encrypted space"):
             self.assertTrue(any(part in problem for problem in problems), f"{part!r} not named in {problems}")
+
+    def test_a_release_without_the_map_reads_no_map_and_a_map_seeded_nowhere_is_not_looked_for(self) -> None:
+        # C-75 (#1688): a release after the map was removed keeps its rows and has no route to read them.
+        self.assertEqual(check_more(recorded_more(), observed_more(map_thoughts=None, map_links=None), NOW), [])
+        self.assertEqual(check_more({**recorded_more(), "map_id": None, "map_thoughts": [], "map_links": []}, observed_more(map_thoughts=[], map_links=[]), NOW), [])
 
     def test_a_changed_task_is_named_with_what_it_reads(self) -> None:
         tasks = observed_more()["tasks"]
@@ -368,6 +378,32 @@ class LegSettingsTest(StubbedDocker):
             self.assertNotIn(key, written)
             self.assertNotIn(key, template)
         self.assertFalse((self.dir / "state" / "background.key").exists(), "no key file is made for a default install")
+
+
+class HasMapTest(unittest.TestCase):
+    """C-75 (#1688): a release without the map answers its routes as unknown (a 404 with no code), which the smoke reads as no map,
+    not as a failure; a known route's refusal still fails the smoke."""
+
+    class Answering:
+        def __init__(self, error: str | None) -> None:
+            self.error = error
+
+        def json(self, method: str, path: str) -> tuple[int, object]:
+            if self.error:
+                raise RuntimeError(f"{method} {path} returned {self.error}")
+            return 200, {"items": [], "total": 0}
+
+    def test_an_unknown_route_is_no_map(self) -> None:
+        self.assertFalse(has_map(self.Answering("404: b'{\"error\":\"Not Found\"}'"), "w"))  # type: ignore[arg-type]
+
+    def test_a_release_with_the_map_lists_them(self) -> None:
+        self.assertTrue(has_map(self.Answering(None), "w"))  # type: ignore[arg-type]
+
+    def test_a_known_route_refusing_is_still_an_error(self) -> None:
+        with self.assertRaises(RuntimeError):
+            has_map(self.Answering("404: b'{\"code\":\"NOT_FOUND\",\"message\":\"No such workspace\"}'"), "w")  # type: ignore[arg-type]
+        with self.assertRaises(RuntimeError):
+            has_map(self.Answering("500: b'{\"error\":\"Internal Server Error\"}'"), "w")  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ and with webkit), on a computer (1440 x 900) and a phone (390 x 844):
 
 * P2 (new 4, look-b B5): a staged file's line, "Image · 1.2 KB · Ready to send", is whole in its tile; the tile is as wide as its words,
   and on a touch screen the order number stands before the name, off the photo.
-* P2 (daily 5): Create task from a long message shows the message's chip and "+ From a message or thought" whole above the footer's line.
+* P2 (daily 5): Create task from a long message shows the message's chip and "+ From a message" whole above the footer's line.
 * P2 (look-b B2): right after Create task the new task's card is whole above the composer and the toast, also in a conversation that
   opened at "New" with everything new in view.
 * P3: a direct message's column and composer are a space's; "N replies · last 9:40" under a direct message's root; one divider where
@@ -174,10 +174,10 @@ class RoundFourteenTalk(unittest.TestCase):
         self.settle(page)
         window = dialog(page)
         foot = window.locator(".create__foot:visible").bounding_box()
-        link = window.get_by_role("button", name="+ From a message or thought").bounding_box()
+        link = window.get_by_role("button", name="+ From a message").bounding_box()
         chip = window.locator(".create__chip--link").first.bounding_box()
         assert foot and link and chip
-        for name, box in (("the message's chip", chip), ("+ From a message or thought", link)):
+        for name, box in (("the message's chip", chip), ("+ From a message", link)):
             self.assertLessEqual(box["y"] + box["height"], foot["y"] + 0.5, f"{name} ends above the footer's line: {box} / footer {foot}")
         scroll = window.locator(".create__scroll:visible")
         self.assertLessEqual(scroll.evaluate("el => el.scrollHeight - el.clientHeight"), 1, "nothing of the window hides under its footer")

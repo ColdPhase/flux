@@ -1,6 +1,6 @@
 """Authenticated Files/drafts integration (#154/#136), against the real Compose application.
 
-Two people use one task through Conversation and Tasks/Map Details (a space has no Agents view, F-038). Faults deliberately
+Two people use one task through Conversation and Tasks/Wiki Details (a space has no Agents view, F-038). Faults deliberately
 hold or lose network acknowledgements; assertions compare durable API identity and exact bytes.
 """
 from __future__ import annotations
@@ -521,19 +521,17 @@ class SharedComposerJourney(unittest.TestCase):
         self.stored(writer)
         self.assertEqual(self.discussion(owner, a)["messages"][-1]["authorId"], self.people["writer"])
 
-    def test_10_map_details_and_unloaded_old_conversation_retry_one_task_command(self):
+    def test_10_wiki_details_and_unloaded_old_conversation_retry_one_task_command(self):
         page = self.page()
-        project, _, _, _ = self.scene(page)
-        sketch = self.api(page, "POST", f"/api/v1/workspaces/{self.workspace}/sketches", {"title": "Night measurement plan", "scope": "project", "projectId": project['id']}, 201)
-        thought = self.api(page, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Measure the negative camera result", "x": 0, "y": 0}, 201)["thought"]
-        # #867: the Map has no Create task; the task has the thought as its source and opens in Details beside the map.
-        task = self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Measure the negative camera result", "sources": [{"type": "thought", "id": thought["id"]}]}, 201)
-        page.goto(f"/projects/{project['id']}/map/{sketch['id']}?open=work:{task['id']}")
+        project, _, _, material = self.scene(page)
+        task = self.api(page, "POST", f"/api/v1/projects/{project['id']}/work", {"title": "Measure the negative camera result"}, 201)
+        # The task opens in Details beside a Wiki page (the map this test used went with C-75, #1688).
+        page.goto(f"/projects/{project['id']}/docs/{material['id']}?open=work:{task['id']}")
         details = page.locator("#details")
         box = details.get_by_label("Write to this task")
         expect(box).to_be_enabled()
-        box.fill("The Map-created task keeps this measurement file")
-        self.choose(page, [self.file("map-measurement.bin")], details)
+        box.fill("The task beside the Wiki keeps this measurement file")
+        self.choose(page, [self.file("wiki-measurement.bin")], details)
         expect(details.get_by_text("Ready to send", exact=False)).to_have_count(1)
         lost = []
         def lose(route):

@@ -7,6 +7,7 @@ import { db, pool } from './support/db.js';
 import { apiUrl, publicOrigin, register, uniqueEmail, type Browser } from './support/http.js';
 import { expect, mcp, oauthToken, toolValue, type Tokens } from './support/mcp.js';
 import { createConnection, oauthTokenFor, registerOauthClient } from './support/mcp-actions.js';
+import { oldMap } from './support/old-map.js';
 import { savePage } from './support/pages.js';
 
 test('issued OAuth bearer reads and proposes through MCP, then connection revocation rejects it immediately', async () => {
@@ -38,18 +39,12 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
     { body: { title: 'Battery comparison decision', rationale: 'Run a comparison first' } }), 201);
   const conversation = expect(await browser.request('POST', `/api/v1/projects/${projectId}/conversations`,
     { body: { body: 'Battery comparison discussion', clientMessageId: randomUUID() } }), 201);
-  const map = expect(await browser.request('POST', `/api/v1/workspaces/${workspaceId}/sketches`,
-    { body: { title: 'Battery comparison map', scope: 'project', projectId } }), 201);
-  expect(await browser.request('POST', `/api/v1/sketches/${map.id}/thoughts`,
-    { body: { text: 'Battery capacity observation', x: 0, y: 0 } }), 201);
-  expect(await browser.request('POST', `/api/v1/sketches/${map.id}/thoughts`,
-    { body: { text: 'Battery duration question', x: 200, y: 0 } }), 201);
-  const privateMap = expect(await browser.request('POST', `/api/v1/workspaces/${workspaceId}/sketches`,
-    { body: { title: 'Secret private battery map', scope: 'private' } }), 201);
   const connection = await createConnection(pool, browser, { agentId });
   const connectionId = connection.id;
+  // The owner's own map, kept from before C-75 (#1688) removed the map: no tool finds it.
+  await oldMap({ workspaceId, userId: connection.ownerUserId, title: 'Secret private battery map' });
   // The owner lives in Warsaw: every instant a tool returns is in that zone with its offset (C-57, #1563), and one the agent passes back as
-  // it was given (a map's updatedAt to read on, a recorded checkpoint) is the same moment, not another one.
+  // it was given is the same moment, not another one.
   await pool.query(`UPDATE auth_users SET time_zone = 'Europe/Warsaw' WHERE id = $1`, [connection.ownerUserId]);
   const zoned = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+0[12]:00$/;
 
@@ -103,7 +98,7 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
   assert.ok(!JSON.stringify(deniedSources.message).includes(String(hiddenMaterial.materialId)));
   const recorded: Record<string, unknown>[] = [];
   for (const [kind, id] of [['doc', doc.id], ['work', work.id], ['decision', decision.id],
-    ['conversation', conversation.id], ['map', map.id]] as const) {
+    ['conversation', conversation.id]] as const) {
     const index = toolValue((await mcp(bearer, 40, 'tools/call', { name: 'flux_project_orientation', arguments: { projectId, kind, limit: 1 } })).message);
     assert.equal(index.coverage, 'canonical_metadata_page'); assert.equal((index.items as unknown[]).length, 1);
     const window = toolValue((await mcp(bearer, 41, 'tools/call', { name: 'flux_project_orientation', arguments: { projectId, kind, limit: 50 } })).message);
@@ -111,7 +106,6 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
     const own = refs.find((row) => row.checkpoint.id === id); assert.ok(own, `${kind} is indexed by its canonical ID`);
     assert.ok(!JSON.stringify(refs).includes('Battery lasts four hours.'), 'metadata omits bodies');
     if (kind === 'conversation') assert.equal(own.checkpoint.sequence, 1);
-    if (kind === 'map') { assert.equal(own.checkpoint.version, 1); assert.match(String(own.checkpoint.updatedAt), zoned, 'the checkpoint\'s time is the owner\'s'); }
     if (kind === 'doc') assert.equal(own.state, null, 'a page has no publication state');
     recorded.push(own.checkpoint);
   }
@@ -119,14 +113,13 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
   assert.equal((hiddenIndex.message?.result as { isError?: boolean })?.isError, true);
   assert.ok(!JSON.stringify(hiddenIndex.message).includes('Secret source title'));
   const privateComparison = toolValue((await mcp(bearer, 43, 'tools/call', { name: 'flux_changes_since', arguments: { projectId, known: [
-    { kind: 'map', id: privateMap.id, version: 1, updatedAt: new Date().toISOString() },
     { kind: 'doc', id: hiddenMaterial.materialId, version: 1 }, { kind: 'work', id: randomUUID(), version: 1 },
   ] } })).message);
-  assert.equal((privateComparison.unavailable as unknown[]).length, 3);
+  assert.equal((privateComparison.unavailable as unknown[]).length, 2);
   assert.ok(!JSON.stringify(privateComparison).includes('Secret'));
   assert.ok((privateComparison.unavailable as Record<string, unknown>[]).every((row) => Object.keys(row).sort().join(',') === 'id,kind'));
   const originalChanges = toolValue((await mcp(bearer, 44, 'tools/call', { name: 'flux_changes_since', arguments: { projectId, known: recorded } })).message);
-  assert.equal((originalChanges.unchanged as unknown[]).length, 5); assert.deepEqual(originalChanges.changed, []);
+  assert.equal((originalChanges.unchanged as unknown[]).length, 4); assert.deepEqual(originalChanges.changed, []);
   for (const [name, arguments_] of [
     ['flux_project_orientation', { projectId, kind: 'work', limit: 51 }],
     ['flux_changes_since', { projectId, known: [recorded[0], recorded[0]] }],
@@ -173,13 +166,11 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
     arguments: { projectId, materialId: hiddenMaterial.materialId } });
   assert.equal((hiddenRead.message?.result as { isError?: boolean })?.isError, true);
   assert.ok(!JSON.stringify(hiddenRead.message).includes('Private content'));
-  for (const [name, record] of [['work', work], ['decision', decision], ['conversation', conversation], ['map', map]] as const) {
+  for (const [name, record] of [['work', work], ['decision', decision], ['conversation', conversation]] as const) {
     const read = toolValue((await mcp(bearer, 22, 'tools/call', { name: `flux_get_${name}`, arguments: { projectId, id: record.id } })).message);
     assert.equal(read.id, record.id);
+    if (name === 'work') assert.match(String(read.updatedAt), zoned, 'a task\'s updatedAt is in the owner\'s zone');
   }
-  const privateMapRead = await mcp(bearer, 23, 'tools/call', { name: 'flux_get_map', arguments: { projectId, id: privateMap.id } });
-  assert.equal((privateMapRead.message?.result as { isError?: boolean })?.isError, true);
-  assert.ok(!JSON.stringify(privateMapRead.message).includes('Secret private'));
   const docPage = toolValue((await mcp(bearer, 24, 'tools/call', { name: 'flux_get_doc', arguments: { projectId, id: doc.id } })).message);
   assert.equal((docPage.body as string).length, 20_000);
   assert.equal(docPage.nextOffset, 20_000);
@@ -194,23 +185,10 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
   assert.equal((search.results as Record<string, unknown>[]).length, 2);
   assert.equal(search.more, true, 'search says there are more matches than it lists');
   assert.ok(!JSON.stringify(search).includes('Secret private'));
-  const mapSearch = toolValue((await mcp(bearer, 28, 'tools/call', { name: 'flux_search', arguments: { q: 'Battery', kind: 'map' } })).message);
-  assert.ok((mapSearch.results as Record<string, unknown>[]).some((row) => row.kind === 'thought'));
-  assert.ok(!JSON.stringify(mapSearch).includes('Secret private'));
-  const mapPage = toolValue((await mcp(bearer, 29, 'tools/call', { name: 'flux_get_map', arguments: { projectId, id: map.id, limit: 1 } })).message);
-  assert.equal((mapPage.thoughts as unknown[]).length, 1);
-  assert.equal((mapPage.thoughtPage as { nextOffset: number }).nextOffset, 1);
-  assert.match(String(mapPage.updatedAt), zoned, 'the map\'s updatedAt is in the owner\'s zone, and reading on with it works');
-  const mapNext = toolValue((await mcp(bearer, 30, 'tools/call', { name: 'flux_get_map', arguments: { projectId, id: map.id, limit: 1, offset: 1, expectedUpdatedAt: mapPage.updatedAt } })).message);
-  assert.equal((mapNext.thoughts as unknown[]).length, 1);
-  expect(await browser.request('POST', `/api/v1/sketches/${map.id}/thoughts`, { body: { text: 'A later observation', x: 0, y: 200 } }), 201);
-  const staleMap = await mcp(bearer, 31, 'tools/call', { name: 'flux_get_map', arguments: { projectId, id: map.id, offset: 1, expectedUpdatedAt: mapPage.updatedAt } });
-  assert.equal((staleMap.message?.result as { isError?: boolean })?.isError, true);
-  assert.ok(JSON.stringify(staleMap.message).includes('SOURCE_VERSION_CONFLICT'));
   expect(await browser.request('PATCH', `/api/v1/work/${work.id}`, { body: { expectedVersion: 1, outcome: 'A revised comparison' } }), 200);
   expect(await browser.request('POST', `/api/v1/conversations/${conversation.id}/messages`, { body: { body: 'A later real contribution', clientMessageId: randomUUID() } }), 201);
   const changed = toolValue((await mcp(bearer, 50, 'tools/call', { name: 'flux_changes_since', arguments: { projectId, known: recorded } })).message);
-  assert.deepEqual(new Set((changed.changed as { checkpoint: { kind: string } }[]).map((row) => row.checkpoint.kind)), new Set(['doc', 'work', 'conversation', 'map']));
+  assert.deepEqual(new Set((changed.changed as { checkpoint: { kind: string } }[]).map((row) => row.checkpoint.kind)), new Set(['doc', 'work', 'conversation']));
   assert.equal((changed.unchanged as unknown[]).length, 1, 'the decision');
   assert.equal(changed.coverage, 'supplied_references_only'); assert.equal(changed.newObjectDiscovery, 'use_project_orientation');
   const created = await mcp(bearer, 3, 'tools/call', { name: 'flux_create_proposal', arguments: {

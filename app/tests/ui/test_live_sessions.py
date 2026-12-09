@@ -244,13 +244,7 @@ class LiveBase(unittest.TestCase):
                                                        "status": "blocked", "blocker": BLOCKER, "sources": [{"type": "message", "id": thread["messages"][0]["id"]}]}, status=201)
         self.api(jonas, "POST", f"{base}/work", {"title": "Order two VL53L5CX boards", "owner": {"kind": "human", "id": PEOPLE["jonas"]["id"]}}, status=201)
         doc = self.api(ada, "POST", f"{base}/docs", {"title": DOC, "body": DOC_BODY}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        sketch = self.api(jonas, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Why are night frames black?", "scope": "project", "projectId": pid}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        root = self.api(jonas, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Black frames at 5 lux on rev B", "x": 0, "y": 0}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        thoughts = []
-        for index, text in enumerate(("IR-cut filter stays in", "Exposure capped at 33 ms", "Wrong sensor mode in firmware")):
-            made = self.api(jonas, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": text, "x": -260 + index * 260, "y": 170, "linkFrom": {"thoughtId": root["thought"]["id"]}}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-            thoughts.append(made["thought"]["id"])
-        type(self).ids = {"workspace": ws["id"], "project": pid, "conversation": thread["id"], "work": work["id"], "doc": doc["id"], "sketch": sketch["id"], "filter": thoughts[0]}
+        type(self).ids = {"workspace": ws["id"], "project": pid, "conversation": thread["id"], "work": work["id"], "doc": doc["id"]}
         for page in (ada, jonas, nia):
             page.context.close()
 
@@ -437,7 +431,7 @@ class LiveJourney(LiveBase):
         def places(page: Page) -> dict:
             header = page.locator("header.top")
             out = {name: header.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile(f"^{name}")).bounding_box()
-                   for name in ("Conversation", "Tasks", "Map", "Wiki")}
+                   for name in ("Conversation", "Tasks", "Wiki")}
             out["name"] = header.locator(".top__title").bounding_box()
             people = header.get_by_role("button", name=re.compile("who can see this space$"))
             if people.count():
@@ -509,7 +503,7 @@ class LiveJourney(LiveBase):
 
     def test_00c_a_call_from_the_conversation_is_the_spaces_and_join_shows_on_every_view(self) -> None:
         """#1230 acceptance and #1223 point 1: Nia starts a call in the conversation, then someone posts a message. The call is "Call in
-        <space>", not the message's text, and Ada's open tabs show Join within 2 s on the same conversation, on Tasks, Map and Wiki and on the
+        <space>", not the message's text, and Ada's open tabs show Join within 2 s on the same conversation, on Tasks and Wiki and on the
         tablet; under 360 px More shows the dot and Join takes Call's row after Search. Joining from Tasks joins the same call."""
         self.seed()
         ada = self.page("ada")
@@ -517,10 +511,9 @@ class LiveJourney(LiveBase):
         pid = project["id"]
         self.api(ada, "POST", f"/api/v1/projects/{pid}/grants", {"principal": {"kind": "human", "id": PEOPLE["nia"]["id"]}, "role": "contributor"}, status=201)
         thread = self.api(ada, "POST", f"/api/v1/projects/{pid}/conversations", {"body": "Tomato seeds are in the blue box", "clientMessageId": str(uuid.uuid4())}, status=201)
-        self.api(ada, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/sketches", {"title": "What to plant", "scope": "project", "projectId": pid}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
         self.api(ada, "POST", f"/api/v1/projects/{pid}/docs", {"title": "Swap rules", "body": "Bring one, take one."}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
         tabs = {}
-        for view in ("Conversation", "Tasks", "Map", "Wiki"):
+        for view in ("Conversation", "Tasks", "Wiki"):
             page = self.page("ada")
             page.goto(f"/projects/{pid}")
             if view != "Conversation":
@@ -1307,20 +1300,9 @@ class LiveJourney(LiveBase):
         shown.get_by_role("button", name="Follow Nia").click()
         expect(jonas).to_have_url(re.compile(f"/docs/{self.ids['doc']}$"))
         expect(jonas.get_by_role("heading", name=DOC, level=2)).to_be_visible()
-        # Following opens the next fragment: selected thoughts on the map.
-        tabs.get_by_role("tab", name=re.compile("^Map")).click()
-        # A project with one sketch opens it from the Map tab; with several the list comes first.
-        sketch_link = nia.get_by_role("link", name=re.compile("Why are night frames black"))
-        thought = nia.get_by_text("IR-cut filter stays in").first
-        expect(sketch_link.or_(thought).first).to_be_visible()
-        if sketch_link.count():
-            sketch_link.click()
-        thought.click()
-        self.bar(nia).get_by_role("button", name="Show this").click()
-        expect(jonas).to_have_url(re.compile(f"/map/{self.ids['sketch']}$"))
-        expect(self.bar(jonas)).to_contain_text("“IR-cut filter stays in” · thought on")
-        expect(self.bar(jonas).get_by_role("button", name="Stop following")).to_be_visible()
-        expect(jonas.locator(f'.sk-node[data-id="{self.ids["filter"]}"]')).to_have_attribute("aria-pressed", "true")
+        # Following, the shown line offers Stop following in place of Follow (a map's selected thoughts were the next fragment to follow
+        # until C-75, #1688, removed the map).
+        expect(shown.get_by_role("button", name="Stop following")).to_be_visible()
         # Independent navigation ends following, calmly.
         jonas.get_by_role("navigation", name="Space views").get_by_role("tab", name=re.compile("^Tasks")).click()
         expect(jonas.get_by_text("Stopped following Nia Okafor")).to_be_visible()

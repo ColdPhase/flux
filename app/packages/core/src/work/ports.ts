@@ -343,10 +343,10 @@ export interface WorkRepository extends TaskGraphReader {
   targetExists(projectId: string, ref: ObjectRef): Promise<boolean>;
   /**
    * Titles of linked objects keyed by `<type>:<id>` (a message's opening words and its
-   * conversation, a material version's title, a doc's current title, a project sketch's title).
-   * Only for references inside `projectId`; private sketches and their thoughts are never included.
+   * conversation, a material version's title, a doc's current title, and for a link made before C-75 a project sketch's or
+   * thought's title, shown as plain text). Only for references inside `projectId`; private sketches and their thoughts are never included.
    */
-  titles(projectId: string, refs: ObjectRef[]): Promise<Map<string, { title: string; conversationId?: string; sketchId?: string }>>;
+  titles(projectId: string, refs: ObjectRef[]): Promise<Map<string, { title: string; conversationId?: string }>>;
   /** Display names keyed by `<kind>:<id>`. */
   names(refs: ActorRef[]): Promise<Map<string, string>>;
   /** People no longer in the company of each workspace (left or removed, not back), keyed `<workspaceId>:<userId>`; absent in plain fakes. */

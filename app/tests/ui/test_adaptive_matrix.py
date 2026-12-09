@@ -2,10 +2,10 @@
 
 Runs with the other tests/ui journeys through scripts/check_ui.sh against the running Compose
 application, on the shared realistic fixture in adaptive_fixture.py: two owners, a dense
-conversation with a thread, a deep map, active and blocked tasks, wiki prose and three agent
+conversation with a thread, active and blocked tasks, wiki prose and three agent
 connections (Hubert two, Marek one).
 
-The same journey (Conversation → its thread → Map → List → Tasks → a task in Details → Wiki → back to
+The same journey (Conversation → its thread → Tasks → a task in Details → Wiki → back to
 the Conversation) runs at every fixture width from 320 to 5120 CSS px. At each one: no sideways page
 scroll, every primary action reachable and unclipped, prose within the readable measure, 44 px
 primary targets on coarse pointers, and on wide screens the extra working context the contract
@@ -13,7 +13,7 @@ names (docked Details and thread, more cards per board row, all connections on o
 
 The transition tests resize, rotate (swap width and height) and emulate a virtual keyboard by
 reducing the viewport height during real work, and check that drafts, selection, the reading
-anchor and the map camera survive with nothing saved or sent.
+anchor survive with nothing saved or sent. (The map and its camera went with the map, C-75 #1688.)
 
 These are emulated CSS viewports at 100% browser zoom in headless Chromium or WebKit (FLUX_UI_BROWSER). They are not evidence
 for a physical 4K or ultrawide display, a real phone keyboard or OS scaling (docs/design/adaptive-
@@ -22,7 +22,6 @@ workspaces.md); those sessions remain separate acceptance evidence.
 
 from __future__ import annotations
 
-import os
 import re
 import time
 import unittest
@@ -33,7 +32,7 @@ from playwright.sync_api import Locator, Page, expect, sync_playwright
 
 import adaptive_fixture as fx
 from author_columns import assert_author_column
-from test_app_shell import show_map_as, open_map_options, map_zoom, double_tap_empty, ORIGIN, UPSTREAM, UI_BROWSER, open_details, open_details_in_app, shot, start_forwarder
+from test_app_shell import ORIGIN, UPSTREAM, UI_BROWSER, open_details, open_details_in_app, shot, start_forwarder
 
 # Width × height fixtures (CSS px). Phones and tablets use a coarse (touch) pointer.
 # Every starting fixture of docs/design/adaptive-workspaces.md, by context: phones, short landscape
@@ -53,11 +52,7 @@ COMMON_PHONES = {(390, 844), (412, 915), (430, 932)}
 # Whole-view captures for visual review: phones, the tablet (820), laptop, the 2560 workspace, 1920, ultrawide and 4K.
 SHOTS_AT = {320, 390, 768, 820, 1440, 1920, 2560, 3440, 3840}
 # The four views, in this order in every space and at every width (#873).
-TABS = ["Conversation", "Tasks", "Map", "Wiki"]
-# ADAPT-2 caps that stop the wide screens from giving more room (measured by test_07). Each is open until its
-# owner's PR lands; the test fails once a cap is gone, so the entry is removed rather than passing silently.
-WIDE_CAPS = {
-}
+TABS = ["Conversation", "Tasks", "Wiki"]
 # The readable measure (proposed 2026-10-05, docs/design/adaptive-layout-rules.md): at most 90
 # characters, spaces included, on any rendered line of prose.
 MEASURE = 90
@@ -206,7 +201,7 @@ SETTLED = """() => document.getAnimations().every((a) => a.playState !== 'runnin
 # The CSS boxes that define a view's layout, rounded to whole CSS pixels (absent regions are null).
 GEOMETRY = r"""() => {
   const box = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v)); };
-  return {pane: box('.app__pane'), main: box('.app__main'), feed: box('.project-convo__feed'), canvas: box('.sk-canvas'), board: box('.tb-board'), details: box('#details')};
+  return {pane: box('.app__pane'), main: box('.app__main'), feed: box('.project-convo__feed'), board: box('.tb-board'), details: box('#details')};
 }"""
 
 # Whether a control, scrolled into view, lies within the window sideways and is the element hit at its centre.
@@ -259,8 +254,8 @@ UNSAFE_HITS = """(insets) => {
       if (style.position === 'fixed' || style.position === 'sticky') return false;
       const can = (axis) => /(auto|scroll)/.test(axis === 'y' ? style.overflowY : style.overflowX)
         && (axis === 'y' ? node.scrollHeight > node.clientHeight + 1 : node.scrollWidth > node.clientWidth + 1);
-      // The map's plane (C-67) is itself the scrolling box, focusable only for its arrow keys: what lies under an inset there is plane,
-      // panned away with a finger. A control or a field that scrolls inside itself stays put, so it does not count.
+      // A box that scrolls carries what lies under an inset away with a finger. A control or a field that scrolls inside itself stays
+      // put, so it does not count.
       if ((node !== el || !el.matches('a[href], button, input, textarea, select, summary, [role=button], [role=link], [role=tab], [role=menuitem], [contenteditable=true]')) && (can('y') || can('x'))) return true;
     }
     return false;
@@ -291,18 +286,6 @@ SAFE_BOX = """(el, insets) => {
   const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return {inside, hit: !!at && (el === at || el.contains(at)), box: [r.left, r.top, r.right, r.bottom].map(Math.round), window: [innerWidth, innerHeight]};
 }"""
-
-LIVE = os.environ.get("FLUX_LIVE_EDITING", "on") != "off"
-CAMERA = "() => { const c = document.querySelector('.sk-canvas'); return {left: Math.round(c.scrollLeft), top: Math.round(c.scrollTop)}; }"
-# Scrolls the canvas to {left, top} (past its end: as far as it goes) and resolves after the scroll event that tells the page, and the
-# frame after it; a scroll that changes nothing has no event and resolves at once.
-SCROLLED = """(el, to) => new Promise((resolve) => {
-  const before = [el.scrollLeft, el.scrollTop];
-  el.addEventListener('scroll', () => requestAnimationFrame(() => resolve()), {once: true});
-  el.scrollLeft = to.left; el.scrollTop = to.top;
-  if (el.scrollLeft === before[0] && el.scrollTop === before[1]) resolve();
-})"""
-
 
 def explained_by_recorded_overlap(size: str, what: str, predicate: str, observed: dict) -> bool:
     """True only when the failed predicate is one the known gap records and its cause is that gap's own overlay.
@@ -542,39 +525,6 @@ class AdaptiveMatrix(AdaptiveBase):
         thread.get_by_role("button", name="Close replies").click()
         expect(thread).to_have_count(0)
 
-        # Map.
-        self.tab(page, "Map")
-        expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-        tools = page.get_by_role("toolbar", name="Map tools")
-        for button in tools.get_by_role("button").all():
-            self.primary(page, button, f"the map tool “{button.inner_text().strip() or button.get_attribute('aria-label')}”")
-        options = open_map_options(page) if page.get_by_role('button', name='Map options', exact=True).is_visible() else None
-        for name in ("Map", "List"):
-            self.primary(page, page.get_by_role("radio", name=name, exact=True), f"the {name} switch")
-        zoom = page.get_by_role("group", name="Zoom")
-        for button in zoom.get_by_role("button").all():
-            self.primary(page, button, f"the zoom control “{button.get_attribute('aria-label')}”")
-        if options is not None:
-            options.get_by_role('button', name='Close map options', exact=True).click()
-            expect(options).to_have_count(0)
-        add = page.get_by_role("button", name="Thought", exact=True)
-        if add.count():
-            self.primary(page, add, "the phone's Thought button")
-        if page.locator(".sk-hint").count():  # the phone has no first-run hint line (S15, #1600: it arranges like the computer)
-            self.measure(page, ".sk-hint", "The map hint")
-        self.no_sideways_scroll(page, "Map")
-        self.shot(page, f"adapt-{size}{tag}-map")
-
-        # The same thoughts as a list.
-        show_map_as(page, "List")
-        rows = page.locator(".sk-li-t")
-        expect(rows).to_have_count(len(fx.THOUGHTS))
-        self.primary(page, rows.first, "a list row")
-        self.no_sideways_scroll(page, "List")
-        self.shot(page, f"adapt-{size}{tag}-list")
-        show_map_as(page, "Map")
-        expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-
         # Tasks: every width has the one control row and the board (#868); a narrow board scrolls its four columns sideways.
         self.tab(page, "Tasks")
         bar = page.locator(".tb-bar")
@@ -644,62 +594,22 @@ class AdaptiveMatrix(AdaptiveBase):
         self.no_sideways_scroll(page, "Conversation after the journey")
 
     def test_02_wide_screens_keep_the_work_beside_open_details(self) -> None:
-        """ADAPT-2: from 1920 px, docked Details costs the map and board nothing they need."""
+        """ADAPT-2: from 1920 px, docked Details costs the board nothing it needs."""
         pid = self.ids["project"]
         for width, height in [(1920, 1080), (2560, 1080), (2560, 1440), (3440, 1440), (3840, 2160), (5120, 1440)]:
             with self.subTest(width=width, height=height):
                 page = self.page(width, height)
-                page.goto(f"/projects/{pid}/map/{self.ids['sketch']}")
-                expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-                before = page.locator(".sk-canvas").bounding_box()["width"]
+                page.goto(f"/projects/{pid}/tasks")
+                expect(page.locator(".tb-board")).to_be_visible()
                 open_details(page)
                 expect(page.locator("#details.ui-panel--docked")).to_be_visible()
                 page.wait_for_timeout(300)
-                after = page.locator(".sk-canvas").bounding_box()["width"]
-                # F-026: the map fills its pane, so docking Details narrows it; what is left stays a real work surface.
-                self.assertLessEqual(after, before + 1)
-                self.assertGreaterEqual(after, min(900, width * 0.45), f"the map canvas keeps a usable width beside Details at {width}")
-                self.assertLessEqual(page.locator(".sk-canvas").bounding_box()["x"] + after, page.locator("#details").bounding_box()["x"] + 1)
-                page.goto(f"/projects/{pid}/tasks")
                 expect(page.locator(".tb-board")).to_be_visible()
                 self.assertTrue(page.get_by_role("navigation", name="Task status").is_hidden(), "all columns stay beside Details")
+                board = page.locator(".tb-board").bounding_box()
+                self.assertLessEqual(board["x"] + board["width"], page.locator("#details").bounding_box()["x"] + 1, "the board ends where Details begins")
                 self.shot(page, f"adapt-{width}x{height}-tasks-beside-details")
                 self.no_problems()
-
-    def test_02b_a_narrow_map_beside_docked_details_is_the_same_plane_with_the_computer_controls(self) -> None:
-        """ADAPT-1 (#151, C-67 #1553): a map looks the same in every pane, and the controls follow the device. At 1100×800 with
-        Details docked the map is under 640 px wide; it shows the same plane, each thought where it was arranged, with the computer's
-        toolbar, zoom and Fit, and none of the phone's Map options sheet or Thought button."""
-        pid = self.ids["project"]
-        page = self.page(1100, 800, coarse=False)
-        page.goto(f"/projects/{pid}/map/{self.ids['sketch']}")
-        expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-        canvas = page.locator(".sk-canvas")
-        expect(canvas).to_have_count(1)
-        places = lambda: page.evaluate("""() => {
-          const zoom = Number(document.querySelector('.sk-zoomed').dataset.zoom);
-          const nodes = [...document.querySelectorAll('.sk-node')].map((n) => [n.dataset.id, n.getBoundingClientRect()]);
-          const [, first] = nodes[0];
-          return Object.fromEntries(nodes.map(([id, b]) => [id, [Math.round((b.left - first.left) / zoom), Math.round((b.top - first.top) / zoom), Math.round(b.width / zoom)]]));
-        }""")
-        wide = places()
-        open_details(page)
-        expect(page.locator("#details.ui-panel--docked")).to_be_visible()
-        self.at_rest(page)
-        expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-        map_width = page.locator(".sk-canvas-wrap").bounding_box()["width"]
-        self.assertTrue(map_width <= 640, f"the map is {map_width} px wide beside Details")
-        narrow = places()
-        for id, place in wide.items():
-            self.assertTrue(all(abs(a - b) <= 2 for a, b in zip(place, narrow[id])), f"{id} keeps its place in the narrow pane: {place} then {narrow[id]}")
-        # The computer's controls, whatever the pane's width.
-        expect(page.get_by_role("group", name="Zoom")).to_be_visible()
-        expect(page.get_by_role("button", name="Fit the map to the view", exact=True)).to_be_visible()
-        expect(page.locator(".sk-dock__row")).to_be_visible()
-        expect(page.get_by_role("button", name="Map options", exact=True)).to_have_count(0)
-        expect(page.locator(".sk-phone, .sk-fab")).to_have_count(0)
-        self.shot(page, f"adapt-1100x800-map-beside-details")
-        self.no_problems()
 
     def test_03_the_board_keeps_four_readable_columns_of_one_card_each_on_wide_screens(self) -> None:
         """#1379: the four states stay four columns of at most 420 px at every width, each card on its own row (the To do column's
@@ -774,10 +684,6 @@ class AdaptiveMatrix(AdaptiveBase):
         self.at_rest(page)
         geometry = {"Conversation": page.evaluate(GEOMETRY)}
         self.no_sideways_scroll(page, f"Conversation at {width}x{height} @{dpr}")
-        self.tab(page, "Map")
-        expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-        self.at_rest(page)
-        geometry["Map"] = page.evaluate(GEOMETRY)
         self.tab(page, "Tasks")
         expect(page.locator(".tb-board")).to_be_visible()
         self.at_rest(page)
@@ -795,26 +701,6 @@ class AdaptiveMatrix(AdaptiveBase):
                     self.journey(width, height, theme="dark")
                 finally:
                     self.no_problems()
-
-    def test_07_wide_screens_gain_room_for_the_map_and_the_agents_column(self) -> None:
-        """ADAPT-2: the map fills its pane and grows with the screen. Remaining caps in WIDE_CAPS are
-        still measured; the test fails when one is gone, so the entry must be removed."""
-        measured: dict[int, dict[str, float]] = {}
-        for width, height in [(1920, 1080), (2560, 1440), (3840, 2160)]:
-            page = self.page(width, height)
-            page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}")
-            expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-            self.at_rest(page)
-            plane = page.locator(".sk-canvas").bounding_box()["width"]
-            pane = page.locator(".sk-page--map").bounding_box()["width"]
-            self.assertAlmostEqual(plane, pane, delta=1, msg=f"the map fills the available pane at {width} CSS px")
-            measured[width] = {"the map plane": round(plane)}
-        print("\n  wide surfaces, CSS px at 1920 / 2560 / 3840: " + "; ".join(f"{name} {measured[1920][name]} / {measured[2560][name]} / {measured[3840][name]}" for name in measured[1920]), end="")
-        for smaller, larger in ((1920, 2560), (2560, 3840)):
-            self.assertGreater(measured[larger]["the map plane"], measured[smaller]["the map plane"], f"the map gains room at {larger} CSS px: {measured}")
-        for name in WIDE_CAPS:
-            capped = measured[3840][name] - measured[1920][name] <= 1
-            self.assertTrue(capped, f"{name} now grows with the screen; remove it from WIDE_CAPS: {measured}")
 
     def short_world(self) -> dict:
         """Its own person, workspace, project and colleague: the shared fixture's sidebar and project list stay as the other
@@ -912,107 +798,10 @@ class AdaptiveMatrix(AdaptiveBase):
 class AdaptiveTransitions(AdaptiveBase):
     """ADAPT-4: in-place resize, rotation and keyboard changes keep the work (T151-C/E)."""
 
-    def thoughts(self, page: Page) -> int:
-        return len(self.api(page, "GET", f"/api/v1/sketches/{self.ids['sketch']}")["thoughts"])
-
-    def open_map(self, page: Page) -> Locator:
-        page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}")
-        expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-        # A camera is chosen on the map a person sees: once the shared map is confirmed (live editing gives the plane its edges then, #509)
-        # and the page has drawn it. The map places its first view in its first frame (its ResizeObservers); WebKit can have the nodes in
-        # the DOM before that frame, and a scroll made before it was replaced by the map's first view (train 33).
-        if LIVE:
-            expect(page.locator('[data-live-map-status="live"]')).to_be_visible()
-        page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-        return page.locator(".sk-canvas")
-
     def resize(self, page: Page, width: int, height: int) -> None:
         page.set_viewport_size({"width": width, "height": height})
         # Let media queries, container sizes and ResizeObservers settle.
         page.wait_for_timeout(250)
-
-    def set_camera(self, page: Page, left: int, top: int) -> dict:
-        """Scrolls the map as a person does and returns once the page has been told: the map keeps the camera its scroll event reports.
-        WebKit can hold a scroll event past a fixed wait; the next resize then reaches the page in the same event as the scroll, and the map
-        rightly keeps the clamped place as the one chosen (test_11, train 33: the corner's scroll and the turn arrived as one)."""
-        page.locator(".sk-canvas").evaluate(SCROLLED, {"left": left, "top": top})
-        return page.evaluate(CAMERA)
-
-    def in_canvas(self, page: Page, thought: str, what: str) -> None:
-        where = page.evaluate("""(id) => {
-          const c = document.querySelector('.sk-canvas').getBoundingClientRect();
-          const n = document.querySelector(`.sk-node[data-id="${id}"]`).getBoundingClientRect();
-          const box = (b) => [b.left, b.top, b.right, b.bottom].map(Math.round);
-          return {inside: n.left >= c.left - 1 && n.right <= c.right + 1 && n.top >= c.top - 1 && n.bottom <= c.bottom + 1, canvas: box(c), thought: box(n)};
-        }""", self.ids["thoughts"][thought])
-        self.check(where["inside"], f"{what}: {where}")
-
-    def test_10_the_map_camera_survives_crossing_the_phone_breakpoint(self) -> None:
-        """T151-E: the continuous resize series from #223 keeps the camera, zoom and selection."""
-        page = self.page(1366, 900, coarse=False)
-        canvas = self.open_map(page)
-        page.get_by_role("button", name=re.compile(r"^Zoom \d+%, reset to 100%")).click()
-        expect(page.get_by_role("button", name="Zoom 100%, reset to 100%")).to_be_visible()
-        hold = page.locator(f'.sk-node[data-id="{self.ids["thoughts"]["hold"]}"]')
-        # #509: the plane reaches past the thoughts on every side, so a camera away from its origin is
-        # one that keeps the selected thought in view: centre it, then move a little.
-        hold.evaluate("el => el.scrollIntoView({ block: 'center', inline: 'center' })")
-        start = page.evaluate(CAMERA)
-        camera = self.set_camera(page, start["left"] + 64, start["top"] + 96)
-        self.assertEqual(camera, {"left": start["left"] + 64, "top": start["top"] + 96}, "the fixture map scrolls both ways at 1366 px")
-        hold.click()
-        expect(hold).to_have_attribute("aria-pressed", "true")
-        for width in (1280, 1024, 981, 980, 820, 641, 640, 390, 320, 640, 820, 1024, 1366):
-            self.resize(page, width, 900)
-            expect(hold).to_have_attribute("aria-pressed", "true")
-        self.assertEqual(page.evaluate(CAMERA), camera, "the camera returns after the phone width: one plane at every width")
-        expect(page.get_by_role("button", name="Zoom 100%, reset to 100%")).to_be_visible()
-        expect(canvas).to_be_visible()
-        self.assertEqual(self.thoughts(page), len(fx.THOUGHTS), "resizing saves nothing")
-        self.no_problems()
-
-    def test_11_rotation_keeps_the_map_camera_in_both_orientations(self) -> None:
-        """T151-E: a width/height swap and back keeps the camera, including where the browser clamps it."""
-        # A phone turned between landscape and portrait: the same plane, so the same camera.
-        page = self.page(844, 390, coarse=True)
-        self.open_map(page)
-        landscape = self.set_camera(page, 120, 60)
-        self.assertEqual(landscape, {"left": 120, "top": 60})
-        self.resize(page, 390, 844)
-        self.assertEqual(page.evaluate(CAMERA), landscape, "portrait keeps the camera")
-        portrait = self.set_camera(page, 0, 140)
-        self.resize(page, 844, 390)
-        self.assertEqual(page.evaluate(CAMERA), portrait, "landscape keeps the camera the person last chose")
-        self.resize(page, 390, 844)
-        self.assertEqual(page.evaluate(CAMERA), portrait, "and portrait again")
-        # A tablet turned with the camera at the far corner, which the taller canvas cannot reach.
-        tablet = self.page(1024, 768, coarse=True)
-        canvas = self.open_map(tablet)
-        tablet.get_by_role("button", name=re.compile(r"^Zoom \d+%, reset to 100%")).click()
-        corner = self.set_camera(tablet, *canvas.evaluate("el => [el.scrollWidth, el.scrollHeight]"))
-        self.resize(tablet, 768, 1024)
-        clamped = tablet.evaluate(CAMERA)
-        self.assertLess(clamped["top"], corner["top"], f"the fixture makes the portrait canvas clamp the camera: {corner} → {clamped}")
-        self.resize(tablet, 1024, 768)
-        self.assertEqual(tablet.evaluate(CAMERA), corner, "the camera returns to the corner after turning back")
-        self.assertEqual(self.thoughts(tablet), len(fx.THOUGHTS))
-
-    def test_12_a_private_thought_draft_survives_resize_rotation_and_keyboard(self) -> None:
-        page = self.page(1440, 900, coarse=False)
-        self.open_map(page)
-        tea = page.locator(f'.sk-node[data-id="{self.ids["thoughts"]["tof"]}"]')
-        tea.click()
-        expect(tea).to_have_attribute("aria-pressed", "true")
-        page.get_by_role("toolbar", name="Map tools").get_by_role("button", name="Thought", exact=True).click()
-        draft = page.get_by_role("form", name="New thought draft").get_by_label("Thought text")
-        text = "Unsent: measure the radar again with the curtain closed"
-        draft.fill(text)
-        for width, height in ((820, 1180), (390, 844), (844, 390), (390, 844), (390, 480), (390, 844), (1440, 900)):
-            self.resize(page, width, height)
-            expect(draft, f"the private draft stays at {width}×{height}").to_have_value(text)
-            expect(draft, f"focus stays in the draft at {width}×{height}").to_be_focused()
-            expect(tea).to_have_attribute("aria-pressed", "true")
-        self.assertEqual(self.thoughts(page), len(fx.THOUGHTS), "no transition saves the private draft")
 
     def test_13_the_conversation_keeps_its_draft_reading_place_and_thread(self) -> None:
         page = self.page(1440, 900, coarse=False)
@@ -1097,95 +886,6 @@ class AdaptiveTransitions(AdaptiveBase):
             self.resize(page, width, height)
             expect(heading, f"the task stays open in Details at {width}×{height}").to_be_visible()
 
-    def test_15_a_zoomed_in_phone_map_keeps_its_sideways_place(self) -> None:
-        """T151-E: zoomed in, the phone's plane scrolls sideways; selecting, the keyboard and a zoom step keep that place."""
-        page = self.page(390, 844)
-        canvas = self.open_map(page)
-        # The phone zooms with two fingers or a double tap, never with buttons (S15, founder direction 2026-11-20): double taps on empty plane.
-        for _ in range(6):
-            if map_zoom(page) >= 1.25:
-                break
-            double_tap_empty(page)
-        self.assertEqual(map_zoom(page), 1.25, "double taps zoom the phone's map in, step by step")
-        right = canvas.evaluate("""(c) => {
-          const box = c.getBoundingClientRect();
-          let best = null;
-          for (const n of c.querySelectorAll('.sk-node')) {
-            const b = n.getBoundingClientRect();
-            const x = b.left - box.left + c.scrollLeft;
-            if (!best || x > best.x + 1 || (Math.abs(x - best.x) <= 1 && b.top < best.top)) best = {id: n.dataset.id, x, top: b.top - box.top + c.scrollTop};
-          }
-          return best;
-        }""")
-        camera = self.set_camera(page, round(right["x"]) - 16, max(0, round(right["top"]) - 40))
-        self.assertGreater(camera["left"], 0, "the zoomed-in phone map scrolls sideways")
-        node = page.locator(f'.sk-node[data-id="{right["id"]}"]')
-        visible = "(n) => { const c = n.closest('.sk-canvas').getBoundingClientRect(); const b = n.getBoundingClientRect(); return b.left >= c.left - 1 && b.right <= c.right + 1; }"
-        self.assertTrue(node.evaluate(visible), "the right-hand thought is in view before it is selected")
-        node.tap()
-        expect(node).to_have_attribute("aria-pressed", "true")
-        page.wait_for_timeout(250)
-        self.assertEqual(page.evaluate(CAMERA)["left"], camera["left"], "selecting keeps the sideways place")
-        self.check(node.evaluate(visible), "the selected thought stays in view")
-        self.resize(page, 390, 520)
-        self.assertEqual(page.evaluate(CAMERA)["left"], camera["left"], "a keyboard keeps the sideways place")
-        self.resize(page, 390, 844)
-        self.assertEqual(page.evaluate(CAMERA)["left"], camera["left"], "closing the keyboard keeps the sideways place")
-        double_tap_empty(page)
-        self.assertEqual(map_zoom(page), 1.5, "one more double tap is one zoom step")
-        page.wait_for_timeout(250)
-        self.assertGreater(page.evaluate(CAMERA)["left"], 0, "a zoom step keeps a sideways place")
-        self.assertEqual(self.thoughts(page), len(fx.THOUGHTS), "nothing is saved")
-        self.no_problems()
-
-    def test_16_dragging_the_top_thought_on_a_phone_arranges_it_and_keeps_the_view(self) -> None:
-        """T151-E, S15 (amended, #1600): a phone arranges like the computer, so a mouse drag moves the thought; the view stays still."""
-        page = self.page(390, 844)
-        canvas = self.open_map(page)
-        top = canvas.evaluate("""(c) => {
-          const box = c.getBoundingClientRect();
-          let best = null;
-          for (const n of c.querySelectorAll('.sk-node')) {
-            const b = n.getBoundingClientRect();
-            if (b.top > box.top + 70 && b.bottom < box.bottom - 120 && b.left > box.left && b.right < box.right && (!best || b.top < best.top)) best = {id: n.dataset.id, top: b.top};
-          }
-          return best.id;
-        }""")
-        stored = {t["id"]: (t["x"], t["y"]) for t in self.api(page, "GET", f"/api/v1/sketches/{self.ids['sketch']}")["thoughts"]}
-        node = page.locator(f'.sk-node[data-id="{top}"]')
-        node.click()
-        expect(node).to_have_attribute("aria-pressed", "true")
-        page.wait_for_timeout(250)
-        camera, start = page.evaluate(CAMERA), node.bounding_box()
-        x, y = start["x"] + start["width"] / 2, start["y"] + 12  # clear of the selected thought's dots at its sides
-        page.mouse.move(x, y)
-        page.mouse.down()
-        for step in range(1, 7):
-            page.mouse.move(x, y + 25 * step, steps=3)
-            page.wait_for_timeout(50)
-            self.assertEqual(page.evaluate(CAMERA), camera, f"the view stays still {25 * step} px into the drag")
-        page.mouse.up()
-        page.wait_for_timeout(300)
-        # S15 (amended, #1600): the phone arranges on the shared plane; the view stays put.
-        self.assertGreater(node.bounding_box()["y"], start["y"] + 100, "the thought follows the drag on a phone")
-        self.assertEqual(page.evaluate(CAMERA), camera, "releasing keeps the view")
-        for _ in range(20):
-            after = {t["id"]: (t["x"], t["y"]) for t in self.api(page, "GET", f"/api/v1/sketches/{self.ids['sketch']}")["thoughts"]}
-            if after[top] != stored[top]:
-                break
-            page.wait_for_timeout(150)
-        self.assertGreater(after[top][1], stored[top][1] + 100, "the move is saved on the shared map")
-        self.assertEqual({k: v for k, v in after.items() if k != top}, {k: v for k, v in stored.items() if k != top}, "only that thought moved")
-        # Put it back, so the shared fixture keeps its layout for the other tests.
-        page.keyboard.press("Control+z")
-        for _ in range(20):
-            back = {t["id"]: (t["x"], t["y"]) for t in self.api(page, "GET", f"/api/v1/sketches/{self.ids['sketch']}")["thoughts"]}
-            if back[top] == stored[top]:
-                break
-            page.wait_for_timeout(150)
-        self.assertEqual(back, stored, "Undo puts it back")
-        self.no_problems()
-
     def test_17_a_saved_task_opens_on_another_device_but_an_unsent_draft_stays_on_its_own(self) -> None:
         """AC-3 (ADAPT-4): the saved object is the cross-device anchor. The same account on a phone, a colleague on a tablet
         and nobody else: an unsent draft belongs to the device it was written on, and nothing is saved or sent meanwhile.
@@ -1245,8 +945,7 @@ class AdaptiveReflow(AdaptiveBase):
     Playwright has no browser-zoom setting, so zoom is emulated the way the browser reports it: the window divided by the
     zoom, with the device pixel ratio multiplied by it. 1280×1024 at 400% is the 320×256 CSS viewport of WCAG 1.4.10 and
     1280×720 at 200% is 640×360. Text enlargement sets the root size to 200%, which every type token follows (rem), and the
-    test measures that the text really grew. The map's plane is two-dimensional content: it scrolls inside its own region,
-    never the page. These are emulations, not a browser's zoom or an operating system's text-size setting."""
+    test measures that the text really grew. These are emulations, not a browser's zoom or an operating system's text-size setting."""
 
     def controls(self, page: Page, view: str) -> list[tuple[str, Locator]]:
         phone = self.phone(page)
@@ -1272,9 +971,7 @@ class AdaptiveReflow(AdaptiveBase):
         for view in TABS:
             if view != "Conversation":
                 self.tab(page, view)
-            if view == "Map":
-                expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-            elif view == "Wiki":
+            if view == "Wiki":
                 expect(page.get_by_role("heading", level=2, name=fx.WIKI_PAGE)).to_be_visible()
             elif view == "Tasks":
                 expect(page.locator(".tb-board, .ws-task").first).to_be_visible()
@@ -1339,8 +1036,6 @@ class AdaptiveReflow(AdaptiveBase):
                     for view in TABS:
                         if view != "Conversation":
                             self.tab(page, view)
-                        if view == "Map":
-                            expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
                         self.at_rest(page)
                         hits = page.evaluate(UNSAFE_HITS, insets)
                         self.check(not hits, f"{view} at {where}: no control can be hit inside an inset: {hits}")
@@ -1389,56 +1084,6 @@ class AdaptiveReflow(AdaptiveBase):
                 self.assertLessEqual(gaps[size] - measured["room"], MAX_STREAM_GAP, f"without that room the newest message sits against the field at {size}: {gaps}")
         print("\n  space between the newest message and the field in a long stream, CSS px (of it, room for a whole first message): "
               + ", ".join(f"{size} {gap} ({rooms[size]})" for size, gap in gaps.items()), end="")
-
-    def test_24_the_map_opens_at_a_readable_size_and_fit_stays_the_overview(self) -> None:
-        """#726: the map opens with thought titles at 12 px or more and their meta lines at 10 px or more (at 1440×900 it
-        opened at Fit's 60% floor: 8 and 7 px), its first thought in view. Fit is the explicit overview and still shrinks the
-        sketch below that."""
-        readable = """() => {
-          const scale = (el) => el.getBoundingClientRect().height / el.offsetHeight;
-          const px = (sel) => Math.min(...[...document.querySelectorAll(sel)].filter((el) => el.offsetHeight).map((el) => parseFloat(getComputedStyle(el).fontSize) * scale(el)));
-          return {title: px('.sk-node .sk-t'), meta: px('.sk-node .sk-k')};
-        }"""
-        for width, height in [(1280, 800), (1440, 900), (820, 1180)]:
-            with self.subTest(width=width, height=height):
-                size = f"{width}×{height}"
-                page = self.page(width, height)
-                page.goto(f"/projects/{self.ids['project']}/map/{self.ids['sketch']}")
-                expect(page.locator(".sk-node")).to_have_count(len(fx.THOUGHTS))
-                self.at_rest(page)
-                text = page.evaluate(readable)
-                self.assertGreaterEqual(text["title"], 12, f"thought titles are readable on opening at {size}: {text}")
-                self.assertGreaterEqual(text["meta"], 10, f"thought meta lines are readable on opening at {size}: {text}")
-                canvas = page.locator(".sk-canvas").bounding_box()
-                first = page.locator(".sk-node").filter(has_text=fx.THOUGHTS[0][1]).bounding_box()
-                self.assertTrue(canvas["x"] <= first["x"] and first["x"] + first["width"] <= canvas["x"] + canvas["width"]
-                                and canvas["y"] <= first["y"] and first["y"] + first["height"] <= canvas["y"] + canvas["height"],
-                                f"the first thought is in view on opening at {size}: {first} in {canvas}")
-                opened = self.zoom_level(page)
-                self.assertGreaterEqual(opened, 90, f"the map opens at a working zoom at {size}")
-                # The first-run hint never sits on a thought's text: where a card lies under it, it steps aside. It lives in the
-                # dock's status line, not directly in the dock (#757: a selector for a direct child found nothing, and the check
-                # passed on a hint drawn over a card), so the hint must exist and say what it says for the check to mean anything.
-                page.wait_for_timeout(300)
-                self.assertEqual(page.locator(".sk-dock .sk-hint").count(), 1, f"the first-run hint is in the map's dock at {size}")
-                hint = page.evaluate("""() => {
-                  const hint = document.querySelector('.sk-dock .sk-hint');
-                  const style = getComputedStyle(hint);
-                  const h = hint.getBoundingClientRect();
-                  const aside = style.visibility === 'hidden' || parseFloat(style.opacity) === 0;
-                  return {text: hint.textContent, aside, box: [h.left, h.top, h.right, h.bottom].map(Math.round),
-                    over: [...document.querySelectorAll('.sk-node')].filter((n) => { const r = n.getBoundingClientRect();
-                      return r.right > h.left && r.left < h.right && r.bottom > h.top && r.top < h.bottom; }).map((n) => n.textContent.slice(0, 30))};
-                }""")
-                self.assertIn("Drag empty space to move around", hint["text"], f"the element found is the first-run hint at {size}: {hint}")
-                self.assertTrue(hint["aside"] or hint["over"] == [], f"the map hint is clear of every thought or steps aside at {size}: {hint}")
-                if width == 1440:
-                    page.get_by_role("button", name="Fit the map to the view", exact=True).click()
-                    page.wait_for_function("z => !document.querySelector('.sk-zoom__level').textContent.startsWith(z + '%')", arg=opened)
-                    self.assertLess(self.zoom_level(page), opened, f"Fit still gives the overview at {size}")
-
-    def zoom_level(self, page: Page) -> int:
-        return int(re.search(r"(\d+)%", page.locator(".sk-zoom__level").get_attribute("aria-label") or "").group(1))
 
     def test_25_a_short_window_rail_scrolls_its_places_and_projects_and_keeps_its_controls(self) -> None:
         """#727: on a window under about 420 px tall (a phone on its side) the rail's middle band, the four places with the

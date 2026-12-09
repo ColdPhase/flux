@@ -34,7 +34,7 @@ PROBES = "The probes arrive Thursday. Someone should calibrate them at two depth
 THANKS = "Thanks, I will check the depths tonight."
 FROM_MESSAGE = "Calibrate the probes at two soil depths"
 IN_TASKS = "Ask the supplier for the probe drawing"
-ON_MAP = "Print a label for each bed"
+LABELS = "Print a label for each bed"
 FILLERS = 14
 FOLDED = ["Rain-test one enclosure", "Write the volunteer guide", "Order spare batteries", "Check the gateway antenna"]
 ORDER = "Then I will order from the second supplier."
@@ -75,8 +75,6 @@ class ConversationFinal(unittest.TestCase):
         call("ada", f"/api/v1/projects/{pid}/grants", {"principal": {"kind": "human", "id": cls.ids["jonas"]}, "role": "contributor"})
         start = lambda who, body: call(who, f"/api/v1/projects/{pid}/conversations", {"body": body, "clientMessageId": str(uuid.uuid4())})  # noqa: E731
         task = lambda who, body: call(who, f"/api/v1/projects/{pid}/work", {**body, "clientCommandId": str(uuid.uuid4())})  # noqa: E731
-        sketch = call("ada", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Garden map", "scope": "project", "projectId": pid})["id"]
-        thought = call("ada", f"/api/v1/sketches/{sketch}/thoughts", {"text": ON_MAP, "x": 0, "y": 0})["thought"]["id"]
 
         start("jonas", FAR_BED)
         probes = start("jonas", PROBES)
@@ -85,7 +83,7 @@ class ConversationFinal(unittest.TestCase):
         thanks = start("jonas", THANKS)
         in_tasks = task("ada", {"title": IN_TASKS})
         start("jonas", "Is the label printer free on Friday?")
-        on_map = task("ada", {"title": ON_MAP, "sources": [{"type": "thought", "id": thought}]})
+        labels = task("ada", {"title": LABELS})
         marker = start("jonas", "Marker: Jonas has read up to here.")
         # Jonas leaves here: his return point for the project is saved at this moment.
         summary = call("jonas", f"/api/v1/return?place=project&id={pid}", method="GET")
@@ -109,7 +107,7 @@ class ConversationFinal(unittest.TestCase):
         for context in contexts.values():
             context.close()
         cls.ids.update(old_project=old_pid, old_task=old_task["id"], project=pid, workspace=ws["id"], probes=probes["messages"][0]["id"], mention=mention["messages"][0]["id"], thanks=thanks["messages"][0]["id"], marker=marker["messages"][0]["id"],
-                       from_message=from_message["id"], from_message_number=from_message["number"], in_tasks=in_tasks["id"], on_map=on_map["id"],
+                       from_message=from_message["id"], from_message_number=from_message["number"], in_tasks=in_tasks["id"], labels=labels["id"],
                        first_unread=first_unread["messages"][0]["id"], order=order["messages"][0]["id"], folded=json.dumps([item["id"] for item in folded]))
 
     @classmethod
@@ -162,7 +160,7 @@ class ConversationFinal(unittest.TestCase):
             page = self.open("ada", phone=phone)
             width = PHONE["width"] if phone else DESKTOP["width"]
             label = "phone" if phone else "computer"
-            rows = [self.message(page, self.ids["order"]), self.notice(page, self.ids["on_map"])]
+            rows = [self.message(page, self.ids["order"]), self.notice(page, self.ids["labels"])]
             for row in rows:
                 row.scroll_into_view_if_needed()
                 assert_author_column(self, row, width, f"{label} author")
@@ -189,7 +187,7 @@ class ConversationFinal(unittest.TestCase):
         expect(made.locator(".convo-notice__meta strong")).to_have_text("Ada Kowalska (you)")
         expect(made.locator(".convo-notice__what")).to_have_text("created a task from Jonas’s message")
         expect(self.notice(page, self.ids["in_tasks"]).locator(".convo-notice__what")).to_have_text("created a task")
-        expect(self.notice(page, self.ids["on_map"]).locator(".convo-notice__what")).to_have_text("created a task from the map")
+        expect(self.notice(page, self.ids["labels"]).locator(".convo-notice__what")).to_have_text("created a task")
         expect(made.locator(".convo-notice__num")).to_have_text(f"#{self.ids['from_message_number']}")
         expect(made.get_by_role("button", name=re.compile(rf"^Open task #\d+ {FROM_MESSAGE}$"))).to_be_visible()
         self.assertEqual(page.locator(".convo-notice__kind").count(), 0, "no 'New task' label any more")
@@ -354,9 +352,9 @@ class ConversationFinal(unittest.TestCase):
         menu = page.get_by_role("menu", name="Message actions")
         expect(menu).to_be_visible()
         names = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
-        # One level (#867): the toolbar has Reply in thread and Create task, so the menu lists Add to map and Copy link, and nothing else
-        # on a message that is not the person's own (Edit and Delete follow on their own messages).
-        self.assertEqual(names, ["Add to map", "Copy link", "Copy text", "Pin"])
+        # One level (#867): the toolbar has Reply in thread and Create task, so the menu lists Copy link, Copy text and Pin, and nothing else
+        # on a message that is not the person's own (Edit and Delete follow on their own messages; Add to map went with the map, C-75).
+        self.assertEqual(names, ["Copy link", "Copy text", "Pin"])
         page.keyboard.press("ArrowDown")
         page.keyboard.press("Escape")
         expect(menu).to_have_count(0)
@@ -412,7 +410,7 @@ class ConversationFinal(unittest.TestCase):
         expect(menu).to_be_visible()
         expect(page.get_by_role("dialog", name="Message", exact=True).locator(".msg-sheet__message")).to_be_visible()
         names = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
-        self.assertEqual(names, ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin"])
+        self.assertEqual(names, ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin"])
         self.assertNotIn("Done", names, "a message has no Done: the Inbox is the one queue")
         for box in menu.get_by_role("menuitem").evaluate_all("items => items.map(el => el.getBoundingClientRect().height)"):
             self.assertGreaterEqual(box, 44)
@@ -428,7 +426,7 @@ class ConversationFinal(unittest.TestCase):
         page.keyboard.press("Enter")
         expect(menu).to_be_visible()
         names = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
-        self.assertEqual(names, ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin"])
+        self.assertEqual(names, ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin"])
         expect(menu.get_by_role("menuitem").first).to_be_focused()  # opened by the keyboard: focus is on the first action
         page.keyboard.press("ArrowDown")
         expect(menu.get_by_role("menuitem", name="Create task")).to_be_focused()
@@ -457,7 +455,7 @@ class ConversationFinal(unittest.TestCase):
         menu = page.get_by_role("menu", name="Message actions")
         expect(menu).to_be_visible()
         names = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
-        self.assertEqual(names, ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin"])
+        self.assertEqual(names, ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin"])
         self.assertNotIn("Done", names)
         self.assertNotIn("Not now", names)
         self.assertTrue(self.waiting(page, self.ids["mention"]), "nothing was resolved")

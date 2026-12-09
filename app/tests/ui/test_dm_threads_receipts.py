@@ -149,10 +149,10 @@ class DmThreadsReceipts(unittest.TestCase):
         assert body and pill
         self.assertGreaterEqual(pill["x"], body["x"] + body["width"] - 1, "the actions sit beside the bubble, not over its text")
         shot(page, "dm-threads-desktop-actions-light")
-        # More lists only real, authorized commands (#867): Add to map (My map) and Copy link; the toolbar has Reply and Create task.
+        # More lists only real, authorized commands (#867): Copy link, Copy text and Pin (no Add to map since C-75); the toolbar has Reply and Create task.
         actions.get_by_role("button", name="More actions").click()
         menu = page.get_by_role("menu", name="Message actions")
-        self.assertEqual([i.inner_text().strip() for i in menu.get_by_role("menuitem").all()], ["Add to map", "Copy link", "Copy text", "Pin"])
+        self.assertEqual([i.inner_text().strip() for i in menu.get_by_role("menuitem").all()], ["Copy link", "Copy text", "Pin"])
         page.keyboard.press("Escape")
         expect(menu).to_have_count(0)
         # Own bubbles take the actions on their left.
@@ -162,28 +162,9 @@ class DmThreadsReceipts(unittest.TestCase):
         assert own_body and own_pill
         self.assertLessEqual(own_pill["x"] + own_pill["width"], own_body["x"] + 1)
 
-    def test_01a_add_to_map_puts_a_private_message_on_my_map(self) -> None:
-        # A private message has no space whose map could take it, so Add to map puts its words on the person's My map (#867, #948).
-        page = self.page("ada")
-        page.goto(f"/dm/{self.dm_id}")
-        row = self.row(page, self.root)
-        row.scroll_into_view_if_needed()
-        row.locator(".dm-msg__body").hover()
-        row.get_by_role("group", name="Actions on this message").get_by_role("button", name="More actions").click()
-        page.get_by_role("menu", name="Message actions").get_by_role("menuitem", name="Add to map").click()
-        expect(page.get_by_role("status").filter(has_text="Added to My map")).to_be_visible()
-        mine = self.get(page, f"/api/v1/workspaces/{self.workspace_id}/sketches?scope=private&limit=100&offset=0")["items"]
-        self.assertEqual(len(mine), 1, "one private map for the person")
-        thoughts = self.get(page, f"/api/v1/sketches/{mine[0]['id']}")["thoughts"]
-        self.assertEqual([t["text"] for t in thoughts], [ROOT_TEXT], "the message's words are a thought on My map")
-        page.get_by_role("status").get_by_role("button", name="Open").click()
-        # My map opens on the person's one map, at its own address once that is known.
-        expect(page).to_have_url(re.compile(r"/map(/[0-9a-f-]+)?$"))
-        expect(page.get_by_text(ROOT_TEXT).first).to_be_visible()
-
     # ------------------------------------------------------------------ private reply thread
 
-    def test_01b_copy_link_of_a_reply_opens_its_thread_at_the_reply_and_add_to_map_stays_when_the_other_left(self) -> None:
+    def test_01b_copy_link_of_a_reply_opens_its_thread_at_the_reply_and_a_pair_the_other_left_offers_only_the_copies(self) -> None:
         # A pair of its own, so the shared group's runs, counts and receipts (the tests below) are untouched.
         pair = self.post("ada", f"/api/v1/workspaces/{self.workspace_id}/dms", {"participantIds": [self.ids["max"]]}, 201)
         root = self.post("ada", f"/api/v1/dms/{pair['id']}/messages", {"body": f"A root to reply to {uuid.uuid4().hex[:6]}", "clientMessageId": str(uuid.uuid4())}, 201)
@@ -206,7 +187,7 @@ class DmThreadsReceipts(unittest.TestCase):
         expect(opened.locator(f"#thread-message-{reply['id']}")).to_be_focused()
         expect(opened.locator(f"#thread-message-{reply['id']}")).to_be_in_viewport()
         expect(opened.locator(f"#thread-message-{reply['id']}").locator(".dm-msg__body")).to_have_text(words)
-        # My map does not depend on the conversation: in a 1:1 whose other person left, Add to map is still offered, and nothing else is.
+        # In a 1:1 whose other person left, only the copies are offered.
         said = self.post("max", f"/api/v1/dms/{pair['id']}/messages", {"body": "I am leaving this chat", "clientMessageId": str(uuid.uuid4())}, 201)
         self.post("max", f"/api/v1/dms/{pair['id']}/leave", {}, 204)
         gone = self.page("ada")
@@ -219,7 +200,7 @@ class DmThreadsReceipts(unittest.TestCase):
         actions.get_by_role("button", name="More actions").click()
         menu = gone.get_by_role("menu", name="Message actions")
         # A 1:1 whose other person left takes no new messages: its list is read only, so no Pin (C-74).
-        self.assertEqual([i.inner_text().strip() for i in menu.get_by_role("menuitem").all()], ["Add to map", "Copy link", "Copy text"])
+        self.assertEqual([i.inner_text().strip() for i in menu.get_by_role("menuitem").all()], ["Copy link", "Copy text"])
 
     def test_02_a_private_reply_thread_with_a_visible_count_that_survives_reload(self) -> None:
         kai = self.page("kai")
@@ -436,7 +417,7 @@ class DmThreadsReceipts(unittest.TestCase):
         long_press(row.locator(".dm-msg__body"))
         menu = page.get_by_role("menu", name="Message actions")
         # The pressed message is Ada's own: Edit and Delete follow Copy link below a line (#1006).
-        self.assertEqual([i.inner_text().strip() for i in menu.get_by_role("menuitem").all()], ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin", "Edit", "Delete"])
+        self.assertEqual([i.inner_text().strip() for i in menu.get_by_role("menuitem").all()], ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin", "Edit", "Delete"])
         menu.get_by_role("menuitem", name="Create task").click()
         dialog = page.get_by_role("dialog", name="Create a task from this message")
         expect(dialog).to_be_visible()

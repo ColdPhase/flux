@@ -3,7 +3,7 @@
 # `scripts/check_ai_real_model.sh --eval`. It costs money: every run is capped, and the spend of all runs is kept in a ledger.
 #
 # 1. scripts/eval/answers/workspace.py writes the workspace (the retrieval bench's 10,000 Polish and English messages, Wiki pages, tasks with
-#    discussions, decisions, maps, files, messages at ages relative to today) and ~60 questions with reference answers and gold sources.
+#    discussions, decisions, files, messages at ages relative to today) and ~60 questions with reference answers and gold sources.
 # 2. A test stack runs Flux's production personal-runs composition (FLUX_PERSONAL_RUNS=on, web search off) with one difference: the worker's
 #    Anthropic requests go through a recording proxy (app/tests/app/support/eval-proxy.ts) that passes them on unchanged and stops at the cap.
 #    docker/compose.ai-eval.test.yaml lists every difference from the test stack.

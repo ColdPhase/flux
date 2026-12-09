@@ -12,7 +12,7 @@ body {
   text-wrap-style: pretty;
 }
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
-/* The text caret takes the text token in both themes (founder check, Hubert 2026-11-17): every field, the composer, the map's thoughts. */
+/* The text caret takes the text token in both themes (founder check, Hubert 2026-11-17): every field and the composer. */
 input, textarea, [contenteditable] { caret-color: var(--t1); }
 input:is([type="checkbox"], [type="radio"]) { accent-color: var(--t1); }
 /* A radio is drawn by the app, one size in every engine, as the theme tiles' (visual review 2026-11-17 V22: the browser's was 10 px in WebKit and
@@ -249,7 +249,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
   transform-origin: 0 0; pointer-events: none; opacity: 0; transition: transform var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 /* ---------- Segmented control: ONE set of rules (F-026 §4, #1238, #1561) ----------
-   The radio-group controls (`.seg` holding `.seg__b` buttons: Map / List, Board / List, Model, the live stage and screen mode) and the Tabs'
+   The radio-group controls (`.seg` holding `.seg__b` buttons: Board / List, Model, the live stage and screen mode) and the Tabs'
    segmented variant (`.ui-tabs--seg`: the Create window's kinds, the phone Board's statuses) are drawn by these rules and by no others, so the two
    cannot drift apart. A soft pill track holds one row of options that take EQUAL SHARES of the track and are never narrower than their own label
    (`grid-auto-columns: 1fr` over options with `min-width: max-content`; the phone's bottom bar follows the same rule). A track that hugs its options
@@ -293,7 +293,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
   transition: transform var(--dur-in) var(--ease-out), opacity var(--dur-in) var(--ease-out);
 }
 .ui-bottomnav__item {
-  /* Equal shares, but never narrower than the label: "Conversation" takes what Map and Wiki don't need. */
+  /* Equal shares, but never narrower than the label: "Conversation" takes what Tasks and Wiki don't need. */
   flex: 1 1 0; min-width: max-content;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0;
   border-radius: var(--r-lg); color: var(--t3); text-decoration: none; line-height: 1.2; font-weight: 500;
@@ -455,10 +455,10 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
 :is(.project-convo__feed, .thread__feed, .dm__feed) { scroll-padding-bottom: var(--toast-clear, 0px); }
 .ui-toasts {
   /* Above the bottom safe area, the capsule of places and the phone's Create control, each as measured: PhoneDock and
-     BottomNav and the map's toolbar (sketch/DockRow.tsx) publish their top edges (edgeInset.ts), absent where the control is not drawn. Feedback keeps 8 px
+     BottomNav publish their top edges (edgeInset.ts), absent where the control is not drawn. Feedback keeps 8 px
      clear of the Create control (#639) so a persistent Undo toast cannot cover it, of the highest composer drawn (#1424) so it never stands on its hint,
      and of the busy or offline line (BusyNotice.tsx). */
-  --toast-bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px), calc(var(--ui-bottomnav-inset, 0px) + 12px), calc(var(--ui-fab-inset, 0px) + 8px), calc(var(--ui-map-dock-inset, 0px) + 8px), calc(var(--ui-composer-inset, 0px) + 8px), calc(var(--ui-notice-inset, 0px) + 8px), var(--toast-modal-inset, 0px));
+  --toast-bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px), calc(var(--ui-bottomnav-inset, 0px) + 12px), calc(var(--ui-fab-inset, 0px) + 8px), calc(var(--ui-composer-inset, 0px) + 8px), calc(var(--ui-notice-inset, 0px) + 8px), var(--toast-modal-inset, 0px));
   position: fixed; left: var(--toast-left, 50%); bottom: var(--toast-bottom); transform: translateX(-50%); z-index: var(--z-toast);
   display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: var(--toast-max, calc(100vw - 32px)); pointer-events: none;
 }
@@ -513,18 +513,18 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
 .ui-empty__title:focus { outline: none; }
 .ui-empty__body, .ui-error__body { margin-top: 6px; font-size: var(--fs-base); color: var(--t2); line-height: 1.5; }
 .ui-empty__body p + p, .ui-error__body p + p { margin-top: 8px; }
-/* Centred words balance their lines, so the last never holds a word or two alone ("the map." under a full line, round 15 look-1 P3-8). */
+/* Centred words balance their lines, so the last never holds a word or two alone (round 15 look-1 P3-8). */
 .ui-empty :is(.ui-empty__title, .ui-empty__body) { text-wrap: balance; }
 .ui-empty__action, .ui-error__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ui-empty__action { justify-content: center; }
 /* A text button that starts a row of actions under text starts where the text starts: its padding is taken back, so "Try again" lines up
    with the words above it, as a filled button's edge does (visual review 2026-11-17, core 15). */
-/* One rule for every such row: an error's actions, every Needs-you card's actions (the phone's open card's Reply too, round 14 look-a B5), and a panel's line (Add to a thought, Add to a Wiki page: the
+/* One rule for every such row: an error's actions, every Needs-you card's actions (the phone's open card's Reply too, round 14 look-a B5), and a panel's line (Add to a Wiki page: the
    icon stands on the edge of the labels above it, founder direction 2026-11-17 visual review; Undo task creation and Call too, #1653), and in Settings (round 14) Add people's lone
    Close, Leave space and Sign out all other devices (`.sset-lead`). The margin is the button's own padding;
    a filled or outlined button keeps its edge where it is. */
-:is(.ui-error__actions, .web-sources, .nyc__actions, .wd-acts, .wd .wd-actions:not(.wd-pick__cancel), .wd .wd-undo, .wd .lv-inline, .spset__add .newspace__foot, .spset__actions, .sset-lead) > .ui-btn:is(.ui-btn--secondary, .ui-btn--quiet):first-child:not(.ui-btn--lg, .ui-btn--block) { margin-inline-start: -14px; }
-:is(.ui-error__actions, .web-sources, .nyc__actions, .wd-acts, .wd .wd-actions:not(.wd-pick__cancel), .wd .wd-undo, .wd .lv-inline, .spset__add .newspace__foot, .spset__actions, .sset-lead) > .ui-btn--sm:is(.ui-btn--secondary, .ui-btn--quiet):first-child:not(.ui-btn--lg, .ui-btn--block) { margin-inline-start: -12px; }
+:is(.ui-error__actions, .web-sources, .nyc__actions, .wd .wd-actions, .wd .wd-undo, .wd .lv-inline, .spset__add .newspace__foot, .spset__actions, .sset-lead) > .ui-btn:is(.ui-btn--secondary, .ui-btn--quiet):first-child:not(.ui-btn--lg, .ui-btn--block) { margin-inline-start: -14px; }
+:is(.ui-error__actions, .web-sources, .nyc__actions, .wd .wd-actions, .wd .wd-undo, .wd .lv-inline, .spset__add .newspace__foot, .spset__actions, .sset-lead) > .ui-btn--sm:is(.ui-btn--secondary, .ui-btn--quiet):first-child:not(.ui-btn--lg, .ui-btn--block) { margin-inline-start: -12px; }
 .ui-error__detail { margin-top: 16px; font: var(--fs-xs)/1.5 var(--mono); color: var(--t3); letter-spacing: var(--tracking); }
 
 /* ---------- Task state glyphs (StatusGlyph.tsx): shape, not colour ---------- */
@@ -658,9 +658,9 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
    sidebar items never scale; only a small button scales to --press (.98) and back, in script (press.ts), because it has to cover
    every button without restyling each one. The focus ring is not part of it. The transition is a zero-specificity floor: a control that
    declares its own transition (most use --tr) keeps it. */
-:where(button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary):where(:not(.sk-plane *, [data-no-press])) { transition: var(--tr-fill); }
-:where(button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary):where(:not([data-no-press], [aria-disabled="true"], :disabled, .sk-plane *)):active { --hov: var(--act); --inv-hov: var(--inv-act); }
-:where(button, a[href], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary):where(:not(.ui-btn, .ui-icon-btn, .ui-link, .sk-plane *, [data-no-press], [aria-disabled="true"], :disabled)):active { background-color: var(--act); }
+:where(button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary):where(:not([data-no-press])) { transition: var(--tr-fill); }
+:where(button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary):where(:not([data-no-press], [aria-disabled="true"], :disabled)):active { --hov: var(--act); --inv-hov: var(--inv-act); }
+:where(button, a[href], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary):where(:not(.ui-btn, .ui-icon-btn, .ui-link, [data-no-press], [aria-disabled="true"], :disabled)):active { background-color: var(--act); }
 /* Buttons: a touch has no hover to deepen, so the pressed fill is declared here for every variant. The link button only darkens its text. */
 .ui-btn:active:not(:disabled, [aria-disabled="true"], [data-no-press]), .ui-icon-btn:active:not(:disabled, [aria-disabled="true"], [data-no-press]) { background: var(--act); color: var(--t1); }
 .ui-btn--primary:active:not(:disabled, [aria-disabled="true"], [data-no-press]) { background: var(--inv-act); color: var(--oninv); }

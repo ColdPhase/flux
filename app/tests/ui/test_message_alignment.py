@@ -292,13 +292,9 @@ class MessageAlignment(unittest.TestCase):
             self.assertNotIn(">", dm_quote.inner_text())
             shot(dm, f"message-alignment-dm-quote-{mode}-{scheme}-z100-{UI_BROWSER}")
 
-    def test_01c_project_message_menu_adds_a_server_sourced_thought(self):
+    def test_01c_project_message_menu_has_no_add_to_map_and_no_second_create_task(self):
+        # "Add to map" went with the map (C-75, #1688); the computer's More still does not repeat the inline Create task.
         page = self.page()
-        sketch_response = page.request.post(f"/api/v1/workspaces/{self.workspace}/sketches", data={
-            "title": "Map from a message", "scope": "project", "projectId": self.project,
-        }, headers={"origin": ORIGIN})
-        self.assertEqual(sketch_response.status, 201, sketch_response.text())
-        sketch = sketch_response.json()
         page.goto(f"/projects/{self.project}")
         row = page.locator(f"#message-{self.quoted['messages'][0]['id']}")
         row.hover()
@@ -306,23 +302,11 @@ class MessageAlignment(unittest.TestCase):
         expect(more).to_be_visible()
         more.click()
         menu = page.get_by_role("menu", name="Message actions")
-        expect(menu.get_by_role("menuitem", name="Add to map", exact=True)).to_be_visible()
+        expect(menu.get_by_role("menuitem", name="Copy link", exact=True)).to_be_visible()
+        expect(menu.get_by_role("menuitem", name="Add to map", exact=True)).to_have_count(0)
         self.assertEqual(menu.get_by_role("menuitem", name="Create task", exact=True).count(), 0,
                          "desktop More does not repeat the inline Create task action")
-        menu.get_by_role("menuitem", name="Add to map", exact=True).click()
-        expect(page).to_have_url(re.compile(f"/projects/{self.project}/map/{sketch['id']}$"))
-        draft = page.get_by_role("form", name="New thought draft")
-        expect(draft.get_by_role("textbox", name="Thought text")).to_have_value(self.quoted["messages"][0]["body"])
-        with page.expect_request(lambda request: request.method == "POST" and request.url.endswith(f"/api/v1/sketches/{sketch['id']}/thoughts")) as request_info:
-            with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith(f"/api/v1/sketches/{sketch['id']}/thoughts")) as response_info:
-                draft.get_by_role("button", name="Save thought", exact=True).click()
-        self.assertEqual(request_info.value.post_data_json["sourceProjectMessageId"], self.quoted["messages"][0]["id"])
-        self.assertEqual(response_info.value.status, 201, response_info.value.text())
-        thought = page.request.get(f"/api/v1/sketches/{sketch['id']}").json()["thoughts"][0]
-        self.assertEqual(thought["text"], self.quoted["messages"][0]["body"])
-        self.assertEqual(thought["source"]["projectMessageId"], self.quoted["messages"][0]["id"])
-        self.assertEqual(thought["source"]["author"], {"kind": "human", "id": self.ids["ada"], "name": NAMES["ada"]})
-        self.assertEqual(thought["source"]["sentAt"], self.quoted["messages"][0]["createdAt"])
+        page.keyboard.press("Escape")
 
     def test_02_queued_failed_and_retried_messages_stay_on_the_right(self):
         for phone in (False, True):

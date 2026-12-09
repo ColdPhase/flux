@@ -8,7 +8,7 @@ export interface AssistantChangeFacts {
   mayDo: AgentMayDo;
   /** The owner can make this change themselves now (current project write access): the agent's rights are exactly the owner's. */
   ownerCanWrite: boolean;
-  /** Deleting anything (a thought, a link). */
+  /** Deleting anything (a link, a page). */
   removal: boolean;
   /** New, or the owner's or their agents' own thing; false for another person's thing. */
   mine: boolean;

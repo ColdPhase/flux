@@ -35,7 +35,6 @@ class DocReferenceJourney(unittest.TestCase):
             api(cls.ctx, "POST", f"/api/v1/projects/{cls.foreign}/{path}", {"title": "Foreign reference must remain elsewhere"}, 201)
         cls.doc = cls.create_doc("Sensor measurements")
         cls.self_doc = cls.create_doc("Reference draft itself")
-        cls.sketch = api(cls.ctx, "POST", f"/api/v1/workspaces/{cls.workspace}/sketches", {"title": "Sensor wiring map", "scope": "project", "projectId": cls.project}, 201)
         cls.thread = api(cls.ctx, "POST", f"/api/v1/projects/{cls.project}/conversations", {"body": "Compare the distance sensor beside the window", "clientMessageId": str(uuid.uuid4())}, 201)
         cls.message = api(cls.ctx, "GET", f"/api/v1/conversations/{cls.thread['id']}")["messages"][0]
         cls.user = api(cls.ctx, "GET", "/api/v1/me")["user"]["id"]
@@ -87,7 +86,7 @@ class DocReferenceJourney(unittest.TestCase):
         page.keyboard.press("Control+End")
         page.keyboard.press("Control+k")
         picker = page.get_by_role("dialog", name="Link to something in this space")
-        expect(picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True)).to_be_visible()
+        expect(picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True)).to_be_visible()
         return picker
 
     def test_01_all_native_pages_remain_reachable_and_search_finds_off_page_identity(self):
@@ -95,7 +94,7 @@ class DocReferenceJourney(unittest.TestCase):
             with self.subTest(phone=phone):
                 page, text = self.scene(phone)
                 picker = self.picker(page, text)
-                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True)
+                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True)
                 for kind in ("work", "decision"):
                     choose(picker.get_by_label("Reference type"), kind)
                     query.fill("")
@@ -133,14 +132,14 @@ class DocReferenceJourney(unittest.TestCase):
                 has_text(text, "WRITING native reference notes")
                 self.assertRegex(text_of(text), r"flux:work/[0-9a-f-]{36}")
 
-    def test_02_five_reference_kinds_insert_exact_ids_and_persist_native_mentions(self):
+    def test_02_four_reference_kinds_insert_exact_ids_and_persist_native_mentions(self):
         for phone in (False, True):
             page, text = self.scene(phone)
-            expected = [("doc", self.doc), ("decision", self.native["decision"][0]), ("work", self.native["work"][0]), ("sketch", self.sketch), ("message", {"id": self.message["id"], "title": self.message["body"]})]
+            expected = [("doc", self.doc), ("decision", self.native["decision"][0]), ("work", self.native["work"][0]), ("message", {"id": self.message["id"], "title": self.message["body"]})]
             for kind, item in expected:
                 picker = self.picker(page, text)
                 choose(picker.get_by_label("Reference type"), kind)
-                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True)
+                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True)
                 query.fill(item["title"])
                 expect(picker.get_by_role("listbox", name="Matches").get_by_role("option")).to_have_count(1)
                 if phone: picker.get_by_role("listbox", name="Matches").get_by_role("option").tap()
@@ -160,7 +159,7 @@ class DocReferenceJourney(unittest.TestCase):
         page, text = self.scene(self_doc=True)
         picker = self.picker(page, text)
         choose(picker.get_by_label("Reference type"), "doc")
-        picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True).fill(self.self_doc["title"])
+        picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True).fill(self.self_doc["title"])
         expect(picker.get_by_role("listbox", name="Matches").get_by_role("option")).to_have_count(0)
 
     def test_03_required_failure_retries_without_publishing_partial_matches_or_erasing_editor(self):
@@ -178,7 +177,7 @@ class DocReferenceJourney(unittest.TestCase):
                 picker = self.picker(page, text)
                 expect(picker.get_by_role("alert")).to_contain_text("Could not load")
                 expect(picker.get_by_role("listbox", name="Matches").get_by_role("option")).to_have_count(0)
-                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True)
+                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True)
                 query.fill("Native work reference 000")
                 expect(picker.get_by_role("alert")).to_be_visible()
                 fault["on"] = False
@@ -206,7 +205,7 @@ class DocReferenceJourney(unittest.TestCase):
                         route.continue_()
                 page.route(f"**/api/v1/projects/{self.project}/work-view?**", hold)
                 self.addCleanup(lambda page=page: page.unroute_all(behavior="ignoreErrors"))
-                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task, map or message", exact=True)
+                query = picker.get_by_role("combobox", name="Find a Wiki page, decision, task or message", exact=True)
                 query.fill(target["title"])
                 waiting = picker.locator("p.doc-muted.doc-picker__empty[aria-busy='true']")
                 expect(waiting).to_have_text("Finding space objects…")

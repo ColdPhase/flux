@@ -2,7 +2,7 @@
 
 Runs with the other tests/ui journeys through scripts/check_ui.sh against the running Compose
 application. Three people and one agent share a project with open, in-progress, blocked, done and
-not-pursued tasks that come from a message and a map thought. The tests cover the columns and
+not-pursued tasks that come from messages. The tests cover the columns and
 cards, dragging with drop feedback on the card list only, keyboard and menu moves, a refused
 move that restores the stored state, the List, phone and tablet layouts, a reader without
 changes, and contrast in Light and Dark. Every move is checked against the API.
@@ -32,7 +32,6 @@ TABLET = {"width": 820, "height": 1180}
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 MESSAGE = "If we agree on the ToF route, I can place the order with Mouser this afternoon."
-THOUGHT = "Distance sensing that works in a dark bedroom"
 ORDER = "Order two VL53L5CX ToF sensor boards"
 CALIBRATE = "Calibrate the ToF sensor against the camera at 5 lux"
 SOLDER = "Solder the sensor board into the second enclosure"
@@ -157,13 +156,11 @@ class TasksBoardJourney(unittest.TestCase):
         agent = self.api(ada, "POST", f"/api/v1/workspaces/{ws['id']}/agents", {"name": "Codex", "owner": "self"}, status=201)
         thread = self.api(ada, "POST", f"/api/v1/projects/{pid}/conversations", {"body": "Should the lamp use a ToF sensor instead of the camera?", "clientMessageId": str(uuid.uuid4())}, status=201)
         message = self.api(kai, "POST", f"/api/v1/conversations/{thread['id']}/messages", {"body": MESSAGE, "clientMessageId": str(uuid.uuid4())}, status=201)
-        sketch = self.api(ada, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Sensing options", "scope": "project", "projectId": pid}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
-        thought = self.api(ada, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": THOUGHT, "x": 0, "y": 0}, status=201, headers={"idempotency-key": str(uuid.uuid4())})
         base = f"/api/v1/projects/{pid}/work"
         human = lambda person: {"kind": "human", "id": person["id"]}  # noqa: E731
         made = {
             "order": self.api(kai, "POST", base, {"title": ORDER, "owner": human(KAI), "sources": [{"type": "message", "id": message["id"]}]}, status=201),
-            "calibrate": self.api(ada, "POST", base, {"title": CALIBRATE, "status": "in_progress", "owner": human(ADA), "sources": [{"type": "thought", "id": thought["thought"]["id"]}]}, status=201),
+            "calibrate": self.api(ada, "POST", base, {"title": CALIBRATE, "status": "in_progress", "owner": human(ADA), "sources": [{"type": "message", "id": thread["messages"][0]["id"]}]}, status=201),
             "solder": self.api(ada, "POST", base, {"title": SOLDER, "status": "blocked", "blocker": BLOCKER, "owner": human(ADA)}, status=201),
             "diffuser": self.api(ada, "POST", base, {"title": DIFFUSER, "owner": {"kind": "agent", "id": agent["id"]}}, status=201),
             "mount": self.api(ada, "POST", base, {"title": MOUNT, "owner": human(ADA), "dueOn": "2031-05-01"}, status=201),
@@ -180,7 +177,7 @@ class TasksBoardJourney(unittest.TestCase):
         study = self.api(ada, "POST", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Diffuser study", "visibility": "restricted"}, status=201)
         made["sample"] = self.api(ada, "POST", f"/api/v1/projects/{study['id']}/work", {"title": SAMPLE, "owner": human(ADA)}, status=201)
         type(self).ids = {"workspace": ws["id"], "project": pid, "study": study["id"], "agent": agent["id"], "conversation": thread["id"],
-                          "message": message["id"], "sketch": sketch["id"], "thought": thought["thought"]["id"],
+                          "message": message["id"],
                           **{key: item["id"] for key, item in made.items()}}
         type(self).numbers = {key: item["number"] for key, item in made.items()}
 

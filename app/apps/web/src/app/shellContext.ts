@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { ConversationMessage, ObjectRef } from '@flux/contracts';
+import type { ConversationMessage, LinkableRef } from '@flux/contracts';
 
 /** A project object shown in the Details panel (#101). */
 export interface ObjectView {
@@ -18,7 +18,7 @@ export interface AddToDocView {
 }
 
 /**
- * What one message is linked to, in Details (#117): the tasks and decisions made from it, and their sources, thoughts and Wiki pages.
+ * What one message is linked to, in Details (#117): the tasks and decisions made from it, and their sources and Wiki pages.
  */
 export interface OverviewView {
   kind: 'overview';
@@ -34,19 +34,6 @@ export interface PeopleView { kind: 'people'; workspaceId: string }
 
 /** A new space (F-030, #655): the form in the Details panel, plain or encrypted. Never kept in a history entry: it holds a password. */
 
-/** "Make it a project…" for a DM sketch (#96): the exact audience and content before anything is shared. */
-
-/**
- * A thought's linked tasks (#170) in the one panel, in place of the phone's own sheet: each task replaces this content
- * with its own details, and "back" returns here.
- */
-export interface ThoughtTasksView {
-  kind: 'thought-tasks';
-  projectId: string;
-  thought: { id: string; text: string };
-  entry: import('../sketch/ThoughtTasks').ThoughtTasksEntry;
-}
-
 /** The pinned messages of the conversation the shell shows (C-74, #1615): "Pinned · N" in the one panel, the phone's sheet. */
 export interface PinsView { kind: 'pins' }
 
@@ -55,7 +42,7 @@ export interface OwnedView { kind: 'owned' }
 export const isOwned = (view: DetailsView): view is OwnedView => typeof view === 'object' && view.kind === 'owned';
 
 /** What the Details panel shows: the current place, a project object or form, or how to connect a personal AI (#57). */
-export type DetailsView = 'place' | ObjectView | AddToDocView | OverviewView | PeopleView | ThoughtTasksView | PinsView | OwnedView;
+export type DetailsView = 'place' | ObjectView | AddToDocView | OverviewView | PeopleView | PinsView | OwnedView;
 
 /**
  * A panel a route's own view owns (F-026 S4, #488): a conversation thread, a direct-message thread, an agent or a task's
@@ -82,14 +69,14 @@ export interface OwnedPanel {
 
 /** What the one Create window opens with (F-026 S3): everything is optional; the person completes the rest. */
 export interface CreateRequest {
-  /** The five types (#867): `task` goes straight to the task form, `space` to the New space window (#763 FR-2), `decision` to the decision
-   * form, `thought` to a thought on My map (#866) and `page` to a new Wiki page; without it the phone sheet first asks what to create. */
-  kind?: 'task' | 'space' | 'decision' | 'thought' | 'page';
+  /** The four types (#867, C-75): `task` goes straight to the task form, `space` to the New space window (#763 FR-2), `decision` to the
+   * decision form and `page` to a new Wiki page; without it the phone sheet first asks what to create. */
+  kind?: 'task' | 'space' | 'decision' | 'page';
   projectId?: string;
   title?: string;
-  /** What the task comes from (a message or the thoughts of a Map selection): linked, never moved or copied. */
+  /** What the task comes from (a message): linked, never moved or copied. */
   /** `conversationId`: the conversation a message source is in, so a decision held for Undo shows in that thread at once too. */
-  sources?: { ref: ObjectRef; label: string; conversationId?: string }[];
+  sources?: { ref: LinkableRef; label: string; conversationId?: string }[];
   /** The task starts with you as its Owner: it is made from your own message or your own `/task` words (founder decision M, #1424). */
   ownerMe?: boolean;
   /** The words of a `/decide` command are the whole title: the window opens with the cursor in the next field, Why, so what a keyboard

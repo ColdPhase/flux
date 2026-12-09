@@ -21,15 +21,19 @@ export type SearchExecutor = Pick<NodePgDatabase<typeof schema>, 'select' | 'exe
  * `search_documents` (migration 0014) is kept current by triggers in the same transaction as every write.
  */
 
-/** `search_documents.kind` (the contracts' `SearchKind`; this package does not depend on contracts). */
-export type SearchKindRow = 'project' | 'message' | 'dm_message' | 'doc' | 'file' | 'work' | 'decision' | 'sketch' | 'thought' | 'person';
+/**
+ * `search_documents.kind` that is searched (the contracts' `SearchKind`; this package does not depend on contracts). The index still holds
+ * the former map's `sketch` and `thought` rows (C-75: nothing of a map is deleted), under their own `sketch:<id>` audience, which no
+ * reader is given any more: no search reaches them.
+ */
+export type SearchKindRow = 'project' | 'message' | 'dm_message' | 'doc' | 'file' | 'work' | 'decision' | 'person';
 type SearchKind = SearchKindRow;
 /** Highlighted text: plain and matched parts. */
 export type SearchTextRow = { text: string; match: boolean }[];
 type SearchText = SearchTextRow;
 
 /** The object that carries the permission of a search row (`search_documents.audience_key`). */
-export type SearchAudienceType = 'project' | 'dm' | 'sketch' | 'members';
+export type SearchAudienceType = 'project' | 'dm' | 'members';
 
 export interface SearchAudienceRows {
   type: SearchAudienceType;
@@ -46,7 +50,6 @@ export interface SearchAudienceRows {
 export const AUDIENCE_KEYS: Record<SearchAudienceType, (audience: SearchAudienceRows) => SQL> = {
   project: ({ condition }) => sql`SELECT 'project:' || ${schema.projects.id} FROM ${schema.projects} WHERE ${condition}`,
   dm: ({ condition }) => sql`SELECT 'dm:' || ${schema.dms.id} FROM ${schema.dms} WHERE ${condition}`,
-  sketch: ({ condition }) => sql`SELECT 'sketch:' || ${schema.sketches.id} FROM ${schema.sketches} WHERE ${condition}`,
   members: ({ workspaceId }) => sql`SELECT ${`members:${workspaceId}`}::text`,
 };
 
@@ -64,7 +67,7 @@ export interface SearchPlanRows {
   /** The plain words of the prefix query, also looked up in the index (see `audienceCte`). */
   words: string;
   kinds: SearchKind[] | null;
-  place: { type: 'project' | 'dm'; id: string } | { type: 'private' } | null;
+  place: { type: 'project' | 'dm'; id: string } | null;
   author: { kind: 'human' | 'agent'; id: string } | null;
   after: SearchPosition | null;
   limit: number;
@@ -96,7 +99,6 @@ export interface SearchRowRecord {
   projectName: string | null;
   /** The name of the DM of a DM message, or of a file sent in it. */
   dmName: string | null;
-  sketchTitle: string | null;
   workNumber: number | null;
   version: number | null;
   currentVersion: number | null;
@@ -264,7 +266,6 @@ function scopeConditions(plan: SearchPlanRows): SQL[] {
   if (place?.type === 'project') conditions.push(sql`sd.project_id = ${place.id}::uuid`);
   // A DM's own messages carry its audience.
   if (place?.type === 'dm') conditions.push(sql`sd.audience_key = ${`dm:${place.id}`}`);
-  if (place?.type === 'private') conditions.push(sql`(sd.kind IN ('sketch', 'thought') AND sd.project_id IS NULL)`);
   if (plan.author) conditions.push(sql`sd.author_kind = ${plan.author.kind} AND sd.author_id = ${plan.author.id}`);
   if (plan.authorId) conditions.push(sql`sd.author_id = ${plan.authorId}`);
   // A conversation's messages carry it as their parent (a task's discussion is one), and so do the files sent with them.
@@ -544,7 +545,7 @@ function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ra
     -- One result per object: of several matching versions of a material, the newest.
     hits AS (SELECT * FROM matched WHERE newest = 1)
     SELECT h.id::text AS id, h.score::text AS score, h.at::text AS at_key, h.at, h.kind, h.workspace_id, w.name AS workspace_name,
-      h.object_id, h.parent_id, h.project_id, p.name AS project_name, h.version, h.page, coalesce(pf.message_id, pf.dm_message_id) AS file_message_id, pf.doc_id AS file_doc_id, pm.current_version, h.status, sk.title AS sketch_title, wi.number AS work_number,
+      h.object_id, h.parent_id, h.project_id, p.name AS project_name, h.version, h.page, coalesce(pf.message_id, pf.dm_message_id) AS file_message_id, pf.doc_id AS file_doc_id, pm.current_version, h.status, wi.number AS work_number,
       h.author_kind, h.author_id, ${cleanName(sql`coalesce(au.name, ag.name)`)} AS author_name,
       (au.id IS NOT NULL AND EXISTS (SELECT 1 FROM workspace_removed_people r WHERE r.user_id = au.id AND r.workspace_id = coalesce(w.company_workspace_id, w.id))) AS author_removed, ${cleanName(sql`agu.name`)} AS agent_owner_name, coalesce(pmv.via, dmv.via) AS via, coalesce(pmv.via_colour, dmv.via_colour) IS NOT NULL AS via_agent, coalesce(ags.colour, pmv.via_colour, dmv.via_colour) AS agent_colour, coalesce(pmv.sequence, dmv.sequence) AS sequence,
       length(h.body) > 0 AS has_body,
@@ -567,7 +568,6 @@ function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ra
     LEFT JOIN dm_messages dmv ON dmv.id = (CASE WHEN h.kind = 'dm_message' THEN h.object_id::uuid END)
     LEFT JOIN project_materials pm ON pm.id = (CASE WHEN h.kind = 'doc' THEN h.object_id::uuid END)
     LEFT JOIN project_files pf ON pf.id = (CASE WHEN h.kind = 'file' THEN h.object_id::uuid END)
-    LEFT JOIN sketches sk ON h.kind = 'thought' AND sk.id = h.parent_id
     LEFT JOIN project_work_items wi ON ${workJoin}
     -- A direct message's file (C-64 (3)) is a row of the conversation: no space, and the conversation its parent, as for its messages.
     LEFT JOIN dms d ON d.id = (CASE WHEN h.kind = 'dm_message' OR (h.kind = 'file' AND h.project_id IS NULL) THEN h.parent_id END)
@@ -577,7 +577,7 @@ function pageStatement(audiences: SearchAudienceRows[], plan: SearchPlanRows, ra
 interface PageRow {
   id: string; score: string; at_key: string; at: Date | string; kind: SearchKind; workspace_id: string; workspace_name: string | null;
   object_id: string; parent_id: string | null; project_id: string | null; project_name: string | null; version: number | null;
-  current_version: number | null; status: string | null; sequence: number | null; page: number | null; file_message_id: string | null; file_doc_id: string | null; sketch_title: string | null; author_name: string | null; author_removed: boolean | null; agent_owner_name: string | null; has_body: boolean;
+  current_version: number | null; status: string | null; sequence: number | null; page: number | null; file_message_id: string | null; file_doc_id: string | null; author_name: string | null; author_removed: boolean | null; agent_owner_name: string | null; has_body: boolean;
   author_kind: 'human' | 'agent' | null; author_id: string | null; via: string | null; via_agent: boolean | null; agent_colour: AgentColour | null;
   title_headline: string | null; body_headline: string | null; dm_name: string | null; work_number: number | null;
 }
@@ -593,7 +593,6 @@ function toRecord(row: PageRow): SearchRowRecord {
     projectId: row.project_id,
     projectName: row.project_name,
     dmName: row.dm_name,
-    sketchTitle: row.sketch_title,
     workNumber: row.work_number,
     version: row.version,
     currentVersion: row.current_version,

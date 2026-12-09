@@ -128,7 +128,7 @@ and answers there; its answers are not counted in `replyCount`.
 Apple HIG evaluation findings 4 and 13 on [#264](https://github.com/ColdPhase/flux/issues/264)
 (HIG-59, HIG-66, HIG-67, HIG-69, HIG-71 in the [checklist](../design/apple-hig-mobile.md)).
 This applies to every composer that publishes a message: the stream's root composer, the
-reply thread, a task's discussion (thread, Tasks/Map Details and Agents) and direct messages.
+reply thread, a task's discussion (thread, Tasks Details and Agents) and direct messages.
 Private assistant prompts keep their own send path.
 
 - **Send moves the message out of the field.** Send (or Enter) freezes the draft's text,
@@ -186,7 +186,7 @@ and the offline queue](#instant-sending-and-the-offline-queue-264-2026-10-06)), 
 a draft returned after a failed send keeps that UUID until its text, files or
 citation change. Starting a conversation and replying cannot reuse one another's UUID.
 
-A person's private capture is a thought on My map (#866, #947). The project setup route asks for a space name when
+A person's private capture was a thought on My map (#866, #947) until C-75 removed the map for now (#1688). The project setup route asks for a space name when
 there is none; it does not silently create an administrative boundary. UI project
 creation currently uses a restricted audience. Member invitation and access
 management remain through the #29 API; a full in-app invitation surface is still

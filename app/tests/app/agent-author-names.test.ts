@@ -177,7 +177,7 @@ describe('#1160 and #1161: who wrote what, a task for a person by name, and its 
     });
     assert.deepEqual([facts.agentId, facts.namesake], [scene.agentId, true]);
     const brief = runtimeBrief({ ...facts, kind: 'ask', tools: run.tools, webSearch: false, now: new Date(), agent: null, prompt: 'Who checked the term?',
-      requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null, thought: null });
+      requestedAt: new Date(), messages: [], leftOut: false, turns: [], earlier: null });
     assert.ok(brief.includes(`your own messages have author.id ${scene.agentId}`) && brief.includes('Your own label is "Asystent (Ada Nowak\'s agent)".'), brief.slice(0, 3000));
     assert.ok(!brief.includes('"Asystent (Ada\'s agent)"'), 'never the label both Adas\' agents would share');
     assert.ok(!text((await run.raw('tools/call', { name: 'flux_get_task_discussion', arguments: { taskId: task.id } })).message).includes('Kai'), 'Kai is not named');

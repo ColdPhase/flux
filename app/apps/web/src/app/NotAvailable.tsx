@@ -22,7 +22,7 @@ function useShownMark(on: boolean) {
 }
 
 export function NotAvailable({ title, back = { to: '/', label: 'Go to Home' }, bare = false, children }: { title: string; back?: { to: string; label: string }; bare?: boolean;
-  /** What the person still holds of the place on this device, such as a map's unsaved private thought: shown under the sentence, never lost with the place. */
+  /** What the person still holds of the place on this device: shown under the sentence, never lost with the place. */
   children?: ReactNode }) {
   useShownMark(!bare);
   // Not a magnifier: nothing is being searched (round 14, look-a B7).
@@ -39,7 +39,7 @@ export function NotAvailable({ title, back = { to: '/', label: 'Go to Home' }, b
 
 /**
  * A person who was in the company and is not any more (they left or were removed): every page of the company they can still reach (the
- * Inbox, My tasks, My map, a conversation's address) says so, in Home's words, and how to come back (personas-37 P3-4). Home and Settings
+ * Inbox, My tasks, a conversation's address) says so, in Home's words, and how to come back (personas-37 P3-4). Home and Settings
  * keep their own pages.
  */
 export function NoLongerIn({ company }: { company: string }) {

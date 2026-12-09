@@ -1,4 +1,4 @@
-import type { ProjectAccess, WorkspaceRole } from '@flux/contracts';
+import type { ProjectAccess, StreamObjectType, WorkspaceRole } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import { ForbiddenError, NotFoundError, SpaceAiOffError } from './errors.js';
 import type {
@@ -36,11 +36,9 @@ export type { Actor, LoadOptions, SpaceAi } from './ports.js';
  *   - Otherwise a `member` is a contributor on `workspace`-visible projects. Guests see
  *     only projects they were explicitly granted; nobody without a grant or manager role
  *     sees a `restricted` project.
- * - Sketches (issue #69): a `project` sketch is readable and changeable at project level
- *   contributor. A `private` sketch is readable and changeable only by the
- *   person who created it while they are active in the workspace; owners and admins do not
- *   see it, and agents never do. `sketch.create` in a workspace is a private sketch by an
- *   active person (one for each person in a company, #947); a project sketch needs `project.write` on its project.
+ * - Sketches (issue #69), the maps removed with C-75 (#1688): nothing makes or changes one now, and a message that cited a
+ *   thought before still reads it. A `project` sketch is readable by whoever reads its project; a `private` sketch only by
+ *   the person who created it while they are active in the workspace; owners and admins do not see it, and agents never do.
  * - Direct messages (issue #107): a DM's audience is exactly its current participants. Only a
  *   participant who is active in the workspace reads or writes it; workspace owners and admins
  *   who are not participants never see it, and agents never do in this slice. `dm.create` is
@@ -54,10 +52,10 @@ export type { Actor, LoadOptions, SpaceAi } from './ports.js';
  *   does not leak; visible objects with a forbidden action get {@link ForbiddenError} (403).
  */
 
-export const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'project.create', 'agent.create', 'sketch.create', 'dm.create'] as const;
+export const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'project.create', 'agent.create', 'dm.create'] as const;
 export const PROJECT_ACTIONS = ['project.read', 'project.write', 'project.manage'] as const;
 export const AGENT_ACTIONS = ['agent.read', 'agent.revoke', 'agent.invoke'] as const;
-export const SKETCH_ACTIONS = ['sketch.read', 'sketch.write'] as const;
+export const SKETCH_ACTIONS = ['sketch.read'] as const;
 export const DM_ACTIONS = ['dm.read', 'dm.write'] as const;
 export const ASSISTANT_RUN_ACTIONS = ['assistant_run.read'] as const;
 export const PERSON_ACTIONS = ['person.read'] as const;
@@ -161,9 +159,6 @@ export async function evaluateWorkspace(principal: Principal, action: ActionsByR
     case 'workspace.read':
       allowed = true;
       break;
-    case 'sketch.create':
-      allowed = human;
-      break;
     case 'dm.create':
     case 'project.create':
       // F-037: everyone in the company starts spaces; guests only join the ones they are added to.
@@ -226,11 +221,10 @@ export async function evaluateAgent<A extends AgentFacts = AgentFacts>(principal
 }
 
 /**
- * With `lock`, the sketch row is taken `FOR NO KEY UPDATE` (changes to one sketch run one at a
- * time, so version checks and link rules see each other), then the project access rows
+ * With `lock`, the sketch row is taken `FOR NO KEY UPDATE`, then the project access rows
  * `FOR SHARE`, so a concurrent revocation is seen or waits.
  */
-export async function evaluateSketch<S extends SketchFacts = SketchFacts>(principal: Principal, action: ActionsByResource['sketch'], sketchId: string, reader: AccessReader<ProjectFacts, AgentFacts, S>, options: LoadOptions = {}): Promise<SketchEvaluation<S>> {
+export async function evaluateSketch<S extends SketchFacts = SketchFacts>(principal: Principal, _action: ActionsByResource['sketch'], sketchId: string, reader: AccessReader<ProjectFacts, AgentFacts, S>, options: LoadOptions = {}): Promise<SketchEvaluation<S>> {
   const none = { ...DENIED, actor: null, sketch: null };
   if (!isUuid(sketchId)) return none;
   const located = await reader.locateSketch(sketchId);
@@ -244,10 +238,7 @@ export async function evaluateSketch<S extends SketchFacts = SketchFacts>(princi
   }
   const row = await reader.readSketch(actor, sketchId);
   if (!row || !row.readable) return { ...none, actor };
-  let allowed: boolean;
-  if (action === 'sketch.read' || row.sketch.scope === 'private') allowed = true;
-  else allowed = row.level >= LEVEL.contributor;
-  return { allowed, visible: true, actor, sketch: row.sketch };
+  return { allowed: true, visible: true, actor, sketch: row.sketch };
 }
 
 /**
@@ -361,11 +352,12 @@ export interface EventRef {
 }
 
 /** The object an event is about, derived from its versioned kind (`<type>.<verb>.v<n>`). */
-export function eventResource(event: EventRef): ResourceRef | null {
+export function eventResource(event: EventRef): ResourceRef<Extract<ResourceType, StreamObjectType>> | null {
   if (!event.workspaceId) return null;
   const type = event.kind.split('.', 1)[0];
   if (type === 'workspace') return event.objectId === event.workspaceId ? { type, id: event.objectId } : null;
-  if (type === 'project' || type === 'agent' || type === 'sketch' || type === 'dm' || type === 'assistant_run' || type === 'person') return { type, id: event.objectId };
+  // A map's `sketch.*` events from before C-75 are never delivered now.
+  if (type === 'project' || type === 'agent' || type === 'dm' || type === 'assistant_run' || type === 'person') return { type, id: event.objectId };
   return null;
 }
 

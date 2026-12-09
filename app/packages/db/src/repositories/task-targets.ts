@@ -52,18 +52,6 @@ export async function referencedProjectIds(tx: DbExecutor, refs: readonly Refere
       rows.forEach((row) => projects.add(row.projectId));
     }
   }
-  const sketchIds = refs.filter((ref) => ref.type === 'sketch').map((ref) => ref.id);
-  const thoughtIds = refs.filter((ref) => ref.type === 'thought').map((ref) => ref.id);
-  if (thoughtIds.length) {
-    const thoughts = await tx.select({ sketchId: schema.sketchThoughts.sketchId }).from(schema.sketchThoughts)
-      .where(inArray(schema.sketchThoughts.id, thoughtIds));
-    sketchIds.push(...thoughts.map((row) => row.sketchId));
-  }
-  if (sketchIds.length) {
-    const sketches = await tx.select({ projectId: schema.sketches.projectId }).from(schema.sketches)
-      .where(inArray(schema.sketches.id, sketchIds));
-    sketches.forEach((row) => { if (row.projectId) projects.add(row.projectId); });
-  }
   return [...projects].sort();
 }
 

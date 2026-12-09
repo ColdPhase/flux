@@ -199,9 +199,9 @@ export function notificationFactRows(db: DbExecutor) {
   };
   /** The label of a call's place, read only where the place is still in its space: the space's name for a call of the space (F-041). */
   const sessionAnchor = async (session: typeof schema.liveSessions.$inferSelect) => {
-    let anchor: { type: 'space' | 'conversation' | 'work' | 'sketch' | 'doc'; label: string } | null = null;
-    // A call of the space (F-041) is named by the space.
-    const spaceCall = !session.conversationId && !session.workId && !session.sketchId && !session.docId;
+    let anchor: { type: 'space' | 'conversation' | 'work' | 'doc'; label: string } | null = null;
+    // A call of the space (F-041) is named by the space; so is one held on a map before the map was removed (C-75).
+    const spaceCall = !session.conversationId && !session.workId && !session.docId;
     if (spaceCall) anchor = { type: 'space', label: await projectName(session.projectId) };
     else if (session.conversationId) {
       const pm = schema.projectMessages;
@@ -212,11 +212,6 @@ export function notificationFactRows(db: DbExecutor) {
       const w = schema.projectWorkItems;
       const [work] = await db.select({ title: w.title }).from(w).where(and(eq(w.id, session.workId), eq(w.projectId, session.projectId)));
       if (work) anchor = { type: 'work', label: work.title };
-    } else if (session.sketchId) {
-      const sk = schema.sketches;
-      const [sketch] = await db.select({ title: sk.title, scope: sk.scope }).from(sk).where(and(eq(sk.id, session.sketchId), eq(sk.projectId, session.projectId)));
-      // A private sketch never anchors a project session; never show its title.
-      if (sketch && sketch.scope === 'project') anchor = { type: 'sketch', label: sketch.title };
     } else if (session.docId) {
       const pmat = schema.projectMaterials;
       const v = schema.projectMaterialVersions;

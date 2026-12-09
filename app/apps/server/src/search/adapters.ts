@@ -26,7 +26,6 @@ const POLICY_AUDIENCES: Record<SearchAudienceType, (actor: AccessActor, db: Data
   // F-037 (coordinator default): a company admin finds only what is in the spaces they were added to.
   project: async (actor) => memberFilterOf(actor, 'project'),
   dm: async (actor) => visibleFilterOf(actor, 'dm'),
-  sketch: async (actor) => memberFilterOf(actor, 'sketch'),
   // People are found by whoever may read the workspace's members: the policy's own decision, from the same standing.
   members: async (actor, db) => (await authorize(actor.principal as Principal, 'workspace.read_members', { type: 'workspace', id: actor.workspaceId },
     { ...accessReader(db), loadActor: async () => actor })).allowed ? null : false,

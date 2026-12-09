@@ -3,19 +3,17 @@
 
 /** What an applied change kept so that it can be taken back. Never a credential; bounded by the receipt's 64 KB. */
 export type UndoPlan =
-  /** Task or thought fields: restored only where the object still holds exactly what the assistant wrote. */
+  /** Task fields: restored only where the object still holds exactly what the assistant wrote. */
   | { kind: 'fields'; fields: Record<string, { before: unknown; after: unknown }> }
-  /** Thought positions the assistant moved. */
-  | { kind: 'positions'; moves: { id: string; before: { x: number; y: number }; after: { x: number; y: number } }[] }
   /** Page fields (title, text, state): the earlier version is read from the page's own history. */
   | { kind: 'doc'; fields: ('title' | 'body' | 'state')[] }
   /** The assistant made this object; Undo removes it (a page moves to the owner's drafts). */
   | { kind: 'created' }
   /**
-   * The assistant made a map, a decision or a message that no person can remove (#68 closeout): Undo takes it back
-   * only while nobody has used it. `title` is what a map was called when made; `version` what a decision's version was.
+   * The assistant made a decision or a message that no person can remove (#68 closeout): Undo takes it back
+   * only while nobody has used it. `version` is what a decision's version was.
    */
-  | { kind: 'removal'; title?: string; version?: number;
+  | { kind: 'removal'; version?: number;
     /** A line a run put in a task's thread (#923, #938): its agent's owner can always delete it (TA-3), whoever answered it since. */
     thread?: boolean }
   /** A hand-off to the owner's agent: Undo cancels exactly this unit while it is untouched and was never claimed. */

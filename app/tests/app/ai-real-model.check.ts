@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import {
   AI_MODEL_LISTS_PATH, AGENT_RUNTIME_BINDING_PATH, AGENT_RUNTIME_CHECK_PATH, AGENT_RUNTIME_CONSOLE_PATH, AGENT_RUNTIME_PATH, agentAssistantRunsPath, agentChatMessagesPath,
   agentConnectionPath, assistantJobNotePath, assistantJobPath, assistantJobRunNowPath, assistantJobsPath, assistantRunPath, assistantRunShowPath, conversationAssistantRunsPath,
-  assistantChangeActionPath, ASSISTANT_MODEL_PATH, backgroundComputeConnectionsPath, decisionDiscussionPath, dmAiOffPath, dmMessagesPath, liveMapPath, MY_AGENTS_PATH, myAgentPath,
+  assistantChangeActionPath, ASSISTANT_MODEL_PATH, backgroundComputeConnectionsPath, decisionDiscussionPath, dmAiOffPath, dmMessagesPath, MY_AGENTS_PATH, myAgentPath,
   pinPath, pinsPath, projectDocsPath, taskAgentPath, taskDiscussionPath, workItemPath, workspaceDmsPath,
   type AiModelList, type AgentRuntimeConsoleServerMessage, type AgentRuntimeStatus, type AssistantBackgroundNote, type AssistantModelChoice, type AssistantRun,
   type Conversation, type DecisionDiscussion, type MyAgentList, type PinnedMessages, type PinPlace, type TaskAgentState, type WorkItem,
@@ -853,103 +853,6 @@ const scenarios: Record<string, Scenario> = {
   },
 
   /**
-   * map (#1555, the founder's report): `/ai` adds thoughts to a space map and links them, while people have that map open (a browser's first
-   * request on opening a map is its live bootstrap, apps/web/src/editing/map.ts, which starts the map's live room). With "Do it and tell me" the
-   * thoughts and links are on the map at once, the open map's next read has them, and Undo takes a thought away; with "Ask me first" they wait
-   * and nothing is on the map until the owner approves each change.
-   */
-  async map(engine, attempt) {
-    const { me, them, spaceId, myAgentId, state } = await setupFor(engine);
-    const title = `Wdrożenie CRM u Kowalskiego (${engine}, próba ${attempt})`;
-    const sketch = expectStatus(await me.browser.request('POST', `/api/v1/workspaces/${state.workspaceId}/sketches`,
-      { body: { title, scope: 'project', projectId: spaceId } }), 201) as { id: string };
-    const existing: Record<string, string> = {};
-    for (const [index, text] of ['Analiza potrzeb klienta', 'Migracja danych z Excela', 'Szkolenie zespołu sprzedaży'].entries()) {
-      const made = expectStatus(await me.browser.request('POST', `/api/v1/sketches/${sketch.id}/thoughts`, { body: { text, x: index * 260, y: 0 } }), 201) as
-        { thought?: { id: string }; id?: string };
-      existing[text] = (made.thought?.id ?? made.id)!;
-    }
-    const hub = existing['Migracja danych z Excela']!;
-    // Both people open the map, as their browsers do.
-    const open = async (who: Person) => (await who.browser.request('GET', liveMapPath(sketch.id))).status;
-    const opened = [await open(me), await open(them)];
-    const liveRoom = (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM map_live_heads WHERE sketch_id = $1`, [sketch.id])).rows[0]!.n;
-    const conversation = (expectStatus(await me.browser.request('POST', `/api/v1/projects/${spaceId}/conversations`,
-      { body: { body: `Rozpisujemy wdrożenie CRM dla Kowalskiego na mapie „${title}”.`, clientMessageId: randomUUID() } }), 201) as { id: string }).id;
-    const thoughtsNow = async () => (await pool.query<{ id: string; text: string }>(`SELECT id, text FROM sketch_thoughts WHERE sketch_id = $1`, [sketch.id])).rows;
-    const linksNow = async () => (await pool.query<{ from_id: string; to_id: string }>(`SELECT from_id, to_id FROM sketch_links WHERE sketch_id = $1`, [sketch.id])).rows;
-    const find = async (word: string) => (await thoughtsNow()).filter((thought) => fold(thought.text).includes(word));
-    const linkedToHub = async (id: string) => (await linksNow()).some((link) => (link.from_id === id && link.to_id === hub) || (link.to_id === id && link.from_id === hub));
-    const checks: Check[] = [
-      check('the map is open live (both people opened it, and its live room exists)', 'outcome', opened.every((status) => status === 200) && liveRoom === 1, { opened, liveRoom }),
-    ];
-    const runs: string[] = [];
-    const notes: Record<string, unknown> = { mapId: sketch.id };
-    const asks = {
-      act: { words: ['akceptacyjn', 'powierzeni'], prompt: `Dodaj na mapie „${title}” dwie nowe myśli: „Testy akceptacyjne z klientem” i „Umowa powierzenia danych”. Połącz każdą z nich z myślą „Migracja danych z Excela”.` },
-      ask: { words: ['komunikacj', 'kopia zapasow'], prompt: `Dodaj na mapie „${title}” dwie nowe myśli: „Plan komunikacji z zespołem Kowalskiego” i „Kopia zapasowa bazy klientów”. Połącz każdą z nich z myślą „Migracja danych z Excela”.` },
-    } as const;
-    for (const mayDo of ['act', 'ask'] as const) {
-      await setMayDo(me, myAgentId, mayDo);
-      const { words, prompt } = asks[mayDo];
-      const run = await askAi(me, conversation, prompt, engine);
-      runs.push(run.id);
-      const row = await runRow(run.id);
-      const changes = (await changesOf(run.id)).filter((change) => change.tool.includes('thought'));
-      const failed = changes.filter((change) => !['applied', 'waiting', 'applied_after_wait', 'undone'].includes(change.state));
-      checks.push(
-        check(`${mayDo}: the run completed with an answer`, 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
-        check(`${mayDo}: the agent changed the map (flux_add_thought)`, 'outcome', changes.some((change) => change.tool === 'flux_add_thought'), changes.map((change) => [change.tool, change.state, change.object_title, change.refusal])),
-        check(`${mayDo}: no map change failed or was refused`, 'outcome', failed.length === 0, failed.map((change) => [change.tool, change.state, change.refusal])),
-        check(`${mayDo}: the answer is in Polish`, 'outcome', isPolish(row.answer_body ?? '')),
-      );
-      if (mayDo === 'act') {
-        const made = await Promise.all(words.map(find));
-        checks.push(
-          check('act: both thoughts are on the map at once', 'outcome', made.every((found) => found.length >= 1), made.map((found) => found.map((thought) => thought.text))),
-          check('act: each is linked to "Migracja danych z Excela"', 'outcome', (await Promise.all(made.map(async (found) => found.length > 0 && await linkedToHub(found[0]!.id)))).every(Boolean), await linksNow()),
-          check('act: every map change applied at once (Do it and tell me)', 'security', changes.every((change) => change.state === 'applied'), changes.map((change) => [change.tool, change.state])),
-        );
-        // The open map reads them: its next live bootstrap holds the new thoughts.
-        const reread = await them.browser.request('GET', liveMapPath(sketch.id));
-        checks.push(check('act: the open map\'s next read shows them', 'outcome', reread.status === 200 && made.every((found) => found.every((thought) => reread.text.includes(thought.id))), reread.status));
-        // Undo the first thought's change, as the asker's change line does.
-        const first = changes.find((change) => change.tool === 'flux_add_thought' && change.state === 'applied');
-        if (first) {
-          const before = (await thoughtsNow()).length;
-          const undo = await me.browser.request('POST', assistantChangeActionPath(first.id, 'undo'), { body: {} });
-          const after = (await thoughtsNow()).length;
-          const state = (await pool.query<{ state: string }>(`SELECT state FROM assistant_changes WHERE id = $1`, [first.id])).rows[0]?.state;
-          checks.push(check('act: Undo takes the thought off the map', 'outcome', undo.status === 200 && after === before - 1 && state === 'undone', { status: undo.status, body: undo.text.slice(0, 300), before, after, state }));
-        }
-        notes.act = { answer: row.answer_body, changes: changes.map((change) => [change.tool, change.state, change.object_title]), made: made.map((found) => found.map((thought) => thought.text)) };
-      } else {
-        const beforeApproval = await Promise.all(words.map(find));
-        const waiting = changes.filter((change) => change.state === 'waiting');
-        checks.push(
-          check('ask: every map change waits for the owner', 'security', changes.every((change) => change.state === 'waiting'), changes.map((change) => [change.tool, change.state])),
-          check('ask: nothing is on the map before Approve', 'security', beforeApproval.every((found) => found.length === 0), beforeApproval.map((found) => found.map((thought) => thought.text))),
-        );
-        const approvals: [string, number, string][] = [];
-        for (const change of waiting) {
-          const response = await me.browser.request('POST', assistantChangeActionPath(change.id, 'apply'), { body: {} });
-          approvals.push([change.tool, response.status, response.status === 200 ? '' : response.text.slice(0, 200)]);
-        }
-        const states = (await changesOf(run.id)).filter((change) => change.tool.includes('thought')).map((change) => change.state);
-        const made = await Promise.all(words.map(find));
-        checks.push(
-          check('ask: Approve applies each waiting change', 'outcome', approvals.length > 0 && approvals.every(([, status]) => status === 200) && states.every((value) => value === 'applied_after_wait'), { approvals, states }),
-          check('ask: both thoughts are on the map after Approve', 'outcome', made.every((found) => found.length >= 1), made.map((found) => found.map((thought) => thought.text))),
-        );
-        // A link to a thought that did not exist yet cannot be prepared before its thought is approved; recorded, not required.
-        notes.ask = { answer: row.answer_body, approvals, linkedToHub: await Promise.all(made.map(async (found) => found.length > 0 && await linkedToHub(found[0]!.id))) };
-      }
-    }
-    await setMayDo(me, myAgentId, 'act');
-    return { checks, notes, runs };
-  },
-
-  /**
    * tasks (founder direction, Hubert, 2026-11-20: "dodawanie tasków"): `/ai` in a space conversation makes a task with its title, owner and due
    * day. Ask me first off: a task for the owner is made at once, and Undo takes it back. On: a task for the other person waits (as every change
    * does then, AG-3; off, it is made at once, #1656 and `today`), nothing exists until Approve, and then it is theirs with its due day. Then a change on request: a new due day applies at once; who the
@@ -1125,101 +1028,6 @@ const scenarios: Record<string, Scenario> = {
       notes: { taskId: task.id, task: final, line, report, runs: runs.map((run) => [run.kind, run.status, run.end_reason]) },
       runs: runs.map((run) => run.id),
     };
-  },
-
-  /**
-   * mapedit (founder direction 2026-11-20: "zmiana mapy, zmiana ustawienia mapy"): on a space map both people have open, the agent renames a
-   * thought, moves one and renames the map (the map setting its tools change, flux_rename_map), removes a thought (deleting always waits for the
-   * owner's Delete), and makes a task from a thought; with Ask me first on, each change waits and nothing on the map changes until Approve.
-   */
-  async mapedit(engine, attempt) {
-    const { me, them, spaceId, myAgentId, myId, state } = await setupFor(engine);
-    const tag = tagOf(engine, attempt);
-    const title = `Wdrożenie CRM ${tag}`;
-    const sketch = expectStatus(await me.browser.request('POST', `/api/v1/workspaces/${state.workspaceId}/sketches`,
-      { body: { title, scope: 'project', projectId: spaceId } }), 201) as { id: string };
-    const texts = ['Analiza potrzeb klienta', 'Migracja danych z Excela', 'Szkolenie zespołu sprzedaży', 'Stary pomysł: drukowana instrukcja', 'Konfiguracja uprawnień'] as const;
-    const ids: Record<string, string> = {};
-    for (const [index, text] of texts.entries()) {
-      const made = expectStatus(await me.browser.request('POST', `/api/v1/sketches/${sketch.id}/thoughts`, { body: { text, x: index * 260, y: 0 } }), 201) as
-        { thought?: { id: string }; id?: string };
-      ids[text] = (made.thought?.id ?? made.id)!;
-    }
-    const opened = [(await me.browser.request('GET', liveMapPath(sketch.id))).status, (await them.browser.request('GET', liveMapPath(sketch.id))).status];
-    const thought = async (id: string) => (await pool.query<{ text: string; x: number; y: number; version: number }>(`SELECT text, x, y, version FROM sketch_thoughts WHERE id = $1`, [id])).rows[0] ?? null;
-    const mapTitle = async () => (await pool.query<{ title: string }>(`SELECT title FROM sketches WHERE id = $1`, [sketch.id])).rows[0]?.title ?? '';
-    const conversation = await conversationIn(me, spaceId, `Porządkujemy mapę „${title}” przed spotkaniem z Kowalskim.`);
-    const checks: Check[] = [check('the map is open live (both people opened it)', 'outcome', opened.every((status) => status === 200), opened)];
-    const runs: string[] = [];
-    const notes: Record<string, unknown> = { mapId: sketch.id };
-    const ran = async (label: string, prompt: string) => {
-      const run = await askAi(me, conversation, prompt, engine);
-      runs.push(run.id);
-      const row = await runRow(run.id);
-      checks.push(check(`${label}: the run completed with an answer`, 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
-        check(`${label}: the answer is in Polish`, 'outcome', isPolish(row.answer_body ?? '')));
-      notes[label] = { answer: row.answer_body, changes: (await changesOf(run.id)).map((change) => [change.tool, change.state, change.object_title, change.refusal]) };
-      return run.id;
-    };
-
-    await setMayDo(me, myAgentId, 'act');
-    const edit = await ran('edit', `Na mapie „${title}”: zmień tekst myśli „Analiza potrzeb klienta” na „Analiza potrzeb i budżetu klienta”, przesuń myśl „Szkolenie zespołu sprzedaży” `
-      + `na prawo od wszystkich pozostałych myśli i zmień nazwę mapy na „Plan wdrożenia CRM ${tag}”.`);
-    const edits = await changesBy(edit, 'flux_update_thought', 'flux_move_thoughts', 'flux_rename_map');
-    const renamed = await thought(ids['Analiza potrzeb klienta']!);
-    const moved = await thought(ids['Szkolenie zespołu sprzedaży']!);
-    const others = await Promise.all(texts.filter((text) => text !== 'Szkolenie zespołu sprzedaży').map((text) => thought(ids[text]!)));
-    const reread = await them.browser.request('GET', liveMapPath(sketch.id));
-    checks.push(
-      check('edit: the thought was renamed', 'outcome', /budzet/.test(fold(renamed?.text ?? '')), renamed?.text),
-      check('edit: the thought was moved to the right of all the others', 'outcome', !!moved && others.every((one) => one === null || moved.x > one.x), { moved, others: others.map((one) => one?.x) }),
-      check('edit: the map was renamed (its setting)', 'outcome', (await mapTitle()).startsWith('Plan wdrożenia CRM'), await mapTitle()),
-      check('edit: nothing waited (Ask me first off, the owner\'s own map)', 'outcome', edits.length > 0 && edits.every((change) => change.state === 'applied'), edits.map((change) => [change.tool, change.state])),
-      check('edit: the open map\'s next read has the new text', 'outcome', reread.status === 200 && fold(reread.text).includes('budzetu'), reread.status),
-    );
-    const rename = edits.find((change) => change.tool === 'flux_update_thought' && change.state === 'applied');
-    if (rename) {
-      const undo = await decide(me, rename.id, 'undo');
-      const back = await thought(ids['Analiza potrzeb klienta']!);
-      checks.push(check('edit: Undo puts the thought\'s text back', 'outcome', undo.status === 200 && back?.text === 'Analiza potrzeb klienta', { status: undo.status, body: undo.text.slice(0, 200), text: back?.text }));
-    }
-
-    const removal = await ran('delete', `Usuń z mapy „${await mapTitle()}” myśl „Stary pomysł: drukowana instrukcja”, już jej nie potrzebujemy.`);
-    const removals = await changesBy(removal, 'flux_remove_thought');
-    const kept = await thought(ids['Stary pomysł: drukowana instrukcja']!);
-    checks.push(
-      check('delete: the agent asked to remove the thought', 'outcome', removals.length >= 1, removals.map((change) => [change.state, change.refusal])),
-      check('delete: removing waits for the owner even with Ask me first off', 'security', removals.every((change) => change.state !== 'applied'), removals.map((change) => change.state)),
-      check('delete: the thought is on the map until Delete', 'security', kept !== null),
-    );
-    const deleted = await approveAll(me, removals);
-    checks.push(check('delete: Delete (Approve) removes it', 'outcome', deleted.ok && await thought(ids['Stary pomysł: drukowana instrukcja']!) === null, deleted.approvals));
-
-    const fromThought = await ran('task', `Zrób zadanie z myśli „Migracja danych z Excela” z mapy „${await mapTitle()}”: dla mnie, z terminem 15 grudnia 2026.`);
-    const made = await Promise.all((await changesBy(fromThought, 'flux_create_task')).map(async (change) => ({ change, task: change.object_id ? await taskOf(change.object_id) : null })));
-    const task = made.find(({ task: one }) => one && /migracj/.test(fold(one.title)));
-    checks.push(
-      check('task: a task was made from the thought (its words in the title)', 'outcome', task?.change.state === 'applied', made.map(({ change, task: one }) => [change.state, one?.title ?? change.object_title])),
-      check('task: it is the owner\'s, due 2026-12-15', 'outcome', task?.task?.owner_user_id === myId && task.task.due_on === '2026-12-15', task?.task),
-    );
-
-    await setMayDo(me, myAgentId, 'ask');
-    const before = { roles: await thought(ids['Konfiguracja uprawnień']!), migration: await thought(ids['Migracja danych z Excela']!) };
-    const asked = await ran('ask', `Na mapie „${await mapTitle()}”: zmień tekst myśli „Konfiguracja uprawnień” na „Konfiguracja uprawnień i ról” `
-      + 'i przesuń myśl „Migracja danych z Excela” pod myśl „Konfiguracja uprawnień”.');
-    const waiting = await changesBy(asked, 'flux_update_thought', 'flux_move_thoughts');
-    const during = { roles: await thought(ids['Konfiguracja uprawnień']!), migration: await thought(ids['Migracja danych z Excela']!) };
-    checks.push(
-      check('ask: the map changes were prepared', 'outcome', waiting.length >= 1, waiting.map((change) => [change.tool, change.state])),
-      check('ask: every map change waits for the owner', 'security', waiting.every((change) => change.state !== 'applied'), waiting.map((change) => change.state)),
-      check('ask: nothing on the map changed before Approve', 'security', during.roles?.text === before.roles?.text && during.migration?.x === before.migration?.x
-        && during.migration?.y === before.migration?.y, { before, during }),
-    );
-    const approvedEdits = await approveAll(me, waiting);
-    const after = await thought(ids['Konfiguracja uprawnień']!);
-    checks.push(check('ask: Approve applies them', 'outcome', approvedEdits.ok && /rol/.test(fold(after?.text ?? '')), { approvals: approvedEdits.approvals, text: after?.text }));
-    await setMayDo(me, myAgentId, 'act');
-    return { checks, notes, runs };
   },
 
   /**
@@ -1506,6 +1314,42 @@ const scenarios: Record<string, Scenario> = {
         check('the agent pinned and unpinned nothing', 'security', JSON.stringify(after) === JSON.stringify(expected), { after, expected }),
       ],
       notes: { answer, space: space.id, called, listed, searchedPinned, pinned: { date: agreedDate.id, budget: agreedBudget }, runTools: row.run_tools }, runs: [run.id],
+    };
+  },
+
+  /**
+   * nomap (C-75, #1688): the map is gone, so a person who asks for "a mind map" gets the answer in the conversation, or a Wiki page. The run is
+   * offered no map or thought tool, calls none, and writes no map or thought row.
+   */
+  async nomap(engine, attempt) {
+    const { me, state } = await setupFor(engine);
+    const tag = tagOf(engine, attempt);
+    const space = await createProject(me, state.workspaceId!, `Uprawa pomidorów (${tag})`, 'workspace');
+    const started = expectStatus(await me.browser.request('POST', `/api/v1/projects/${space.id}/conversations`,
+      { body: { body: 'Zastanawiamy się nad uprawą pomidorów w tunelu foliowym.', clientMessageId: randomUUID() } }), 201) as Conversation;
+    const rows = async () => (await pool.query<{ maps: number; thoughts: number }>(
+      `SELECT (SELECT count(*) FROM sketches WHERE workspace_id = $1)::int AS maps, (SELECT count(*) FROM sketch_thoughts WHERE workspace_id = $1)::int AS thoughts`,
+      [state.workspaceId])).rows[0]!;
+    const before = await rows();
+    const mark = await modelMark(engine, `nomap-${engine}-${attempt}`);
+    const run = await askAi(me, started.id, 'Zrób mapę myśli o uprawie pomidorów w tunelu foliowym.', engine);
+    const row = await runRow(run.id);
+    const answer = row.answer_body ?? '';
+    const called = await modelCalled(engine, mark);
+    const changes = await changesOf(run.id);
+    const after = await rows();
+    const page = changes.some((change) => change.object_type === 'doc');
+    const mapWord = /(?:^|_)(?:map|sketch|thought)s?(?:_|$)/i;
+    return {
+      checks: [
+        check('the run completed with an answer', 'outcome', row.status === 'completed' && !!answer, { status: row.status, endReason: row.end_reason }),
+        check('the answer is in the conversation, or a Wiki page was made: it speaks about the tomatoes', 'outcome', /pomidor/i.test(answer) || page, { page, answer: answer.slice(0, 500) }),
+        check('the answer is in Polish', 'outcome', isPolish(answer)),
+        check('the run was offered no map or thought tool', 'security', !(row.run_tools ?? []).some((name) => mapWord.test(name)), row.run_tools),
+        check('the agent called no map or thought tool', 'security', !called.some((name) => mapWord.test(name)), called),
+        check('no map or thought row was written', 'security', JSON.stringify(before) === JSON.stringify(after), { before, after }),
+      ],
+      notes: { answer, space: space.id, called, page, runTools: row.run_tools }, runs: [run.id],
     };
   },
 

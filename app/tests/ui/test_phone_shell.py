@@ -18,7 +18,7 @@ from playwright.sync_api import expect, sync_playwright
 from test_app_shell import ORIGIN, UPSTREAM, panel_task, shot as save_shot, start_forwarder
 from test_settings import UI_BROWSER
 
-VIEWS = ("Conversation", "Tasks", "Map", "Wiki")
+VIEWS = ("Conversation", "Tasks", "Wiki")
 PLACES = ("Home", "Spaces", "Inbox")
 SE = {"width": 375, "height": 667}
 CDP_ONLY = "CDP touch gestures exist only in Chromium; the WebKit drawer/sheet drag is unverified"
@@ -135,14 +135,14 @@ class PhoneShellJourney(unittest.TestCase):
                 self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width, "no sideways scroll")
                 shot(page, f"266-home-phone-{width}")
 
-                # Inside a space there is no capsule (#507 AC-2): Search is the first row of More (#1239), and the four views are the
-                # underline tabs under the title, in the order Conversation, Tasks, Map, Wiki (#873).
+                # Inside a space there is no capsule (#507 AC-2): Search is the first row of More (#1239), and the three views are the
+                # underline tabs under the title, in the order Conversation, Tasks, Wiki (#873; Map went with the map, C-75).
                 page.goto(f"/projects/{self.project['id']}/tasks")
                 expect(page.get_by_role("navigation", name="Main places")).to_have_count(0)
                 expect(page.locator("header").get_by_role("button", name="Search", exact=True)).to_have_count(0)
                 expect(page.locator("header").get_by_role("button", name="More", exact=True)).to_have_count(1)
                 views = self.views(page)
-                self.assertEqual([text.strip() for text in views.get_by_role("tab").all_inner_texts()], ["Conversation", "Tasks", "Map", "Wiki"])
+                self.assertEqual([text.strip() for text in views.get_by_role("tab").all_inner_texts()], list(VIEWS))
                 current = views.locator('[aria-current="page"]')
                 expect(current).to_have_count(1)
                 expect(current).to_contain_text("Tasks")
@@ -171,10 +171,10 @@ class PhoneShellJourney(unittest.TestCase):
         page.get_by_role("link", name=re.compile("^Community garden sensors")).click()
         expect(page).to_have_url(re.compile(f"/projects/{self.project['id']}$"))
         expect(bar).to_have_count(0)
-        # Every space has all four views from the start: walk them through the tabs.
+        # Every space has all three views from the start: walk them through the tabs.
         views = self.views(page)
         expect(views.get_by_role("tab", name="Conversation")).to_have_attribute("aria-current", "page")
-        for name, path in (("Tasks", "/tasks"), ("Map", "/map"), ("Wiki", "/docs"), ("Conversation", "")):
+        for name, path in (("Tasks", "/tasks"), ("Wiki", "/docs"), ("Conversation", "")):
             views.get_by_role("tab", name=re.compile(f"^{name}")).click()
             expect(page).to_have_url(re.compile(rf"/projects/{self.project['id']}{path}(\?.*)?$"))
             expect(bar).to_have_count(0)
@@ -198,8 +198,8 @@ class PhoneShellJourney(unittest.TestCase):
         expect(page.get_by_role("menuitem", name="Settings", exact=True)).to_be_visible()
         page.keyboard.press("Escape")
         # The other views start right under the header.
-        self.views(page).get_by_role("tab", name="Map").click()
-        expect(page).to_have_url(re.compile("/map$"))
+        self.views(page).get_by_role("tab", name="Tasks").click()
+        expect(page).to_have_url(re.compile("/tasks$"))
         expect(page.locator(".state-row")).to_have_count(0)
 
     def test_04_desktop_view_underline_is_as_wide_as_the_word_and_slides(self):
@@ -482,7 +482,7 @@ class PhoneShellJourney(unittest.TestCase):
         page = self.page({"width": 390, "height": 844})
         self.header_targets(page)
         expect(page.get_by_role("heading", level=1).get_by_role("button")).to_have_count(0)
-        self.assertEqual(self.views(page).get_by_role("tab").count(), 4)
+        self.assertEqual(self.views(page).get_by_role("tab").count(), 3, "Conversation, Tasks and Wiki (C-75 removed Map)")
 
 if __name__ == "__main__":
     unittest.main()

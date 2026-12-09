@@ -69,8 +69,6 @@ export interface BriefInput {
   files?: readonly MessageFile[];
   /** The earlier answer a "Continue" asks to go on with. */
   earlier: string | null;
-  /** The selected map thought by id, for the run to read with the tools. */
-  thought: { sketchId: string; thoughtId: string } | null;
 }
 
 const EFFECTS = new Set<string>(ASSISTANT_RUN_EFFECT_TOOLS);
@@ -196,7 +194,7 @@ function answerRules(input: Placed): string[] {
   const owner = input.ownerName;
   const place = input.place;
   if (input.kind === 'task') return ['How to work', ...[
-    'Do the work the task asks for, only inside Flux: its tasks, Wiki pages and maps, and read its conversations. You never change code, send email, fill in anything on the web or use other apps.',
+    'Do the work the task asks for, only inside Flux: its tasks and Wiki pages, and read its conversations. You never change code, send email, fill in anything on the web or use other apps.',
     'Do not change the task\'s owner and do not mark it Done: Flux does that when you reply.',
     'Then reply with a short report: what you did, what you found and what is left. When the task says when it is done, say which of that holds.',
     `Write the report, its Done line and anything you post in the task's discussion in the language of the task (its title and description), never one guessed from a name, a place or a time zone. ${FORMAT}`,
@@ -279,7 +277,7 @@ const canFind = (input: BriefInput) => input.tools.includes('flux_search') && in
 function findLine(input: Placed): string {
   const what = input.place.kind === 'dm' ? 'the messages of this direct message'
     // A private chat also reaches the direct messages its owner is in, with AI on (C-73, #1591).
-    : `messages, Wiki pages, tasks, decisions and maps ${input.place.kind === 'chat' ? `in every space ${input.ownerName} can see, and the direct messages ${input.ownerName} is in,` : 'in this space'}`;
+    : `messages, Wiki pages, tasks and decisions ${input.place.kind === 'chat' ? `in every space ${input.ownerName} can see, and the direct messages ${input.ownerName} is in,` : 'in this space'}`;
   return `Before you say you do not know, or that something was not discussed, search: flux_search finds ${what} by any of your words, best match first `
     + '(use each language the people here write in, and other words when little comes back); flux_read_around reads the messages around a hit.';
 }
@@ -311,12 +309,11 @@ function toolRules(input: Placed): string[] {
     : isAsk(input.kind) && place.conversationId === null ? `This is the space's main conversation: list its conversations with flux_list_conversations and read the ones you need (${ids.join(', ')}).`
       : isAsk(input.kind) ? `Read the thread you were asked in with flux_get_conversation first, then what else you need from this space (${ids.join(', ')}).`
         : `Read what you need from this space with the Flux tools (${ids.join(', ')}).`;
-  const thought = input.thought ? ` The selected map thought is thought ${input.thought.thoughtId} on map ${input.thought.sketchId}.` : '';
   const change = input.kind === 'task_answer' ? 'You only read: no tool changes anything.'
     : changes ? `${input.kind === 'task' ? 'Make the changes the task needs, and no others.' : `Make a change only when the request asks for it.`} Some changes wait for ${owner}'s OK; the tool then says so: do not try again.`
       : 'You can only read here. If you are asked for a change, say so instead.';
   const tasks = tools.includes('flux_create_task') && input.kind !== 'task_answer' ? [tasksLine(clock(input.now, input.zone).stamp.slice(0, 10))] : [];
-  return ['Flux tools', `${reach}${thought} ${change} ${REFUSED}`, ...tasks, ...find, ...(changes && input.kind !== 'task_answer' ? [NO_POSTING_LINE] : []), ...web,
+  return ['Flux tools', `${reach} ${change} ${REFUSED}`, ...tasks, ...find, ...(changes && input.kind !== 'task_answer' ? [NO_POSTING_LINE] : []), ...web,
     ...(tools.includes('flux_attach_image') ? [PICTURE_LINE] : []), ...(tools.includes('flux_attach_file') ? [FILE_LINE] : []), ...searchLine];
 }
 
@@ -492,7 +489,7 @@ function request(input: Placed): string {
     : input.kind === 'task_answer' ? ['Answer this question from another person\'s agent:', `<question>${asked}</question>`]
       : input.kind === 'scheduled' ? [`Carry out ${owner}'s scheduled instruction:`, `<instruction from="${attr(owner)}"${input.scheduleTitle ? ` schedule="${attr(input.scheduleTitle)}"` : ''}>${asked}</instruction>`]
         : [input.kind === 'summarize' ? `Summarize this conversation for the people in it, as ${owner} asks:`
-          : input.kind === 'map_thought' ? `Help with the selected map thought, as ${owner} asks:` : input.place.kind === 'chat' ? `Answer ${owner}'s message:` : `Answer ${owner}'s request:`,
+          : input.place.kind === 'chat' ? `Answer ${owner}'s message:` : `Answer ${owner}'s request:`,
         `<request from="${attr(owner)}" at="${at}">${asked}${input.place.kind === 'chat' ? attached(input, input.files) : ''}</request>`]);
   return blocks.filter((lines) => lines.length).map((lines) => lines.join('\n')).join('\n\n');
 }
@@ -523,7 +520,7 @@ export function briefPrivateText(input: BriefInput): string {
     ...(task ? [task.id, task.title, task.outcome, ...task.criteria, task.blocker ?? '', ...task.prerequisites.map((item) => item.title)] : []),
     ...input.messages.flatMap((message) => [message.authorName, message.body, message.via ?? '', message.thread ?? '', ...(message.files ?? []).map((file) => file.name)]),
     ...input.turns.flatMap((turn) => [turn.prompt, turn.answer, ...(turn.files ?? []).map((file) => file.name)]), ...(input.files ?? []).map((file) => file.name), input.earlier ?? '',
-    ...(input.thought ? [input.thought.sketchId, input.thought.thoughtId] : []), input.prompt];
+    input.prompt];
   return pieces.filter((piece) => piece.trim()).join('\n');
 }
 

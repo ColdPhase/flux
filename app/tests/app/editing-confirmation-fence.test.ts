@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test, type TestContext } from 'node:test';
-import { editingSessionRows, editingTransactions, liveEditingRows, liveMapRows, sql,
+import { editingSessionRows, editingTransactions, liveEditingRows, sql,
   type DbExecutor, type EditingConfirmationPolicy } from '@flux/db';
 import { db, pool } from './support/db.js';
 
@@ -33,10 +33,7 @@ async function finalRecipients(who: Who, allowed: boolean, confirmation: Editing
   const noCodec = (): never => { throw new Error('A session fence must not load a codec'); };
   const wiki = await liveEditingRows(executor, noCodec, confirmation)
     .currentPresenceFence(who, randomUUID(), randomUUID());
-  const map = await liveMapRows(executor, value => value, confirmation)
-    .currentTransientFence(who, randomUUID(), randomUUID());
   assert.equal(wiki.recipientAlive, allowed, 'wiki final recipient fence');
-  assert.equal(map.recipientAlive, allowed, 'map final recipient fence');
 }
 
 describe('live editing uses current configured provider confirmation', () => {

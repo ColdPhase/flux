@@ -128,7 +128,7 @@ class MessagePins(unittest.TestCase):
         login.hover()
         login.get_by_role("button", name="More actions").click()
         menu = ada.get_by_role("menu", name="Message actions")
-        self.assertEqual([text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()], ["Add to map", "Copy link", "Copy text", "Pin"])
+        self.assertEqual([text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()], ["Copy link", "Copy text", "Pin"])
         expect(menu.get_by_role("menuitem", name="Pin", exact=True).locator("kbd")).to_have_attribute("data-key", "P")
         shot(ada, "pins-desktop-1440-menu-light")
         menu.get_by_role("menuitem", name="Pin", exact=True).click()
@@ -206,7 +206,7 @@ class MessagePins(unittest.TestCase):
             long_press(bubble)
             sheet = page.get_by_role("menu", name="Message actions")
             self.assertEqual([text.strip() for text in sheet.get_by_role("menuitem").all_inner_texts()],
-                             ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin"])
+                             ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin"])
             if not dark:
                 shot(page, "pins-phone-390-long-press-light")
             sheet.get_by_role("menuitem", name="Pin", exact=True).click()
@@ -238,7 +238,7 @@ class MessagePins(unittest.TestCase):
         row.locator(".dm-msg__body").hover()
         row.get_by_role("group", name="Actions on this message").get_by_role("button", name="More actions").click()
         menu = ada.get_by_role("menu", name="Message actions")
-        self.assertEqual([text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()], ["Add to map", "Copy link", "Copy text", "Pin"])
+        self.assertEqual([text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()], ["Copy link", "Copy text", "Pin"])
         menu.get_by_role("menuitem", name="Pin", exact=True).click()
         expect(row.locator(".pin-line")).to_have_text("Pinned by Ada Kowalska (you)")
         button = header.get_by_role("button", name="Pinned messages, 1")

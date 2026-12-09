@@ -28,6 +28,13 @@ drawn. Founders own changes to it; agents implement it and do not re-decide it.
   (Create and message actions), #868 (Tasks), #869 (Wiki), #870 (Search), #871 (words), #872
   (Settings), #873 (space header), #874 (Spaces), #854–#860, #841 and #842 (agents), and #863
   (motion). The first implementation was #338–#354, on #336.
+- **The map is removed for now** ([C-75](../../product/decisions.md), [#1688](https://github.com/ColdPhase/flux/issues/1688), founder
+  decision, Hubert, 2026-12-08). A space has three views, **Conversation · Tasks · Wiki**; there is no My map, no Thought in Create, no
+  **Add to map** on a message, no **Add to a thought** or linked thoughts in the task panel, no Show or Follow map and no map cursors in a
+  call, and no thoughts in Search or Jump to. Create's link is **+ From a message**. Nothing of a map is deleted: an old map's address shows
+  [the place that is not available](#a-place-that-could-not-be-loaded-and-a-place-that-is-not-available), and a thought an old message or
+  task names reads as its words in plain text, with nothing to open. Where this guide still draws or describes the map (its plane, List,
+  dock, labels and My map), that is kept for the map's return and is not built while C-75 stands.
 
 ## 1. Principles
 
@@ -47,7 +54,7 @@ drawn. Founders own changes to it; agents implement it and do not re-decide it.
    agent").
 6. **Undo instead of confirmations.** Quick actions apply at once and offer Undo. Deleting and
    other people's things always wait for an OK.
-7. **One plain word per thing, and controls stay put.** Space, Task, Thought, Map, Decision, Page:
+7. **One plain word per thing, and controls stay put.** Space, Task, Decision, Page (and Thought and Map when the map returns, C-75):
    one label on every device. A control keeps its place when a view or a state changes
    ([Spokój](../spokoj/README.md) rule 7).
 8. **Small moments, never noise.** The mascot appears only in loading, waiting, empty and success
@@ -224,11 +231,11 @@ looks ugly"):
 - **Selected text** is `--selection` behind the text's own colour, in both themes; never the browser's blue or CodeMirror's lavender.
 - **A state in a pill** is its glyph and word on a 1 px `--line2` hairline in `--t1`, never an inverted slab. A state is said once per panel:
   the task panel's Status row says Blocked, so its "Waiting for" card has no second pill (round 14 look-b P8).
-- **A text button that starts a line** in a panel (Add to a thought, Add to a Wiki page, Undo task creation, Call, Add a subtask) hangs its padding
+- **A text button that starts a line** in a panel (Add to a Wiki page, Undo task creation, Call, Add a subtask) hangs its padding
   outside, so its icon and its words stand on the left edge of the labels above it (the task panel's `dt` labels, within 1 px): the same rule as
   "A text button that starts a row of actions under text" above, one rule in `ui.css` (#1653).
 - **Hover fills need a hovering pointer** (`@media (hover: hover)`): a tap on a phone leaves no fill on whatever lies under the finger.
-- **A menu's rows lead with their icon**, and a line sets the destructive row apart (the Wiki's ⋯, as the maps' switcher).
+- **A menu's rows lead with their icon**, and a line sets the destructive row apart (the Wiki's ⋯).
 - **The Wiki's prose is one prose:** the editor, the history and an old version hang a list's "•" (`--t1`) at the column's edge with the
   words 1.5em in, in `--t2`; the line under a heading is a short step, not a whole empty line. A version's banner puts its links in a row
   of their own under the sentence. The title's chevron follows its last word. **A line is a line** (round 15 new P3-e): the page is written
@@ -391,7 +398,7 @@ grey-text "Import a Markdown file" at another height and weight, and a sign-in t
 - **A dialog's Cancel is `secondary`**, beside its one primary.
 - **Not an action button.** Some controls are not buttons of the system and draw themselves: a menu row, a whole row or card that
   opens something, the shell's own controls (the sidebar, the phone's bar), the composer's and a message's controls, an inline text
-  link, a chip, a dismiss cross, a map tool. Each kind and its classes are listed in `app/tests/app/button-classes.json`.
+  link, a chip, a dismiss cross. Each kind and its classes are listed in `app/tests/app/button-classes.json`.
 - **A guard keeps it so.** `app/tests/app/button-system-core.test.ts` (a portable core test: it runs in `./scripts/check_application.sh` and in the pull-request check, with the other
   architecture rules) fails on a `<button>` that is neither a `ui-btn` or `ui-icon-btn`, nor of a role that is not an action (menu
   item, tab, radio, switch), nor one of the listed classes. It fails on `role="button"` on any other element and on a listed class
@@ -435,8 +442,8 @@ underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
   `tests/ui/test_switches_visible.py` measures every segmented control on the computer (1440) and on the phone with touch (390, 320): equal widths
   (±1 px) wherever the labels fit at equal widths, no option narrower than its label, the same pill size whichever option is selected, the pill
   inside the track, and no sideways overflow.
-- **The Create sheet's kinds on a phone.** The five kinds are one segmented control that takes the row beside Close (44 px) and shares it equally. Where
-  the five words do not fit beside Close at equal widths (a 320 px phone, larger text), **Close moves to the line below**, at the right end of the
+- **The Create sheet's kinds on a phone.** The four kinds (five while the map had Thought, C-75) are one segmented control that takes the row beside Close (44 px) and shares it equally. Where
+  the words do not fit beside Close at equal widths (larger text; the four kinds fit on a 320 px phone, five did not), **Close moves to the line below**, at the right end of the
   "where" line ("Only you see it", the space), which leaves room for it, and the kinds take the whole width; they never shrink, scroll or lose
   size. Close stays whole and 44 px either way.
 
@@ -662,7 +669,7 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
 - **Sidebar (248 px)**, the same on every screen:
   - the logo, and a button to collapse the sidebar (`[`);
   - **New** (`C`) and Search (`⌘K`);
-  - Home, Inbox (with its count), My tasks, My map (one name each wherever the place is named: My tasks is "My tasks" in its header,
+  - Home, Inbox (with its count), My tasks (one name each wherever the place is named: My tasks is "My tasks" in its header,
     in the way back to it, "‹ My tasks", and in Search, never "Tasks" or "Your tasks");
   - **Spaces**: one flat list with no group headers. Everyone, the space that holds the whole
     company, comes first and never moves; you order the rest yourself
@@ -685,7 +692,7 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
 - **Collapsed rail (64 px).** Icons only. Folding to the rail and unfolding animate the sidebar's
   width smoothly, and the content beside it adapts during the fold. This is the one named exception
   to "opacity and transform only" ([motion](../motion.md), Hubert, 2026-11-03, #720).
-  **Home, Inbox, My tasks and My map stay pinned under Search** while the window has room for them and a few tiles (round 14, 200 % zoom
+  **Home, Inbox and My tasks stay pinned under Search** while the window has room for them and a few tiles (round 14, 200 % zoom
   on a 900 px screen, 450 px: the band scrolled the open space into view and took Home off the top); then only the spaces and messages
   scroll, and they open with the current place in view, a locked space's tile too (it is the current place on its project's address). Only
   a window under 420 px (a phone on its side) scrolls the places and the lists as one band under Search (#727);
@@ -693,8 +700,8 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   whole one at its top, which is not faded; a hairline at its top says there is more above, and its lower edge fades as any list's does.
   Without New (an account in no company) Search is the row's one button and says "Search", never a lone square (round 14).
 - **Space header.** One row in which every item has a fixed slot, so nothing moves when a count
-  or a face is absent: the space's name (a 220 px slot), the views **Conversation · Tasks · Map ·
-  Wiki** as [underline tabs](#underline-tabs-the-views-switch), the **pinned messages' button with its count** (C-74, a fixed slot that stays
+  or a face is absent: the space's name (a 220 px slot), the views **Conversation · Tasks ·
+  Wiki** (C-75 removed Map) as [underline tabs](#underline-tabs-the-views-switch), the **pinned messages' button with its count** (C-74, a fixed slot that stays
   empty while nothing is pinned, [Pinned messages](#pinned-messages)), the people's faces (people active now first, then the others, an agent last; with a working agent's
   face only while it works), **Call** (Join while a call of the space is on, [Calls](#calls)) and ⋯. The tabs are as tall as the row, so their underline sits on the
   header's hairline. The faces sit side by side and touch, as drawn, so two-letter initials stay whole:
@@ -708,12 +715,12 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   people go into ⋯ first, as its People row, with the pin button as its **Pinned** row, and Call stays in the row; under 44 rem Call follows them (#1375). The ⋯ menu holds the space's settings and
   **Mute space** / **Unmute space**; there is no Space details panel (founder decision, Hubert, 2026-11-13, #1419): who is in the space, its
   AI switch and its **GitHub** row are all in the space's settings ([Spaces](#spaces)). It has no row for the sidebar:
-  the sidebar folds with its own control and `[`, and the rail and the navigation button open it ([#1376](https://github.com/ColdPhase/flux/issues/1376)). There is no Agents view, no Focus, no goal and no "needs you" count. **⋯ is there only where it has rows** (#1424, #1460): Home, My tasks, My map, an
+  the sidebar folds with its own control and `[`, and the rail and the navigation button open it ([#1376](https://github.com/ColdPhase/flux/issues/1376)). There is no Agents view, no Focus, no goal and no "needs you" count. **⋯ is there only where it has rows** (#1424, #1460): Home, My tasks, an
   agent's chat on the computer and a page of Settings have none, so they show no ⋯ and no empty menu.
 - **One detail panel.** A task, a decision or a thread opens in the same right-hand panel, and the
   conversation stays visible. Opening another object replaces the panel's content, with "‹ back".
   `Esc` closes it. It is **one card in one place on every computer and tablet view** (#1365): under the
-  header, 10 px from the right edge and the window's bottom, in Conversation, Tasks, Map and Wiki alike,
+  header, 10 px from the right edge and the window's bottom, in Conversation, Tasks and Wiki alike,
   and it never covers the header or a call's strip, so the name, the views, the faces, Call and ⋯ stay in
   view and live. It is never modal: no scrim, the work beside it stays usable, `Esc` in it closes it and
   focus goes back to what opened it; a panel opened by Create (a new task) has no opener left, since the window closed to go to it, so
@@ -745,13 +752,13 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   ends with the dot (what needs you) and its ⋯, with no chevron between them (round 14: three marks for two things). In the sidebar a
   conversation's face and name start where a space's tile and name start, and a long name ends in "…" before "(removed)", which
   stays whole.
-- **Home** adds rows under the waiting items, because the phone has no sidebar: "My tasks (N)"
-  and, next to it, "My map" (Hubert, 2026-11-03). The tab bar stays at three tabs. Your face at the
+- **Home** adds a row under the waiting items, because the phone has no sidebar: "My tasks (N)"
+  (Hubert, 2026-11-03; the "My map" row beside it went with the map, C-75). The tab bar stays at three tabs. Your face at the
   top of Home opens Settings.
 - **One "+".** A floating soft-fill button above the tab bar opens the Create window, **straight on Task**
   (founder direction, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438) point 8). There is no list of types first: Task,
-  Thought, Decision, Page and Space are the window's own tabs, the same five as on the computer, so a task is two taps (the "+", then
-  the title) and the other four are one tap more. The five tabs are one segmented control of equal options beside Close; where they do not fit beside it at equal widths (a 320 px phone),
+  Decision, Page and Space are the window's own tabs, the same four as on the computer (C-75 removed Thought), so a task is two taps (the "+", then
+  the title) and the other three are one tap more. The four tabs are one segmented control of equal options beside Close; where they do not fit beside it at equal widths (a 320 px phone),
   Close moves to the line below and the tabs take the full width (**Segmented controls**, #1561). There is one "+" for each thing (founder
   decision, Hubert, 2026-11-13, #1419): the Spaces tab has no "+ New space" button (the "+" › Space is the one way in), and the
   Messages list has no floating "+" (it cannot make a message), only its own **+ New message**, which starts a message.
@@ -785,7 +792,7 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
 - **Gestures.** Founder amendment 2026-10-16 ([#343](https://github.com/ColdPhase/flux/issues/343)),
   applied to the v0.2 message actions:
   - **In a conversation, long press** on a message opens one sheet with the message and its
-    actions in the computer's order: Reply in thread, Create task, Add to map, Copy link, Copy text
+    actions in the computer's order: Reply in thread, Create task, Copy link, Copy text
     (founder direction 2026-11-08), Pin or Unpin (C-74), and Edit and Delete on your own messages.
   - **Swipe right** on a message opens Reply in thread.
   - **No swipe-left actions on messages.** Messages have no done or snooze state.
@@ -801,8 +808,7 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
     in a group or alone, in a space, a thread or a direct message. It opens the same sheet as a long press.
 - **Search fields** (founder direction, Hubert, 2026-11-20, from his phone: the Search page's field was a raised card with Cancel inside it).
   **One look for every field on the phone that searches or finds in a list**: Search, the Tasks toolbar's Search, the Wiki's "Find a page", the
-  map's "Find a map", the people searches ("Find people by name or email", "Search by name or address") and Create's "Search messages and
-  thoughts". It is the platform's search bar (HIG-49, HIG-53; Material's search bar), not a form field, and it is built once
+  people searches ("Find people by name or email", "Search by name or address") and Create's "Search messages". It is the platform's search bar (HIG-49, HIG-53; Material's search bar), not a form field, and it is built once
   (`SearchField`, `ui/ui.css`) so no place can draw its own:
   - **A flat pill**: `--r-pill`, 44 px tall, filled `--sub`, with no hairline, no edge and no shadow (the fill is its edge; this is the one
     field without the `--line2` hairline of "Fields" above, because it is not a form field and holds no form's value). On `--el` or `--bg`
@@ -825,21 +831,21 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
   [Return to where I was](../../development/return-to-origin.md#back-closes-what-is-on-top-and-a-spaces-views-are-one-place-1545-1547)).
   - **Anything opened over the page takes the first Back, whichever it is:** the message actions sheet, the Create window, Search, a
     Status, Owner, Due, date, time or other choice sheet, every ⋯ menu (a space's, Spaces', the Inbox's, a direct message's), People and
-    privacy and the other panels, the photo viewer and the PDF, CSV or text preview, Map options, the map picker, the Wiki's Contents, Page
+    privacy and the other panels, the photo viewer and the PDF, CSV or text preview, the Wiki's Contents, Page
     actions, page picker and Insert sheet, the navigation drawer. The next Back leaves the page. Over a task or a decision, Back closes the sheet or
     menu on top and leaves the panel; the next Back closes the panel. A panel that has an address of its own (a task or a decision named by
     `?open=`, a thread, an agent's chat) keeps it: Back closes it, as before. Closing something with its own control, a choice or Esc
     never needs a second Back. A new overlay uses `Overlay` (it takes this by itself) or `useBackLayer`.
-  - **The views of a space are one place.** Choosing Conversation, Tasks, Map or Wiki replaces the history entry instead of adding one, so
+  - **The views of a space are one place.** Choosing Conversation, Tasks or Wiki replaces the history entry instead of adding one, so
     the header's Back and the phone's Back leave the space for where the person came from (Spaces, Home, the Inbox), never walking back
     through the tabs. The same on the computer: the browser's Back leaves the space. Inside a view Back still closes what is open on top
     (a panel, a Wiki page opened from the list) before it leaves.
 - **No keyboard without a tap** (founder direction, Hubert, 2026-11-19, #1546). On a touch screen the app never focuses a text field by
   itself: not opening a screen, a window, a sheet or a conversation (a space, a direct message, a thread, an agent's chat, the Assistant),
-  not choosing a tab (the Create window's Task, Thought, Decision, Page and Space), not a sheet closing, not Search opening. The keyboard comes
+  not choosing a tab (the Create window's Task, Decision, Page and Space), not a sheet closing, not Search opening. The keyboard comes
   when the person **taps a field**, or after an action whose whole point is to write now: Reply in thread, Reply in the Inbox, Edit, Rename,
-  Change (name, email, password), Add (a memory, a page name), a new thought from the map's dot. The pickers that only look something up
-  (Find a map, Find a page, Add people's filter) open on their list, never on their field. A computer keeps the cursor where it
+  Change (name, email, password), Add (a memory, a page name). The pickers that only look something up
+  (Find a page, Add people's filter) open on their list, never on their field. A computer keeps the cursor where it
   was (see "Where focus goes"): keyboard users rely on it. In code every such focus goes through `ui/focusField.ts` (`writeNow`,
   `focusesOnOpen()`, `focusToWrite`, `focusOnOpen`), ESLint refuses a bare `autoFocus` on a text field, and
   `app/tests/ui/test_no_keyboard_on_touch.py` opens every screen, window and sheet on a touch phone and asserts that no editable element has
@@ -996,11 +1002,11 @@ The IDs come from the first Prostota canvas; rules that no longer apply are left
 | ID | Rule |
 | --- | --- |
 | S1 | **The Inbox is the one list of what needs you.** Each agent run is one item, with Approve all and Open. Home shows the top three with the same count. **There is no Decisions view and no archive,** and agent reports never go to the Inbox. |
-| S2 | The phone tab bar is Home · Spaces · Inbox plus Search. There is none in a conversation. My map is a row on Home, not a tab. |
-| S3 | **One Create.** New, `C` and "+" open the same window or sheet everywhere, with Task, Thought, Decision, Page and Space. In context there are only "+ Task" in Tasks, `/task` in the composer and Create task on a message. |
+| S2 | The phone tab bar is Home · Spaces · Inbox plus Search. There is none in a conversation. |
+| S3 | **One Create.** New, `C` and "+" open the same window or sheet everywhere, with Task, Decision, Page and Space (C-75 removed Thought). In context there are only "+ Task" in Tasks, `/task` in the composer and Create task on a message. |
 | S4 | One detail panel on the computer and one sheet on the phone, for tasks, decisions and threads. At most two content columns. |
 | S5 | The composer has `@` to mention and `/` for actions (`/task`, `/decide`, `/ai`, `/file`: these four, no more), with no separate buttons. A command is the draft's start: `/` after other words is text, and the `/` menu opens only there. Attaching is a paperclip, because "+" means Create. The hint reads "Message · @ mention · / actions", and the `/` menu is its list of commands with nothing under it (no "Type @ to mention people" line: the hint says it; #1424). **`@` mentions people only** (founder decision, Hubert, 2026-11-13, [#1419](https://github.com/ColdPhase/flux/issues/1419)): the assistant is not in it (asking it is `/ai`) and agents are not members of a space, so they are not listed (giving work to an agent is the task's Owner, S12). The assistant's suggestions are in the `/` menu, under `/ai`, and nowhere else (see [Agents and AI](#agents-and-ai)). |
-| S6 | **Message actions.** On the computer, hovering a message shows Reply in thread, Create task and ⋯. The ⋯ menu has one level, in the same order everywhere: Add to map, Copy link, Copy text, **Pin** (or **Unpin**, key `P`; C-74, [Pinned messages](#pinned-messages)), then, below the line, Edit and Delete on your own messages. **Copy text** (founder direction by Hubert, 2026-11-08) is on every message a person can read, not only their own: it copies the message's plain words, with no markup (a mention as `@name`, a Wiki page as its title, a quote without its `>` marks). A deleted message has none. On the phone, long press opens the same list and swipe right replies in thread (#343). |
+| S6 | **Message actions.** On the computer, hovering a message shows Reply in thread, Create task and ⋯. The ⋯ menu has one level, in the same order everywhere: Copy link, Copy text, **Pin** (or **Unpin**, key `P`; C-74, [Pinned messages](#pinned-messages)), then, below the line, Edit and Delete on your own messages. **Copy text** (founder direction by Hubert, 2026-11-08) is on every message a person can read, not only their own: it copies the message's plain words, with no markup (a mention as `@name`, a Wiki page as its title, a quote without its `>` marks). A deleted message has none. On the phone, long press opens the same list and swipe right replies in thread (#343). |
 | S8 | Several task updates in a row fold into one expandable line. It names people as the cards inside it do: the full name, and "(you)" for the reader ("Ada Kowalska (you) created 3 tasks", audit 3274a05), each person once ("Stefan Nowak created 2 tasks and updated a task", persona round 6). |
 | S9 | One tap on the state glyph (or `1`–`4`) changes the state. Swipe left, then Done, then a toast with **Undo**. |
 | S10 | Title and properties are edited in place. |
@@ -1009,12 +1015,12 @@ The IDs come from the first Prostota canvas; rules that no longer apply are left
 | S13 | A working agent is always visible: one state line under its last message in the task's discussion, with Stop, and its face in the space header while it works. The agent's owner or the space admin can Stop it. |
 | S14 | An agent's question is a message with two to four ready answers, and an Inbox item for the person asked. |
 | S15 | On the phone the map is arranged as on the computer, on the same plane (founder direction, Hubert, 2026-11-20, [#1600](https://github.com/ColdPhase/flux/issues/1600), C-67): a long press and a drag moves a thought, and a drag from a selected thought's dot links it to another thought or, released on empty space, starts a new thought connected to it. The phone shows the computer's plane with free pan and pinch zoom, never a column layout: the layout is one and the same, only each person's own view (zoom, place) differs. It zooms with two fingers (or a double tap), never with zoom buttons; Fit stays in Map options. The phone selects one thought at a time and never infers a parent: Thought, the keyboard and the clipboard add a plain thought, and only a drag from a dot connects a new one. Naming a connection and the List's Indent, Outdent and Connect… stay on the computer. |
-| S16 | **One search** over spaces, people, messages, tasks, Wiki pages, files and thoughts you can see, grouped by kind, with no filter chips. |
+| S16 | **One search** over spaces, people, messages, tasks, decisions, Wiki pages and files you can see, grouped by kind, with no filter chips. |
 | S17 | Larger small text on the phone; the phone's text size setting applies. At 200 % (Android's font scale, large text; the type tokens are rem) nothing overlaps and nothing is lost (#1370): **initials sit inside their circle at any text size** (the face tokens `--fs-face`, `--fs-face-lg` and `--fs-face-xl` are px on purpose, like `--fs-input-touch`), the space's header folds the people and Call into ⋯ as on a narrow window (its container queries are in rem), and **the composer's hint is one line**: it shortens from "Message · @ mention · / actions" to "Message · @ · /" and then "Message" when the field has no room for more. |
 | S18 | Keyboard shortcuts, shown in menus. |
 | S19 | A collapsible sidebar. Quiet hours, in Notifications, is the only way to pause notifications. |
 | S20 | **A new space is one window:** name, people, AI (on) and Encrypted (off). No template and no goal. |
-| S21 | Every space shows Conversation, Tasks, Map and Wiki from the start. |
+| S21 | Every space shows Conversation, Tasks and Wiki from the start (C-75 removed Map). |
 | S22 | Notifications are one level (Only what needs me, Everything, Nothing), Email me too to one or more confirmed addresses, this device, and Quiet hours as one row. |
 | S23 | **Open where you left off** (founder pick by Hubert, 2026-11-10, [#1246](https://github.com/ColdPhase/flux/issues/1246)). One behaviour in every conversation: a space's, a direct message, a thread, a task's discussion and an agent's chat. It opens on its first new message, with a quiet **New** divider above it (one rule with the word, like a day line, in the same place in each), or at its end when nothing is new. The first new message starts its own group, as after a day line: its author is named again, whoever wrote the message above the divider. While you read above the end, what arrives is counted in one line over the foot of the conversation, **↓ 3 new** (what left again, such as a task whose creation was undone, is no longer counted) (a soft pill, the `--own` fill with the pop shadow and the down arrow, 32 px with a mouse and 44 px on touch): a click or tap goes to the end, so does **End** (outside a text field, and in the conversation's own composer while it is empty, where it opens: personas-36; with words in it End stays the field's), and the line goes when you reach the end; used from the keyboard it leaves focus on the newest message. Nothing moves under you: a message that arrives while you read above stays below. There is no setting and no screen. What is new is what you had not seen: in a space, what changed since you left it (S7's return point); in a direct message, a thread and a task's discussion, the messages by others after the last one you viewed (the same viewing as "Seen by"; a task's discussion read in its panel is viewed there, so the same discussion opened as a thread shows New only above what the panel did not show, personas-36); in an agent's chat, what the agent said after you last had the chat open. Everything in a conversation you have never opened is new (founder decision, 2026-11-12, [#1246](https://github.com/ColdPhase/flux/issues/1246)): a direct message, a thread, a task's discussion or an agent's chat opens at its **first** message with the divider above it, from the very top (who is in the conversation, a thread's root shown whole), and **↓ N new** leads to the end. A thread nobody has replied to yet opens at its root's top, whole, never at its end, so the message the person came to answer (an Inbox question) starts at the top of the sheet's content, under its head row, however long it is (v0.2.2, [#1568](https://github.com/ColdPhase/flux/issues/1568)); a reply that arrives later does not move a reader off it. A long one is read back a page or two at most (200 messages beyond the newest 50); past that the divider stands above the oldest message read, with Show earlier above it. A space has no such first message to open on: one you have never visited has no return point and opens at its end. Coming back to a place you left (Back, the way back) is coming back to a screen you have seen: a New divider that would stand inside that screen is not drawn, because it would push down what you were reading ([#1335](https://github.com/ColdPhase/flux/issues/1335)); above the screen or below it, it stays. |
 | P1 | **Home** has three parts: Waiting for you (the top three, with Open Inbox), **New messages** (the conversations with something new, only while there is one; founder direction, Hubert, 2026-11-19, [#1548](https://github.com/ColdPhase/flux/issues/1548)) and Continue where you left off. Every row is clickable and ends in an arrow, except a New messages row, which ends in its time and the unread dot as a Messages row does. |
@@ -1400,7 +1406,7 @@ Community garden sensors, Rain barrel monitor and Tool library.
   without Accept; an agent run is one row, "Ada's Planner · 3 things wait for you". A blocked task's row keeps
   what it waits for under its title, as the Inbox does ("Waiting for Basia Wrona · the new seals", persona round 6).
 - **New messages** (founder direction, Hubert, 2026-11-19, [#1548](https://github.com/ColdPhase/flux/issues/1548): Maurycy, on his phone,
-  "Na home powinny być wiadomości"; accepted in the session). It stands under Waiting for you (on the phone under the My tasks and My map rows, which keep their place) and lists the conversations that have something
+  "Na home powinny być wiadomości"; accepted in the session). It stands under Waiting for you (on the phone under the My tasks row, which keeps its place) and lists the conversations that have something
   new: every space and every direct message you are in with unread messages, newest first. A row is a Messages row: the space's tile or the
   person's face, the name, a one-line preview in `--t2` (in a space it starts with the sender's first name, as a notice's does: "Maja: I moved
   the calibration notes…"), the time of the newest message in `--t3` and the unread dot (the 8 px `--inv` dot of the Spaces list). The name is `--t1` and 600, as an unread
@@ -1427,8 +1433,7 @@ Community garden sensors, Rain barrel monitor and Tool library.
   (founder decision, Hubert, 2026-11-15, [#1424](https://github.com/ColdPhase/flux/issues/1424) C): a task someone gave you that you
   have not opened is a **Task** in the Inbox and so in "Waiting for you", never "Pick up “…” · Jonas added it for you" here; once you
   open it, start it or finish it, it leaves the Inbox, and Continue may offer it then.
-- On the phone, "My tasks (4)" is a row under the waiting items, with "My map" next to it. The
-  render draws "My tasks" only; the "My map" row follows this text. Home has nothing else: no
+- On the phone, "My tasks (4)" is a row under the waiting items (the "My map" row went with the map, C-75). Home has nothing else: no
   spaces card, footer links, keyboard hints or assistant banner, except the first-steps card below.
 - **First steps** (founder decisions, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438)): every new
   person but a guest gets one card on Home, above Waiting for you, titled "First steps", with at most three rows and one quiet
@@ -1653,7 +1658,7 @@ built. The contract is in [mobile and PWA](../../product/mobile-pwa.md#while-flu
 | --- | --- |
 | ![Conversation and message actions](screens/desktop-conversation.webp) | ![Message actions and Create on the phone](screens/phone-actions-create.webp) |
 
-- The header follows section 4: name, Conversation · Tasks · Map · Wiki in fixed slots, faces,
+- The header follows section 4: name, Conversation · Tasks · Wiki in fixed slots, faces,
   Call and ⋯.
 - The right-hand drawing's list of types under the phone's "+" is replaced: the "+" opens the Create
   window on Task (#1438 point 8, [Phone](#phone)); the message actions beside it are as drawn.
@@ -1709,7 +1714,7 @@ built. The contract is in [mobile and PWA](../../product/mobile-pwa.md#while-flu
   2026-11-17: from the middle of a photo the pointer left the message on its way to the toolbar, and the toolbar went before it got there): the
   room beside the bubble, the whole height of the message, belongs to that message, and when the pointer leaves the message the toolbar stays
   300 ms. Another message under the pointer takes the toolbar at once, so two never show; the keyboard reaches it as before. A line in the ⋯ menu
-  divides Add to map, Copy link and Copy text from Edit and Delete. **The menu opens away from its message** (visual review
+  divides Copy link, Copy text and Pin from Edit and Delete. **The menu opens away from its message** (visual review
   2026-11-17): from the toolbar's far edge, to the right of someone else's message and to the left of one's own, so it never
   covers the words it acts on. In a narrow thread pane the toolbar keeps its raised container in the bubble's corner.
 - **Every card in the author column ends on one right edge** (founder report, Hubert, 2026-11-22, [#1672](https://github.com/ColdPhase/flux/issues/1672):
@@ -1989,7 +1994,7 @@ one-line rows (`lv-line`) and the existing icons (`call`, `together`, `screen`).
 ```
 Space header, computer (a call of the space is on; Join keeps Call's fixed slot, nothing moves)
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Gesture lamp   [Conversation | Tasks | Map | Wiki]        (A)(J)(N)   [● (N) Join]   ⋯       │
+│ Gesture lamp   [Conversation | Tasks | Wiki]              (A)(J)(N)   [● (N) Join]   ⋯       │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
   tooltip and description: "Join · Nia · at “Loan rules” — microphone and camera stay off"
 
@@ -2022,7 +2027,7 @@ Live strip, a Show (C-79): the presenter, then everyone else
 - **Join in the header.** Any call of the space with someone in it takes Call's slot on every view of the space: the
   primary pill with the live dot, up to two faces (from 70 rem) and "Join". The slot keeps its width, so the views, the
   name, the people and ⋯ do not move (#873). Who is in it and where it is are in its tooltip and description: "Join ·
-  Nia", and "Join · Nia · at “Loan rules”" when the call is at another task, map or page than the one open (a call of
+  Nia", and "Join · Nia · at “Loan rules”" when the call is at another task or page than the one open (a call of
   the space itself has no "at"). Below 44 rem the header has moved Call into ⋯: ⋯ carries the live dot and its first row
   is "Join · Nia". On the phone Join is the dark pill between the name and ⋯ (#1239); under 360 px it takes Call's row in ⋯, after Search, with the dot on ⋯.
 - **In the call, the header's slot shows the call** (#1424): "In call" with the live dot, the same quiet button, which takes you
@@ -2033,7 +2038,7 @@ Live strip, a Show (C-79): the presenter, then everyone else
 - **The strip's row is centred** on every window: the live dot with its word (**Live**, from 360 px), the place's button, the faces, then the devices; every item shares
   the row's centre line, and a call line's faces sit side by side, 2 px apart, with no overlap (the receipts' rule).
 - **No media server, no Call** (founder decision on [#1419](https://github.com/ColdPhase/flux/issues/1419) item 4, #1424). A server that has no media server shows
-  no Call anywhere: not in the header on any view (Tasks, Map and Wiki lists included), not as a greyed row in ⋯ or on the phone, not on a task, and no
+  no Call anywhere: not in the header on any view (Tasks and Wiki lists included), not as a greyed row in ⋯ or on the phone, not on a task, and no
   popover that explains it. Its words "media server" and "live sessions" are not said to members: a call that fails says "Calls are not working right now."
   A direct message never has a Call row (it has no calls).
 - **Connecting.** From the click on Call or Join the strip is there, in the place it will keep: the spinner and "Connecting…",
@@ -2115,8 +2120,8 @@ Live strip, a Show (C-79): the presenter, then everyone else
 
 ### Create
 
-The phone's "+" and the computer's New (`C`) open Create with the same five types: Task, Thought,
-Decision, Page (a Wiki page) and Space, as tabs of one window that opens on Task. Space opens the New space window, its own
+The phone's "+" and the computer's New (`C`) open Create with the same four types: Task,
+Decision, Page (a Wiki page) and Space (Thought went with the map, C-75), as tabs of one window that opens on Task. Space opens the New space window, its own
 window without the tabs ([Spaces](#spaces), founder decision K, #1424). "Message" is not a
 type, because a message is written in the composer. The phone's "+" opens that window as its bottom
 sheet at once: it has no list of the types before the tabs (founder direction, Hubert, 2026-11-13,
@@ -2126,15 +2131,14 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   frame (the title, the details, Why) start on the content's edge, where the space chip and the property chips start, on the computer and
   the phone; the field's box reaches 8 px out round its words, so its ring (only while it is written in) stands round them with room for
   the caret. The window is 384 px tall and grows (to 78vh) only when what it holds needs more, so a long message's chip and
-  **+ From a message or thought** are never cut by the footer's line; past 78vh its list fades at its end. On the phone Close is the
-  sheets' plain 44 px ×, the five kinds share the rest of the row, and a list chosen in its own sheet (Space, Owner) rises up to the
+  **+ From a message** are never cut by the footer's line; past 78vh its list fades at its end. On the phone Close is the
+  sheets' plain 44 px ×, the four kinds share the rest of the row, and a list chosen in its own sheet (Space, Owner) rises up to the
   Create sheet's tabs, so no row of the sheet below shows cut in half above it.
-  **+ From a message or thought** grows the window to show the search and its results above the footer ("Search messages and
-  thoughts"). The Space list shows each space's tile and the Owner list each person's face (an agent's Kreska), as the chips do.
+  **+ From a message** grows the window to show the search and its results above the footer ("Search messages"). The Space list shows each space's tile and the Owner list each person's face (an agent's Kreska), as the chips do.
   In the New space window, Add people open is one box (chosen people, a hairline, the search and the list, then Someone new?) that
   scrolls with the window, never a second scrolling box; its head has a hairline like its foot; Invite stands on its field's middle.
 - **Plain words in the Task tab** (persona round 30): the details field reads "Add details…", and the link to where it came from is
-  **+ From a message or thought**; the task panel's own action is **Add to a thought**.
+  **+ From a message** (C-75: a thought is no longer a source).
 - **Create task closes the window, and the toast offers the next one** (founder decision, Hubert,
   2026-11-12, #1235). The footer has the hint line, which says what happens ("It goes to Tasks and the conversation", plain words since persona round 6,
   the one card of P5), and the one primary button, "Create task", and
@@ -2175,14 +2179,14 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   task made from someone else's message starts with No owner, as before, even when the message names you or someone else in the space.
   A task made from **My tasks** (New, `C` or the phone's "+" there) is yours as well, so it is on the list it was made from (round 15).
 - **The title wraps** (round 15): a task's and a decision's title is a field whose words go on to the next line, on the computer and the
-  phone, never out of sight sideways; Enter still makes it, as in a one-line field. **+ From a message or thought** keeps the window's
-  height until a word is typed ("Type a few words of the message or the thought."), then grows for the results. In the Owner list, "No
+  phone, never out of sight sideways; Enter still makes it, as in a one-line field. **+ From a message** keeps the window's
+  height until a word is typed ("Type a few words of the message."), then grows for the results. In the Owner list, "No
   owner" has the person glyph in the face's place. In the New space window "Name" is a heading like "People", 16 px under the head's line,
   and the AI row leads with its icon as Encrypted does.
 - **A guest has no Space tab** (persona round, 2026-11-15, on the founder's "nothing appears that the user cannot use", [#1424](https://github.com/ColdPhase/flux/issues/1424)).
-  A guest does not start spaces, so New shows them Task, Thought, Decision and Page only, and nothing in Flux offers them New space
-  (Home, the Spaces list, My tasks). With no space yet a guest's New has Thought alone (it goes on My map; a task, a decision and a
-  page each need a space, persona round 26); Home's line is only "When someone adds you to a space, it appears under Spaces at once."
+  A guest does not start spaces, so New shows them Task, Decision and Page only, and nothing in Flux offers them New space
+  (Home, the Spaces list, My tasks). With no space yet a guest has no New and no `C` at all (a task, a decision and a
+  page each need a space, persona round 26; Thought on My map went with the map, C-75); Home's line is only "When someone adds you to a space, it appears under Spaces at once."
   (the sidebar's heading and the phone's tab alike). Nor does a guest start a conversation: no New message (the Messages "+", the
   Messages page, the phone's Spaces), and a person's name over a message is only their name for a guest, not a way to `/dm/new`.
   With no conversation and no agent, a guest's sidebar and phone Spaces tab have no Messages heading over nothing (it comes with the first
@@ -2282,9 +2286,10 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   thing) from its list; the person waited for has a
   Done button in the Inbox and in the panel, and the stream says "#4 can continue: the decision was
   accepted" when it resumes.
-- **The link buttons stay** (founder decision, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438) point 13): the panel's
-  **Add to a thought** and Create's **+ From a message or thought** are the only way to make those links from a task, so they are not
-  removed or merged into another control, and no other place offers them (a map thought's **Make a task** makes the one link itself, #1519).
+- **The link button stays** (founder decision, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438) point 13, amended by
+  C-75 on 2026-12-08): Create's **+ From a message** is the only way to link a task to a message, so it is not removed or merged into another
+  control. The panel's **Add to a thought** and its linked thoughts went with the map; a thought a task was made from before reads as its
+  words, with nothing to open.
 
 ### Wiki
 
@@ -2376,8 +2381,8 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 ![One search](screens/desktop-search.webp)
 
 - One dialog over the screen, opened by ⌘K, the sidebar's Search or the phone's Search.
-- Results are grouped by kind (Tasks, Decisions, Messages, Wiki, Files, Thoughts, Spaces, People), with the
-  match marked; maps and drafts are listed with Thoughts. **A decision is listed as a decision** (v0.2.1 personas round, the founder's
+- Results are grouped by kind (Tasks, Decisions, Messages, Wiki, Files, Spaces, People), with the
+  match marked; a kept map and its thoughts are not found (C-75). **A decision is listed as a decision** (v0.2.1 personas round, the founder's
   bar that one object looks and is named the same everywhere): its own Decisions group with its flag, and `↵` opens it as a decision, in
   the one panel over its space's conversation, where its card is (P4), never over a Tasks view that does not list it. **A saved source is a Wiki page**
   (founder decision, Hubert, 2026-11-13, [#1419](https://github.com/ColdPhase/flux/issues/1419) item 20): what was once a
@@ -2421,11 +2426,11 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   panel. A result carries no "‹ where I came from" control: the header's name and tabs never move for it, and the phone's
   round back stays the plain chevron. The browser's Back (and the phone's gesture) returns to where Search was opened,
   as it restores any entry.
-- The hint is one plain sentence that names what is searched: "Finds spaces, people, messages, tasks, decisions, Wiki pages, files and
-  thoughts you can see." A list of more than 20 ends with one quiet line, "Showing 20 · type more words
+- The hint is one plain sentence that names what is searched: "Finds spaces, people, messages, tasks, decisions, Wiki pages and
+  files you can see." A list of more than 20 ends with one quiet line, "Showing 20 · type more words
   to narrow". There are no filter chips and no Create group.
 - With the field empty it lists the places last opened (named as the sidebar names them: "My tasks", never "Home · Tasks"), **one row per place**: a space is one
-  row whichever of its Conversation, Tasks, Map and Wiki were opened, naming the view opened last ("Gesture lamp · Map"; a Wiki page by its own
+  row whichever of its Conversation, Tasks and Wiki were opened, naming the view opened last ("Gesture lamp · Tasks"; a Wiki page by its own
   title), and the space in view is not listed ([#1424](https://github.com/ColdPhase/flux/issues/1424)); and one action, **Go to
   Inbox** (`G` `I`). There is no assistant row (the assistant's suggestions are in the composer's `/` menu under `/ai`, S5, and nowhere else) and
   no sidebar toggle. On the computer and the tablet the field and **Close** are one height (32 px, 44 on touch), Close is at least 44 px wide on touch, and
@@ -2434,6 +2439,9 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   plain text button to its right, outside it (founder direction, Hubert, 2026-11-20); the pill shows a clear × while it holds text.
 
 ### My map
+
+**Removed for now** ([C-75](../../product/decisions.md), [#1688](https://github.com/ColdPhase/flux/issues/1688), 2026-12-08): no place, row or
+address opens My map, and `/map` shows the place that is not available. What follows is kept for the map's return.
 
 ![My map](screens/desktop-mymap.webp)
 
@@ -3341,6 +3349,8 @@ The renders are the approved mockups as drawn; where a later decision differs, f
   top of the conversation. That is the default audience, so it shows no visibility text (F-038).
 - **The sidebar** leaves out Everyone on most boards; Everyone comes first in Spaces (F-037).
 - **Agents' faces** are a simplified tile with two eyes; use Kreska (section 3).
+- **The map** (a space's Map tab, My map, Thought in Create, Add to map, the task panel's thoughts) is in many renders; C-75 removed it for
+  now, so none of it is built.
 
 ### Research behind the design
 
@@ -3356,7 +3366,10 @@ The renders are the approved mockups as drawn; where a later decision differs, f
 - **Places:** projects become Spaces. No workspace switching, no sidebar group headers, no
   workspace-wide Wiki, no templates and no goal (or its "goal reached" moment).
   - the Space details panel (#1419).
-- **Ideas:** the Sketchbook (now My map), "Sketch", the DM "Sketches" tab, "Drafts" and "Notes".
+- **Ideas:** the Sketchbook (now My map), "Sketch", the DM "Sketches" tab, "Drafts" and "Notes"; and, for now, the map itself (C-75,
+  [#1688](https://github.com/ColdPhase/flux/issues/1688), 2026-12-08): a space's Map view, My map, Create › Thought, the message ⋯ Add to map,
+  the task panel's Add to a thought and linked thoughts, Show and Follow map in a call, map presence and cursors, and thoughts in Search and
+  Jump to. The data stays.
 - **Agents:**
   - the space's Agents view and the Agents section, and agent project grants, policy and
     requests to a manager;

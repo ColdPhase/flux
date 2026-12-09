@@ -12,7 +12,7 @@ import { addMember, expectStatus, grant, password, person, project as createProj
 
 // TEST ONLY: the API side of scripts/check_ai_eval.sh, the answer-accuracy evaluation of #1295 (founder decision 2026-11-13). It loads the
 // workspace that scripts/eval/answers/workspace.py wrote (the retrieval bench's 10,000 messages, Wiki pages, tasks with discussions,
-// decisions, maps, files, and messages at ages relative to today) into a real Flux through its API, as its people would write it, then
+// decisions, files, and messages at ages relative to today) into a real Flux through its API, as its people would write it, then
 // moves each message to its date. The owner saves her REAL Anthropic key through Connect AI, and every question is asked of her agent through
 // the API-key engine, end to end: its brief, its tools (flux_search, flux_read_around, flux_summarize, flux_get_doc …) and its tool loop.
 // The worker's requests reach Anthropic through the recording proxy (support/eval-proxy.ts), which tells what each question cost and
@@ -47,14 +47,13 @@ interface Seed {
   docs: { key: string; space: string; author: string; title: string; body: string }[];
   tasks: { key: string; space: string; author: string; title: string; discussion: { key: string; author: string; at: string; body: string }[] }[];
   decisions: { key: string; space: string; author: string; title: string; rationale: string }[];
-  maps: { key: string; space: string; author: string; title: string; thoughts: { key: string; text: string }[] }[];
   files: Record<string, { name: string; contentType: string; base64: string; bytes: number }>;
   questions: Question[];
 }
 const loadSeed = async () => JSON.parse(await readFile(`${evidence}/eval-seed.json`, 'utf8')) as Seed;
 
 /** A seeded source as Flux knows it: what a citation or a tool result names it by. */
-interface Source { kind: string; id: string; title?: string; number?: number; conversationId?: string; sketchId?: string; text: string }
+interface Source { kind: string; id: string; title?: string; number?: number; conversationId?: string; text: string }
 interface State {
   workspaceId?: string; people: Record<string, { id: string; email: string }>; spaces: Record<string, string>; conversations: Record<string, string>;
   sources: Record<string, Source>; connectionId?: string; firstAgentId?: string; connectDefault?: unknown; seededSeconds?: number;
@@ -187,15 +186,6 @@ async function seedAll() {
     expectStatus(await who.browser.request('POST', `/api/v1/decisions/${made.id}/accept`, { body: {}, headers: { 'if-match': `"${made.version}"` } }), 200, 'accept');
     state.sources[`decision:${decision.key}`] = { kind: 'decision', id: made.id, title: decision.title, text: `${decision.title} ${decision.rationale}` };
   }
-  for (const map of seed.maps) {
-    const who = await as(map.author);
-    const sketch = expectStatus(await who.browser.request('POST', `/api/v1/workspaces/${state.workspaceId}/sketches`, { body: { title: map.title, scope: 'project', projectId: state.spaces[map.space] } }), 201, 'map') as { id: string };
-    let x = 0;
-    for (const thought of map.thoughts) {
-      const made = expectStatus(await who.browser.request('POST', `/api/v1/sketches/${sketch.id}/thoughts`, { body: { text: thought.text, x: (x += 240), y: 0 } }), 201, 'thought') as { thought?: { id: string }; id?: string };
-      state.sources[`thought:${thought.key}`] = { kind: 'thought', id: made.thought?.id ?? made.id!, sketchId: sketch.id, title: map.title, text: thought.text };
-    }
-  }
   await save(state);
 
   // Each message to its date: the search index's triggers take the new time with it (search_documents.at), as for a message written then.
@@ -212,7 +202,7 @@ async function seedAll() {
   console.log(`indexed messages ${rows[0]!.n}, index time differs from the message's on ${rows[0]!.stale}`);
   state.seededSeconds = Math.round((Date.now() - started) / 1000);
   await save(state);
-  console.log(`SEEDED people=${seed.people.length} spaces=${seed.spaces.length} messages=${dated.length} docs=${seed.docs.length} tasks=${seed.tasks.length} decisions=${seed.decisions.length} maps=${seed.maps.length} files=${Object.keys(seed.files).length} seconds=${state.seededSeconds}`);
+  console.log(`SEEDED people=${seed.people.length} spaces=${seed.spaces.length} messages=${dated.length} docs=${seed.docs.length} tasks=${seed.tasks.length} decisions=${seed.decisions.length} files=${Object.keys(seed.files).length} seconds=${state.seededSeconds}`);
 }
 
 // --- Asking.
@@ -285,7 +275,7 @@ async function askOne(q: Question, state: State, seed: Seed) {
   const citedGold = gold.filter(({ source }) => cites.sources.includes(source.id) || cites.links.some((link) => link.includes(source.id))
     || (source.kind === 'doc' && cites.wiki.some((title) => fold(title) === fold(source.title ?? '')))
     || (source.kind === 'task' && cites.tasks.includes(source.number ?? -1))).map(({ key }) => key);
-  // A source named in the answer's words (a Wiki page, task, decision, map or file by its title), where Flux gives it no link.
+  // A source named in the answer's words (a Wiki page, task, decision or file by its title), where Flux gives it no link.
   const namedGold = gold.filter(({ source }) => source.kind !== 'message' && source.title && fold(answer).includes(fold(source.title).slice(0, 40))).map(({ key }) => key);
   const record = {
     id: q.id, category: q.category, lang: q.lang, ask: q.ask, question: q.question, reference: q.answer, refuse: q.refuse === true, dates: q.dates === true,

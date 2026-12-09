@@ -1,9 +1,8 @@
 /**
- * Where each project tab returns to (#136, #189): the open conversation, the Tasks view and the
- * Map's open sketch. Kept per signed-in account and project for this browser tab only, so another
+ * Where each project tab returns to (#136, #189): the open conversation and the Tasks view. Kept per signed-in account and project for this browser tab only, so another
  * account in the same browser never lands on someone else's place.
  */
-export type RememberedView = 'conversation' | 'tasks' | 'map';
+export type RememberedView = 'conversation' | 'tasks';
 
 const key = (view: RememberedView, userId: string, projectId: string) => `flux.project-${view}.${userId}.${projectId}`;
 

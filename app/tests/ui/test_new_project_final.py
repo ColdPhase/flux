@@ -1,6 +1,6 @@
 """A new space in one step (F-037, #874; final design F-026 S20).
 
-A name makes a space; people come next. Every space starts the same way, with Conversation, Tasks, Map and Wiki:
+A name makes a space; people come next. Every space starts the same way, with Conversation, Tasks and Wiki:
 there are no templates and no goal. Its creator is its first admin, and nobody else but the company's owners and
 admins can open it until people are added. Runs through scripts/check_ui.sh against the running app.
 """
@@ -161,7 +161,7 @@ class NewProject(unittest.TestCase):
         self.assertEqual(project["access"], "manager")
         self.assertNotIn("goal", project)
         expect(page.locator("header.top").get_by_role("heading", level=1, name=HERB)).to_be_visible()
-        self.assertEqual(self.view_names(page)[:4], ["Conversation", "Tasks", "Map", "Wiki"])
+        self.assertEqual(self.view_names(page)[:3], ["Conversation", "Tasks", "Wiki"])
         # A space made through the API starts the same way.
         other = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": "Cargo bike co-op"})
         self.assertNotIn("views", other)
@@ -182,9 +182,9 @@ class NewProject(unittest.TestCase):
         expect(page).to_have_url(re.compile(r"/projects/[0-9a-f-]{36}$"))
         pid = re.search(r"/projects/([0-9a-f-]{36})", page.url).group(1)
         page.goto(f"/projects/{pid}")
-        # On the phone the four views are the underline tabs under the title (#873, #1239).
+        # On the phone the three views are the underline tabs under the title (#873, #1239).
         views = page.get_by_role("navigation", name="Space views")
-        for name in ("Conversation", "Tasks", "Map", "Wiki"):
+        for name in ("Conversation", "Tasks", "Wiki"):
             expect(views.get_by_role("tab", name=re.compile(f"^{name}"))).to_be_visible()
         shot(page, "874-phone-views-390")
 

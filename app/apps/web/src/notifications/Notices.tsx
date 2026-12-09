@@ -83,7 +83,7 @@ export function noticeWords(notice: Pick<Notice, 'family' | 'items'>, placeName:
 const DOCKED_PANEL = '.ui-panel--docked:not(.is-leaving):not(.ui-panel--float)';
 
 /**
- * Where the card stands on a computer: 8 px above whatever reaches its corner (a composer, a toast, the map's dock), and over the work, never
+ * Where the card stands on a computer: 8 px above whatever reaches its corner (a composer or a toast), and over the work, never
  * over a docked panel: its right edge 20 px left of the panel (`right`, null when no panel is docked).
  *
  * The card is never drawn anywhere else, whatever comes first: when it appears it is placed before it is first painted (in the layout

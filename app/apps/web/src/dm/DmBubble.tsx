@@ -6,7 +6,6 @@ import type { PendingSend } from '../composer/draft';
 import { MessageDay, MessageTime, ShownAnswerName, clock, day as dayOf, shownAnswer, shownLabel } from '../app/messageParts';
 import type { Receipt } from '../app/receipts';
 import { MessageText } from '../app/MessageText';
-import { useAddToMyMap } from '../sketch/myMap';
 import { MessageActions, useTouchActions, type DmActionOptions } from '../work/messageActions';
 import { PinnedLine } from '../pins/PinnedLine';
 import { useOwnMessage } from '../work/ownMessage';
@@ -47,7 +46,6 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
   onOpenThread?: (message: DmMessage, trigger: HTMLElement) => void;
   onRetry?: () => void; onRemove?: () => void;
 }) {
-  const addToMyMap = useAddToMyMap();
   // An agent's answer its asker posted reads as that agent's message, for the asker too (#1232): `authored` keeps Edit and Delete theirs.
   const shown = message ? shownAnswer(message) : null;
   const mine = authored && !shown;
@@ -61,7 +59,6 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
     kind: 'dm', dmId, messageId: message.id, threadRootId: message.threadRootId, body: message.body, writable,
     onCreateWork: () => onCreateTask(message, selectedIn(message.id, message.body)),
     onReply,
-    onAddToMap: () => void addToMyMap(message.body),
     onEdit: own.onEdit, onDelete: own.onDelete, removed: !!message.removedAt,
   };
   const touch = useTouchActions<HTMLLIElement>(actions);

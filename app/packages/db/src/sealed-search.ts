@@ -469,7 +469,6 @@ export class SealedSearchIndex {
       const place = plan.place;
       if (place?.type === 'project' && doc.projectId !== place.id) return false;
       if (place?.type === 'dm' && doc.audience !== `dm:${place.id}`) return false;
-      if (place?.type === 'private' && !((doc.kind === 'sketch' || doc.kind === 'thought') && doc.projectId === null)) return false;
       if (plan.author && (doc.author?.kind !== plan.author.kind || doc.author.id !== plan.author.id)) return false;
       return true;
     };
@@ -545,18 +544,13 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
     case 'decision':
       for (const r of await rowsOf(db, 'project_decisions', sql`SELECT id, workspace_id, title, rationale FROM project_decisions WHERE id = ANY(${uuids(ids)})`)) found.set(String(r.id), { title: str(r.title), body: str(r.rationale) });
       break;
-    case 'sketch':
-      for (const r of await rowsOf(db, 'sketches', sql`SELECT id, workspace_id, title FROM sketches WHERE id = ANY(${uuids(ids)})`)) found.set(String(r.id), { title: str(r.title), body: '' });
-      break;
-    case 'thought':
-      for (const r of await rowsOf(db, 'sketch_thoughts', sql`SELECT id, workspace_id, text FROM sketch_thoughts WHERE id = ANY(${uuids(ids)})`)) found.set(String(r.id), { title: str(r.text), body: '' });
-      break;
     // A file of an encrypted space is found by its name only (#1424 B, migration 0088): its row is the name's placeholder, never its text.
     case 'file':
       for (const r of await rowsOf(db, 'project_files', sql`SELECT id, workspace_id, name FROM project_files WHERE id = ANY(${uuids(ids)}) AND published_at IS NOT NULL`)) {
         found.set(String(r.id), { title: str(r.name), body: '' });
       }
       break;
+    // A former map's `sketch` and `thought` rows (C-75) are never opened: the map is not searched, so they stay out of the index.
     default: break;
   }
   return found;
@@ -805,7 +799,6 @@ async function hydrate(db: DbExecutor, index: SealedSearchIndex, hits: Hit[], co
       position: { score: scoreText(score), at: doc.atKey, id: doc.id },
       kind: doc.kind, workspaceId: doc.workspaceId, workspaceName: workspaceNames.get(doc.workspaceId) ?? null, objectId: doc.objectId, parentId: doc.parentId,
       projectId: doc.projectId, projectName: project?.title ?? null, dmName: dmId ? dmNames.get(dmId) ?? null : null,
-      sketchTitle: doc.kind === 'thought' && doc.parentId ? index.doc(`sketch:${doc.parentId}`)?.title ?? null : null,
       workNumber: doc.number, version: doc.version, currentVersion: versions.get(doc.objectId) ?? null, status: doc.status, title, snippet, hasBody: doc.body.length > 0,
       authorName: doc.author ? (doc.author.kind === 'human' ? people.get(doc.author.id) : agents.get(doc.author.id)) ?? null : null,
       authorRemoved: doc.author?.kind === 'human' && removed.has(doc.author.id),

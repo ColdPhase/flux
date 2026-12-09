@@ -19,7 +19,7 @@ from account import sign_out
 from app_select import choose, expect_value
 
 from message_gestures import open_message_menu
-from create_window import create_other, dialog, kind_tab, linked_labels, open_create as open_new, open_from_tasks, submit_button, title_field, window
+from create_window import create_other, dialog, kind_tab, open_create as open_new, open_from_tasks, submit_button, title_field, window
 from native_work_performance import TASKS_READY, close_create, draft_value, open_create
 from touch_targets import has_minimum_touch_size
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, press_shortcut, shot, start_forwarder
@@ -110,7 +110,7 @@ class CreateWindow(unittest.TestCase):
             expect(window).to_be_visible()
             expect(title_field(page)).to_be_focused()
             for control in (window.get_by_label("Details"), window.get_by_role("combobox", name="Owner"),
-                            window.get_by_role("button", name="+ From a message or thought"), submit_button(page)):
+                            window.get_by_role("button", name="+ From a message"), submit_button(page)):
                 expect(control).to_be_visible()
             # A new task is always To do, so there is no Status to choose (#1424), and so no Waiting for either.
             expect(window.get_by_role("combobox", name="Status")).to_have_count(0)
@@ -268,7 +268,7 @@ class CreateWindow(unittest.TestCase):
         expect(palette.locator("[role=option].sr").first).to_be_visible()
         expect(options.first).to_have_class(re.compile(r"\bsr\b"))  # the first row is a result: nothing is offered above them
         self.assertEqual(options.first.get_attribute("aria-selected"), "true")
-        for name in (re.compile("^New task"), "New thought on the Map", "Propose a decision"):
+        for name in (re.compile("^New task"), "Propose a decision"):
             expect(palette.get_by_role("option", name=name)).to_have_count(0)
         shot(page, "345-palette-1440")
         page.keyboard.press("Escape")
@@ -299,7 +299,7 @@ class CreateWindow(unittest.TestCase):
         expect(page).to_have_url(re.compile(r"/tasks\?open=work(:|%3A)|/tasks$"))
         # The footer says what Search finds in one sentence; there are no scopes to name.
         palette, field = self.jump(page, "")
-        expect(palette.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(palette.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
 
     # ---------------------------------------------------------------- the phone's sheet
 
@@ -315,7 +315,7 @@ class CreateWindow(unittest.TestCase):
             self.at_rest(page)
             expect(page.locator(".phone-create")).to_have_count(0)
             tabs = window.get_by_role("tablist", name="Create").get_by_role("tab")
-            self.assertEqual([item.strip() for item in tabs.all_inner_texts()], ["Task", "Thought", "Decision", "Page", "Space"])
+            self.assertEqual([item.strip() for item in tabs.all_inner_texts()], ["Task", "Decision", "Page", "Space"])
             expect(kind_tab(page, "Task")).to_have_attribute("aria-selected", "true")
             expect(title_field(page)).not_to_be_focused()  # a touch screen raises no keyboard until a field is tapped (#1546)
             self.assertGreaterEqual(title_field(page).bounding_box()["height"], 43.9, "the title field is a 44 px target on touch")
@@ -328,7 +328,7 @@ class CreateWindow(unittest.TestCase):
             choose(window.get_by_role("combobox", name="Space"), self.ids["other"])
             expect(title_field(page)).to_have_value("Print labels for the beds")
             for control in (window.get_by_label("Details"), window.get_by_role("combobox", name="Owner"),
-                            window.get_by_role("button", name="+ From a message or thought"), submit_button(page)):
+                            window.get_by_role("button", name="+ From a message"), submit_button(page)):
                 expect(control).to_be_visible()
             expect(window.get_by_role("combobox", name="Status")).to_have_count(0)
             box = submit_button(page).bounding_box()
@@ -351,32 +351,32 @@ class CreateWindow(unittest.TestCase):
         self.at_rest(page)
         tablist = window.get_by_role("tablist", name="Create")
         tabs = tablist.get_by_role("tab")
-        self.assertEqual(tabs.count(), 5)
-        # #1561: five words do not fit beside Close at equal widths on 320 px, so Close moves to the line below and the five kinds take the whole row at their
-        # own words' width: none is narrower than its word, cut at the bar's edge or scrolled away, and Close is whole and 44 px.
+        self.assertEqual(tabs.count(), 4, "Task, Decision, Page and Space: Thought went with the map (C-75)")
+        # #1561: the four kinds fit beside Close at equal widths on 320 px (five did not, until Thought went with the map, C-75): none is narrower than
+        # its word, cut at the bar's edge or scrolled away, and Close is whole, 44 px and beside them. Where they do not fit (larger text), Close
+        # moves to the line below.
         bar = tablist.bounding_box()
         close = window.get_by_role("button", name="Close", exact=True).bounding_box()
         self.assertIsNotNone(bar)
         self.assertIsNotNone(close)
-        expect(window.locator(".create__in--close-below")).to_have_count(1)
+        expect(window.locator(".create__in--close-below")).to_have_count(0)
         for tab in tabs.all():
             box = tab.bounding_box()
             self.assertGreaterEqual(box["x"], bar["x"] - 0.5, tab.inner_text())
             self.assertLessEqual(box["x"] + box["width"], bar["x"] + bar["width"] + 0.5, f"{tab.inner_text()} runs past the tab bar")
             self.assertTrue(tab.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), f"{tab.inner_text()} is narrower than its word")
             self.assertGreaterEqual(box["height"], 43.9)
-        self.assertGreaterEqual(bar["width"], 320 - 12 - 1, "the kinds take the whole row")
-        self.assertGreaterEqual(close["y"], bar["y"] + bar["height"] - 0.5, "Close is on the line below the tabs")
+        self.assertLessEqual(bar["x"] + bar["width"], close["x"] + 0.5, "the kinds end where Close begins")
         self.assertGreaterEqual(close["x"], 0)
         self.assertLessEqual(close["x"] + close["width"], 320.5, "Close is whole")
         self.assertGreaterEqual(min(close["width"], close["height"]), 43.9, "Close is a 44 px target")
         self.assertFalse(tablist.evaluate("el => el.scrollWidth > el.clientWidth + 1"), "the tab bar has nothing to scroll to")
         self.assertLessEqual(page.evaluate("() => document.documentElement.scrollWidth"), 320, "no horizontal scroll")
         self.assertLessEqual(window.bounding_box()["y"] + window.bounding_box()["height"], 568.5)
-        # The Task tab: its title field has room around its words (the placeholder is not on the field's edge), and "+ From a message or thought" stays in its card.
+        # The Task tab: its title field has room around its words (the placeholder is not on the field's edge), and "+ From a message" stays in its card.
         self.assertGreaterEqual(window.locator(".create__title:visible").evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)"), 6, "room on the left of the words")
         card = window.locator(".create__props:visible").bounding_box()
-        link = window.get_by_role("button", name="+ From a message or thought").bounding_box()
+        link = window.get_by_role("button", name="+ From a message").bounding_box()
         self.assertLessEqual(link["x"] + link["width"], card["x"] + card["width"] + 0.5, f"the link chip stays inside its card: {link} in {card}")
         shot(page, "1013-create-sheet-320")
 
@@ -549,7 +549,7 @@ class CreateWindow(unittest.TestCase):
                 expect(sheet.get_by_role("button", name=re.compile("^Remove link to"))).to_be_visible()
                 page.evaluate("() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null)))")
                 targets = {"Close": sheet.get_by_role("button", name="Close"), "Project picker": sheet.locator(".create__place"),
-                           "Thought": sheet.get_by_role("tablist", name="Create").get_by_role("tab", name="Thought", exact=True),
+                           "Decision": sheet.get_by_role("tablist", name="Create").get_by_role("tab", name="Decision", exact=True),
                            "Remove link": sheet.get_by_role("button", name=re.compile("^Remove link to"))}
                 for name, target in targets.items():
                     box = target.bounding_box()
@@ -660,13 +660,14 @@ class CreateWindow(unittest.TestCase):
         expect(title_field(page)).to_be_focused()
 
     def test_17_the_kinds_are_tabs_in_one_window_and_the_title_goes_with_the_person(self) -> None:
-        """F-026 S3 / E02, #867: Task is the default; Thought, Decision and Page are tabs with ←/→ in the same window, and the typed text is in
-        each of them. Space is the fifth tab and opens its own window (F-037, S20); the same five types as the phone's "+"."""
+        """F-026 S3 / E02, #867: Task is the default; Decision and Page are tabs with ←/→ in the same window, and the typed text is in
+        each of them. Space is the fourth tab and opens its own window (F-037, S20); the same four types as the phone's "+" (Thought went with
+        the map, C-75)."""
         self.ensure_account()
         page = self.page()
         self.open_window(page)
         tabs = window(page).get_by_role("tablist", name="Create")
-        expect(tabs.get_by_role("tab")).to_have_text(["Task", "Thought", "Decision", "Page", "Space"])
+        expect(tabs.get_by_role("tab")).to_have_text(["Task", "Decision", "Page", "Space"])
         expect(kind_tab(page, "Task")).to_have_attribute("aria-selected", "true")
         expect(window(page).get_by_role("heading")).to_have_count(0)  # the window is named after its tab; no heading repeats it
         expect(window(page).get_by_role("tabpanel")).to_have_count(1)
@@ -674,7 +675,7 @@ class CreateWindow(unittest.TestCase):
         title_field(page).fill(text)
         # The keyboard: ←/→ move between the tabs and keep focus on them; the window and its text stay.
         kind_tab(page, "Task").focus()
-        fields = (("Thought", "Thought", "New thought"), ("Decision", "Decision", "New decision"), ("Page", "Page title", "New page"))
+        fields = (("Decision", "Decision", "New decision"), ("Page", "Page title", "New page"))
         for tab, label, name in fields:
             page.keyboard.press("ArrowRight")
             expect(kind_tab(page, tab)).to_be_focused()
@@ -733,41 +734,6 @@ class CreateWindow(unittest.TestCase):
         press_shortcut(page, "c")
         expect(title_field(page)).to_have_value(f"{text} today")
         expect(kind_tab(page, "Task")).to_have_attribute("aria-selected", "true")
-
-    def test_18_thought_is_added_to_my_map_from_the_window(self) -> None:
-        self.ensure_account()
-        page = self.page()
-        self.open_window(page)
-        text = f"Ask the library about a second sensor shelf {uuid.uuid4().hex[:6]}"
-        title_field(page).fill(text)
-        create_other(page, "Thought")
-        thought = page.get_by_role("dialog", name="New thought")
-        expect(thought.get_by_role("textbox", name="Thought", exact=True)).to_have_value(text)
-        expect(thought.get_by_role("tabpanel").locator(".create__where")).to_contain_text("Only you")
-        expect(thought.get_by_role("tabpanel").locator(".create__foot")).to_contain_text("It goes on My map")
-        thought.get_by_role("button", name=re.compile("^Save thought")).click()
-        expect(window(page)).to_have_count(0)
-        expect(page.locator(".ui-toast").filter(has_text="Thought added to My map")).to_be_visible()
-        # It is a thought on the person's one private map: a second one lands on the same map, in its own place.
-        maps = self.api(page, "GET", f"/api/v1/workspaces/{self.ids['workspace']}/sketches?scope=private&limit=100", status=200)["items"]
-        self.assertEqual([item["title"] for item in maps], ["My map"])
-        first = self.api(page, "GET", f"/api/v1/sketches/{maps[0]['id']}", status=200)
-        self.assertEqual([(item["text"]) for item in first["thoughts"] if item["text"] == text], [text])
-        press_shortcut(page, "c")
-        create_other(page, "Thought")
-        second = f"A second thought for My map {uuid.uuid4().hex[:6]}"
-        page.get_by_role("dialog", name="New thought").get_by_role("textbox", name="Thought", exact=True).fill(second)
-        page.get_by_role("dialog", name="New thought").get_by_role("button", name=re.compile("^Save thought")).click()
-        expect(window(page)).to_have_count(0)
-        again = self.api(page, "GET", f"/api/v1/sketches/{maps[0]['id']}", status=200)
-        placed = {item["text"]: (item["x"], item["y"]) for item in again["thoughts"] if item["text"] in (text, second)}
-        self.assertEqual(set(placed), {text, second})
-        self.assertNotEqual(placed[text], placed[second], "each thought has its own place")
-        self.assertEqual(len(self.api(page, "GET", f"/api/v1/workspaces/{self.ids['workspace']}/sketches?scope=private&limit=100", status=200)["items"]), 1, "still one map")
-        # What it was made from is done with: the next window starts blank.
-        press_shortcut(page, "c")
-        expect(title_field(page)).to_have_value("")
-        page.keyboard.press("Escape")
 
     def test_19_page_makes_a_wiki_page_in_the_chosen_space_and_opens_it(self) -> None:
         """#867: Page (a Wiki page) is the fourth type, in place of the ambiguous Message. The typed text is its title; the page opens ready to write."""
@@ -924,7 +890,7 @@ class CreateWindow(unittest.TestCase):
         expect(options.first.locator(".jump__side")).to_have_text("Wiki")
         expect(listbox.locator(".jump__sh")).to_have_text(["Recent", "Actions"])
         expect(options.nth(2).locator(".jump__key")).to_have_text(["G", "I"])
-        expect(palette.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(palette.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
         shot(page, "521-empty-palette-1440-light")
         # ↑↓ move (and wrap), Enter opens, Esc closes.
         selected = palette.locator("[role=option][aria-selected=true]")
@@ -1040,7 +1006,7 @@ class CreateWindow(unittest.TestCase):
                 expect(title_field(page)).to_be_visible()
                 title_field(page).fill("Order two spare capacitive probes")
                 boxes: dict[str, dict] = {}
-                for tab in ("Task", "Thought", "Decision", "Page", "Task"):
+                for tab in ("Task", "Decision", "Page", "Task"):
                     kind_tab(page, tab).click()
                     expect(kind_tab(page, tab)).to_have_attribute("aria-selected", "true")
                     page.evaluate(settle)
@@ -1052,27 +1018,13 @@ class CreateWindow(unittest.TestCase):
                         if name in boxes:
                             for edge in ("x", "y", "width", "height"):
                                 if name == "primary" and edge in ("x", "width") and not phone:
-                                    continue  # each kind's own label ("Create task", "Save thought") sets the button's width
+                                    continue  # each kind's own label ("Create task", "Create page") sets the button's width
                                 self.assertAlmostEqual(box[edge], boxes[name][edge], delta=0.5, msg=f"{engine} {'390' if phone else '1440'} {name} {edge} on {tab}")
                         else:
                             boxes[name] = box
                     if not phone:
                         # The primary action keeps its right edge on the computer.
                         self.assertAlmostEqual(now["primary"]["x"] + now["primary"]["width"], boxes["primary"]["x"] + boxes["primary"]["width"], delta=0.5)
-
-    def test_28_a_one_line_field_shows_carried_lines_on_one_line_and_keeps_the_text(self) -> None:
-        self.ensure_account()
-        page = self.page()
-        self.open_window(page)
-        create_other(page, "Thought")
-        thought = page.get_by_role("dialog", name="New thought").get_by_role("textbox", name="Thought", exact=True)
-        thought.fill("line one\nline two")
-        kind_tab(page, "Task").click()
-        expect(title_field(page)).to_have_value("line one line two")
-        kind_tab(page, "Decision").click()
-        expect(page.get_by_role("dialog", name="New decision").get_by_role("textbox", name="Decision", exact=True)).to_have_value("line one line two")
-        create_other(page, "Space")
-        expect(page.get_by_role("dialog", name="New space").get_by_role("textbox", name="Space name", exact=True)).to_have_value("line one line two")
 
     def test_29_recent_places_leave_with_the_account_on_sign_out(self) -> None:
         """Runs last: the account signs in again and the shared session follows it."""
@@ -1096,11 +1048,11 @@ class CreateWindow(unittest.TestCase):
         palette, field = self.jump(page, "")
         expect(palette.get_by_role("listbox", name="Actions")).to_be_visible()
         expect(palette.get_by_role("option", name=re.compile("Cargo bike co-op|^Home"))).to_have_count(0)
-        expect(palette.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages, files and thoughts you can see.")
+        expect(palette.locator(".jump__foot")).to_contain_text("Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.")
 
-    def test_18b_the_phone_plus_of_someone_with_no_space_opens_new_space_and_a_thought_asked_for_opens_as_a_thought(self) -> None:
-        """#866 review: a thought needs no space (it goes on My map). #1438 point 8: the phone's "+" opens Create, which for someone with no space is
-        New space, as the computer's New is (a task needs a space); a Thought asked for by name (the Map's "+ Thought", the Create link) still opens as one."""
+    def test_18b_the_phone_plus_of_someone_with_no_space_opens_new_space(self) -> None:
+        """#1438 point 8: the phone's "+" opens Create, which for someone with no space is New space, as the computer's New is (a task needs a
+        space)."""
         context = self.browser.new_context(base_url=ORIGIN, color_scheme="light", locale="en-GB", timezone_id="Europe/Warsaw", service_workers="block",
                                            viewport=PHONE, device_scale_factor=1, is_mobile=True, has_touch=True)
         self.addCleanup(context.close)
@@ -1119,7 +1071,8 @@ class CreateWindow(unittest.TestCase):
         expect(page.get_by_role("dialog", name="New task")).to_have_count(0)
 
     def test_20_a_guest_is_not_offered_the_space_tab(self) -> None:
-        """#555, #867; persona round (#1424): a guest does not start spaces, so New has no Space tab; with no space yet it has Thought alone."""
+        """#555, #867; persona round (#1424): a guest does not start spaces, so New has no Space tab; with no space yet there is no New at all
+        (C-75: a task, a decision and a page each need a space, and the Thought that needed none went with the map)."""
         self.ensure_account()
         guest_email = f"guest.create+{int(time.time() * 1000)}@example.test"
         guest_context = self.browser.new_context(base_url=ORIGIN, color_scheme="light", locale="en-GB", timezone_id="Europe/Warsaw",
@@ -1138,12 +1091,17 @@ class CreateWindow(unittest.TestCase):
         self.api(owner, "POST", f"/api/v1/workspaces/{space['id']}/members", {"email": guest_email, "role": "guest"}, 201)
         guest.goto("/")
         expect(guest.get_by_role("heading", level=1, name="Home")).to_be_visible()
-        guest.get_by_role("complementary", name="Sidebar").get_by_role("button", name=re.compile("^New")).click()
-        expect(window(guest)).to_be_visible()
-        # With no space yet a guest's New has Thought alone (persona round 26): a task, a decision and a page each need a space.
-        expect(guest.get_by_role("dialog", name="New thought")).to_be_visible()
-        expect(window(guest).get_by_role("tablist", name="Create").get_by_role("tab")).to_have_count(1)
-        expect(kind_tab(guest, "Thought")).to_be_visible()
+        new = guest.get_by_role("complementary", name="Sidebar").get_by_role("button", name=re.compile("^New"))
+        expect(new).to_have_count(0)
+        # Added to a space, the guest's New opens on Task, with no Space tab.
+        guest_id = self.api(guest, "GET", "/api/v1/me", status=200)["user"]["id"]
+        room = self.api(owner, "POST", f"/api/v1/workspaces/{space['id']}/projects", {"name": "Guest bench", "visibility": "restricted"}, 201)
+        self.api(owner, "POST", f"/api/v1/projects/{room['id']}/grants", {"principal": {"kind": "human", "id": guest_id}, "role": "contributor"}, 201)
+        guest.reload()
+        expect(guest.get_by_role("heading", level=1, name="Home")).to_be_visible()
+        new.click()
+        expect(guest.get_by_role("dialog", name="New task")).to_be_visible()
+        expect(kind_tab(guest, "Task")).to_be_visible()
         expect(kind_tab(guest, "Space")).to_have_count(0)
         expect(window(guest)).not_to_contain_text("New space")
         shot(guest, "555-create-space-guest-1440-light")
@@ -1190,32 +1148,6 @@ class CreateWindow(unittest.TestCase):
         self.assertEqual(title_field(page).evaluate("el => [el.selectionStart, el.selectionEnd]"), [0, len("The resistive probes in bed 5 read 92 % today")])
         expect(dialog(page).get_by_role("button", name=re.compile("^Remove link to"))).to_have_count(1)
         page.keyboard.press("Escape")
-
-    def test_30_a_task_a_person_makes_in_the_window_counts_under_the_thought_it_links(self) -> None:
-        """#1013 P3: with Create task gone from the Map, a thought's task count is not only agents' and the API's: the window's
-        "+ From a message or thought" links a thought, and the Map counts the task under it."""
-        self.ensure_account()
-        page = self.page()
-        words = f"Wire the second gateway {uuid.uuid4().hex[:6]}"
-        sketch = self.api(page, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/sketches", {"title": "Gateways", "scope": "project", "projectId": self.ids["project"]}, 201)["id"]
-        thought = self.api(page, "POST", f"/api/v1/sketches/{sketch}/thoughts", {"text": words, "x": 120, "y": 120}, 201)["thought"]["id"]
-        page.goto(f"/projects/{self.ids['project']}/tasks")
-        field = open_from_tasks(page)
-        title = f"Mount the gateway {uuid.uuid4().hex[:6]}"
-        field.fill(title)
-        dialog(page).get_by_role("button", name="+ From a message or thought").click()
-        dialog(page).get_by_role("searchbox", name="Search messages and thoughts").fill(words)
-        dialog(page).get_by_role("list", name="Messages and thoughts").get_by_role("button", name=re.compile(words)).click()
-        expect(linked_labels(page)).to_have_count(1)
-        submit_button(page).click()
-        expect(dialog(page)).to_have_count(0)
-        made = next(item for item in self.work(page) if item["title"] == title)
-        links = self.api(page, "GET", f"/api/v1/work/{made['id']}", status=200)["links"]
-        self.assertEqual([link["to"]["id"] for link in links if link["to"]["type"] == "thought"], [thought], "the task is linked to the thought")
-        page.goto(f"/projects/{self.ids['project']}/map/{sketch}")
-        badge = page.locator(f'.sk-node[data-id="{thought}"] + .sk-work-slot .sk-work')
-        expect(badge).to_have_accessible_name(re.compile(r"^1 task linked to "))
-        shot(page, "1013-thought-task-count")
 
     def test_31_a_task_from_home_goes_to_the_space_last_used_not_everyone(self) -> None:
         """#1438 point 6: outside any space (Home) Create names the space last worked in; inside a space it names that space; the picker still moves it."""

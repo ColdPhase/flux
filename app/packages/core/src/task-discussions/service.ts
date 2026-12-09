@@ -191,8 +191,6 @@ export function createTaskDiscussionUseCases(unit: TaskDiscussionUnitOfWork) {
         const author = actorOf(principal);
         await ports.discussion.lockCommand(project.projectId, author, input.clientMessageId);
         const existing = await ports.discussion.existingMessage(project.projectId, author, input.clientMessageId);
-        if (input.references.length && !ports.references) throw new InvalidInputError('References are unavailable from this entry point', 'REFERENCES_UNAVAILABLE');
-        if (!existing && input.references.length) await ports.references!.assertReadable(principal, project.workspaceId, input.references);
         let files;
         if (!existing && input.attachmentIds.length) {
           if (!ports.attachments) throw new InvalidInputError('Files are unavailable from this entry point', 'AGENT_FILES_UNAVAILABLE');
@@ -204,7 +202,6 @@ export function createTaskDiscussionUseCases(unit: TaskDiscussionUnitOfWork) {
         const { message, replayed } = await appendToTask(ports, project, author, workId,
           { ...input, kind, files, byFlux: author.kind === 'agent' && options.byFlux === true }, fence);
         if (!replayed) await fence.mark();
-        if (!replayed && input.references.length) await ports.references!.save(message.id, project.workspaceId, input.references);
         const cited = (await ports.references?.cards(principal, project.workspaceId, [message.id]))?.get(message.id);
         // A person's words here answer what they were asked or mentioned in this discussion (#1170).
         const answered = !replayed && author.kind === 'human' && ports.inbox ? await ports.inbox.answerIn(author.id, project.projectId, message.conversationId) : [];

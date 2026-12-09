@@ -17,7 +17,7 @@ what a person sees and can do, on a computer (1440 x 900) and a phone (390 x 844
   no task.
 * B3: a phone's long press opens one bottom sheet with the message at the top and the actions below (#1013); a real touch's release
   leaves it open and runs nothing; on a tablet it is not the whole screen wide.
-* B4: a computer's More actions lists only what the toolbar lacks: Add to map and Copy link (#867).
+* B4: a computer's More actions lists only what the toolbar lacks: Copy link, Copy text and Pin (#867; no Add to map since C-75).
 * B5: a task made from a message is titled with its first clause, selected.
 * B6: "Propose a decision" has one title and no pager for one page of rules.
 """
@@ -46,7 +46,7 @@ FROM_MESSAGE = "Replace the resistive probes with capacitive ones"
 NO_SOURCE = "Water the beds before eight in the morning"
 RULE = "Log moisture every ten minutes"
 PAGE = "Decisions and why"
-PHONE_MENU = ["Reply in thread", "Create task", "Add to map", "Copy link", "Copy text", "Pin", "Edit", "Delete"]  # the viewer wrote the message (#1006)
+PHONE_MENU = ["Reply in thread", "Create task", "Copy link", "Copy text", "Pin", "Edit", "Delete"]  # the viewer wrote the message (#1006)
 
 
 class DecisionFlows(unittest.TestCase):
@@ -273,7 +273,7 @@ class DecisionFlows(unittest.TestCase):
     # ---------------------------------------------------------------- B2, B4, B5 (computer)
 
     def test_08_the_computer_menu_lists_what_the_toolbar_lacks(self) -> None:
-        """#867: one level, the same order everywhere: the toolbar has Reply in thread and Create task, the menu Add to map and Copy link."""
+        """#867: one level, the same order everywhere: the toolbar has Reply in thread and Create task, the menu Copy link, Copy text and Pin."""
         page = self.page()
         page.goto(f"/projects/{self.ids['project']}")
         message = self.message(page)
@@ -281,7 +281,7 @@ class DecisionFlows(unittest.TestCase):
         message.get_by_role("button", name="More actions").click()
         menu = page.get_by_role("menu", name="Message actions")
         expect(menu.get_by_role("menuitem", name="Reply in thread")).to_have_count(0)
-        self.assertEqual([text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()], ["Add to map", "Copy link", "Copy text", "Pin", "Edit", "Delete"], "the viewer wrote it (#1006)")
+        self.assertEqual([text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()], ["Copy link", "Copy text", "Pin", "Edit", "Delete"], "the viewer wrote it (#1006)")
         for gone in ("Propose a decision", "Hand off to an agent", "Cite", "Details"):
             expect(menu.get_by_role("menuitem", name=gone, exact=True)).to_have_count(0)
         page.keyboard.press("Escape")
@@ -367,7 +367,7 @@ class DecisionFlows(unittest.TestCase):
         menu = sheet.get_by_role("menu", name="Message actions")
         expect(menu).to_be_visible()
         items = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
-        self.assertEqual(items, PHONE_MENU, "one level (#867): the toolbar's two actions, Add to map, Copy link and Copy text, then Edit and Delete on one's own message")
+        self.assertEqual(items, PHONE_MENU, "one level (#867): the toolbar's two actions, Copy link, Copy text and Pin, then Edit and Delete on one's own message")
         expect(page.locator(".msg-menu, .msg-menu__lift")).to_have_count(0)
         expect(menu.get_by_role("menuitem").first).not_to_be_focused()  # a touch leaves no row looking selected
         preview = sheet.locator(".msg-sheet__message")

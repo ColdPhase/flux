@@ -46,7 +46,6 @@ export function labelFor(pathname: string): string {
   // My tasks is named as the sidebar and its own header name it, never by the word of a space's Tasks view.
   if (/^\/tasks(\/|$)/.test(pathname)) return 'My tasks';
   if (/^\/projects\/[^/]+\/tasks(\/|$)/.test(pathname)) return 'Tasks';
-  if (/^\/projects\/[^/]+\/map(\/|$)/.test(pathname)) return 'Map';
   if (/^\/projects\/[^/]+\/docs(\/|$)/.test(pathname) || /^\/docs(\/|$)/.test(pathname) || /^\/materials\//.test(pathname)) return 'Wiki';
   if (/^\/projects\/[^/]+\/agents(\/|$)/.test(pathname)) return 'Agents';
   if (/^\/projects\/[^/]+\/github(\/|$)/.test(pathname)) return 'GitHub settings';
@@ -55,7 +54,6 @@ export function labelFor(pathname: string): string {
   if (/^\/projects\/[^/]+\/?$/.test(pathname)) return 'Conversation';
   if (pathname.startsWith('/inbox')) return 'Inbox';
   if (pathname === '/dm' || pathname.startsWith('/dm/')) return 'Messages';
-  if (pathname.startsWith('/map')) return 'My map';
   if (pathname.startsWith('/settings')) return 'Settings';
   return 'Home';
 }

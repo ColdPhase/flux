@@ -29,7 +29,7 @@ export function normalizeCoWorkSource(value: unknown): CoWorkSourceRef {
     const ref = object(value, ['type', 'id']);
     return { type, id: id(ref.id) };
   }
-  if (type === 'material' || type === 'doc' || type === 'work' || type === 'thought') {
+  if (type === 'material' || type === 'doc' || type === 'work') {
     const ref = object(value, ['type', 'id', 'version']);
     return { type, id: id(ref.id), version: positive(ref.version, 2147483647) };
   }

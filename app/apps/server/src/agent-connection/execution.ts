@@ -25,8 +25,8 @@ export interface AgentExecutionDomainChecks {
   coordinationUnitPostcondition?(tx: Transaction, context: AuthenticatedAgentRuntime, command: NormalizedAgentExecutionCommand,
     condition: Extract<AgentPostcondition, { kind: 'cowork.unit_state' }>): Promise<boolean>;
 }
-/** Operations whose produced thoughts or messages must live in the exact map or conversation the command targeted. */
-const CONTAINED: readonly AgentOperation[] = ['map.positions.update', 'map.thought.create', 'map.thought.update', 'conversation.reply'];
+/** Operations whose produced messages must live in the exact conversation the command targeted. */
+const CONTAINED: readonly AgentOperation[] = ['conversation.reply'];
 function denied(code = 'AGENT_EXECUTION_UNAVAILABLE') {
   return new DomainError(403, code, 'Current runtime or project authority is unavailable');
 }
@@ -54,13 +54,10 @@ export function agentExecutionInTransaction(tx: Transaction, claims: FluxMcpClai
   };
   const postState = async (prepared: Prepared, conditions: AgentPostcondition[]) => {
     validateAgentPostconditions(prepared.command.operation, conditions);
-    const ordered = [...conditions].sort((a, b) => {
-      const rank = (item: AgentPostcondition) => item.kind === 'map' || item.kind === 'map_checkpoint' ? 0 : 1;
-      return rank(a) - rank(b) || ('id' in a ? a.id : a.unitId).localeCompare('id' in b ? b.id : b.unitId);
-    });
+    const ordered = [...conditions].sort((a, b) => ('id' in a ? a.id : a.unitId).localeCompare('id' in b ? b.id : b.unitId));
     for (const condition of ordered) {
       const target = prepared.command.objectId;
-      if (target && (condition.kind === 'work' || condition.kind === 'doc' || condition.kind === 'doc_removed' || condition.kind === 'map' || condition.kind === 'map_checkpoint') && condition.id !== target
+      if (target && (condition.kind === 'work' || condition.kind === 'doc' || condition.kind === 'doc_removed') && condition.id !== target
         || target && condition.kind === 'cowork.claim_state' && condition.unitId !== target
         // A created unit belongs to the exact task the command targeted; a completed or transferred unit IS the target.
         || condition.kind === 'cowork.unit_state'

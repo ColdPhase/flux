@@ -1,7 +1,7 @@
 """Shared realistic fixture for the #151 adaptive-layout checks (F-015 ADAPT-1–ADAPT-5).
 
 Two owners share one restricted project with long names, a dense conversation with threads,
-a deep map with links spread over a wide plane, active and blocked tasks, wiki prose and the
+active and blocked tasks made from its messages, wiki prose and the
 F-017 Agents case: Hubert's agent has two personal connections (Codex and Claude Code) and
 Marek's agent one. Everything is written through the public API, so the browser checks read
 persisted data. Names and content are synthetic test fixtures.
@@ -20,7 +20,6 @@ HUBERT = {"name": "Hubert Kowalczyk-Nowakowski", "email": f"hubert.adapt+{STAMP}
 MAREK = {"name": "Marek Lis", "email": f"marek.adapt+{STAMP}@example.test"}
 WORKSPACE = "Riverside interaction studies"
 PROJECT = "Quiet gesture lamp for the bedside, sensor comparison"
-SKETCH = "Bedside interaction directions"
 OPEN_TASK = "Compare the ToF sensor with the radar prototype in low light"
 BLOCKED_TASK = "Try the low-light receiver trace on the second board"
 WIKI_PAGE = "How the bedside lamp recognises a gesture"
@@ -42,10 +41,10 @@ ROOTS = [
               "I parked the soldering notes in the wiki so they are not lost in this stream."),
     ("hubert", PROSE + " " + PROSE),
     ("marek", "Short one: the warm-white strip flickers at the lowest step. Probably the PWM frequency."),
-    ("hubert", "I sketched the three directions on the map: camera-free gestures, a radar fallback and the "
+    ("hubert", "I wrote down the three directions: camera-free gestures, a radar fallback and the "
                "quiet hold. Please add anything that is missing before Friday."),
-    ("marek", "Read through the map. The radar fallback needs a link to the power budget, otherwise it looks "
-              "free. Added a thought for it."),
+    ("marek", "Read through them. The radar fallback needs a link to the power budget, otherwise it looks "
+              "free. Added a note for it."),
     ("hubert", "Agreed. Next: compare the ToF sensor with the radar prototype in low light, with the same "
                "hand movements, and write the result next to the task."),
     ("marek", "Latest: the delivery moved to Monday. I will keep the receiver trace blocked and say so."),
@@ -54,26 +53,14 @@ REPLIES = [
     ("marek", "Both on the first board, please. The spare can wait; the comparison needs them side by side."),
     ("hubert", "Fine by me. I will route the second I2C bus so they never share an address."),
 ]
-THOUGHTS = [
-    # key, text, x, y, parent key
-    ("root", "Capture a gesture without recording camera images", 40, 40, None),
-    ("tof", "Compare the distance sensor with the radar prototype at three heights", 380, 40, "root"),
-    ("radar", "Radar fallback when the room is completely dark", 720, 200, "tof"),
-    ("power", "Power budget: under 0.4 W while idle, always listening", 1080, 200, "radar"),
-    ("hold", "A quiet hold gesture that turns the light on slowly", 380, 360, "root"),
-    ("curtain", "The curtain moving must never wake the lamp", 720, 520, "hold"),
-    ("pwm", "Warm-white strip flickers at the lowest step (PWM frequency)", 1080, 520, "curtain"),
-    ("trace", "Low-light receiver trace on the second board", 380, 720, "root"),
-    ("supplier", "Second board delivery moved to Monday", 720, 860, "trace"),
-    ("far", "Long-distance calibration notes for the ceiling lamp", 1500, 1100, "supplier"),
-]
 TASKS = [
-    (OPEN_TASK, "in_progress", None, ("tof", "radar")),
-    ("Check long-distance gesture reliability above the pillow", "open", None, ("far",)),
-    (BLOCKED_TASK, "blocked", "Waiting for the second board delivery (Monday)", ("trace",)),
-    ("Measure the idle power draw with both sensors", "open", None, ("power",)),
-    ("Fix the warm-white flicker at the lowest PWM step", "open", None, ("pwm",)),
-    ("Write the curtain test procedure", "done", None, ("curtain",)),
+    # title, status, blocker, the indexes in ROOTS of the messages it was made from
+    (OPEN_TASK, "in_progress", None, (8, 1)),
+    ("Check long-distance gesture reliability above the pillow", "open", None, (0,)),
+    (BLOCKED_TASK, "blocked", "Waiting for the second board delivery (Monday)", (3, 9)),
+    ("Measure the idle power draw with both sensors", "open", None, (1,)),
+    ("Fix the warm-white flicker at the lowest PWM step", "open", None, (5,)),
+    ("Write the curtain test procedure", "done", None, (4,)),
 ]
 WIKI_BODY = """A small project. First we make one gesture work, then we add the rest.
 
@@ -107,7 +94,7 @@ def api(context, method: str, path: str, body: dict | None = None, status: int |
 def seed(browser) -> dict:
     """Creates the two accounts and the project; returns storage states and ids."""
     states: dict[str, dict] = {}
-    ids: dict = {"thoughts": {}, "tasks": {}, "roots": []}
+    ids: dict = {"tasks": {}, "roots": []}
     contexts = {}
     for key, person in (("hubert", HUBERT), ("marek", MAREK)):
         context = browser.new_context(base_url=ORIGIN)
@@ -132,16 +119,9 @@ def seed(browser) -> dict:
             for replier, text in REPLIES:
                 api(contexts[replier], "POST", f"/api/v1/conversations/{root['id']}/messages", {"body": text, "clientMessageId": str(uuid.uuid4())})
 
-    # Map: a deep, linked graph that is wider and taller than a laptop canvas.
-    sketch = api(hubert, "POST", f"/api/v1/workspaces/{ws}/sketches", {"title": SKETCH, "scope": "project", "projectId": project})["id"]
-    ids["sketch"] = sketch
-    for key, text, x, y, parent in THOUGHTS:
-        extra = {"linkFrom": {"thoughtId": ids["thoughts"][parent]}} if parent else {}
-        ids["thoughts"][key] = api(hubert, "POST", f"/api/v1/sketches/{sketch}/thoughts", {"text": text, "x": x, "y": y, **extra})["thought"]["id"]
-
-    # Tasks: active, blocked and finished work linked to the map.
+    # Tasks: active, blocked and finished work made from the conversation's messages.
     for title, status, blocker, sources in TASKS:
-        body = {"title": title, "status": status, "sources": [{"type": "thought", "id": ids["thoughts"][key]} for key in sources]}
+        body = {"title": title, "status": status, "sources": [{"type": "message", "id": ids["roots"][index]["message"]} for index in sources]}
         if blocker:
             body["blocker"] = blocker
         ids["tasks"][title] = api(hubert, "POST", f"/api/v1/projects/{project}/work", body)["id"]

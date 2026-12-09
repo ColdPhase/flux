@@ -103,13 +103,18 @@ export const TASK_ACTIVITY_PAGE = { default: 30, max: 50 } as const;
 /** A stable reference to something in the same project. Material references pin a version. */
 export type ObjectRef =
   | { type: 'message'; id: string }
-  /** A thought on one of the project's sketches (#69); private sketches are never linkable. */
+  /**
+   * A thought or a map of the project (#69), linked before the map was removed (C-75). Nothing links one now: a link kept from then is read
+   * as its title in plain words, with nothing to open.
+   */
   | { type: 'thought'; id: string }
   | { type: 'material'; id: string; version: number }
-  /** A project doc (#112) as it currently reads, or a project sketch (#69). */
+  /** A project doc (#112) as it currently reads. */
   | { type: 'doc'; id: string }
   | { type: 'sketch'; id: string }
   | { type: WorkObjectType; id: string };
+/** What a new link or source may name: anything an {@link ObjectRef} names but a former map's thought or map (C-75). */
+export type LinkableRef = Exclude<ObjectRef, { type: 'thought' | 'sketch' }>;
 
 /**
  * `source`: created from, or based on, a message or material version (the source stays in place).
@@ -147,8 +152,6 @@ export interface ObjectLink {
   toTitle: string;
   /** The conversation of a message target, else null. */
   conversationId: string | null;
-  /** The sketch of a thought or sketch target, else null. */
-  sketchId: string | null;
   createdAt: string;
 }
 
@@ -307,10 +310,10 @@ export interface CreateWorkCommand {
   waitingOn?: { kind: 'decision' | 'task'; id: string } | null;
   /** The calendar day it is due (#488), `YYYY-MM-DD`; omitted or null for none. */
   dueOn?: string | null;
-  /** Messages, sketch thoughts or material versions the work comes from. They are linked, never moved or copied. */
-  sources?: ObjectRef[];
-  /** Other objects of the project to connect (thoughts, decisions, messages). */
-  related?: ObjectRef[];
+  /** Messages or material versions the work comes from. They are linked, never moved or copied. */
+  sources?: LinkableRef[];
+  /** Other objects of the project to connect (decisions, messages). */
+  related?: LinkableRef[];
   /** At most 20 distinct trimmed statements of 1-1,000 characters. */
   criteria?: string[];
   /** At most 50 distinct tasks of the same project that must be done first. */
@@ -365,7 +368,7 @@ interface ObjectNoticeBase {
   projectId: string;
   title: string;
   by: NamedPrincipal;
-  /** What it was made from, in the order it was linked: messages, thoughts, material versions, docs, sketches. */
+  /** What it was made from, in the order it was linked: messages, material versions, docs (and a former map's thoughts, C-75). */
   sources: ObjectRef[];
   /** The conversation (root or thread) of the first message source, so a thread shows what came of it; null for none. */
   conversationId: string | null;
@@ -478,7 +481,7 @@ export interface ProposeDecisionCommand {
   /** An accepted decision of the same project that this one replaces when accepted. */
   supersedes?: string;
   /** The messages and material versions the decision is based on. */
-  sources?: ObjectRef[];
+  sources?: LinkableRef[];
   /** Work items the decision affects. */
   affects?: string[];
 }
@@ -491,5 +494,5 @@ export type AcceptDecisionCommand = VersionPrecondition;
 
 export interface CreateObjectLinkCommand {
   from: { type: WorkObjectType; id: string };
-  to: ObjectRef;
+  to: LinkableRef;
 }

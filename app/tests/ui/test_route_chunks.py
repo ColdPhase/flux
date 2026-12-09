@@ -152,7 +152,7 @@ class RouteChunksJourney(unittest.TestCase):
             page.get_by_role("link", name=re.compile(rf"{self.name}, Settings$")).click()
 
     def direct_message(self, page: Page):
-        """A place whose header has a panel of its own in its More menu: a direct message, as People and privacy (#871: Home and My map have none, and a space has none, #1419)."""
+        """A place whose header has a panel of its own in its More menu: a direct message, as People and privacy (#871: Home has none, and a space has none, #1419)."""
         page.goto(f"/dm/{self.dm_id}")
         expect(page.get_by_role("heading", level=1, name="Jonas Route", exact=True)).to_be_visible()
 
@@ -385,7 +385,7 @@ class RouteChunksJourney(unittest.TestCase):
                 page.on("request", lambda request: requested.append(request.url))
                 self.home(page)
                 worker = page.request.get(f"{ORIGIN}/sw.js").text()
-                for module in ("SettingsHome", "SketchView", "WikiEditor", "ProjectTasks", "Details", "JumpTo", "LiveStage", "CreateWindow", "Notices"):
+                for module in ("SettingsHome", "WikiEditor", "ProjectTasks", "Details", "JumpTo", "LiveStage", "CreateWindow", "Notices"):
                     self.assertRegex(worker, rf"/assets/{module}-[^/\"]+\.js", f"{module} has an actual emitted lazy chunk")
                     self.assertFalse(any(re.search(rf"/assets/{module}-[^/]+\.js", url) for url in requested), f"Cold Home never imports {module}")
 
@@ -559,7 +559,7 @@ class RouteChunksJourney(unittest.TestCase):
                 page.goto(f"/projects/{self.project_id}/conversations/{self.conversation_id}")
                 expect(page.get_by_role("heading", name="Chunk boundaries", exact=True)).to_be_visible()
                 expect(page.get_by_label("Message from you", exact=True).get_by_text("An eager conversation stays available before secondary routes", exact=True)).to_be_visible()
-                for module in ("ProjectTasks", "WikiEditor", "SketchView", "Details", "JumpTo", "LiveStage"):
+                for module in ("ProjectTasks", "WikiEditor", "Details", "JumpTo", "LiveStage"):
                     self.assertFalse(any(re.search(rf"/assets/{module}-[^/]+\.js", url) for url in requested), f"The eager conversation does not import {module}")
 
     def test_07_held_details_close_returns_focus_and_resolution_never_reopens(self):
@@ -626,14 +626,14 @@ class RouteChunksJourney(unittest.TestCase):
                         Path(evidence).mkdir(parents=True, exist_ok=True)
                         (Path(evidence) / f"route-code-reload-{engine}.json").write_text(json.dumps(diagnostic, indent=2))
 
-    def test_09_first_message_info_keeps_readable_rows_before_any_map_download(self):
+    def test_09_first_message_info_keeps_readable_rows_before_other_views_download(self):
         for engine in self.browsers:
             with self.subTest(engine=engine):
                 page = self.page(engine, phone=True)
-                # The Map's code may be fetched in the background (a press brings the project's other views, #863), so it is held here:
-                # the first Details render must not depend on it, and it has to stand with the Map's code still on the way.
-                self.hold(page, "ProjectViews")
-                self.hold(page, "SketchView")
+                # The other views' code may be fetched in the background (a press brings the project's other views, #863), so it is held
+                # here: the first Details render must not depend on it (the Map's was held too until C-75 removed the map, #1688).
+                self.hold(page, "ProjectTasks")
+                self.hold(page, "Wiki")
                 page.goto(f"/dm/{self.dm_id}")
                 expect(page.get_by_role("heading", level=1, name="Jonas Route", exact=True)).to_be_visible()
                 page.get_by_role("button", name="More", exact=True).click()
@@ -654,7 +654,7 @@ class RouteChunksJourney(unittest.TestCase):
                 self.assertLessEqual(geometry["right"], page.viewport_size["width"])
                 shot(page, f"route-chunks-first-message-info-{engine}-phone")
 
-    CODE = {"Details": "Details", "JumpTo": "JumpTo", "ProjectTasks": "ProjectTasks", "ProjectViews": "ProjectViews", "Wiki": "Wiki", "CreateWindow": "CreateWindow", "Notices": "Notices"}
+    CODE = {"Details": "Details", "JumpTo": "JumpTo", "ProjectTasks": "ProjectTasks", "Wiki": "Wiki", "CreateWindow": "CreateWindow", "Notices": "Notices"}
 
     def wait_for_chunks(self, page: Page, requested: list, seconds: float) -> list[str]:
         """The deferred code that has been asked for, waiting up to `seconds` for all of it."""

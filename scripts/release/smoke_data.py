@@ -5,10 +5,11 @@
 installation holds after some use (#1241):
 
 * the base content: the company, a space, a conversation with a reply and a binary attachment, a document with two
-  versions, a task and a private map;
+  versions, a task and, on a release that still has the map, a private map;
 * people: a member and a guest who signed up through invite links, and a second signed-in device (a session);
 * a restricted space that holds all three, a thread of three people, a file and a short MP4 attached to it, a direct message with a thread
-  reply and a group conversation, a wiki page with three versions by two people, a map with three thoughts and two links,
+  reply and a group conversation, a wiki page with three versions by two people, a map with three thoughts and two links (on a release
+  that has the map),
   tasks with due dates, one waiting for another and one for a person, notification settings with a muted space;
 * an encrypted space with a message, locked again (its password is recorded);
 * with `--provider-url`, an owner AI connection with an API key (the provider mock of provider-mock.compose.yaml), an agent with
@@ -24,6 +25,10 @@ answers byte ranges.
 Only routes that exist in v0.2.0, the oldest release that is upgraded (#1241), are used by `seed`, because it runs against the
 PREVIOUS release in the upgrade leg of smoke_artifacts.sh. `verify` runs on the previous release too (after a restore of the
 pre-upgrade backup), so it reads only fields that v0.2.0 returns.
+
+The map was removed after v0.2.2 (C-75, #1688): its tables and rows stay untouched, but no route reads or writes them. `seed` makes the
+two maps only where the map's routes answer (the previous release in the upgrade leg), and `verify` reads them back only there; on a
+release without the map they are recorded as kept and not read.
 """
 
 from __future__ import annotations
@@ -124,6 +129,17 @@ class Client:
 
     def sign_in(self, email: str, password: str) -> None:
         self.expect("POST", "/api/auth/sign-in/email", {"email": email, "password": password}, (200,))
+
+
+def has_map(client: Client, workspace_id: str) -> bool:
+    """Whether this release still has the map's routes (C-75, #1688 removed them): an unknown route is a 404 with no code."""
+    try:
+        client.json("GET", f"/api/v1/workspaces/{workspace_id}/sketches?limit=1")
+    except RuntimeError as error:
+        if ' returned 404: ' in str(error) and '"code"' not in str(error):
+            return False
+        raise
+    return True
 
 
 def new_id() -> str:
@@ -277,13 +293,15 @@ def seed_more(owner: Client, origin: str, company_id: str, tag: str, provider_ur
     if len(doc_versions) != 3:
         raise RuntimeError(f"the wiki page has {len(doc_versions)} versions, expected 3")
 
-    # A map: three thoughts, two links.
-    sketch = owner.expect("POST", f"/api/v1/workspaces/{company_id}/sketches", {"title": f"Garden map {tag}", "scope": "project", "projectId": garden_id})
-    soil = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Soil", "x": 10, "y": 10})["thought"]
-    water = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {
-        "text": "Water", "x": 220, "y": 10, "linkFrom": {"thoughtId": soil["id"], "label": "needs"}})["thought"]
-    owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {
-        "text": "Shade", "x": 220, "y": 120, "linkFrom": {"thoughtId": water["id"], "label": "next to"}})
+    # A map: three thoughts, two links, where the release has the map (C-75 removed it after v0.2.2; its rows stay for the upgrade to keep).
+    sketch = None
+    if has_map(owner, company_id):
+        sketch = owner.expect("POST", f"/api/v1/workspaces/{company_id}/sketches", {"title": f"Garden map {tag}", "scope": "project", "projectId": garden_id})
+        soil = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Soil", "x": 10, "y": 10})["thought"]
+        water = owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {
+            "text": "Water", "x": 220, "y": 10, "linkFrom": {"thoughtId": soil["id"], "label": "needs"}})["thought"]
+        owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {
+            "text": "Shade", "x": 220, "y": 120, "linkFrom": {"thoughtId": water["id"], "label": "next to"}})
 
     # Tasks: one with a due date and an owner, one waiting for it, one waiting for a person.
     first = owner.expect("POST", f"/api/v1/projects/{garden_id}/work", {"title": f"GARDEN-calibrate-{tag}", "dueOn": "2027-03-01", "owner": {"kind": "human", "id": ben["id"]}})
@@ -310,8 +328,9 @@ def seed_more(owner: Client, origin: str, company_id: str, tag: str, provider_ur
         "group_id": group["id"], "group_title": f"Garden crew {tag}", "group_bodies": [f"GROUP-hello-{tag}", f"{UNICODE_WORD} UNICODE-{tag}"],
         "unicode_search": {"q": UNICODE_WORD.lower(), "find": f"UNICODE-{tag}"},
         "wiki_id": doc["id"], "wiki_title": doc_title, "wiki_versions": doc_versions,
-        "map_id": sketch["id"], "map_thoughts": [["Soil", 10, 10], ["Water", 220, 10], ["Shade", 220, 120]],
-        "map_links": [["Soil", "Water", "needs"], ["Water", "Shade", "next to"]],
+        "map_id": sketch["id"] if sketch else None,
+        "map_thoughts": [["Soil", 10, 10], ["Water", 220, 10], ["Shade", 220, 120]] if sketch else [],
+        "map_links": [["Soil", "Water", "needs"], ["Water", "Shade", "next to"]] if sketch else [],
         "tasks": [
             {"id": first["id"], "title": first["title"], "status": "open", "dueOn": "2027-03-01", "owner": ben["id"], "waitingOn": None, "waitingFor": None},
             {"id": second_task["id"], "title": second_task["title"], "status": "blocked", "dueOn": "2027-03-15", "owner": None, "waitingOn": first["id"], "waitingFor": None},
@@ -386,7 +405,7 @@ def seed(client: Client, state_file: Path, provider_url: str | None = None) -> N
     note = client.expect(
         "POST", f"/api/v1/workspaces/{workspace['id']}/sketches",
         {"title": note_title, "scope": "private"},
-    )
+    ) if has_map(client, workspace["id"]) else {"id": None}
     more = seed_more(client, client.origin, workspace["id"], tag, provider_url)
     # The second device signs in last, so that its session is a separate row and the first account's one is not the newest.
     device = Client(client.origin)
@@ -402,11 +421,12 @@ def seed(client: Client, state_file: Path, provider_url: str | None = None) -> N
     state_file.chmod(0o600)
     print(
         "Release account, workspace, project, conversation (2 messages and an attachment), "
-        "document (2 versions), work item and private map created"
+        "document (2 versions), work item" + (" and private map" if note["id"] else "") + " created"
     )
     print(
         "More content: a member and a guest, a restricted space with a three-person thread and a file, direct and group "
-        "conversations, a wiki page of three versions, a map of three thoughts, three tasks with due dates and waits, notification "
+        "conversations, a wiki page of three versions, " + ("a map of three thoughts, " if more["map_id"] else "")
+        + "three tasks with due dates and waits, notification "
         "settings, a second device, an encrypted space (locked)"
         + (", an AI connection, an agent with memory and two schedules and a completed run" if more["ai"] else "")
     )
@@ -429,7 +449,8 @@ def check(state: dict[str, Any], observed: dict[str, Any]) -> list[str]:
         problems.append(f"document versions {observed['doc_versions']!r}, recorded {state['doc_versions']!r}")
     if observed["work_title"] != state["work_title"]:
         problems.append(f"work title {observed['work_title']!r}")
-    if observed["note_titles"].get(state["note_id"]) != state["note_title"]:
+    # None: this release has no map to read (C-75); the rows are kept, not read. A map seeded nowhere is not looked for.
+    if state["note_id"] and observed["note_titles"] is not None and observed["note_titles"].get(state["note_id"]) != state["note_title"]:
         problems.append("private map missing or renamed")
     return problems
 
@@ -466,10 +487,11 @@ def check_more(more: dict[str, Any], observed: dict[str, Any], now: datetime | N
     for number, body in observed["wiki_bodies"].items():
         if body != f"{more['wiki_title']}-v{number}":
             problems.append(f"wiki version {number} reads {body!r}")
-    if sorted(observed["map_thoughts"]) != sorted(more["map_thoughts"]):
-        problems.append(f"map thoughts {observed['map_thoughts']!r}")
-    if sorted(observed["map_links"]) != sorted(more["map_links"]):
-        problems.append(f"map links {observed['map_links']!r}")
+    if more.get("map_id") and observed["map_thoughts"] is not None:
+        if sorted(observed["map_thoughts"]) != sorted(more["map_thoughts"]):
+            problems.append(f"map thoughts {observed['map_thoughts']!r}")
+        if sorted(observed["map_links"]) != sorted(more["map_links"]):
+            problems.append(f"map links {observed['map_links']!r}")
     for task in more["tasks"]:
         seen = observed["tasks"].get(task["id"])
         if seen is None:
@@ -530,7 +552,7 @@ def read_back(client: Client, state: dict[str, Any]) -> dict[str, Any]:
     status, file_bytes = client.raw("GET", f"/api/v1/files/{state['file_id']}")
     versions = client.all(f"/api/v1/docs/{state['doc_id']}/versions")
     work = client.expect("GET", f"/api/v1/work/{state['work_id']}")
-    notes = client.all(f"/api/v1/workspaces/{state['workspace_id']}/sketches?scope=private")
+    notes = client.all(f"/api/v1/workspaces/{state['workspace_id']}/sketches?scope=private") if has_map(client, state["workspace_id"]) else None
     return {
         "workspace_name": workspace.get("name"),
         "project_names": {item["id"]: item["name"] for item in projects},
@@ -538,7 +560,7 @@ def read_back(client: Client, state: dict[str, Any]) -> dict[str, Any]:
         "file_hex": file_bytes.hex() if status == 200 else "",
         "doc_versions": [[item["version"], item["reason"]] for item in versions],
         "work_title": work.get("title"),
-        "note_titles": {item["id"]: item["title"] for item in notes},
+        "note_titles": {item["id"]: item["title"] for item in notes} if notes is not None else None,
     }
 
 
@@ -559,8 +581,8 @@ def read_more(owner: Client, origin: str, state: dict[str, Any]) -> dict[str, An
     group = owner.expect("GET", f"/api/v1/dms/{more['group_id']}?limit=100")
     versions = owner.all(f"/api/v1/docs/{more['wiki_id']}/versions")
     bodies = {number: owner.expect("GET", f"/api/v1/docs/{more['wiki_id']}/versions/{number}")["body"] for number in sorted(item["version"] for item in versions)}
-    sketch = owner.expect("GET", f"/api/v1/sketches/{more['map_id']}")
-    texts = {thought["id"]: thought["text"] for thought in sketch["thoughts"]}
+    sketch = owner.expect("GET", f"/api/v1/sketches/{more['map_id']}") if more.get("map_id") and has_map(owner, company) else None
+    texts = {thought["id"]: thought["text"] for thought in sketch["thoughts"]} if sketch else {}
     tasks: dict[str, dict[str, Any]] = {}
     prerequisites: list[str] = []
     for task in more["tasks"]:
@@ -592,8 +614,8 @@ def read_more(owner: Client, origin: str, state: dict[str, Any]) -> dict[str, An
         "dm_bodies": [dm_thread["root"]["body"]] + [reply["body"] for reply in dm_thread["replies"]],
         "group_bodies": [m["body"] for m in group["messages"]], "group_title": group.get("title"),
         "wiki_versions": [[item["version"], item["reason"]] for item in versions], "wiki_bodies": bodies,
-        "map_thoughts": [[thought["text"], thought["x"], thought["y"]] for thought in sketch["thoughts"]],
-        "map_links": [[texts[link["fromId"]], texts[link["toId"]], link["label"]] for link in sketch["links"]],
+        "map_thoughts": [[thought["text"], thought["x"], thought["y"]] for thought in sketch["thoughts"]] if sketch else None,
+        "map_links": [[texts[link["fromId"]], texts[link["toId"]], link["label"]] for link in sketch["links"]] if sketch else None,
         "tasks": tasks, "task_prerequisites": prerequisites,
         "notifications": {
             "level": prefs["level"], "emailMe": prefs["emailMe"],
@@ -687,9 +709,11 @@ def verify(client: Client, state_file: Path, write: bool) -> None:
     problems = check(state, read_back(client, state))
     if problems:
         raise RuntimeError("restored content differs: " + "; ".join(problems))
+    mapped = has_map(client, state["workspace_id"])
     print(
         "Restored account, workspace, project, conversation with its attachment, document versions, "
-        "work item and private map verified"
+        "work item" + (" and private map" if mapped and state["note_id"] else "") + " verified"
+        + ("" if mapped else " (no map on this release, C-75: its rows are kept, not read)")
     )
     if "more" in state:
         problems = check_more(state["more"], read_more(client, client.origin, state))
@@ -704,8 +728,9 @@ def verify(client: Client, state_file: Path, write: bool) -> None:
         if problems:
             raise RuntimeError("restored content differs: " + "; ".join(problems))
         print(
-            "Members and guest, the restricted space with its thread and file, direct and group conversations, wiki versions, map, "
-            "tasks, notification settings, the second device's session and the encrypted space (unlocked with its password) verified"
+            "Members and guest, the restricted space with its thread and file, direct and group conversations, wiki versions, "
+            + ("map, " if mapped and state["more"].get("map_id") else "")
+            + "tasks, notification settings, the second device's session and the encrypted space (unlocked with its password) verified"
             + (", and the AI connection, agent, memory, schedules (next times ahead) and earlier run" if state["more"].get("ai") else "")
         )
     if write:

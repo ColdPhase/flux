@@ -403,11 +403,13 @@ class WorkingAgentJourney(unittest.TestCase):
                 expect(page.get_by_role("heading", name="Home", exact=True)).to_be_visible()
                 page.wait_for_function("window.__workingWire.history.some(r => r.kind === 'list' && r.delivery === 'delivered' && r.status === 200)")
                 before = page.evaluate("window.__workingWire.history.length")
-                sketch = self.api(page, "POST", f"/api/v1/workspaces/{ids['workspace']}/sketches", {"title": "An unrelated private sketch", "scope": "private"}, 201)
+                # An unrelated Wiki page (the private map this used went with C-75, #1688): its event names the space, not the page.
+                self.api(page, "POST", f"/api/v1/projects/{ids['project']}/docs", {"title": "Soil sensor notes", "body": "Unrelated to the run."}, 201)
+                arrived = lambda: any(frame.get("kind") == "project.doc_created.v1" and frame.get("objectId") == ids["project"] for frame in frames)  # noqa: E731
                 deadline = time.monotonic() + 8
-                while time.monotonic() < deadline and not any(frame.get("objectId") == sketch["id"] for frame in frames):
+                while time.monotonic() < deadline and not arrived():
                     page.wait_for_timeout(50)
-                self.assertTrue(any(frame.get("objectId") == sketch["id"] for frame in frames), "the genuine unrelated event reached this tab")
+                self.assertTrue(arrived(), "the genuine unrelated event reached this tab")
                 page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                 self.assertEqual(page.evaluate("window.__workingWire.history.length"), before, "unrelated project activity does not read private run state")
                 run = self.start(page, ids)

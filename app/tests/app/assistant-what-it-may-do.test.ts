@@ -26,19 +26,10 @@ const decide = (who: Person, id: string, action: 'apply' | 'skip' | 'edit', body
 const undoRun = async (who: Person, runId: string) => expectStatus(await who.browser.request('POST', assistantRunChangesActionPath(runId, 'undo'), { body: {} }), 200) as AssistantRunUndone;
 const ownItems = async (who: Person = scene.owner) => (expectStatus(await who.browser.request('GET', NEEDS_YOU_PATH), 200) as NeedsYouResponse).items.filter((item) => item.key.startsWith('assistant:'));
 const titled = async (title: string, projectId = scene.place.id) => (await pool.query(`SELECT id, owner_user_id FROM project_work_items WHERE title = $1 AND project_id = $2`, [title, projectId])).rows as { id: string; owner_user_id: string | null }[];
-const thought = async (who: Person, mapId: string, value: string) => {
-  const made = expectStatus(await who.browser.request('POST', `/api/v1/sketches/${mapId}/thoughts`, { body: { text: value, x: 0, y: 0 } }), 201) as { thought?: { id: string; version: number }; id?: string; version?: number };
-  return { id: (made.thought?.id ?? made.id)!, version: (made.thought?.version ?? made.version)! };
-};
-const thoughtExists = async (id: string) => (await pool.query(`SELECT count(*)::int AS n FROM sketch_thoughts WHERE id = $1`, [id])).rows[0].n === 1;
+const pageExists = async (id: string) => (await pool.query('SELECT 1 FROM project_materials WHERE id = $1', [id])).rowCount === 1;
 const refusal = (message: Parameters<typeof text>[0]) => (JSON.parse(text(message)) as { code?: string }).code;
 /** Refused either way: a tool error, or an HTTP refusal for a bearer that lost everything. */
 const refused = (answer: { status: number; message: Parameters<typeof result>[0] }) => answer.status !== 200 || result(answer.message)?.isError === true;
-const rename = async (who: Person, sketchId: string, version: number, title: string) =>
-  expectStatus(await who.browser.request('PATCH', `/api/v1/sketches/${sketchId}`, { body: { title }, headers: { 'if-match': `"${version}"` } }), 200) as { version: number };
-const rewrite = async (who: Person, sketchId: string, item: { id: string; version: number }, value: string) =>
-  expectStatus(await who.browser.request('PATCH', `/api/v1/sketches/${sketchId}/thoughts/${item.id}`, { body: { text: value }, headers: { 'if-match': `"${item.version}"` } }), 200) as { id: string; version: number };
-const thoughtText = async (id: string) => (await pool.query(`SELECT text FROM sketch_thoughts WHERE id = $1`, [id])).rows[0]?.text as string | undefined;
 /** A second company where the scene's owner is an ordinary member with an assistant: Jonas owns it, and Ada's rights there can change. */
 async function laboratory(own: AssistantScene) {
   const lab = await createWorkspace(own.peer, 'Jonas lab');
@@ -105,32 +96,7 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     await scene.setMayDo('act');
   });
 
-  test('deleting always waits, in both modes that change anything; [Delete] removes it and [Keep] leaves it', async () => {
-    const sketch = await scene.map(scene.owner);
-    for (const mode of ['act', 'ask'] as const) {
-      await scene.setMayDo(mode);
-      const stays = await thought(scene.owner, sketch.id, `Stays in ${mode}`);
-      const goes = await thought(scene.owner, sketch.id, `Goes in ${mode}`);
-      const live = await scene.liveRun();
-      for (const item of [stays, goes])
-        assert.match(text((await live.call('flux_remove_thought', { mapId: sketch.id, thoughtId: item.id, expectedVersion: item.version })).message), /^Waiting for /, mode);
-      await scene.complete(live.runId);
-      const rows = await changesOf(live.runId);
-      assert.deepEqual(rows.map((row) => [row.state, row.wait_reason]), [['waiting', 'removal'], ['waiting', 'removal']], mode);
-      assert.ok(await thoughtExists(stays.id) && await thoughtExists(goes.id), 'nothing is deleted before the OK');
-      const line = (await scene.listConversation(scene.owner)).find((change) => change.id === rows[0]!.id)?.line;
-      assert.equal(line, 'Deleting always waits for your OK.');
-      const keep = rows.find((row) => row.object_id === stays.id)!;
-      const remove = rows.find((row) => row.object_id === goes.id)!;
-      assert.equal((expectStatus(await decide(scene.owner, keep.id, 'skip', { expectedVersion: keep.version }), 200) as { change: { state: string; line: string } }).change.line, 'Kept');
-      expectStatus(await decide(scene.owner, remove.id, 'apply', { expectedVersion: remove.version }), 200);
-      assert.equal(await thoughtExists(stays.id), true);
-      assert.equal(await thoughtExists(goes.id), false);
-    }
-  });
-
   test('deleting a page waits for the OK in both modes; [Delete] removes it for everyone and [Keep] leaves it (#941)', async () => {
-    const pageExists = async (id: string) => (await pool.query('SELECT 1 FROM project_materials WHERE id = $1', [id])).rowCount === 1;
     for (const mode of ['act', 'ask'] as const) {
       await scene.setMayDo(mode);
       const stays = await scene.doc(scene.owner, `Stays in ${mode}`);
@@ -351,10 +317,9 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     const theirs = await scene.task(scene.peer, 'Jonas owns this');
     assert.ok(waits(await call('flux_update_task', { workId: theirs.id, expectedVersion: theirs.version, changes: { title: 'Changed by a client' } })));
     assert.equal((await scene.taskRow(theirs.id)).title, 'Jonas owns this');
-    const sketch = await scene.map(scene.owner);
-    const item = await thought(scene.owner, sketch.id, 'My own thought');
-    assert.ok(waits(await call('flux_remove_thought', { mapId: sketch.id, thoughtId: item.id, expectedVersion: item.version })));
-    assert.equal(await thoughtExists(item.id), true, 'deleting always waits, even what is yours');
+    const page = await scene.doc(scene.owner, 'My own page');
+    assert.ok(waits(await call('flux_delete_doc', { docId: page.id, expectedVersion: page.version })));
+    assert.equal(await pageExists(page.id), true, 'deleting always waits, even what is yours');
 
     expectStatus(await scene.owner.browser.request('PATCH', agentConnectionPath(client.connectionId), { body: { mayDo: 'ask' } }), 200);
     assert.ok(waits(await create({ title: 'Client in ask' })));
@@ -459,36 +424,17 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     const SECRET = 'Vault combination';
     const task = await scene.task(scene.owner, SECRET, vault.id);
     const page = expectStatus(await scene.owner.browser.request('POST', `/api/v1/projects/${vault.id}/docs`, { body: { title: SECRET, body: 'Vault page' } }), 201) as { id: string; version: number };
-    const map = expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/sketches`, { body: { title: SECRET, scope: 'project', projectId: vault.id } }), 201) as { id: string; version: number };
-    const [from, to] = [await thought(scene.owner, map.id, SECRET), await thought(scene.owner, map.id, 'Second vault thought')];
-    const link = expectStatus(await scene.owner.browser.request('POST', `/api/v1/sketches/${map.id}/links`, { body: { fromId: from.id, toId: to.id } }), 201) as { id: string };
     const talk = expectStatus(await scene.owner.browser.request('POST', `/api/v1/projects/${vault.id}/conversations`, { body: { body: SECRET, clientMessageId: randomUUID() } }), 201) as Conversation;
-    const here = await scene.map(scene.owner, 'Map of this place');
     const elsewhere = { projectId: vault.id };
-    const moved = [{ id: from.id, x: 5, y: 5, expectedVersion: from.version }];
     const changes: [string, Record<string, unknown>][] = [
       // What the run names by its id, in another space.
       ['flux_update_task', { workId: task.id, expectedVersion: task.version, changes: { title: 'Changed from outside' } }],
       ['flux_update_doc', { docId: page.id, expectedVersion: page.version, changes: { body: 'Changed from outside' } }],
       ['flux_delete_doc', { docId: page.id, expectedVersion: page.version }],
-      ['flux_rename_map', { mapId: map.id, expectedVersion: map.version, title: 'Changed from outside' }],
-      ['flux_add_thought', { mapId: map.id, thought: { text: 'Changed from outside', x: 1, y: 1 } }],
-      ['flux_update_thought', { mapId: map.id, thoughtId: from.id, expectedVersion: from.version, changes: { text: 'Changed from outside' } }],
-      ['flux_remove_thought', { mapId: map.id, thoughtId: from.id, expectedVersion: from.version }],
-      ['flux_move_thoughts', { mapId: map.id, moves: moved }],
-      ['flux_link_thoughts', { mapId: map.id, fromId: to.id, toId: from.id }],
-      ['flux_unlink_thoughts', { mapId: map.id, linkId: link.id }],
       ['flux_create_unit', { taskId: task.id, unitKey: 'outside', expectedTaskVersion: task.version, assignmentConnectionId: await scene.assistantConnectionId(), parent: null, peerRequestClass: 'execute' }],
-      // Something of another space named through this place's own map.
-      ['flux_update_thought', { mapId: here.id, thoughtId: from.id, expectedVersion: from.version, changes: { text: 'Changed from outside' } }],
-      ['flux_remove_thought', { mapId: here.id, thoughtId: from.id, expectedVersion: from.version }],
-      ['flux_move_thoughts', { mapId: here.id, moves: moved }],
-      ['flux_link_thoughts', { mapId: here.id, fromId: to.id, toId: from.id }],
-      ['flux_unlink_thoughts', { mapId: here.id, linkId: link.id }],
       // Another space named outright.
       ['flux_create_task', { ...elsewhere, task: { title: 'Outside the place' } }],
       ['flux_create_doc', { ...elsewhere, doc: { title: 'Outside the place' } }],
-      ['flux_create_map', { ...elsewhere, title: 'Outside the place' }],
       ['flux_propose_decision', { ...elsewhere, decision: { title: 'Outside the place' } }],
       ['flux_attach_image', { ...elsewhere, url: 'http://public.test/pic/raised-bed.png' }],
       ['flux_attach_file', { ...elsewhere, name: 'outside.txt', content: 'Outside the place' }],
@@ -503,7 +449,7 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
       for (const [name, args] of changes) {
         const answer = await live.call(name, args);
         const said = text(answer.message);
-        if (!said.includes('"OUTSIDE_RUN_PLACE"') || said.includes(SECRET)) escaped.push(`${name} ${args.projectId ? 'elsewhere' : args.mapId === here.id ? 'through this map' : 'by id'}: ${said.slice(0, 80)}`);
+        if (!said.includes('"OUTSIDE_RUN_PLACE"') || said.includes(SECRET)) escaped.push(`${name} ${args.projectId ? 'elsewhere' : 'by id'}: ${said.slice(0, 80)}`);
       }
       assert.deepEqual(escaped, [], `${mode}: every change is refused, and says nothing of what is there`);
       assert.deepEqual(await changesOf(live.runId), [], `${mode}: nothing was applied, waits or is recorded`);
@@ -511,21 +457,17 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     }
     assert.equal((await scene.taskRow(task.id)).title, SECRET);
     assert.equal((await scene.docBody(page.id)).body, 'Vault page');
-    assert.equal(await thoughtText(from.id), SECRET);
-    const counts = (await pool.query(`SELECT (SELECT count(*)::int FROM sketch_thoughts WHERE sketch_id = $1) AS thoughts, (SELECT count(*)::int FROM sketch_links WHERE sketch_id = $1) AS links,
-      (SELECT count(*)::int FROM project_messages WHERE conversation_id = $2) AS messages, (SELECT version FROM sketches WHERE id = $1) AS version`, [map.id, talk.id])).rows[0];
-    assert.deepEqual(counts, { thoughts: 2, links: 1, messages: 1, version: map.version });
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_messages WHERE conversation_id = $1`, [talk.id])).rows[0].n, 1);
     assert.equal((await pool.query(`SELECT 1 FROM project_work_items WHERE project_id = $1 AND title = 'Outside the place'`, [vault.id])).rowCount, 0);
   });
 
   test('a target that is gone at Approve says so, not "Changed since you asked" and not as outside the place (v0.2.1 real-model gate row 24)', async () => {
-    const sketch = await scene.map(scene.owner);
-    const item = await thought(scene.owner, sketch.id, 'Gone before the OK');
+    const page = await scene.doc(scene.owner, 'Gone before the OK');
     await scene.setMayDo('ask');
     const live = await scene.liveRun();
-    assert.match(text((await live.call('flux_update_thought', { mapId: sketch.id, thoughtId: item.id, expectedVersion: item.version, changes: { text: 'Too late' } })).message), /^Waiting for /);
+    assert.match(text((await live.call('flux_update_doc', { docId: page.id, expectedVersion: page.version, changes: { body: 'Too late' } })).message), /^Waiting for /);
     await scene.complete(live.runId);
-    expectStatus(await scene.owner.browser.request('DELETE', `/api/v1/sketches/${sketch.id}/thoughts/${item.id}`, { headers: { 'if-match': `"${item.version}"` } }), 204);
+    expectStatus(await scene.owner.browser.request('DELETE', `/api/v1/docs/${page.id}`, { headers: { 'if-match': `"${page.version}"` } }), 204);
     const [saved] = await changesOf(live.runId);
     const answer = await decide(scene.owner, saved!.id, 'apply', { expectedVersion: saved!.version });
     assert.equal(answer.status, 409);
@@ -546,39 +488,6 @@ describe('Ask me first, approvals, Undo and the Inbox (F-036 AG-3, AG-7, #855)',
     assert.deepEqual([(answer.json as { code: string }).code, (answer.json as { error: string }).error],
       ['ASSISTANT_CHANGE_GONE', 'Something this refers to isn\'t there any more, so it wasn\'t made']);
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_decisions WHERE project_id = $1 AND title = 'Stand opens at 9:00'`, [scene.place.id])).rows[0].n, 0);
-  });
-
-  test('a thought or a map someone else edited waits; your own and your agents\' edits keep it yours, past its first version', async () => {
-    const sketch = await scene.map(scene.owner, 'Shared map');
-    const shared = await thought(scene.owner, sketch.id, 'Ada wrote this');
-    const rewritten = await rewrite(scene.peer, sketch.id, shared, 'Jonas rewrote this');
-    const moved = await thought(scene.owner, sketch.id, 'Jonas moved this');
-    const nudged = expectStatus(await scene.peer.browser.request('PATCH', `/api/v1/sketches/${sketch.id}/positions`, { body: { moves: [{ id: moved.id, x: 40, y: 40, expectedVersion: moved.version }] } }), 200) as { thoughts: { version: number }[] };
-    const kept = await thought(scene.owner, sketch.id, 'Ada keeps this');
-    const edited = await rewrite(scene.owner, sketch.id, kept, 'Ada changed this herself');
-    const live = await scene.liveRun();
-    assert.match(text((await live.call('flux_update_thought', { mapId: sketch.id, thoughtId: shared.id, expectedVersion: rewritten.version, changes: { text: 'Overwrites Jonas' } })).message), /^Waiting for /);
-    assert.match(text((await live.call('flux_move_thoughts', { mapId: sketch.id, moves: [{ id: moved.id, x: 0, y: 0, expectedVersion: nudged.thoughts[0]!.version }] })).message), /^Waiting for /);
-    const first = await live.call('flux_update_thought', { mapId: sketch.id, thoughtId: kept.id, expectedVersion: edited.version, changes: { text: 'Her agent changed this' } });
-    const second = await live.call('flux_update_thought', { mapId: sketch.id, thoughtId: kept.id, expectedVersion: (JSON.parse(text(first.message)) as { version: number }).version, changes: { text: 'Her agent changed this again' } });
-    assert.ok(JSON.parse(text(second.message)).thoughtId, 'her agent keeps working on what stays hers');
-    assert.deepEqual((await changesOf(live.runId)).map((row) => [row.operation, row.state, row.wait_reason]), [['map.thought.update', 'waiting', 'others'], ['map.positions.update', 'waiting', 'others'],
-      ['map.thought.update', 'applied', null], ['map.thought.update', 'applied', null]]);
-    assert.equal(await thoughtText(shared.id), 'Jonas rewrote this');
-    assert.equal(await thoughtText(kept.id), 'Her agent changed this again');
-
-    // A local client uses the same rule, and waits the same way.
-    const other = (expectStatus(await scene.owner.browser.request('POST', `/api/v1/workspaces/${scene.ws.id}/agents`, { body: { name: 'Ada thought laptop', owner: 'self' } }), 201) as { id: string }).id;
-    const client = await agentConnection(pool, scene.owner.browser, other, [scene.place.id]);
-    assert.match(text(await client.tool('flux_update_thought', { projectId: scene.place.id, clientCommandId: randomUUID(),
-      sources: [], mapId: sketch.id, thoughtId: shared.id, expectedVersion: rewritten.version, changes: { text: 'Overwrites Jonas from a client' } })), /^Waiting for /);
-    assert.equal(await thoughtText(shared.id), 'Jonas rewrote this');
-
-    const yours = await scene.map(scene.owner, 'Named by Ada');
-    const theirs = await scene.map(scene.owner, 'Named by Ada too');
-    const renamed = await rename(scene.peer, theirs.id, theirs.version, 'Named by Jonas');
-    assert.ok(JSON.parse(text((await live.call('flux_rename_map', { mapId: yours.id, expectedVersion: yours.version, title: 'Renamed by her agent' })).message)).mapId);
-    assert.match(text((await live.call('flux_rename_map', { mapId: theirs.id, expectedVersion: renamed.version, title: 'Overwrites Jonas' })).message), /^Waiting for /);
   });
 
   test('a restricted space its owner cannot see stays out of every payload, and the connection list holds no project at all', async () => {

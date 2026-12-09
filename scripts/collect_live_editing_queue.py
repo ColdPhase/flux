@@ -7,7 +7,7 @@ MAX_BYTES=32*1024*1024
 MAX_RECORDS=65536
 LINE_LIMIT=4096
 HANDOFF_LIMIT=4096
-GAUGES=('gatePending','gateConnected','wikiConnections','wikiReading','wikiWriting','wikiCursorActive','wikiCursorPending','assemblyCount','assemblyBytes','httpQueued','nativeQueued','wikiOutputQueued','admissionQueued','codecLeases','codecWaiting','codecActive','wikiSqlActive','mapQueued','mapActive','mapSqlActive','mapConnections','mapOperations','mapPendingMovement','mapPendingPresence','externalInputBytes','externalOutputBytes')
+GAUGES=('gatePending','gateConnected','wikiConnections','wikiReading','wikiWriting','wikiCursorActive','wikiCursorPending','assemblyCount','assemblyBytes','httpQueued','wikiOutputQueued','admissionQueued','codecLeases','codecWaiting','codecActive','wikiSqlActive','externalInputBytes','externalOutputBytes')
 PEAKS=tuple('peak'+s[0].upper()+s[1:] for s in GAUGES)
 COUNTERS=('attemptedRecords','retainedRecords','droppedRecords')
 
@@ -50,7 +50,7 @@ def stopped_producer(observed,cid,started_at):
 def validate_marker(raw,inventory):
     marker=strict(raw)
     fields={'schema','measurement_id','source_sha','driver_sha256','api_instances','planned_cases','completed_case_count','scheduled_rows_written','teardown_complete','finished_at'}
-    cases=['map-50-drag-1','map-50-drag-50','map-500-drag-1','map-500-drag-50','map-500-drag-200','wiki-10000-editor','wiki-10000-reader','wiki-100000-editor','wiki-100000-reader']
+    cases=['wiki-10000-editor','wiki-10000-reader','wiki-100000-editor','wiki-100000-reader']
     if not isinstance(marker,dict) or set(marker)!=fields or type(marker['schema']) is not int or marker['schema']!=1 or marker['source_sha']!=inventory['source_sha'] or marker['driver_sha256']!=inventory['driver_sha256'] or marker['api_instances']!=inventory['api_instances'] or marker['planned_cases']!=cases or not integer(marker['completed_case_count']) or marker['completed_case_count']>len(cases) or not integer(marker['scheduled_rows_written']) or marker['scheduled_rows_written']>2160 or type(marker['teardown_complete']) is not bool or type(marker['finished_at']) not in (int,float) or not math.isfinite(marker['finished_at']) or marker['finished_at']<0 or not isinstance(marker['measurement_id'],str) or str(uuid.UUID(marker['measurement_id']))!=marker['measurement_id']:
         raise ValueError('closed marker binding invalid')
     return marker
@@ -58,7 +58,7 @@ def validate_marker(raw,inventory):
 def validate_record(record,producer):
     required=set(GAUGES+PEAKS+COUNTERS)|{'schema','apiInstance','kind','resourceId','generation','backpressured'}
     optional={'commandId','interactionId','inputSequence','confirmedSequence','finalDrained'}
-    if not isinstance(record,dict) or not required.issubset(record) or set(record)-required-optional or type(record['schema']) is not int or record['schema']!=1 or record['apiInstance']!=producer or record['kind'] not in ('initial','wiki','map','final') or any(not integer(record[k]) for k in GAUGES+PEAKS+COUNTERS) or type(record['backpressured']) is not bool: raise ValueError('closed primitive producer record required')
+    if not isinstance(record,dict) or not required.issubset(record) or set(record)-required-optional or type(record['schema']) is not int or record['schema']!=1 or record['apiInstance']!=producer or record['kind'] not in ('initial','wiki','final') or any(not integer(record[k]) for k in GAUGES+PEAKS+COUNTERS) or type(record['backpressured']) is not bool: raise ValueError('closed primitive producer record required')
     if record['kind'] in ('initial','final'):
         if record['resourceId'] is not None or record['generation'] is not None or set(record)&(optional-{'finalDrained'}): raise ValueError('terminal resource fields forbidden')
     else:
@@ -78,7 +78,7 @@ def terminal_state(records,expected):
     required=set(GAUGES+PEAKS+COUNTERS)|{'schema','apiInstance','kind','resourceId','generation','backpressured'}
     optional={'commandId','interactionId','inputSequence','confirmedSequence','finalDrained'}
     for record in records:
-        if not isinstance(record,dict) or not required.issubset(record) or set(record)-required-optional or type(record['schema']) is not int or record['schema']!=1 or record['apiInstance'] not in expected or record['kind'] not in ('initial','wiki','map','final') or any(not integer(record[k]) for k in GAUGES+PEAKS+COUNTERS) or type(record['backpressured']) is not bool: raise ValueError('invalid telemetry record')
+        if not isinstance(record,dict) or not required.issubset(record) or set(record)-required-optional or type(record['schema']) is not int or record['schema']!=1 or record['apiInstance'] not in expected or record['kind'] not in ('initial','wiki','final') or any(not integer(record[k]) for k in GAUGES+PEAKS+COUNTERS) or type(record['backpressured']) is not bool: raise ValueError('invalid telemetry record')
         instance=record['apiInstance']; old=previous.get(instance)
         if instance in finals or old is None and record['kind']!='initial' or old is not None and record['kind']=='initial': raise ValueError('initial/final lifecycle invalid')
         counts[instance]=counts.get(instance,0)+1

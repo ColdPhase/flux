@@ -1,4 +1,4 @@
-import { FILE_LIMITS, PICTURE_BOUNDS, pictureBounds, type ThoughtImageType } from '@flux/contracts';
+import { FILE_LIMITS, PICTURE_BOUNDS, pictureBounds, type ImageType } from '@flux/contracts';
 
 /**
  * A picture from outside Flux, kept only as a picture (#1217, F-036 AG-8, C-59, #1343). The bytes are untrusted (a site an agent named, a
@@ -34,7 +34,7 @@ export const PICTURE_LIMITS = { bytes: FILE_LIMITS.wholeBytes, side: PICTURE_BOU
   scans: 100 } as const;
 
 export type PictureRefusal = 'not_picture' | 'svg' | 'too_large' | 'too_many_pixels' | 'broken';
-export type CleanPicture = { ok: true; type: ThoughtImageType; bytes: Uint8Array; width: number; height: number;
+export type CleanPicture = { ok: true; type: ImageType; bytes: Uint8Array; width: number; height: number;
   /** 1 for a still picture; more for an animation (a GIF's frames, an APNG's, an animated WebP's). */
   frames: number;
   /** A WebP whose one image is lossless: written again losslessly. */
@@ -358,7 +358,7 @@ function webp(b: Uint8Array): Walked {
 class TooManyPixels extends Error {}
 
 /** The type these bytes start with, or null. The same signatures as `imageTypeOf` of the contracts. */
-function signature(b: Uint8Array): ThoughtImageType | null {
+function signature(b: Uint8Array): ImageType | null {
   const starts = (...bytes: number[]) => bytes.every((value, index) => b[index] === value);
   if (b.length >= 8 && starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
   if (b.length >= 3 && starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
@@ -398,13 +398,13 @@ export function cleanPicture(input: Uint8Array, { side = PICTURE_LIMITS.side }: 
 }
 
 /** The extension a stored picture's name ends with. */
-export const PICTURE_EXTENSIONS: Readonly<Record<ThoughtImageType, string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+export const PICTURE_EXTENSIONS: Readonly<Record<ImageType, string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
 /**
  * The display name of a picture: the caption the agent gave, else the address's last path segment, with the extension of its real type.
  * Within the 200 characters of a file name, with no control or path characters (`displayName` checks it again).
  */
-export function pictureName(caption: string | null | undefined, address: string, type: ThoughtImageType): string {
+export function pictureName(caption: string | null | undefined, address: string, type: ImageType): string {
   const clean = (value: string) => [...value.normalize('NFC')].filter((char) => {
     const code = char.codePointAt(0)!;
     return code >= 32 && !(code >= 127 && code <= 159) && !/[/\\\u202a-\u202e\u2066-\u2069]/.test(char);

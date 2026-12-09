@@ -10,6 +10,7 @@ import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/per
 import { workUseCases } from '../../apps/server/src/work/adapters.js';
 import { personalRunWorkerUnitOfWork } from '../../apps/worker/src/personal-runs/adapters.js';
 import { db, pool } from './support/db.js';
+import { oldMap, oldThought } from './support/old-map.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, removeMember, workspace as createWorkspace, type Person } from './support/people.js';
 import { chooseModel, FAKE_PRICE, FakeConnections, FakeQueue } from './support/personal-runs.js';
 import { startPiRuntime, type PiRuntime } from './support/pi-runtime.js';
@@ -32,6 +33,7 @@ const runs = personalRunUseCases(db, { queue: queue.factory, connections, provid
 const TOKENS = {
   dm: `DM-SECRET-${randomUUID()}`,
   sketch: `PRIVATE-SKETCH-${randomUUID()}`,
+  spaceMap: `SPACE-MAP-${randomUUID()}`,
   otherProject: `OTHER-PROJECT-${randomUUID()}`,
 };
 
@@ -55,8 +57,6 @@ describe('personal assistant runs (#68, pi in the runtime on a scripted model: n
   let ws: Workspace; let lamp: Project; let other: Project;
   let thread: Conversation; let work: WorkItem;
   const agents: Record<string, string> = {};
-  let projectSketch: { id: string; thoughtId: string };
-  let privateSketch: { id: string; thoughtId: string };
   let answeredRunId = '';
   /** Everything pi's model was sent on the run AC-1 answers: the brief, the tools offered and what they returned. */
   let answeredInput = '';
@@ -105,10 +105,11 @@ describe('personal assistant runs (#68, pi in the runtime on a scripted model: n
     assert.ok(payroll.id);
     const dm = await post<{ id: string }>(hubert, `/api/v1/workspaces/${ws.id}/dms`, { participantIds: [kai.id] });
     await post(hubert, `/api/v1/dms/${dm.id}/messages`, { body: `Between us: ${TOKENS.dm}`, clientMessageId: randomUUID() });
-    const mine = await post<{ id: string }>(hubert, `/api/v1/workspaces/${ws.id}/sketches`, { title: 'My private map', scope: 'private' });
-    privateSketch = { id: mine.id, thoughtId: (await post<{ thought: { id: string } }>(hubert, `/api/v1/sketches/${mine.id}/thoughts`, { text: TOKENS.sketch, x: 0, y: 0 })).thought.id };
-    const shared = await post<{ id: string }>(kai, `/api/v1/workspaces/${ws.id}/sketches`, { title: 'Sensor options', scope: 'project', projectId: lamp.id });
-    projectSketch = { id: shared.id, thoughtId: (await post<{ thought: { id: string } }>(kai, `/api/v1/sketches/${shared.id}/thoughts`, { text: 'ToF sensor: swipe + hold', x: 10, y: 10 })).thought.id };
+    // Hubert's own map and a map of the space, kept from before C-75 (#1688) removed the map: no run reads either.
+    const mine = await oldMap({ workspaceId: ws.id, userId: hubert.id, title: 'My private map' });
+    await oldThought({ workspaceId: ws.id, sketchId: mine.id, userId: hubert.id, text: TOKENS.sketch });
+    const shared = await oldMap({ workspaceId: ws.id, userId: kai.id, title: 'Sensor options', projectId: lamp.id });
+    await oldThought({ workspaceId: ws.id, sketchId: shared.id, userId: kai.id, text: TOKENS.spaceMap });
 
     await enable(hubert, 'hubert', hubertConnection);
   });
@@ -233,26 +234,15 @@ describe('personal assistant runs (#68, pi in the runtime on a scripted model: n
     for (const source of answer.sources) {
       if (source.type === 'message') assert.ok(conversation.messages.some((message) => message.id === source.id), 'viewer can open the cited message');
       if (source.type === 'work') expectStatus(await viewer.browser.request('GET', `/api/v1/work/${source.id}`), 200, 'viewer opens the cited work');
-      if (source.type === 'thought') expectStatus(await viewer.browser.request('GET', `/api/v1/sketches/${source.sketchId}`), 200, 'viewer opens the cited map');
     }
 
-    // A thought on the owner's private map: the owner may open it, the agent never reads it. pi is told the thought by its ids and asks for the
-    // map with a Flux tool, which refuses it; the thought's words are never in what pi was given.
-    const privateRun = await runs.invoke(human(hubert), thread.id, { clientRunId: randomUUID(), kind: 'map_thought', prompt: 'Expand this', target: { type: 'thought', sketchId: privateSketch.id, thoughtId: privateSketch.thoughtId } });
-    pi.gateway.script([{ tool: 'mcp__flux__flux_get_map', args: { projectId: lamp.id, id: privateSketch.id } }, { text: 'I could not read that map.' }]);
-    assert.equal(await processor.process(privateRun.run.id), 'completed', JSON.stringify(pi.lastPi()));
-    assert.ok(pi.gateway.requests[0]!.prompt.includes(`thought ${privateSketch.thoughtId} on map ${privateSketch.id}`), 'the brief names the thought');
-    assert.equal(pi.gateway.requests[1]!.results.length, 1, 'the tool answered');
-    assert.equal(JSON.stringify(pi.gateway.requests).includes(TOKENS.sketch), false, 'the private map\'s words never reached pi');
-    assert.equal((await row(privateRun.run.id)).answer_body?.includes(TOKENS.sketch) ?? false, false);
-    await assert.rejects(runs.invoke(human(maurycy), thread.id, { clientRunId: randomUUID(), kind: 'map_thought', prompt: 'x', target: { type: 'thought', sketchId: privateSketch.id, thoughtId: privateSketch.thoughtId } }), { code: 'THOUGHT_NOT_FOUND' });
-
-    // The thought on a map of the space is the same, and pi reads its words.
-    const mapRun = await runs.invoke(human(hubert), thread.id, { clientRunId: randomUUID(), kind: 'map_thought', prompt: 'What next?', target: { type: 'thought', sketchId: projectSketch.id, thoughtId: projectSketch.thoughtId } });
-    pi.gateway.script([{ tool: 'mcp__flux__flux_get_map', args: { projectId: lamp.id, id: projectSketch.id } }, { text: 'Next, compare the ToF sensor.' }]);
-    assert.equal(await processor.process(mapRun.run.id), 'completed', JSON.stringify(pi.lastPi()));
-    assert.ok(pi.gateway.requests[0]!.prompt.includes(`thought ${projectSketch.thoughtId} on map ${projectSketch.id}`), 'the brief names the thought');
-    assert.match(pi.gateway.requests[1]!.results[0] ?? '', /ToF sensor: swipe \+ hold/);
+    // C-75 (#1688) removed the map: a question about a map thought is no longer asked, and one asked before is not tried again.
+    await assert.rejects(runs.invoke(human(hubert), thread.id, { clientRunId: randomUUID(), kind: 'map_thought', prompt: 'Expand this' } as never), { code: 'INVALID_INPUT' });
+    const earlier = await ask(hubert, 'What did the low-light test show?');
+    pi.gateway.script([{ text: 'The camera failed below 5 lux.' }]);
+    assert.equal(await processor.process(earlier.run.id), 'completed', JSON.stringify(pi.lastPi()));
+    await pool.query(`UPDATE personal_runs SET kind = 'map_thought' WHERE id = $1`, [earlier.run.id]);
+    await assert.rejects(runs.retry(human(hubert), earlier.run.id, { clientRunId: randomUUID() }), { code: 'ASSISTANT_RUN_NOT_RETRYABLE' });
   });
 
   test('AC-2: denied, stopped-before-read, refused-by-the-gateway and revoked runs cost zero; a retry key never charges twice; the key\'s daily budget pauses a request', async () => {

@@ -6,8 +6,9 @@ Hubert, 2026-11-20). It runs in the pinned Playwright image of the UI tests (doc
       python3 /check.py --origin http://127.0.0.1:<port> --account /state/account.json --state /state/journeys.json --shots /shots
 
 Signed in as the owner, at computer and phone width, it opens Home, the Inbox, the old thread, the old direct message, the old Wiki page,
-the old map and the space's tasks, and checks that each shows the old content it must show and no error page ("Something went wrong",
-"Page not found"), and that no page threw a script error. A screenshot of each lands in --shots. It writes nothing.
+an old map's address and the space's tasks, and checks that each shows the old content it must show and no error page ("Something went
+wrong", "Page not found"), and that no page threw a script error. The map was removed after v0.2.2 (C-75, #1688): its rows are kept, and its
+old address is the calm "not available" page with none of its thoughts on it. A screenshot of each lands in --shots. It writes nothing.
 """
 
 from __future__ import annotations
@@ -39,9 +40,11 @@ def main() -> int:
         ("files", f"/projects/{sid}/conversations/{s['files']['conversation']}", "skan-faktury.pdf"),
         ("dm", f"/dm/{s['dm']['id']}", f"journeydm{tag}"),
         ("wiki", f"/projects/{sid}/docs/{s['wiki']['id']}", s["wiki"]["title"]),
-        ("map", f"/projects/{sid}/map/{s['map']['id']}", "Seedlings"),
+        # Seeded only where the release had the map; its old address is the "not available" page now (C-75).
+        *([("map", f"/projects/{sid}/map/{s['map']['id']}", "This page doesn’t exist")] if s.get("map") else []),
         ("tasks", f"/projects/{sid}/tasks", f"journeytaskopen{tag}"),
     ]
+    absent = {"map": "Seedlings"}
     failures: list[str] = []
     args.shots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
@@ -73,6 +76,8 @@ def main() -> int:
                 shown = [e for e in ERRORS if e in body]
                 if shown:
                     problem = f"shows {shown!r}"
+                elif name in absent and absent[name] in body:
+                    problem = f"still shows {absent[name]!r}"
                 if len(script_errors) > before:
                     problem = (problem + "; " if problem else "") + f"script error {script_errors[before]!r}"
                 page.screenshot(path=str(args.shots / f"{label}-{name}.png"), full_page=False)

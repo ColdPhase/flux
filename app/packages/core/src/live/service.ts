@@ -32,7 +32,7 @@ export function liveUseCases(ports: LivePorts) {
     async start(principal: Principal, context: LiveContextRef, clientSessionId: string): Promise<LiveSession> {
       human(principal);
       if (!context || !(LIVE_CONTEXT_TYPES as readonly string[]).includes(context.type))
-        throw new InvalidInputError('context must name a space, conversation, work item, project sketch or wiki doc');
+        throw new InvalidInputError('context must name a space, conversation, work item or wiki doc');
       uuid(context.id, 'context.id');
       uuid(clientSessionId, 'clientSessionId');
       const { projectId } = await ports.access.resolveContext(principal, context);
@@ -98,13 +98,9 @@ export function liveUseCases(ports: LivePorts) {
       const session = await current(principal, sessionId);
       if (session.state !== 'available') throw new RuleViolationError('This session has ended', 'LIVE_SESSION_ENDED');
       uuid(clientEventId, 'clientEventId');
-      if (!ref || !['message', 'material', 'work', 'sketch'].includes(ref.type) || !Number.isInteger(ref.version) || ref.version < 1)
+      if (!ref || !['message', 'material', 'work'].includes(ref.type) || !Number.isInteger(ref.version) || ref.version < 1)
         throw new InvalidInputError('ref must name a versioned Flux object');
       uuid(ref.id, 'ref.id');
-      if (ref.type === 'sketch' && (ref.selectedThoughtIds?.length ?? 0) > 100)
-        throw new InvalidInputError('A presentation may select at most 100 thoughts');
-      if (ref.type === 'sketch' && ref.selectedThoughtIds)
-        for (const thoughtId of ref.selectedThoughtIds) uuid(thoughtId, 'selectedThoughtIds[]');
       const section = (ref as { section?: unknown }).section;
       if (section !== undefined && (ref.type !== 'material' || !Number.isInteger(section) || (section as number) < 0 || (section as number) > LIVE_SECTION_MAX))
         throw new InvalidInputError('section names a heading of a Wiki page');

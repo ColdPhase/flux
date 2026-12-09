@@ -85,8 +85,8 @@ class AssistantChanges(unittest.TestCase):
         return change
 
     def deletion(self) -> dict:
-        return self.change(operation="map.thought.delete", objectType="thought", objectTitle="Old lux idea", waitReason="removal",
-                           phrase="remove thought", verb="Remove", line="Deleting always waits for your OK.", done="removed thought Old lux idea")
+        return self.change(operation="doc.delete", objectType="doc", objectTitle="Old lux idea", waitReason="removal",
+                           phrase="delete page", verb="Delete", line="Deleting always waits for your OK.", done="deleted the Wiki page Old lux idea")
 
     def proposal(self, title: str, name: str) -> dict:
         # A task for another person waits only under Ask me first (founder decision #1656): it is made at once otherwise.
@@ -152,15 +152,15 @@ class AssistantChanges(unittest.TestCase):
         self.stub_changes(page, [kept, deleted], calls)
         self.open_conversation(page)
         card = page.locator(f'[data-change="{kept["id"]}"]')
-        expect(card).to_contain_text("Assistant wants to delete the thought Old lux idea")
+        expect(card).to_contain_text("Assistant wants to delete the page Old lux idea")
         expect(card).to_contain_text("Deleting always waits for your OK.")
         expect(card.get_by_role("button", name="Approve")).to_have_count(0)
         shot(page, "assistant-changes-1440-light-delete")
         card.get_by_role("button", name="Keep", exact=True).click()
-        expect(page.locator(".assistant-waiting__done")).to_contain_text("Kept: remove thought Old lux idea")
+        expect(page.locator(".assistant-waiting__done")).to_contain_text("Kept: delete page Old lux idea")
         expect(card).to_have_count(0)
         page.locator(f'[data-change="{deleted["id"]}"]').get_by_role("button", name="Delete", exact=True).click()
-        expect(page.locator(".assistant-message__line")).to_contain_text("Removed thought Old lux idea")
+        expect(page.locator(".assistant-message__line")).to_contain_text("Deleted the Wiki page Old lux idea")
         self.assertEqual([call[1] for call in calls], ["skip", "apply"])
         self.no_horizontal_scroll(page)
 
@@ -222,13 +222,13 @@ class AssistantChanges(unittest.TestCase):
 
     def test_06_inbox_shows_one_item_per_run_with_approve_all_and_open(self) -> None:
         page = self.page()
-        changes = [{"id": str(uuid.uuid4()), "version": 1, "phrase": "remove thought", "verb": "Remove", "objectTitle": "Old notes", "line": "Deleting always waits for your OK.", "waitReason": "removal", "forPerson": None},
+        changes = [{"id": str(uuid.uuid4()), "version": 1, "phrase": "delete page", "verb": "Delete", "objectTitle": "Old notes", "line": "Deleting always waits for your OK.", "waitReason": "removal", "forPerson": None},
                    {"id": str(uuid.uuid4()), "version": 1, "phrase": "add task", "verb": "Add", "objectTitle": "Order 20 soil sensors", "line": "Tasks for other people wait for your OK.", "waitReason": "others", "forPerson": {"id": "jonas", "name": "Jonas"}},
                    {"id": str(uuid.uuid4()), "version": 1, "phrase": "add task", "verb": "Add", "objectTitle": "Re-check the south barrel wiring", "line": "Tasks for other people wait for your OK.", "waitReason": "others", "forPerson": {"id": "maja", "name": "Maja"}}]
-        item = {"key": f"assistant:{self.ids['run']}", "kind": "question", "title": "3 things wait for you", "detail": "remove 1 thought, add 2 tasks",
+        item = {"key": f"assistant:{self.ids['run']}", "kind": "question", "title": "3 things wait for you", "detail": "delete 1 page, add 2 tasks",
                 "project": {"id": self.ids["project"], "name": "Gesture lamp"}, "from": None, "at": NOW,
                 "url": f"/projects/{self.ids['project']}/conversations/{self.ids['conversation']}", "decision": None, "blocked": None, "reason": "question",
-                "snoozeTask": None, "assistantChanges": {"runId": self.ids["run"], "agentName": "Assistant", "summary": "remove 1 thought, add 2 tasks", "changes": changes}}
+                "snoozeTask": None, "assistantChanges": {"runId": self.ids["run"], "agentName": "Assistant", "summary": "delete 1 page, add 2 tasks", "changes": changes}}
         queue = {"items": [item], "count": 1, "later": 0, "doneToday": 0}
         applied: list[str] = []
         page.route(re.compile(r".*/api/v1/needs-you(\?.*)?$"), lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(queue)))
@@ -250,7 +250,7 @@ class AssistantChanges(unittest.TestCase):
         expect(card.get_by_role("button", name="Open", exact=True)).to_be_visible()
         shot(page, "assistant-changes-1440-light-inbox")
         card.get_by_role("button", name="Approve all", exact=True).click()
-        expect(page.get_by_text("Approved: remove 1 thought, add 2 tasks")).to_be_visible()
+        expect(page.get_by_text("Approved: delete 1 page, add 2 tasks")).to_be_visible()
         self.assertEqual(len(applied), 1)
 
     def test_06b_the_notification_of_an_agent_waiting_opens_its_card(self) -> None:
@@ -291,7 +291,7 @@ class AssistantChanges(unittest.TestCase):
             self.stub_changes(page, [self.deletion(), self.proposal("Order 20 soil sensors", "Jonas")], [])
             self.open_conversation(page)
             card = page.locator(".assistant-waiting__card").first
-            expect(card).to_contain_text("Assistant wants to delete the thought")
+            expect(card).to_contain_text("Assistant wants to delete the page")
             card.scroll_into_view_if_needed()
             for name in ("Delete", "Keep"):
                 box = card.get_by_role("button", name=name, exact=True).bounding_box()

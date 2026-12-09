@@ -8,10 +8,10 @@ import { PRESS_ID, duration, motionAllowed, token } from './motion';
  * with a control's own `transform` (a swipe's offset, a centring translate). Reduced motion zeroes --dur-1 and sets --press to 1:
  * nothing runs.
  *
- * It takes a real button, not a disabled one, and not what opts out with `data-no-press` (a drag handle, the map's own nodes).
+ * It takes a real button, not a disabled one, and not what opts out with `data-no-press` (a drag handle).
  */
 const PRESSABLE = 'button, [role="button"]';
-const SKIP = ':disabled, [aria-disabled="true"], [data-no-press], [data-no-press] *, .ui-vh, .sk-plane *';
+const SKIP = ':disabled, [aria-disabled="true"], [data-no-press], [data-no-press] *, .ui-vh';
 /** The longest side of a control that may scale, in px (proposed in docs/design/motion.md; rows and cards are larger or never scale at all). */
 const SMALL = 64;
 

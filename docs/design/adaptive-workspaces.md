@@ -2,8 +2,8 @@
 
 **Final design, F-026 (2026-10-07):** apply this whole contract to the
 [final design](final/README.md): its computer layout (sidebar, collapsed rail, one detail
-panel) and its phone layout (tab bar, sheets) are the two drawn ends, and the five views
-Conversation/Map/Tasks/Wiki/Agents adapt between them. Include Hubert's two agents plus
+panel) and its phone layout (tab bar, sheets) are the two drawn ends, and the views
+Conversation/Tasks/Wiki/Agents adapt between them (the Map was removed on 2026-12-08, C-75). Include Hubert's two agents plus
 Marek's one, optional related task/source/PR context on wide panes, and a phone composition
 that preserves usable stream/composer height. Consolidate repeated header/identity details
 rather than shrinking text.
@@ -69,10 +69,8 @@ bounded interaction contract before extending scope.
   side-by-side and overlaid/full-surface modes. Restore the active context when
   space returns, respecting a person's explicit close/pin choice. Keep focus on
   the editing field or a logical visible replacement; no hidden focus target.
-- Preserve the meaningful map center/selection when the viewport changes; do not
-  auto-fit or relayout the graph on every resize. A map is one plane on every device (C-67, #1553): a narrow pane or a phone pans
-  and zooms that plane, never a second layout of it, and a map opens where the person left it on that device. Lists keep the same hierarchy
-  and selected item even if indentation or available metadata changes.
+- Lists keep the same hierarchy and selected item when the viewport changes, even if indentation or available metadata
+  changes. (The map's camera rule, C-67, went with the map on 2026-12-08, C-75 #1688.)
 - Opening/closing context, resizing and navigating do not submit input, change
   read/acknowledgment semantics, invoke an agent or restart media. Keep #133's
   explicit snapshot acknowledgment and #134's personal outline semantics.
@@ -208,13 +206,13 @@ fails it once it stops missing), and
 | `layoutRequests` | API reads one layout switch causes, count | 3 | 3 | 2 | 3 |
 | `heapGrowthMB` | JavaScript heap growth after a forced collection over one segment of a profile (a ceiling, not a p95), MB | 20 | 20 | 4.9 | 5.8 |
 | `listScroll` | a wheel over a long list (the Tasks board or list pane, the conversation stream) to the frame after it moved, ms | 100 | 200 | 59 | 65 |
-| `mapPan` | a wheel over the map to the frame after its view moved, ms | 100 | 200 | 78 | 78 |
-| `mapZoom` | a zoom (Ctrl+wheel on the computer, the zoom control in the phone's Map options sheet) to the frame after the map took its new scale, ms | 100 | 200 | 75 | 65 |
-| `scrollGap` | worst gap between two frames from a list, pan or zoom input to its paint, ms | 50 | 100 | 17 | 17 |
+| `scrollGap` | worst gap between two frames from a list input to its paint, ms | 50 | 100 | 17 | 17 |
 
 "Measured" is the worst p95 of the full runs of the harness on 2026-10-29: three for the first seven rows (the
 third, 1011 s, ran with these budgets and met every one but the frame gap that #716 closed), two for the request count and heap, which
 were added after the first. The summary is in [the closeout report](../development/evidence/151-155-closeout/README.md).
+**2026-12-08 (C-75, #1688):** the `mapPan` and `mapZoom` rows (100/200 ms each, measured 78/78 and 75/65) were removed
+with the map; the harness no longer measures a map. The rest of this paragraph describes the 2026-10-30 runs as they were.
 The last four rows were added on 2026-10-30 (#151 AC-4) before any optimisation for them and measured at full size
 (at least 200 inputs over at least 60 s after 30 warm-ups per distribution; the computer's distributions in two runs), by
 `motion_performance.MotionPerformance.test_map_and_list_latency_budgets` on branch `claude-hubert/151-finish`, on the same
@@ -270,14 +268,6 @@ view change or a resize is this page's inference.
   100/200 ms). It is measured here on this dataset's two long lists: the Tasks pane (40 tasks: a board on the computer, the
   list on the phone) and the 60-root conversation stream, each scrolled from its middle by alternating ±180 px wheels, so no
   sample lands on an end (an input that moves nothing times out and fails the run).
-- `mapPan` (added 2026-10-30): a wheel over the map is the same input to the same kind of paint as a list scroll (the map's
-  canvas is a native scroller), so it takes the inherited list budget, 100/200 ms, not a looser one. Measured on a 60-thought
-  linked map (a 10 × 6 grid, wider and taller than the computer's window) from its middle, down and up, and on the computer
-  also left and right.
-- `mapZoom` (added 2026-10-30): RAIL's 100 ms response for a direct manipulation on the computer, and the kickoff's
-  doubling for the 4× throttled phone (200 ms). The computer zooms by Ctrl+wheel (a trackpad pinch arrives the same way);
-  the phone by the zoom buttons of its Map options sheet, because a two-finger pinch has no trusted start event the page can
-  time from.
 - `scrollGap` (added 2026-10-30): the same 50/100 ms as `frameGap` (MDN's long task and RAIL's 100 ms), from the input to its
   paint.
 - `heapGrowthMB` (new): a leak ceiling, not a bound a user feels: about 3.5× the measured 5 to 6 MB over roughly 900 actions,

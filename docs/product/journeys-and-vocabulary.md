@@ -24,7 +24,9 @@ This is a synthetic scenario. No customer interview, comparative trial, running 
 **Note, 2026-11-03 ([F-036 to F-038](decisions.md#f-036-to-f-038-the-v02-direction-2026-11-03)):**
 the terms in this section and the journeys below are the 2026-09 and 2026-10 journey wording.
 On screen, Project is now Space, Sketch is a Thought on a Map, Result is no longer an object, and
-AI helpers are agents. The words people read are in [Words on screen](#words-on-screen-cw-7-2026-10-31-updated-by-f-038-2026-11-03).
+AI helpers are agents. **Since 2026-12-08 ([C-75](decisions.md), [#1688](https://github.com/ColdPhase/flux/issues/1688)) the map is
+removed for now:** no Map, My map or Thought is on screen, and journeys 1 and 2 below run through a conversation, tasks and the Wiki
+instead of a sketch. The words people read are in [Words on screen](#words-on-screen-cw-7-2026-10-31-updated-by-f-038-2026-11-03).
 
 These terms are provisional until #8 and #13 settle the segment and domain boundaries. A participant should be able to use them without knowing a storage model.
 
@@ -58,13 +60,15 @@ noun per object, and its state words only after it.
 **Updated 2026-11-03 by [F-038](decisions.md#f-038--a-simpler-flux) and
 [F-037](decisions.md#f-037--one-flux-per-company-with-spaces)** (Hubert, @PelikanFix16). The table
 is the v0.2 vocabulary; it replaces the CW-7 words Sketchbook, Sketch, Result, Wiki
-draft/published and Project, and "Together":
+draft/published and Project, and "Together". **Updated 2026-12-08 by [C-75](decisions.md):** Thought, Map and My map are not on
+screen while the map is removed; their rows stay for its return. A thought an old message or task names is shown as its words, in
+plain text, with no other name:
 
 | Object | The word on screen | State words | Not used for it |
 | --- | --- | --- | --- |
-| An idea | **Thought** | — | note, sketch, draft |
-| A canvas of thoughts | **Map** (the view; "map" in a sentence: "New map", "Add to map", "On the map") | — | sketch, Sketches, Project map |
-| A person's private canvas | **My map** (replaces the Sketchbook) | — | Sketchbook, Sketch, DM Sketches |
+| An idea | **Thought** (not on screen while C-75 stands) | — | note, sketch, draft |
+| A canvas of thoughts | **Map** (not on screen while C-75 stands; when it returns: the view, and "map" in a sentence) | — | sketch, Sketches, Project map |
+| A person's private canvas | **My map** (replaces the Sketchbook; not on screen while C-75 stands) | — | Sketchbook, Sketch, DM Sketches |
 | Wiki page | **Wiki page** (the place is **the Wiki**; pages are in the title switcher) | none: versions are saved automatically | doc, Docs, draft, published |
 | Task | **task** | To do, Doing, Blocked, Done | work, Work, Not pursued (a Done task with a "dropped" note) |
 | Decision | **decision** | accepted, proposed, replaced | rule, current rule, earlier rule |
@@ -73,8 +77,8 @@ draft/published and Project, and "Together":
 | A live conversation | **Call** (replaces Together) | — | Together |
 | An AI helper | **agent** (the first is Assistant; there is no separate assistant concept) | — | assistant as a different thing |
 
-The personal place in the sidebar is **My map**, and a note becomes a thought on it. Sketch, the DM
-Sketches tab, Drafts and Notes go (#866). Storage names (`sketch`, `work`, `doc`, `project`), API
+The personal place in the sidebar was **My map**, where a note became a thought, until C-75 removed the map for now; the sidebar's places
+are Home, Inbox and My tasks. Sketch, the DM Sketches tab, Drafts and Notes go (#866). Storage names (`sketch`, `work`, `doc`, `project`), API
 fields and agent operations keep their technical names; only what people read changes.
 
 ## Synthetic scenario and source records
@@ -140,6 +144,9 @@ These three synthetic scenarios are the later founder's current acceptance
 direction, tracked by [#44](https://github.com/ColdPhase/flux/issues/44).
 They extend rather than erase Tide's provenance and revocation checks. Their
 objects and UI routes are **specified**, not implemented or device-verified.
+
+(Since C-75 the sketch in journeys 1 and 2 is not on screen: the selected messages start the space's conversation, the related ideas are
+tasks made from messages with **+ From a message**, and the reasoning is kept on a Wiki page.)
 
 1. **Lamp idea → collaboration.** Two people discuss a gesture-controlled lamp
    in a DM. They select only the camera/sensor/privacy messages needed to seed a

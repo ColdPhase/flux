@@ -27,12 +27,11 @@ test('durable command normalization is deterministic and rejects ambiguous, wild
 test('canonical postcondition registry rejects missing, duplicate, malformed or cross-operation evidence', () => {
   const id = randomUUID();
   validateAgentPostconditions('work.update', [{ kind: 'work', id, version: 2 }]);
-  const checkpoint = { kind: 'map_checkpoint', id, updatedAt: new Date().toISOString() };
-  validateAgentPostconditions('map.positions.update', [checkpoint]);
   for (const value of [null, [], [null], [{ kind: 'work', id, version: 0 }], [{ kind: 'work', id, version: 2, arbitrary: true }],
     [{ kind: 'message', id }], [{ kind: 'work', id, version: 2 }, { kind: 'work', id, version: 2 }]])
     assert.throws(() => validateAgentPostconditions('work.update', value), (error: unknown) => error instanceof DomainError && error.code === 'COMMAND_POSTSTATE_INVALID');
-  assert.throws(() => validateAgentPostconditions('map.thought.update', [checkpoint]), { code: 'COMMAND_POSTSTATE_INVALID' });
+  // C-75 (#1688): a map's checkpoint is no evidence any operation gives now.
+  assert.throws(() => validateAgentPostconditions('work.update', [{ kind: 'map_checkpoint', id, updatedAt: new Date().toISOString() }]), { code: 'COMMAND_POSTSTATE_INVALID' });
 });
 
 test('claim conditions retain actual role/state/session and allow historical expired lease observation only as post-state', () => {
@@ -51,19 +50,12 @@ test('every operation has a registered postcondition entry; an incomplete sample
   const uuid = () => randomUUID();
   const claim = (): AgentPostcondition => ({ kind: 'cowork.claim_state', workspaceId: uuid(), projectId: uuid(), connectionId: uuid(),
     unitId: uuid(), role: 'execute', version: 1, generation: 0, state: 'pending', leaseId: null, leaseSessionId: null, leaseExpiresAt: null, checkpointId: null });
-  const at = new Date().toISOString();
   // A Record over AgentOperation: adding an operation without a fixture here is a compile error, and a fixture the core
   // POSTCONDITIONS registry does not accept for that operation fails below.
   const samples: Record<AgentOperation, AgentPostcondition[]> = {
     'work.create': [{ kind: 'work', id: uuid(), version: 1 }], 'work.update': [{ kind: 'work', id: uuid(), version: 2 }],
     'work.creation.revert': [{ kind: 'work', id: uuid(), version: 2 }],
     'decision.propose': [{ kind: 'decision', id: uuid(), version: 1 }],
-    'map.create': [{ kind: 'map', id: uuid(), version: 1 }], 'map.rename': [{ kind: 'map', id: uuid(), version: 2 }],
-    'map.thought.create': [{ kind: 'thought', id: uuid(), version: 1 }, { kind: 'map_checkpoint', id: uuid(), updatedAt: at }],
-    'map.thought.update': [{ kind: 'thought', id: uuid(), version: 2 }, { kind: 'map_checkpoint', id: uuid(), updatedAt: at }],
-    'map.thought.delete': [{ kind: 'map_checkpoint', id: uuid(), updatedAt: at }],
-    'map.positions.update': [{ kind: 'thought', id: uuid(), version: 2 }, { kind: 'map_checkpoint', id: uuid(), updatedAt: at }],
-    'map.link.create': [{ kind: 'map_checkpoint', id: uuid(), updatedAt: at }], 'map.link.delete': [{ kind: 'map_checkpoint', id: uuid(), updatedAt: at }],
     'doc.create': [{ kind: 'doc', id: uuid(), version: 1 }], 'doc.update': [{ kind: 'doc', id: uuid(), version: 2 }],
     'doc.delete': [{ kind: 'doc_removed', id: uuid() }],
     'conversation.create': [{ kind: 'message', id: uuid() }], 'conversation.reply': [{ kind: 'message', id: uuid() }],

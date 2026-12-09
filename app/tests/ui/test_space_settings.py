@@ -682,13 +682,13 @@ class SpaceSettings(unittest.TestCase):
 
     def test_09_a_person_removed_from_a_space_is_told_at_once_and_back_into_it_says_so(self) -> None:
         """#862 (#592, FT-8): the removal reaches the removed person's open tab, by the space's id alone. The space leaves their sidebar
-        at once, and Back into its Map or Tasks reads again instead of showing what the tab had kept: "That space is no longer available to you."."""
+        at once, and Back into its Wiki or Tasks reads again instead of showing what the tab had kept: "That space is no longer available to you."."""
         self.ensure_world()
         ada = self.page("ada")
         space = self.api(ada, "POST", f"/api/v1/workspaces/{self.ids['workspace']}/projects", {"name": "Glaze recipes", "visibility": "restricted", "people": [self.ids["lee"]]}, status=201)
         pid = space["id"]
         self.api(ada, "POST", f"/api/v1/projects/{pid}/conversations", {"body": "Cone 6 test tiles on Friday", "clientMessageId": str(uuid.uuid4())}, status=201)
-        for view in ("Map", "Tasks"):
+        for view, path in (("Wiki", "docs"), ("Tasks", "tasks")):
             with self.subTest(view=view):
                 lee = self.page("lee")
                 lee.goto("/")
@@ -696,7 +696,7 @@ class SpaceSettings(unittest.TestCase):
                 spaces.get_by_role("link", name=re.compile("^Glaze recipes")).click()
                 expect(lee.get_by_text("Cone 6 test tiles on Friday").first).to_be_visible()
                 view_tab(lee, view)
-                expect(lee).to_have_url(re.compile(rf"/projects/{pid}/{view.lower()}"))
+                expect(lee).to_have_url(re.compile(rf"/projects/{pid}/{path}"))
                 lee.get_by_role("navigation", name="Places").get_by_role("link", name="Home", exact=True).click()
                 expect(lee.get_by_role("heading", level=1, name="Home")).to_be_visible()
                 grants = self.api(ada, "GET", f"/api/v1/projects/{pid}/grants")
@@ -713,8 +713,8 @@ class SpaceSettings(unittest.TestCase):
 
 
     def test_10_removed_from_the_company_back_into_a_space_says_so_and_removed_inside_lands_calmly(self) -> None:
-        """#862: entering a space reads the space itself, so Back into its Map after removal from the company lands on the project list with
-        one line (#592), not on what the tab had kept. Someone removed from a space while on its Map lands there too."""
+        """#862: entering a space reads the space itself, so Back into its Tasks after removal from the company lands on the project list with
+        one line (#592), not on what the tab had kept. Someone removed from a space while on its Tasks lands there too."""
         self.ensure_world()
         ada = self.page("ada")
         email = f"max.spaceset+{STAMP}@example.test"
@@ -725,21 +725,21 @@ class SpaceSettings(unittest.TestCase):
         pid = space["id"]
         self.api(ada, "POST", f"/api/v1/projects/{pid}/conversations", {"body": "Bisque firing at 950", "clientMessageId": str(uuid.uuid4())}, status=201)
 
-        def open_map(page: Page) -> None:
+        def open_tasks(page: Page) -> None:
             page.goto("/")
             page.get_by_role("navigation", name="Spaces").get_by_role("link", name=re.compile("^Kiln log")).click()
             expect(page.get_by_text("Bisque firing at 950").first).to_be_visible()
-            view_tab(page, "Map")
-            expect(page).to_have_url(re.compile(rf"/projects/{pid}/map"))
+            view_tab(page, "Tasks")
+            expect(page).to_have_url(re.compile(rf"/projects/{pid}/tasks"))
 
         def lands_calmly(page: Page) -> None:
             expect(page.get_by_text("That space is no longer available to you.", exact=True)).to_be_visible()
             expect(page).to_have_url(re.compile(r"/projects$"))
             expect(page.get_by_text("This place isn’t available")).to_have_count(0)
 
-        # Removed from the space while its Map is open: the calm landing, not the error page.
+        # Removed from the space while its Tasks is open: the calm landing, not the error page.
         inside = self.page("max")
-        open_map(inside)
+        open_tasks(inside)
         grant = next(g for g in self.api(ada, "GET", f"/api/v1/projects/{pid}/grants") if g["principal"]["id"] == max_id)
         removed = ada.request.delete(f"{ORIGIN}/api/v1/projects/{pid}/grants/{grant['id']}", headers={"origin": ORIGIN})
         self.assertEqual(removed.status, 204, removed.text())
@@ -749,9 +749,9 @@ class SpaceSettings(unittest.TestCase):
         expect(inside.get_by_role("navigation", name="Spaces").get_by_text("Kiln log")).to_have_count(0)
         self.api(ada, "POST", f"/api/v1/projects/{pid}/grants", {"principal": {"kind": "human", "id": max_id}, "role": "contributor"}, status=201)
 
-        # Removed from the company while on Home: Back into the Map reads the space and says so.
+        # Removed from the company while on Home: Back into Tasks reads the space and says so.
         max_page = self.page("max")
-        open_map(max_page)
+        open_tasks(max_page)
         max_page.get_by_role("navigation", name="Places").get_by_role("link", name="Home", exact=True).click()
         expect(max_page.get_by_role("heading", level=1, name="Home")).to_be_visible()
         gone = ada.request.delete(f"{ORIGIN}/api/v1/workspaces/{self.ids['workspace']}/members/{max_id}", headers={"origin": ORIGIN})
@@ -787,8 +787,8 @@ class SpaceSettings(unittest.TestCase):
         expect(noa.get_by_text("Clay order arrives Tuesday").first).to_be_visible()
         view_tab(noa, "Tasks")
         expect(noa).to_have_url(re.compile(rf"/projects/{pid}/tasks"))
-        view_tab(noa, "Map")
-        expect(noa).to_have_url(re.compile(rf"/projects/{pid}/map"))
+        view_tab(noa, "Conversation")
+        expect(noa).to_have_url(re.compile(rf"/projects/{pid}$"))
         gone = ada.request.delete(f"{ORIGIN}/api/v1/workspaces/{self.ids['workspace']}/members/{noa_id}", headers={"origin": ORIGIN})
         self.assertEqual(gone.status, 204, gone.text())
         # Told at once: the open view lands calmly, and the space leaves the lists.

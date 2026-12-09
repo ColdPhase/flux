@@ -66,10 +66,6 @@ before(async () => {
   const decision = await post(ada, `/api/v1/projects/${project.id}/decisions`, { title: `${canary} decision`, rationale: 'why' }, 201);
   const task = await post(ada, `/api/v1/projects/${project.id}/work`, { title: `${canary} task`, outcome: 'done', criteria: ['one'] }, 201);
   const doc = await post(ada, `/api/v1/projects/${project.id}/docs`, { title: `${canary} doc`, body: 'body' }, 201);
-  const sketch = await post(ada, `/api/v1/workspaces/${A}/sketches`, { title: `${canary} map`, scope: 'project', projectId: project.id }, 201);
-  const one = await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: `${canary} thought`, x: 0, y: 0 }, 201);
-  const two = await post(ada, `/api/v1/sketches/${sketch.id}/thoughts`, { text: 'two', x: 200, y: 0 }, 201);
-  const link = await post(ada, `/api/v1/sketches/${sketch.id}/links`, { fromId: (one.thought as { id: string }).id, toId: (two.thought as { id: string }).id, label: 'label' }, 201);
   const upload = await fetch(new URL(`/api/v1/projects/${project.id}/files?uploadId=${randomUUID()}&name=${encodeURIComponent(`${canary}.txt`)}`, ada.browser.base), {
     method: 'POST', headers: { 'content-type': 'application/octet-stream', cookie: ada.browser.cookieHeader(), origin: ada.browser.defaultOrigin }, body: Buffer.from(`bytes ${canary}`) });
   assert.equal(upload.status, 201, await upload.clone().text());
@@ -84,8 +80,7 @@ before(async () => {
     workspaceId: A, workspace: A, projectId: project.id, projectIds: project.id, conversationId: String(conversation.id), dmId: String(dm.id),
     rootId: String((dmMessage as { id?: string }).id ?? (dmMessage.message as { id: string }).id), messageId: String((conversation.messages as { id: string }[])[0]!.id),
     decisionId: String(decision.id), workId: String(task.id), taskId: String(task.id),
-    docId: String(doc.id), materialId: String(doc.id), sketchId: String(sketch.id), thoughtId: String((one.thought as { id: string }).id),
-    linkId: String((link.link as { id?: string } | undefined)?.id ?? link.id), fileId: file.id, userId: ben.id, version: '1', kind: 'decision',
+    docId: String(doc.id), materialId: String(doc.id), fileId: file.id, userId: ben.id, version: '1', kind: 'decision',
     notification, grantId: randomUUID(), key: `note:${notification}`,
   });
   // A second encrypted space with nothing in it: its lists must answer 423 too, not an empty page.
@@ -138,9 +133,8 @@ const upgrade = (who: Person, path: string) => new Promise<number>((resolve) => 
 });
 
 describe('F-030 AC-6: every route, called with a locked workspace\'s objects (S2a-2c-4)', () => {
-  test('WebSocket upgrades: the live rooms of a locked workspace\'s doc and map answer 423 (#655 integrated review P3)', async () => {
+  test('WebSocket upgrades: the live room of a locked workspace\'s doc answers 423 (#655 integrated review P3)', async () => {
     assert.equal(await upgrade(ada, `/api/v1/editing?kind=wiki&id=${objects.docId}`), 423, 'live Wiki room');
-    assert.equal(await upgrade(ada, `/api/v1/editing?kind=map&id=${objects.sketchId}`), 423, 'live map room');
     // The event stream and the typing channel name no object of a workspace when they open (their frames are
     // content-free for an encrypted workspace); live media (/media/*) is not configured on the test server.
   });

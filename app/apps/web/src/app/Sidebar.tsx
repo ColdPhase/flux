@@ -10,7 +10,6 @@ import { useMarkAllRead } from './markAllRead';
 import { spaceRowLabel, useOrderedProjects, useSpaceMoves } from './spaceOrder';
 import type { MyAgent } from '@flux/contracts';
 import { type DirectMessageSummary, type ProjectSummary, type WorkspaceSummary, useShellData } from './data';
-import { placeOf } from './place';
 import { UserMenu } from './UserMenu';
 import { useShellActions } from './shellContext';
 import { WorkingAgent } from './WorkingAgent';
@@ -24,7 +23,7 @@ import { lockedLine, useEncryptedWorkspaceIds, useLockedPlace, useLockedWorkspac
 import '../encryption/waiting.css';
 import { usePlaceMutes } from '../notifications/mutes';
 import { isTyping } from '../ui/keys';
-import { startsConversations } from '../people/api';
+import { startsConversations, startsSpaces } from '../people/api';
 
 export interface SidebarProps {
   workspace: WorkspaceSummary | null;
@@ -85,8 +84,8 @@ function useCurrentInView(ref: RefObject<HTMLElement | null>, key: string, deps:
 }
 
 /**
- * The sidebar (F-026 §4, F-037): the logo and the collapse control; New (C) and Search (⌘K); Home, Inbox, My tasks
- * and My map; Spaces, one flat list of the spaces the person was added to; then Messages; the working agent with Stop;
+ * The sidebar (F-026 §4, F-037): the logo and the collapse control; New (C) and Search (⌘K); Home, Inbox and
+ * My tasks; Spaces, one flat list of the spaces the person was added to; then Messages; the working agent with Stop;
  * the account and Settings. Collapsed, it is the 64px rail of icons. A space has one conversation (UI116-1): its roots
  * and threads live in its Conversation view, not in this list. A space never reveals another's contents.
  */
@@ -99,7 +98,6 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
   const encrypted = (project: ProjectSummary) => !!project.workspaceId && encryptedIn.has(project.workspaceId);
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const location = useLocation();
-  const place = placeOf(location.pathname);
   const projectId = location.pathname.match(/^\/projects\/([^/]+)/)?.[1];
   const lockedHere = useLockedPlace();
   const lockedOpen = (workspaceId: string) => location.pathname.startsWith(`/spaces/${workspaceId}`) || lockedHere === workspaceId;
@@ -114,12 +112,13 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
   const shell = useShellData();
   // Someone in no company (removed, or not invited yet) can make nothing here (personas-30): no New, no C, no New message.
   const company = !!shell.workspace;
+  // Nor can a guest who is in no space yet: everything New makes lives in a space, and a guest starts none (C-75).
+  const creates = company && (startsSpaces(shell.workspace) || shell.projects.length > 0);
   const starts = company && startsConversations(shell.workspace);
   const needing = useNeedsYouSpaces(shell.me.user.id);
   // A call is on in the space (F-041): the call glyph after its name, before the muted mark and the unread mark.
   const calls = useLiveSpaces();
   const navigate = onClose ? () => onClose() : undefined;
-  const sketchbook = place === 'home' && /^\/map(\/|$)/.test(location.pathname);
   // Home is current only on Home (#763 NV-1): a page reached from it (the Wiki, New space, a missing page) is no place
   // of the sidebar, so nothing is marked current there.
   const home = location.pathname === '/';
@@ -183,7 +182,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
     // "C" opens New from anywhere outside a field or dialog (F-026 §4 keyboard); the drawer has its own.
     if (onClose) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (!company || event.key.toLowerCase() !== 'c' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      if (!creates || event.key.toLowerCase() !== 'c' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       // A menu that is open (Status, a message's ⋯) has the keys: C never opens New over it.
       if (isTyping(target) || target?.closest('[role="dialog"], [role="menu"]') || document.querySelector('[role="menu"]:not([inert])')) return;
@@ -192,7 +191,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [company, onClose, openCreate, projectId]);
+  }, [creates, onClose, openCreate, projectId]);
   const onNew = () => openCreate(projectId ? { projectId } : {});
   // The arrow keys move between the sidebar's rows (F-026 §4); Enter or a click arrives in the place.
   const onRowKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -212,7 +211,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
       <div className="side side--rail" onKeyDown={onRowKeys}>
         {/* The toggle is in the top row, where the expanded sidebar's collapse control is (S1, Spokój anchors). */}
         <IconButton icon="sidebar" label="Expand sidebar" aria-keyshortcuts="[" className="side__toggle" data-tip-side="end" onClick={onToggleCollapsed} />
-        {company ? <NewMenu compact onNew={onNew} /> : null}
+        {creates ? <NewMenu compact onNew={onNew} /> : null}
         {/* Search stays beside New, outside the band that scrolls: on a short window (200 % zoom) it was half under New, cut by the band's
             edge as the band brought the open space into view (personas-33/34). */}
         <button type="button" className="side__ib side__rail-search" aria-label="Search" aria-keyshortcuts={searchKeys} data-tip={searchTip} data-tip-side="end" onClick={openSearch}><Icon name="search" size={18} /></button>
@@ -225,7 +224,6 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
             <Icon name="inbox" size={18} />{inboxUnread ? <span className="side__count side__count--rail" aria-hidden="true">{inboxUnread}</span> : null}
           </Link>
           <Link to="/tasks" className="side__ib" aria-label="My tasks" data-tip="My tasks" data-tip-side="end" aria-current={myTasks ? 'page' : undefined}><Icon name="tasks" size={18} /></Link>
-          <Link to="/map" className="side__ib" aria-label="My map" data-tip="My map" data-tip-side="end" aria-current={sketchbook ? 'page' : undefined}><Icon name="map" size={18} /></Link>
         </nav>
         <div className="side__rail-scroll" ref={railScroll}>
         <nav className="side__rail-projects" aria-label="Spaces" ref={railProjects}>
@@ -282,10 +280,10 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
           : <IconButton icon="sidebar" label="Collapse sidebar" aria-keyshortcuts="[" className="side__toggle" data-tip-side="end" onClick={onToggleCollapsed} />}
       </div>
       <div className="side__actions">
-        {company ? <NewMenu onNew={onNew} /> : null}
-        {/* Without New (no company: never invited, or removed) Search is the row's one button and says its name (round 14: a lone square). */}
-        <button type="button" className={`side__search${company ? '' : ' side__search--wide'}`} aria-label="Search" aria-keyshortcuts={searchKeys} title={mac ? 'Search (⌘K)' : 'Search (Ctrl K)'} onClick={() => { onClose?.(); openSearch(); }}>
-          <Icon name="search" size={16} />{company ? null : <span aria-hidden="true">Search</span>}
+        {creates ? <NewMenu onNew={onNew} /> : null}
+        {/* Without New (no company: never invited, or removed; a guest in no space) Search is the row's one button and says its name (round 14: a lone square). */}
+        <button type="button" className={`side__search${creates ? '' : ' side__search--wide'}`} aria-label="Search" aria-keyshortcuts={searchKeys} title={mac ? 'Search (⌘K)' : 'Search (Ctrl K)'} onClick={() => { onClose?.(); openSearch(); }}>
+          <Icon name="search" size={16} />{creates ? null : <span aria-hidden="true">Search</span>}
         </button>
       </div>
       <div className="side__scroll" ref={scroller}>
@@ -300,9 +298,6 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
           </Link>
           <Link to="/tasks" className="side__item" aria-current={myTasks ? 'page' : undefined} onClick={navigate}>
             <Icon name="tasks" className="side__ic" /><span className="side__label">My tasks</span>
-          </Link>
-          <Link to="/map" className="side__item" aria-current={sketchbook ? 'page' : undefined} onClick={navigate} title="Only you can see your map">
-            <Icon name="map" className="side__ic" /><span className="side__label">My map</span>
           </Link>
         </nav>
 

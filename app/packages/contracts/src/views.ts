@@ -3,7 +3,6 @@ import type { AgentQuestions } from './agent-questions.js';
 import type { ConversationRootWindow } from './conversation.js';
 import type { DocSummary } from './docs.js';
 import type { PinnedMessages } from './pins.js';
-import type { Sketch } from './sketch.js';
 import type { ObjectNotice, TaskCreationNotice } from './work.js';
 import type { ProjectWorkSummary, WorkAssociations } from './work-read.js';
 
@@ -16,8 +15,8 @@ import type { ProjectWorkSummary, WorkAssociations } from './work-read.js';
 /** `GET`: the space's frame, read when the person enters a space. Never served from a kept answer, so a lost space says so (#592). */
 export const projectSpaceShellPath = (projectId: string) => `/api/v1/projects/${projectId}/space-shell`;
 
-/** How many sketches and pages the shell carries: the first page of each, as their own routes answer it. */
-export const SPACE_SHELL_LIMITS = { sketches: 20, docs: 100 } as const;
+/** How many pages the shell carries: the first page, as its own route answers it. */
+export const SPACE_SHELL_LIMITS = { docs: 100 } as const;
 
 /**
  * The space and what every view of it shows around it. `project` is required: the read answers the space's own refusal
@@ -28,8 +27,6 @@ export interface SpaceShell {
   project: Project;
   /** `GET /projects/:id/people`. */
   people: ProjectPerson[] | null;
-  /** The first page of `GET /workspaces/:id/sketches?projectId=…&hideEmpty=true` (`SPACE_SHELL_LIMITS.sketches`). */
-  sketches: Page<Sketch> | null;
   /** The first page of `GET /projects/:id/docs` (`SPACE_SHELL_LIMITS.docs`); the client reads further pages only when `total` says so. */
   docs: Page<DocSummary> | null;
   /** `GET /projects/:id/work-summary`. */

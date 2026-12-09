@@ -1,11 +1,12 @@
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
-import type { MessageReference } from '@flux/contracts';
 import * as schema from '../schema.js';
 import { openField, openRows, sealOf } from '../sealing.js';
 import type { DbExecutor } from './push.js';
 
 /** The message that cites: a project conversation's or a direct message's (#469, migration 0120). */
 export type ReferenceOwner = { kind: 'project' | 'dm'; id: string };
+/** One stored reference: a map thought a message cited before the map was removed (C-75). Nothing new is stored. */
+export interface StoredReference { kind: 'thought'; id: string }
 
 /** What a located map thought is, before any reader's access is decided. Never returned to a caller without that decision. */
 export interface LocatedThought {
@@ -30,16 +31,9 @@ export function messageReferenceRows(db: DbExecutor) {
   const r = schema.messageReferences;
   const ownerColumn = (kind: ReferenceOwner['kind']) => kind === 'project' ? r.projectMessageId : r.dmMessageId;
   return {
-    /** Stores the references of a message just inserted, in the order given. */
-    async save(owner: ReferenceOwner, workspaceId: string, references: readonly MessageReference[]) {
-      if (!references.length) return;
-      await db.insert(r).values(references.map((reference, position) => ({ workspaceId, position, kind: reference.kind, targetId: reference.id,
-        projectMessageId: owner.kind === 'project' ? owner.id : null, dmMessageId: owner.kind === 'dm' ? owner.id : null })));
-    },
-
     /** The stored references of these messages, each list in attachment order. Messages without any are absent. */
     async stored(kind: ReferenceOwner['kind'], messageIds: readonly string[]) {
-      const grouped = new Map<string, MessageReference[]>();
+      const grouped = new Map<string, StoredReference[]>();
       const column = ownerColumn(kind);
       for (let start = 0; start < messageIds.length; start += BATCH) {
         const rows = await db.select({ owner: column, kind: r.kind, targetId: r.targetId }).from(r)

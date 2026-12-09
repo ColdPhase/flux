@@ -14,7 +14,7 @@ export function objectPhrase(notice: ObjectNotice, authorOf: (messageId: string)
     if (source.author) return { lead: `${what} from`, link: messageOf(source.author, actor), linkTo: 'message' };
     return notice.conversationId ? { lead: `${what} in`, link: 'a thread', linkTo: 'thread' } : { lead: `${what} from`, link: 'a message' };
   }
-  if (source.kind === 'map') return { lead: `${what} from a thought` };
+  if (source.kind === 'thought') return { lead: `${what} from a thought` };
   if (source.kind === 'material') return { lead: `${what} from a source` };
   return { lead: what };
 }

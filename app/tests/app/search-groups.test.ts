@@ -5,8 +5,8 @@ import { groupResults } from '../../apps/web/src/search/groups.js';
 import { SEARCH_HINT } from '../../apps/web/src/search/hint.js';
 
 const hit = (id: string, kind: SearchKind): SearchResult => ({
-  id, kind, label: kind, title: [{ text: id, match: true }], snippet: null, place: { type: 'private' }, author: null, at: '2026-11-13T10:00:00.000Z',
-  target: { type: 'sketch', sketchId: id },
+  id, kind, label: kind, title: [{ text: id, match: true }], snippet: null, place: { type: 'project', id: 'p-1', name: 'Lamp' }, author: null, at: '2026-11-13T10:00:00.000Z',
+  target: { type: 'work', projectId: 'p-1', id },
 });
 
 // #1424: the server ranks the hits, best first. The groups follow that rank, so a weak task never stands above the message that answers the question.
@@ -30,9 +30,9 @@ test('a decision is listed under Decisions, opens over its conversation, and the
 });
 
 test('a task that ranks first keeps its group first, and nothing is listed twice', () => {
-  const items = [hit('t1', 'work'), hit('m1', 'message'), hit('t2', 'work'), hit('th', 'thought'), hit('sk', 'sketch')];
+  const items = [hit('t1', 'work'), hit('m1', 'message'), hit('t2', 'work')];
   const groups = groupResults(items);
-  assert.deepEqual(groups.map((group) => group.label), ['Tasks', 'Messages', 'Thoughts']);
+  assert.deepEqual(groups.map((group) => group.label), ['Tasks', 'Messages']);
   assert.equal(groups.flatMap((group) => group.items).length, items.length);
   assert.deepEqual(groupResults([]), []);
 });

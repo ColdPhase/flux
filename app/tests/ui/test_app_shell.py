@@ -177,7 +177,7 @@ def open_details(page: Page, tap: bool = False) -> None:
         return
     project = re.search(r"/projects/([0-9a-f-]{36})", page.url)
     assert project, page.url
-    # The panel opens over the place the test is at (a map, a board, a thread), so the address keeps its path.
+    # The panel opens over the place the test is at (a board, a thread), so the address keeps its path.
     page.goto(f"{urllib.parse.urlsplit(page.url).path}?open=work:{panel_task(page, project.group(1))}")
 
 
@@ -208,50 +208,6 @@ def shot(page: Page, name: str) -> None:
     page.evaluate("document.fonts.ready.then(() => true)")
     page.wait_for_timeout(450)  # let panel and view motion settle
     page.screenshot(path=str(SHOTS / f"{name}.png"))
-
-
-def map_zoom(page: Page) -> float:
-    """The map's zoom, as the plane says it (the phone has no zoom buttons, so no "Zoom N%" label)."""
-    return float(page.locator(".sk-zoomed").get_attribute("data-zoom") or "0")
-
-
-def double_tap_empty(page: Page) -> None:
-    """Two quick taps where only the plane lies, near the canvas's middle: the phone's one zoom step in (S15, #1600: no zoom buttons)."""
-    point = page.evaluate("""() => {
-      const view = document.querySelector('.sk-canvas').getBoundingClientRect();
-      for (let y = view.top + view.height / 2; y > view.top + 90; y -= 24) for (let x = view.left + 24; x < view.right - 24; x += 24) {
-        const hit = document.elementFromPoint(x, y);
-        if (hit && (hit.classList.contains('sk-plane') || hit.classList.contains('sk-zoomed'))) return [x, y];
-      }
-      return null;
-    }""")
-    assert point, "the map has empty plane in view"
-    page.touchscreen.tap(*point)
-    page.wait_for_timeout(120)
-    page.touchscreen.tap(*point)
-    page.wait_for_timeout(400)
-
-
-def open_map_options(page: Page, *, touch: bool = False):
-    """The phone's named sheet retains Map/List and Fit (the phone zooms with two fingers) without stacked map controls."""
-    trigger = page.get_by_role("button", name="Map options", exact=True)
-    expect(trigger).to_be_visible()
-    trigger.tap() if touch else trigger.click()
-    sheet = page.get_by_role("dialog", name="Map options", exact=True)
-    expect(sheet).to_be_visible()
-    return sheet
-
-
-def show_map_as(page: Page, mode: str, *, touch: bool = False) -> None:
-    """Choose the same Map/List control through its visible desktop or phone entry point."""
-    expect(page.locator('.ui-overlay[data-state="closing"]')).to_have_count(0)
-    switch = page.get_by_role("radio", name=mode, exact=True)
-    trigger = page.get_by_role("button", name="Map options", exact=True)
-    expect(trigger.or_(switch)).to_be_visible()
-    if trigger.is_visible():
-        switch = open_map_options(page, touch=touch).get_by_role("radio", name=mode, exact=True)
-    switch.tap() if touch else switch.click()
-    expect(page.get_by_role("dialog", name="Map options", exact=True)).to_have_count(0)
 
 
 def mailpit_reset_link(email: str) -> str:
@@ -515,7 +471,7 @@ class AppShellJourney(unittest.TestCase):
         expect(sidebar.get_by_role("img", name="Flux")).to_be_visible()
         places = sidebar.get_by_role("navigation", name="Places")
         expect(places.get_by_role("link", name="Home")).to_have_attribute("aria-current", "page")
-        self.assertEqual(places.get_by_role("link").all_inner_texts(), ["Home", "Inbox", "My tasks", "My map"])
+        self.assertEqual(places.get_by_role("link").all_inner_texts(), ["Home", "Inbox", "My tasks"])  # no My map since C-75 (#1688)
         # Personal settings have their own header; Home is not current there (#184 delta review S1).
         for path, title in (("/settings/agents", "Settings"),):
             page.goto(path)
@@ -537,7 +493,7 @@ class AppShellJourney(unittest.TestCase):
         expect(page.get_by_role("button", name="Start a space")).to_be_visible()
         expect(sidebar.get_by_role("button", name=re.compile("^New"))).to_have_attribute("aria-keyshortcuts", "C")
         # Home has no views bar (#508); its quiet links lead to the personal pages. Project-header views are covered by
-        # test_project_header.py and are Conversation · Tasks · Map · Wiki in every space (#873).
+        # test_project_header.py and are Conversation · Tasks · Wiki in every space (#873, C-75).
         views = page.get_by_role("navigation", name="Views")
         expect(views).to_have_count(0)
         # #763 FT-1: with no project yet Home is one first step; the waiting rows and the rows to empty pages wait.
@@ -546,25 +502,6 @@ class AppShellJourney(unittest.TestCase):
         expect(page.get_by_role("region", name="Waiting for you")).to_have_count(0)
         expect(page.get_by_role("region", name="You’re in Personal")).to_be_visible()
         shot(page, "desktop-1440-home-light")
-
-        # My map (#866): the sidebar opens the person's one private map, made the first time; Your notes became thoughts on it.
-        places.get_by_role("link", name="My map", exact=True).click()
-        expect(page).to_have_url(re.compile(rf"^{ORIGIN}/map/[0-9a-f-]{{36}}$"))
-        expect(page.get_by_role("navigation", name="Views")).to_have_count(0)
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
-        expect(page.locator(".sk-aud")).to_have_text("Only you")
-        expect(page.get_by_text("An empty map.")).to_be_visible()
-        shot(page, "desktop-1440-my-map-empty-light")
-        my_map = page.url.rsplit("/", 1)[1]
-        added = page.request.post(f"{ORIGIN}/api/v1/sketches/{my_map}/thoughts", data={"text": "Lamp idea: wave to dim, but keep the camera off by default", "x": 40, "y": 40},
-                                  headers={"origin": ORIGIN})
-        self.assertEqual(added.status, 201, added.text())
-        page.reload()
-        expect(page.get_by_text("Lamp idea: wave to dim")).to_be_visible()
-        spaces = page.evaluate("fetch('/api/v1/workspaces').then(r => r.json())")
-        self.assertEqual([space["name"] for space in spaces], ["Personal"], "My map made no space of its own")
-        self.assertEqual(len(page.request.get(f"{ORIGIN}/api/v1/workspaces/{spaces[0]['id']}/sketches?scope=private&limit=100").json()["items"]), 1, "one private map")
-        shot(page, "desktop-1440-light")
 
         # The personal pages stay reachable and keep Back: Home's quiet links, then the browser's Back (#508 AC-5).
         places.get_by_role("link", name="Home").click()
@@ -576,19 +513,19 @@ class AppShellJourney(unittest.TestCase):
         expect(page.get_by_role("navigation", name="Views")).to_have_count(0)
         page.go_back()
         expect(page).to_have_url(f"{ORIGIN}/")
-        places.get_by_role("link", name="My map", exact=True).click()
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
-        shot(page, "desktop-1440-map-light")
+        places.get_by_role("link", name="My tasks", exact=True).click()
+        expect(page).to_have_url(f"{ORIGIN}/tasks")
+        shot(page, "desktop-1440-light")
 
-        # Only a space and a direct message have Details (#871): My map has none, and the header has no Details button.
+        # Only a space and a direct message have Details (#871): My tasks has none, and the header has no Details button.
         expect(page.locator("header.top").get_by_role("button", name="Details", exact=True)).to_have_count(0)
-        # #1424: and with nothing to hold, no ⋯ either: My map and Settings have no button that opens an empty menu.
+        # #1424: and with nothing to hold, no ⋯ either: My tasks and Settings have no button that opens an empty menu.
         expect(page.locator("header.top").get_by_role("button", name="More", exact=True)).to_have_count(0)
         page.goto("/settings")
         expect(page.get_by_role("heading", level=1, name="Settings", exact=True)).to_be_visible()
         expect(page.locator("header.top").get_by_role("button", name="More", exact=True)).to_have_count(0)
         page.go_back()
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
+        expect(page).to_have_url(f"{ORIGIN}/tasks")
         # "]" is not a key of the final design (§4 keyboard); it opens nothing.
         page.keyboard.press("]")
         expect(page.get_by_role("complementary", name=re.compile("details|info", re.I))).to_have_count(0)
@@ -733,7 +670,7 @@ class AppShellJourney(unittest.TestCase):
         self.assertEqual(page.evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(11, 11, 11)", "the dark outer background")
         self.assertEqual(page.locator(".app__main").evaluate("el => getComputedStyle(el).backgroundColor"), "rgb(17, 17, 17)", "the dark panel")
         shot(page, "desktop-1440-dark")
-        # Home and My map have no Details (#871); a task has the panel.
+        # Home has no Details (#871); a task has the panel.
         page.goto(f"/projects/{self.first_space(page)}")
         expect(page.locator(".project-convo")).to_be_visible()
         open_details(page)
@@ -769,7 +706,7 @@ class AppShellJourney(unittest.TestCase):
             size = box(page, target)
             self.assertGreaterEqual(round(min(size["width"], size["height"]), 2), 44, f"44px target: {target}")
         # #437: the places bar labels are at least the phone meta size (12.5px, final design §2).
-        # Home has no composer since #342 (notes moved to the Sketchbook), so its audience line is not measured here.
+        # Home has no composer since #342, so its audience line is not measured here.
         for size in page.locator(".ui-bottomnav__label").evaluate_all("els => els.map(e => parseFloat(getComputedStyle(e).fontSize))"):
             self.assertGreaterEqual(size, 12.5, "places bar label at least 12.5px")
 
@@ -806,10 +743,6 @@ class AppShellJourney(unittest.TestCase):
         page.goto("/")
         expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
         shot(page, "phone-390-dark")
-        page.goto("/map")
-        # Mapping itself is covered by tests/ui/test_sketches.py (#69): My map opens at its own address.
-        expect(page).to_have_url(re.compile(rf"^{ORIGIN}/map/[0-9a-f-]{{36}}$"))
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
 
         narrow = self.page(phone=True, viewport={"width": 360, "height": 780})
         narrow.goto("/tasks")
@@ -977,8 +910,8 @@ class AppShellJourney(unittest.TestCase):
         page.get_by_role("button", name=re.compile("^Sign out")).click()
         expect(page).to_have_url(f"{ORIGIN}/sign-in")
         expect(page.get_by_role("status").filter(has_text="You’re signed out.")).to_be_visible()
-        page.goto("/map")
-        expect(page).to_have_url(re.compile(r"/sign-in\?next=%2Fmap$"))
+        page.goto("/tasks")
+        expect(page).to_have_url(re.compile(r"/sign-in\?next=%2Ftasks$"))
         page.reload()
         expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
 

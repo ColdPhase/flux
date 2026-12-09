@@ -2,7 +2,7 @@
 // independent of projects. The audience is exactly the current participants. Workspace
 // owners and admins who are not participants cannot see a DM, its existence or its count.
 // Messages reuse the #36 message shape, ordering and `clientMessageId` retry rule.
-import type { HumanConversationMessage, MessageReference, UnreadFrom } from './conversation.js';
+import type { HumanConversationMessage, UnreadFrom } from './conversation.js';
 import type { WorkItem } from './work.js';
 
 export const DMS_PATH = '/api/v1/dms';
@@ -147,8 +147,6 @@ export interface SendDmMessageCommand {
   clientMessageId: string;
   /** Files staged in this conversation by the sender (`dmFilesPath`), attached to the message in this order (at most `FILE_LIMITS.messageFiles`). */
   attachmentIds?: string[];
-  /** Map thoughts and messages this message cites (#469); the same rules as a project message's references. */
-  references?: MessageReference[];
 }
 
 /** `GET /api/v1/dms/:dmId/threads/:rootId`: one root and the newest window of its private replies, ascending. */

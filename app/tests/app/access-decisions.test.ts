@@ -134,7 +134,7 @@ function memoryReader(world: World) {
 
 /** Every agent belongs to one person (F-036); these decisions read only the facts the reader returns, so any owner id will do. */
 const OWNER_OF_AGENTS = 'agent-owner';
-const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'project.create', 'agent.create', 'sketch.create', 'dm.create'] as const;
+const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'project.create', 'agent.create', 'dm.create'] as const;
 const workspaceRef = { type: 'workspace', id: WS } as const;
 
 async function workspaceDecisions(principal: Principal, actor: Actor | undefined) {
@@ -154,8 +154,8 @@ describe('workspace decisions (pure)', () => {
     assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'admin'))).allowed, everything);
     // F-037: everyone in the company but a guest starts spaces; only owners and admins rename the company.
     assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'member'))).allowed,
-      ['workspace.read', 'workspace.read_members', 'project.create', 'agent.create', 'sketch.create', 'dm.create']);
-    assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'guest'))).allowed, ['workspace.read', 'sketch.create']);
+      ['workspace.read', 'workspace.read_members', 'project.create', 'agent.create', 'dm.create']);
+    assert.deepEqual((await workspaceDecisions(ownerId, member(ownerId, 'guest'))).allowed, ['workspace.read']);
   });
 
   test('a person who is not active in the workspace sees nothing and may do nothing', async () => {
@@ -275,14 +275,13 @@ describe('agent, sketch, direct message and assistant run decisions (pure)', () 
     return w;
   };
 
-  test('a private sketch is changed by whoever can read it; a project sketch needs contributor level', async () => {
+  // C-75 (#1688): a sketch (a former map) is only read now, for a message that cited one of its thoughts.
+  test('a private sketch is read by its author only; a project sketch by whoever reads its project', async () => {
     const sketch = { type: 'sketch', id: sketchId } as const;
     const priv = sketchWorld({ scope: 'private', projectId: null }, [owner]);
-    assert.deepEqual(await authorize(owner, 'sketch.write', sketch, memoryReader(priv).reader), { allowed: true, visible: true });
+    assert.deepEqual(await authorize(owner, 'sketch.read', sketch, memoryReader(priv).reader), { allowed: true, visible: true });
     assert.deepEqual(await authorize(admin, 'sketch.read', sketch, memoryReader(priv).reader), { allowed: false, visible: false });
-    assert.equal((await authorize(owner, 'sketch.write', sketch, memoryReader(sketchWorld({}, [owner], 0)).reader)).allowed, false);
     assert.deepEqual(await authorize(owner, 'sketch.read', sketch, memoryReader(sketchWorld({}, [owner], 0)).reader), { allowed: true, visible: true });
-    assert.equal((await authorize(owner, 'sketch.write', sketch, memoryReader(sketchWorld({}, [owner], 1)).reader)).allowed, true);
   });
 
   test('a DM is for its current participants and for people only', async () => {
@@ -381,7 +380,7 @@ describe('the order of the policy\'s reads and locks (pure)', () => {
 
   test('a sketch check takes the membership, the sketch row, then its project', async () => {
     const { reader, calls } = memoryReader(world());
-    await authorize(owner, 'sketch.write', { type: 'sketch', id: sketchId }, reader, { lock: true });
+    await authorize(owner, 'sketch.read', { type: 'sketch', id: sketchId }, reader, { lock: true });
     assert.deepEqual(calls, ['locateSketch', 'loadActor(lock)', 'lockSketchForNoKeyUpdate', 'lockProjectAccess', 'readSketch']);
   });
 

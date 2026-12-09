@@ -210,22 +210,13 @@ class PhoneFinal(unittest.TestCase):
                 sheet = page.get_by_role("dialog", name="New task")
                 expect(sheet).to_be_visible()
                 names = [text.strip() for text in sheet.get_by_role("tablist", name="Create").get_by_role("tab").all_inner_texts()]
-                self.assertEqual(names, ["Task", "Thought", "Decision", "Page", "Space"])
-                for name in ("Task", "Thought", "Decision", "Page", "Space"):
+                self.assertEqual(names, ["Task", "Decision", "Page", "Space"])
+                for name in ("Task", "Decision", "Page", "Space"):
                     self.assertGreaterEqual(min(self.box(sheet.get_by_role("tab", name=name, exact=True))["height"], 44), TARGET_PX)
                 self.assert_no_sideways_scroll(page, size["width"])
                 shot(page, f"341-create-{size['width']}-{'dark' if dark else 'light'}")
                 expect(page).to_have_url(re.compile(r"/tasks"))
                 expect(sheet.get_by_label("Title", exact=True)).to_be_visible()
-
-    def test_04_create_thought_uses_the_window_that_makes_it(self):
-        page = self.page(SIZES[0])
-        page.goto("/inbox")
-        page.get_by_role("button", name="Create", exact=True).click()
-        page.get_by_role("dialog", name="New task").get_by_role("tab", name="Thought", exact=True).click()
-        # The same Create window as the computer's, on its Thought tab; the thought goes on My map (#866).
-        thought = page.get_by_role("dialog", name="New thought")
-        expect(thought.get_by_role("textbox", name="Thought", exact=True)).to_be_visible()
 
     def test_04b_create_decision_and_page_start_those_things_in_the_chosen_project(self):
         page = self.page(SIZES[0])
@@ -277,7 +268,7 @@ class PhoneFinal(unittest.TestCase):
                 # A tab list: each view is a tab, the current one is selected (#1239).
                 tablist = views.get_by_role("tablist", name="Space views")
                 labels = [text.strip().split("\n")[0].split(",")[0] for text in tablist.get_by_role("tab").all_inner_texts()]
-                self.assertEqual(labels, ["Conversation", "Tasks", "Map", "Wiki"])
+                self.assertEqual(labels, ["Conversation", "Tasks", "Wiki"])
                 expect(views.locator('[aria-current="page"]')).to_have_count(1)
                 expect(views.locator('[aria-current="page"]')).to_contain_text("Tasks")
                 expect(tablist.get_by_role("tab", selected=True)).to_have_count(1)
@@ -311,8 +302,8 @@ class PhoneFinal(unittest.TestCase):
                 self.assertEqual(look["shadow"], "none", "no raised track")
                 self.assert_no_sideways_scroll(page, size["width"])
                 shot(page, f"341-views-{size['width']}-{'dark' if dark else 'light'}")
-                views.get_by_role("tab", name=re.compile("^Map")).click()
-                expect(page).to_have_url(re.compile(r"/map$"))
+                views.get_by_role("tab", name=re.compile("^Conversation")).click()
+                expect(page).to_have_url(re.compile(r"/projects/[0-9a-f-]{36}$"))
                 # Search, Settings and Mute are in More: the title row holds Back, the name and More only (#1239). This server has no media
                 # server, so there is no Call row (#1424), and a space has no details panel of its own (#1419).
                 page.get_by_role("button", name="More", exact=True).click()
@@ -328,8 +319,8 @@ class PhoneFinal(unittest.TestCase):
         views = page.get_by_role("navigation", name="Space views")
         conversation = views.get_by_role("tab", name=re.compile("^Conversation"))
         # One tab stop: the current view (Wiki), as a tab list has it; the others are reached with the arrows.
-        expect(views.get_by_role("tab")).to_have_count(4)
-        self.assertEqual(views.get_by_role("tab").evaluate_all("tabs => tabs.map((tab) => tab.tabIndex)"), [-1, -1, -1, 0])
+        expect(views.get_by_role("tab")).to_have_count(3)
+        self.assertEqual(views.get_by_role("tab").evaluate_all("tabs => tabs.map((tab) => tab.tabIndex)"), [-1, -1, 0])
         conversation.focus()
         page.keyboard.press("Enter")
         expect(page).to_have_url(f"{ORIGIN}/projects/{self.project['id']}")
@@ -412,7 +403,7 @@ class PhoneFinal(unittest.TestCase):
     def test_09_every_place_stays_reachable(self):
         page = self.page(SIZES[0])
         page.goto("/")
-        # Settings through the avatar; Home's rows for My tasks and My map; Messages through Projects.
+        # Settings through the avatar; Home's row for My tasks; Messages through Projects.
         page.get_by_role("link", name="Settings and account").click()
         expect(page).to_have_url(f"{ORIGIN}/settings")
         expect(page.get_by_role("heading", level=1, name="Settings")).to_be_visible()
@@ -425,11 +416,9 @@ class PhoneFinal(unittest.TestCase):
             expect(page.get_by_role("heading", level=2, name=content_title)).to_be_visible()
             page.get_by_role("button", name="Back", exact=True).click()
             expect(page).to_have_url(f"{ORIGIN}/")
-        # My map opens the person's one private map at its own address; Back leads Home (#866).
+        # There is no My map row (C-75, #1688).
         page.goto("/")
-        page.get_by_role("list", name="Your places").get_by_role("link", name=re.compile(r"^My map")).click()
-        expect(page).to_have_url(re.compile(rf"{ORIGIN}/map/[0-9a-f-]{{36}}$"))
-        expect(page.get_by_role("heading", level=1, name="My map", exact=True)).to_be_visible()
+        expect(page.get_by_role("list", name="Your places").get_by_role("link", name=re.compile(r"^My map"))).to_have_count(0)
         # Home has no Details: a company's people are in Settings › Company, an encrypted space's people and keys in its own settings (#964).
         page.goto("/")
         expect(page.get_by_role("list", name="Your places")).to_be_visible()

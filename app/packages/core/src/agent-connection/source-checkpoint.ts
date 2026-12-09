@@ -5,8 +5,7 @@ const isUuid = (value: unknown): value is string => typeof value === 'string' &&
 
 export function normalizeAgentCheckpoint(input: AgentSourceCheckpoint): AgentSourceCheckpoint {
   if (!input || !AGENT_SOURCE_KINDS.includes(input.kind) || !isUuid(input.id)) throw new InvalidInputError('A canonical source kind and UUID are required');
-  const keys = input.kind === 'conversation' ? ['kind', 'id', 'sequence']
-    : input.kind === 'map' ? ['kind', 'id', 'version', 'updatedAt'] : ['kind', 'id', 'version'];
+  const keys = input.kind === 'conversation' ? ['kind', 'id', 'sequence'] : ['kind', 'id', 'version'];
   if (Object.keys(input).some((key) => !keys.includes(key))) throw new InvalidInputError('Unknown checkpoint field');
   const integer = (value: number, minimum: number) => Number.isSafeInteger(value) && value >= minimum && value <= 2_147_483_647;
   if (input.kind === 'conversation') {
@@ -14,10 +13,5 @@ export function normalizeAgentCheckpoint(input: AgentSourceCheckpoint): AgentSou
     return { kind: input.kind, id: input.id.toLowerCase(), sequence: input.sequence };
   }
   if (!integer(input.version, 1)) throw new InvalidInputError('A source checkpoint needs its positive canonical version');
-  if (input.kind === 'map') {
-    if (typeof input.updatedAt !== 'string' || input.updatedAt.length > 40 || !Number.isFinite(Date.parse(input.updatedAt)))
-      throw new InvalidInputError('A map checkpoint needs its canonical updatedAt');
-    return { kind: input.kind, id: input.id.toLowerCase(), version: input.version, updatedAt: new Date(input.updatedAt).toISOString() };
-  }
   return { kind: input.kind, id: input.id.toLowerCase(), version: input.version };
 }

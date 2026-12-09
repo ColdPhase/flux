@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import WebSocket from 'ws';
-import { EDITING_CAPABILITIES_PATH, EDITING_SOCKET_PATH, liveDocPath, liveMapPath } from '@flux/contracts';
+import { EDITING_CAPABILITIES_PATH, EDITING_SOCKET_PATH, liveDocPath } from '@flux/contracts';
 import { buildApp } from '../../apps/server/src/app.js';
 import { loadServerConfig } from '../../apps/server/src/config.js';
 import { developmentQueueTelemetry } from '../../apps/server/src/editing/telemetry.js';
@@ -52,14 +52,14 @@ test('an explicitly opted-out API reports unavailable, refuses routes/socket and
     app = server;
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
     assert.deepEqual((await server.inject({ method: 'GET', url: EDITING_CAPABILITIES_PATH })).json(), { status: 'unavailable' });
-    for (const url of [liveDocPath(randomUUID()), liveMapPath(randomUUID())]) {
+    for (const url of [liveDocPath(randomUUID())]) {
       const refused = await server.inject({ method: 'GET', url, headers: { origin: config.identity.publicOrigin } });
       assert.equal(refused.statusCode, 503, url);
       assert.equal(refused.json().code, 'LIVE_EDITING_DISABLED', url);
     }
     // An explicit disabled gate owns this path before the generic WebSocket fallback.
     // Written with an encoded letter it is the same path to the router, and the same refusal here (#1047).
-    for (const [kind, path] of [['map', EDITING_SOCKET_PATH], ['wiki', EDITING_SOCKET_PATH], ['map', '/api/v1/%65diting'], ['wiki', '/%61pi/v1/editing']] as const) {
+    for (const [kind, path] of [['wiki', EDITING_SOCKET_PATH], ['wiki', '/api/v1/%65diting'], ['wiki', '/%61pi/v1/editing']] as const) {
       const socket = new WebSocket(`${address.replace('http', 'ws')}${path}?kind=${kind}&id=${randomUUID()}`,
         { headers: { origin: config.identity.publicOrigin }, perMessageDeflate: false });
       let status: number | null = null;

@@ -244,9 +244,9 @@ while read -r table column migration why; do
   [ -n "$migration_file" ] && grep -qiE "drop column( if exists)? \"?$column\"?([^a-z0-9_]|$)" "$migration_file" ||
     fail "removed-columns.txt lists $table.$column under migration $migration, which does not drop it"
 done < <(listed_removed)
-table_columns() {
+table_columns() { # project, environment file, assets directory, [tables: the content tables]
   local table columns removed
-  for table in $content_tables; do
+  for table in ${4:-$content_tables}; do
     removed=$(removed_columns "$table")
     columns=$(sql "$1" "$2" "$3" "SELECT string_agg(quote_literal(column_name), ',' ORDER BY column_name) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '$table'${removed:+ AND column_name NOT IN ($removed)}")
     if [ -n "$columns" ]; then printf '%s %s\n' "$table" "$columns"; fi
@@ -257,6 +257,14 @@ table_snapshot() { # project, environment file, assets directory, file of "table
   while read -r table columns; do
     sql "$1" "$2" "$3" "SELECT '$table:' || count(*) || ':' || md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) FROM (SELECT (SELECT jsonb_object_agg(key, value) FROM jsonb_each(to_jsonb(t)) WHERE key IN ($columns)) AS r FROM $table t) s"
   done < "$4"
+}
+# C-75 (#1688): the map was removed after v0.2.2 and nothing reads its rows, but the upgrade deletes none of them: the maps, thoughts and
+# thought links of the previous release read the same after it (count and content hash), and so do the links from tasks, pages and decisions to
+# thoughts. The counts are printed.
+map_tables="sketches sketch_thoughts sketch_links"
+map_links() { sql "$1" "$2" "$3" "SELECT count(*) FROM project_object_links WHERE from_type = 'thought' OR to_type = 'thought'"; }
+map_rows_line() { # the file of the map tables' "table:count:hash" lines, the count of links to thoughts
+  awk -F: '{ n[$1] = $2 } END { printf "%d maps, %d thoughts, %d links between thoughts", n["sketches"], n["sketch_thoughts"], n["sketch_links"] }' "$1"
 }
 volume_stamps() { docker volume inspect -f '{{.Name}} {{.CreatedAt}}' "$1_pgdata" "$1_files"; }
 write_probe() { # project, environment file, assets directory, value: a file in the files volume
@@ -395,6 +403,9 @@ paired_backup "$source_project" "$up_env" "$previous_assets" "$up_dir/backup-pre
 dc "$source_project" "$up_env" "$previous_assets" up -d --wait --wait-timeout "$wait_timeout"
 dc "$source_project" "$up_env" "$previous_assets" stop api worker
 table_snapshot "$source_project" "$up_env" "$previous_assets" "$up_dir/columns" > "$up_dir/tables.before"
+table_columns "$source_project" "$up_env" "$previous_assets" "$map_tables" > "$up_dir/map-columns"
+table_snapshot "$source_project" "$up_env" "$previous_assets" "$up_dir/map-columns" > "$up_dir/map.before"
+map_links "$source_project" "$up_env" "$previous_assets" > "$up_dir/map-links.before"
 volume_stamps "$source_project" > "$up_dir/volumes.before"
 sql "$source_project" "$up_env" "$previous_assets" "SELECT current_setting('server_version_num')::int / 10000" > "$up_dir/major.before"
 
@@ -442,6 +453,11 @@ while read -r table column _; do
 done < <(listed_removed)
 table_snapshot "$source_project" "$up_env" "$assets" "$up_dir/columns" > "$up_dir/tables.after"
 cmp "$up_dir/tables.before" "$up_dir/tables.after" || { diff "$up_dir/tables.before" "$up_dir/tables.after" >&2 || true; fail "content rows changed across the upgrade"; }
+table_snapshot "$source_project" "$up_env" "$assets" "$up_dir/map-columns" > "$up_dir/map.after"
+map_links "$source_project" "$up_env" "$assets" > "$up_dir/map-links.after"
+cmp "$up_dir/map.before" "$up_dir/map.after" && cmp "$up_dir/map-links.before" "$up_dir/map-links.after" ||
+  { diff "$up_dir/map.before" "$up_dir/map.after" >&2 || true; fail "the upgrade changed the rows of the removed map (C-75): they must stay"; }
+echo "map rows kept across the upgrade (C-75): $(map_rows_line "$up_dir/map.after"), $(cat "$up_dir/map-links.after") links from tasks, pages and decisions to thoughts; counts and contents identical"
 [ "$(volume_stamps "$source_project")" = "$(cat "$up_dir/volumes.before")" ] || fail "a volume was recreated by the upgrade"
 database_check "$source_project" "$up_env" "$assets"
 schema_compare "$source_project" "$up_env" "$assets"

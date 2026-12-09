@@ -80,12 +80,6 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
     expectStatus(await who.browser.request('POST', `/api/v1/projects/${place.id}/docs`, { body: { title, body } }), 201) as { id: string; version: number };
   const docBody = async (id: string) => (await pool.query(`SELECT v.body, m.current_version FROM project_materials m JOIN project_material_versions v
     ON v.material_id = m.id AND v.version = m.current_version WHERE m.id = $1`, [id])).rows[0] as { body: string; current_version: number };
-  const map = async (who: Person) => expectStatus(await who.browser.request('POST', `/api/v1/workspaces/${ws.id}/sketches`,
-    { body: { title: 'Sensor map', scope: 'project', projectId: place.id } }), 201) as { id: string };
-  const thought = async (who: Person, mapId: string, textValue: string) =>
-    expectStatus(await who.browser.request('POST', `/api/v1/sketches/${mapId}/thoughts`, { body: { text: textValue, x: 0, y: 0 } }), 201) as { thought?: { id: string; version: number }; id?: string; version?: number };
-  const thoughtId = (created: Awaited<ReturnType<typeof thought>>) => (created.thought?.id ?? created.id)!;
-  const thoughtVersion = (created: Awaited<ReturnType<typeof thought>>) => (created.thought?.version ?? created.version)!;
 
   before(async () => {
     pi = await startPiRuntime();
@@ -365,72 +359,24 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
     expectStatus(await stranger.browser.request('POST', assistantChangeActionPath(log[3]!.id, 'undo'), { body: {} }), 404);
   });
 
-  test('AST-6.2: a created thought, link and page are removed; a map thought text is restored only when untouched', async () => {
-    const sketch = await map(owner);
-    const mine = await thought(owner, sketch.id, 'Sensor rig');
-    const run = await liveRun();
-    const added = JSON.parse(text((await run.call('flux_add_thought', { mapId: sketch.id, thought: { text: 'Mount the lamp', x: 40, y: 40, linkFrom: { thoughtId: thoughtId(mine) } } })).message)) as { thoughtId: string; linkId: string };
-    await run.call('flux_update_thought', { mapId: sketch.id, thoughtId: thoughtId(mine), expectedVersion: thoughtVersion(mine), changes: { text: 'Sensor rig v2' } });
-    const page = JSON.parse(text((await run.call('flux_create_doc', { doc: { title: 'Mounting', body: 'How to mount' } })).message)) as { docId: string };
-    await complete(run.runId);
-    const undone = await undoRun(run.runId);
-    assert.equal(undone.undone, 3, undone.message);
-    assert.ok(undone.changes.some((entry) => entry.change.objectType === 'doc' && entry.change.state === 'undone'), 'a page the assistant started is taken back (#1021)');
-    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM sketch_thoughts WHERE id = $1`, [added.thoughtId])).rows[0].n, 0, 'the created thought is removed');
-    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM sketch_links WHERE id = $1`, [added.linkId])).rows[0].n, 0);
-    assert.equal((await pool.query(`SELECT text FROM sketch_thoughts WHERE id = $1`, [thoughtId(mine)])).rows[0].text, 'Sensor rig');
-    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_materials WHERE id = $1`, [page.docId])).rows[0].n, 0, 'the untouched page is gone');
-  });
-
-  test('#1555: a run adds thoughts to a space map with existing thoughts, open live or not, linked or not, under Ask me first on and off', async () => {
-    for (const live of [false, true]) {
-      const sketch = await map(owner);
-      const existing = [];
-      for (let index = 0; index < 6; index++) existing.push(await thought(owner, sketch.id, `Idea ${index + 1}`));
-      // Someone has the map open (live editing is on by default): its room exists, and an agent's change goes through the live journal.
-      if (live) await pool.query(`INSERT INTO map_live_heads (sketch_id, workspace_id, generation) VALUES ($1, $2, $3)`, [sketch.id, ws.id, randomUUID()]);
-      for (const mayDo of ['act', 'ask'] as const) {
-        await setMayDo(mayDo);
-        for (const linked of [false, true]) {
-          const run = await liveRun();
-          const words = `${live ? 'Live' : 'Plain'} ${mayDo} ${linked ? 'linked' : 'alone'}`;
-          const sent: Message = (await run.call('flux_add_thought', { mapId: sketch.id, thought: { text: words, x: 120, y: 80,
-            ...(linked ? { linkFrom: { thoughtId: thoughtId(existing[2]!) } } : {}) } })).message;
-          assert.notEqual(result(sent)?.isError, true, `${words}: ${text(sent)}`);
-          if (mayDo === 'ask') {
-            assert.ok(waits(sent), `${words}: ${text(sent)}`);
-            const [waiting] = (await pool.query(`SELECT id FROM assistant_changes WHERE run_id = $1 AND state = 'waiting'`, [run.runId])).rows as { id: string }[];
-            expectStatus(await owner.browser.request('POST', assistantChangeActionPath(waiting!.id, 'apply'), { body: {} }), 200);
-            assert.equal((await pool.query(`SELECT state FROM assistant_changes WHERE id = $1`, [waiting!.id])).rows[0].state, 'applied_after_wait', words);
-          } else assert.equal((JSON.parse(text(sent)) as { linkId: string | null }).linkId !== null, linked, words);
-          const made = (await pool.query(`SELECT id FROM sketch_thoughts WHERE sketch_id = $1 AND text = $2`, [sketch.id, words])).rows as { id: string }[];
-          assert.equal(made.length, 1, `${words}: the thought is on the map`);
-          if (linked) assert.equal((await pool.query(`SELECT count(*)::int AS n FROM sketch_links WHERE to_id = $1`, [made[0]!.id])).rows[0].n, 1, words);
-          await complete(run.runId);
-        }
-      }
-    }
-  });
-
   test('#1555: an error inside a change tool reaches the model as a failure with an error id, never its words, and nothing is written', async () => {
-    const sketch = await map(owner);
-    await thought(owner, sketch.id, 'Existing idea');
+    // A new task (a map's thought until C-75, #1688, removed the map).
     const marker = `boom-${randomUUID()}`;
     await pool.query(`CREATE OR REPLACE FUNCTION test_1555_boom() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN IF NEW.text = '${marker}' THEN RAISE EXCEPTION 'secret words of the space: %', NEW.text; END IF; RETURN NEW; END $$`);
-    await pool.query(`CREATE TRIGGER test_1555_boom BEFORE INSERT ON sketch_thoughts FOR EACH ROW EXECUTE FUNCTION test_1555_boom()`);
+      BEGIN IF NEW.title = '${marker}' THEN RAISE EXCEPTION 'secret words of the space: %', NEW.title; END IF; RETURN NEW; END $$`);
+    await pool.query(`CREATE TRIGGER test_1555_boom BEFORE INSERT ON project_work_items FOR EACH ROW EXECUTE FUNCTION test_1555_boom()`);
     try {
       const run = await liveRun();
-      const sent: Message = (await run.call('flux_add_thought', { mapId: sketch.id, thought: { text: marker, x: 0, y: 0 } })).message;
+      const sent: Message = (await run.call('flux_create_task', { task: { title: marker } })).message;
       assert.equal(result(sent)?.isError, true);
       const failure = JSON.parse(text(sent)) as { code: string; error: string };
       assert.equal(failure.code, 'TOOL_FAILED');
       assert.match(failure.error, /error inside Flux \(error id [0-9a-f-]{36}\)\. Tell the person it failed/);
       assert.ok(!text(sent).includes('secret') && !text(sent).includes(marker), 'the error\'s words never reach the model');
-      assert.equal((await pool.query(`SELECT count(*)::int AS n FROM sketch_thoughts WHERE sketch_id = $1`, [sketch.id])).rows[0].n, 1, 'nothing was written');
+      assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE title = $1`, [marker])).rows[0].n, 0, 'nothing was written');
       await complete(run.runId);
     } finally {
-      await pool.query('DROP TRIGGER IF EXISTS test_1555_boom ON sketch_thoughts');
+      await pool.query('DROP TRIGGER IF EXISTS test_1555_boom ON project_work_items');
       await pool.query('DROP FUNCTION IF EXISTS test_1555_boom()');
     }
   });
@@ -514,7 +460,7 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
 
 
   // ------------------------------------------------------------------------------------------------------------------
-  // #68 closeout (founder direction 2026-10-29): the Undo of what no person can remove. The assistant takes back its own map and
+  // #68 closeout (founder direction 2026-10-29): the Undo of what no person can remove. The assistant takes back its own
   // proposed decision in the same run Undo, only while nobody has used it. A run posts no message (#1063); a posted
   // line an agent takes back is a local client's in a task's discussion (LC-2, C-51); its post in a space's conversation is its owner's own message (#1091).
 
@@ -644,35 +590,6 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
     assert.equal(marker.pinned, undefined, 'the marker is not pinned in the export');
   });
 
-  test('#68 map: Undo removes an untouched map the assistant made and refuses once renamed, filled or cited', async () => {
-    const run = await liveRun();
-    const made = value(await run.call('flux_create_map', { title: 'Probe layout' }));
-    await complete(run.runId);
-    const [change] = await changesOf(run.runId);
-    assert.equal((await listRun(run.runId))[0]!.undoable, true);
-    const undone = await undoRun(run.runId);
-    assert.equal(undone.undone, 1, undone.message);
-    assert.equal(await count('sketches', made.mapId), 0, 'the map is gone');
-    assert.deepEqual([(await stateOf(change!.id)).state, (await stateOf(change!.id)).decided_by], ['undone', owner.id]);
-    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM events WHERE kind = 'project.assistant_change_undone.v1' AND data->>'objectId' = $1`, [made.mapId])).rows[0].n, 1);
-
-    const refusals: [string, (id: string) => Promise<unknown>, string][] = [
-      ['renamed', async (id) => expectStatus(await peer.browser.request('PATCH', `/api/v1/sketches/${id}`, { body: { title: 'Probe layout v2' }, headers: { 'if-match': '"1"' } }), 200), 'Renamed since. Open it'],
-      ['filled', async (id) => thought(peer, id, 'A thought from Jonas'), 'It has thoughts now. Open it'],
-      ['cited', async (id) => taskFrom(peer, { title: 'Use the probe layout', related: [{ type: 'sketch', id }] }), 'Used since. Open it'],
-    ];
-    for (const [name, use, reason] of refusals) {
-      const other = await liveRun();
-      const kept = value(await other.call('flux_create_map', { title: 'Probe layout' }));
-      await complete(other.runId);
-      await use(kept.mapId);
-      const [row] = await changesOf(other.runId);
-      assert.equal((await undoOne(row!.id)).message, reason, name);
-      assert.equal(await count('sketches', kept.mapId), 1, `${name}: the map stays`);
-      assert.equal((await stateOf(row!.id)).state, 'applied', name);
-    }
-  });
-
   test('#68 decision: Undo removes a proposal nobody used and refuses once decided or cited', async () => {
     const affected = await task(owner, 'Choose the sensor');
     const run = await liveRun();
@@ -762,7 +679,7 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
 
   test('#68 Undo of these four follow the AI switch of their space: refused while AI is off, with nothing changed, and works again after', async () => {
     const run = await liveRun();
-    const made = value(await run.call('flux_create_map', { title: 'Locked map' }));
+    const made = value(await run.call('flux_propose_decision', { decision: { title: 'Locked decision', rationale: 'x' } }));
     await complete(run.runId);
     const [change] = await changesOf(run.runId);
     await setSpaceAi(place.id, 'blocked');
@@ -771,16 +688,16 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
       assert.deepEqual([refused.status, (refused.json as { code?: string }).code], [403, 'SPACE_AI_OFF']);
       const all = await owner.browser.request('POST', assistantRunChangesActionPath(run.runId, 'undo'), { body: {} });
       assert.deepEqual([all.status, (all.json as { code?: string }).code], [403, 'SPACE_AI_OFF']);
-      assert.equal(await count('sketches', made.mapId), 1);
+      assert.equal(await count('project_decisions', made.decisionId), 1);
       assert.equal((await stateOf(change!.id)).state, 'applied');
     } finally { await ensureSpaceAiAllowed(place.id); }
     assert.equal((await undoRun(run.runId)).undone, 1);
-    assert.equal(await count('sketches', made.mapId), 0);
+    assert.equal(await count('project_decisions', made.decisionId), 0);
   });
 
   test('#68 a stranger cannot take these back, and the change keeps its removal plan', async () => {
     const run = await liveRun();
-    value(await run.call('flux_create_map', { title: 'A map only the owner may take back' }));
+    value(await run.call('flux_propose_decision', { decision: { title: 'A decision only the owner may take back', rationale: 'x' } }));
     await complete(run.runId);
     const [change] = await changesOf(run.runId);
     expectStatus(await stranger.browser.request('POST', assistantChangeActionPath(change!.id, 'undo'), { body: {} }), 404);
@@ -789,20 +706,19 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
     assert.equal(row.undo?.plan.kind, 'removal');
   });
 
-
   test('#68 only the assistant\'s owner takes these four back, not every editor of the project', async () => {
     const run = await liveRun();
-    const made = value(await run.call('flux_create_map', { title: 'Owner only map' }));
+    const made = value(await run.call('flux_propose_decision', { decision: { title: 'Owner only first decision', rationale: 'x' } }));
     const proposed = value(await run.call('flux_propose_decision', { decision: { title: 'Owner only decision', rationale: 'x' } }));
     await complete(run.runId);
-    const [mapChange, decisionChange] = await changesOf(run.runId);
+    const [firstChange, decisionChange] = await changesOf(run.runId);
     // Jonas may edit the project; Ada's assistant made these.
     const theirs = (expectStatus(await peer.browser.request('GET', conversationAssistantChangesPath(thread.id)), 200) as { items: AssistantChange[] }).items.filter((item) => item.runId === run.runId);
     assert.deepEqual(theirs.map((item) => item.undoable), [false, false], 'no Undo is offered to an editor who is not the owner');
-    assert.equal((await undoOne(mapChange!.id, peer)).message, 'Only ac-ada can take back what their agent made');
+    assert.equal((await undoOne(firstChange!.id, peer)).message, 'Only ac-ada can take back what their agent made');
     const all = expectStatus(await peer.browser.request('POST', assistantRunChangesActionPath(run.runId, 'undo'), { body: {} }), 200) as AssistantRunUndone;
     assert.equal(all.undone, 0, 'the run Undo of an editor leaves them alone');
-    assert.deepEqual([await count('sketches', made.mapId), await count('project_decisions', proposed.decisionId)], [1, 1]);
+    assert.deepEqual([await count('project_decisions', made.decisionId), await count('project_decisions', proposed.decisionId)], [1, 1]);
     assert.equal((await stateOf(decisionChange!.id)).state, 'applied');
     assert.equal((await undoRun(run.runId)).undone, 2, 'the owner takes both back');
   });
@@ -997,71 +913,22 @@ describe('the assistant\'s change log, run authority and "Ask me first" (F-027 A
         const links = Number((await pool.query(`SELECT count(*) FROM project_object_links WHERE to_id = $1`, [made.decisionId])).rows[0].count);
         assert.ok(!(gone && links > 0), `decision removed but cited: undo ${undone.status} ${JSON.stringify(undone.json)}, citation ${cited.status}`);
       }],
-      ['map', async (offset, swap) => {
-        const run = await liveRun();
-        const made = value(await run.call('flux_create_map', { title: 'Race map' }));
-        await complete(run.runId);
-        const [change] = await changesOf(run.runId);
-        const [undone, cited] = await race(undoRequest(change!.id), () => peer.browser.request('POST', `/api/v1/projects/${place.id}/work`,
-          { body: { title: `Cites map ${offset}`, related: [{ type: 'sketch', id: made.mapId }] } }), offset, swap);
-        noServerError('map', undone.status, cited.status);
-        const gone = (await count('sketches', made.mapId)) === 0;
-        const links = Number((await pool.query(`SELECT count(*) FROM project_object_links WHERE to_id = $1`, [made.mapId])).rows[0].count);
-        assert.ok(!(gone && links > 0), `map removed but cited: undo ${undone.status}, citation ${cited.status}`);
-      }],
     ];
     for (const [name, trial] of trials) for (const offset of [0, 3, 8]) for (const swap of [false, true]) {
       try { await trial(offset, swap); } catch (error) { throw new Error(`${name} offset ${offset} swap ${swap}: ${(error as Error).message}`, { cause: error }); }
     }
   }));
 
-  test('#68 races: citing a map while another person writes a thought on it never deadlocks (the Undo\'s lock order must not widen this)', async () => withoutDeadlock('cite map and thought', async () => {
-    const seen: string[] = [];
-    for (let i = 0; i < 16; i++) {
-      const mine = await map(owner);
-      const offset = [0, 2, 5, 10][i % 4]!; const swap = i % 8 >= 4;
-      const [written, cited] = await race(
-        () => peer.browser.request('POST', `/api/v1/sketches/${mine.id}/thoughts`, { body: { text: `Thought ${i}`, x: 0, y: 0 } }),
-        () => owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: `Cites map ${i}`, related: [{ type: 'sketch', id: mine.id }] } }),
-        offset, swap);
-      noServerError(`${offset}${swap ? 'S' : ''}`, written.status, cited.status);
-      seen.push(`${written.status}/${cited.status}`);
-    }
-    assert.equal(seen.length, 16);
-  }));
-
-  test('#68 races: a thought written in the assistant\'s map while its Undo runs: no 5xx, and a map is never removed with a person\'s thought in it', async () => withoutDeadlock('Undo and thought', async () => {
+  test('#68 races: a page started from the assistant\'s decision, or mentioning it, while its Undo runs leaves no link to a removed object', async () => withoutDeadlock('docs and Undo', async () => {
     for (let i = 0; i < 12; i++) {
+      const kind = (['from-decision', 'mention-decision'] as const)[i % 2]!;
       const run = await liveRun();
-      const made = value(await run.call('flux_create_map', { title: `Thought race map ${i}` }));
-      await complete(run.runId);
-      const [change] = await changesOf(run.runId);
-      const offset = [0, 5, 10, 20][i % 4]!; const swap = i % 8 >= 4;
-      const [undone, written] = await race(undoRequest(change!.id),
-        () => peer.browser.request('POST', `/api/v1/sketches/${made.mapId}/thoughts`, { body: { text: `Late thought ${i}`, x: 0, y: 0 } }), offset, swap);
-      noServerError(`${offset}${swap ? 'S' : ''}`, undone.status, written.status);
-      const kept = await count('sketches', made.mapId);
-      const thoughts = Number((await pool.query(`SELECT count(*) FROM sketch_thoughts WHERE sketch_id = $1`, [made.mapId])).rows[0].count);
-      // Either the Undo won (no map, so the late thought was refused) or the thought did (the map stays, with it): never a thought lost with the map.
-      if (written.status === 201) assert.deepEqual([kept, thoughts], [1, 1], `trial ${i}: a person's thought must keep its map (${undone.status} ${JSON.stringify(undone.json)})`);
-      if (kept === 0) assert.ok(written.status >= 400, `trial ${i}: the thought was accepted into a map that is gone`);
-    }
-  }));
-
-  test('#68 races: a page started from the assistant\'s decision, or mentioning it or its map, while its Undo runs leaves no link to a removed object', async () => withoutDeadlock('docs and Undo', async () => {
-    for (let i = 0; i < 12; i++) {
-      const kind = (['from-decision', 'mention-decision', 'mention-map'] as const)[i % 3]!;
-      const run = await liveRun();
-      let objectId: string; let table: string;
-      if (kind === 'from-decision' || kind === 'mention-decision') {
-        objectId = value(await run.call('flux_propose_decision', { decision: { title: `Doc race decision ${i}`, rationale: 'x' } })).decisionId; table = 'project_decisions';
-      } else {
-        objectId = value(await run.call('flux_create_map', { title: `Doc race map ${i}` })).mapId; table = 'sketches';
-      }
+      const objectId = value(await run.call('flux_propose_decision', { decision: { title: `Doc race decision ${i}`, rationale: 'x' } })).decisionId;
+      const table = 'project_decisions';
       await complete(run.runId);
       const [change] = await changesOf(run.runId);
       const body = kind === 'from-decision' ? { title: `Doc ${i}`, body: 'First', from: { type: 'decision', id: objectId } }
-        : { title: `Doc ${i}`, body: `See [it](flux:${kind === 'mention-map' ? 'sketch' : 'decision'}/${objectId})` };
+        : { title: `Doc ${i}`, body: `See [it](flux:decision/${objectId})` };
       const offset = [0, 3, 8][i % 3]!; const swap = i % 2 === 1;
       const [undone, page] = await race(undoRequest(change!.id), () => peer.browser.request('POST', `/api/v1/projects/${place.id}/docs`, { body }), offset, swap);
       noServerError(`${kind} ${offset}${swap ? 'S' : ''}`, undone.status, page.status);

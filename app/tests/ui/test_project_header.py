@@ -97,7 +97,7 @@ class ProjectHeader(unittest.TestCase):
             header = self.header(page)
             expect(header.get_by_role("heading", level=1, name=PROJECT)).to_be_visible()
             views = header.get_by_role("navigation", name="Space views")
-            self.assertEqual([text.strip() for text in views.get_by_role("tab").all_inner_texts()], ["Conversation", "Tasks", "Map", "Wiki"])
+            self.assertEqual([text.strip() for text in views.get_by_role("tab").all_inner_texts()], ["Conversation", "Tasks", "Wiki"])
             expect(views.get_by_role("tab", name="Conversation")).to_have_attribute("aria-current", "page")
             # One row: the views sit beside the name, and no second toolbar row follows the header.
             name_box = header.get_by_role("heading", level=1).bounding_box()
@@ -285,10 +285,10 @@ class ProjectHeader(unittest.TestCase):
         expect(pill.locator(".kreska")).to_have_count(0)
 
     def test_05_more_is_there_only_where_it_has_rows(self) -> None:
-        """#1424: My tasks and My map have nothing in ⋯, so no empty menu opens; a space's header keeps it with its rows."""
+        """#1424: My tasks has nothing in ⋯, so no empty menu opens; a space's header keeps it with its rows."""
         self.ensure_project()
         page = self.page("light", {"width": 1440, "height": 900})
-        for path, title in (("/tasks", "My tasks"), ("/map", "My map")):
+        for path, title in (("/tasks", "My tasks"),):
             page.goto(path)
             expect(self.header(page).get_by_role("heading", level=1, name=title)).to_be_visible()
             expect(self.header(page).get_by_role("button", name="More", exact=True)).to_have_count(0)

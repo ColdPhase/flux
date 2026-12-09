@@ -5,7 +5,7 @@ import type {
 import { InvalidInputError } from '../access/errors.js';
 import { asksStarter, mentions, threadAskee } from '../notifications/addressing.js';
 import type { Principal } from '../principal.js';
-import type { AudienceEvent, ResolvedPlace, ReturnMessage, ReturnPorts, ReturnSketch, StoredReturnPoint } from './ports.js';
+import type { AudienceEvent, ResolvedPlace, ReturnMessage, ReturnPorts, StoredReturnPoint } from './ports.js';
 import { GITHUB_RULE_AUTOMATION } from '../github/rules.js';
 
 /** A change a task rule made on its author's behalf (#74 G-1a) is news to that author too, and never shown as theirs. */
@@ -33,7 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RELEVANT = new Set([
   'project.conversation_created.v1', 'project.message_sent.v1',
   'project.work_created.v1', 'project.work_updated.v1', 'project.decision_proposed.v1', 'project.decision_accepted.v1',
-  'sketch.created.v1', 'sketch.changed.v1', 'project.doc_created.v1', 'project.doc_updated.v1',
+  'project.doc_created.v1', 'project.doc_updated.v1',
 ]);
 const MESSAGE_KINDS = new Set(['project.conversation_created.v1', 'project.message_sent.v1']);
 const SUMMARY_ROWS = { kinds: [...RELEVANT], automation: GITHUB_RULE_AUTOMATION };
@@ -132,8 +132,7 @@ export function createReturnUseCases(ports: ReturnPorts) {
     // Pages of the reader's own rows, newest first. Scanning stops at the end, once enough
     // visible changes are kept, or at a fixed row budget. `more` depends only on visible changes,
     // so rows that are hidden now (revoked or restricted places) never hint that anything exists.
-    const sketches = new Map<string, ReturnSketch>();
-    const projectOf = (event: AudienceEvent) => event.kind.startsWith('sketch.') ? sketches.get(event.objectId)?.projectId ?? null : event.objectId;
+    const projectOf = (event: AudienceEvent) => event.objectId;
     const conversationOf = (event: AudienceEvent) => MESSAGE_KINDS.has(event.kind) ? str(event.data.conversationId) : null;
     const narrower = new Map<string, StoredReturnPoint | null>();
     const allowed = new Map<string, boolean>();
@@ -149,10 +148,7 @@ export function createReturnUseCases(ports: ReturnPorts) {
       const page = await returns.audienceAfter(recipient, floor, SCAN, before, resolved.type === 'project' ? { projectId: resolved.projectId! }
         : resolved.type === 'conversation' ? { conversationId: resolved.conversationId! } : null, SUMMARY_ROWS);
       const candidates = page.filter((event) => RELEVANT.has(event.kind) && (event.actorId !== recipient || automated(event)) && event.workspaceId);
-      const newSketches = [...new Set(candidates.filter((event) => event.kind.startsWith('sketch.') && !sketches.has(event.objectId)).map((event) => event.objectId))];
-      for (const [id, sketch] of await returns.sketches(newSketches)) sketches.set(id, sketch);
       const events = candidates.filter((event) => {
-        if (event.kind.startsWith('sketch.') && !sketches.has(event.objectId)) return false;
         if (resolved.type === 'project') return projectOf(event) === resolved.projectId;
         if (resolved.type === 'conversation') return conversationOf(event) === resolved.conversationId;
         return true;
@@ -217,7 +213,6 @@ export function createReturnUseCases(ports: ReturnPorts) {
       switch (event.kind) {
         case 'project.work_created.v1': case 'project.work_updated.v1': { const work = id('workId'); if (work) add(`work:${work}`, 'work', event); break; }
         case 'project.decision_proposed.v1': case 'project.decision_accepted.v1': { const decision = id('decisionId'); if (decision) add(`decision:${decision}`, 'decision', event); break; }
-        case 'sketch.created.v1': case 'sketch.changed.v1': add(`sketch:${event.objectId}`, 'sketch', event); break;
         case 'project.doc_created.v1': case 'project.doc_updated.v1': { const doc = id('docId'); if (doc) add(`doc:${doc}`, 'doc', event); break; }
         case 'project.conversation_created.v1': case 'project.message_sent.v1': {
           const message = id('messageId');
@@ -229,9 +224,9 @@ export function createReturnUseCases(ports: ReturnPorts) {
       }
     }
     const ids = (prefix: string) => [...groups.keys()].filter((item) => item.startsWith(`${prefix}:`)).map((item) => item.slice(prefix.length + 1));
-    const [work, decisions, messages, sketches, docs] = await Promise.all([
+    const [work, decisions, messages, docs] = await Promise.all([
       returns.work(ids('work')), returns.decisions(ids('decision')),
-      returns.messages(messageIds), returns.sketches(ids('sketch')), returns.docs(ids('doc')),
+      returns.messages(messageIds), returns.docs(ids('doc')),
     ]);
     const extraDecisions = [...decisions.values()].map((item) => item.supersedesId ?? item.supersededById)
       .filter((id): id is string => !!id && !decisions.has(id));
@@ -363,17 +358,6 @@ export function createReturnUseCases(ports: ReturnPorts) {
           detail: created ? (reason && reason !== 'Started the page' ? reason : null)
             : [`${count > 1 ? `${count} new versions` : `Version ${item.version}`} by ${who}`, reason ? `latest: ${reason}` : null].filter(Boolean).join(' · '),
           needsYou: false, source: { type: 'doc', projectId: item.projectId, docId: item.id, version: item.version, since } });
-        continue;
-      }
-
-      if (group.kind === 'sketch') {
-        const item = sketches.get(objectId);
-        if (!item || item.projectId !== group.projectId) continue;
-        const created = group.events.some((event) => event.kind === 'sketch.created.v1');
-        const who = list(group.events.map((event) => nameOf(event.actorId)!));
-        items.push({ ...base, kind: 'sketch', text: created ? `${who} started a sketch: ${item.title}` : `Sketch changed: ${item.title}`,
-          detail: created ? null : `${who} moved or added thoughts`, needsYou: false,
-          source: { type: 'sketch', sketchId: item.id, projectId: item.projectId } });
         continue;
       }
 

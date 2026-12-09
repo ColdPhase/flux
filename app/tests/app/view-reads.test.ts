@@ -33,10 +33,9 @@ describe('the space-shell and conversation-view reads', () => {
     await post(ada, `${base()}/conversations`, { body: 'Barrel two fills second', clientMessageId: randomUUID() });
     task = await post<WorkItem>(ada, `${base()}/work`, { title: 'Raise the pipe', sources: [{ type: 'message', id: conversation.messages[0]!.id }] });
     await post(ada, `${base()}/docs`, { title: 'How the barrels fill', body: 'Barrel one first.', state: 'published', reason: 'First page' });
-    await post(ada, `/api/v1/workspaces/${workspaceId}/sketches`, { title: 'Where the sensors go', scope: 'project', projectId });
   });
 
-  test('the shell is the space with its people, pages, sketches, work summary and pins, each as its own route answers it', async () => {
+  test('the shell is the space with its people, pages, work summary and pins, each as its own route answers it', async () => {
     // A pinned message (C-74): the header's count comes with the frame, so entering a space reads no list of its own.
     expectStatus(await ada.browser.request('PUT', `${base()}/pins/${conversation.messages[0]!.id}`), 200);
     const response = await ben.browser.request('GET', projectSpaceShellPath(projectId));
@@ -45,7 +44,7 @@ describe('the space-shell and conversation-view reads', () => {
     assert.deepEqual(shell.project, await get(ben, base()));
     assert.deepEqual(shell.people, await get(ben, `${base()}/people`));
     assert.deepEqual(shell.docs, await get(ben, `${base()}/docs?limit=100&offset=0`));
-    assert.deepEqual(shell.sketches, await get(ben, `/api/v1/workspaces/${workspaceId}/sketches?limit=20&offset=0&projectId=${projectId}&hideEmpty=true`));
+    assert.equal('sketches' in shell, false, 'no maps since C-75 (#1688)');
     const summary = await get<{ observedAt: string }>(ben, `${base()}/work-summary`);
     assert.deepEqual({ ...shell.workSummary, observedAt: '' }, { ...summary, observedAt: '' });
     assert.equal(shell.docs?.items[0]?.title, 'How the barrels fill');

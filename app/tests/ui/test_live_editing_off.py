@@ -1,7 +1,7 @@
-"""#239 review: with the live editing capability off, the wiki and maps are the ordinary ones.
+"""#239 review: with the live editing capability off, the wiki is the ordinary one.
 
-The page asks for the capability once; it never requests a live room, never shows a live editor
-first (the earlier "Write together" flash) and keeps the ordinary map's immediate undo.
+The page asks for the capability once; it never requests a live room and never shows a live editor
+first (the earlier "Write together" flash). (The ordinary map's check went with the map, C-75 #1688.)
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ PASSWORD = "ordinary live-off password"
 WATCH = r"""
 (() => {
   const seen = window.__liveText = [];
-  const words = ['Write together', 'Connecting to the shared working copy', 'Shared working copy', 'Waiting for confirmation', 'Reconnecting to the shared map', 'is here too'];
+  const words = ['Write together', 'Connecting to the shared working copy', 'Shared working copy', 'Waiting for confirmation', 'is here too'];
   const check = () => { const text = document.body ? document.body.innerText : ''; for (const word of words) if (text.includes(word) && !seen.includes(word)) seen.push(word); };
   new MutationObserver(check).observe(document, { childList: true, subtree: true, characterData: true });
 })();
@@ -83,9 +83,6 @@ class LiveEditingOffJourney(unittest.TestCase):
         ws = self.api(page, "POST", "/api/v1/workspaces", {"name": "Ordinary studio"})
         project = self.api(page, "POST", f"/api/v1/workspaces/{ws['id']}/projects", {"name": "Ordinary lamp", "visibility": "restricted"})
         type(self).doc_url = f"/projects/{project['id']}/docs/" + self.api(page, "POST", f"/api/v1/projects/{project['id']}/docs", {"title": "Bench notes", "body": "The sensor reads 38% at 5 lux."})["id"]
-        sketch = self.api(page, "POST", f"/api/v1/workspaces/{ws['id']}/sketches", {"title": "Sensor map", "scope": "project", "projectId": project["id"]})
-        self.api(page, "POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Distance sensor", "x": 80, "y": 80})
-        type(self).map_url = f"/map/{sketch['id']}"
 
     def test_02_the_wiki_page_is_ordinary_from_the_first_render_and_saves_versions(self) -> None:
         page, live = self.page()
@@ -307,46 +304,3 @@ class LiveEditingOffJourney(unittest.TestCase):
         self.assertEqual(left, sorted(mine))
         for key in mine:
             page.evaluate("(key) => localStorage.removeItem(key)", key)
-
-    def test_03_map_is_ordinary_with_immediate_undo(self) -> None:
-        page, live = self.page()
-        page.goto(self.map_url)
-        thought = page.locator(".sk-node", has_text="Distance sensor")
-        expect(thought).to_be_visible()
-        thought.click()
-        thought.press("Delete")
-        expect(page.locator(".sk-status")).to_contain_text("Saved")
-        expect(thought).to_have_count(0)
-        page.get_by_role("toolbar", name="Map tools").get_by_role("button", name="Undo", exact=True).click()
-        expect(page.locator(".sk-status")).to_contain_text("Undid: removed a thought")
-        expect(page.locator(".sk-node", has_text="Distance sensor")).to_be_visible()
-        time.sleep(0.5)
-        self.assertEqual({"live requests": live, "live text": page.evaluate("window.__liveText")}, {"live requests": [], "live text": []})
-
-        # Pointer resizing uses one native/measured baseline in the ordinary path too.
-        map_id = self.map_url.rsplit('/', 1)[-1]
-        before = self.api(page, 'GET', f'/api/v1/sketches/{map_id}', status=200)['thoughts'][0]
-        thought.click()
-        bounds = thought.bounding_box()
-        zoom = bounds['width'] / before['width']
-        start_height = max(before['height'], thought.evaluate('el => el.offsetHeight'))
-        handle = thought.locator('.sk-resize').bounding_box()
-        self.assertIsNotNone(handle)
-        try:
-            page.mouse.move(handle['x'] + handle['width'] / 2, handle['y'] + handle['height'] / 2)
-            page.mouse.down()
-            page.mouse.move(handle['x'] + handle['width'] / 2 + 48 * zoom,
-                            handle['y'] + handle['height'] / 2 + 24 * zoom, steps=4)
-        finally:
-            page.mouse.up()
-        expect(thought).to_have_attribute('data-thought-version', str(before['version'] + 1))
-        resized = self.api(page, 'GET', f'/api/v1/sketches/{map_id}', status=200)['thoughts'][0]
-        self.assertEqual((resized['width'], resized['height']), (before['width'] + 48, start_height + 24))
-        self.assertEqual((resized['text'], resized['x'], resized['y']), (before['text'], before['x'], before['y']))
-        page.get_by_role('toolbar', name='Map tools').get_by_role('button', name='Undo', exact=True).click()
-        expect(thought).to_have_attribute('data-thought-version', str(resized['version'] + 1))
-        undone = self.api(page, 'GET', f'/api/v1/sketches/{map_id}', status=200)['thoughts'][0]
-        self.assertEqual((undone['width'], undone['height']), (before['width'], before['height']))
-        self.assertEqual({"live requests": live, "live text": page.evaluate("window.__liveText")}, {"live requests": [], "live text": []})
-        print('ORDINARY_RESIZE_CONTROL', {'native': before, 'start_height': start_height,
-              'resized': resized, 'undo': undone}, flush=True)

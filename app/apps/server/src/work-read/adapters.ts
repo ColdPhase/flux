@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from 'node:http';
-import { githubRows, nativeWorkReadKeys, nativeWorkObjectRows, nativeWorkReferenceRows, nativeWorkThoughtRows, nativeSourceThoughtRows, nativeWorkVisibilityRows, nativeWorkSummaryRows, nativeWorkAssociationRows, workRows, type DbExecutor, type NativeReadKeyPage, type NativeWorkDetailObject, accessReader, type Database } from '@flux/db';
+import { githubRows, nativeWorkReadKeys, nativeWorkObjectRows, nativeWorkReferenceRows, nativeWorkVisibilityRows, nativeWorkSummaryRows, nativeWorkAssociationRows, workRows, type DbExecutor, type NativeReadKeyPage, type NativeWorkDetailObject, accessReader, type Database } from '@flux/db';
 import {
   accessName, createBoundedWorkReads, DomainError, enforce, evaluateProject, NotFoundError, presentGithubRule, type Principal, type WorkReadAccess, type WorkReadFinalFence,
   type WorkReadRepository, type WorkReadUnitOfWork,
@@ -90,7 +90,6 @@ export function nativeWorkReadRepository(db: DbExecutor): WorkReadRepository {
       const found = new Set(available.map(({ kind, id }) => `${kind}:${id}`));
       return { items: await withAgentOwners(db, await objects.rows(projectId, available)), unavailable: requested.filter(({ kind, id }) => !found.has(`${kind}:${id}`)) };
     },
-    thoughtTasks: (projectId, thoughtIds) => nativeWorkThoughtRows(db).observe(projectId, thoughtIds),
     async detail(projectId, ref) {
       const found = await objects.detail(projectId, ref);
       if (!found) throw new NotFoundError('Work object', 'WORK_OBJECT_NOT_FOUND');
@@ -115,7 +114,6 @@ export function nativeWorkReadRepository(db: DbExecutor): WorkReadRepository {
     associationSources: associations.sourceCounts,
     async associationEdges(projectId, selection, refs, limit, cursor) { return hydrateEdges(projectId, await associations.associationEdgeKeys(projectId, selection, refs, limit, cursor)); },
     associationEdgeTotal: associations.edgeTotal,
-    associationThoughts: (projectId, selection) => nativeSourceThoughtRows(db).forMessages(projectId, selection),
   };
 }
 
@@ -143,12 +141,6 @@ export function nativeWorkReadFinalFence(db: Database, sessions: SessionResolver
       const current = await nativeWorkReferenceRows(db).available(projectId, objects);
       if (current.length !== available.length || current.some((ref, i) => ref.kind !== available[i]?.kind || ref.id !== available[i]?.id))
         throw new DomainError(409, 'work_read_changed', 'Work changed; refresh this view');
-    }
-    if (required?.thoughts) {
-      const { requested, visible } = required.thoughts;
-      const current = await nativeWorkThoughtRows(db).visible(projectId, requested);
-      if (current.length !== visible.length || current.some((id, i) => id !== visible[i]))
-        throw new DomainError(409, 'work_read_changed', 'Thoughts changed; refresh this view');
     }
     const current = await nativeWorkVisibilityRows(db).fingerprint(projectId, sources);
     if (current !== fingerprint) throw new DomainError(409, 'work_read_changed', 'Work sources changed; refresh this view');

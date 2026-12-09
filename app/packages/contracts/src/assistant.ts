@@ -12,8 +12,6 @@ import type { MessageFile } from './files.js';
 export const ASSISTANT_RUN_EFFECT_TOOLS = [
   'flux_create_task', 'flux_update_task', 'flux_propose_decision', 'flux_create_unit',
   'flux_create_doc', 'flux_update_doc', 'flux_delete_doc',
-  'flux_create_map', 'flux_rename_map', 'flux_add_thought', 'flux_update_thought', 'flux_remove_thought',
-  'flux_move_thoughts', 'flux_link_thoughts', 'flux_unlink_thoughts',
   'flux_attach_image',
   // #1437: a file the run made or wrote, attached to its answer like its asker's own upload.
   'flux_attach_file',
@@ -23,7 +21,7 @@ export const ASSISTANT_RUN_EFFECT_TOOLS = [
  * The run kinds whose answer can carry a picture (#1217, C-59): `/ai` in a space, whose answer is its asker's card with the run's change
  * line, waits and Undo, and which Show everyone posts. A chat, a DM, a schedule and a task's report have no `flux_attach_image`.
  */
-export const PICTURE_RUN_KINDS: ReadonlySet<string> = new Set(['ask', 'summarize', 'map_thought']);
+export const PICTURE_RUN_KINDS: ReadonlySet<string> = new Set(['ask', 'summarize']);
 export const ATTACH_PICTURE_TOOL = 'flux_attach_image';
 /** #1217: a picture attached to a message the run may read, as image input; only for a run whose model sees pictures. */
 export const VIEW_PICTURE_TOOL = 'flux_view_image';
@@ -68,7 +66,7 @@ export type AssistantWaitReason = 'ask' | 'removal' | 'others' | 'tells';
 /** Its owner skipped (or kept) a waiting change (round 15 ai P2-2): to the owner alone, ids only, so their other screens drop the card at once. */
 export const ASSISTANT_CHANGE_SKIPPED_EVENT = 'project.assistant_change_skipped.v1';
 
-export type AssistantObjectType = 'work' | 'doc' | 'map' | 'thought' | 'link' | 'message' | 'decision' | 'picture' | 'file';
+export type AssistantObjectType = 'work' | 'doc' | 'message' | 'decision' | 'picture' | 'file';
 
 /** One row of the change log, as its owner sees it. Nobody else sees a waiting change. */
 export interface AssistantChange {
@@ -136,10 +134,10 @@ export interface AssistantRunUndone { changes: AssistantChangeDecision[]; undone
 export interface EditAssistantChangeCommand { expectedVersion: number; title: string }
 
 export const conversationAssistantChangesPath = (conversationId: string) => `/api/v1/conversations/${conversationId}/assistant-changes`;
-/** What a task, a Wiki page and a map show of their local clients' changes (#868). */
-export type AssistantChangeScope = 'work' | 'doc' | 'map';
+/** What a task and a Wiki page show of their local clients' changes (#868). */
+export type AssistantChangeScope = 'work' | 'doc';
 /**
- * `GET` with `?kind=work|doc|map&id=` of the task, page or map: the changes a local client made to it, applied, with their change line
+ * `GET` with `?kind=work|doc&id=` of the task or page: the changes a local client made to it, applied, with their change line
  * and Undo for everyone who can read it (mcp-cowork LC-2). Waiting changes are the owner's Inbox, and a run's are in its conversation.
  */
 export const projectAssistantChangesPath = (projectId: string) => `/api/v1/projects/${projectId}/assistant-changes`;
@@ -159,14 +157,6 @@ const PHRASES: Record<string, { phrase: string; verb: string; noun: string }> = 
   'doc.create': { phrase: 'add', verb: 'Add', noun: 'page' },
   'doc.update': { phrase: 'edit', verb: 'Edit', noun: 'page' },
   'doc.delete': { phrase: 'delete', verb: 'Delete', noun: 'page' },
-  'map.create': { phrase: 'add', verb: 'Add', noun: 'map' },
-  'map.rename': { phrase: 'rename', verb: 'Rename', noun: 'map' },
-  'map.thought.create': { phrase: 'add', verb: 'Add', noun: 'thought' },
-  'map.thought.update': { phrase: 'edit', verb: 'Edit', noun: 'thought' },
-  'map.thought.delete': { phrase: 'remove', verb: 'Remove', noun: 'thought' },
-  'map.positions.update': { phrase: 'move', verb: 'Move', noun: 'thought' },
-  'map.link.create': { phrase: 'add', verb: 'Add', noun: 'link' },
-  'map.link.delete': { phrase: 'remove', verb: 'Remove', noun: 'link' },
   'conversation.create': { phrase: 'post', verb: 'Post', noun: 'message' },
   'conversation.reply': { phrase: 'post', verb: 'Post', noun: 'message' },
   'cowork.unit.create': { phrase: 'hand off', verb: 'Hand off', noun: 'task' },
@@ -230,7 +220,7 @@ export function assistantPastPhrase(phrase: string): string {
 }
 
 const STATUS_WORDS: Record<string, string> = { open: 'To do', in_progress: 'Doing', blocked: 'Blocked', done: 'Done' };
-const DONE_NOUNS: Record<string, string> = { work: 'task', doc: 'the Wiki page', map: 'the map', thought: 'the thought', link: 'a link', message: 'a message',
+const DONE_NOUNS: Record<string, string> = { work: 'task', doc: 'the Wiki page', message: 'a message',
   decision: 'the decision', picture: 'the picture', file: 'the file' };
 /**
  * What one applied change did, in past words (F-036 AG-3 change line): "updated the Wiki page Calibration", "moved #4 to Doing",
@@ -240,8 +230,6 @@ export function assistantDoneWords(change: { operation: string; objectType: Assi
   const title = change.objectTitle.trim();
   const number = change.objectType === 'work' ? title.split(' ')[0] ?? '' : '';
   if (change.operation === 'work.update' && change.status && change.status !== 'done') return `moved ${number || 'a task'} to ${STATUS_WORDS[change.status] ?? change.status}`;
-  // The title of a move is already the count, "1 thought" or "3 thoughts" (#1116): not "moved thought 1 thought".
-  if (change.operation === 'map.positions.update') return title ? `moved ${title}` : 'moved thoughts';
   if (change.operation === 'doc.update') return `updated ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'doc.create') return `added ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'doc.delete') return `deleted ${DONE_NOUNS.doc} ${title}`.trim();

@@ -7,8 +7,8 @@ import type { SessionResolver } from '../identity/index.js';
 interface Options { db: Database; sessions: SessionResolver }
 
 /**
- * Where a project message lives (CW-2): its conversation, for a reader of its project. A map thought keeps only its source
- * message's id; "Open message" asks here and opens the thread at that message. Nothing of the message itself is returned,
+ * Where a project message lives (CW-2): its conversation, for a reader of its project. A message's address (its Copy link) asks here
+ * and opens the thread at that message. Nothing of the message itself is returned,
  * and a message of another project is the same 404 as a missing one.
  */
 export async function messagePlaceRoutes(app: FastifyInstance, { db, sessions }: Options) {

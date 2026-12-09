@@ -3,17 +3,16 @@ import { Opening, OpeningRows } from '../ui';
 import { preferredMode } from '../work/taskMode';
 
 /** What a view is made of, for the quiet bars that stand in for it while its code and reads arrive. */
-export type PendingKind = 'feed' | 'list' | 'board' | 'cards' | 'wiki';
+export type PendingKind = 'feed' | 'list' | 'board' | 'wiki';
 
 /**
  * The shape of the view a navigation is going to (#863, docs/design/motion.md rule 2): a project's conversation and a direct message are
- * a feed, the Map and the Sketchbook are cards, the Wiki is one page (#869), a space's Tasks are its four columns unless the person
+ * a feed, the Wiki is one page (#869), a space's Tasks are its four columns unless the person
  * shows them as a list (#902), everything else (Inbox, Settings, …) a list. `view` is `routeView(path)`.
  */
 export function pendingKind(view: string, userId?: string): PendingKind {
   if (/^\/projects\/[^/]+\/conversation$/.test(view) || /^\/dm\/[^/]+$/.test(view)) return 'feed';
   if (/^\/projects\/[^/]+\/tasks$/.test(view)) return userId && preferredMode(userId) === 'list' ? 'list' : 'board';
-  if (/^\/projects\/[^/]+\/map$/.test(view) || view === '/map') return 'cards';
   if (/^\/projects\/[^/]+\/docs$/.test(view) || view.startsWith('/materials/')) return 'wiki';
   return 'list';
 }
@@ -41,8 +40,6 @@ export function PendingView({ view, name, userId }: { view: string; name: string
             <div key={column} className="pending-view__col"><b className="pending-view__colhead" />{Array.from({ length: count }, (_, index) => <div key={index} className="pending-view__task"><b style={{ width: '82%' }} /><b style={{ width: '40%' }} /></div>)}</div>
           ))}</div>
         </div>
-      ) : kind === 'cards' ? (
-        <div className="pending-view__cards">{Array.from({ length: 6 }, (_, index) => <div key={index} className="pending-view__card"><b style={{ width: '58%' }} /><b style={{ width: '34%' }} /></div>)}</div>
       ) : (
         <div className="pending-view__list">{Array.from({ length: 7 }, (_, index) => <div key={index} className="pending-view__row"><i /><span>{bars(1, [[62, 48, 74, 55, 68, 44, 58][index]!])}</span></div>)}</div>
       )}

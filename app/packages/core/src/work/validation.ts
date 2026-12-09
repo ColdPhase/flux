@@ -6,9 +6,9 @@ import type { PageWindow } from './ports.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OBJECT_TYPES: readonly WorkObjectType[] = ['work', 'decision'];
-export const SOURCE_TYPES: readonly ObjectRef['type'][] = ['message', 'thought', 'material'];
-/** Anything in the project a link can reach: sources, work objects, docs (#112) and project sketches. */
-export const ANY_TYPES: readonly ObjectRef['type'][] = [...SOURCE_TYPES, ...OBJECT_TYPES, 'doc', 'sketch'];
+export const SOURCE_TYPES: readonly ObjectRef['type'][] = ['message', 'material'];
+/** Anything in the project a new link can reach: sources, work objects and docs (#112). Thoughts and maps were removed with C-75. */
+export const ANY_TYPES: readonly ObjectRef['type'][] = [...SOURCE_TYPES, ...OBJECT_TYPES, 'doc'];
 
 export function isId(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value);

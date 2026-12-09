@@ -7,6 +7,6 @@ import { buildBrief } from '@flux/core';
 export const BRIEF = buildBrief({
   kind: 'ask', tools: ['flux_read_around', 'flux_search'], agentName: 'Assistant', agentId: '7a6c1f0e-3b2d-4c5e-8f90-a1b2c3d4e5f9', ownerName: 'Kai Weber', now: new Date('2026-11-08T09:02:00Z'), timeZone: 'UTC',
   place: { kind: 'dm', others: ['Jonas Berg'], thread: false },
-  task: null, scheduleTitle: null, agent: null, prompt: 'Where are we?', requestedAt: new Date('2026-11-08T09:01:00Z'), leftOut: false, turns: [], earlier: null, thought: null,
+  task: null, scheduleTitle: null, agent: null, prompt: 'Where are we?', requestedAt: new Date('2026-11-08T09:01:00Z'), leftOut: false, turns: [], earlier: null,
   messages: [{ id: 'm-1', sequence: 1, body: 'Camera fails below 5 lux', authorName: 'Jonas Berg', author: { kind: 'human', id: 'u-1' }, createdAt: new Date('2026-11-07T15:00:00Z') }],
 });

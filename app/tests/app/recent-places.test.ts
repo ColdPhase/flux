@@ -14,8 +14,9 @@ test('a project view is one place whichever page of it was open', () => {
   assert.equal(key(`/projects/${P}/conversations/abc`), `project:${P}:conversation`);
   assert.deepEqual(placeOfPath(`/projects/${P}/conversations/abc`), { key: `project:${P}:conversation`, path: `/projects/${P}/conversations/abc` });
   assert.equal(key(`/projects/${P}/tasks`), `project:${P}:tasks`);
-  assert.equal(key(`/projects/${P}/map`), `project:${P}:map`);
-  assert.equal(key(`/projects/${P}/map/sketch-1`), `project:${P}:map`);
+  // The map was removed (C-75, #1688): its addresses are no place, so a Recent row kept for one is dropped when it is read.
+  assert.equal(key(`/projects/${P}/map`), null);
+  assert.equal(key(`/projects/${P}/map/sketch-1`), null);
 });
 
 test('a doc version folds into its doc, and the Wiki is one place', () => {
@@ -38,18 +39,18 @@ test('a direct message, the Inbox and Home are one place each', () => {
   assert.deepEqual(placeOfPath('/'), { key: 'home', path: '/' });
   assert.equal(key('/tasks'), 'home:tasks');
   assert.equal(placeOfPath('/docs'), null, 'the workspace-wide Wiki is gone (#865): its address is no place');
-  assert.equal(key('/map/s1'), 'sketchbook');
+  assert.equal(key('/map/s1'), null, 'My map was removed (C-75): its address is no place');
 });
 
 test('every view of a space is the same place, and a space is one row in Recent', () => {
-  for (const path of [`/projects/${P}`, `/projects/${P}/tasks`, `/projects/${P}/map/s1`, `/projects/${P}/docs/d1`]) {
+  for (const path of [`/projects/${P}`, `/projects/${P}/tasks`, `/projects/${P}/docs/d1`]) {
     assert.equal(placeIdentity(placeOfPath(path)!.key), `project:${P}`, path);
   }
   assert.equal(placeIdentity('home'), 'home');
   assert.equal(placeIdentity('dm:d1'), 'dm:d1');
   const user = 'recent-places-test-user';
   const Q = '22222222-2222-4222-8222-222222222222';
-  for (const path of [`/projects/${P}`, `/projects/${P}/tasks`, `/projects/${Q}/map`, `/projects/${P}/map`, `/projects/${P}/conversations/abc`, '/']) rememberPlace(user, placeOfPath(path)!);
+  for (const path of [`/projects/${P}`, `/projects/${P}/tasks`, `/projects/${Q}/tasks`, `/projects/${P}/docs`, `/projects/${P}/conversations/abc`, '/']) rememberPlace(user, placeOfPath(path)!);
   const kept = recentPlacesOf(user);
-  assert.deepEqual(kept.map((place) => place.path), ['/', `/projects/${P}/conversations/abc`, `/projects/${Q}/map`], 'the newest view of each space, one row per place');
+  assert.deepEqual(kept.map((place) => place.path), ['/', `/projects/${P}/conversations/abc`, `/projects/${Q}/tasks`], 'the newest view of each space, one row per place');
 });
