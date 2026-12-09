@@ -131,7 +131,7 @@ export function personalRunRows(db: DbExecutor) {
     /** The person's own time zone, their browser's (#1168, C-57; UTC until one has said): a schedule they ask for runs in it, and the brief's clock reads in it. */
     personTimeZone: (userId: string) => personTimeZones(db).get(userId),
 
-    /** The company's first language (C-84, migration 0118), its code. */
+    /** The company's first language (C-84, migration 0119), its code. */
     async companyLanguage() {
       const row = (await db.execute(sql`SELECT languages[1] AS code FROM company_languages`)).rows[0] as { code: string | null } | undefined;
       return row?.code ?? null;

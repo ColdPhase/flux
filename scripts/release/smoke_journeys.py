@@ -203,11 +203,15 @@ def add_downloaded_language(owner: Client, company: str) -> None:
         owner.expect("PUT", path, {"languages": codes + [DOWNLOADED_LANGUAGE]}, (200,))
 
     seen: dict[str, Any] = {}
+    reported = [time.time(), None]
 
     def ready() -> bool:
         now = owner.expect("GET", path)
         czech = next(language for language in now["languages"] if language["code"] == DOWNLOADED_LANGUAGE)
         seen.update(scans=czech["scans"], downloadedBytes=czech["downloadedBytes"], search=now["search"], rereading=now["rereading"])
+        if time.time() - reported[0] >= 20 and (czech["scans"], czech["downloadedBytes"], now["search"]["rebuilding"]) != reported[1]:  # the curve of a slow download, in the log
+            reported[:] = [time.time(), (czech["scans"], czech["downloadedBytes"], now["search"]["rebuilding"])]
+            print(f"      Czech: {czech['scans']}, {czech['downloadedBytes']} bytes, search rebuilding: {now['search']['rebuilding']}", flush=True)
         if czech["scans"] == "failed":
             raise RuntimeError(f"the download of {czech['pack']} failed: {czech['error']}")
         return czech["scans"] == "ready" and not now["search"]["rebuilding"] and not now["search"]["failed"]

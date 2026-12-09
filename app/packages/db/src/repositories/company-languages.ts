@@ -13,12 +13,12 @@ interface CompanyLanguagesRecord {
 }
 
 /**
- * The company's languages (C-84, #1586, migration 0118): one row of `company_languages` and the downloaded OCR packs. The API reads and writes the
+ * The company's languages (C-84, #1586, migration 0119): one row of `company_languages` and the downloaded OCR packs. The API reads and writes the
  * list; the worker rebuilds the search index for it (search-index.ts), downloads the packs and queues earlier pictures for OCR again.
  */
 export const COMPANY_LANGUAGES_CHANNEL = 'flux_company_languages';
 
-/** What OCR has yet to read (C-70 (7), C-84): the predicate of `queueOcr` and of the pending index of 0118. */
+/** What OCR has yet to read (C-70 (7), C-84): the predicate of `queueOcr` and of the pending index of 0119. */
 const OCR_PENDING = sql`f.ocr_languages IS NULL AND f.published_at IS NOT NULL AND f.poster_of IS NULL
   AND (file_ocr_picture(f.name) OR (f.no_text AND lower(f.name) ~ '[.]pdf$'))
   AND f.state = 'ready' AND f.size IS NOT NULL AND (f.message_id IS NOT NULL OR f.dm_message_id IS NOT NULL OR (f.agent_id IS NOT NULL AND f.run_id IS NOT NULL))

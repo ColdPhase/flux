@@ -74,7 +74,7 @@ cleanup() {
     # A failed run says what its API and worker last logged (the busy notification jobs left out), whichever leg it was in.
     for container in $(docker ps -aq --filter "name=$run_id-" --filter label=com.docker.compose.service=worker 2>/dev/null); do
       echo "-- worker log of $(docker inspect --format '{{.Name}}' "$container") (last 60 lines)" >&2
-      docker logs --tail 400 "$container" 2>&1 | grep -v 'notification.generate' | tail -60 | cut -c1-400 >&2 || true
+      docker logs --timestamps --tail 400 "$container" 2>&1 | grep -v 'notification.generate' | tail -60 | cut -c1-400 >&2 || true
     done
   fi
   for checkout in "$work"/src-*; do

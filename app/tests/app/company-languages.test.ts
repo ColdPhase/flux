@@ -75,7 +75,7 @@ describe('the company\'s languages (C-84)', () => {
     await addMember(owner, ws.id, member, 'member');
     await addMember(owner, ws.id, guest, 'guest');
     spaceId = (await project(owner, ws.id, 'Kalibracja', 'workspace')).id;
-    // Every install starts with Polish and English (0118), and the index the migrations made has their fields.
+    // Every install starts with Polish and English (0119), and the index the migrations made has their fields.
     const start = await row();
     assert.deepEqual([start.languages, start.search_languages, start.search_next, start.search_definition], [['pl', 'en'], ['pl', 'en'], null, 1]);
     original = await indexDefinition();
