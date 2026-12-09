@@ -8,6 +8,11 @@ const MAX_BODY_BYTES = 64 * 1024;
 // SDK examples use UUIDs, so accept both signed, bounded forms.
 const EVENT_ID = /^(?:EV_[A-Za-z0-9_-]{8,64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const ROOM_ID = /^live_[A-Za-z0-9_-]{32}$/;
+/**
+ * The media protocol's `DisconnectReason.DUPLICATE_IDENTITY`: a participant replaced by the same identity joining again (a full reconnect
+ * after a failed resume). The person is not gone, so the `participant_left` of the old one must not end their Show (C-87).
+ */
+const DISCONNECT_DUPLICATE_IDENTITY = 2;
 const PRESENCE_EVENTS = new Set([
   'participant_joined', 'participant_left', 'participant_connection_aborted',
   'room_started', 'room_finished',
@@ -29,6 +34,16 @@ export interface LiveWebhookOptions {
    * signaling gate is the admission boundary; this only catches what a restart missed.
    */
   reconcileAdmissions?(roomId: string): Promise<void>;
+  /**
+   * A participant joined: asks the media server to tell the room at once, as it batches the news of a participant that publishes
+   * nothing for up to 3 seconds (#1721). Not waited for, and a failure is only logged.
+   */
+  announceJoined?(roomId: string, identity: string): Promise<void>;
+  /**
+   * A participant left, whether or not Flux's Leave ran (a closed tab does not run it): the person's Show ends with their last
+   * participant (C-87, the #1720 review). A failure asks the media server to deliver the event again.
+   */
+  participantLeft?(sessionId: string, roomId: string, identity: string): Promise<void>;
 }
 
 /** Raw-body signature verification precedes every use of an untrusted event field. */
@@ -65,11 +80,20 @@ export const liveWebhookRoutes: FastifyPluginAsync<LiveWebhookOptions> = async (
       RETURNING session_id, generation`, [event.id, roomId]);
     const mapped = inserted.rows[0];
     if (!mapped) return reply.code(204).send();
+    const identity = event.participant?.identity;
+    if (event.event === 'participant_joined' && identity && options.announceJoined)
+      void options.announceJoined(roomId, identity).catch((error: unknown) =>
+        app.log.warn({ error, sessionId: mapped.session_id }, 'Live participant announcement pending'));
     if (event.event === 'participant_joined' && options.reconcileAdmissions)
       void options.reconcileAdmissions(roomId).catch((error: unknown) =>
         app.log.warn({ error, sessionId: mapped.session_id }, 'Live admission reconciliation pending'));
 
-    try { await options.requestReconcile(mapped.session_id, mapped.generation, event.event.startsWith('participant_')); }
+    try {
+      // A participant replaced by its own reconnect is not a leave: the one who came back keeps their Show.
+      if (event.event === 'participant_left' && identity && options.participantLeft && event.participant?.disconnectReason !== DISCONNECT_DUPLICATE_IDENTITY)
+        await options.participantLeft(mapped.session_id, roomId, identity);
+      await options.requestReconcile(mapped.session_id, mapped.generation, event.event.startsWith('participant_'));
+    }
     catch (error) {
       app.log.warn({ error, sessionId: mapped.session_id }, 'Live webhook reconciliation pending');
       // Let LiveKit retry a transient failure. A crash between the insert and

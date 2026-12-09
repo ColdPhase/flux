@@ -44,7 +44,7 @@ test('a live page is shown at a heading, moves in place, and only its presenter 
       async ensureRoom() {}, async requireRoom() {},
       async grant() { return { token: 'unused', expiresAt: new Date() }; },
       async participants() { return []; }, async occupancy() { return 0; },
-      async removeAdmissions() {}, async deleteRoom() {},
+      async removeAdmissions() {}, async setFollowing() {}, async deleteRoom() {},
     },
   } });
   const present = (personId: string, ref: unknown) => app.inject({

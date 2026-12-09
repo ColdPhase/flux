@@ -114,16 +114,18 @@ supersedes the quiet start of #59 (2026-09-27).
      owner's Claude Code and Codex read messages through the Flux tools, which do not list
      calls.
 8. **A shared screen is seen.** When someone starts sharing, each other participant's
-   stage opens on that screen once, unless they closed the stage for that share (a
-   reconnect does not open it again); on a phone a sheet offers **View Nia's screen**.
+   call view (§3, C-87) opens on that screen once, unless they closed it for that share (a
+   reconnect does not open it again); on a phone a sheet offers **View Nia's screen** (not when its call view is already open: the screen is then the big one).
+   Cameras never open the call view by themselves.
    A screen of the person's own other device is not a share by someone else: nothing
    opens for it. While the person is typing (a text field, the composer included, has focus) nothing
-   opens: the stage would cover the field they type in, so the strip's **View** is the
-   offer. A line in the strip says "**Nia** is sharing a screen · View", and the
+   opens: the call view would cover the field they type in, so the strip's **View** is the
+   offer. A line in the strip says "**Nia** is sharing a screen · View" (it hides while the
+   call view shows that screen), and the
    sharer's face in the strip carries a screen badge while they share. A screen that
-   stops sharing closes its stage and says so ("Nia stopped sharing"). The sharer's own
+   stops sharing closes the call view it opened and says so ("Nia stopped sharing"). The sharer's own
    line stays: "Everyone in the call sees your entire screen", with Stop sharing (C-79). Joining
-   a call where a screen is already shared opens the stage as a new share does.
+   a call where a screen is already shared opens the call view as a new share does.
 
 The appearance of each piece is drawn in the [final design](../design/final/README.md#calls).
 
@@ -264,6 +266,24 @@ founder decision, Hubert, 2026-11-22: "Tak", Follow moves with the presenter, as
   drag in the work or in the Details panel beside it (a task's discussion), and Stop following. It goes on
   while the follower is where it took them, also when that view tidies its own address there (an earlier version that
   is now the page itself, a page's `#section`). It never pulls anyone back.
+- **The presenter sees who follows** (C-87, [#1722](https://github.com/ColdPhase/flux/issues/1722)). Their line says it:
+  "Jonas and Maria are following"; three or more are "Jonas, Maria +3" (in the order they joined the call). The signal is one field per follower, **who they
+  follow in this call**, and nothing else: Follow tells Flux (`POST /api/v1/live-sessions/:id/following`, the presenter's id or
+  null), which checks the caller's access to the space and writes it as the attribute `following` of the caller's own media participants in the call's room (none, when the caller is not in the call)
+  (the media grants still turn data and metadata off for clients, so no client writes it itself). The media server sends
+  an attribute change to the whole room at once, so the presenter's line changes within a second of someone starting or stopping
+  to follow; the field goes with its participant when they leave. It is sent for every end of following (Stop following, a move of
+  their own, the Show stopped) and again when the connection is rejoined. No table, no migration, nothing kept.
+- **A Show ends when its presenter's last participant leaves** (C-87, the #1720 review). A tab closed or a connection lost
+  does not run Flux's Leave, so the media server's `participant_left` event ends the leaver's Show through the server
+  (the same rule as Stop showing: only when theirs is the current Show, and only when the person has no other window still in the
+  call). A closed tab ends it within about two seconds; a connection that vanished without closing, within the media
+  server's own timeout. A blip does not end it: the media server keeps the participant through its own reconnect window and sends
+  no `participant_left` while the same participant resumes, and a participant replaced by its own full reconnect (the same identity
+  joining again, `DUPLICATE_IDENTITY`) is not a leave either.
+- **A follower waits for a heading just typed** (C-87, the #1720 review). A Show names a heading the presenter may have typed
+  seconds ago, so a follower whose copy of the page has not yet received it waits, up to 3 seconds, for it before falling back to
+  the nearest heading with the one line saying so; it lands on the heading as soon as it arrives.
 - The map was removed (#1688), so its selection and view are not part of this rule.
 
 **Share screen** transmits an explicitly selected external window, tab or display
@@ -272,18 +292,27 @@ stop and permission denial, avoid unnecessary local preview feedback loops, and
 let each viewer choose a screen, zoom or use 1:1 pixels. Support two simultaneous
 screens without forcing both into unreadable thumbnails.
 
+**The call view (C-87, [#1707](https://github.com/ColdPhase/flux/issues/1707); founder direction, Hubert, 2026-12-08, accepting the calls mockup).**
+Screens and cameras are one surface, opened over the work by the header's **In call** (never by a strip button, and never by cameras),
+closed by **Back to work** or Escape. Everyone in the call has a tile (a camera, or the person's face); **Grid | Speaker** is
+remembered on the device; Speaker's big tile is the person you pinned, else the shared screen, else whoever speaks for 2 s. **Pin is
+for you only**: nothing is sent or stored. A shared screen is shown big, and each viewer fits it, reads it at 1:1 pixels or zooms and
+pans it on their own: the controls are on the screen (hover, focus, or while zoomed; keys + − 0 1; pinch and double tap on a phone).
+**Full screen** exists while a screen is shared (the strip stays; iPhone Safari uses the system player). The drawing and its measures are
+in the [design's Calls](../design/final/README.md#the-call-view).
+
 **A shared screen, seen and heard (C-79, [#1665](https://github.com/ColdPhase/flux/issues/1665); founder
 direction, Hubert, 2026-11-22: a preview of a shared screen, and its sound, "trzeba poprawić").**
 
-- **Previews.** While the stage is closed, the line "Nia is sharing a screen" carries a small live picture of the screen
-  (96 px wide; the same video track, so nothing more is received); the picture and View open the stage. The phone's
+- **Previews.** While the call view does not show that screen, the line "Nia is sharing a screen" carries a small live picture of the screen
+  (96 px wide; the same video track, so nothing more is received); the picture and View open the call view on it. The phone's
   sheet that offers a new screen shows it too. The sharer's line carries a small picture of what goes out (96 px wide),
   a still taken again each second: a whole screen shows that picture inside itself, and a still does not turn into a
   moving hall of mirrors the encoder must send.
 - **The sharer's line is one sentence and Stop sharing** (the founder's accepted calls mockup, 2026-12-08): "Everyone in
   the call sees your entire screen" (or "the window you chose", "the tab you chose", from the track's `displaySurface`;
   "your screen" when the browser does not say), then "· with sound" only when the sound goes too. How the screen is sent
-  is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the stage.
+  is chosen in ⋯. Measured numbers (the size received) are in ⋯ › Connection details, not on the call view.
 - **Sound.** A share asks the browser for its sound: the shared tab's, and the system's where the browser can give it
   (`audio` without voice processing, `systemAudio: 'include'`, and `restrictOwnAudio` so the call's own voices are not
   captured back). It is published with the screen and stops with it. Each listener sets it apart from that person's
@@ -457,10 +486,10 @@ frame rate kept over resolution), also one layer: with simulcast layers the brow
 software encoder delivered about 12 fps at 1080p in the #63 simulation instead of 59.
 Switching republishes the same capture: no new picker, and receivers keep
 the screen in the same place. The choice is remembered for the next share on that
-browser. Cameras capture up to 1920×1080 at 30 fps with simulcast; on the camera stage
-each tile is its own toggle that shows that camera large (pressed again, all tiles
-return), so the receiver asks for the 1080p layer only while it shows one. During a
-screen share cameras stay a side column. The controls appear only where they act (⋯, the
+browser. Cameras capture up to 1920×1080 at 30 fps with simulcast; in the call view
+a camera is a tile, and Pin makes one person big for the one who pins (C-87), so the
+receiver asks for the 1080p layer only while it shows one big. During a
+screen share the people stay a side column. The controls appear only where they act (⋯, the
 camera tiles) and do not move other controls.
 
 Expose measured resolution, fps and a useful reason for degradation on demand.

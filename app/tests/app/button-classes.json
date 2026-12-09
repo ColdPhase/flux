@@ -101,8 +101,7 @@
         "photo-viewer__close",
         "photo-viewer__prev",
         "photo-viewer__next",
-        "agentlive__stop",
-        "lv-cam__enlarge"
+        "agentlive__stop"
       ]
     },
     "shell": {

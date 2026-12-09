@@ -2,6 +2,7 @@ import {
   AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, createLocalVideoTrack, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
   type LocalTrackPublication, type Participant, type RemoteParticipant, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoResolution, type RemoteTrack, type RemoteTrackPublication, type TrackPublication,
 } from 'livekit-client';
+import { LIVE_FOLLOWING_ATTRIBUTE } from '@flux/contracts';
 import { canPublishScreen } from './capture.js';
 import { installIceServerNormalizer } from './ice-servers.js';
 import { CallAudio } from './call-audio.js';
@@ -91,6 +92,11 @@ export interface MediaPerson {
   /** Their shared screen's sound is playing here (#1665): its own volume sits beside their voice's. */
   screenSound: boolean;
   joinedAt: number;
+  /**
+   * Who this person follows in the call (a user id), from the participant attribute Flux's server writes for them (C-87, #1722); null when
+   * nobody. It goes with the participant when they leave the call.
+   */
+  following: string | null;
 }
 
 export interface MediaSnapshot {
@@ -134,6 +140,13 @@ const IDLE_DEVICES: Record<DeviceKind, DeviceStatus> = {
  * Flux signs one identity per media admission, `u_<base64url(userId)>.<admissionId>` (#128);
  * any other identity is not a Flux person. One person may be several participants.
  */
+/** When a participant joined, in milliseconds (the media server sends them; the SDK's own `joinedAt` is whole seconds, so two people who join in one second would swap places between windows). */
+function joinedAtOf(participant: Participant): number {
+  const info = (participant as unknown as { participantInfo?: { joinedAtMs?: bigint | number } }).participantInfo;
+  const ms = Number(info?.joinedAtMs ?? 0);
+  return ms > 0 ? ms : participant.joinedAt?.getTime() ?? 0;
+}
+
 export function userIdOf(identity: string): string | null {
   const match = /^u_([A-Za-z0-9_-]{1,126})\.[A-Za-z0-9_-]{22}$/.exec(identity);
   if (!match) return null;
@@ -290,6 +303,7 @@ export class LiveMediaConnection {
       .on(RoomEvent.Reconnected, () => { this.connection = 'connected'; update(); })
       .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => this.onDisconnected(reason))
       .on(RoomEvent.ParticipantConnected, update)
+      .on(RoomEvent.ParticipantAttributesChanged, update)
       .on(RoomEvent.ParticipantDisconnected, update)
       .on(RoomEvent.TrackPublished, update)
       .on(RoomEvent.TrackUnpublished, update)
@@ -731,7 +745,8 @@ export class LiveMediaConnection {
       camera: this.video(participant, participant.getTrackPublication(Track.Source.Camera), 'camera', local),
       screen: this.video(participant, participant.getTrackPublication(Track.Source.ScreenShare), 'screen', local),
       screenSound: !local && !!sound?.track && !sound.isMuted,
-      joinedAt: participant.joinedAt?.getTime() ?? 0,
+      joinedAt: joinedAtOf(participant),
+      following: participant.attributes?.[LIVE_FOLLOWING_ATTRIBUTE] || null,
     };
   }
 
@@ -765,6 +780,7 @@ export class LiveMediaConnection {
         same.camera ??= person.camera;
         same.screen ??= person.screen;
         same.screenSound ||= person.screenSound;
+        same.following ??= person.following;
       }
     }
     return {

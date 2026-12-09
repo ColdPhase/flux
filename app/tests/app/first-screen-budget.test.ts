@@ -41,7 +41,7 @@ describe('the first screen stays within its budget', () => {
     // Each of these has its own chunk (they are imported with `import()`); one that turns up in index.html has been imported statically again.
     const names = firstScreen().map((item) => item.file);
     const built = readdirSync(join(root, 'assets'));
-    for (const lazy of ['CreateWindow', 'Notices', 'SettingsHome', 'Details', 'JumpTo', 'ProjectTasks', 'WikiEditor', 'LiveStage']) {
+    for (const lazy of ['CreateWindow', 'Notices', 'SettingsHome', 'Details', 'JumpTo', 'ProjectTasks', 'WikiEditor', 'CallView']) {
       assert.equal(names.some((file) => new RegExp(`/assets/${lazy}-[^/]+\\.(?:js|css)$`).test(file)), false, `${lazy} is not part of the first screen`);
       assert.ok(built.some((file) => new RegExp(`^${lazy}-[^/]+\\.js$`).test(file)), `${lazy} is built as a chunk of its own`);
     }

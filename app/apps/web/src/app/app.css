@@ -718,7 +718,7 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 }
 .phead--space .phead__title { padding-block: 2px; }
 .phead--space .phead__sub { color: var(--t3); }
-.phead--space .phead__right .lv-entry:not(:has(.lv-entry__btn--join)) { display: none; }
+.phead--space .phead__right .lv-entry:not(:has(.lv-entry__btn--join, .lv-entry__btn--on)) { display: none; }
 /* Join and More never shrink, and the name takes the rest. */
 .phead--space .phead__right { flex: none; gap: 4px; }
 /* A direct message has no views under its title row, so the row closes the header with the 6 px a plain header has under it (#1374). */
@@ -744,6 +744,11 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 }
 .phead__right .lv-entry__btn:not(.lv-entry__btn--join) svg { width: 24px; height: 24px; }
 .phead__right .lv-entry__btn:not(.lv-entry__btn--join):active:not(:disabled, [aria-disabled="true"]) { background: var(--act); }
+/* In the call, the header's slot is a quiet pill with the live dot and its words, as Join is a dark one (the founder's calls mockup, C-87): a tap
+   opens the call view. Under 360 px it is the first row of More instead. */
+.phead__right .lv-entry__btn.lv-entry__btn--on { width: auto; height: 40px; padding: 0 14px 0 10px; gap: 8px; border-radius: 999px; background: var(--sub); }
+.phead__right .lv-entry__btn.lv-entry__btn--on:active:not(:disabled, [aria-disabled="true"]) { background: var(--act); }
+.phead__right .lv-entry__btn--on .lv-entry__label { display: inline; }
 /* Call is the first rows of More (with Search) on the phone. Under 360 px the header has no room for Join either: it folds into More as well, with
    the live mark on More. */
 .phead__right .top__more-menu .top__more-narrow { display: flex; }

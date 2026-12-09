@@ -106,30 +106,28 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   const inSession = live.phase === 'in' || live.phase === 'joining' || live.phase === 'rejoining' || live.phase === 'starting';
   const busy = live.phase === 'starting' || live.phase === 'joining';
 
-  // In the call, the header's slot shows the call and takes you to it, not a Call that does nothing (#1424): the call's place when you are
-  // elsewhere, else its stage (a shared screen or the cameras, again to put it away), else the strip's own place button.
+  // In the call, the header's slot shows the call and opens it, not a Call that does nothing (#1424, C-87, #1707): the call view, over the work
+  // (again to put it away), after going to the call's place when you are elsewhere. The strip has no button for it.
   const goToCall = () => {
     const where = live.anchor;
     if (!where) return;
-    const screens = live.media?.screens ?? [];
-    const cameras = live.media?.cameras ?? [];
+    if (live.stage.open) { live.closeStage(); return; }
     if (!here.anchor || !sameContext(here.anchor.context, where.context)) navigate(anchorPath(where), { state: { liveFollow: true } });
-    else if (screens.length || cameras.length) { if (live.stage.open) live.closeStage(); else live.openStage(screens[0]?.key ?? null); }
-    else document.querySelector<HTMLElement>('.lv-bar .lv-where')?.focus();
+    live.openStage(null);
   };
   if (inSession) {
     if (busy && (variant === 'header' || variant === 'more')) return dimmed('Connecting to the call.', 'connecting');
     if (variant === 'more') return (
       <button type="button" role="menuitem" className="newmenu__item top__more-narrow lv-now" data-more-row aria-describedby={noteId} onClick={() => { onAction?.(); goToCall(); }}>
-        <LiveDot on={!live.quiet} /><span className="lv-now__t">In call</span><span id={noteId} className="ui-vh">Go to the call.</span>
+        <LiveDot on={!live.quiet} /><span className="lv-now__t">In call</span><span id={noteId} className="ui-vh">{live.stage.open ? 'Back to work.' : 'Open the call view.'}</span>
       </button>
     );
     if (variant === 'header') return (
       <span className="lv-entry">
-        <Button variant="quiet" className="lv-entry__btn lv-entry__btn--on" aria-label="In call" aria-describedby={noteId} data-tip="Go to the call" onClick={goToCall}>
+        <Button variant="quiet" className="lv-entry__btn lv-entry__btn--on" aria-label="In call" aria-describedby={noteId} aria-pressed={live.stage.open} data-tip={live.stage.open ? 'Back to work' : 'Show everyone in the call'} onClick={goToCall}>
           <LiveDot on={!live.quiet} /><span className="lv-entry__label">In call</span>
         </Button>
-        <span id={noteId} className="ui-vh">You are in this call. Go to it.</span>
+        <span id={noteId} className="ui-vh">{live.stage.open ? 'You are in this call. Go back to work.' : 'You are in this call. Open the call view.'}</span>
       </span>
     );
     if (anchor && live.session && sameContext(live.session.context, anchor.context))

@@ -251,12 +251,15 @@ class SwitchesVisible(unittest.TestCase):
         type(self).measured.extend(check_segmented(self, page, track, what, skip=skip, touch=touch, shot=taken))
 
     def fixtures(self, page: Page, tag: str, *, touch: bool) -> None:
-        """Model, the live stage's screens and the screen mode, drawn with the classes the app gives them."""
+        """Model, the call view's layout and screens and the screen mode, drawn with the classes the app gives them."""
         for what, classes, labels, name, shot_name in (
             ("Model", "seg--wrap", ["Opus 5.5", "Sonnet 5.5", "Haiku 4.5"], "Model", "model"),
+            ("Call view layout", "lv-stage__mode", ["Grid", "Speaker"], "Layout", "live-layout"),
             ("Live stage", "lv-stage__pick", ["Ada’s screen", "Jonas’s screen"], "Screen to focus", "live-stage"),
             ("Screen mode", "lv-panel__seg", ["Sharp text", "Smooth motion"], "How your screen is sent", "live-mode"),
         ):
+            if touch and classes == "lv-stage__pick":
+                continue  # the phone's call view has no screen picker: another screen is a tile beside the big one (C-87)
             self.fixture(page, self.seg_html(classes, labels), name)
             self.check(page, lambda: page.get_by_role("radiogroup", name=name), f"{what} {tag}", touch=touch)
             shot(page, f"1561-{shot_name}-{tag}")
@@ -275,7 +278,7 @@ class SwitchesVisible(unittest.TestCase):
             expect(window(page)).to_be_visible()
             self.check(page, lambda: window(page).get_by_role("tablist", name="Create"), f"Create 1440 {scheme}", touch=False, skip=("Space",), shot_name=f"1561-create-1440-{scheme}")
             page.keyboard.press("Escape")
-            # Model, the live stage's screens and the screen mode: the same classes the app draws them with.
+            # Model, the call view's layout and screens and the screen mode: the same classes the app draws them with.
             self.fixtures(page, f"1440-{scheme}", touch=False)
 
     def test_03c_every_segmented_control_has_equal_options_on_the_phone(self) -> None:

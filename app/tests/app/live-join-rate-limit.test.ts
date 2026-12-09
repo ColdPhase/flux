@@ -22,7 +22,7 @@ function memoryMedia(): LiveMedia {
     async grant(roomId) { return { token: `jwt:${roomId}`, expiresAt: new Date(Date.now() + 90_000) }; },
     async participants() { return []; },
     async occupancy() { return 0; },
-    async removeAdmissions() {},
+    async removeAdmissions() {}, async setFollowing() {},
     async deleteRoom(roomId) { rooms.delete(roomId); },
   };
 }
