@@ -102,6 +102,10 @@ class TaskFields(unittest.TestCase):
             found = read()
         self.assertEqual(found, want)
 
+    def detail(self, task):
+        """The task as its panel reads it: the detail has the task it is part of and its subtasks."""
+        return api(self.ctx["ada"], "GET", f"/api/v1/projects/{self.project}/work-objects/work/{task['id']}")["object"]
+
     def discussion_lines(self, task):
         return len(api(self.ctx["ada"], "GET", f"/api/v1/work/{task['id']}/discussion")["messages"])
 
@@ -324,7 +328,10 @@ class TaskFields(unittest.TestCase):
         self.assertEqual([label["colour"] for label in made], ["sage"])
         self.settled(lambda: [label["name"] for label in self.stored(self.labels)["labels"]], ["Seed bank"])
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text("added the label Seed bank")
-        # A second label, picked from the list; ticking again takes it off.
+        # A second label, picked from the list; ticking again takes it off. (The picker stays open for the next tick: close it, then open it again.)
+        if picker.is_visible():
+            page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog", name="Labels")).to_have_count(0)
         api(self.ctx["ada"], "POST", f"{self.root}/labels", {"name": "Cold room", "colour": "indigo"}, 201)
         row.get_by_role("button", name="Add a label", exact=True).click()
         picker = page.get_by_role("dialog", name="Labels")
@@ -381,7 +388,7 @@ class TaskFields(unittest.TestCase):
         card.get_by_role("button", name="Retired tags", exact=True).click()
         card.get_by_role("textbox", name="Name of the label Retired tags").fill("frost CLOTHS")
         page.keyboard.press("Enter")
-        expect(page.get_by_role("alert").or_(card.locator("[role=alert]"))).to_contain_text("has this name")
+        expect(page.get_by_role("alert").or_(card.locator("[role=alert]"))).to_contain_text("with that name")
         page.keyboard.press("Escape")
         # Recolour.
         card.get_by_role("button", name=re.compile(r"^Colour of Retired tags")).click()
@@ -440,7 +447,7 @@ class TaskFields(unittest.TestCase):
         menu = page.get_by_role("menu", name="Part of a task")
         menu.get_by_role("menuitem", name=re.compile("Prepare the spring planting")).click()
         expect(panel.get_by_text("Prepare the spring planting").first).to_be_visible()
-        self.settled(lambda: (self.stored(self.parts).get("parent") or {}).get("id"), self.parent["id"])
+        self.settled(lambda: (self.detail(self.parts).get("parent") or {}).get("id"), self.parent["id"])
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text("made this part of")
         parent = self.open_task(page, self.parent)
         expect(parent.get_by_role("list", name="Task activity")).to_contain_text("added the subtask")
