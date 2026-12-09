@@ -21,7 +21,8 @@ const boundary = (key: { rank: number; createdAt: string; id: string }) => ({ ra
 /** The principals a native row names, in the fields the overview and task details present. */
 function namedPrincipals(item: NativeWorkRow | NativeWorkDetailObject): (NamedPrincipal | null)[] {
   switch (item.kind) {
-    case 'work': return [...item.owners, ...('createdBy' in item ? [item.createdBy] : [])];
+    // The one who ticked an item of a checklist (C-89) is named as an owner is: an agent by its name, with its owner for those who may see it.
+    case 'work': return [...item.owners, ...('createdBy' in item ? [item.createdBy] : []), ...('checklist' in item ? item.checklist.map((entry) => entry.doneBy) : [])];
     case 'decision': return [item.proposedBy, item.decidedBy];
   }
 }
@@ -47,7 +48,8 @@ async function withAgentOwners<T extends NativeWorkRow | NativeWorkDetailObject>
   const scopeOne = (who: NamedPrincipal | null) => who ? scope(who) : null;
   return items.map((item) => {
     switch (item.kind) {
-      case 'work': return { ...item, owners: item.owners.map(scope), ...('createdBy' in item ? { createdBy: scope(item.createdBy) } : {}) } as T;
+      case 'work': return { ...item, owners: item.owners.map(scope), ...('createdBy' in item ? { createdBy: scope(item.createdBy) } : {}),
+        ...('checklist' in item ? { checklist: item.checklist.map((entry) => ({ ...entry, doneBy: scopeOne(entry.doneBy) })) } : {}) } as T;
       case 'decision': return { ...item, proposedBy: scope(item.proposedBy), decidedBy: scopeOne(item.decidedBy) } as T;
     }
   });

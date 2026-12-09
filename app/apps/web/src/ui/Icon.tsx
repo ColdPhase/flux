@@ -27,6 +27,8 @@ const paths = {
   /** A message waiting to send (#264, F-026). */
   clock: <><circle cx="8" cy="8" r="6" /><path d="M8 4.75V8l2.25 1.5" /></>,
   check: <path d="M3.5 8.5l3 3 6-7" />,
+  /** A box with a check, the task's checklist count `☑ 2/5` on a card and a List row (C-89). */
+  'check-box': <><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="3" /><path d="M5.2 8.2l1.9 1.9 3.7-3.9" /></>,
   /** Files in a message (#348): download, play a voice note, and the photo viewer's actions. */
   download: <path d="M8 2.75v8M4.75 7.75L8 11l3.25-3.25M3 13.25h10" />,
   play: <path d="M5.5 3.25v9.5L13 8z" fill="currentColor" />,

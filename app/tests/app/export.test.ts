@@ -9,6 +9,9 @@ import {
   PROJECT_EXPORT_EXCLUDED,
   PROJECT_EXPORT_JSON_SCHEMA,
   projectExportPath,
+  projectLabelsPath,
+  taskChecklistItemPath,
+  taskChecklistPath,
   type Conversation,
   type Decision,
   type Doc,
@@ -128,6 +131,14 @@ describe('project export', () => {
     work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, {
       title: token('WORK-title'), owners: [{ kind: 'human', id: partner.id }], sources: [{ type: 'message', id: messages[0]!.id }],
     }), 201, 'work');
+    // C-89: a priority, a label of the space and a checklist with an item the partner ticked ride with the task.
+    const label = json<{ id: string }>(await post(owner, projectLabelsPath(lamp.id), { name: token('LABEL-name'), colour: 'teal' }), 201, 'label');
+    json(await owner.browser.request('PATCH', `/api/v1/work/${work.id}`, { body: { priority: 'high', labelIds: [label.id], clientCommandId: randomUUID() },
+      headers: { 'if-match': `"${work.version}"` } }), 200, 'priority and label');
+    const first = json<WorkItem>(await post(owner, taskChecklistPath(work.id), { text: token('ITEM-one') }), 201, 'item one');
+    json(await post(owner, taskChecklistPath(work.id), { text: token('ITEM-two') }), 201, 'item two');
+    json(await partner.browser.request('PATCH', taskChecklistItemPath(work.id, first.checklist[0]!.id), { body: { done: true } }), 200, 'tick');
+    work = json<WorkItem>(await owner.browser.request('GET', `/api/v1/work/${work.id}`), 200, 'task read');
     // The task was made from a thought too, before C-75.
     await connectionPool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
       VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, work.id, thoughtIds[0], owner.id]);
@@ -215,6 +226,14 @@ describe('project export', () => {
     assert.deepEqual(data.sketches[0]!.links.map((link) => [link.fromId, link.toId, link.label]), [[thoughtIds[0], thoughtIds[1], 'because']]);
 
     assert.deepEqual(data.work.map((item) => [item.id, item.owners.map((owner) => owner.id)]), [[work.id, [partner.id]]]);
+    // C-89: the priority, the checklist (who ticked it and when) and the label ids are the task's; the labels are the space's.
+    const exported = data.work[0]!;
+    assert.equal(exported.priority, 'high');
+    assert.deepEqual(exported.checklist.map((item) => [item.text, item.done, item.doneBy?.id ?? null, item.doneAt !== null]),
+      [[token('ITEM-one'), true, partner.id, true], [token('ITEM-two'), false, null, false]]);
+    assert.deepEqual(exported.checklist.map((item) => item.id), work.checklist.map((item) => item.id));
+    assert.deepEqual(data.labels.map((item) => [item.name, item.colour, item.createdBy.id]), [[token('LABEL-name'), 'teal', owner.id]]);
+    assert.deepEqual(exported.labelIds, data.labels.map((item) => item.id));
     assert.deepEqual(data.decisions.map((item) => [item.id, item.status, item.decidedBy?.id]), [[decision.id, 'accepted', owner.id]]);
     assert.equal(Object.hasOwn(data, 'results'), false, 'a project has no results');
     const links = data.links.map((link) => `${link.from.type}:${link.role}:${link.to.type}:${link.to.id}`);

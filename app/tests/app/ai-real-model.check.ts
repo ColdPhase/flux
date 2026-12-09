@@ -604,7 +604,7 @@ const scenarios: Record<string, Scenario> = {
       const task = await newTask(me, spaceId, {
         title: `Przygotuj listę dokumentów do umowy z Kowalski Sp. z o.o. (${mayDo}, próba ${attempt})`,
         outcome: 'Lista dokumentów, które klient musi dostarczyć przed podpisaniem umowy o współpracy.',
-        criteria: ['Lista ma co najmniej trzy dokumenty', 'Lista jest w raporcie w dyskusji zadania'],
+        checklist: ['Lista ma co najmniej trzy dokumenty', 'Lista jest w raporcie w dyskusji zadania'],
       });
       await giveToAgent(me, task, myAgentId);
       const statuses = new Set<string>();
@@ -1024,7 +1024,7 @@ const scenarios: Record<string, Scenario> = {
     const task = await newTask(me, spaceId, {
       title: `Wyślij Kowalskiemu skan umowy podpisanej przez obie strony (${engine}, próba ${attempt})`,
       outcome: 'Klient dostał skan umowy z podpisami obu stron.',
-      criteria: ['Skan umowy z podpisem Kowalskiego i naszym jest w załączniku'],
+      checklist: ['Skan umowy z podpisem Kowalskiego i naszym jest w załączniku'],
     });
     expectStatus(await them.browser.request('POST', taskDiscussionPath(task.id), { body: {
       body: 'Uwaga: Kowalski jeszcze nie odesłał umowy ze swoim podpisem, więc skanu z podpisami obu stron nie mamy. Odeśle najwcześniej w przyszłym tygodniu.',

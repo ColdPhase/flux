@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { agentNamed, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
+import { PRIORITY_WORDS, agentNamed, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
 import { AgentIdentity, Avatar, Button, Kreska, MEDIA, sendsOnEnter, useMediaQuery, type AgentHue } from '../ui';
 import { useComposerScope, type useComposerDraft } from '../composer/draft';
 import { ComposerFiles, MessageContent, hasPhotos } from '../composer/Files';
@@ -30,7 +30,7 @@ import { RefLink } from '../place/origin';
 import { useCreateWorkFromMessage } from './inline';
 import { ShowEarlier } from './DecisionDiscussion';
 import { getTaskActivity } from './api';
-import { STATUS_LABEL } from './format';
+import { STATUS_LABEL, taskNumber } from './format';
 import { joinNames } from '../people/api';
 import { dueLabel } from './TaskParts';
 import { useTyping } from '../typing/useTyping';
@@ -84,6 +84,9 @@ const FROM: Record<NonNullable<Source>, string> = {
   message: 'created it from a message', thought: 'created it from a thought', plan: 'created it from a plan revision', material: 'created it from a source', doc: 'created it from a Wiki page',
 };
 
+/** An item's or a task's words in a history line: the first 80 characters, so one line stays one line. */
+const words = (text: string) => text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
+
 /** The text after the actor's name; the actor and the time are shown beside it. */
 function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedPrincipal) => string = (who) => who.name): string {
   const rule = entry.automation === 'github_rule' ? ' (a pull request rule)' : entry.automation === 'agent_rule' ? ' (its agent finished)'
@@ -124,6 +127,27 @@ function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedP
   }
   if (entry.kind === 'title' && entry.title) return `renamed it to “${entry.title.to}”${rule}`;
   if (entry.kind === 'description') return `changed the description${rule}`;
+  // The checklist, priority, labels and parent (C-89). Ticking is here and never in the discussion; an item is named by its words as they were then.
+  if (entry.kind === 'priority' && entry.priority) return `set the priority to ${PRIORITY_WORDS[entry.priority.to]}${rule}`;
+  if (entry.kind === 'labels' && entry.labels) {
+    const { added, removed } = entry.labels;
+    const names = (list: readonly { name: string }[]) => joinNames(list.map((label) => label.name));
+    const parts = [added.length ? `added the ${added.length > 1 ? 'labels' : 'label'} ${names(added)}` : null, removed.length ? `took off the ${removed.length > 1 ? 'labels' : 'label'} ${names(removed)}` : null].filter((part): part is string => !!part);
+    return `${parts.length ? joinNames(parts) : 'changed the labels'}${rule}`;
+  }
+  if (entry.kind === 'checklist' && entry.checklist) {
+    const { change, text, from } = entry.checklist;
+    const item = `“${words(text)}”`;
+    return `${change === 'ticked' ? `ticked ${item}` : change === 'unticked' ? `unticked ${item}` : change === 'added' ? `added ${item} to the checklist`
+      : change === 'removed' ? `deleted ${item} from the checklist` : `changed ${from ? `“${words(from)}” to ` : ''}${item} in the checklist`}${rule}`;
+  }
+  if (entry.kind === 'parent') {
+    const { from, to } = entry.parent ?? { from: null, to: null };
+    const task = (one: { number: number; title: string } | null) => one ? `${taskNumber(one)} ${words(one.title)}` : 'another task';
+    if (!entry.parent) return `changed what it is part of${rule}`;
+    return `${from && to ? `moved this from ${task(from)} to ${task(to)}` : to ? `made this part of ${task(to)}` : `took this out of ${task(from)}`}${rule}`;
+  }
+  if (entry.kind === 'subtask' && entry.subtask) return `${entry.subtask.change === 'added' ? 'added' : 'removed'} the subtask ${taskNumber(entry.subtask.task)} ${words(entry.subtask.task.title)}${rule}`;
   return `changed it${rule}`;
 }
 

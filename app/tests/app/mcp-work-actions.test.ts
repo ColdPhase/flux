@@ -16,7 +16,7 @@ test('a standing work.create grant creates one planned native task through MCP; 
       { name: 'flux_link_pull_request', operation: 'work.update', available: true }]);
   const command = (clientCommandId: string, title = 'Compare against the baseline') => ({ projectId: f.projectId,
     runtimeSessionId: f.runtimeSessionId, clientCommandId, peerRequestClass: 'plan', sources: [f.source],
-    task: { title, criteria: ['The comparison names both runs'], dependencyIds: [f.prerequisiteId],
+    task: { title, checklist: ['The comparison names both runs'], dependencyIds: [f.prerequisiteId],
       planIntent: { ...f.source, intentKey: 'compare-step' } } });
   const before = await f.tasks();
   const first = randomUUID();
@@ -27,8 +27,8 @@ test('a standing work.create grant creates one planned native task through MCP; 
   // The agent learns the task's name in the project, "#n" (#276), without reading it again.
   assert.equal(typeof created.number, 'number');
   assert.equal(created.number, task.number);
-  assert.deepEqual([task.title, task.criteria, task.dependencyIds, task.planIntent],
-    ['Compare against the baseline', ['The comparison names both runs'], [f.prerequisiteId], { ...f.source, intentKey: 'compare-step' }]);
+  assert.deepEqual([task.title, (task.checklist as { text: string; done: boolean }[]).map((item) => [item.text, item.done]), task.dependencyIds, task.planIntent],
+    ['Compare against the baseline', [['The comparison names both runs', false]], [f.prerequisiteId], { ...f.source, intentKey: 'compare-step' }]);
   assert.deepEqual([(task.createdBy as { kind: string }).kind, (task.createdBy as { id: string }).id], ['agent', f.agentId]);
   assert.deepEqual((task.links as { role: string; to: unknown }[]).filter((link) => link.role === 'source').map((link) => link.to),
     [{ type: 'material', id: f.source.materialId, version: f.source.version }], 'the cited plan revision is linked as the task source');
@@ -73,12 +73,12 @@ test('a standing work.update grant changes a task at its read version and keeps 
   assert.equal(toolFailure(await f.tool('flux_update_task', change(Number(target.version) + 5, { status: 'in_progress' }))).code, 'VERSION_CONFLICT');
   const first = randomUUID();
   const started = toolValue(await f.tool('flux_update_task', change(Number(target.version),
-    { status: 'in_progress', criteria: ['Both runs are attached'] }, first)));
+    { status: 'in_progress', outcome: 'Both runs are attached' }, first)));
   assert.equal(started.replayed, false);
   const task = await f.read(String(target.id));
-  assert.deepEqual([task.status, task.criteria, task.version, task.number], ['in_progress', ['Both runs are attached'], started.version, started.number]);
+  assert.deepEqual([task.status, task.outcome, task.version, task.number], ['in_progress', 'Both runs are attached', started.version, started.number]);
   assert.deepEqual(toolValue(await f.tool('flux_update_task', change(Number(target.version),
-    { status: 'in_progress', criteria: ['Both runs are attached'] }, first))), { ...started, replayed: true });
+    { status: 'in_progress', outcome: 'Both runs are attached' }, first))), { ...started, replayed: true });
   // Another command on a project task outside the update grant's project would never reach the domain.
   assert.equal(toolFailure(await f.tool('flux_update_task', { ...change(Number(started.version), { title: 'Elsewhere' }), workId: randomUUID() })).code,
     'OBJECT_NOT_FOUND');

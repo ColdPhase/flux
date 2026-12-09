@@ -42,7 +42,7 @@ function failure(cause: unknown) {
   return 'Could not save. Try again.';
 }
 
-type RuleTask = Pick<WorkItem, 'id' | 'version' | 'status' | 'criteria' | 'githubRule'>;
+type RuleTask = Pick<WorkItem, 'id' | 'version' | 'status' | 'checklist' | 'githubRule'>;
 
 export function TaskPullRequests({ item, project, writable, reload }: { item: RuleTask; project: Project; writable: boolean; reload: () => void }) {
   const [links, setLinks] = useState<GithubTaskLink[]>([]);
@@ -72,7 +72,7 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
   const required = links.filter((link) => link.role === 'required_output');
   if (!rule && !links.length) return null;
   const on = !!rule && rule.state !== 'off';
-  const mode: GithubRuleMode = rule?.mode ?? (item.criteria.length ? 'ready' : 'complete');
+  const mode: GithubRuleMode = rule?.mode ?? (item.checklist.length ? 'ready' : 'complete');
   const pullUrl = new Map(links.map((link) => [link.id, link.facts.url]));
 
   async function send(path: string, method: 'PUT' | 'POST', body: Record<string, unknown>) {
@@ -113,7 +113,7 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
               onChange={(event) => void send(githubTaskRulePath(item.id), 'PUT', { enabled: event.target.checked })} />
             <span>Let linked PRs move this task</span>
           </label>
-          <p className="wd-muted">A required PR that opens starts it, a failing check blocks it and {mode === 'complete' && !item.criteria.length ? 'merging with passing checks finishes it' : 'merging makes it ready to close'}. Everyone who can see this task sees these changes, with PR numbers, check names and commits.</p>
+          <p className="wd-muted">A required PR that opens starts it, a failing check blocks it and {mode === 'complete' && !item.checklist.length ? 'merging with passing checks finishes it' : 'merging makes it ready to close'}. Everyone who can see this task sees these changes, with PR numbers, check names and commits.</p>
           {on ? (
             <div className="wd-gh-mode">
               <label htmlFor={modeId}>When every required PR is merged</label>

@@ -168,6 +168,19 @@ describe('F-030 registry against the live catalog', () => {
   });
 });
 
+describe('C-89 task fields in a sealed workspace (#1692, #1693, #1694, migration 0122)', () => {
+  test('a checklist and a label\'s name are sealed with their tasks; a priority, a colour and who ticked are visible with a reason; the label tables are content', () => {
+    assert.equal(SEALED_COLUMNS.project_work_items?.columns.criteria?.kind, 'json', 'the checklist is the sealed column that was "Done when"');
+    assert.equal(SEALED_COLUMNS.project_labels?.columns.name?.kind, 'text');
+    assert.equal(SEALED_COLUMNS.project_task_activity?.columns.detail?.kind, 'json', 'a history line names the item, the labels and the parent in its sealed detail');
+    assert.match(VISIBLE_COLUMNS.project_work_items?.priority ?? '', /enum/);
+    assert.match(VISIBLE_COLUMNS.project_labels?.colour ?? '', /enum/);
+    assert.equal(TABLE_CLASSES.project_labels, 'content');
+    assert.equal(TABLE_CLASSES.project_work_labels, 'content');
+    assert.equal(SEALED_COLUMNS.project_work_labels, undefined, 'a task\'s labels are two ids and a position');
+  });
+});
+
 describe('F-030 pinned search_path (S2a-2a review P2-1)', () => {
   test('every function that decides on a seal runs with an explicit search_path: pg_catalog first, no "$user", pg_temp last', async () => {
     const rows = (await pool.query<{ fn: string; config: string[] | null }>(`SELECT p.oid::regprocedure::text AS fn, p.proconfig AS config FROM pg_proc p

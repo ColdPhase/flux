@@ -1,0 +1,162 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { CHECKLIST_LIMITS, checklistCounts, type ChecklistItem, type NamedPrincipal } from '@flux/contracts';
+import { Button, Icon, IconButton } from '../ui';
+import { writeNow } from '../ui/focusField';
+import { addChecklistItem, changeChecklistItem, removeChecklistItem } from './api';
+import './taskFields.css';
+
+/**
+ * A task's checklist (#1692, C-89; the mockup's task panel and phone task): it replaces "Done when". "Checklist", how many are ticked and a thin bar;
+ * each item is a box and its words. A tap or Space on the box ticks it, and a ticked item reads in `--t2` with who ticked it at the right (an agent
+ * by its name, "Ada's Planner"). The words are edited where they are read: a click opens a one-line field, Enter or leaving it saves, Esc cancels, and
+ * the × deletes. "+ Add an item" opens a field where Enter adds the item and the field stays for the next, and Esc closes it. Every change is made on
+ * the one item as it is now, with no version to match, so two people ticking at once both land; ticking writes no line in the discussion.
+ * The panel shows a change at once and then reads the task again.
+ */
+export function Checklist({ taskId, version, items, writable, me, ticker, reload, onFail }: {
+  taskId: string;
+  /** The task's version as the panel shows it: what is shown here of a change made just now is kept until the task has been read again. */
+  version: number;
+  items: readonly ChecklistItem[];
+  writable: boolean;
+  /** Whoever is ticking: their name goes on the item at once, before the server's answer. */
+  me: NamedPrincipal;
+  /** How a ticker is named: "Ada", "You", "Ada's Planner". */
+  ticker: (by: NamedPrincipal) => ReactNode;
+  reload: () => void;
+  onFail: (cause: unknown) => void;
+}) {
+  // What a change just made looks like, until the task is read again (its version moves past the one it was made on).
+  const [mine, setMine] = useState<{ items: ChecklistItem[]; since: number } | null>(null);
+  const shown = mine && version <= mine.since ? mine.items : [...items];
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const heading = useId();
+  const { done, total } = checklistCounts(shown);
+  const adder = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+
+  // A list that is another task's, or that has been read again, starts from what is stored.
+  useEffect(() => { setMine(null); setAdding(false); setEditing(null); }, [taskId]);
+
+  const show = (next: ChecklistItem[]) => setMine({ items: next, since: version });
+  async function run(request: () => Promise<unknown>, next: ChecklistItem[]) {
+    show(next);
+    try { await request(); reload(); }
+    catch (cause) { setMine(null); onFail(cause); reload(); }
+  }
+  const tick = (item: ChecklistItem) => {
+    const on = !item.done;
+    void run(() => changeChecklistItem(taskId, item.id, { done: on }),
+      shown.map((one) => one.id === item.id ? { ...one, done: on, doneBy: on ? me : null, doneAt: on ? new Date().toISOString() : null } : one));
+  };
+  const rename = async (item: ChecklistItem, text: string): Promise<boolean> => {
+    const next = text.trim();
+    if (!next || next === item.text) return true;
+    show(shown.map((one) => one.id === item.id ? { ...one, text: next } : one));
+    try { await changeChecklistItem(taskId, item.id, { text: next }); reload(); return true; }
+    catch (cause) { setMine(null); onFail(cause); reload(); return false; }
+  };
+  const remove = (item: ChecklistItem, at: number) => {
+    // Focus goes to the box of the next item (or the previous one, or "+ Add an item"), so the keyboard keeps its place.
+    requestAnimationFrame(() => {
+      const boxes = list.current?.querySelectorAll<HTMLButtonElement>('.chk__box');
+      (boxes?.[Math.min(at, (boxes?.length ?? 1) - 1)] ?? adder.current)?.focus({ preventScroll: true });
+    });
+    setEditing(null);
+    void run(() => removeChecklistItem(taskId, item.id), shown.filter((one) => one.id !== item.id));
+  };
+  const add = async (text: string, id: string): Promise<boolean> => {
+    const next = shown.length < CHECKLIST_LIMITS.items ? text.trim() : '';
+    if (!next) return false;
+    show([...shown, { id, text: next, done: false, doneBy: null, doneAt: null }]);
+    try { await addChecklistItem(taskId, { text: next, id }); reload(); return true; }
+    catch (cause) { setMine(null); onFail(cause); reload(); return false; }
+  };
+
+  if (!shown.length && !writable) return null;
+  const full = shown.length >= CHECKLIST_LIMITS.items;
+  return (
+    <section className="details__sec chk" aria-labelledby={shown.length ? heading : undefined} aria-label={shown.length ? undefined : 'Checklist'} data-checklist="">
+      {shown.length ? (
+        <h4 id={heading} className="chk__head">Checklist<span className="chk__n">{done} of {total}</span>
+          <span className="chk__bar" role="progressbar" aria-label="Checklist progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><span style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
+        </h4>
+      ) : null}
+      {shown.length ? (
+        <ul className="chk__list" ref={list}>
+          {shown.map((item, index) => (
+            <li key={item.id} className={`chk__item${item.done ? ' is-done' : ''}${editing === item.id ? ' is-editing' : ''}`} data-item-id={item.id}>
+              {writable
+                ? <button type="button" role="checkbox" aria-checked={item.done} className="chk__box" aria-label={`${item.text}${item.done && item.doneBy ? `, ticked by ${item.doneBy.name}` : ''}`} onClick={() => tick(item)}>{item.done ? <Icon name="check" size={12} /> : null}</button>
+                : <span className="chk__box" role="img" aria-label={item.done ? 'Ticked' : 'Not ticked'}>{item.done ? <Icon name="check" size={12} /> : null}</span>}
+              {editing === item.id
+                ? <ItemField item={item} onSave={(text) => rename(item, text)} onClose={() => setEditing(null)} />
+                : writable
+                  ? <button type="button" className="chk__text" title="Edit the item" onClick={() => setEditing(item.id)}>{item.text}</button>
+                  : <span className="chk__text chk__text--still">{item.text}</span>}
+              {item.done && item.doneBy && editing !== item.id ? <span className="chk__who" aria-hidden="true">{ticker(item.doneBy)}</span> : null}
+              {writable ? <IconButton icon="x" size={14} label={`Delete item: ${item.text}`} className="chk__x" onClick={() => remove(item, index)} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {writable ? (adding
+        ? <AddItem onAdd={add} onClose={() => { setAdding(false); requestAnimationFrame(() => adder.current?.focus({ preventScroll: true })); }} full={full} />
+        : full ? <p className="wd-muted chk__full">A checklist has at most {CHECKLIST_LIMITS.items} items.</p>
+          : <div className="wd-actions wd-addsub"><Button ref={adder} variant="quiet" icon="plus" onClick={() => setAdding(true)}>Add an item</Button></div>) : null}
+    </section>
+  );
+}
+
+/** An item's words in a one-line field, in the place they were read: Enter saves, Esc puts the old words back, leaving the field saves. */
+function ItemField({ item, onSave, onClose }: { item: ChecklistItem; onSave: (text: string) => Promise<boolean>; onClose: () => void }) {
+  const [text, setText] = useState(item.text);
+  const field = useRef<HTMLInputElement>(null);
+  const settled = useRef(false);
+  useEffect(() => { field.current?.focus({ preventScroll: true }); field.current?.setSelectionRange(item.text.length, item.text.length); }, [item.text.length]);
+  const finish = async (save: boolean) => {
+    if (settled.current) return;
+    settled.current = true;
+    if (save) await onSave(text);
+    onClose();
+  };
+  return (
+    <input ref={field} className="chk__field" type="text" aria-label="Item" value={text} maxLength={CHECKLIST_LIMITS.text} enterKeyHint="done" autoComplete="off"
+      onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))} onBlur={() => void finish(true)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter') { event.preventDefault(); void finish(true); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void finish(false); }
+      }} />
+  );
+}
+
+/** "+ Add an item": a one-line field; Enter adds the item and the field stays for the next one, Esc closes it, as "+ Add a subtask" does. */
+function AddItem({ onAdd, onClose, full }: { onAdd: (text: string, id: string) => Promise<boolean>; onClose: () => void; full: boolean }) {
+  const [text, setText] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  const inFlight = useRef(false);
+  // A retry of the same words after a lost answer adds once: the item's id stays until it is added.
+  const id = useRef(crypto.randomUUID());
+  const labelId = useId();
+  async function submit() {
+    const words = text.trim();
+    if (!words || inFlight.current) return;
+    inFlight.current = true;
+    const ok = await onAdd(words, id.current);
+    inFlight.current = false;
+    if (ok) { id.current = crypto.randomUUID(); setText(''); }
+    requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
+  }
+  return (
+    <form className="wd-addsub__form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <label className="ui-vh" htmlFor={labelId}>New checklist item</label>
+      <input ref={field} id={labelId} type="text" className="wd-addsub__field" maxLength={CHECKLIST_LIMITS.text} value={text} autoFocus={writeNow} enterKeyHint="done" autoComplete="off"
+        placeholder={full ? 'The checklist is full' : 'Item, then Enter'} disabled={full && !text}
+        onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))}
+        onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); onClose(); } }} />
+      <Button variant="quiet" size="sm" onClick={onClose}>Done</Button>
+    </form>
+  );
+}

@@ -5,7 +5,7 @@ Reads app/apps/web/src/ui/tokens.css (the light :root block and the dark block) 
 text pair is below 4.5:1 or an icon, glyph or indicator pair is below 3:1. Gradients are checked
 at both stops. Text tokens also have an APCA lower bound on --bg, --el and --sub (#432, founder
 direction 2026-10-10): APCA predicts small light-on-dark text far better than the WCAG 2 ratio. `--failures-only` prints only failing pairs and a one-line summary; the exit code
-is the same.
+is the same. A task label's pill (C-89, #1694) is checked too: --t2 on the label's colour at 10% over each surface.
 """
 from __future__ import annotations
 
@@ -84,6 +84,15 @@ PAIRS = [
 APCA_MINIMUM = {"--t1": 90, "--t2": 60, "--t3": 45}
 APCA_SURFACES = ("--bg", "--el", "--sub")
 
+# A label pill (C-89, #1694) is a 6 px dot and the name in --t2 on the label's colour at about 10% (`color-mix(in srgb, var(--lc) 10%, transparent)`)
+# over the surface it sits on. Each colour of a label (grey is --t3), in both themes, over every surface a pill is drawn on. Like every text token,
+# the name holds the APCA bound on --bg, --el and --sub; on a hovered row (--hov) the WCAG 2 ratio alone is required, as for --t2 there above.
+LABEL_COLOURS = ("--agent-teal", "--agent-indigo", "--agent-ochre", "--agent-clay", "--agent-sage", "--agent-plum", "--t3")
+LABEL_SURFACES = ("--bg", "--el", "--sub", "--hov")
+LABEL_TINT = 0.10
+LABEL_WCAG_MINIMUM = 4.5
+LABEL_APCA_MINIMUM = 60
+
 HEX = r"#[0-9a-fA-F]{6}"
 
 
@@ -130,6 +139,12 @@ def apca(text: str, background: str) -> float:
     return 0.0 if s > -0.1 else (s + 0.027) * 100
 
 
+def blend(colour: str, surface: str, alpha: float) -> str:
+    """`colour` at `alpha` over `surface`, as the browser draws `color-mix(in srgb, colour alpha%, transparent)` there."""
+    mixed = [round(int(colour[i:i + 2], 16) * alpha + int(surface[i:i + 2], 16) * (1 - alpha)) for i in (1, 3, 5)]
+    return "#" + "".join(f"{channel:02x}" for channel in mixed)
+
+
 def block_after(css: str, opener: str) -> str:
     start = css.index(opener)
     return css[start:css.index("}", start)]
@@ -163,6 +178,18 @@ def main(argv: list[str] | None = None) -> int:
                 checked += 1
                 if not (quiet and ok):
                     print(f"{'ok  ' if ok else 'FAIL'} {theme:5} APCA Lc {value:5.1f} (min {minimum}) {fg} on {bg}: text readability")
+        for colour in LABEL_COLOURS:
+            for surface in LABEL_SURFACES:
+                pill = blend(resolve(tokens, colour), resolve(tokens, surface), LABEL_TINT)
+                text = resolve(tokens, "--t2")
+                value = ratio(text, pill)
+                lightness = abs(apca(text, pill))
+                ok = value >= LABEL_WCAG_MINIMUM and (surface not in APCA_SURFACES or lightness >= LABEL_APCA_MINIMUM)
+                failures += not ok
+                checked += 1
+                if not (quiet and ok):
+                    print(f"{'ok  ' if ok else 'FAIL'} {theme:5} {value:5.2f}:1 (min {LABEL_WCAG_MINIMUM}) APCA Lc {lightness:5.1f} (min {LABEL_APCA_MINIMUM if surface in APCA_SURFACES else 'n/a'}) "
+                          f"--t2 on a {colour} label pill over {surface}")
     # The dark tokens are duplicated for prefers-color-scheme; they must match the toggle block.
     media = block_after(css, ':root:not([data-theme="light"]) {')
     normalise = lambda block: re.sub(r"\s+", "", re.sub(r"color-scheme:\s*dark;", "", block.split("{", 1)[1]))

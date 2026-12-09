@@ -9,7 +9,7 @@ import type { WorkItem } from '@flux/contracts';
 import { addMember, expectStatus, grant, password, person, project, workspace, type Person } from '../support/people.js';
 import { savePage } from '../support/pages.js';
 
-// A planned task's criteria, prerequisites and plan revision in the real task details (#152), including the unmet-prerequisite
+// A planned task's checklist, prerequisites and plan revision in the real task details (#152), including the unmet-prerequisite
 // refusal, keyboard operation and a phone-width read-only viewer. It does not certify an MCP client or model-driven planning.
 const upstream = new URL(process.env.FLUX_API_URL ?? 'http://api:8080');
 const origin = new URL(process.env.FLUX_PUBLIC_ORIGIN!);
@@ -55,7 +55,7 @@ async function signedIn(who: Person, width: number, height = 900) {
 }
 const heading = (page: Page) => page.locator('.details.wd .details__title');
 
-test('a planned task shows its criteria, prerequisite states and plan revision; unmet prerequisites refuse a start with words and keyboard works', { timeout: 120_000 }, async () => {
+test('a planned task shows its checklist, prerequisite states and plan revision; unmet prerequisites refuse a start with words and keyboard works', { timeout: 120_000 }, async () => {
   const [owner, reader] = await Promise.all(['Casey Planner', 'Lee Reader'].map(person));
   const ws = await workspace(owner, 'Planned work');
   await addMember(owner, ws.id, reader, 'member');
@@ -67,7 +67,7 @@ test('a planned task shows its criteria, prerequisite states and plan revision; 
   const calibrated = await create({ title: 'Calibrate the sensor', status: 'done' });
   const ordered = await create({ title: 'Order the replacement lens', outcome: 'A lens that fits the lamp head' });
   const planned = await create({ title: 'Measure gestures at 5 lux', outcome: 'A table of detections per light level',
-    criteria: ['At least 20 gestures per light level', 'The room is dark enough that no screen is visible and the setup is photographed from the side for the record', 'Raw counts are attached'],
+    checklist: ['At least 20 gestures per light level', 'The room is dark enough that no screen is visible and the setup is photographed from the side for the record', 'Raw counts are attached'],
     dependencyIds: [calibrated.id, ordered.id], planIntent: { materialId: plan.materialId, version: plan.version, intentKey: 'measure-low-light' } });
   const evidence = process.env.FLUX_E2E_EVIDENCE_DIR;
   const errors: string[] = [];
@@ -83,11 +83,11 @@ test('a planned task shows its criteria, prerequisite states and plan revision; 
   await row.click();
   await heading(page).filter({ hasText: 'Measure gestures at 5 lux' }).waitFor();
   const panel = page.locator('.details.wd');
-  const criteria = panel.getByRole('region', { name: 'Done when' });
-  // The panel opens on the row's title at once and fills in the task's criteria when its read returns (#862).
-  await criteria.waitFor();
-  assert.deepEqual(await criteria.locator('li').allInnerTexts(), planned.criteria);
-  assert.match(await criteria.innerText(), /Flux does not check them off/);
+  const checklist = panel.getByRole('region', { name: /Checklist/ });
+  // The panel opens on the row's title at once and fills in the task's checklist when its read returns (#862).
+  await checklist.waitFor();
+  assert.deepEqual(await checklist.locator('li .chk__text').allInnerTexts(), planned.checklist.map((item) => item.text));
+  assert.match(await checklist.innerText(), /0 of 3/);
   const waits = panel.getByRole('region', { name: 'Waits for' });
   assert.match(await waits.getByRole('status').innerText(), /Waiting on 1 of 2 prerequisites\. It can start when every one is done/);
   assert.deepEqual((await waits.getByRole('button').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ').trim()).sort(),
@@ -110,7 +110,7 @@ test('a planned task shows its criteria, prerequisite states and plan revision; 
   await page.keyboard.press('Enter');
   await heading(page).filter({ hasText: 'Order the replacement lens' }).waitFor();
   assert.equal(await panel.getByRole('region', { name: 'Waits for' }).count(), 0, 'a task without prerequisites has no waiting section');
-  assert.equal(await panel.getByRole('region', { name: 'Done when' }).count(), 0, 'and no criteria section');
+  assert.equal(await panel.locator('li .chk__text').count(), 0, 'and no checklist items');
 
   // Finishing the prerequisite lets the dependent task start; its panel now says everything is done.
   const finished = (await owner.browser.request('PATCH', `/api/v1/work/${ordered.id}`, { body: { status: 'done' }, headers: { 'if-match': '"1"' } }));
@@ -135,13 +135,13 @@ test('a planned task shows its criteria, prerequisite states and plan revision; 
   await status.getByRole('tab', { name: /Doing/, selected: true }).waitFor();
   await view.getByRole('button', { name: /Measure gestures at 5 lux/ }).click();
   const small = view.locator('.details.wd');
-  await small.getByRole('region', { name: 'Done when' }).waitFor();
-  assert.equal(await small.getByRole('region', { name: 'Done when' }).locator('li').count(), 3);
+  await small.getByRole('region', { name: /Checklist/ }).waitFor();
+  assert.equal(await small.getByRole('region', { name: /Checklist/ }).locator('li').count(), 3);
   assert.equal(await small.getByRole('button', { name: 'Status', exact: true }).count(), 1, 'a member can change it');
   // The page never scrolls sideways and the text of every new part stays inside the panel (a row's hover highlight may bleed 6px, as elsewhere).
   const overflow = await view.evaluate(() => {
     const panel = (document.querySelector('.details.wd') as HTMLElement).getBoundingClientRect();
-    const outside = [...document.querySelectorAll('.details.wd .wd-checks li, .details.wd .wd-plan, .details.wd .wd-waiting, .details.wd .wd-link > span, .details.wd .wd-link > small')]
+    const outside = [...document.querySelectorAll('.details.wd .chk__item, .details.wd .wd-plan, .details.wd .wd-waiting, .details.wd .wd-link > span, .details.wd .wd-link > small')]
       .filter((element) => element.getBoundingClientRect().right > panel.right + 0.5).map((element) => element.className || element.tagName);
     return { page: document.documentElement.scrollWidth - window.innerWidth, outside };
   });

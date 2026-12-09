@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { WORK_LIMITS, type PrincipalRef, type WorkStatus } from '@flux/contracts';
+import { CHECKLIST_LIMITS, WORK_LIMITS, type PrincipalRef, type WorkStatus } from '@flux/contracts';
 import { assertNoDependencyCycle, assertPrerequisitesMet, creationFingerprint, decidePlanIntent, directPrerequisiteIds, DomainError,
-  ELIGIBLE_STATUSES, lockProjectGraphs, sortedIds, TASK_GRAPH_LIMIT, taskCriteria, taskDependencyIds, taskPlanIntent, unmetPrerequisites,
+  ELIGIBLE_STATUSES, lockProjectGraphs, sortedIds, TASK_GRAPH_LIMIT, taskChecklist, taskDependencyIds, taskPlanIntent, unmetPrerequisites,
   type PrerequisiteState, type TaskGraphReader } from '@flux/core';
 
 // Pure rules of the native task plan (#152): bounded fields, lock normalization, cycle detection,
@@ -33,15 +33,15 @@ function graph(edges: Record<string, string[]> = {}, states: Record<string, { st
   return { reader, calls, locked, edges };
 }
 
-test('criteria are trimmed, distinct statements: at most 20, each 1-1000 characters; more or longer is refused, never cut', () => {
-  assert.deepEqual(taskCriteria(undefined), []);
-  assert.deepEqual(taskCriteria(['  Measure at 5 lux ', 'Measure at 5 lux', 'Photograph the setup\n']), ['Measure at 5 lux', 'Photograph the setup']);
-  const twenty = Array.from({ length: WORK_LIMITS.criteria }, (_, index) => `criterion ${index}`);
-  assert.equal(taskCriteria(twenty).length, 20);
-  assert.equal(taskCriteria([...twenty.slice(0, 19), twenty[0]]).length, 19, 'a duplicate collapses before it is counted');
-  assert.equal(taskCriteria(['x'.repeat(WORK_LIMITS.criterion), `  ${'y'.repeat(WORK_LIMITS.criterion)}  `]).length, 2);
-  for (const bad of [[...twenty, 'one too many'], ['x'.repeat(WORK_LIMITS.criterion + 1)], [''], ['   \n\t'], [3], [null], [['nested']], 'one string', {}, null])
-    assert.throws(() => taskCriteria(bad), code('INVALID_INPUT'), JSON.stringify(bad)?.slice(0, 40));
+test('a checklist is trimmed statements in the order given: at most 20, each 1-1000 characters; more or longer is refused, never cut', () => {
+  assert.deepEqual(taskChecklist(undefined), []);
+  // Items need not be distinct (C-89): a checklist can say the same step twice.
+  assert.deepEqual(taskChecklist(['  Measure at 5 lux ', 'Measure at 5 lux', 'Photograph the setup\n']), ['Measure at 5 lux', 'Measure at 5 lux', 'Photograph the setup']);
+  const twenty = Array.from({ length: CHECKLIST_LIMITS.items }, (_, index) => `item ${index}`);
+  assert.equal(taskChecklist(twenty).length, 20);
+  assert.equal(taskChecklist(['x'.repeat(CHECKLIST_LIMITS.text), `  ${'y'.repeat(CHECKLIST_LIMITS.text)}  `]).length, 2);
+  for (const bad of [[...twenty, 'one too many'], ['x'.repeat(CHECKLIST_LIMITS.text + 1)], [''], ['   \n\t'], [3], [null], [['nested']], 'one string', {}, null])
+    assert.throws(() => taskChecklist(bad), code('INVALID_INPUT'), JSON.stringify(bad)?.slice(0, 40));
 });
 
 test('dependency ids are at most 50 distinct UUIDs, lowercased and ascending; plan intent is an exact revision and a trimmed key', () => {
@@ -162,16 +162,18 @@ test('a plan intent returns the same task only for the same canonical creation o
   assert.throws(() => decidePlanIntent(stored, 'b'.repeat(64), { version: 2 }), code('TASK_INTENT_CONFLICT'), 'a different payload is the caller error even when the task was edited');
 });
 
-test('the creation fingerprint is canonical: sets are order-free, criteria order and every field count, retry identity does not', () => {
+test('the creation fingerprint is canonical: sets are order-free, checklist order, priority, labels and every field count, retry identity does not', () => {
   const [d1, d2] = [id(), id()];
   const message = { type: 'message' as const, id: id() };
   const material = { type: 'material' as const, id: id(), version: 2 };
   const base = { title: 'Measure', outcome: 'A table', status: 'open' as WorkStatus, blocker: null, owners: [] as PrincipalRef[],
-    sources: [message, material], related: [], criteria: ['one', 'two'], dependencyIds: [d1, d2] };
+    sources: [message, material], related: [], checklist: ['one', 'two'], dependencyIds: [d1, d2] };
   const fingerprint = creationFingerprint(base);
   assert.match(fingerprint, /^[0-9a-f]{64}$/);
   assert.equal(creationFingerprint({ ...base, sources: [material, message], dependencyIds: [d2, d1] }), fingerprint);
+  assert.equal(creationFingerprint({ ...base, priority: 'normal', labelIds: [] }), fingerprint, 'Normal and no labels are what every creation had before they existed');
+  assert.equal(creationFingerprint({ ...base, labelIds: [d1, d2] }), creationFingerprint({ ...base, labelIds: [d2, d1] }), 'labels are a set');
   for (const changed of [{ title: 'Measure again' }, { outcome: '' }, { status: 'blocked' as WorkStatus }, { blocker: 'x' }, { owners: [{ kind: 'human' as const, id: 'u' }] }, { owners: [{ kind: 'human' as const, id: 'u' }, { kind: 'agent' as const, id: 'a' }] },
-    { sources: [message] }, { related: [message] }, { criteria: ['two', 'one'] }, { criteria: ['one'] }, { dependencyIds: [d1] }])
+    { sources: [message] }, { related: [message] }, { checklist: ['two', 'one'] }, { checklist: ['one'] }, { dependencyIds: [d1] }, { priority: 'urgent' }, { labelIds: [d1] }])
     assert.notEqual(creationFingerprint({ ...base, ...changed }), fingerprint, JSON.stringify(changed));
 });

@@ -1,0 +1,151 @@
+/* A task's priority, labels and checklist (C-89; #1692, #1693, #1694): the marks and pills on a card, a List row and the panel, the panel's
+   Checklist, and the labels picker. Colours are tokens only; the label colours are the agent palette (tokens.css), grey being --t3. */
+
+/* ---------- Priority marks, 14 px ---------- */
+.pri { flex: none; }
+.pri__fill { fill: var(--inv); }
+.pri__bang { fill: none; stroke: var(--oninv); stroke-width: 2.2; stroke-linecap: round; }
+.pri__dot { fill: var(--oninv); }
+.pri--high .pri__bar { fill: var(--t1); }
+.pri--low .pri__bar { fill: var(--line2); }
+.pri--low .pri__bar--1 { fill: var(--t3); }
+/* Normal has no mark on a card; the panel and the menu show a dash. */
+span.pri--normal { display: inline-grid; place-items: center; width: 14px; height: 14px; color: var(--t3); line-height: 1; }
+
+/* ---------- Label pills: a 6 px dot and the name in --t2 on the colour at a tenth (design README, Agent colours) ---------- */
+.lbl {
+  --lc: var(--t3); display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 20px; max-width: 100%; padding: 0 8px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--lc) 10%, transparent); color: var(--t2); font-size: var(--fs-xs); line-height: 1; white-space: nowrap;
+}
+.lbl--teal { --lc: var(--agent-teal); }
+.lbl--indigo { --lc: var(--agent-indigo); }
+.lbl--ochre { --lc: var(--agent-ochre); }
+.lbl--clay { --lc: var(--agent-clay); }
+.lbl--sage { --lc: var(--agent-sage); }
+.lbl--plum { --lc: var(--agent-plum); }
+.lbl--grey { --lc: var(--t3); }
+.lbl--panel { height: 22px; padding: 0 9px; }
+.lbl__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--lc); }
+.lbl__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lbl-dot { display: inline-block; flex: none; border-radius: 50%; background: var(--lc, var(--t3)); }
+.lbls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+
+/* `☑ 2/5` on a card and a List row: the check-in-a-box icon in --t3 and the count. */
+.chk-count { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--t3); font-variant-numeric: tabular-nums; }
+
+/* ---------- The panel's Priority and Labels rows ---------- */
+.wd-row dd.wd-labels { flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+.wd-row:has(> dd.wd-labels) { align-items: start; }
+.wd-row:has(> dd.wd-labels) dt { padding-top: calc(4px + (24px - 1.43 * var(--fs-sm)) / 2); }
+.wd-labels .lbls { display: contents; }
+.wd-labels .wd-add { width: 24px; height: 24px; }
+.wd-menu__item small { font-size: var(--fs-xs); color: var(--t3); }
+.wd-menu__item .pri { margin: 0 1px; }
+@media (pointer: coarse) { .wd-row dd.wd-labels { gap: 8px; padding: 6px 0; } .wd-labels .wd-add { width: 32px; height: 32px; } .wd-row:has(> dd.wd-labels) dt { padding-top: calc(6px + (32px - 1.43 * var(--fs-sm)) / 2); } }
+
+/* ---------- The panel's Checklist ---------- */
+.chk__head { display: flex; align-items: center; gap: 8px; }
+.chk__n { font-weight: 400; color: var(--t3); }
+.chk__bar { flex: 1; max-width: 120px; height: 4px; border-radius: 4px; background: var(--hov); overflow: hidden; }
+.chk__bar > span { display: block; height: 100%; border-radius: 4px; background: var(--t1); transition: width var(--dur-1) var(--ease-out); }
+.chk__list { margin: 0 0 2px; padding: 0; list-style: none; }
+.chk__item { position: relative; display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: var(--fs-md); }
+.chk__box {
+  position: relative; display: grid; place-items: center; flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--oninv);
+}
+.chk__item.is-done .chk__box { background: var(--inv); box-shadow: none; }
+button.chk__box::after { content: ""; position: absolute; inset: -6px -4px; }
+button.chk__box:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.chk__text { flex: 1; min-width: 0; padding: 3px 0; border-radius: 6px; font: inherit; color: var(--t1); text-align: left; overflow-wrap: anywhere; }
+button.chk__text { cursor: text; }
+.chk__item.is-done .chk__text { color: var(--t2); }
+.chk__who { flex: none; margin-left: auto; font-size: var(--fs-xs); color: var(--t3); white-space: nowrap; }
+.chk__who .agent-id { color: inherit; }
+.chk__field { flex: 1; min-width: 0; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); color: var(--t1); font: inherit; }
+.chk__field:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+/* The × shows with the field open, and on a computer while the row is hovered or has the focus. */
+.chk__x.ui-icon-btn { flex: none; width: 24px; height: 24px; color: var(--t3); opacity: 0; }
+.chk__item.is-editing .chk__x.ui-icon-btn, .chk__x.ui-icon-btn:focus-visible { opacity: 1; }
+@media (hover: hover) { .chk__item:hover .chk__x.ui-icon-btn, .chk__item:focus-within .chk__x.ui-icon-btn { opacity: 1; } }
+.chk__full { margin: 4px 0 0; }
+@media (pointer: coarse) {
+  .chk__item { min-height: 40px; }
+  .chk__box { width: 20px; height: 20px; }
+  button.chk__box::after { inset: -10px -6px; }
+  .chk__text, .chk__field { min-height: 40px; display: flex; align-items: center; }
+  .chk__item.is-editing .chk__x.ui-icon-btn { width: 32px; height: 32px; }
+}
+
+/* ---------- The labels picker: a popover of 280 px, the phone's sheet ---------- */
+.lblp {
+  position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; width: 280px; max-width: calc(100vw - 16px); padding: 10px;
+  overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-card); background: var(--el); box-shadow: var(--sh-pop);
+}
+.lblp--sheet { position: static; z-index: auto; width: auto; max-width: none; max-height: none; padding: 4px 4px 16px; overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.lblp__search {
+  appearance: none; height: 36px; box-sizing: border-box; margin-bottom: 6px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--el);
+  box-shadow: inset 0 0 0 1px var(--line2); color: var(--t1); font: inherit; font-size: var(--fs-md);
+}
+.lblp__search::-webkit-search-cancel-button { display: none; }
+.lblp__search::placeholder { color: var(--t3); }
+.lblp__search:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+.lblp__list { display: flex; flex-direction: column; gap: 2px; }
+.lblp__row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--t1); font-size: var(--fs-md); cursor: pointer; user-select: none; }
+.lblp__row[aria-disabled="true"] { cursor: default; color: var(--t3); }
+.lblp__row[data-active] { background: var(--sub); }
+@media (hover: hover) { .lblp__row:hover { background: var(--sub); } }
+.lblp__row--create { font-weight: 500; }
+.lblp__box { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--t3); color: var(--oninv); }
+.lblp__row[aria-selected="true"] .lblp__box { background: var(--inv); box-shadow: none; }
+.lblp__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lblp__n { flex: none; font-size: var(--fs-xs); color: var(--t3); font-variant-numeric: tabular-nums; }
+.lblp__rule { height: 1px; margin: 6px 0; background: var(--line); }
+.lblp__colours { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 8px 4px; }
+.lblp__sw { position: relative; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--lc); }
+.lblp__sw::after { content: ""; position: absolute; inset: -6px; }
+.lblp__sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--el), 0 0 0 4px var(--t1); }
+.lblp__sw:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.lblp__note { margin: 4px 8px; font-size: var(--fs-xs); color: var(--t3); }
+.lblp__note--error { color: var(--t1); }
+.lblp__foot { margin: 4px 8px 2px; font-size: var(--fs-xs); color: var(--t3); }
+.lblp--sheet .lblp__search { height: var(--ctl-lg); font-size: var(--fs-input-touch); }
+.lblp--sheet .lblp__row { min-height: 44px; padding: 0 12px; font-size: var(--fs-lg); }
+.lblp--sheet .lblp__box { width: 20px; height: 20px; border-radius: 6px; }
+.lblp--sheet .lblp__sw { width: 28px; height: 28px; }
+.lblp--sheet .lblp__colours { gap: 12px; padding: 12px 12px 4px; }
+.lblp--sheet .lblp__note, .lblp--sheet .lblp__foot { margin-inline: 12px; font-size: var(--fs-md); }
+
+/* ---------- Create's Priority and Labels chips (create.css holds the chips' look) ---------- */
+.create__chip--priority .pri { margin-right: 1px; }
+
+/* ---------- Space settings › Labels (admins) ---------- */
+.splb__item { list-style: none; }
+.splb__row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 18px; }
+.splb__dot { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-left: -6px; border-radius: 50%; }
+.splb__dot::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--lc); }
+.splb__dot::after { content: ""; position: absolute; inset: -8px; }
+.splb__dot[aria-expanded="true"] { background: var(--hov); }
+@media (hover: hover) { .splb__dot:hover { background: var(--hov); } }
+.splb__name { flex: 1; min-width: 0; padding: 4px 0; font: inherit; font-size: var(--fs-base); font-weight: 500; color: var(--t1); text-align: left; overflow-wrap: anywhere; }
+.splb__field { flex: 1; min-width: 0; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); color: var(--t1); font: inherit; font-size: var(--fs-base); }
+.splb__field:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+.splb__n { flex: none; font-size: var(--fs-xs); color: var(--t3); }
+.splb__colours { display: flex; flex-wrap: wrap; gap: 12px; padding: 2px 18px 12px 52px; }
+.splb__ask { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-md); }
+.splb__ask > span { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .splb__row { min-height: 56px; } .splb__field { min-height: 44px; font-size: var(--fs-input-touch); } }
+
+/* A property menu's chosen row: the check at the right, and a hint that follows its label ("Normal · no mark on the card"). */
+.wd-menu__item .wd-menu__check { flex: none; margin-left: auto; color: var(--t1); }
+.wd-menu__item span:has(+ small) { flex: 0 1 auto; }
+.wd-menu__item small { flex: 1; }
+.wd-menu__item small + kbd, .wd-menu__item small + .wd-menu__check { margin-left: auto; }
+
+/* ---------- On a card and a List row ---------- */
+.tb-card__labels { margin: -2px 0 0; }
+.tb-card__foot > .pri, .tb-card__foot > .chk-count { flex: none; }
+.ws-item__s .pri { vertical-align: -2px; margin-right: 6px; }
+.ws-item__s .chk-count { vertical-align: top; margin-left: 2px; }
+.ws-item__lbls { display: inline-flex; vertical-align: middle; margin-left: 2px; }
+.ws-item__lbls .lbl { height: 20px; }

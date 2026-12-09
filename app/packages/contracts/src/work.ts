@@ -212,6 +212,17 @@ export type WaitingOn =
 /** What a task waits for, as a phrase after "waiting for": "the decision Use LoRa for the far beds" or "#7" (#868). */
 export const waitingPhrase = (on: WaitingOn): string => on.kind === 'decision' ? `the decision ${on.title}` : `#${on.number}`;
 
+/**
+ * A task's owners named in one line where their faces do not show, as the Inbox's "Ada and Jonas are waiting for you" says them (#1669, C-89): up to
+ * three are all named ("Ana", "Ana and Jonas", "Ana, Jonas and Kai"); with more, two are named and the rest counted ("Ana, Jonas and 2 more"; a count
+ * is never "1 more", which would hide a name the line has room for). The cards show the same owners as up to three faces and "+2".
+ */
+export function ownerList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
+
 /** A blocked task with nothing written about why, said one way everywhere (personas-27; return-view.md). */
 export const NO_BLOCK_REASON = 'No reason was recorded.';
 

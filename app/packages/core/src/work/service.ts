@@ -602,7 +602,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       // without retry identity.
       const plan = { ...(checklist.length ? { checklist } : {}), ...(priority !== 'normal' ? { priority } : {}), ...(labelIds.length ? { labelIds } : {}), ...(dependencyIds.length ? { dependencyIds } : {}), ...(planIntent ? { planIntent } : {}), ...(parent.length ? { parentId: parent[0]!.id } : {}) };
       const requestFingerprint = clientCommandId ? createHash('sha256').update(JSON.stringify({ title, outcome, status, blocker, ...ownersFingerprint(owners), ...(waitingFor ? { waitingFor } : {}), ...(waitingOn ? { waitingOn } : {}), ...(dueOn ? { dueOn } : {}), sources, related, ...plan })).digest('hex') : undefined;
-      const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owners, dueOn, sources, related, checklist, dependencyIds }) : undefined;
+      const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owners, dueOn, sources, related, checklist, dependencyIds, priority, labelIds }) : undefined;
       return uow.run(async (ports) => {
         const { workspaceId } = await ports.access.requireProject(principal, 'write', project, { lock: true });
         // The plan material's row lock precedes the command identity and the graph lock, like every source.

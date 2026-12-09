@@ -224,9 +224,6 @@ button.ws-task__glyph:active { background: var(--hov); }
 button.wd-link:active:not(:disabled) { background: var(--sub); }
 .wd-inline { display: inline; padding: 0; color: var(--t1); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
 .wd-muted { font-size: var(--fs-sm) !important; color: var(--t3) !important; }
-/* Criteria and prerequisites of a planned task (#152): plain list, state in words, no checkbox that implies a check. */
-.wd-criteria { margin: 0 0 6px; padding-left: 18px; font-size: var(--fs-md); line-height: 1.5; }
-.wd-criteria li { padding: 2px 0; overflow-wrap: anywhere; }
 .wd-waiting { margin: 0 0 4px; font-size: var(--fs-sm) !important; color: var(--t2) !important; }
 .wd-link .ui-glyph { margin-right: 2px; }
 .wd-plan { margin-top: 8px; font-size: var(--fs-sm) !important; color: var(--t2) !important; overflow-wrap: anywhere; }
@@ -455,11 +452,6 @@ button.wd-link:active:not(:disabled) { background: var(--sub); }
 .wd-decide > .wd-muted { margin: 0 0 var(--s-2); }
 .wd-decide__foot { padding-top: var(--s-3); }
 .wd-decide .wd-error { margin-top: var(--s-2); }
-/* CW-6: done-when criteria read as an unchecked list: Flux never checks one off. */
-.wd-checks { margin: 0 0 6px; padding: 0; list-style: none; font-size: var(--fs-md); line-height: 1.5; }
-.wd-checks li { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; overflow-wrap: anywhere; }
-.wd-check { flex: none; width: 14px; height: 14px; margin-top: 4px; border: 1.5px solid var(--t3); border-radius: 4px; }
-
 /* A decision's one discussion (#1424): its messages oldest first, the newest at the bottom above the panel's field. */
 .wd-discussion__list { margin-top: 8px; }
 
