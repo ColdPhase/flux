@@ -7,7 +7,8 @@
   its composer are there a second later, and again on the next try.
 - #1641: tapping a notification in the Inbox on the phone goes where it leads without showing that card's actions (Reply, Not now, Done) on
   the way, in any frame after the tap.
-- #1642: the Pinned list opens only when asked: closing it and switching the space's views (Tasks, Wiki) brings the Conversation back without it.
+- #1642: the Pinned list opens only when asked: however it was closed, coming back to the Conversation (from Tasks and Wiki, from a task or a
+  thread, with Back and Forward, from another space, after a reload) shows it without the list, on the computer and the phone.
 - History and focus (the review of #1725, with the system's motion on): Back and Forward over a thread and over a task on the Board, a reload
   between them, a task link closed after a reload, Esc right after opening (also with a Back that arrives late), and the focus's way in and out.
 
@@ -30,6 +31,7 @@ TASKS = ["Calibrate the soil probe in bed 3", "Replace the gateway battery", "Cl
 PARENT, CHILD = "Rebuild the compost bay", "Cut the pallet boards"
 QUESTIONS = ["Can you check the gateway battery today?", "Is the rain gauge still reading zero?", "Do we have spare probes?"]
 PINNED = "The gateway password lives in the shed binder."
+OTHER_SPACE = "Rain gauge calibration"
 PASSWORD = "sheets open once and close once"
 LADDER = "Are you at the garden this afternoon? I have the ladder."
 REPLY = "Thursday works"
@@ -95,6 +97,7 @@ class SheetsAndPanels(unittest.TestCase):
         call(ada, "POST", f"/api/v1/workspaces/{workspace['id']}/members", {"email": world["emails"]["kai"], "role": "member"}, 201)
         project = call(ada, "POST", f"/api/v1/workspaces/{workspace['id']}/projects", {"name": "Community garden sensors", "visibility": "workspace"}, 201)["id"]
         ids["project"] = project
+        ids["other"] = call(ada, "POST", f"/api/v1/workspaces/{workspace['id']}/projects", {"name": OTHER_SPACE, "visibility": "workspace"}, 201)["id"]
         root = call(kai, "POST", f"/api/v1/projects/{project}/conversations", {"body": LADDER, "clientMessageId": str(uuid.uuid4())}, 201)
         for body in ("Yes, and the spare cable.", REPLY):
             call(ada, "POST", f"/api/v1/conversations/{root['id']}/messages", {"body": body, "clientMessageId": str(uuid.uuid4())}, 201)
@@ -264,29 +267,102 @@ class SheetsAndPanels(unittest.TestCase):
 
     # ---------------------------------------------------------------- #1642
 
-    def pinned_closed_then_views(self, page: Page, *, phone: bool) -> None:
-        page.goto(f"/projects/{self.project}")
-        expect(page.locator(".project-convo__message").first).to_be_visible()
+    def open_pinned(self, page: Page, *, phone: bool) -> None:
+        """The Pinned list, opened the two ways it opens: the computer's header button, the phone's ⋯ › Pinned."""
         if phone:
             page.locator("header.phead").get_by_role("button", name="More").click()
             page.get_by_role("menu", name="More").get_by_role("menuitem", name="Pinned").click()
         else:
             page.get_by_role("button", name=re.compile(r"^Pinned messages")).click()
-        panel = page.locator("#details")
-        expect(panel.get_by_role("heading", name="Pinned · 1")).to_be_visible()
-        panel.get_by_role("button", name="Close pinned messages").click()
-        expect(panel.get_by_role("heading", name="Pinned · 1")).to_have_count(0)
-        for view in ("Tasks", "Wiki"):
-            page.get_by_role("tab", name=re.compile(f"^{view}")).first.click()
-            expect(page.get_by_role("tab", name=re.compile(f"^{view}")).first).to_have_attribute("aria-selected", "true")
-            page.get_by_role("tab", name="Conversation").first.click()
-            expect(page.locator(".project-convo__message").first).to_be_visible()
-            page.wait_for_timeout(600)
-            expect(panel.get_by_role("heading", name="Pinned · 1"), f"after {view}").to_have_count(0)
+        expect(page.locator("#details").get_by_role("heading", name="Pinned · 1")).to_be_visible()
+
+    def close_pinned(self, page: Page, how: str) -> None:
+        if how == "x":
+            page.locator("#details").get_by_role("button", name="Close pinned messages").click()
+        elif how == "esc":
+            page.keyboard.press("Escape")
+        elif how == "button":
+            page.get_by_role("button", name=re.compile(r"^Pinned messages")).click()
+        else:
+            page.go_back()
+        expect(page.locator("#details").get_by_role("heading", name="Pinned · 1")).to_have_count(0)
+
+    def pinned_closed(self, page: Page, where: str) -> None:
+        """The Conversation is on show and nothing opens the list a moment later either."""
+        expect(page.locator(".project-convo__message").first, where).to_be_visible()
+        page.wait_for_timeout(600)
+        expect(page.locator("#details").get_by_role("heading", name="Pinned · 1"), where).to_have_count(0)
+
+    def pinned_used(self, page: Page, *, phone: bool, how: str = "x") -> None:
+        """A visit to the Conversation in which the list was opened and closed again."""
+        page.goto(f"/projects/{self.project}")
+        expect(page.locator(".project-convo__message").first).to_be_visible()
+        self.open_pinned(page, phone=phone)
+        self.close_pinned(page, how)
 
     def test_08_pinned_stays_closed_across_the_views(self) -> None:
-        self.pinned_closed_then_views(self.page(computer=True), phone=False)
-        self.pinned_closed_then_views(self.page(), phone=True)
+        for computer, ways in ((True, ("x", "esc", "button")), (False, ("x", "back"))):
+            for how in ways:
+                with self.subTest(computer=computer, closed_by=how):
+                    page = self.page(computer=computer)
+                    self.pinned_used(page, phone=not computer, how=how)
+                    for view in ("Tasks", "Wiki"):
+                        page.get_by_role("tab", name=re.compile(f"^{view}")).first.click()
+                        expect(page.get_by_role("tab", name=re.compile(f"^{view}")).first).to_have_attribute("aria-selected", "true")
+                        page.get_by_role("tab", name="Conversation").first.click()
+                        self.pinned_closed(page, f"after {view}")
+
+    def test_08b_pinned_stays_closed_after_a_task_or_a_thread(self) -> None:
+        for computer in (True, False):
+            with self.subTest(computer=computer):
+                page = self.page(computer=computer)
+                self.pinned_used(page, phone=not computer)
+                # A task opened from the Board and closed.
+                page.get_by_role("tab", name=re.compile("^Tasks")).first.click()
+                expect(page.locator(".tb-card").first).to_be_visible()
+                self.card_button(page, TASKS[0]).click()
+                expect(self.heading(page, TASKS[0])).to_be_visible()
+                page.locator("#details").get_by_role("button", name="Close details").click()
+                expect(self.heading(page, TASKS[0])).to_have_count(0)
+                page.get_by_role("tab", name="Conversation").first.click()
+                self.pinned_closed(page, "after a task")
+                # A thread, left by its × and by Back.
+                for how in ("close", "back"):
+                    page.locator(".convo-replies__open").first.click()
+                    expect(page.locator("#thread-composer")).to_be_visible()
+                    if how == "close":
+                        page.locator("#details").get_by_role("button", name=re.compile("^Close (replies|details)")).first.click()
+                    else:
+                        page.go_back()
+                    expect(page.locator("#thread-composer")).to_have_count(0)
+                    expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+                    self.pinned_closed(page, f"after a thread left by {how}")
+
+    def test_08c_pinned_stays_closed_when_the_conversation_is_returned_to(self) -> None:
+        for computer in (True, False):
+            with self.subTest(computer=computer):
+                page = self.page(computer=computer)
+                page.goto("/projects")
+                page.get_by_role("link", name=re.compile("Community garden sensors")).first.click()
+                expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+                expect(page.locator(".project-convo__message").first).to_be_visible()
+                self.open_pinned(page, phone=not computer)
+                self.close_pinned(page, "x")
+                # Back to the Spaces and Forward again: the Conversation is returned to as it was left, with the list closed.
+                page.go_back()
+                expect(page).to_have_url(re.compile(r"/projects$"))
+                page.go_forward()
+                expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+                self.pinned_closed(page, "after Forward")
+                # Another space and back.
+                if computer:
+                    page.get_by_role("navigation", name="Spaces").get_by_role("link", name=re.compile(OTHER_SPACE)).click()
+                    expect(page).to_have_url(re.compile(rf"/projects/{self.world['ids']['other']}"))
+                    page.go_back()
+                    expect(page).to_have_url(re.compile(rf"/projects/{self.project}$"))
+                    self.pinned_closed(page, "after another space")
+                page.reload()
+                self.pinned_closed(page, "after a reload")
 
     # -------------------------------------------- history and focus of panels and sheets (#1725 review)
 

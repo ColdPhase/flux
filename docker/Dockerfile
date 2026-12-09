@@ -3,12 +3,39 @@ ARG TARGETARCH
 # The one tag of the pinned Codex (#1133): its binaries, its code-mode host and its model catalog are all fetched by it, each checked against
 # its own sha256, so a bump of this tag cannot keep an old catalog: the catalog's digest then fails until it is updated with the others.
 ARG CODEX_TAG=rust-v0.160.1
+# The one IANA time-zone release (#1338) that Node (every image below) and PostgreSQL (docker/database/Dockerfile, which carries the same
+# line, a test keeps the two equal) both use, so quiet hours, "last active" and a schedule's next run read the same clock in the application and
+# in the database. Cuba keeps -04 until 2027-11-07 in 2026f; Node 24's own ICU still has 2026e.
+ARG TZDATA_VERSION=2026f
 # Every Node stage uses one base, pinned by digest alone: node:24.22.3-alpine3.24 (Alpine 3.24.4, the Node security release of 2026-11-11), the node:24-alpine index read
 # 2026-11-20 (#1179). Dependabot cannot follow a pin without a tag; bump it by hand in every `FROM node@sha256:` line here and in
-# live-editing-calibration.Dockerfile (docs/agents/ci-and-releases.md#security-scanning). Time-zone data (#1338): Node's own is 2026e and
-# PostgreSQL's 2026f (Cuba keeps -04 until 2027-11-07). Re-checked 2026-12-08: `node:24-alpine` is 24.23.0 (2026-11-30, Alpine 3.25) and still
-# 2026e (`node -p process.versions.tz`); 2026f landed on Node's `main` (nodejs/node#67704, 2026-11-24) but is on neither `v24.x` nor
-# `v24.x-staging`, and `node:26-alpine` (26.14.0) is also 2026e. When a Node 24 has 2026f or later, bump the pin below.
+# live-editing-calibration.Dockerfile (docs/agents/ci-and-releases.md#security-scanning). Time-zone data: see the `tz-icu` stage below.
+# Node's time-zone data (#1338). Node answers every `Intl` question (quiet hours, the day of "last active", a schedule's zone) from the IANA release
+# compiled into its ICU, which is older than PostgreSQL's (Debian's tzdata). ICU reads the four files of a release (zoneinfo64, metaZones,
+# timezoneTypes, windowsZones: ICU's own, built by its project from the IANA release) from `ICU_TIMEZONE_FILES_DIR` before its own data, so
+# the pinned files below take its place, nothing patched: unicode-org/icu-data at the commit that added that release, each checked by its sha256
+# (little-endian, as both amd64 and arm64 are). `process.versions.tz` then names the release. The build fails (the RUN below) when ICU does not
+# read them, and when Node's own data has caught up (its release is not older than this one): then delete this stage, the lines that
+# copy it and this ARG (tests/test_tzdata_versions.py then expects none of them), so the files never hold Node back. Bumping: a new IANA release is a new `TZDATA_VERSION` here and in docker/database/Dockerfile,
+# the four files of its directory in icu-data (https://github.com/unicode-org/icu-data/tree/main/tzdata/icunew) with their hashes, and the
+# database's base image (its tzdata is held at the base's version).
+# Re-checked 2026-12-09: node:24-alpine is 24.23.0 (2026-11-30) and `node:26-alpine` 26.14.0, both 2026e; 2026f is on Node's `main`
+# (nodejs/node#67704, 2026-11-24), not in a release of 24 or 26.
+FROM node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS tz-icu
+ARG TZDATA_VERSION
+RUN mkdir -p /usr/local/share/icu-tzdata
+ADD --chmod=0644 --checksum=sha256:d9382726ee8a499514310e63a9e97f1dbdd7fc2db328e1a785dde05f2afbb7e6 https://raw.githubusercontent.com/unicode-org/icu-data/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/tzdata/icunew/${TZDATA_VERSION}/44/le/zoneinfo64.res /usr/local/share/icu-tzdata/zoneinfo64.res
+ADD --chmod=0644 --checksum=sha256:cc9d283bb2797813a17c00d80c2a86d27bc80da5e1cd24da846e8b4af6dbd860 https://raw.githubusercontent.com/unicode-org/icu-data/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/tzdata/icunew/${TZDATA_VERSION}/44/le/metaZones.res /usr/local/share/icu-tzdata/metaZones.res
+ADD --chmod=0644 --checksum=sha256:5e77ce5afb7374a36cbe3be197d0a6deaa919e6f672c2a372f7a9d91b7f8534f https://raw.githubusercontent.com/unicode-org/icu-data/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/tzdata/icunew/${TZDATA_VERSION}/44/le/timezoneTypes.res /usr/local/share/icu-tzdata/timezoneTypes.res
+ADD --chmod=0644 --checksum=sha256:377691d021bbdd7012806d8188412d13e587a76b64ecc7b79fec4dc36a419deb https://raw.githubusercontent.com/unicode-org/icu-data/6eac2f4d349d9f4a0825103bb41845d8e5ab7add/tzdata/icunew/${TZDATA_VERSION}/44/le/windowsZones.res /usr/local/share/icu-tzdata/windowsZones.res
+ENV ICU_TIMEZONE_FILES_DIR=/usr/local/share/icu-tzdata
+# As the user every container runs as: files it cannot read would leave ICU on its own data without a word.
+USER node
+RUN own="$(env -u ICU_TIMEZONE_FILES_DIR node -p process.versions.tz)"; \
+  test "$(node -p process.versions.tz)" = "$TZDATA_VERSION" \
+    || { echo "ICU does not read the time-zone files of $TZDATA_VERSION (it reports $(node -p process.versions.tz))" >&2; exit 1; }; \
+  node -e 'if (!(process.argv[1] < process.argv[2])) { console.error("Node already has time-zone data " + process.argv[1] + ", not older than " + process.argv[2] + ": delete this tz-icu stage, every COPY --from=tz-icu and ENV ICU_TIMEZONE_FILES_DIR line and ARG TZDATA_VERSION from docker/Dockerfile (docs/development/containers.md, Time-zone data), so the files never hold Node back; if the release of Node is newer than " + process.argv[2] + ", move docker/database/Dockerfile to it too (#1338)"); process.exit(1); }' "$own" "$TZDATA_VERSION"
+
 # Flux's own native code, each built from its one C file in /native, never beneath a directory of the build context: on a host with
 # SELinux (Fedora, RHEL), `COPY . .` carries the checkout's labels into the image (a checkout in a home directory: user_home_t), a file
 # made in such a directory takes that label, and a container may read and map it but not mprotect it: musl's loader then cannot make the
@@ -62,6 +89,9 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 # do not invalidate.
 FROM node@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS toolchain
 WORKDIR /app
+# The build, the development container and the tests run on the time-zone data the image ships (#1338, `tz-icu`).
+COPY --from=tz-icu /usr/local/share/icu-tzdata /usr/local/share/icu-tzdata
+ENV ICU_TIMEZONE_FILES_DIR=/usr/local/share/icu-tzdata
 RUN corepack enable && corepack install -g pnpm@12.6.0
 # node-pty (the agent runtime's sign-in console, F-022 T4 #279) has no Linux prebuild, so it compiles
 # here against this Node's own headers. Only these stages have the compiler; later images copy the addon.
@@ -156,7 +186,9 @@ RUN apk upgrade --no-cache \
   /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
 FROM scratch AS node-slim
 COPY --from=node-slim-files / /
-ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Every Node process of the application image and of the agent runtime's slots answers time-zone questions with the same release as the database (#1338, `tz-icu`).
+COPY --from=tz-icu /usr/local/share/icu-tzdata /usr/local/share/icu-tzdata
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ICU_TIMEZONE_FILES_DIR=/usr/local/share/icu-tzdata
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node"]
 

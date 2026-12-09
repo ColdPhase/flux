@@ -142,6 +142,27 @@ local `file:` dependencies. Reviewed package patches live in `app/patches` and a
 listed under `patchedDependencies` in `app/pnpm-workspace.yaml`; pnpm applies them
 during the offline install, after the source copy.
 
+### Time-zone data: one IANA release in Node and PostgreSQL
+
+Node answers `Intl` (quiet hours, the day of "last active", a schedule's zone) from the IANA release compiled into its ICU; PostgreSQL
+answers `AT TIME ZONE` from Debian's tzdata. When the two releases differ, a zone whose rules changed reads an hour apart in the application
+and in the database (Cuba in 2026f, [#1338](https://github.com/ColdPhase/flux/issues/1338)). **The rule: every image Flux ships uses one
+release, named once as `ARG TZDATA_VERSION` in `docker/Dockerfile` and in `docker/database/Dockerfile`.**
+
+- **Node.** The `tz-icu` stage of `docker/Dockerfile` fetches the four ICU files of that release (`zoneinfo64`, `metaZones`,
+  `timezoneTypes`, `windowsZones`) from `unicode-org/icu-data` at one commit, each checked by its sha256. `ICU_TIMEZONE_FILES_DIR` points
+  ICU at them in the build/test image (`toolchain`) and in the image of the server, the worker and the agent runtime (`node-slim`);
+  `process.versions.tz` then names the release. Nothing is patched: they are ICU's own files of that IANA release. The build fails when ICU
+  does not read them, and when Node's own data is not older than the release (it has caught up: the message names what to delete, the
+  stage, the lines that copy it and `ARG TZDATA_VERSION`, and `tests/test_tzdata_versions.py` then expects none of it).
+- **PostgreSQL.** The database image holds Debian's `tzdata` at the base image's release, so it changes only when the base's digest does; the
+  build fails when that release is not `TZDATA_VERSION`.
+- **Bumping** to a new IANA release: `TZDATA_VERSION` in both files, the four files of
+  [`tzdata/icunew/<release>/44/le`](https://github.com/unicode-org/icu-data/tree/main/tzdata/icunew) with their hashes and the commit, and a
+  database base image that has the release.
+- **Checks.** `tests/test_tzdata_versions.py` keeps the two lines, the files and the stages equal; `app/tests/app/time-zone-data.test.ts`
+  compares the wall clock Node and PostgreSQL give in every zone both know, on the 1st and 15th of each month of 2026 to 2029.
+
 ### Database connections
 
 The API and worker share `createDatabase` (`app/packages/db/src/index.ts`): a
