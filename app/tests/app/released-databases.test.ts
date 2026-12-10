@@ -176,17 +176,19 @@ describe('a released database\'s videos are converted once (C-96, #1761, migrati
         assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
         assert.match(result.stdout, /Applied migration 0127_video_copies\.sql/);
         const videos = (await pool.query(`SELECT id::text, video_state FROM project_files WHERE video_container IS NOT NULL AND published_at IS NOT NULL
-          AND poster_of IS NULL AND NOT workspace_sealed(workspace_id) ORDER BY id`)).rows as { id: string; video_state: string }[];
+          AND poster_of IS NULL AND NOT workspace_sealed(workspace_id) ORDER BY published_at DESC, id DESC`)).rows as { id: string; video_state: string }[];
         assert.ok(videos.length >= 1, 'the dump holds a sent video of a plain space');
         assert.ok(videos.every((video) => video.video_state === 'preparing'));
         const jobs = (await pool.query('SELECT file_id::text AS id FROM video_jobs ORDER BY file_id')).rows.map((row) => row.id as string);
-        assert.deepEqual(jobs, videos.map((video) => video.id), 'each is queued once');
+        assert.deepEqual(jobs, videos.map((video) => video.id).sort(), 'each is queued once');
+        assert.equal((await pool.query(`SELECT count(*)::int AS n FROM video_jobs j JOIN project_files f ON f.id = j.file_id WHERE j.queued_at <> f.published_at`)).rows[0].n, 0,
+          'the backlog is queued as of each video\'s sending, behind anything sent after the upgrade');
         assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_files WHERE video_state IS NOT NULL AND (video_container IS NULL OR workspace_sealed(workspace_id))`)).rows[0].n, 0,
           'no other file and no encrypted space\'s file is touched');
         console.log(`v0.2.1 after 0127: ${videos.length} video(s) preparing and queued`);
         const rows = videoRows(db);
         const job = await rows.claim(60_000, 3);
-        assert.equal(job?.fileId, videos[0]!.id);
+        assert.equal(job?.fileId, videos[0]!.id, 'the most recently sent video first');
         const copy = { id: randomUUID(), size: 1234, sha256: 'a'.repeat(64) };
         assert.equal(await rows.finish(job!.fileId, 'ready', copy), true);
         assert.deepEqual((await pool.query('SELECT video_state, video_copy::text, video_copy_size FROM project_files WHERE id = $1', [job!.fileId])).rows,

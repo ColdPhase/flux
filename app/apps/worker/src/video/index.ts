@@ -11,6 +11,8 @@ import { createVideoSandbox, playsEverywhere, refusal, VIDEO_LIMITS, type VideoS
 // directory of the files volume, checked (probed again: VP9 in WebM), hashed, moved into the objects' layout under a new id and recorded with the video's
 // row in one transaction; a video deleted meanwhile hands its copy to the cleanup. A video the sandbox cannot convert (too large, too long, malformed or
 // hostile) is `failed` and plays as sent, never tried again; only the worker's own errors (the database, the disk) leave the job for its lease to end.
+// Nothing is ever converted without the sandbox: where it cannot be had (no ffmpeg or addon, a kernel without Landlock) each video is `failed` as well,
+// the one clear outcome, and the reason is logged once; a video is never left `preparing` for a sandbox that will not come.
 
 type Log = (message: string, details?: Record<string, unknown>) => void;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -48,11 +50,14 @@ async function digest(path: string): Promise<{ size: number; sha256: string }> {
 export async function startVideoConversion(options: VideoConversionOptions) {
   const { db, connectionString, env = process.env, log = (message, details) => console.warn(message, details ?? {}) } = options;
   const sandbox = options.sandbox ?? createVideoSandbox();
-  if (sandbox.unavailable) {
-    // Never converted without the sandbox: the queue keeps its jobs for an image that has it.
-    log('Videos are not converted: nothing is converted without its sandbox', { reason: sandbox.unavailable });
-    return { async tick() { /* off */ }, async stop() { /* off */ } };
-  }
+  /** Why this worker converts nothing (its sandbox cannot be had), or null. Set once, logged once; every video is then `failed`, never run unconfined. */
+  let refused: string | null = null;
+  const refuse = (reason: string) => {
+    if (refused) return;
+    refused = reason;
+    log('Videos are not converted: nothing is converted without its sandbox; each plays as it was sent', { reason });
+  };
+  if (sandbox.unavailable) refuse(sandbox.unavailable);
   const filesDir = env.FLUX_FILES_DIR ?? '/data/files';
   const attachments = join(filesDir, 'attachments');
   const objects = join(attachments, 'objects');
@@ -65,7 +70,6 @@ export async function startVideoConversion(options: VideoConversionOptions) {
   let running = false;
   let again = false;
   let stopped = false;
-  let off = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
   const original = async (job: VideoJob) => {
@@ -77,22 +81,17 @@ export async function startVideoConversion(options: VideoConversionOptions) {
     return path;
   };
 
-  /** Stops every conversion on this worker when the kernel would not confine its run: the jobs stay for one that can. */
-  const unconfined = (detail?: string) => {
-    off = true;
-    log('Videos are not converted: nothing is converted without its sandbox', { reason: detail ?? 'the run could not confine itself' });
-    throw new Error('The video sandbox could not confine its run');
-  };
-
   const convertOne = async (job: VideoJob) => {
     const started = Date.now();
-    const input = await original(job);
-    const probed = await sandbox.probe(input);
-    if (!probed.ok && probed.reason === 'unconfined') unconfined(probed.detail);
     const finish = async (state: 'ready' | 'failed', outcome: string, copy: { id: string; size: number; sha256: string } | null = null) => {
       await rows.finish(job.fileId, state, copy);
       console.log(JSON.stringify({ job: 'video.convert', file: job.fileId, ms: Date.now() - started, outcome, ...(copy ? { bytes: copy.size } : {}) }));
     };
+    // The kernel would not confine a run (exit 70 of the launcher, sandbox.ts): this and every later video plays as sent.
+    if (refused) return finish('failed', 'unconfined');
+    const input = await original(job);
+    const probed = await sandbox.probe(input);
+    if (!probed.ok && probed.reason === 'unconfined') refuse(probed.detail || 'the run could not confine itself');
     if (!probed.ok) return finish('failed', probed.reason);
     if (playsEverywhere(job.container, probed.probe)) return finish('ready', 'plays-everywhere');
     const refused = refusal(probed.probe);
@@ -104,7 +103,7 @@ export async function startVideoConversion(options: VideoConversionOptions) {
     try {
       let converted;
       try { converted = await sandbox.convert(input, output.fd); await output.sync(); } finally { await output.close(); }
-      if (!converted.ok && converted.reason === 'unconfined') unconfined(converted.detail);
+      if (!converted.ok && converted.reason === 'unconfined') refuse(converted.detail || 'the run could not confine itself');
       if (!converted.ok) return await finish('failed', converted.reason);
       // The copy is checked as it would be served: a WebM whose picture is VP9 within the copy's side.
       const copy = await sandbox.probe(scratch);
@@ -129,21 +128,21 @@ export async function startVideoConversion(options: VideoConversionOptions) {
   };
 
   const tick = async () => {
-    if (stopped || off) return;
+    if (stopped) return;
     if (running) { again = true; return; }
     running = true;
     try {
       do {
         again = false;
         for (;;) {
-          if (stopped || off) break;
+          if (stopped) break;
           const job = await rows.claim(VIDEO_LIMITS.leaseMs, VIDEO_LIMITS.attempts);
           if (!job) break;
           try { await convertOne(job); }
-          catch (error) { if (off) break; log('A video could not be converted; its job is tried again later', { file: job.fileId, attempt: job.attempts, error: (error as Error).message }); }
+          catch (error) { log('A video could not be converted; its job is tried again later', { file: job.fileId, attempt: job.attempts, error: (error as Error).message }); }
         }
-      } while (again && !stopped && !off);
-      const next = stopped || off ? null : await rows.nextLeaseEnd(VIDEO_LIMITS.leaseMs);
+      } while (again && !stopped);
+      const next = stopped ? null : await rows.nextLeaseEnd(VIDEO_LIMITS.leaseMs);
       if (next) { clearTimeout(retry); retry = setTimeout(() => void tick(), Math.max(0, next.getTime() - Date.now()) + 1000).unref(); }
     } catch (error) {
       log('The video converter could not reach the database; trying again later', { error: (error as Error).message });

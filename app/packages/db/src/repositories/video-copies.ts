@@ -9,7 +9,8 @@ export interface VideoCopy { id: string; size: number; sha256: string }
 
 /**
  * The videos the worker converts (C-96, #1761, migration 0127). `video_jobs` holds the sent videos of plain places still `preparing`; the worker claims
- * one at a time with a lease (a worker that dies leaves its job to be claimed again once the lease is over), and finishes it as `ready` (with its copy, or
+ * one at a time, the most recently queued first (migration 0127 queued the earlier videos as of their sending, so a video just sent goes before them),
+ * with a lease (a worker that dies leaves its job to be claimed again once the lease is over), and finishes it as `ready` (with its copy, or
  * without one when the original already plays everywhere) or `failed`. A job whose file is gone, no longer preparing or in an encrypted space is dropped.
  */
 export function videoRows(db: Database) {
@@ -19,7 +20,7 @@ export function videoRows(db: Database) {
         const job = await db.transaction(async (tx) => {
           const claimed = (await tx.execute(sql`WITH next AS (
               SELECT j.file_id FROM video_jobs j WHERE j.claimed_at IS NULL OR j.claimed_at < now() - make_interval(secs => ${leaseMs / 1000})
-              ORDER BY j.queued_at, j.file_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+              ORDER BY j.queued_at DESC, j.file_id DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
             UPDATE video_jobs j SET claimed_at = now(), attempts = j.attempts + 1 FROM next WHERE j.file_id = next.file_id
             RETURNING j.file_id::text AS file_id, j.attempts`)).rows[0] as { file_id: string; attempts: number } | undefined;
           if (!claimed) return 'none' as const;

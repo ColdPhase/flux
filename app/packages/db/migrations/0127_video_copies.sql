@@ -9,7 +9,8 @@
 -- 3. `video_jobs`: the queue, one row per video waiting, claimed with a lease like `file_text_jobs` (0072). A video is queued by the trigger below when
 --    its message is sent (a space's message, a direct message or an agent chat: every one sets `published_at`), never in an encrypted space.
 -- 4. A deleted row hands its copy to `file_garbage`, the queue that removes objects, whatever deleted it (a message, a space, an account, a cleanup).
--- 5. Existing data (v0.2.0 to v0.2.2): every sent, ready video of a plain place is `preparing` and queued once; nothing else changes.
+-- 5. Existing data (v0.2.0 to v0.2.2): every sent, ready video of a plain place is `preparing` and queued once, as of when it was sent; nothing else
+--    changes. The worker takes the most recently queued video first, so a video sent after the upgrade never waits behind that backlog.
 
 ALTER TABLE public.project_files
   ADD COLUMN video_state text CHECK (video_state = ANY (ARRAY['preparing', 'ready', 'failed'])),
@@ -60,5 +61,5 @@ CREATE TRIGGER video_copy_garbage AFTER DELETE ON public.project_files FOR EACH 
 
 UPDATE public.project_files f SET video_state = 'preparing'
 WHERE f.published_at IS NOT NULL AND f.state = 'ready' AND f.video_container IS NOT NULL AND f.poster_of IS NULL AND NOT workspace_sealed(f.workspace_id);
-INSERT INTO public.video_jobs (file_id) SELECT f.id FROM public.project_files f WHERE f.video_state = 'preparing' ORDER BY f.published_at, f.id
+INSERT INTO public.video_jobs (file_id, queued_at) SELECT f.id, f.published_at FROM public.project_files f WHERE f.video_state = 'preparing'
 ON CONFLICT DO NOTHING;
