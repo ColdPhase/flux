@@ -7,10 +7,15 @@ import { dayWords, taskNumber } from './format';
 // The Repeat section of the due day's picker (#1698, C-94; design task-fields.md "Repeat"): Never, Every day, Every weekday, Every week on the day,
 // Every 2 weeks on the day, Every month on its number, and Custom…, with a note under it of when the next one appears. A choice saves at once.
 // The choices are one radio group (the ARIA pattern): one Tab stop, the chosen one (the first when none is), and the arrow keys move to the next
-// choice and choose it. Custom… reveals its fields; the press, Enter or Space on it moves focus into the first of them.
+// choice and choose it (the Unit choices in Custom… too). Custom… reveals its fields; the press, Enter or Space on it moves focus into the first of them.
 
 const UNITS = [{ unit: 'day', words: 'days' }, { unit: 'week', words: 'weeks' }, { unit: 'month', words: 'months' }] as const;
 const WEEK = [1, 2, 3, 4, 5, 6, 7] as const;
+/** The step of an arrow key in a radio group (1 next, -1 previous), 0 for any other key or one with a modifier. */
+const arrowStep = (event: KeyboardEvent) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return 0;
+  return event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
+};
 
 /** A draft of "Custom…": the fields as typed, turned into a rule only when they make a whole one. */
 interface Draft { unit: TaskRepeat['unit']; every: string; weekdays: number[]; monthDay: string }
@@ -64,11 +69,10 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
   const openCustom = () => { setDraft(draftOf(repeat, base)); setCustom(true); };
   /** An arrow moves to the next (or previous) choice and chooses it, wrapping round; Custom… is chosen by revealing its fields, which keep focus off. */
   const onArrow = (event: KeyboardEvent<HTMLDivElement>) => {
-    const delta = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
-    if (!delta || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const delta = arrowStep(event);
     const radios = [...(group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])];
     const at = radios.findIndex((radio) => radio === document.activeElement);
-    if (at < 0) return;
+    if (!delta || at < 0) return;
     event.preventDefault();
     event.stopPropagation();
     const to = (at + delta + radios.length) % radios.length;
@@ -77,6 +81,18 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
     if (!choice) { if (!custom) openCustom(); return; }
     setCustom(false);
     if (!sameRepeat(choice.rule, repeat)) choose(choice.rule);
+  };
+  /** The Unit choices are a radio group the same way: one Tab stop (the chosen unit), and an arrow chooses the next or previous one. */
+  const onUnitArrow = (event: KeyboardEvent<HTMLDivElement>) => {
+    const delta = arrowStep(event);
+    const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const at = radios.findIndex((radio) => radio === document.activeElement);
+    if (!delta || at < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const to = (at + delta + radios.length) % radios.length;
+    radios[to]?.focus({ preventScroll: true });
+    field({ unit: UNITS[to]!.unit });
   };
   const field = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }));
   const toggle = (weekday: number) => field({ weekdays: draft.weekdays.includes(weekday) ? draft.weekdays.filter((day) => day !== weekday) : [...draft.weekdays, weekday].sort((a, b) => a - b) });
@@ -106,9 +122,9 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
             <input ref={everyField} type="number" inputMode="numeric" min={1} max={REPEAT_MAX_EVERY} value={draft.every} aria-label="Every how many" className="rpt__num"
               onChange={(event) => field({ every: event.target.value })} />
           </label>
-          <div role="radiogroup" aria-label="Unit" className="rpt__units">
+          <div role="radiogroup" aria-label="Unit" className="rpt__units" onKeyDown={onUnitArrow}>
             {UNITS.map(({ unit, words }) => (
-              <button key={unit} type="button" role="radio" aria-checked={draft.unit === unit} className="rpt__unit" data-on={draft.unit === unit ? '' : undefined}
+              <button key={unit} type="button" role="radio" aria-checked={draft.unit === unit} tabIndex={draft.unit === unit ? 0 : -1} className="rpt__unit" data-on={draft.unit === unit ? '' : undefined}
                 onClick={() => field({ unit })}>{Number(draft.every) === 1 ? words.slice(0, -1) : words}</button>
             ))}
           </div>
