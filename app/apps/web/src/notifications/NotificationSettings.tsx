@@ -14,7 +14,8 @@ import { Button, ErrorState, Icon, MEDIA, Spinner, useMediaQuery, useToast } fro
 import { Select, Option, OptionGroup } from '../ui/Select';
 import { TimeField } from '../ui/TimeField';
 import { addAddress, getPreferences, removeAddress, resendVerification, setAddressEnabled, setMute, unsubscribe, updatePreferences, verifyAddress } from './api';
-import { LEVELS } from './levels';
+import { levelOptions } from './levelWords';
+import { useT, type T } from '../i18n';
 import { notificationsChanged } from './mutes';
 import './notifications.css';
 
@@ -35,7 +36,7 @@ function useRevealed<T extends HTMLElement>(open: boolean, grows?: unknown) {
 
 
 function browserTimeZone() {
-  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } // i18n-skip: reads the browser's time zone, formats nothing
 }
 
 function timeZones(current: string) {
@@ -59,6 +60,7 @@ export function NotificationSettings() {
 }
 
 function AccountNotificationSettings() {
+  const t = useT('notifications');
   const { me, projects, directMessages } = useShellData();
   const ownerId = me.user.id;
   const mounted = useRef(false);
@@ -105,7 +107,7 @@ function AccountNotificationSettings() {
 
   // Saves run one after another in the order they were made, each numbered. Only the answer to
   // the newest one replaces what is shown, so an older response never undoes a newer edit.
-  function save(run: () => Promise<NotificationPreferences>, done = 'Saved', onError?: (error: unknown) => void, pending?: PendingMute): Promise<boolean> {
+  function save(run: () => Promise<NotificationPreferences>, done = t('notifications.settings.saved'), onError?: (error: unknown) => void, pending?: PendingMute): Promise<boolean> {
     // A save belongs to the account that asked for it: if the tab signs out and in as another account while it waits in the
     // queue, it is never sent (the shell retires the session with the account).
     const session = captureNotificationSession(ownerId);
@@ -119,7 +121,7 @@ function AccountNotificationSettings() {
       catch (error) {
         if (!isCurrentNotificationSession(session)) return false;
         if (onError && mounted.current) onError(error);
-        else toast({ message: message(error, 'Could not save. Try again.'), tone: 'danger' });
+        else toast({ message: message(error, t('notifications.settings.saveFailed')), tone: 'danger' });
         if (mounted.current && mine === sequence.current) { setPendingMute(null); load(); }
         return false;
       }
@@ -141,17 +143,17 @@ function AccountNotificationSettings() {
   if (failed) {
     return (
       <div className="pane-scroll"><div className="pane-in">
-        <ErrorState title="Notification settings couldn’t be loaded" actions={<Button variant="secondary" icon="refresh" onClick={() => { setFailed(false); load(); }}>Try again</Button>}><p>Nothing was lost. Your Inbox still works.</p></ErrorState>
+        <ErrorState title={t('notifications.settings.loadFailed')} actions={<Button variant="secondary" icon="refresh" onClick={() => { setFailed(false); load(); }}>{t('notifications.settings.retry')}</Button>}><p>{t('notifications.settings.loadFailedHint')}</p></ErrorState>
       </div></div>
     );
   }
-  if (!prefs) return <div className="pane-scroll"><div className="pane-in"><p className="inbox__loading"><Spinner label="Loading settings" /></p></div></div>;
+  if (!prefs) return <div className="pane-scroll"><div className="pane-in"><p className="inbox__loading"><Spinner label={t('notifications.settings.loading')} /></p></div></div>;
 
   const { email } = prefs;
   // Only the channels this server has (#763 SG-3).
-  const missing = pushServerOff && !email.available ? 'Push and email aren’t set up on this Flux server, so everything waits in your Inbox.'
-    : pushServerOff ? 'Push isn’t set up on this Flux server. Your inbox always works.'
-      : !email.available ? 'Email isn’t set up on this Flux server. Your Inbox and push still work.' : '';
+  const missing = pushServerOff && !email.available ? t('notifications.settings.noPushEmail')
+    : pushServerOff ? t('notifications.settings.noPush')
+      : !email.available ? t('notifications.settings.noEmail') : '';
   // The addresses a notification email goes to: the sign-in address and each confirmed extra one that is switched on (C-49).
   const addresses = (email.accountEnabled ? 1 : 0) + email.addresses.filter((item) => item.verified && item.enabled).length;
   const switchExtra = (id: string, enabled: boolean) => {
@@ -169,20 +171,20 @@ function AccountNotificationSettings() {
     <div className="pane-scroll"><div className="pane-in sset-in nset">
       <div className="sset-head nset__head">
         <div>
-          <h2>Notifications</h2>
-          <p>The Inbox always shows everything that waits for you.</p>
+          <h2>{t('notifications.settings.title')}</h2>
+          <p>{t('notifications.settings.lead')}</p>
         </div>
         <span className="nset__saved" role="status" aria-live="polite">{saved ? <><Icon name="check" size={14} />{saved}</> : null}</span>
       </div>
 
       {staleRead ? <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span>
-        Current notification settings could not be refreshed. Showing the last confirmed settings.{' '}
-        <Button variant="quiet" aria-label="Retry current settings" onClick={load}>Refresh</Button>
+        {t('notifications.settings.stale')}{' '}
+        <Button variant="quiet" aria-label={t('notifications.settings.staleRetry')} onClick={load}>{t('notifications.settings.refresh')}</Button>
       </span></p> : null}
 
-      <h3 className="sset-sec" id={ids.level}>Tell me about</h3>
+      <h3 className="sset-sec" id={ids.level}>{t('notifications.settings.tellMe')}</h3>
       <div className="sset-card" role="radiogroup" aria-labelledby={ids.level}>
-        {LEVELS.map((option) => (
+        {levelOptions(t).map((option) => (
           <label key={option.id} className={`sset-row sset-choice${prefs.level === option.id ? ' is-on' : ''}`}>
             <span className="sset-row__b">
               <span className="sset-row__t" id={`${ids.level}-${option.id}`}>{option.label}</span>
@@ -196,21 +198,21 @@ function AccountNotificationSettings() {
         ))}
       </div>
 
-      <h3 className="sset-sec" id={ids.where}>Where</h3>
+      <h3 className="sset-sec" id={ids.where}>{t('notifications.settings.where')}</h3>
       {/* Channels this server lacks are not offered: one status line says so (#763 SG-3). */}
       {missing ? <p className="nset__problem nset__server" role="note"><Icon name="bell" size={14} /><span>{missing}</span></p> : null}
       <div className="sset-card" role="group" aria-labelledby={ids.where}>
         {email.available ? (
-          <SwitchRow label="Email me too" checked={prefs.emailMe}
-            detail={prefs.level === 'nothing' ? 'Not used while you hear about Nothing' : addresses === 0 ? 'No address is switched on' : `To ${addresses} ${addresses === 1 ? 'address' : 'addresses'}`}
+          <SwitchRow label={t('notifications.settings.emailToo')} checked={prefs.emailMe}
+            detail={prefs.level === 'nothing' ? t('notifications.settings.unusedNothing') : addresses === 0 ? t('notifications.settings.noAddress') : t('notifications.settings.toAddresses', { count: addresses })}
             onChange={(emailMe) => change({ emailMe }, (current) => ({ ...current, emailMe }))} />
         ) : null}
         {pushServerOff ? null : (
           <>
-            <div className="sset-row sset-row--stack"><span className="sset-row__t">On this device</span><NotificationsButton /></div>
+            <div className="sset-row sset-row--stack"><span className="sset-row__t">{t('notifications.settings.onDevice')}</span><NotificationsButton /></div>
             {/* One switch (founder decision, 2026-11-13, #1346): what a push says. It is about push, so a server that cannot push does not offer it. */}
-            <SwitchRow label="Hide previews" checked={prefs.hidePreviews}
-              detail={prefs.level === 'nothing' ? 'Not used while you hear about Nothing' : 'Notifications show who and where, never the message'}
+            <SwitchRow label={t('notifications.settings.hidePreviews')} checked={prefs.hidePreviews}
+              detail={prefs.level === 'nothing' ? t('notifications.settings.unusedNothing') : t('notifications.settings.previewsHint')}
               onChange={(hidePreviews) => change({ hidePreviews }, (current) => ({ ...current, hidePreviews }))} />
           </>
         )}
@@ -219,25 +221,25 @@ function AccountNotificationSettings() {
 
       {/* One switch in its own card, with no heading (founder decision, 2026-11-13, #1419 item 18): an open tab plays the sounds with a notice, so the level and quiet hours hold them too. */}
       <div className="sset-card sset-gap">
-        <SwitchRow label="Sounds" checked={soundsOn(prefs.sound)}
-          detail={prefs.level === 'nothing' ? 'Not used while you hear about Nothing' : 'A soft sound for messages to you and for calls while Flux is open'}
+        <SwitchRow label={t('notifications.settings.sounds')} checked={soundsOn(prefs.sound)}
+          detail={prefs.level === 'nothing' ? t('notifications.settings.unusedNothing') : t('notifications.settings.soundsHint')}
           onChange={(on) => change({ sound: soundsChange(on) }, (current) => ({ ...current, sound: soundsChange(on) }))} />
       </div>
 
       {email.available ? (
         <>
-          <h3 className="sset-sec" id={ids.email}>Email addresses</h3>
+          <h3 className="sset-sec" id={ids.email}>{t('notifications.settings.addresses')}</h3>
           {email.lastFailureAt ? (
-            <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span><b>A recent notification email could not be delivered.</b> Flux will retry for a while. Everything is in your inbox.</span></p>
+            <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span><b>{t('notifications.settings.undelivered')}</b> {t('notifications.settings.undeliveredHint')}</span></p>
           ) : null}
           <div className="sset-card" role="group" aria-labelledby={ids.email}>
-            <AddressRow email={email.accountAddress} note="Your sign-in address" ticked={email.accountEnabled}
+            <AddressRow email={email.accountAddress} note={t('notifications.settings.signInAddress')} ticked={email.accountEnabled}
               onTick={(accountEnabled) => change({ accountEnabled }, (current) => ({ ...current, email: { ...current.email, accountEnabled } }))} />
             {email.addresses.map((address) => <ExtraAddress key={address.id} address={address} save={save} onSwitch={switchExtra} />)}
             <AddAddress full={email.addresses.length >= MAX_EXTRA_ADDRESSES} save={save} />
           </div>
           <p className="sset-note">
-            {prefs.emailMe ? 'We send a confirmation link to a new address before any notification goes there.' : '“Email me too” is off, so no address gets notification email. Each address keeps its own switch.'}
+            {prefs.emailMe ? t('notifications.settings.confirmFirst') : t('notifications.settings.emailOff')}
           </p>
         </>
       ) : null}
@@ -245,28 +247,28 @@ function AccountNotificationSettings() {
       <div className="sset-card sset-gap">
         <div className="sset-row">
           <span className="sset-row__b">
-            <span className="sset-row__t">Muted spaces and messages</span>
-            <span className="sset-row__s">{mutedSummary(prefs.muted)}</span>
+            <span className="sset-row__t">{t('notifications.settings.muted')}</span>
+            <span className="sset-row__s">{mutedSummary(t, prefs.muted)}</span>
           </span>
           <Button variant="quiet" size="sm" aria-expanded={mutedOpen} aria-controls={ids.muted}
-            aria-label={mutedOpen ? 'Close muted places' : 'Change muted places'} onClick={() => setMutedOpen((open) => !open)}>{mutedOpen ? 'Done' : 'Change'}</Button>
+            aria-label={mutedOpen ? t('notifications.settings.closeMuted') : t('notifications.settings.changeMuted')} onClick={() => setMutedOpen((open) => !open)}>{mutedOpen ? t('notifications.settings.done') : t('notifications.settings.change')}</Button>
         </div>
         {mutedOpen ? (
           <div className="nset__panel nset__places" id={ids.muted} ref={mutedPanel}>
-            <p className="nset__lead">A muted place is quiet for ordinary messages: no notices, push or email. What needs you still arrives: mentions, questions, tasks for you, decisions about your work, invitations and agents waiting for your OK. You can still open it.</p>
+            <p className="nset__lead">{t('notifications.settings.mutedLead')}</p>
             {prefs.muted.length ? (
               <ul className="nset__muted">
                 {prefs.muted.map((place) => (
                   <li key={`${place.type}:${place.id}`} data-place={`${place.type}:${place.id}`}>
                     <PlaceName place={place} />
                     <Button variant="quiet" busy={pendingMute?.muted === false && pendingMute.place.type === place.type && pendingMute.place.id === place.id}
-                      onClick={() => void save(() => setMute({ type: place.type, id: place.id, muted: false }), `Unmuted ${place.name}`, undefined, { place, muted: false })}>Unmute</Button>
+                      onClick={() => void save(() => setMute({ type: place.type, id: place.id, muted: false }), t('notifications.settings.unmuted', { name: place.name }), undefined, { place, muted: false })}>{t('notifications.settings.unmute')}</Button>
                   </li>
                 ))}
               </ul>
-            ) : <p className="nset__none">No muted places.</p>}
+            ) : <p className="nset__none">{t('notifications.settings.noMuted')}</p>}
             <MutePicker places={mutable} pending={pendingMute?.muted ? pendingMute : null}
-              onMute={(place) => save(() => setMute({ type: place.type, id: place.id, muted: true }), `Muted ${place.name}`, undefined, { place, muted: true })} />
+              onMute={(place) => save(() => setMute({ type: place.type, id: place.id, muted: true }), t('notifications.settings.mutedPlace', { name: place.name }), undefined, { place, muted: true })} />
           </div>
         ) : null}
       </div>
@@ -274,23 +276,24 @@ function AccountNotificationSettings() {
       {/* Installing Flux, last on the page, so an install offer that arrives late never moves another row. The card
           shows only when it has a row. */}
       <section className="nset__sec nset__this-device">
-        <div className="sset-card"><InstallFlux title={phone ? 'Flux on this phone' : 'Install Flux'} phone={phone} stepsSaidAbove={!pushServerOff} /></div>
+        <div className="sset-card"><InstallFlux title={phone ? t('notifications.settings.fluxOnPhone') : t('notifications.settings.installFlux')} phone={phone} stepsSaidAbove={!pushServerOff} /></div>
       </section>
     </div></div>
   );
 }
 
-function mutedSummary(muted: NotificationPreferences['muted']) {
-  if (!muted.length) return 'None';
+function mutedSummary(t: T, muted: NotificationPreferences['muted']) {
+  if (!muted.length) return t('notifications.settings.none');
   const names = muted.slice(0, 3).map((place) => place.name).join(', ');
-  return muted.length > 3 ? `${names} and ${muted.length - 3} more` : names;
+  return muted.length > 3 ? t('notifications.settings.andMore', { names, count: muted.length - 3 }) : names;
 }
 
 function PlaceName({ place }: { place: MutedPlace }) {
+  const t = useT('notifications');
   return (
     <span className="nset__place">
       {place.type === 'dm' ? <Icon name="chat" size={14} /> : <span className="nset__hash" aria-hidden="true">#</span>}{place.name}
-      <span className="ui-vh">{place.type === 'dm' ? ', direct message' : ', space'}</span>
+      <span className="ui-vh">{place.type === 'dm' ? t('notifications.settings.placeDm') : t('notifications.settings.placeSpace')}</span>
     </span>
   );
 }
@@ -302,6 +305,7 @@ type Change = (command: UpdateNotificationPreferencesCommand, optimistic?: (curr
  * Inbox keeps everything. Change opens the switch, the window and its time zone.
  */
 function QuietHours({ prefs, open, panelId, onToggle, onChange }: { prefs: NotificationPreferences; open: boolean; panelId: string; onToggle: () => void; onChange: Change }) {
+  const t = useT('notifications');
   const quiet = prefs.quietHours;
   const zones = useMemo(() => timeZones(quiet.timeZone), [quiet.timeZone]);
   const set = (next: Partial<typeof quiet>) => onChange({ quietHours: next }, (current) => ({ ...current, quietHours: { ...current.quietHours, ...next } }));
@@ -313,21 +317,21 @@ function QuietHours({ prefs, open, panelId, onToggle, onChange }: { prefs: Notif
     <>
       <div className="sset-row">
         <span className="sset-row__b">
-          <span className="sset-row__t">Quiet hours</span>
-          <span className="sset-row__s">{quiet.enabled ? `${shortClock(quiet.start)}–${shortClock(quiet.end)} · no email or push then; the Inbox keeps everything` : 'Off'}</span>
+          <span className="sset-row__t">{t('notifications.settings.quiet')}</span>
+          <span className="sset-row__s">{quiet.enabled ? t('notifications.settings.quietOn', { start: shortClock(quiet.start), end: shortClock(quiet.end) }) : t('notifications.settings.off')}</span>
         </span>
         <Button variant="quiet" size="sm" aria-expanded={open} aria-controls={panelId}
-          aria-label={open ? 'Close quiet hours' : 'Change quiet hours'} onClick={onToggle}>{open ? 'Done' : 'Change'}</Button>
+          aria-label={open ? t('notifications.settings.closeQuiet') : t('notifications.settings.changeQuiet')} onClick={onToggle}>{open ? t('notifications.settings.done') : t('notifications.settings.change')}</Button>
       </div>
       {open ? (
         <div className="nset__panel" id={panelId} ref={panel}>
-          <SwitchRow label="Use quiet hours" checked={quiet.enabled} detail={`${shortClock(quiet.start)}–${shortClock(quiet.end)} · ${zoneLabel(shownZone)}`}
+          <SwitchRow label={t('notifications.settings.useQuiet')} checked={quiet.enabled} detail={t('notifications.settings.quietDetail', { start: shortClock(quiet.start), end: shortClock(quiet.end), zone: zoneLabel(shownZone) })}
             onChange={(on) => set(on && quiet.timeZone === 'UTC' && suggested !== 'UTC' ? { enabled: true, timeZone: suggested } : { enabled: on })} />
           {quiet.enabled ? (
             <div className="nset__times">
-              <div className="nset__time"><label htmlFor={`${panelId}-from`}>From</label><TimeField id={`${panelId}-from`} value={quiet.start} onChange={(start) => set({ start })} /></div>
-              <div className="nset__time"><label htmlFor={`${panelId}-until`}>Until</label><TimeField id={`${panelId}-until`} value={quiet.end} onChange={(end) => set({ end })} /></div>
-              <label className="nset__zone">Time zone
+              <div className="nset__time"><label htmlFor={`${panelId}-from`}>{t('notifications.settings.from')}</label><TimeField id={`${panelId}-from`} value={quiet.start} onChange={(start) => set({ start })} /></div>
+              <div className="nset__time"><label htmlFor={`${panelId}-until`}>{t('notifications.settings.until')}</label><TimeField id={`${panelId}-until`} value={quiet.end} onChange={(end) => set({ end })} /></div>
+              <label className="nset__zone">{t('notifications.settings.timeZone')}
                 <Select value={quiet.timeZone} onChange={(next) => set({ timeZone: next })}>
                   {zones.map((zone) => <Option key={zone} value={zone}>{zoneLabel(zone)}</Option>)}
                 </Select>
@@ -350,11 +354,12 @@ type Save = (run: () => Promise<NotificationPreferences>, done?: string, onError
 function AddressRow({ email, note, ticked, disabled, onTick, send, remove }: {
   email: string; note: string; ticked: boolean; disabled?: boolean; onTick?: (on: boolean) => void; send?: ReactNode; remove?: ReactNode;
 }) {
+  const t = useT('notifications');
   const id = useId();
   return (
     <div className="sset-row nset__addr">
       <label className="nset__tick">
-        <input id={id} type="checkbox" checked={ticked} disabled={disabled} aria-label={`Notification email to ${email}`} aria-describedby={`${id}-d`}
+        <input id={id} type="checkbox" checked={ticked} disabled={disabled} aria-label={t('notifications.settings.emailTo', { email })} aria-describedby={`${id}-d`}
           onChange={(event) => onTick?.(event.target.checked)} />
       </label>
       <label className="sset-row__b" htmlFor={id}>
@@ -369,16 +374,18 @@ function AddressRow({ email, note, ticked, disabled, onTick, send, remove }: {
 
 /** One extra address: confirmed, with its tick and Remove, or waiting for its link, with Send again and Remove. */
 function ExtraAddress({ address, save, onSwitch }: { address: NotificationAddress; save: Save; onSwitch: (id: string, enabled: boolean) => void }) {
-  const remove = <Button variant="quiet" size="sm" aria-label={`Remove ${address.email}`} onClick={() => void save(() => removeAddress(address.id), 'Address removed')}>Remove</Button>;
-  if (address.verified) return <AddressRow email={address.email} note="Confirmed" ticked={address.enabled} onTick={(enabled) => onSwitch(address.id, enabled)} remove={remove} />;
+  const t = useT('notifications');
+  const remove = <Button variant="quiet" size="sm" aria-label={t('notifications.settings.removeAddress', { email: address.email })} onClick={() => void save(() => removeAddress(address.id), t('notifications.settings.removed'))}>{t('notifications.settings.remove')}</Button>;
+  if (address.verified) return <AddressRow email={address.email} note={t('notifications.settings.confirmed')} ticked={address.enabled} onTick={(enabled) => onSwitch(address.id, enabled)} remove={remove} />;
   return (
-    <AddressRow email={address.email} note="Waiting for you to confirm it from that inbox" ticked={false} disabled remove={remove}
-      send={<Button variant="quiet" size="sm" aria-label={`Send again to ${address.email}`} onClick={() => void save(() => resendVerification(address.id), 'Sent again')}>Send again</Button>} />
+    <AddressRow email={address.email} note={t('notifications.settings.waitingConfirm')} ticked={false} disabled remove={remove}
+      send={<Button variant="quiet" size="sm" aria-label={t('notifications.settings.sendAgainTo', { email: address.email })} onClick={() => void save(() => resendVerification(address.id), t('notifications.settings.sentAgain'))}>{t('notifications.settings.sendAgain')}</Button>} />
   );
 }
 
 /** The field to add another address, until the person has as many as they may. */
 function AddAddress({ full, save }: { full: boolean; save: Save }) {
+  const t = useT('notifications');
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -390,29 +397,30 @@ function AddAddress({ full, save }: { full: boolean; save: Save }) {
     setBusy(true); setError('');
     try {
       const address = value.trim();
-      const added = await save(() => addAddress(address), 'Confirmation link sent',
-        (cause) => setError(message(cause, 'Could not send the link. Try again.')));
+      const added = await save(() => addAddress(address), t('notifications.settings.linkSent'),
+        (cause) => setError(message(cause, t('notifications.settings.linkFailed'))));
       if (added) setValue('');
     } catch (cause) {
-      setError(message(cause, 'Could not send the link. Try again.'));
+      setError(message(cause, t('notifications.settings.linkFailed')));
     } finally {
       setBusy(false);
     }
   };
 
-  if (full) return <p className="sset-row sset-row__s">You can keep up to {MAX_EXTRA_ADDRESSES} more addresses. Remove one to add another.</p>;
+  if (full) return <p className="sset-row sset-row__s">{t('notifications.settings.addressesFull', { count: MAX_EXTRA_ADDRESSES })}</p>;
   return (
     <form className="sset-row nset__add" onSubmit={(event) => void submit(event)} noValidate>
-      <label className="ui-vh" htmlFor={inputId}>Add another address</label>
-      <input id={inputId} type="email" autoComplete="email" inputMode="email" placeholder="Add another address" value={value}
+      <label className="ui-vh" htmlFor={inputId}>{t('notifications.settings.addAnother')}</label>
+      <input id={inputId} type="email" autoComplete="email" inputMode="email" placeholder={t('notifications.settings.addAnother')} value={value}
         aria-invalid={error ? true : undefined} aria-describedby={error ? `${inputId}-error` : undefined} onChange={(event) => { setValue(event.target.value); setError(''); }} />
-      <Button type="submit" size="sm" busy={busy}>Add</Button>
+      <Button type="submit" size="sm" busy={busy}>{t('notifications.settings.add')}</Button>
       {error ? <p className="nset__add-error" id={`${inputId}-error`} role="alert"><Icon name="alert" size={14} />{error}</p> : null}
     </form>
   );
 }
 
 function MutePicker({ places, onMute, pending }: { places: MutedPlace[]; onMute: (place: MutedPlace) => Promise<boolean>; pending: PendingMute | null }) {
+  const t = useT('notifications');
   const [choice, setChoice] = useState('');
   const choiceVersion = useRef(0);
   const selectId = useId();
@@ -421,24 +429,25 @@ function MutePicker({ places, onMute, pending }: { places: MutedPlace[]; onMute:
   const place = places.find((item) => `${item.type}:${item.id}` === choice);
   return (
     <div className="nset__row nset__mute" hidden={!places.length && !pending}>
-      <label className="ui-vh" htmlFor={selectId}>Place to mute</label>
+      <label className="ui-vh" htmlFor={selectId}>{t('notifications.settings.placeToMute')}</label>
       <Select id={selectId} value={choice} disabled={!!pending} onChange={(next) => { choiceVersion.current += 1; setChoice(next); }}>
-        <Option value="">Choose a space or conversation…</Option>
-        {places.some((item) => item.type === 'project') ? <OptionGroup label="Spaces">{places.filter((item) => item.type === 'project').map((item) => <Option key={item.id} value={`project:${item.id}`}># {item.name}</Option>)}</OptionGroup> : null}
-        {places.some((item) => item.type === 'dm') ? <OptionGroup label="Messages">{places.filter((item) => item.type === 'dm').map((item) => <Option key={item.id} value={`dm:${item.id}`}>{item.name}</Option>)}</OptionGroup> : null}
+        <Option value="">{t('notifications.settings.choosePlace')}</Option>
+        {places.some((item) => item.type === 'project') ? <OptionGroup label={t('notifications.settings.spaces')}>{places.filter((item) => item.type === 'project').map((item) => <Option key={item.id} value={`project:${item.id}`}># {item.name}</Option>)}</OptionGroup> : null}
+        {places.some((item) => item.type === 'dm') ? <OptionGroup label={t('notifications.settings.messages')}>{places.filter((item) => item.type === 'dm').map((item) => <Option key={item.id} value={`dm:${item.id}`}>{item.name}</Option>)}</OptionGroup> : null}
       </Select>
       <Button disabled={!place && !pending} busy={!!pending} onClick={() => {
         if (!place) return;
         const selected = choice, version = ++choiceVersion.current;
         void onMute(place).then((acknowledged) => { if (acknowledged && mounted.current && version === choiceVersion.current) setChoice((current) => current === selected ? '' : current); });
-      }}>Mute</Button>
-      {pending ? <p className="nset__mute-pending" role="note">Muting {pending.place.name}…</p> : null}
+      }}>{t('notifications.settings.mute')}</Button>
+      {pending ? <p className="nset__mute-pending" role="note">{t('notifications.settings.muting', { name: pending.place.name })}</p> : null}
     </div>
   );
 }
 
 /** `/settings/notifications/verify?token=`: confirms one extra address for the signed-in account. */
 export function VerifyAddress() {
+  const t = useT('notifications');
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const [state, setState] = useState<{ status: 'working' } | { status: 'done'; email: string } | { status: 'failed'; text: string }>({ status: 'working' });
@@ -447,20 +456,20 @@ export function VerifyAddress() {
     if (started.current) return;
     started.current = true;
     verifyAddress(token).then((prefs) => setState({ status: 'done', email: prefs.confirmed }),
-      (error: unknown) => setState({ status: 'failed', text: message(error, 'The address could not be confirmed. Try again.') }));
-  }, [token]);
+      (error: unknown) => setState({ status: 'failed', text: message(error, t('notifications.verify.failed')) }));
+  }, [token, t]);
   return (
     <div className="pane-scroll"><div className="pane-in">
       <div className="inbox-gone" role={state.status === 'working' ? undefined : 'status'}>
-        {state.status === 'working' ? <p className="inbox__loading"><Spinner label="Confirming the address" /></p> : (
+        {state.status === 'working' ? <p className="inbox__loading"><Spinner label={t('notifications.verify.working')} /></p> : (
           <>
             <Icon name={state.status === 'done' ? 'check' : 'alert'} size={16} />
             <div>
-              <h2>{state.status === 'done' ? 'Address confirmed' : 'This link did not work'}</h2>
+              <h2>{state.status === 'done' ? t('notifications.verify.done') : t('notifications.verify.badLink')}</h2>
               <p>{state.status === 'done'
-                ? `${state.email} is confirmed and now receives notification email whenever “Email me too” is on.`
-                : `${/[.!?]$/.test(state.text.trim()) ? state.text.trim() : `${state.text.trim()}.`} You can send a new link from notification settings.`}</p>
-              <Link className="ui-btn ui-btn--secondary" to="/settings/notifications">Notification settings</Link>
+                ? t('notifications.verify.confirmed', { email: state.email })
+                : t('notifications.verify.newLink', { text: /[.!?]$/.test(state.text.trim()) ? state.text.trim() : `${state.text.trim()}.` })}</p>
+              <Link className="ui-btn ui-btn--secondary" to="/settings/notifications">{t('notifications.verify.settings')}</Link>
             </div>
           </>
         )}
@@ -471,6 +480,7 @@ export function VerifyAddress() {
 
 /** `/unsubscribe?token=`: the page linked from every notification email. It needs no sign-in. */
 export function UnsubscribePage() {
+  const t = useT('notifications');
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const [state, setState] = useState<'ask' | 'working' | 'account' | 'extra' | 'stale' | 'failed'>('ask');
@@ -479,21 +489,21 @@ export function UnsubscribePage() {
     unsubscribe(token).then((result) => setState(result.result === 'stale' ? 'stale' : result.stopped), () => setState('failed'));
   };
   // Each email's link switches off the address it came to (C-49); the person's other addresses keep their own switches.
-  const ask = 'Flux will stop sending notification email to the address this message came to. Your other addresses, your Inbox and push stay as they are, and so does how you sign in. You can switch the address back on in notification settings.';
+  const ask = t('notifications.unsub.ask');
   const copy = {
-    ask: ['Stop notification emails to this address?', ask],
-    working: ['Stop notification emails to this address?', ask],
-    account: ['Emails stopped', 'Flux will not send notification email to your sign-in address any more. Your other addresses, your Inbox and push are unchanged, and you can switch it back on in notification settings.'],
-    extra: ['Emails stopped', 'Flux will not send notification email to this address any more. Your other addresses, your Inbox and push are unchanged, and you can switch it back on in notification settings.'],
-    stale: ['This link no longer applies', 'It was for an address that is no longer one Flux emails, so nothing changed. You can manage your email addresses in notification settings.'],
-    failed: ['This link has expired', 'You can change email in notification settings after signing in.'],
+    ask: [t('notifications.unsub.askTitle'), ask],
+    working: [t('notifications.unsub.askTitle'), ask],
+    account: [t('notifications.unsub.stopped'), t('notifications.unsub.account')],
+    extra: [t('notifications.unsub.stopped'), t('notifications.unsub.extra')],
+    stale: [t('notifications.unsub.staleTitle'), t('notifications.unsub.stale')],
+    failed: [t('notifications.unsub.expiredTitle'), t('notifications.unsub.expired')],
   }[state];
   return (
     <div className="auth__head unsub">
       <h1 className="auth__title">{copy[0]}</h1>
       <p className="auth__lead">{copy[1]}</p>
-      {state === 'ask' || state === 'working' ? <Button variant="primary" size="lg" busy={state === 'working'} onClick={stop}>Stop these emails</Button> : null}
-      <p className="unsub__link"><Link className={`ui-btn ${state === 'failed' || state === 'stale' ? 'ui-btn--primary' : 'ui-btn--secondary'} ui-btn--lg`} to="/settings/notifications">Notification settings</Link></p>
+      {state === 'ask' || state === 'working' ? <Button variant="primary" size="lg" busy={state === 'working'} onClick={stop}>{t('notifications.unsub.stop')}</Button> : null}
+      <p className="unsub__link"><Link className={`ui-btn ${state === 'failed' || state === 'stale' ? 'ui-btn--primary' : 'ui-btn--secondary'} ui-btn--lg`} to="/settings/notifications">{t('notifications.verify.settings')}</Link></p>
     </div>
   );
 }

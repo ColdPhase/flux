@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SearchResponse, SearchResult } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { t } from '../i18n';
 import { searchFlux } from './api';
 
 export type SearchState =
@@ -40,7 +41,7 @@ export function useSearch(query: string, limit: number): SearchState {
         .catch((cause: unknown) => {
           if (controller.signal.aborted || latest.current !== key) return;
           const refused = cause instanceof ApiError && cause.status === 400;
-          setLoaded({ key, failed: refused ? cause.message : 'Search is unavailable right now.', again: !refused });
+          setLoaded({ key, failed: refused ? cause.message : t('search.error.unavailable'), again: !refused });
         });
     }, DEBOUNCE_MS);
     return () => { controller.abort(); window.clearTimeout(timer); };

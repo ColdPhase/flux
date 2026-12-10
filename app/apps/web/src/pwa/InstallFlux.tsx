@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
 import { installState, onInstallState, type InstallOutcome, type InstallState } from './install.js';
 
 /**
@@ -14,6 +15,7 @@ export function InstallFlux({ title, phone, stepsSaidAbove = false }: {
   /** The Home Screen steps are already said where the person is (notifications' "On this device"), so this row does not say them again (#1424). */
   stepsSaidAbove?: boolean;
 }) {
+  const t = useT('pwa');
   const [view, setView] = useState<InstallState>(() => installState());
   const [asking, setAsking] = useState(false);
   const [outcome, setOutcome] = useState<InstallOutcome | null>(null);
@@ -28,8 +30,8 @@ export function InstallFlux({ title, phone, stepsSaidAbove = false }: {
   if (view.state === 'apple-steps' && stepsSaidAbove) return null;
   if (view.state === 'apple-steps' || view.state === 'menu-steps') {
     const steps = view.state === 'apple-steps'
-      ? 'Tap Share, then Add to Home Screen, and open Flux from there. Notifications on iPhone and iPad work only from that Home Screen app.'
-      : 'Choose Install app or Add to Home screen in your browser menu.';
+      ? t('pwa.install.appleSteps')
+      : t('pwa.install.menuSteps');
     return (
       <div className="sset-row" data-testid="install-flux">
         <span className="sset-row__b"><span className="sset-row__t">{title}</span><span className="pwa-steps" role="note">{steps}</span></span>
@@ -38,16 +40,16 @@ export function InstallFlux({ title, phone, stepsSaidAbove = false }: {
   }
   if (!offered && !installed) return null;
 
-  const message = installed ? (phone ? 'Open it from your home screen.' : 'Open it from its own window or your app list.')
-    : outcome === 'dismissed' ? 'Not installed. Your browser menu can install Flux later.'
-      : outcome === 'failed' ? 'The install dialog did not open. Try again, or use your browser menu.'
+  const message = installed ? (phone ? t('pwa.install.openPhone') : t('pwa.install.openComputer'))
+    : outcome === 'dismissed' ? t('pwa.install.dismissed')
+      : outcome === 'failed' ? t('pwa.install.failed')
         : '';
-  const lead = phone ? 'Open Flux from your home screen like an app.' : 'Open Flux in its own window.';
+  const lead = phone ? t('pwa.install.leadPhone') : t('pwa.install.leadComputer');
   const install = view.state === 'available' ? view.install : null;
   return (
     <div className="sset-row" data-testid="install-flux">
       <span className="sset-row__b">
-        <span className="sset-row__t">{installed ? 'Flux is installed' : title}</span>
+        <span className="sset-row__t">{installed ? t('pwa.install.installed') : title}</span>
         {installed || outcome === 'dismissed' ? null : <span className="sset-row__s">{lead}</span>}
         {/* Present and empty first, then filled: a live region that appears with its text is often not announced. */}
         <span className="sset-row__s" role="status" ref={status} tabIndex={-1}>{message}</span>
@@ -70,7 +72,7 @@ export function InstallFlux({ title, phone, stepsSaidAbove = false }: {
             });
           }}
         >
-          Install Flux
+          {t('pwa.install.button')}
         </button>
       ) : null}
     </div>

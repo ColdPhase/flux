@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { youLabel } from '../docs/format';
+import { formatTime, useT, type T } from '../i18n';
 import type { AgentQuestion } from '@flux/contracts';
 import { AGENT_QUESTION_LIMITS } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
@@ -18,17 +18,15 @@ export function WhenNoQuestion({ projectId, messageId, children }: { projectId: 
   return messageId === null || !question ? <>{children}</> : null;
 }
 
-function failure(cause: unknown): string {
-  if (cause instanceof NetworkError) return 'Flux can’t be reached right now. Nothing was sent; try again in a moment.';
+function failure(t: T, cause: unknown): string {
+  if (cause instanceof NetworkError) return t('agents.question.offline');
   if (cause instanceof ApiError) {
-    if (cause.code === 'QUESTION_ANSWERED') return 'This was answered a moment ago.';
-    if (cause.code === 'QUESTION_NOT_FOR_YOU') return 'This question was asked of someone else.';
-    if (cause.status === 403) return 'You no longer have access to this space, so you can’t answer.';
+    if (cause.code === 'QUESTION_ANSWERED') return t('agents.question.answered');
+    if (cause.code === 'QUESTION_NOT_FOR_YOU') return t('agents.question.notForYou');
+    if (cause.status === 403) return t('agents.question.noAccess');
   }
-  return 'That didn’t send. Nothing changed; try again.';
+  return t('agents.question.notSent');
 }
-
-const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /**
  * An agent's question with ready-made answers (S14). Under the agent's message it adds one-tap answers for the person asked
@@ -43,6 +41,7 @@ export function QuestionCard({ projectId, messageId, meId, writable }: { project
 }
 
 function Card({ question, meId, writable }: { question: AgentQuestion; meId: string; writable: boolean }) {
+  const t = useT('agents');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [typing, setTyping] = useState(false);
@@ -62,7 +61,7 @@ function Card({ question, meId, writable }: { question: AgentQuestion; meId: str
       attempt.current = null;
       setTyping(false);
     } catch (cause) {
-      setError(failure(cause));
+      setError(failure(t, cause));
       if (cause instanceof ApiError) attempt.current = null;
     } finally { setBusy(null); }
   };
@@ -77,33 +76,33 @@ function Card({ question, meId, writable }: { question: AgentQuestion; meId: str
       <b className="qcard__q" id={labelId}>{question.question}</b>
       {interactive ? null : (
         // Everyone else reads the answers offered here, so the thread's body (which WhenNoQuestion hides) loses nothing (#347 review finding 2).
-        <ol className="qcard__offered" aria-label="Answers offered">{question.options.map((option) => <li key={option}>{option}</li>)}</ol>
+        <ol className="qcard__offered" aria-label={t('agents.question.offered')}>{question.options.map((option) => <li key={option}>{option}</li>)}</ol>
       )}
       {answered ? (
         <p className="qcard__answer" role="status">
           <Icon name="check" size={14} />
-          <span><span className="ui-vh">Answered: </span>{answered.text}</span>
-          <span className="qcard__by">{youLabel(answered.by.name, answered.by.id === meId)} · <time dateTime={answered.at}>{time.format(new Date(answered.at))}</time></span>
+          <span><span className="ui-vh">{t('agents.question.answeredLabel')} </span>{answered.text}</span>
+          <span className="qcard__by">{t('agents.question.by', { name: answered.by.name, mine: answered.by.id === meId ? 'yes' : 'no' })} · <time dateTime={answered.at}>{formatTime(answered.at)}</time></span>
         </p>
       ) : interactive ? (
         <>
-          <div className="qcard__options" role="group" aria-label="Ready answers">
+          <div className="qcard__options" role="group" aria-label={t('agents.question.ready')}>
             {question.options.map((option, index) => (
               <Button key={option} variant="outline" busy={busy === `option:${index}`} disabled={!!busy && busy !== `option:${index}`} onClick={() => void send(`option:${index}`, { optionIndex: index })}>{option}</Button>
             ))}
-            {typing ? null : <Button variant="quiet" onClick={() => setTyping(true)} aria-expanded={false}>Reply in your own words</Button>}
+            {typing ? null : <Button variant="quiet" onClick={() => setTyping(true)} aria-expanded={false}>{t('agents.question.own')}</Button>}
           </div>
           {typing ? (
             <form className="qcard__own" onSubmit={submitText}>
-              <label className="ui-vh" htmlFor={`${labelId}-own`}>Your answer</label>
-              <input id={`${labelId}-own`} value={text} maxLength={AGENT_QUESTION_LIMITS.answer} autoFocus={writeNow} placeholder="Your answer" onChange={(event) => setText(event.target.value)} />
-              <Button type="submit" variant="soft" disabled={!text.trim()} busy={!!busy && busy.startsWith('text:')}>Send</Button>
-              <Button variant="secondary" onClick={() => { setTyping(false); setText(''); }}>Cancel</Button>
+              <label className="ui-vh" htmlFor={`${labelId}-own`}>{t('agents.question.yourAnswer')}</label>
+              <input id={`${labelId}-own`} value={text} maxLength={AGENT_QUESTION_LIMITS.answer} autoFocus={writeNow} placeholder={t('agents.question.yourAnswer')} onChange={(event) => setText(event.target.value)} />
+              <Button type="submit" variant="soft" disabled={!text.trim()} busy={!!busy && busy.startsWith('text:')}>{t('agents.question.send')}</Button>
+              <Button variant="secondary" onClick={() => { setTyping(false); setText(''); }}>{t('agents.question.cancel')}</Button>
             </form>
           ) : null}
         </>
       ) : (
-        <p className="qcard__waiting">{mine ? 'You can’t answer this from here.' : 'Waiting for the person asked to answer.'}</p>
+        <p className="qcard__waiting">{mine ? t('agents.question.cannotHere') : t('agents.question.waiting')}</p>
       )}
       {error ? <p className="qcard__error" role="alert">{error}</p> : null}
     </section>

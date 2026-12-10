@@ -6,6 +6,7 @@ import { useIntentKeys } from '../api/intent-keys';
 import { createEncryptedSpace, encryptionProblem } from '../encryption/api';
 import { createProject, listWorkspaceMembers } from './api';
 import { useShellData } from '../app/data';
+import { useT } from '../i18n';
 import { AccountChangedError, assertSignedInAs } from '../app/personalSpace';
 
 /**
@@ -15,6 +16,7 @@ import { AccountChangedError, assertSignedInAs } from '../app/personalSpace';
  * form never replays the first. `create` resolves to the new space, or null after it has said why not.
  */
 export function useNewProject() {
+  const t = useT('project');
   const { me, workspace } = useShellData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +29,7 @@ export function useNewProject() {
   const ready = (name: string) => !!name.trim() && allowed;
   async function create(name: string, options: { ai: boolean; people: string[]; invites?: string[] }): Promise<Project | null> {
     if (!name.trim() || busy || inFlight.current) return null;
-    if (!workspace) { setError('You’re not in a company on this Flux yet. Ask an admin for an invite link.'); return null; }
+    if (!workspace) { setError(t('project.new.noCompany')); return null; }
     inFlight.current = true;
     setBusy(true); setError('');
     try {
@@ -40,7 +42,7 @@ export function useNewProject() {
       revalidator.revalidate();
       return project;
     } catch (cause) {
-      setError(cause instanceof ApiError || cause instanceof AccountChangedError ? cause.message : 'Could not create this space. Try again.');
+      setError(cause instanceof ApiError || cause instanceof AccountChangedError ? cause.message : t('project.new.createFailed'));
       return null;
     } finally { inFlight.current = false; setBusy(false); }
   }
@@ -53,7 +55,7 @@ export function useNewProject() {
   async function createEncrypted(name: string, options: { people: string[]; password: string; recoveryCode: string }): Promise<Project | null> {
     const spaceName = name.trim();
     if (!spaceName || busy || inFlight.current) return null;
-    if (!workspace) { setError('You’re not in a company on this Flux yet. Ask an admin for an invite link.'); return null; }
+    if (!workspace) { setError(t('project.new.noCompany')); return null; }
     if (creation.current.name !== spaceName) creation.current = { id: crypto.randomUUID(), name: spaceName };
     inFlight.current = true;
     setBusy(true); setError('');
@@ -68,9 +70,9 @@ export function useNewProject() {
       // A refusal means nothing was made, so the next try is a new creation. A lost answer may have made it: the same id finds it.
       if (cause instanceof ApiError && cause.status < 500) creation.current = { id: crypto.randomUUID(), name: '' };
       setError(cause instanceof AccountChangedError ? cause.message
-        : cause instanceof NetworkError ? 'Flux couldn’t be reached to finish this space. Try again: if it was made, you’ll go straight to it.'
-          : cause instanceof ApiError && cause.code === 'NOT_A_MEMBER' ? 'Someone you chose is no longer in the company. Choose again.'
-            : cause instanceof ApiError && cause.code === 'ENCRYPTED_SPACE_COMPANY_ONLY' ? 'Only people in the company who are not guests can make an encrypted space.'
+        : cause instanceof NetworkError ? t('project.new.unreachable')
+          : cause instanceof ApiError && cause.code === 'NOT_A_MEMBER' ? t('project.new.notMember')
+            : cause instanceof ApiError && cause.code === 'ENCRYPTED_SPACE_COMPANY_ONLY' ? t('project.new.companyOnly')
               : encryptionProblem(cause, { workspace: spaceName }));
       return null;
     } finally { inFlight.current = false; setBusy(false); }

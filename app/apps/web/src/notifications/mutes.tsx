@@ -3,6 +3,7 @@ import { DM_NOTIFICATIONS_CHANGED_EVENT, PROJECT_NOTIFICATIONS_CHANGED_EVENT, ty
 import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
 import { useToast } from '../ui';
+import { useT } from '../i18n';
 import { getMutedPlaces, setMute } from './api';
 
 // The places this person muted, for the sidebar's mark and the ⋯ menus' Mute and Unmute (#1249). It is the same state Settings lists
@@ -26,6 +27,7 @@ const MutesContext = createContext<Mutes>(NONE);
 
 export function PlaceMutesProvider({ identity, children }: { identity: string; children: ReactNode }) {
   const [known, setKnown] = useState<{ identity: string; keys: ReadonlySet<string> } | null>(null);
+  const t = useT('notifications');
   const toast = useToast();
   // A newer read or write is the truth: an older answer arriving late never undoes it.
   const version = useRef(0);
@@ -52,9 +54,9 @@ export function PlaceMutesProvider({ identity, children }: { identity: string; c
       if (mine === version.current) setKnown({ identity, keys: new Set(answer.muted.map((place) => key(place.type, place.id))) });
     } catch (error) {
       if (mine === version.current) setKnown({ identity, keys: before });
-      toast({ message: error instanceof ApiError && error.status < 500 && error.status !== 404 ? error.message : on ? 'Could not mute. Try again.' : 'Could not unmute. Try again.', tone: 'danger' });
+      toast({ message: error instanceof ApiError && error.status < 500 && error.status !== 404 ? error.message : on ? t('notifications.mute.failed') : t('notifications.mute.unmuteFailed'), tone: 'danger' });
     }
-  }, [identity, toast]);
+  }, [identity, toast, t]);
 
   const value = useMemo<Mutes>(() => ({ muted, set }), [muted, set]);
   return <MutesContext.Provider value={value}>{children}</MutesContext.Provider>;
@@ -68,15 +70,16 @@ export const usePlaceMutes = () => useContext(MutesContext);
 
 /** The Mute row of a place's menu: its label, the line under it and what it does. The words are the design's (docs/design/final). */
 export function useMuteRow(type: MutablePlaceType, id: string | null | undefined) {
+  const t = useT('notifications');
   const { muted, set } = useContext(MutesContext);
   const on = !!id && muted.has(key(type, id));
   const noun = type === 'project' ? 'space' : 'conversation';
   return useMemo(() => !id ? null : {
     muted: on,
-    label: on ? `Unmute ${noun}` : `Mute ${noun}`,
+    label: on ? t('notifications.mute.unmute', { noun }) : t('notifications.mute.mute', { noun }),
     // The row's icon: the bell to hear it again, the quiet mark to mute it.
     icon: on ? 'bell' as const : 'quiet' as const,
-    hint: on ? 'Muted. What needs you still arrives.' : 'Quiet for ordinary messages. What needs you still arrives.',
+    hint: on ? t('notifications.mute.mutedHint') : t('notifications.mute.quietHint'),
     run: () => void set(type, id, !on),
-  }, [on, noun, id, type, set]);
+  }, [on, noun, id, type, set, t]);
 }

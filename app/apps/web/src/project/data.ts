@@ -82,10 +82,10 @@ function join(names: string[]) {
  * once (#1110). "you" is there only when the person is one of them: a company owner or admin who was not added reads the names alone.
  */
 export function audienceLine(people: ProjectPerson[] | null, meId: string): string {
-  if (!people) return 'People with space access';
+  if (!people) return 'People with space access'; // i18n-skip: callers in app/ and conversations/ (other batches) read it without `t`; it moves with them
   const meIn = people.some((person) => person.kind === 'human' && person.id === meId);
   const others = people.filter((person) => person.kind === 'human' && person.id !== meId).map((person) => firstName(person.name));
   const named = others.length <= 3 ? join(meIn ? [...others, 'you'] : others)
     : `${others.slice(0, 2).join(', ')}${meIn ? ', you' : ''} and ${others.length - 2} others`;
-  return !named ? 'Nobody yet' : named === 'you' ? 'You' : named;
+  return !named ? 'Nobody yet' : named === 'you' ? 'You' : named; // i18n-skip: as above
 }

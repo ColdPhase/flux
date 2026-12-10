@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { NeedsYouItem } from '@flux/contracts';
 import { Button, EmptyState, ErrorState, MEDIA, Spinner, useMediaQuery } from '../ui';
+import { useT } from '../i18n';
 import { useRowMotion } from '../ui/rowMotion';
 import { NotAvailable } from '../app/NotAvailable';
 import { useShellData } from '../app/data';
@@ -89,6 +90,7 @@ function useQueueKeys(items: NeedsYouItem[], selected: string | null, select: (k
  * here until someone accepts it.
  */
 export function InboxView() {
+  const t = useT('notifications');
   const { me } = useShellData();
   const two = useMediaQuery(TWO_COLUMNS);
   const touch = useMediaQuery(MEDIA.touch);
@@ -263,7 +265,7 @@ export function InboxView() {
   // Put off for later and done today, said under the list; each opens its list (#1424 E).
   const later = <InboxAside queue={queue} onBack={cameBack} />;
   const list = (
-    <ul className="nyq__list" aria-label="Needs you" onFocus={(event) => { listFocused.current = true; followFocus(event.target); }}
+    <ul className="nyq__list" aria-label={t('notifications.inbox.list')} onFocus={(event) => { listFocused.current = true; followFocus(event.target); }}
       onBlur={(event) => { if (event.relatedTarget) listFocused.current = event.currentTarget.contains(event.relatedTarget as Node); }}>
       {shown.map((item) => (
         <NeedsYouCard key={item.key} item={item} selected={item.key === current?.key} handlers={cardHandlers}
@@ -275,18 +277,18 @@ export function InboxView() {
   // The app's one empty state (visual review 2026-11-17, core 9); the focus comes to its title when the last item leaves.
   const clear = (
     <div className="nyq__clear">
-      <EmptyState mascot="done" icon="inbox" title="Nothing needs you right now" headingRef={clearRef}
+      <EmptyState mascot="done" icon="inbox" title={t('notifications.inbox.empty')} headingRef={clearRef}
         // The empty state's action is a button that looks like one (outline), never bare text beside the underlined "1 for later" (round 15 look-1 P3-7).
-        action={<Link className="ui-btn ui-btn--outline" to="/settings/notifications">Notification settings</Link>} after={later}>
-        <p>When someone asks you something, it shows up here.</p>
+        action={<Link className="ui-btn ui-btn--outline" to="/settings/notifications">{t('notifications.inbox.settings')}</Link>} after={later}>
+        <p>{t('notifications.inbox.emptyHint')}</p>
       </EmptyState>
     </div>
   );
   const state = queue.failed && queue.items === null ? (
-    <ErrorState title="The Inbox couldn’t be loaded" actions={<Button variant="secondary" icon="refresh" onClick={queue.reload}>Try again</Button>}>
-      <p>Check your connection. Nothing was lost.</p>
+    <ErrorState title={t('notifications.inbox.failed')} actions={<Button variant="secondary" icon="refresh" onClick={queue.reload}>{t('notifications.inbox.retry')}</Button>}>
+      <p>{t('notifications.inbox.failedHint')}</p>
     </ErrorState>
-  ) : queue.items === null ? <p className="inbox__loading"><Spinner label="Loading the Inbox" /></p> : null;
+  ) : queue.items === null ? <p className="inbox__loading"><Spinner label={t('notifications.inbox.loading')} /></p> : null;
 
   // The page scrolls as one (`.pane-scroll`, so its place is remembered); the open item stays in view beside the list.
   if (two && !state && !empty && current) {
@@ -298,7 +300,7 @@ export function InboxView() {
           {list}
           {later}
         </div>
-        <section className="nyq__col nyq__col--open" aria-label="Open item" ref={paneRef} tabIndex={-1} data-toast-home=""
+        <section className="nyq__col nyq__col--open" aria-label={t('notifications.inbox.openItem')} ref={paneRef} tabIndex={-1} data-toast-home=""
           onFocus={() => { paneFocused.current = true; }} onBlur={(event) => { if (event.relatedTarget) paneFocused.current = paneRef.current?.contains(event.relatedTarget as Node) ?? false; }}>
           <div className="nyq__sticky"><NeedsYouCard key={current.key} item={current} pane handlers={handlers} /></div>
         </section>
@@ -319,6 +321,7 @@ export function InboxView() {
  * can no longer read answers like one that never existed.
  */
 export function InboxOpen() {
+  const t = useT('notifications');
   const { id = '' } = useParams();
   const navigate = useNavigate();
   // The reference was followed from somewhere: the page it redirects to keeps that origin (#592).
@@ -338,14 +341,14 @@ export function InboxOpen() {
     });
     return () => controller.abort();
   }, [id, navigate, attempt]);
-  if (failure === 'gone') return <NotAvailable title="This isn’t available to you" back={{ to: '/inbox', label: 'Back to the Inbox' }} />;
+  if (failure === 'gone') return <NotAvailable title={t('notifications.inbox.unavailable')} back={{ to: '/inbox', label: t('notifications.inbox.back') }} />;
   return (
     <div className="pane-scroll"><div className="pane-in">
       {failure === 'failed' ? (
-        <ErrorState title="This couldn’t be loaded" actions={<Button variant="secondary" icon="refresh" onClick={() => { setFailure(null); setAttempt((n) => n + 1); }}>Try again</Button>}>
-          <p>Nothing was lost.</p>
+        <ErrorState title={t('notifications.inbox.loadFailed')} actions={<Button variant="secondary" icon="refresh" onClick={() => { setFailure(null); setAttempt((n) => n + 1); }}>{t('notifications.inbox.retry')}</Button>}>
+          <p>{t('notifications.inbox.lossless')}</p>
         </ErrorState>
-      ) : <p className="inbox__loading"><Spinner label="Opening" /></p>}
+      ) : <p className="inbox__loading"><Spinner label={t('notifications.inbox.opening')} /></p>}
     </div></div>
   );
 }

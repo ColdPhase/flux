@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { enablePushNotifications, getPushState, pushOnServer } from '../pwa/push';
 import { installState, isAppleMobile, onInstallState, type InstallState } from '../pwa/install';
 import { Button, Icon, useToast } from '../ui';
+import { useT, type T } from '../i18n';
 import './push-offer.css';
 
 /**
@@ -41,14 +42,15 @@ type View =
 const deviceWord = () => /iPad/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1) ? 'iPad' : 'iPhone';
 const desktopSafari = () => /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS/.test(navigator.userAgent);
 
-function blockedSteps() {
-  if (desktopSafari() && !isAppleMobile()) return 'To allow them, open Safari’s Settings, then Websites, then Notifications, and choose Allow for this site.';
-  if (isAppleMobile()) return 'To allow them, open Settings, then Notifications, then Flux, and turn Allow Notifications on.';
-  if (/Android/i.test(navigator.userAgent)) return 'To allow them, open the browser menu, then Site settings, then Notifications, and allow this site.';
-  return 'To allow them, click the icon left of the address, open Notifications and choose Allow.';
+function blockedSteps(t: T) {
+  if (desktopSafari() && !isAppleMobile()) return t('notifications.push.stepsSafari');
+  if (isAppleMobile()) return t('notifications.push.stepsApple');
+  if (/Android/i.test(navigator.userAgent)) return t('notifications.push.stepsAndroid');
+  return t('notifications.push.stepsDesktop');
 }
 
 export function PushOffer({ userId, ready, hidden = false }: { userId: string; ready: boolean; hidden?: boolean }) {
+  const t = useT('notifications');
   const toast = useToast();
   const [view, setView] = useState<View>({ kind: 'hidden' });
   const [heard, setHeard] = useState(false);
@@ -87,36 +89,36 @@ export function PushOffer({ userId, ready, hidden = false }: { userId: string; r
     const pending = enablePushNotifications(publicKey);
     setView({ kind: 'asking', publicKey });
     void pending.then((result) => {
-      if (result.status === 'subscribed') { setView({ kind: 'hidden' }); toast({ message: 'Notifications are on for this device', tone: 'success' }); return; }
+      if (result.status === 'subscribed') { setView({ kind: 'hidden' }); toast({ message: t('notifications.push.on'), tone: 'success' }); return; }
       if (result.status === 'denied') { setView({ kind: 'blocked' }); return; }
       if (result.status === 'dismissed') { notNow(); return; }
       setView({ kind: 'offer', publicKey });
-      toast({ message: 'Notifications could not be turned on. Try again, or in Settings › Notifications.', tone: 'danger' });
+      toast({ message: t('notifications.push.failed'), tone: 'danger' });
     });
   };
   const installable = install.state === 'available' ? install.install : null;
 
-  const title = view.kind === 'home-screen' ? `Get notified on this ${deviceWord()}`
-    : view.kind === 'blocked' ? 'Notifications are blocked for Flux' : 'Get notified when someone writes to you or calls';
+  const title = view.kind === 'home-screen' ? t('notifications.push.titleDevice', { device: deviceWord() })
+    : view.kind === 'blocked' ? t('notifications.push.titleBlocked') : t('notifications.push.title');
   return (
     <section className="home__card push-offer" aria-labelledby="push-offer-title">
       <span className="nyc__face nyc__face--icon" aria-hidden="true"><Icon name="bell" size={16} /></span>
       <div className="push-offer__text">
         <h3 className="push-offer__t" id="push-offer-title">{title}</h3>
         {view.kind === 'home-screen' ? <>
-          <p className="push-offer__s">Notifications on {deviceWord()} work from Flux on your Home Screen:</p>
+          <p className="push-offer__s">{t('notifications.push.homeScreen', { device: deviceWord() })}</p>
           <ol className="push-offer__steps">
-            <li>Tap Share, then Add to Home Screen.</li>
-            <li>Open Flux from your Home Screen.</li>
-            <li>Turn notifications on there.</li>
+            <li>{t('notifications.push.step1')}</li>
+            <li>{t('notifications.push.step2')}</li>
+            <li>{t('notifications.push.step3')}</li>
           </ol>
-        </> : view.kind === 'blocked' ? <p className="push-offer__s" role="status">{blockedSteps()} Your Inbox always has everything.</p>
-          : <p className="push-offer__s">Flux asks your browser once. You can turn it off in Settings.</p>}
+        </> : view.kind === 'blocked' ? <p className="push-offer__s" role="status">{blockedSteps(t)} {t('notifications.push.inboxHas')}</p>
+          : <p className="push-offer__s">{t('notifications.push.asksOnce')}</p>}
       </div>
       <div className="push-offer__actions">
-        {view.kind === 'offer' || view.kind === 'asking' ? <Button variant="primary" busy={view.kind === 'asking'} onClick={() => { if (view.kind === 'offer') turnOn(view.publicKey); }}>Turn on</Button> : null}
-        {view.kind === 'blocked' ? <Button variant="secondary" onClick={notNow}>Got it</Button> : <Button variant="secondary" onClick={notNow}>Not now</Button>}
-        {installable && view.kind !== 'blocked' ? <Button variant="secondary" onClick={() => void installable()}>Install Flux</Button> : null}
+        {view.kind === 'offer' || view.kind === 'asking' ? <Button variant="primary" busy={view.kind === 'asking'} onClick={() => { if (view.kind === 'offer') turnOn(view.publicKey); }}>{t('notifications.push.turnOn')}</Button> : null}
+        {view.kind === 'blocked' ? <Button variant="secondary" onClick={notNow}>{t('notifications.push.gotIt')}</Button> : <Button variant="secondary" onClick={notNow}>{t('notifications.push.notNow')}</Button>}
+        {installable && view.kind !== 'blocked' ? <Button variant="secondary" onClick={() => void installable()}>{t('notifications.push.install')}</Button> : null}
       </div>
     </section>
   );
