@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './Button';
@@ -97,6 +98,7 @@ export function useSidePanelMode(): SidePanelMode {
 }
 
 function PanelContent({ title, titleId, closeLabel, back, chip, context, onClose, bodyRef, contentKey, children }: { title: string; titleId: string; closeLabel?: string; back?: SidePanelProps['back']; chip?: string; context?: ReactNode; onClose: () => void; bodyRef: RefObject<HTMLDivElement | null>; contentKey: string; children: ReactNode }) {
+  const t = useT('ui');
   // Content that takes the place of another in an open panel (an object opened from a thread's button): the control that was
   // pressed is gone with the old content, and focus must not fall to the page. A panel that has just opened is placed by its surface.
   const shown = useRef(contentKey);
@@ -117,7 +119,7 @@ function PanelContent({ title, titleId, closeLabel, back, chip, context, onClose
         {chip ? <span className="ui-panel__meta" id={PANEL_META_ID} /> : null}
         <span className="ui-panel__fill" />
         {chip ? <span className="ui-panel__actions" id={PANEL_ACTIONS_ID} /> : null}
-        <IconButton icon="x" label={closeLabel ?? `Close ${title.toLowerCase()}`} data-tip="Close · Esc" onClick={onClose} className="ui-panel__close" />
+        <IconButton icon="x" label={closeLabel ?? t('ui.panel.close', { title: title.toLowerCase() })} data-tip={t('ui.panel.closeTip')} onClick={onClose} className="ui-panel__close" />
       </div>
       {context}
       <div className="ui-panel__body" ref={bodyRef} tabIndex={-1}>{children}</div>

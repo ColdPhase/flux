@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { duration, settle } from './motion';
@@ -8,10 +9,11 @@ import { duration, settle } from './motion';
  * <button> nor focusable: Chrome cancels a touch drag that starts on either, and this one must drag.
  */
 export function SheetGrabber({ full, onToggle }: { full: boolean; onToggle: () => void }) {
+  const t = useT('ui');
   return (
     <>
       <div className="ui-grabber" aria-hidden="true" onClick={onToggle}><span /></div>
-      <button type="button" className="ui-vh" aria-label={full ? 'Show half height' : 'Show full height'} aria-expanded={full} onClick={onToggle} />
+      <button type="button" className="ui-vh" aria-label={full ? t('ui.sheet.half') : t('ui.sheet.full')} aria-expanded={full} onClick={onToggle} />
     </>
   );
 }

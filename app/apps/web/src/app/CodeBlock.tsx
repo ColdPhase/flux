@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../ui';
 import './message-format.css';
@@ -8,6 +9,7 @@ import './message-format.css';
  * keys copy it.
  */
 export function CodeBar({ lang, code, select }: { lang: string | null; code: () => string; select: () => void }) {
+  const t = useT('app');
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -22,11 +24,11 @@ export function CodeBar({ lang, code, select }: { lang: string | null; code: () 
     <>
       {lang ? <span className="msg-codeblock__lang">{lang}</span> : <span />}
       {/* The mouse press keeps the caret where it is (a Wiki page's code is written in place). */}
-      <Button variant="quiet" size="sm" icon={state === 'copied' ? 'check' : 'copy'} aria-label={state === 'idle' ? 'Copy code' : undefined}
+      <Button variant="quiet" size="sm" icon={state === 'copied' ? 'check' : 'copy'} aria-label={state === 'idle' ? t('app.code.copyLabel') : undefined}
         onMouseDown={(event) => event.preventDefault()} onClick={() => void copy()}>
-        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Press Ctrl+C' : 'Copy'}
+        {state === 'copied' ? t('app.code.copied') : state === 'failed' ? t('app.code.pressCopy') : t('app.code.copy')}
       </Button>
-      <span className="ui-vh" role="status">{state === 'copied' ? 'Code copied' : ''}</span>
+      <span className="ui-vh" role="status">{state === 'copied' ? t('app.code.announce') : ''}</span>
     </>
   );
 }
@@ -37,13 +39,14 @@ export function CodeBar({ lang, code, select }: { lang: string | null; code: () 
  * code block is this one (C-85); History's comparison draws its code with its marks (`children`), and Copy still copies `code`.
  */
 export function CodeBlock({ code, lang = null, children }: { code: string; lang?: string | null; children?: ReactNode }) {
+  const t = useT('app');
   const text = useRef<HTMLElement>(null);
   return (
     <div className="msg-codeblock" data-ref="code">
       <div className="msg-codeblock__bar">
         <CodeBar lang={lang} code={() => code} select={() => { if (text.current) window.getSelection()?.selectAllChildren(text.current); }} />
       </div>
-      <pre className="msg-codeblock__pre" tabIndex={0} role="group" aria-label={lang ? `Code, ${lang}` : "Code"}><code ref={text}>{children ?? code}</code></pre>
+      <pre className="msg-codeblock__pre" tabIndex={0} role="group" aria-label={lang ? t('app.code.named', { lang }) : t('app.code.plain')}><code ref={text}>{children ?? code}</code></pre>
     </div>
   );
 }

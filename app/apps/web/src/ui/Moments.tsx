@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Kreska, type KreskaExpression } from './Kreska';
 import { useSmallMoments } from './smallMoments';
@@ -26,10 +27,11 @@ export function OpeningRows({ rows = OPENING_WIDTHS.length }: { rows?: number })
  * appear after a beat, so a fast open never flashes them. It sits over the hidden stream and is never part of the content.
  */
 export function Opening({ name }: { name: string }) {
+  const t = useT('ui');
   const on = useSmallMoments();
   return (
     <div className="opening" role="status" aria-live="polite">
-      <p className="opening__line">{on ? <Kreska expression="loading" size={20} /> : null}<span>Opening {name}…</span></p>
+      <p className="opening__line">{on ? <Kreska expression="loading" size={20} /> : null}<span>{t('ui.opening', { name })}</span></p>
       <OpeningRows />
     </div>
   );
@@ -53,6 +55,7 @@ function scroller(from: HTMLElement | null): HTMLElement | null {
  * on the face. A mouse or keyboard never needs it: the list also refreshes when shown again.
  */
 export function PullToRefresh({ onRefresh, children }: { onRefresh: () => void | Promise<void>; children: ReactNode }) {
+  const t = useT('ui');
   const anchor = useRef<HTMLSpanElement>(null);
   const on = useSmallMoments();
   const [pull, setPull] = useState(0);
@@ -105,7 +108,7 @@ export function PullToRefresh({ onRefresh, children }: { onRefresh: () => void |
     };
   }, []);
   const ready = pull >= THRESHOLD;
-  const text = refreshing ? 'Refreshing…' : ready ? 'Release to refresh' : 'Pull to refresh';
+  const text = refreshing ? t('ui.pull.refreshing') : ready ? t('ui.pull.ready') : t('ui.pull.pull');
   return (
     <>
       <span ref={anchor} hidden />

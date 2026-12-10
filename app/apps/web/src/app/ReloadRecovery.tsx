@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useRouteLoaderData } from 'react-router';
 import type { MeResponse } from '@flux/contracts';
+import { useT } from '../i18n';
 import { getMe } from '../api/auth';
 import { whenPageLive } from '../api/pageLeaving';
 import { Button } from '../ui';
@@ -11,6 +12,7 @@ const identity = (actor: MeResponse | null) => actor ? `${actor.user.id}:${actor
 
 /** A real document reload is offered only after current-session and volatile-work checks. */
 export function ReloadRecovery() {
+  const t = useT('app');
   const app = useRouteLoaderData('app') as { me?: MeResponse } | undefined;
   const expected = app?.me ? identity(app.me) : null;
   const location = useLocation();
@@ -62,9 +64,9 @@ export function ReloadRecovery() {
     }
   };
   return <div className="reload-recovery">
-    {risk === 'blocked' ? <p role="status">Keep this tab open. Some unsent work stays only in this visit. Return to your work before reloading.</p>
-      : risk === 'unknown' ? <p role="status">Reload isn’t available until this tab’s work and session can be checked. Keep this tab open and return to your work.</p> : null}
-    <Button variant="primary" size="lg" icon="refresh" disabled={!safe} busy={validation.checking} onClick={() => void check(true)}>Reload Flux</Button>
-    {!validation.known && !validation.checking ? <Button variant="quiet" onClick={() => void check(false)}>Check again</Button> : null}
+    {risk === 'blocked' ? <p role="status">{t('app.reload.blocked')}</p>
+      : risk === 'unknown' ? <p role="status">{t('app.reload.unknown')}</p> : null}
+    <Button variant="primary" size="lg" icon="refresh" disabled={!safe} busy={validation.checking} onClick={() => void check(true)}>{t('app.reload.reload')}</Button>
+    {!validation.known && !validation.checking ? <Button variant="quiet" onClick={() => void check(false)}>{t('app.reload.check')}</Button> : null}
   </div>;
 }

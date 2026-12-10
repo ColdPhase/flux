@@ -1,9 +1,11 @@
+import { useT } from '../i18n';
 import { agentNamed, ownerInLabel } from '@flux/contracts';
 import { Kreska, type KreskaExpression, type AgentHue } from './Kreska';
 
 /** The "Agent" tag: a pill with a small Kreska, so an agent is never mistaken for a person (F-026 P3); the face in the agent's colour (#1528). */
 export function AgentTag({ hue }: { hue?: AgentHue | undefined } = {}) {
-  return <span className="agent-tag"><Kreska size={12} {...(hue ? { hue } : {})} />Agent</span>;
+  const t = useT('ui');
+  return <span className="agent-tag"><Kreska size={12} {...(hue ? { hue } : {})} />{t('ui.agentTag')}</span>;
 }
 
 

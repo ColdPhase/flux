@@ -8,6 +8,7 @@ import { formatTime, parseTime, timeSteps } from './pickerText';
 import { usePop } from './pop';
 import './select.css';
 import './picker.css';
+import { useT } from '../i18n';
 import { useBackLayer } from './backLayer';
 
 // The one time field of the application (#1251, Prostota "Date and time pickers"): a text field you can type in ("9:00",
@@ -33,6 +34,7 @@ const NAVIGATION = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp']);
 const DEFAULT_START = '09:00';
 
 export function TimeField({ value, onChange, className, disabled, ref, onKeyDown, onBlur, ...rest }: TimeFieldProps) {
+  const t = useT('ui');
   const steps = useMemo(() => timeSteps(value), [value]);
   const selected = steps.indexOf(value);
   const [draft, setDraft] = useState<string | null>(null);
@@ -211,15 +213,15 @@ export function TimeField({ value, onChange, className, disabled, ref, onKeyDown
         aria-invalid={invalid || undefined} aria-describedby={[rest['aria-describedby'], hintId].filter(Boolean).join(' ')}
         autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={disabled} className="ui-pick__input"
         value={text} placeholder={rest.placeholder ?? formatTime('09:00')} onChange={onType} onKeyDown={onKey} onBlur={onLeave} />
-      <button ref={chevron} type="button" tabIndex={-1} className="ui-pick__btn" aria-label="Choose a time" aria-haspopup="listbox" aria-expanded={open}
+      <button ref={chevron} type="button" tabIndex={-1} className="ui-pick__btn" aria-label={t('ui.time.choose')} aria-haspopup="listbox" aria-expanded={open}
         aria-controls={open ? listId : undefined} disabled={disabled} onMouseDown={(event) => { if (!sheet) event.preventDefault(); }}
         onClick={() => { if (open) close(); else openList(); }}>
         <Icon name="chevron-down" size={14} className="ui-pick__chev" />
       </button>
-      <span id={hintId} className="ui-vh">Type a time, for example 9:00 or 9 pm.</span>
-      <span role="status" className="ui-vh">{invalid ? 'Not a time. Try 9:00 or 9 pm.' : ''}</span>
+      <span id={hintId} className="ui-vh">{t('ui.time.hint')}</span>
+      <span role="status" className="ui-vh">{invalid ? t('ui.time.invalid') : ''}</span>
       {sheet ? (
-        <Overlay open={open} onClose={() => close()} placement="bottom" label={title || 'Choose a time'} className="ui-select-sheet" initialFocus={list}>
+        <Overlay open={open} onClose={() => close()} placement="bottom" label={title || t('ui.time.choose')} className="ui-select-sheet" initialFocus={list}>
           <div className="ui-select-sheet__body" {...containPointer}>
             <span className="ui-select-sheet__grab" aria-hidden="true" />
             {title ? <h2 className="ui-select-sheet__title" aria-hidden="true">{title}</h2> : null}
