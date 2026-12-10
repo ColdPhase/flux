@@ -10,8 +10,6 @@ import { formatList, t, useT } from '../i18n';
  * them the same way on the Board's card, a List row, Home, the conversation's card and the task panel (design README "The task panel").
  */
 
-/** The one word for a task nobody owns (v0.2.1 personas round), in the language in use: Create, the Board, the List, the filter, a conversation's card and the panel say it. */
-export const noOwnerWord = () => t('work.owner.none');
 /** At most this many faces on a card or a row; the rest are one "+N". */
 export const OWNER_FACES = 3;
 
@@ -32,7 +30,7 @@ export function ownerShortName(owner: NamedPrincipal, owners: readonly NamedPrin
  * names as the Inbox's "waiting for you" line names them (C-89): "Ada (you) and Jonas", "Ada, Jonas and Kai", "Ada, Jonas and 2 more"; nobody is "No owner".
  */
 export function ownerNames(owners: readonly NamedPrincipal[], meId: string): string {
-  if (!owners.length) return noOwnerWord();
+  if (!owners.length) return t('work.owner.none'); // the one word for a task nobody owns: `noOwnerWord` in `./format` says it for the lists
   if (owners.length === 1) return named(owners[0]!, meId);
   return ownerList(owners.map((owner) => ownerShortName(owner, owners, meId)));
 }

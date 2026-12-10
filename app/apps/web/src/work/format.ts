@@ -1,6 +1,6 @@
 import { type Decision, type ObjectLink, type WaitingOn, type WorkItem, type WorkStatus } from '@flux/contracts';
 import { named } from '../docs/youLabel';
-import { noOwnerWord, ownerNames } from './owners';
+import { ownerNames } from './owners';
 import { formatDate, t } from '../i18n';
 
 /**
@@ -30,7 +30,8 @@ export const dueLabel = (day: string) => formatDate(atDay(day), WITH_YEAR);
 /** A day with its weekday, "Fri 18 Dec" (in the reader's language): where a reminder and a repeat name a day. */
 export const dayWords = (day: string) => formatDate(atDay(day), WITH_WEEKDAY);
 export const taskNumber = (item: { number: number }) => `#${item.number}`;
-export { noOwnerWord };
+/** "No owner", in the language in use: Create, the Board, the List, the filter, a conversation's card and the panel say it (the panel's own is `NO_OWNER`). */
+export const noOwnerWord = () => t('work.owner.none');
 
 /** A day as a task or a decision says it: "today" for today (never today's date, personas-27), else "14 Nov". */
 export const shortDate = (iso: string) => {
