@@ -8,7 +8,6 @@ import { getGithubCapabilities, getGithubTaskRule, listTaskGithubLinks } from '.
 import { Button, Icon } from '../ui';
 import { Select, Option } from '../ui/Select';
 import { STATUS_LABEL, shortDate } from '../work/format';
-import { Rich, useT, type T } from '../i18n';
 import './task-pull-requests.css';
 
 // "Let linked PRs move this task" in task Details (#74 G-1a). The rule's state and its automatic changes are part of
@@ -16,38 +15,36 @@ import './task-pull-requests.css';
 // reader's own GitHub access, so a reader without it sees PR numbers only.
 
 const EXECUTION: Record<GithubTaskLink['facts']['execution'], string> = {
-  draft: 'github.task.execution.draft', checks_pending: 'github.task.execution.checksPending', checks_failed: 'github.task.execution.checksFailed',
-  ready_for_review: 'github.task.execution.readyForReview', merged: 'github.task.execution.merged', closed_unmerged: 'github.task.execution.closedUnmerged',
+  draft: 'draft', checks_pending: 'checks running', checks_failed: 'checks failed', ready_for_review: 'checks pass', merged: 'merged', closed_unmerged: 'closed without merge',
 };
 
-function reason(t: T, change: GithubRuleChange) {
-  const pr = { hasPr: change.pullNumber ? 'yes' : 'no', number: change.pullNumber ?? 0 };
+function reason(change: GithubRuleChange) {
+  const pr = change.pullNumber ? `PR #${change.pullNumber}` : 'a PR';
   switch (change.code) {
-    case 'pull_open': return t('github.task.reason.open', pr);
-    case 'pull_reopened': return t('github.task.reason.reopened', pr);
-    case 'check_failed': return t('github.task.reason.checkFailed', { ...pr, check: change.checkName ?? '' });
-    case 'checks_passed': return t('github.task.reason.checksPassed', pr);
-    case 'pull_closed': return t('github.task.reason.closed', pr);
-    case 'merged_done': return t('github.task.reason.mergedDone');
-    case 'merged_ready': return t('github.task.reason.mergedReady');
-    case 'suspended_manual': return t('github.task.reason.manual');
-    case 'suspended_access': return t('github.task.reason.access', { hasWho: change.setUpBy?.name ? 'yes' : 'no', who: change.setUpBy?.name ?? '' });
-    case 'suspended_repository': return t('github.task.reason.repository');
+    case 'pull_open': return `${pr} is open`;
+    case 'pull_reopened': return `${pr} is open again`;
+    case 'check_failed': return `Check “${change.checkName ?? ''}” failed on ${pr}`;
+    case 'checks_passed': return `Checks pass on ${pr}`;
+    case 'pull_closed': return `${pr} closed without merge`;
+    case 'merged_done': return 'Every required PR is merged';
+    case 'merged_ready': return 'Every required PR is merged · ready to close';
+    case 'suspended_manual': return 'Paused: the status or blocker was changed by hand';
+    case 'suspended_access': return `Paused: ${change.setUpBy?.name ?? 'the person who set it up'} no longer has access to this task or its repository`;
+    case 'suspended_repository': return 'Paused: a linked repository was disconnected or its GitHub access was revoked';
   }
 }
 
-function failure(t: T, cause: unknown) {
-  if (cause instanceof ApiError && cause.code === 'VERSION_CONFLICT') return t('github.task.error.conflict');
-  if (cause instanceof ApiError && cause.code === 'GITHUB_RULE_NEEDS_REQUIRED_PR') return t('github.task.error.needsRequired');
-  if (cause instanceof ApiError && cause.status === 403) return t('github.task.error.readOnly');
-  if (cause instanceof ApiError && (cause.status === 404 || cause.status === 503)) return t('github.task.error.access');
-  return t('github.task.error.generic');
+function failure(cause: unknown) {
+  if (cause instanceof ApiError && cause.code === 'VERSION_CONFLICT') return 'Someone changed this task a moment ago. The latest version is shown; try again.';
+  if (cause instanceof ApiError && cause.code === 'GITHUB_RULE_NEEDS_REQUIRED_PR') return 'Link a required pull request first.';
+  if (cause instanceof ApiError && cause.status === 403) return 'You can read this task but not change it.';
+  if (cause instanceof ApiError && (cause.status === 404 || cause.status === 503)) return 'Your GitHub access to a linked repository could not be confirmed. Reconnect GitHub in the space’s GitHub settings.';
+  return 'Could not save. Try again.';
 }
 
 type RuleTask = Pick<WorkItem, 'id' | 'version' | 'status' | 'checklist' | 'githubRule'>;
 
 export function TaskPullRequests({ item, project, writable, reload }: { item: RuleTask; project: Project; writable: boolean; reload: () => void }) {
-  const t = useT('github');
   const [links, setLinks] = useState<GithubTaskLink[]>([]);
   const [view, setView] = useState<GithubTaskRuleView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,20 +78,20 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
   async function send(path: string, method: 'PUT' | 'POST', body: Record<string, unknown>) {
     setBusy(true); setError('');
     try { await request(path, { method, body: { ...body, expectedVersion: item.version } }); reload(); }
-    catch (cause) { setError(failure(t, cause)); if (cause instanceof ApiError && cause.status === 409) reload(); }
+    catch (cause) { setError(failure(cause)); if (cause instanceof ApiError && cause.status === 409) reload(); }
     finally { setBusy(false); }
   }
 
   return (
     <section className="details__sec wd-gh" aria-labelledby={`wd-gh-${item.id}`}>
-      <h4 id={`wd-gh-${item.id}`}>{t('github.task.title')}</h4>
+      <h4 id={`wd-gh-${item.id}`}>Pull requests</h4>
       {links.length ? (
         <ul className="wd-links">
           {links.map((link) => (
             <li key={link.id}>
               <a className="wd-link" href={link.facts.url} target="_blank" rel="noreferrer">
                 <span>#{link.facts.number} · {link.facts.title}</span>
-                <small>{t('github.task.pullMeta', { role: link.role === 'required_output' ? 'required' : 'related', execution: t(EXECUTION[link.facts.execution]) })}</small>
+                <small>{link.role === 'required_output' ? 'Required' : 'Related'} · {EXECUTION[link.facts.execution]}</small>
                 <Icon name="link" size={14} />
               </a>
             </li>
@@ -103,8 +100,10 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
       ) : null}
       {rule?.state === 'suspended' ? (
         <div className="wd-gh-note" role="status">
-          <p>{t('github.task.paused', { reason: rule.suspendedReason === 'manual_change' ? 'manual' : rule.suspendedReason === 'repository_unavailable' ? 'repo' : 'access', hasWho: rule.setUpBy?.name ? 'yes' : 'no', who: rule.setUpBy?.name ?? '' })}</p>
-          {writable ? <Button variant="secondary" busy={busy} onClick={() => void send(githubTaskRuleResumePath(item.id), 'POST', {})}>{t('github.task.resume')}</Button> : null}
+          <p>{rule.suspendedReason === 'manual_change' ? 'Paused because someone changed the status or blocker by hand.'
+            : rule.suspendedReason === 'repository_unavailable' ? 'Paused because a linked repository was disconnected or its GitHub access was revoked.'
+              : `Paused because ${rule.setUpBy?.name ?? 'the person who set it up'} no longer has access to this task or its repository.`} Linked PRs do not move this task until someone resumes it.</p>
+          {writable ? <Button variant="secondary" busy={busy} onClick={() => void send(githubTaskRuleResumePath(item.id), 'POST', {})}>Resume</Button> : null}
         </div>
       ) : null}
       {writable && (required.length || on) ? (
@@ -112,31 +111,31 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
           <label className="wd-gh-toggle">
             <input type="checkbox" role="switch" checked={on} disabled={busy || (!on && !required.length)}
               onChange={(event) => void send(githubTaskRulePath(item.id), 'PUT', { enabled: event.target.checked })} />
-            <span>{t('github.rule.toggle')}</span>
+            <span>Let linked PRs move this task</span>
           </label>
-          <p className="wd-muted">{t('github.task.explain', { finishes: mode === 'complete' && !item.checklist.length ? 'yes' : 'no' })}</p>
+          <p className="wd-muted">A required PR that opens starts it, a failing check blocks it and {mode === 'complete' && !item.checklist.length ? 'merging with passing checks finishes it' : 'merging makes it ready to close'}. Everyone who can see this task sees these changes, with PR numbers, check names and commits.</p>
           {on ? (
             <div className="wd-gh-mode">
-              <label htmlFor={modeId}>{t('github.task.whenMerged')}</label>
+              <label htmlFor={modeId}>When every required PR is merged</label>
               <Select id={modeId} value={mode} disabled={busy} onChange={(next) => void send(githubTaskRulePath(item.id), 'PUT', { enabled: true, mode: next })}>
-                <Option value="ready">{t('github.task.showReady')}</Option>
-                <Option value="complete">{t('github.task.markDone')}</Option>
+                <Option value="ready">Show Ready to close</Option>
+                <Option value="complete">Mark it done</Option>
               </Select>
             </div>
           ) : null}
-          {on && rule?.setUpBy ? <p className="wd-muted">{t('github.task.setUpBy', { who: rule.setUpBy.name })}</p> : null}
+          {on && rule?.setUpBy ? <p className="wd-muted">Set up by {rule.setUpBy.name}. A merge never ticks a checklist item.</p> : null}
         </div>
-      ) : on ? <p className="wd-muted">{t('github.task.moves', { hasWho: rule?.setUpBy ? 'yes' : 'no', who: rule?.setUpBy?.name ?? '' })}</p> : null}
+      ) : on ? <p className="wd-muted">Linked PRs move this task{rule?.setUpBy ? ` · set up by ${rule.setUpBy.name}` : ''}.</p> : null}
       {error ? <p className="wd-error" role="alert">{error}</p> : null}
       {view?.changes.length ? (
-        <ol className="wd-gh-history" aria-label={t('github.task.history')}>
+        <ol className="wd-gh-history" aria-label="Changes by GitHub rule">
           {view.changes.map((change) => (
             <li key={change.id}>
               <span className="wd-gh-history__what">
                 {change.from !== change.to ? <b>{STATUS_LABEL[change.to]}</b> : null}
-                {change.pullNumber && pullUrl.has(change.linkId ?? '') ? <a href={pullUrl.get(change.linkId!)} target="_blank" rel="noreferrer">{reason(t, change)}</a> : reason(t, change)}
+                {change.pullNumber && pullUrl.has(change.linkId ?? '') ? <a href={pullUrl.get(change.linkId!)} target="_blank" rel="noreferrer">{reason(change)}</a> : reason(change)}
               </span>
-              <small>{t('github.task.change', { hasWho: change.setUpBy?.name ? 'yes' : 'no', who: change.setUpBy?.name ?? '', date: shortDate(change.at), hasSha: change.headSha ? 'yes' : 'no', sha: change.headSha?.slice(0, 7) ?? '' })}</small>
+              <small>by GitHub rule · set up by {change.setUpBy?.name ?? 'a former member'} · {shortDate(change.at)}{change.headSha ? ` · ${change.headSha.slice(0, 7)}` : ''}</small>
             </li>
           ))}
         </ol>
@@ -147,13 +146,12 @@ export function TaskPullRequests({ item, project, writable, reload }: { item: Ru
 
 /** One tap finishes a task whose required PRs are all merged; it is an ordinary, versioned status change by this person. */
 export function ReadyToClose({ item, writable, busy, done }: { item: Pick<WorkItem, 'githubRule'>; writable: boolean; busy: boolean; done: () => void }) {
-  const t = useT('github');
   if (!item.githubRule?.readyToClose) return null;
   return (
     <div className="wd-gh-ready" role="status">
       <Icon name="check" size={14} />
-      <p><Rich area="github" k="github.task.readyToClose" components={[<b />]} /></p>
-      {writable ? <Button variant="primary" busy={busy} onClick={done}>{t('github.task.markDoneButton')}</Button> : null}
+      <p><b>Ready to close.</b> Every required PR is merged.</p>
+      {writable ? <Button variant="primary" busy={busy} onClick={done}>Mark done</Button> : null}
     </div>
   );
 }

@@ -24,7 +24,6 @@ import { forgetDocumentDrafts } from '../docs/drafts';
 import { forgetOwnTitles } from '../app/ownLinks';
 import { pacedShellRead } from '../app/shellPace';
 import { forgetKeptPages } from '../app/keepPage';
-import { currentLanguage, loadArea, t } from '../i18n';
 
 export type FieldErrors = Partial<Record<'name' | 'email' | 'password' | 'confirm', string>>;
 
@@ -100,41 +99,41 @@ function acceptedAddress(body: unknown): string | null {
 
 /** Human wording for identity failures. The server's codes stay out of the interface. */
 export function describeAuthError(error: unknown, context: 'sign-in' | 'sign-up' | 'reset' | 'reset-request' | 'sign-out'): string {
-  if (error instanceof NetworkError) return t('auth.error.network');
-  if (!(error instanceof ApiError)) return t('auth.error.unexpected');
+  if (error instanceof NetworkError) return 'Flux can’t be reached right now. Check your connection and try again.';
+  if (!(error instanceof ApiError)) return 'Something unexpected went wrong. Try again in a moment.';
   // The account's own back-off (#990) asks to wait a few minutes and does not say which; the other limit is per address and clears in a minute.
-  if (error.code === 'SIGN_IN_THROTTLED' && error.message) return t('auth.error.throttled', { message: error.message });
-  if (error.status === 429) return t('auth.error.tooMany');
-  if (error.code === 'ORIGIN_REJECTED') return t('auth.error.origin', { address: acceptedAddress(error.body) ?? 'usual' });
+  if (error.code === 'SIGN_IN_THROTTLED' && error.message) return `${error.message}. If you have forgotten the password, you can reset it.`;
+  if (error.status === 429) return 'Too many attempts in a short time. Wait a minute, then try again.';
+  if (error.code === 'ORIGIN_REJECTED') return `This page was opened from an address Flux doesn’t accept. Open Flux at ${acceptedAddress(error.body) ?? 'its usual address'} and try again.`;
   const code = error.code ?? '';
-  if (context === 'sign-in' && (error.status === 401 || code === 'INVALID_EMAIL_OR_PASSWORD')) return t('auth.error.wrongLogin');
-  if (code === 'SSO_ONLY') return t('auth.error.ssoOnly');
-  if (code === 'SIGNUP_CLOSED') return t('auth.error.signupClosed');
-  if (code === 'SIGNUP_NEEDS_LINK') return t('auth.inviteOnly');
-  if (code === 'SETUP_DONE') return t('auth.error.setupDone');
-  if (code === 'SETUP_LINK_INVALID' || code === 'SETUP_LINK_MISSING') return t('auth.error.setupLink');
-  if (code === 'INVITE_WRONG_ACCOUNT') return t('auth.error.inviteWrongAccount');
-  if (code === 'INVITE_USED') return t('auth.error.inviteUsed');
-  if (code === 'INVITE_EXPIRED') return t('auth.error.inviteExpired');
-  if (code === 'INVITE_REVOKED' || code === 'INVITE_NOT_FOUND') return t('auth.error.inviteGone');
-  if (context === 'sign-in' && code === 'EMAIL_NOT_VERIFIED') return t('auth.error.notVerified');
-  if (context === 'sign-up' && code.startsWith('USER_ALREADY_EXISTS')) return t('auth.error.accountExists');
+  if (context === 'sign-in' && (error.status === 401 || code === 'INVALID_EMAIL_OR_PASSWORD')) return 'That email and password don’t match an account.';
+  if (code === 'SSO_ONLY') return 'Password sign-in is closed on this Flux server. Sign in with single sign-on.';
+  if (code === 'SIGNUP_CLOSED') return 'Creating an account with a password is closed on this Flux server. Ask the person who runs it.';
+  if (code === 'SIGNUP_NEEDS_LINK') return 'Accounts on this Flux are made from an invite link. Ask an owner or admin of your company for one.';
+  if (code === 'SETUP_DONE') return 'This Flux is already set up. Sign in, or ask for an invite link.';
+  if (code === 'SETUP_LINK_INVALID' || code === 'SETUP_LINK_MISSING') return 'This setup link doesn’t work. Open the whole link that ./flux up printed on the server.';
+  if (code === 'INVITE_WRONG_ACCOUNT') return 'This invite link is for a different email address.';
+  if (code === 'INVITE_USED') return 'This invite link was already used. Ask whoever sent it for a new one.';
+  if (code === 'INVITE_EXPIRED') return 'This invite link has expired. Ask whoever sent it for a new one.';
+  if (code === 'INVITE_REVOKED' || code === 'INVITE_NOT_FOUND') return 'This invite link no longer works. Ask whoever sent it for a new one.';
+  if (context === 'sign-in' && code === 'EMAIL_NOT_VERIFIED') return 'Verify your email address first. We sent a link to it; it works once.';
+  if (context === 'sign-up' && code.startsWith('USER_ALREADY_EXISTS')) return 'An account with this email already exists. Sign in instead, or reset its password.';
   if (code === 'PASSWORD_TOO_WEAK' && error.message) return error.message;
-  if (code === 'PASSWORD_TOO_SHORT') return t('auth.error.atLeast', { count: PASSWORD_MIN_LENGTH });
-  if (code === 'PASSWORD_TOO_LONG') return t('auth.error.atMost', { count: PASSWORD_MAX_LENGTH });
-  if (code === 'INVALID_EMAIL') return t('auth.error.invalidEmail');
-  if (context === 'reset' && (code === 'INVALID_TOKEN' || error.status === 400)) return t('auth.error.resetExpired');
-  if (error.status >= 500) return t('auth.error.server');
-  return t('auth.error.generic');
+  if (code === 'PASSWORD_TOO_SHORT') return `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
+  if (code === 'PASSWORD_TOO_LONG') return `Use at most ${PASSWORD_MAX_LENGTH} characters.`;
+  if (code === 'INVALID_EMAIL') return 'Enter a valid email address.';
+  if (context === 'reset' && (code === 'INVALID_TOKEN' || error.status === 400)) return 'This reset link has expired or was already used.';
+  if (error.status >= 500) return 'Flux had a problem on the server. Your details were not saved. Try again in a moment.';
+  return 'That didn’t work. Check the details and try again.';
 }
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 const looksLikeEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 function validatePassword(password: string): string | undefined {
-  if (!password) return t('auth.error.enterPassword');
-  if (password.length < PASSWORD_MIN_LENGTH) return t('auth.error.atLeast', { count: PASSWORD_MIN_LENGTH });
-  if (password.length > PASSWORD_MAX_LENGTH) return t('auth.error.atMost', { count: PASSWORD_MAX_LENGTH });
+  if (!password) return 'Enter a password.';
+  if (password.length < PASSWORD_MIN_LENGTH) return `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
+  if (password.length > PASSWORD_MAX_LENGTH) return `Use at most ${PASSWORD_MAX_LENGTH} characters.`;
   return undefined;
 }
 
@@ -219,8 +218,8 @@ export async function signInAction({ request }: ActionFunctionArgs): Promise<For
   const email = text(form, 'email').trim();
   const password = text(form, 'password');
   const fieldErrors: FieldErrors = {
-    email: !email ? t('auth.error.enterEmail') : !looksLikeEmail(email) ? t('auth.error.invalidEmail') : undefined,
-    password: !password ? t('auth.error.enterYourPassword') : undefined,
+    email: !email ? 'Enter your email address.' : !looksLikeEmail(email) ? 'Enter a valid email address.' : undefined,
+    password: !password ? 'Enter your password.' : undefined,
   };
   if (hasErrors(fieldErrors)) return { fieldErrors, values: { email } };
   try {
@@ -230,7 +229,7 @@ export async function signInAction({ request }: ActionFunctionArgs): Promise<For
     if (oauthQuery) {
       const response = result as { url?: string; redirect_uri?: string };
       const destination = response.url ?? response.redirect_uri;
-      if (!destination) return { formError: t('auth.error.authorization'), values: { email } };
+      if (!destination) return { formError: 'This authorization request no longer works. Start again in your agent client.', values: { email } };
       return redirect(destination);
     }
   } catch (error) {
@@ -262,8 +261,8 @@ async function signUpFrom(request: Request): Promise<FormResult | null> {
   const email = text(form, 'email').trim();
   const password = text(form, 'password');
   const fieldErrors: FieldErrors = {
-    name: !name ? t('auth.error.enterName') : name.length > 80 ? t('auth.error.atMost', { count: 80 }) : undefined,
-    email: !email ? t('auth.error.enterEmail') : !looksLikeEmail(email) ? t('auth.error.invalidEmail') : undefined,
+    name: !name ? 'Enter the name people will see.' : name.length > 80 ? 'Use at most 80 characters.' : undefined,
+    email: !email ? 'Enter your email address.' : !looksLikeEmail(email) ? 'Enter a valid email address.' : undefined,
     password: validatePassword(password),
   };
   if (hasErrors(fieldErrors)) return { fieldErrors, values: { name, email } };
@@ -292,7 +291,7 @@ export async function forgotPasswordLoader({ request }: LoaderFunctionArgs) {
 export async function forgotPasswordAction({ request }: ActionFunctionArgs): Promise<FormResult> {
   const form = await request.formData();
   const email = text(form, 'email').trim();
-  if (!email || !looksLikeEmail(email)) return { fieldErrors: { email: email ? t('auth.error.invalidEmail') : t('auth.error.enterEmail') }, values: { email } };
+  if (!email || !looksLikeEmail(email)) return { fieldErrors: { email: email ? 'Enter a valid email address.' : 'Enter your email address.' }, values: { email } };
   try {
     await requestPasswordReset(email);
   } catch (error) {
@@ -320,10 +319,10 @@ export async function resetPasswordAction({ request }: ActionFunctionArgs): Prom
   const confirm = text(form, 'confirm');
   const fieldErrors: FieldErrors = {
     password: validatePassword(password),
-    confirm: !confirm ? t('auth.error.enterNewAgain') : confirm !== password ? t('auth.error.noMatch') : undefined,
+    confirm: !confirm ? 'Enter the new password again.' : confirm !== password ? 'The two passwords don’t match.' : undefined,
   };
   if (hasErrors(fieldErrors)) return { fieldErrors };
-  if (!token) return { formError: t('auth.error.linkIncomplete'), invalidToken: true };
+  if (!token) return { formError: 'This reset link is incomplete. Request a new one.', invalidToken: true };
   try {
     await resetPassword(token, password);
   } catch (error) {
@@ -353,8 +352,7 @@ export async function signOutAction({ request }: ActionFunctionArgs): Promise<Fo
     await signOutDevice();
   } catch (error) {
     signingOutHere = false;
-    // fetch rejects with a TypeError when the server can't be reached. The account menu signs out without this area's page, so its words are read first.
-    await loadArea(currentLanguage(), 'auth');
+    // fetch rejects with a TypeError when the server can't be reached.
     return { formError: describeAuthError(error instanceof TypeError ? new NetworkError() : error, 'sign-out') };
   }
   // The event stream's cursor belongs to this account; the next one in this tab starts fresh.

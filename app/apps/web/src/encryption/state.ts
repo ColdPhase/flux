@@ -1,9 +1,8 @@
-import { use, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRouteLoaderData } from 'react-router';
 import type { ProjectPerson } from '@flux/contracts';
 import type { ShellData, WorkspaceSummary } from '../app/data';
 import { listMembers } from '../people/api';
-import { loadArea, t, useCurrentLanguage } from '../i18n';
 import type { WorkspaceEncryption } from './api';
 
 // What the shell knows about encrypted workspaces (F-030, #655). The shell loader reads every workspace, including
@@ -31,25 +30,13 @@ export function useWorkspaceEncryption(workspaceId: string | null | undefined): 
  */
 export function useEncryptedWorkspaceIds(): ReadonlySet<string> {
   const shell = useShell();
-  useWordsWhen((shell?.lockedWorkspaces.length ?? 0) > 0);
   return useMemo(() => new Set([...(shell?.workspaces ?? []), ...(shell?.lockedWorkspaces ?? [])]
     .filter((space) => space.encryption).map((space) => space.id)), [shell?.workspaces, shell?.lockedWorkspaces]);
 }
 
-/**
- * `lockedLine` is a plain function the shell calls while it draws, so whoever lists locked spaces reads this area's words first (once, and only
- * when there is a locked space: `use` may be called conditionally).
- */
-function useWordsWhen(needed: boolean) {
-  const language = useCurrentLanguage();
-  if (needed) use(loadArea(language, 'encryption') as Promise<void>);
-}
-
 /** The workspaces that wait to be unlocked, for the sidebar, Home, Inbox and Search. */
 export function useLockedWorkspaces(): WorkspaceSummary[] {
-  const locked = useShell()?.lockedWorkspaces ?? [];
-  useWordsWhen(locked.length > 0);
-  return locked;
+  return useShell()?.lockedWorkspaces ?? [];
 }
 
 export const isManagerOf = (space: WorkspaceSummary | undefined) => space?.role === 'owner' || space?.role === 'admin';
@@ -58,7 +45,7 @@ export const isManagerOf = (space: WorkspaceSummary | undefined) => space?.role 
  * What a locked space says of itself in a list (C-24): an admin who can unlock it is told so; everyone else waits for an admin, after
  * every restart of the server, until one enters their unlock password.
  */
-export const lockedLine = (space: WorkspaceSummary | undefined) => t(space?.encryption?.canUnlock ? 'encryption.locked.unlockIt' : 'encryption.locked.waitingAdmin');
+export const lockedLine = (space: WorkspaceSummary | undefined) => space?.encryption?.canUnlock ? 'Locked, unlock it' : 'Locked, waiting for an admin';
 
 // The page in view is a place of a locked workspace (a deep link, or a tab that was open when it locked). The route's error
 // boundary says so, and the shell's header reads it, so the header names the space instead of the Home it fell back to.

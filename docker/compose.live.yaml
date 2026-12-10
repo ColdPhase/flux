@@ -70,6 +70,12 @@ services:
           # offer the next session TURN/TLS only, which a browser that cannot use it (WebKit on Linux) never
           # leaves. Without it every reconnect gathers all paths again (UDP, ICE/TCP, TURN/UDP, TURN/TLS).
           allow_tcp_fallback: false
+          # A weak viewer's picture request for the lowest screen layer is answered within about 250 ms, not 500 (#1759): LiveKit
+          # drops a request that follows another one on the same layer within this time, and stops answering that viewer's NACKs until a
+          # key frame goes out, so a request it dropped left him neither a retransmission nor a key frame until his browser asked again.
+          # Only the lowest layer (the one a weak viewer is served); the middle and top layers keep LiveKit's 1 s.
+          pli_throttle:
+            low_quality: 250ms
           node_ip: ${FLUX_LIVEKIT_PUBLIC_IP:?Set the public IP advertised to media clients}
           # Only the media interface carries ICE (#63). On a host with several interfaces, set it to the
           # media address (for example 203.0.113.20/32); the default keeps every IPv4 interface.
