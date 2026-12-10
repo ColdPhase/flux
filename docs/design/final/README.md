@@ -437,7 +437,7 @@ underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
   and no text is smaller**: a control never shrinks its labels to fit, and it never scrolls its row. The track's inset is 3 px, and the options are
   the same height inside it on every screen: 26 px with a mouse (a 32 px track, the toolbar's height) and 44 px on touch (a 50 px track), at `--fs-sm`.
   An option has 14 px of room each side (18 px on touch), so the pill is a pill and never a circle; a space-tight place may set `--seg-pad`
-  (the Create sheet 3 px, a 320 px phone's Board | List 9 px with options at least 56 px wide), and no screen styles a segmented control otherwise. The controls drawn as radio groups
+  (the Create sheet 3 px, the Tasks status tabs 4 px), and no screen styles a segmented control otherwise. The controls drawn as radio groups
   (`.seg`) and the ones drawn as tabs (`.ui-tabs--seg`) share **one set of rules** in `ui/ui.css`, so they cannot drift apart.
   `tests/ui/test_switches_visible.py` measures every segmented control on the computer (1440) and on the phone with touch (390, 320): equal widths
   (±1 px) wherever the labels fit at equal widths, no option narrower than its label, the same pill size whichever option is selected, the pill
@@ -823,8 +823,8 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
     its own: **Search**. Search has **no title** above its field on the phone: the field is the sheet's header row (the dialog is still
     named "Search"), and Recent or the results start under it. It opens with no keyboard on a touch screen (#1546); a tap in the field
     brings it.
-  - **The Tasks toolbar's Search takes its own line** under Board | List and Mine, as wide as the toolbar: a pill with a clear does not fit in
-    the 78–108 px the row leaves it at 360–390 px. **The computer and the tablet (wider than 640 px) keep their own fields**, as drawn.
+  - **The Tasks toolbar's Search is Row 1 of the phone** (`tasks-order-toolbar.md`): a pill with the 44 px Filter and View beside it, the chips (Mine, This week,
+    Urgent) on Row 2; Board | List is in View. **The computer and the tablet (wider than 640 px) keep their own fields**, as drawn.
 - **Targets and text.** Touch targets are at least 44 px. Meta text is at least 12.5 px. Body
   text is 15–16 px.
 - **Back closes what sits on top, then leaves the place** (founder direction, Hubert, 2026-11-19, #1545, #1547; the history rules are in

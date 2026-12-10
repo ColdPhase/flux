@@ -351,9 +351,9 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
   const rememberPlace = (id: string, to: ColumnId, beforeId: string | null) => setPlaced((now) => ({ ...now, [id]: { to, beforeId, generations: readGenerations.current.map((generation) => generation + 1) } }));
 
   /** A card put somewhere in its own column: its place is written at once, with no version (the order is the space's, C-93). */
-  async function reorder(item: BoardTask, column: ColumnId, beforeId: string | null, keepFocus: boolean) {
+  async function reorder(item: BoardTask, column: ColumnId, beforeId: string | null, keepFocus: boolean): Promise<boolean> {
     const placement = placementAmong(column, item.id, beforeId);
-    if (!placement || item.id in pending) return;
+    if (!placement || item.id in pending) return false;
     if (keepFocus) focusCard.current = { id: item.id, until: focusDeadline() };
     rememberPlace(item.id, column, beforeId);
     setPending((now) => ({ ...now, [item.id]: column }));
@@ -362,10 +362,12 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       await placeWork(item.id, placement);
       placeStored(item.id);
       say(`“${item.title}” moved in ${LABEL[column]}.`);
+      return true;
     } catch (cause) {
       setPlaced((now) => without(now, item.id));
       setRefusal(cause instanceof ApiError && cause.code === 'TASK_ORDER_TARGET_MOVED' ? `The card “${item.title}” was dropped on moved to another column a moment ago, so “${item.title}” was not moved. The board shows its current order.`
         : cause instanceof NetworkError ? `Flux could not be reached, so “${item.title}” was not moved. Try again when you are online.` : `“${item.title}” could not be moved. Its current place is shown; try again.`);
+      return false;
     } finally {
       setPending((now) => without(now, item.id));
       refresh();
@@ -555,8 +557,15 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
         const column = cards[from];
         const at = column.findIndex((one) => one.id === item.id);
         const up = event.key === 'ArrowUp';
-        if (up ? at <= 0 : at >= column.length - 1) { say(`“${item.title}” is already ${up ? 'first' : 'last'} in ${LABEL[from]}.`); return; }
-        void reorder(item, from, up ? column[at - 1]!.id : column[at + 2]?.id ?? null, true).then(() => say(`“${item.title}” is now ${up ? at : at + 2} of ${column.length} in ${LABEL[from]}.`));
+        if (up ? at <= 0 : at >= column.length - 1) {
+          // The last card loaded is not the last of the column while the List holds more of it.
+          const more = up || query ? 0 : hidden[from];
+          say(more ? `“${item.title}” is the last card loaded in ${LABEL[from]}; ${more} more ${more === 1 ? 'is' : 'are'} in the List.` : `“${item.title}” is already ${up ? 'first' : 'last'} in ${LABEL[from]}.`);
+          return;
+        }
+        // The new place is spoken only when it was stored; a refusal says so (and the board shows why).
+        void reorder(item, from, up ? column[at - 1]!.id : column[at + 2]?.id ?? null, true).then((placed) =>
+          say(placed ? `“${item.title}” is now ${up ? at : at + 2} of ${column.length} in ${LABEL[from]}.` : `“${item.title}” was not moved in ${LABEL[from]}.`));
         return;
       }
       // 1-4 set the state at once (F-026 S9); the toast offers Undo.

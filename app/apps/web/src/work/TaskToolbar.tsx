@@ -1,4 +1,4 @@
-import { createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useOptimistic, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NO_OWNER_FILTER, PRIORITY_WORDS, TASK_PRIORITIES, type ProjectPerson, type SpaceLabel, type TaskDueFilter, type TaskPriority } from '@flux/contracts';
 import { Button, Icon, MEDIA, Overlay, SearchField, useMediaQuery, usePop } from '../ui';
@@ -41,7 +41,22 @@ function Layer({ label, buttonLabel, className, trigger, badge, children, onOpen
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open, sheet]);
-  useLayoutEffect(() => { if (open && !sheet && place) layer.current?.querySelector<HTMLElement>('input, [role="radio"][tabindex="0"], button')?.focus({ preventScroll: true }); }, [open, sheet, place === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The layer takes focus in the same commit as it is shown, on its first control or, failing that, itself (as live/Popover does).
+  useLayoutEffect(() => { if (open && !sheet && place) (layer.current?.querySelector<HTMLElement>('input, [role="radio"][tabindex="0"], button') ?? layer.current)?.focus({ preventScroll: true }); }, [open, sheet, place === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Escape closes it wherever the focus is that opened it: WebKit does not focus a clicked button, and can drop the focus the layer took to the page.
+  useEffect(() => {
+    if (!open || sheet) return undefined;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && !layer.current?.contains(at) && at !== button.current) return;
+      event.preventDefault();
+      setOpen(false);
+      button.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, sheet]);
   const style = place ? { top: place.top, left: place.left, maxHeight: place.maxHeight } : { top: 0, left: 0, visibility: 'hidden' as const };
   return (
     <>
@@ -58,7 +73,7 @@ function Layer({ label, buttonLabel, className, trigger, badge, children, onOpen
           </div>
         </Overlay>
       ) : pop.mounted ? createPortal(
-        <div {...pop.props} {...containPointer} ref={layer} style={style} data-side={place?.side} className="tbl" role="dialog" aria-label={label}
+        <div {...pop.props} {...containPointer} ref={layer} style={style} data-side={place?.side} className="tbl" role="dialog" aria-label={label} tabIndex={-1}
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); close(); }
             else if (event.key === 'Tab') { button.current?.focus({ preventScroll: true }); setOpen(false); }
@@ -83,9 +98,12 @@ function FilterBody({ projectId, filter: current, onFilter, shown, all }: { proj
     void listSpaceLabels(projectId, controller.signal).then((read) => setLabels(read.labels), () => setLabels([]));
     return () => controller.abort();
   }, [projectId]);
-  // A box ticks at once: the address (the filter's home) changes in a transition, and a controlled box would spring back until it lands.
-  const [filter, shownNow] = useOptimistic(current);
-  const apply = (next: TaskFilter) => startTransition(() => { shownNow(next); onFilter(next); });
+  // A box ticks at once, in every browser: the filter shown is the click's until the address (the filter's home) lands and says what it is.
+  // (useOptimistic gave the old value back as soon as its own transition ended, before the router's navigation had landed.)
+  const [filter, setFilter] = useState(current);
+  const [landed, setLanded] = useState(current);
+  if (current !== landed) { setLanded(current); setFilter(current); }
+  const apply = (next: TaskFilter) => { setFilter(next); onFilter(next); };
   const set = (change: Partial<TaskFilter>) => apply({ ...filter, ...change });
   const personKey = (person: Pick<ProjectPerson, 'kind' | 'id'>) => `${person.kind}:${person.id}`;
   return (
