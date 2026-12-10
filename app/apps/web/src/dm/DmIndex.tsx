@@ -131,7 +131,7 @@ export function NewDm() {
       .then((list) => setLoaded({ workspaceId, list: list.filter((member) => member.userId !== me.user.id), note: '' }))
       .catch(() => {
         if (controller.signal.aborted) return;
-        setLoaded({ workspaceId, list: [], note: t('dm.new.loadFailed') });
+        setLoaded({ workspaceId, list: [], note: 'failed' });
       });
     return () => controller.abort();
   }, [workspaceId, me.user.id, guest]);
@@ -270,7 +270,7 @@ export function NewDm() {
               if (event.key === 'ArrowDown') { event.preventDefault(); event.currentTarget.closest('.dm-new')?.querySelector<HTMLInputElement>('.dm-new__people input')?.focus(); }
             }} />
           {members === null ? <p className="dm-new__note" role="status">{t('dm.new.loading')}</p> : null}
-          {membersNote ? <p className="dm-new__note">{membersNote}</p> : null}
+          {membersNote ? <p className="dm-new__note">{t('dm.new.loadFailed')}</p> : null}
           {members && !members.length && !membersNote ? <p className="dm-new__note">{t('dm.new.nobody')}</p> : null}
           <ul className="dm-new__people" aria-label={t('dm.new.people')}>
             {shown.map((member) => {
