@@ -1,5 +1,6 @@
-import { cleanPicture, FILE_TEXT_LIMITS, fileTextFormat, isOcrPicture, splitIntoParts, type TextSegment } from '@flux/core';
-import { FILE_TEXT_CHANNEL, companyLanguageRows, fileTextRows, listen, type Database } from '@flux/db';
+import { cleanPicture, FILE_TEXT_LIMITS, fileTextFormat, HANDWRITING_LIMITS, isOcrPicture, splitIntoParts, type PersonalCompute, type PersonalConnectionLookup, type TextSegment } from '@flux/core';
+import { FILE_TEXT_CHANNEL, companyLanguageRows, fileTextRows, handwritingRows, listen, type Database } from '@flux/db';
+import { createHandwriting } from './handwriting.js';
 import { ocrPacksFor } from '../languages/packs.js';
 import type { OcrPack } from './ocr.js';
 import { readFromDisk, type ReadStoredFile } from './objects.js';
@@ -11,7 +12,8 @@ import { createFileTextSandbox, type FileTextSandbox, type PageBatch } from './s
 // file's row. Nothing polls: with the queue empty no timer runs, and one runs only after a failure, until the lease of the job that failed is over.
 // A file the sandbox cannot read (a scan, a password, a malformed or hostile file) is finished without text, never tried again; only the worker's own
 // errors (the database, the disk) leave the job to be claimed again, three times at most. A PDF without text is read ten pages a job (C-69, #1658):
-// its job goes on from the next page behind the files queued meanwhile, until its last page or page 100.
+// its job goes on from the next page behind the files queued meanwhile, until its last page or page 100. When the queue is empty and the company's owner has
+// chosen a key (C-91, #1580), the reader sends one picture that OCR could not read to that key's model, and what it writes down is the file's text (handwriting.ts).
 
 type Log = (message: string, details?: Record<string, unknown>) => void;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -25,6 +27,11 @@ export interface FileTextOptions {
   readObject?: ReadStoredFile;
   /** Test support: the packs OCR reads with (C-84) in place of the company's languages' packs. */
   ocrPacks?: () => Promise<{ packs: OcrPack[]; languages: string[] }>;
+  /**
+   * C-91: the provider adapters and the key lookup of the worker's AI on API keys (its composition of personal runs), with which the company owner's chosen
+   * key reads the pictures OCR could not. Absent: no picture is ever sent (what a worker without AI on keys, and a test of the file reader alone, is).
+   */
+  handwriting?: { compute: PersonalCompute; connections: PersonalConnectionLookup };
   pauseMs?: number;
   log?: Log;
 }
@@ -47,6 +54,12 @@ export async function startFileText(options: FileTextOptions) {
   const checked = new Map<string, boolean>();
   const ocrPacks = options.ocrPacks ?? (async () => ocrPacksFor((await companyLanguageRows(db).state()).ocrLanguages, env.FLUX_FILES_DIR ?? '/data/files', undefined, checked));
   const pause = options.pauseMs ?? 100;
+  // C-91: only a worker that reads scans (a picture is sent only when OCR found nothing in it) and runs AI on keys can read handwriting; Settings says which is missing.
+  const handwriting = options.handwriting && sandbox.ocr && options.handwriting.compute.enabled ? createHandwriting({ db, ...options.handwriting, read, log }) : null;
+  if (options.handwriting) {
+    const server = { ocrOn: !!sandbox.ocr, aiOn: options.handwriting.compute.enabled };
+    void handwritingRows(db).setServer(server).catch((error: Error) => log('Handwriting could not record what this server can do', { error: error.message }));
+  }
   let running = false;
   let again = false;
   let stopped = false;
@@ -159,14 +172,19 @@ export async function startFileText(options: FileTextOptions) {
           let job = await rows.claim(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts);
           // With OCR on, an empty queue takes the next bounded batch of what OCR has yet to read (C-70): new pictures, and v0.2.1's.
           if (!job && sandbox.ocr && (await ocrPacks()).packs.length && await rows.queueOcr(FILE_TEXT_LIMITS.ocr.batch)) job = await rows.claim(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts);
-          if (!job) break;
+          if (!job) {
+            // Last of all, one picture for the owner's key (C-91): whatever people send meanwhile is read first.
+            if (handwriting && await handwriting.readNext()) continue;
+            break;
+          }
           try { await readOne(job); }
           catch (error) { if (off) break; log('A file could not be read; its job is tried again later', { file: job.fileId, attempt: job.attempts, error: (error as Error).message }); }
           if (pause) await sleep(pause);
         }
       } while (again && !stopped && !off);
       // A job that failed waits for its lease: look again when it is over.
-      const wait = stopped || off ? null : await rows.nextRetryIn(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts);
+      const waits = stopped || off ? [] : [await rows.nextRetryIn(FILE_TEXT_LIMITS.leaseMs, FILE_TEXT_LIMITS.attempts), handwriting ? handwriting.retryIn() ?? HANDWRITING_LIMITS.recheckMs : null].filter((ms): ms is number => ms !== null);
+      const wait = waits.length ? Math.min(...waits) : null;
       if (wait !== null) { clearTimeout(retry); retry = setTimeout(() => void tick(), wait + 1000).unref(); }
     } catch (error) {
       log('The file reader could not reach the database; trying again later', { error: (error as Error).message });

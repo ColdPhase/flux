@@ -62,6 +62,7 @@ import { sidebarRoutes } from './sidebar/routes.js';
 import { pinRoutes } from './pins/routes.js';
 import { readingRoutes } from './reading/routes.js';
 import { companyLanguageRoutes } from './languages/routes.js';
+import { companyHandwritingRoutes } from './handwriting/routes.js';
 import { docCommentRoutes } from './doc-comments/routes.js';
 import { docRoutes } from './docs/routes.js';
 import { notificationRoutes } from './notifications/routes.js';
@@ -376,6 +377,7 @@ export async function buildApp(config: ServerConfig, migrationsDir = 'packages/d
   await app.register(pinRoutes, { db, sessions: identity });
   await app.register(readingRoutes, { db, sessions: identity });
   await app.register(companyLanguageRoutes, { db, sessions: identity });
+  await app.register(companyHandwritingRoutes, { db, sessions: identity });
   await app.register(docCommentRoutes, { db, sessions: identity });
   await app.register(docRoutes, { db, sessions: identity });
   await app.register(notificationRoutes, { db, sessions: identity, smtp: identityConfig.smtp, publicOrigin: identityConfig.publicOrigin });

@@ -107,7 +107,7 @@ const toolsOf = (request: PersonalComputeRequest) => {
  */
 const promptOf = (request: PersonalComputeRequest) => ({
   system: request.cache ? [{ type: 'text' as const, text: request.system, cache_control: EPHEMERAL }] : request.system,
-  messages: anthropicMessages(request.input, request.turns, request.answerNow) as unknown as Anthropic.MessageParam[],
+  messages: anthropicMessages(request.input, request.turns, request.answerNow, request.images) as unknown as Anthropic.MessageParam[],
   ...toolsOf(request),
   // A run's last request changes `tool_choice`, which Anthropic's messages cache does not survive, and no request reads after it: the
   // conversation is not written to the cache there (a write costs 1.25×), only the tools and the brief stay marked.

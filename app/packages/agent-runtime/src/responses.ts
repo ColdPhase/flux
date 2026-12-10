@@ -36,6 +36,8 @@ export interface ResponsesRequest {
   turns?: Parameters<typeof responsesInput>[1];
   /** A run's last request (#1410): no tool may be called (`tool_choice: none`), and Flux's words follow the last outputs. */
   answerNow?: string;
+  /** The request's own pictures (C-91, #1580), as `input_image` items of its first message. */
+  images?: Parameters<typeof responsesInput>[3];
   webSearch?: boolean;
   /** The most searches of a search-only request (`max_tool_calls`, #1441). */
   maxSearches?: number;
@@ -54,7 +56,7 @@ export async function openAiResponse(fetch: GuardedFetch, request: ResponsesRequ
   const body: Record<string, unknown> = {
     model: request.model,
     instructions: request.system,
-    input: responsesInput(request.user, request.turns, request.answerNow),
+    input: responsesInput(request.user, request.turns, request.answerNow, request.images),
     max_output_tokens: request.maxTokens,
     store: false,
     ...(tools || search ? { tools: [...(tools ? responsesTools(tools) : []), ...(search ? [OPENAI_WEB_SEARCH_TOOL] : [])], ...(tools && request.answerNow ? { tool_choice: 'none' } : {}) } : {}),
@@ -157,7 +159,7 @@ export function openAiResponsesPersonalCompute({ enabled, resolveKey, policy = P
         const apiKey = await resolveKey(request.connection.keyRef);
         if (!apiKey) throw new PersonalKeyUnavailableError();
         return await openAiResponse(fetch, { baseUrl, apiKey, model: request.model, system: request.system, user: request.input,
-          maxTokens: request.maxTokens, tools: request.tools, turns: request.turns, ...(request.answerNow ? { answerNow: request.answerNow } : {}), webSearch: request.webSearch === true,
+          maxTokens: request.maxTokens, tools: request.tools, turns: request.turns, ...(request.images?.length ? { images: request.images } : {}), ...(request.answerNow ? { answerNow: request.answerNow } : {}), webSearch: request.webSearch === true,
           ...(request.webSearchMaxUses ? { maxSearches: request.webSearchMaxUses } : {}), signal, ...(onText ? { onText } : {}) });
       } catch (error) {
         if (error instanceof PersonalKeyUnavailableError) return { kind: 'failed', reason: 'provider_error', billed: 'none' };
