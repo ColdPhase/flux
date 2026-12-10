@@ -4,6 +4,9 @@ import { AI_PROVIDER_KINDS, AI_PROVIDERS, assistantModelName, defaultListedModel
 import { Button } from '../ui';
 import { Select, Option, OptionGroup } from '../ui/Select';
 import { ApiError } from '../api/client';
+import { Rich, t, useT } from '../i18n';
+import { formatDate } from '../i18n/format';
+import { usd } from './usd';
 import { listAiModels } from './api';
 
 // Provider, API key, model, endpoint and price of an owner's AI connection (F-020, #179; CA-2, #1218), in that order: the key
@@ -25,29 +28,28 @@ import { listAiModels } from './api';
 // (#1465: LiteLLM's for Anthropic, OpenAI and Gemini, OpenRouter's own); when no list prices the model, the owner enters it (PROV-3),
 // for every provider alike. The key exists only in its password field and the request.
 
-const perMillion = (micros: number) => `$${(micros / 1_000_000).toFixed(micros % 10_000 === 0 ? 2 : 4)}`;
+const perMillion = (micros: number) => usd(micros / 1_000_000, micros % 10_000 === 0 ? 2 : 4);
 /** "$4", "$0.50": a short price for a dropdown option. */
 const short = (micros: number) => {
   const value = micros / 1_000_000;
-  return `$${Number.isInteger(value) ? value : value >= 0.01 ? value.toFixed(2) : value.toFixed(4)}`;
+  return Number.isInteger(value) ? usd(value, 0) : usd(value, value >= 0.01 ? 2 : 4);
 };
 
 /** "12 Nov 2026" from the price list's ISO day. */
 export const checkedDay = (isoDay: string) => {
   const day = new Date(`${isoDay}T12:00:00Z`);
-  return Number.isNaN(day.getTime()) ? isoDay : day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return Number.isNaN(day.getTime()) ? isoDay : formatDate(day, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 };
 
 /** "Flux’s price list of 13 Nov 2026", or "OpenRouter’s prices of 13 Nov 2026" for a key that pays OpenRouter (#1465). */
 export function priceSourceText(price: AiPrice, provider?: AiProviderKind) {
-  if (price.source === 'owner') return 'Entered by you';
-  const list = provider === 'openrouter' ? 'OpenRouter’s prices' : 'Flux’s price list';
-  return price.checkedOn ? `${list} of ${checkedDay(price.checkedOn)}` : list;
+  if (price.source === 'owner') return t('ai.price.owner');
+  return t('ai.price.source', { list: provider === 'openrouter' ? 'openrouter' : 'flux', dated: price.checkedOn ? 'yes' : 'no', date: price.checkedOn ? checkedDay(price.checkedOn) : '' });
 }
 
 /** A price in plain words (#1424), in the form and on the key's page alike (train 37 row 5): "$4.00 for what you send and $20.00 for what it writes, per million tokens". */
 export const plainPrice = (price: Pick<AiPrice, 'inputMicrosPerMTok' | 'outputMicrosPerMTok'>) =>
-  `${perMillion(price.inputMicrosPerMTok)} for what you send and ${perMillion(price.outputMicrosPerMTok)} for what it writes, per million tokens`;
+  t('ai.price.plain', { input: perMillion(price.inputMicrosPerMTok), output: perMillion(price.outputMicrosPerMTok) });
 
 /** Providers whose models the server lists with the key being added (#1218). */
 const KEY_LISTED: ReadonlySet<AiProviderKind> = new Set(['anthropic', 'openai', 'gemini']);
@@ -56,36 +58,34 @@ const KEY_LISTED: ReadonlySet<AiProviderKind> = new Set(['anthropic', 'openai', 
  * when the field is left is said as it happens ("Reading Anthropic’s models…"), and the plan's credits in one short sentence, so the help
  * stays three lines and the window still fits 1440 × 900 with More open.
  */
-const KEY_HELP = 'Paste the key from your provider’s website. Flux uses it only for your agents.';
 /** Google's Gemini API terms (#1585, C-72: their fit to a Gemini key's web search is the key owner's responsibility). */
 const GEMINI_TERMS = 'https://aistudio.google.com/docs/terms';
 /** The one quiet line of a Gemini key, in Connect AI and on its card (founder decision, Hubert, 2026-11-20, C-72). */
 export function GeminiSearchTerms() {
-  return <p className="background-settings__help" data-testid="gemini-search-terms">Web search uses Google Search grounding; <a href={GEMINI_TERMS} target="_blank" rel="noopener noreferrer">Google’s Gemini API terms</a> apply to your key.</p>;
+  return <p className="background-settings__help" data-testid="gemini-search-terms"><Rich area="ai" k="ai.key.geminiTerms" components={[<a key="terms" href={GEMINI_TERMS} target="_blank" rel="noopener noreferrer" />]} /></p>;
 }
 const OTHER = '__other__';
+const ENDPOINT_EXAMPLE = 'https://llm.example.org/v1';
 
 const listFailure = (provider: AiProviderKind, status: Exclude<AiModelList['status'], 'listed'>) => {
   const label = AI_PROVIDERS[provider].label;
   switch (status) {
-    case 'key_refused': return `This key was refused by ${provider === 'openai_compatible' ? 'the endpoint' : label}. Check it and try again.`;
-    case 'refused': return 'This endpoint is not allowed on this server. Use a public HTTPS address, or ask the operator to allow a private one.';
-    case 'needs_key': return 'Enter the API key first.';
-    default: return KEY_LISTED.has(provider)
-      ? `${label}’s model list couldn’t be read. Type the model id from ${label}’s documentation.`
-      : 'The model list could not be read. Type the model id.';
+    case 'key_refused': return t('ai.models.keyRefused', { endpoint: provider === 'openai_compatible' ? 'yes' : 'no', provider: label });
+    case 'refused': return t('ai.models.refused');
+    case 'needs_key': return t('ai.models.needsKey');
+    default: return KEY_LISTED.has(provider) ? t('ai.models.unreadKeyed', { provider: label }) : t('ai.models.unread');
   }
 };
 
 /** A list that was read but holds no model Flux can use (#1593): said as it is, never as a list that couldn't be read. */
 const emptyList = (provider: AiProviderKind) =>
-  `${provider === 'openai_compatible' ? 'The endpoint' : AI_PROVIDERS[provider].label} lists no model Flux can use. Type the model id.`;
+  t('ai.models.empty', { endpoint: provider === 'openai_compatible' ? 'yes' : 'no', provider: AI_PROVIDERS[provider].label });
 
 /** The model's name in the dropdown, with its price or that Flux doesn't know it. */
 function optionText(prices: AiProviderPriceList | null, model: AiListedModel) {
   const name = model.name ?? assistantModelName(model.id);
   const row = listPrice(prices, model.id);
-  return row ? `${name} · ${short(row.inputMicrosPerMTok)} / ${short(row.outputMicrosPerMTok)}` : `${name} · price unknown, enter it`;
+  return row ? t('ai.models.option', { name, input: short(row.inputMicrosPerMTok), output: short(row.outputMicrosPerMTok) }) : t('ai.models.optionUnpriced', { name });
 }
 
 /** The model chosen when a list is read (#1424, CA-2): the only one, else the middle family of Anthropic, OpenAI and Gemini (`defaultListedModel`). */
@@ -111,6 +111,7 @@ export function ConnectionFields({ disabled, onBlocked, keyHelpId }: {
   /** The key help the form shows under the key field. */
   keyHelpId: string;
 }) {
+  const t = useT('ai');
   const id = useId();
   const [provider, setProvider] = useState<AiProviderKind | ''>('');
   const [model, setModel] = useState('');
@@ -201,50 +202,50 @@ export function ConnectionFields({ disabled, onBlocked, keyHelpId }: {
     void read({ apiKey });
   }
 
-  const status = listing.state === 'reading' ? (keyed ? `Reading ${info!.label}’s models…` : 'Reading the models…')
+  const status = listing.state === 'reading' ? (keyed ? t('ai.models.readingFrom', { provider: info!.label }) : t('ai.models.reading'))
     : listing.state === 'failed' ? (provider ? listFailure(provider, 'unavailable') : '')
       : rejected ? (keyed ? '' : rejected.message)
       : list && list.status !== 'listed' ? (refused ? '' : listFailure(provider as AiProviderKind, list.status))
-        : list && dropdown ? `${list.models.length} ${list.models.length === 1 ? 'model' : 'models'} from ${info!.label}.`
+        : list && dropdown ? t('ai.models.count', { count: list.models.length, provider: info!.label })
           : list ? emptyList(provider as AiProviderKind) : '';
 
   return <>
-    <label>Provider
+    <label>{t('ai.keys.provider')}
       {/* Named explicitly: inside its label, the options would otherwise join the field's name. */}
       {/* "Choose a provider" is the closed field's placeholder, never an option to tick (v0.2.1 UI audit). */}
-      <Select name="provider" aria-label="Provider" required value={provider} placeholder="Choose a provider" disabled={disabled} onChange={(next) => choose(next as AiProviderKind | '')}>
+      <Select name="provider" aria-label={t('ai.keys.provider')} required value={provider} placeholder={t('ai.models.chooseProvider')} disabled={disabled} onChange={(next) => choose(next as AiProviderKind | '')}>
         {AI_PROVIDER_KINDS.map((kind) => <Option key={kind} value={kind}>{AI_PROVIDERS[kind].label}</Option>)}
       </Select>
     </label>
     {provider === 'openai_compatible' ? <>
-      <label>Endpoint base URL<input name="baseUrl" type="url" required maxLength={2048} autoComplete="off" spellCheck={false}
-        placeholder="https://llm.example.org/v1" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} aria-describedby={`${id}-endpoint`} /></label>
-      <p id={`${id}-endpoint`} className="background-settings__help">A server that works like OpenAI’s, such as Ollama, LM Studio or vLLM. Use an https address.</p>
+      <label>{t('ai.models.baseUrl')}<input name="baseUrl" type="url" required maxLength={2048} autoComplete="off" spellCheck={false}
+        placeholder={ENDPOINT_EXAMPLE} value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} aria-describedby={`${id}-endpoint`} /></label>
+      <p id={`${id}-endpoint`} className="background-settings__help">{t('ai.models.baseUrlHelp')}</p>
     </> : null}
-    <label>API key<input ref={keyField} name="apiKey" type="password" autoComplete="off" spellCheck={false} required minLength={8} maxLength={512}
+    <label>{t('ai.models.apiKey')}<input ref={keyField} name="apiKey" type="password" autoComplete="off" spellCheck={false} required minLength={8} maxLength={512}
       aria-invalid={refused || rejected?.key || undefined} aria-describedby={[keyHelp ? keyHelpId : '', keyProblem ? `${id}-refused` : ''].filter(Boolean).join(' ') || undefined}
       onBlur={(event) => keyLeft(event.currentTarget.value)}
       // Enter before the models are read reads them (the key's test) instead of saving: the form never goes on without a chosen model.
       onKeyDown={(event) => { if (event.key === 'Enter' && waitingForKey) { event.preventDefault(); keyLeft(event.currentTarget.value); } }}
       onChange={() => { if (keyProblem) { setListing({ state: 'idle' }); listedKey.current = ''; } }} /></label>
     {keyProblem ? <p id={`${id}-refused`} className="background-settings__error" role="alert">{keyProblem}</p> : null}
-    {keyHelp ? <p id={keyHelpId} className="background-settings__help">{KEY_HELP}{info ? ` ${info.keyHint}` : ''}{provider === 'anthropic' ? ' A key of your Claude Max, Ultra or Team plan uses its monthly API credits.' : ''}</p> : null}
+    {keyHelp ? <p id={keyHelpId} className="background-settings__help">{t('ai.models.keyHelp', { hasHint: info ? 'yes' : 'no', hint: info?.keyHint ?? '', claudePlan: provider === 'anthropic' ? 'yes' : 'no' })}</p> : null}
     {provider === 'gemini' ? <GeminiSearchTerms /> : null}
     {dropdown ? (
-      <label>Model
-        <Select name={other ? undefined : 'model'} required={!other} aria-label="Model" value={other ? OTHER : model} placeholder="Choose a model" disabled={disabled} aria-describedby={`${id}-model`}
+      <label>{t('ai.keys.model')}
+        <Select name={other ? undefined : 'model'} required={!other} aria-label={t('ai.keys.model')} value={other ? OTHER : model} placeholder={t('ai.models.chooseModel')} disabled={disabled} aria-describedby={`${id}-model`}
           onChange={(next) => { if (next === OTHER) { setOther(true); setModel(''); } else { setOther(false); setModel(next); } }}>
           {groupModelsByFamily(listed!).map((group) => (
             <OptionGroup key={group.family} label={group.family}>
               {group.models.map((entry) => <Option key={entry.id} value={entry.id}>{optionText(prices, entry)}</Option>)}
             </OptionGroup>
           ))}
-          <Option value={OTHER}>Other model id…</Option>
+          <Option value={OTHER}>{t('ai.models.other')}</Option>
         </Select>
       </label>
     ) : null}
     {field && !(waitingForKey && !other) ? (
-      <label>{dropdown ? 'Model id' : 'Model'}<input name="model" required maxLength={200} autoComplete="off" spellCheck={false}
+      <label>{dropdown ? t('ai.models.modelId') : t('ai.keys.model')}<input name="model" required maxLength={200} autoComplete="off" spellCheck={false}
         value={model} onChange={(event) => setModel(event.target.value)} aria-describedby={`${id}-model`} /></label>
     ) : null}
     <div id={`${id}-model`} className="background-settings__model-help">
@@ -253,20 +254,20 @@ export function ConnectionFields({ disabled, onBlocked, keyHelpId }: {
           // With the key the person has typed, if any: an endpoint that lists its models only to a key answers 401 without it (O05).
           const apiKey = keyField.current?.value.trim() ?? '';
           void read(apiKey.length >= 8 ? { apiKey } : {});
-        }}>Show available models</Button>
+        }}>{t('ai.models.show')}</Button>
         : null}
-      <p className="background-settings__help" role="status">{status || (provider && !keyed && !dropdown ? 'Type the model id exactly as the provider names it.' : '')}</p>
+      <p className="background-settings__help" role="status">{status || (provider && !keyed && !dropdown ? t('ai.models.typeId') : '')}</p>
     </div>
     {provider && model && !waitingForKey ? known
-      ? <p className="background-settings__help" data-testid="connection-price">Price: {plainPrice(known)} · {priceSourceText(known, provider as AiProviderKind)}.</p>
+      ? <p className="background-settings__help" data-testid="connection-price">{t('ai.models.price', { price: plainPrice(known), source: priceSourceText(known, provider as AiProviderKind) })}</p>
       // Remounted per model, so a price typed for one model is not kept for another.
       // Plain words (founder decision, 2026-11-14, #1424): no "per 1M tokens", and the two fields on one line, so the window does not scroll.
       : <fieldset key={`${provider}:${model}`} className="background-settings__price" disabled={disabled}>
-        <legend>Price in US dollars for a million tokens sent to the model (input) and a million it writes (output)</legend>
-        <p className="background-settings__help">Flux doesn’t know this model’s price yet. Enter it to use it with a daily budget.</p>
+        <legend>{t('ai.models.priceLegend')}</legend>
+        <p className="background-settings__help">{t('ai.models.priceUnknown')}</p>
         <div className="background-settings__limits">
-          <label>Input<input name="inputPrice" type="number" min="0" max="1000" step="any" inputMode="decimal" aria-required="true" /></label>
-          <label>Output<input name="outputPrice" type="number" min="0" max="1000" step="any" inputMode="decimal" aria-required="true" /></label>
+          <label>{t('ai.models.input')}<input name="inputPrice" type="number" min="0" max="1000" step="any" inputMode="decimal" aria-required="true" /></label>
+          <label>{t('ai.models.output')}<input name="outputPrice" type="number" min="0" max="1000" step="any" inputMode="decimal" aria-required="true" /></label>
         </div>
       </fieldset> : null}
   </>;

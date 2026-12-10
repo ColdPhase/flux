@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { Link, useRouteLoaderData } from 'react-router';
 import { SPACE_AI_OFF } from '@flux/contracts';
@@ -71,17 +72,18 @@ export const isAiBlocked = (error: unknown): boolean =>
  * The one calm blocked state for a direct link or an open tab to an AI place in a space whose AI is off: nothing is launched,
  * everything else works as usual. A space's admins are pointed to its settings, where the switch is.
  */
-export function AiOffState({ projectId, backTo, backLabel = 'Back', level = 2 }: { projectId: string | null | undefined; backTo: string; backLabel?: string; level?: 2 | 3 }) {
+export function AiOffState({ projectId, backTo, backLabel, level = 2 }: { projectId: string | null | undefined; backTo: string; backLabel?: string; level?: 2 | 3 }) {
+  const t = useT('ai');
   const { manager } = useSpaceAi(projectId);
   return (
     <div className="pane-scroll"><div className="pane-in">
     <div className="view-empty ai-off" data-ai-off="">
-      <EmptyState icon="lock" level={level} title="AI is off in this space"
+      <EmptyState icon="lock" level={level} title={t('ai.off.title')}
         action={<>
-          <Link className="ui-btn ui-btn--secondary" to={backTo}>{backLabel}</Link>
-          {manager && projectId ? <Link className="ui-btn ui-btn--quiet" to={`/projects/${projectId}/settings`}>Space settings</Link> : null}
+          <Link className="ui-btn ui-btn--secondary" to={backTo}>{backLabel ?? t('ai.off.back')}</Link>
+          {manager && projectId ? <Link className="ui-btn ui-btn--quiet" to={`/projects/${projectId}/settings`}>{t('ai.off.settings')}</Link> : null}
         </>}>
-        <p>Its admins turned off agents here. Everything else works as usual.</p>
+        <p>{t('ai.off.body')}</p>
       </EmptyState>
     </div>
     </div></div>

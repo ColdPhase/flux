@@ -8,7 +8,7 @@ import { getAssistantStatus } from '../assistant/api';
 import { listBackgroundConnections } from '../ai/api';
 import { getPreferences } from '../notifications/api';
 import { notificationSummary } from '../notifications/levels';
-import { GUEST_AI_LINE, SERVER_AI_OFF_LINE } from '../assistant/format';
+import { guestAiLine, serverAiOffLine } from '../assistant/format';
 import { AgentsList } from '../my-agents/AgentsList';
 import { Avatar, Button, Icon, Kreska, MEDIA, Spinner, useMediaQuery } from '../ui';
 import { ConnectAi } from '../ai/ConnectAi';
@@ -150,6 +150,7 @@ const THEME_LABEL: Record<ThemeChoice, string> = { light: 'Light', dark: 'Dark',
  * and the person's own agent apps.
  */
 function AgentsAndAi() {
+  useT('assistant'); // loads the words this file reads from the assistant's messages
   const { me } = useShellData();
   const [connections, setConnections] = useState<AgentConnection[] | null>(null);
   const [assistant, setAssistant] = useState<PersonalAssistantStatus | null>(null);
@@ -189,7 +190,7 @@ function AgentsAndAi() {
         </ul>
         {connections === null ? <p className="sset-note"><Spinner label="Loading your agents" /></p> : null}
         {failed ? <p className="sset-note" role="note">Your connected apps couldn’t be loaded. <button type="button" className="ui-link" onClick={() => loadConnections()}>Try again</button></p> : null}
-        <p className="sset-note">{SERVER_AI_OFF_LINE}. Your agents start when it is turned on.</p>
+        <p className="sset-note">{serverAiOffLine()}. Your agents start when it is turned on.</p>
       </div>
     );
   }
@@ -270,6 +271,7 @@ export function SettingsHome() {
 /** Settings → AI on its own page: Connect AI, your agents and agent apps. */
 export function SettingsAgents() {
   const t = useT('shell');
+  useT('assistant'); // loads the words this file reads from the assistant's messages
   const { workspace } = useShellData();
   // A guest has no agents and no AI (AG-2): not Connect AI, not Your agents. A direct link says so instead of a page of controls.
   if (isGuest(workspace)) {
@@ -277,7 +279,7 @@ export function SettingsAgents() {
       <div className="pane-scroll">
         <div className="pane-in sset-in">
           <PageHead title={t('shell.settings.ai')} />
-          <p className="sset-note" data-ai-settings="guest">{GUEST_AI_LINE}</p>
+          <p className="sset-note" data-ai-settings="guest">{guestAiLine()}</p>
         </div>
       </div>
     );

@@ -3,6 +3,7 @@ import { Link, useNavigate, useRevalidator } from 'react-router';
 import type { AgentRuntimeStatus, BackgroundComputeConnection } from '@flux/contracts';
 import { getRuntime } from '../agent-runtime/api';
 import { Button, Icon, Spinner } from '../ui';
+import { Rich, useT } from '../i18n';
 import { useShellData } from '../app/data';
 import { refreshAssistantModel } from '../assistant/model';
 import { isManagerRole } from '../people/api';
@@ -23,14 +24,15 @@ function UsageBar({ used }: { used: number | null }) {
 }
 
 function ConnectionRow({ line }: { line: AiConnectionLine }) {
+  const t = useT('ai');
   return (
     <li className="sset-row cai__row" data-connection={line.kind}>
       <span className="sset-row__ic" aria-hidden="true"><Icon name={ICON[line.kind]} size={16} /></span>
       <span className="sset-row__b">
-        <span className="sset-row__t">{line.name}<span className="cai__state"> · {line.state === 'connected' ? 'Connected' : 'Sign in again'}</span></span>
+        <span className="sset-row__t">{line.name}<span className="cai__state"> · {line.state === 'connected' ? t('ai.connect.connected') : t('ai.connect.signInAgain')}</span></span>
         <span className="cai__usage"><UsageBar used={line.used} /><span className="cai__usage-text">{line.usage}</span></span>
       </span>
-      <Link className="ui-btn ui-btn--quiet ui-btn--sm cai__change" to={line.to} aria-label={`Change ${line.name}`}>Change</Link>
+      <Link className="ui-btn ui-btn--quiet ui-btn--sm cai__change" to={line.to} aria-label={t('ai.connect.changeLabel', { name: line.name })}>{t('ai.connect.change')}</Link>
     </li>
   );
 }
@@ -46,6 +48,7 @@ export function ConnectAi({ apiKeys, keys, keysFailed, onRetryKeys, onListed, cl
   /** The rows of the person's own Claude Code or Codex, one each, in the same card after the connections (F-026 §7 Agents and AI, #1363). */
   clients?: ReactNode;
 }) {
+  const t = useT('ai');
   const navigate = useNavigate();
   const { workspace } = useShellData();
   const manager = isManagerRole(workspace?.role);
@@ -69,22 +72,22 @@ export function ConnectAi({ apiKeys, keys, keysFailed, onRetryKeys, onListed, cl
     <section className="cai" aria-labelledby="connect-ai" aria-busy={keys === null || undefined}>
       <div className="cai__head">
         <div className="cai__title">
-          <h3 className="sset-sub cai__h" id="connect-ai">Connect AI</h3>
-          <span className="cai__lead">Connect the AI you pay for.</span>
+          <h3 className="sset-sub cai__h" id="connect-ai">{t('ai.connect.title')}</h3>
+          <span className="cai__lead">{t('ai.connect.lead')}</span>
         </div>
-        {lines.length ? <Button variant="secondary" icon="plus" onClick={() => setWindowOpen(true)}>Connect another</Button> : null}
+        {lines.length ? <Button variant="secondary" icon="plus" onClick={() => setWindowOpen(true)}>{t('ai.connect.another')}</Button> : null}
       </div>
-      {keys === null ? <p className="sset-note"><Spinner label="Loading your connections" /></p> : null}
+      {keys === null ? <p className="sset-note"><Spinner label={t('ai.connect.loading')} /></p> : null}
       {lines.length || clients ? <ul className="sset-card cai__list">{lines.map((line) => <ConnectionRow key={line.id} line={line} />)}{clients}</ul> : null}
-      {keysFailed ? <p className="sset-note" role="note">Your API keys couldn’t be loaded. <button type="button" className="ui-link" onClick={onRetryKeys}>Try again</button></p> : null}
-      {runtimeFailed ? <p className="sset-note" role="note">Your plans couldn’t be loaded. <button type="button" className="ui-link" onClick={() => loadRuntime()}>Try again</button></p> : null}
+      {keysFailed ? <p className="sset-note" role="note"><Rich area="ai" k="ai.connect.keysFailed" components={[<button key="retry" type="button" className="ui-link" onClick={onRetryKeys} />]} /></p> : null}
+      {runtimeFailed ? <p className="sset-note" role="note"><Rich area="ai" k="ai.connect.plansFailed" components={[<button key="retry" type="button" className="ui-link" onClick={() => loadRuntime()} />]} /></p> : null}
       {/* #1438, #1441: the runtime is on after install where the host can run it; where not, its owners and admins read why, in one line. */}
-      {runtime && !runtime.enabled && runtime.offReason && manager ? <p className="sset-note" role="note" data-runtime-off-reason="">Subscription plans can’t run on this Flux server: {runtime.offReason}.</p> : null}
+      {runtime && !runtime.enabled && runtime.offReason && manager ? <p className="sset-note" role="note" data-runtime-off-reason="">{t('ai.connect.planOff', { reason: runtime.offReason })}</p> : null}
       {keys !== null && !lines.length ? (
         <div className="sset-card cai__empty">
           {/* With Claude Code or Codex listed above, the line must not say nothing is connected (review of #1363). */}
-          <span className="cai__choose-lead">{clients ? 'No plan or API key is connected yet.' : 'Nothing is connected yet.'}</span>
-          <Button variant="primary" onClick={() => setWindowOpen(true)}>Connect AI</Button>
+          <span className="cai__choose-lead">{clients ? t('ai.connect.nonePlans') : t('ai.connect.none')}</span>
+          <Button variant="primary" onClick={() => setWindowOpen(true)}>{t('ai.connect.title')}</Button>
         </div>
       ) : null}
       {windowOpen ? <ConnectAiWindow runtime={runtime} runtimeFailed={runtimeFailed} apiKeys={apiKeys} manager={manager} have={have} onClose={() => setWindowOpen(false)}

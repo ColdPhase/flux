@@ -5,6 +5,7 @@ import { ChangeSchedule } from './ChangeSchedule';
 import { plainInstruction } from './plainInstruction';
 import { scheduleWhen, whenText } from './schedules';
 import type { AgentSchedulesState } from './useAgentSchedules';
+import { Rich, t, useT } from '../i18n';
 
 // An agent's schedules (F-036 AG-9, #858; mockup AgentReports "Schedules are listed in the conversation's header"): the owner's own sentences, told to
 // the agent in its chat. The line in the conversation's header opens the one list (#1419: the chat is the only place); there they are turned on, paused,
@@ -13,14 +14,15 @@ import type { AgentSchedulesState } from './useAgentSchedules';
 
 /** What the owner is shown before a schedule runs while they are away, once per account: the note, then the tap that confirms. */
 function NoteLine({ state }: { state: AgentSchedulesState }) {
+  const t = useT('myagents');
   const { note } = state;
   if (!note) return null;
   return (
-    <div className="agp__note" role="group" aria-label="Before it runs while you are away">
+    <div className="agp__note" role="group" aria-label={t('myagents.sched.noteLabel')}>
       <p>{note.note.note ?? note.note.meta}</p>
       <div className="aset__actions">
-        <Button variant="primary" size="sm" busy={state.busy === note.key} onClick={() => void note.go(note.note.version)}>Turn on</Button>
-        <Button variant="quiet" size="sm" onClick={state.dismissNote}>Not now</Button>
+        <Button variant="primary" size="sm" busy={state.busy === note.key} onClick={() => void note.go(note.note.version)}>{t('myagents.common.turnOn')}</Button>
+        <Button variant="quiet" size="sm" onClick={state.dismissNote}>{t('myagents.sched.notNow')}</Button>
       </div>
     </div>
   );
@@ -29,14 +31,15 @@ function NoteLine({ state }: { state: AgentSchedulesState }) {
 /** "Every weekday at 9:00 · Off · Next Mon 9:00 · Done: …". */
 function detail(job: AssistantJob) {
   const parts = [scheduleWhen(job)];
-  if (!job.enabled) parts.push('Off');
-  else if (job.next[0]) parts.push(`Next ${job.next[0].label}`);
+  if (!job.enabled) parts.push(t('myagents.sched.off'));
+  else if (job.next[0]) parts.push(t('myagents.sched.next', { label: job.next[0].label }));
   // The run's line in plain words, as any one-line place shows a message (round 15 real-model confirmation: "Done: **12 tasks are still open**").
   if (job.last) parts.push(`${whenText(job.last.at, job.timeZone)}: ${oneLinePreviewText(job.last.line)}`);
   return parts.join(' · ');
 }
 
 function Row({ job, state, agent }: { job: AssistantJob; state: AgentSchedulesState; agent: MyAgent }) {
+  const t = useT('myagents');
   const { busy } = state;
   const [changing, setChanging] = useState(false);
   return (
@@ -47,11 +50,11 @@ function Row({ job, state, agent }: { job: AssistantJob; state: AgentSchedulesSt
       </span>
       <span className="agp__schedule-actions">
         {job.enabled
-          ? <Button variant="quiet" size="sm" busy={busy === job.id} aria-label={`Pause ${job.title}`} onClick={() => void state.pause(job)}>Pause</Button>
-          : <Button variant="outline" size="sm" busy={busy === job.id} aria-label={`Turn on ${job.title}`} onClick={() => void state.turnOn(job)}>Turn on</Button>}
-        <Button variant="quiet" size="sm" disabled={!!busy} aria-label={`Change ${job.title}`} aria-expanded={changing} onClick={() => setChanging((value) => !value)}>Change</Button>
-        <Button variant="quiet" size="sm" disabled={!!busy || job.running} aria-label={`Run ${job.title} now`} onClick={() => void state.runNow(job)}>{job.running ? 'Working…' : 'Run now'}</Button>
-        <Button variant="quiet" size="sm" disabled={!!busy} aria-label={`Delete ${job.title}`} onClick={() => void state.remove(job)}>Delete</Button>
+          ? <Button variant="quiet" size="sm" busy={busy === job.id} aria-label={t('myagents.sched.pauseLabel', { title: job.title })} onClick={() => void state.pause(job)}>{t('myagents.sched.pause')}</Button>
+          : <Button variant="outline" size="sm" busy={busy === job.id} aria-label={t('myagents.sched.turnOnLabel', { title: job.title })} onClick={() => void state.turnOn(job)}>{t('myagents.common.turnOn')}</Button>}
+        <Button variant="quiet" size="sm" disabled={!!busy} aria-label={t('myagents.sched.changeLabel', { title: job.title })} aria-expanded={changing} onClick={() => setChanging((value) => !value)}>{t('myagents.common.change')}</Button>
+        <Button variant="quiet" size="sm" disabled={!!busy || job.running} aria-label={t('myagents.sched.runNowLabel', { title: job.title })} onClick={() => void state.runNow(job)}>{job.running ? t('myagents.sched.working') : t('myagents.sched.runNow')}</Button>
+        <Button variant="quiet" size="sm" disabled={!!busy} aria-label={t('myagents.sched.deleteLabel', { title: job.title })} onClick={() => void state.remove(job)}>{t('myagents.common.delete')}</Button>
       </span>
       {changing ? <ChangeSchedule job={job} state={state} agentName={agent.name} onDone={() => setChanging(false)} /> : null}
     </li>
@@ -60,18 +63,19 @@ function Row({ job, state, agent }: { job: AssistantJob; state: AgentSchedulesSt
 
 /** The one list of an agent's schedules: Turn on or Pause, Change, Run now and Delete with Undo. In the conversation's header only (#1419). */
 export function ScheduleList({ agent, state }: { agent: MyAgent; state: AgentSchedulesState }) {
+  const t = useT('myagents');
   const { jobs } = state;
   return (
     <>
-      {jobs === null && !state.failed ? <p className="sset-note"><Spinner label="Loading schedules" /></p> : null}
-      {state.failed ? <p className="nset__error" role="alert"><Icon name="alert" size={14} />Schedules couldn’t be loaded. <button type="button" className="ui-link" onClick={() => void state.reload()}>Try again</button></p> : null}
+      {jobs === null && !state.failed ? <p className="sset-note"><Spinner label={t('myagents.sched.loading')} /></p> : null}
+      {state.failed ? <p className="nset__error" role="alert"><Icon name="alert" size={14} /><Rich area="myagents" k="myagents.sched.failed" components={[<button key="retry" type="button" className="ui-link" onClick={() => void state.reload()} />]} /></p> : null}
       {jobs?.length ? (
-        <ul className="sset-card agp__memory" aria-label={`${agent.name}’s schedules`}>
+        <ul className="sset-card agp__memory" aria-label={t('myagents.sched.list', { name: agent.name })}>
           {jobs.map((job) => <Row key={job.id} job={job} state={state} agent={agent} />)}
         </ul>
       ) : null}
       <NoteLine state={state} />
-      {state.undo ? <p className="sset-note" role="status">Deleted “{state.undo.title}”. <button type="button" className="ui-link" disabled={!!state.busy} onClick={() => void state.undoRemove()}>Undo</button></p> : null}
+      {state.undo ? <p className="sset-note" role="status"><Rich area="myagents" k="myagents.sched.deleted" values={{ title: state.undo.title }} components={[<button key="undo" type="button" className="ui-link" disabled={!!state.busy} onClick={() => void state.undoRemove()} />]} /></p> : null}
       {state.error && !state.note ? <p className="nset__error" role="alert"><Icon name="alert" size={14} />{state.error}</p> : null}
     </>
   );
@@ -82,6 +86,7 @@ export function ScheduleList({ agent, state }: { agent: MyAgent; state: AgentSch
  * the first one in words, how many there are, and the one list opens below it. No schedules, no line.
  */
 export function ScheduleHeader({ agent, state }: { agent: MyAgent; state: AgentSchedulesState }) {
+  const t = useT('myagents');
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLButtonElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -104,7 +109,7 @@ export function ScheduleHeader({ agent, state }: { agent: MyAgent; state: AgentS
   // A schedule that was just deleted can still be put back: keep the line (and its Undo) until the person leaves it.
   if (!jobs.length && !(open && state.undo)) {
     // A read that failed is not "no schedules": the row's place says so, with Try again (#1369).
-    if (state.failed) return <p className="nset__error agc__sched-failed" role="alert"><Icon name="alert" size={14} />Schedules couldn’t be loaded. <button type="button" className="ui-link" onClick={() => void state.reload()}>Try again</button></p>;
+    if (state.failed) return <p className="nset__error agc__sched-failed" role="alert"><Icon name="alert" size={14} /><Rich area="myagents" k="myagents.sched.failed" components={[<button key="retry" type="button" className="ui-link" onClick={() => void state.reload()} />]} /></p>;
     return agent.answersAi && state.jobs ? <MorningSummary state={state} /> : null;
   }
   const first = jobs.find((job) => job.enabled) ?? jobs[0];
@@ -112,11 +117,11 @@ export function ScheduleHeader({ agent, state }: { agent: MyAgent; state: AgentS
     <div className="agc__sched" data-schedules-header="" ref={frame}>
       <button ref={row} type="button" className="agc__sched-row" aria-expanded={open} aria-controls="agent-schedules-panel" onClick={() => setOpen((value) => !value)}>
         <Icon name="clock" size={16} />
-        <span className="agc__sched-text">{first ? `${scheduleWhen(first)} · ${first.title}${first.enabled ? '' : ' · Off'}` : 'No schedules'}</span>
-        <span className="agc__sched-count">{jobs.length === 1 ? '1 schedule' : `${jobs.length} schedules`}</span>
+        <span className="agc__sched-text">{first ? t('myagents.sched.first', { when: scheduleWhen(first), title: first.title, enabled: first.enabled ? 'yes' : 'no' }) : t('myagents.sched.none')}</span>
+        <span className="agc__sched-count">{t('myagents.sched.count', { count: jobs.length })}</span>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} />
       </button>
-      {open ? <div className="agc__sched-panel" id="agent-schedules-panel" role="region" aria-label={`${agent.name}’s schedules`}><ScheduleList agent={agent} state={state} /></div> : null}
+      {open ? <div className="agc__sched-panel" id="agent-schedules-panel" role="region" aria-label={t('myagents.sched.list', { name: agent.name })}><ScheduleList agent={agent} state={state} /></div> : null}
     </div>
   );
 }
@@ -127,6 +132,7 @@ export function ScheduleHeader({ agent, state }: { agent: MyAgent; state: AgentS
  * there"), and Change.
  */
 export function ReadySchedule({ job, state, agent }: { job: AssistantJob; state: AgentSchedulesState; agent: MyAgent }) {
+  const t = useT('myagents');
   const [changing, setChanging] = useState(false);
   return (
     <div className="agc__ready" data-prepared-schedule={job.id}>
@@ -134,10 +140,10 @@ export function ReadySchedule({ job, state, agent }: { job: AssistantJob; state:
       <p className="agc__ready-text">{plainInstruction(job.text)}</p>
       <div className="agc__ready-actions">
         {job.enabled
-          ? <span className="agc__on"><Icon name="check" size={14} />Turned on</span>
-          : <Button variant="outline" size="sm" busy={state.busy === job.id} onClick={() => void state.turnOn(job)}>Turn on</Button>}
-        <Button variant="quiet" size="sm" disabled={!!state.busy} aria-expanded={changing} onClick={() => setChanging((value) => !value)}>Change</Button>
-        {job.enabled ? null : <span className="agc__ready-off">Off until you turn it on.</span>}
+          ? <span className="agc__on"><Icon name="check" size={14} />{t('myagents.sched.turnedOn')}</span>
+          : <Button variant="outline" size="sm" busy={state.busy === job.id} onClick={() => void state.turnOn(job)}>{t('myagents.common.turnOn')}</Button>}
+        <Button variant="quiet" size="sm" disabled={!!state.busy} aria-expanded={changing} onClick={() => setChanging((value) => !value)}>{t('myagents.common.change')}</Button>
+        {job.enabled ? null : <span className="agc__ready-off">{t('myagents.sched.offUntil')}</span>}
       </div>
       {changing ? <ChangeSchedule job={job} state={state} agentName={agent.name} onDone={() => setChanging(false)} /> : null}
       <NoteLine state={state} />
@@ -151,13 +157,14 @@ export function ReadySchedule({ job, state, agent }: { job: AssistantJob; state:
  * place of the schedule line. Turn on makes it at once (the tap is the confirmation); then it is an ordinary schedule in that line.
  */
 function MorningSummary({ state }: { state: AgentSchedulesState }) {
+  const t = useT('myagents');
   const starter = ASSISTANT_SCHEDULE_STARTERS[0];
   return (
     <div className="agc__sched" data-starter={starter.id}>
       <div className="agc__sched-row agc__sched-offer">
         <Icon name="clock" size={16} />
-        <span className="agc__sched-text">{starter.title} · Every weekday at 9:00</span>
-        <Button variant="outline" size="sm" busy={state.busy === starter.id} aria-label={`Turn on ${starter.title}`} onClick={() => void state.addStarter(starter)}>Turn on</Button>
+        <span className="agc__sched-text">{t('myagents.sched.starter', { title: starter.title })}</span>
+        <Button variant="outline" size="sm" busy={state.busy === starter.id} aria-label={t('myagents.sched.turnOnLabel', { title: starter.title })} onClick={() => void state.addStarter(starter)}>{t('myagents.common.turnOn')}</Button>
       </div>
       <NoteLine state={state} />
       {state.error && !state.note ? <p className="nset__error" role="alert"><Icon name="alert" size={14} />{state.error}</p> : null}
