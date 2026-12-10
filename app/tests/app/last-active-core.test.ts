@@ -98,7 +98,7 @@ describe('the words on the screen', () => {
   const words = (value: string) => lastActiveWords(value, NOW);
 
   test('within five minutes the person is active now, with the mark', () => {
-    assert.deepEqual(words(at(0)), { text: 'Active now', now: true, bare: false });
+    assert.deepEqual(words(at(0)), { when: { kind: 'now' }, now: true, bare: false });
     assert.equal(words(at(4 * MINUTE + 59_000)).now, true);
     assert.equal(words(at(5 * MINUTE)).now, false);
     assert.equal(activeNow(at(MINUTE), NOW), true);
@@ -106,23 +106,23 @@ describe('the words on the screen', () => {
   });
 
   test('minutes up to an hour, hours up to a day', () => {
-    assert.equal(words(at(12 * MINUTE)).text, 'Active 12 min ago');
-    assert.equal(words(at(59 * MINUTE)).text, 'Active 59 min ago');
-    assert.equal(words(at(HOUR)).text, 'Active 1 h ago');
-    assert.equal(words(at(2 * HOUR + 20 * MINUTE)).text, 'Active 2 h ago');
-    assert.equal(words(at(23 * HOUR)).text, 'Active 23 h ago');
+    assert.deepEqual(words(at(12 * MINUTE)).when, { kind: 'minutes', count: 12 });
+    assert.deepEqual(words(at(59 * MINUTE)).when, { kind: 'minutes', count: 59 });
+    assert.deepEqual(words(at(HOUR)).when, { kind: 'hours', count: 1 });
+    assert.deepEqual(words(at(2 * HOUR + 20 * MINUTE)).when, { kind: 'hours', count: 2 });
+    assert.deepEqual(words(at(23 * HOUR)).when, { kind: 'hours', count: 23 });
   });
 
   test('then yesterday and the date, which say "Last active" to a screen reader', () => {
     const now = new Date(2026, 10, 12, 9, 0);
     const day = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    assert.deepEqual(lastActiveWords(day(2026, 11, 11), now), { text: 'Yesterday', now: false, bare: true });
-    assert.deepEqual(lastActiveWords(day(2026, 11, 3), now), { text: '3 Nov', now: false, bare: true });
-    assert.equal(lastActiveWords(day(2025, 11, 3), now).text, '3 Nov 2025');
+    assert.deepEqual(lastActiveWords(day(2026, 11, 11), now), { when: { kind: 'yesterday' }, now: false, bare: true });
+    assert.deepEqual(lastActiveWords(day(2026, 11, 3), now), { when: { kind: 'day', date: new Date(2026, 10, 3, 12), withYear: false }, now: false, bare: true });
+    assert.deepEqual(lastActiveWords(day(2025, 11, 3), now).when, { kind: 'day', date: new Date(2025, 10, 3, 12), withYear: true });
     // A kept answer that has since grown a day old is named by its own local day.
-    assert.equal(lastActiveWords(new Date(2026, 10, 11, 8, 0).toISOString(), now).text, 'Yesterday');
-    assert.equal(lastActiveWords(new Date(2026, 10, 10, 20, 0).toISOString(), now).text, '10 Nov');
-    assert.equal(lastActiveWords(new Date(2026, 10, 11, 20, 0).toISOString(), now).text, 'Active 13 h ago', 'under a day it is hours, even across midnight');
+    assert.deepEqual(lastActiveWords(new Date(2026, 10, 11, 8, 0).toISOString(), now).when, { kind: 'yesterday' });
+    assert.deepEqual(lastActiveWords(new Date(2026, 10, 10, 20, 0).toISOString(), now).when, { kind: 'day', date: new Date(2026, 10, 10, 20, 0), withYear: false });
+    assert.deepEqual(lastActiveWords(new Date(2026, 10, 11, 20, 0).toISOString(), now).when, { kind: 'hours', count: 13 }, 'under a day it is hours, even across midnight');
   });
 });
 
