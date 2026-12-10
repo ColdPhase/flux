@@ -69,7 +69,7 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
     };
     worker.onerror = (event) => {
       event.preventDefault();
-      for (const waiter of this.waiting.values()) waiter.reject(new Error(event.message || 'The background worker failed.'));
+      for (const waiter of this.waiting.values()) waiter.reject(new Error(event.message || 'The background worker failed.')); // i18n-skip: a developer's error, logged and never shown
       this.waiting.clear();
     };
     return worker;

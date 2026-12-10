@@ -36,6 +36,7 @@ import { dueLabel } from './TaskParts';
 import { useTyping } from '../typing/useTyping';
 import { TypingNotice } from '../typing/TypingNotice';
 import { callNameOf, callWords, useCallLines, useNow } from '../live/callLines';
+import { useT } from '../i18n';
 import { useStreamEvents } from '../api/stream';
 import { END_SLACK, NewBelow, arrivedBelow, useNewBelow } from '../app/unreadReading';
 import { useObservation } from '../app/receipts';
@@ -566,8 +567,9 @@ function byTime(lines: { at: string; node: ReactNode }[], calls: { at: string; n
  * button above (one way in per place), so the line has none.
  */
 function TaskCallLine({ line, nameOf, mine }: { line: LiveCallLine; nameOf: (userId: string) => string; mine: boolean }) {
+  const t = useT('call');
   const now = useNow(line.endedAt === null);
-  const words = callWords(line, nameOf, now);
+  const words = callWords(t, line, nameOf, now);
   const starter = callNameOf(line, nameOf)(line.startedBy);
   return (
     <li className="wd-act__item" data-activity="call" id={`call-${line.id}`}>

@@ -18,14 +18,16 @@ import { followersLine } from './callview-model';
 import { canFullscreenCall, leaveCallFullscreen, toggleCallFullscreen, useCallFullscreen } from './fullscreen';
 import { SignalBars } from './SignalBars';
 import { PushOffer } from '../notifications/PushOffer';
+import { Rich, useT } from '../i18n';
 
 function Face({ person, name }: { person: MediaPerson; name: string }) {
+  const t = useT('live');
   // The badge where the muted microphone goes: a weak connection (the signal bars, C-88) is the most important of the three, then sharing a
   // screen (F-041), then a muted microphone. A weak face is dimmed.
   return (
     <span className={`lv-face${person.speaking ? ' is-speaking' : ''}${person.weak ? ' is-weak' : ''}`} data-sharing={person.screen ? '' : undefined} data-quality={person.quality}>
       <Avatar name={name} id={person.userId} size="sm" tone={person.local ? 'me' : 'neutral'} />
-      {person.weak ? <span className="lv-face__muted lv-face__weak"><SignalBars size={9} label="Weak connection" /></span>
+      {person.weak ? <span className="lv-face__muted lv-face__weak"><SignalBars size={9} label={t('live.bar.weak')} /></span>
         : person.screen ? <span className="lv-face__muted lv-face__screen" aria-hidden="true"><Icon name="screen" size={9} /></span>
         : !person.mic ? <span className="lv-face__muted" aria-hidden="true"><Icon name="mic-off" size={9} /></span> : null}
     </span>
@@ -38,6 +40,7 @@ function Face({ person, name }: { person: MediaPerson; name: string }) {
  * One row of controls, and one quiet line for what someone shows; the rest is in “More”.
  */
 export function LiveBar() {
+  const t = useT('live');
   const live = useLive();
   const { presentable } = useLiveHere();
   const navigate = useNavigate();
@@ -66,20 +69,20 @@ export function LiveBar() {
   if (live.phase === 'idle' && live.invitation && !live.preview) {
     const invitation = live.invitation;
     return (
-      <section className="lv-bar lv-bar--invite" aria-label="Invitation to a call">
+      <section className="lv-bar lv-bar--invite" aria-label={t('live.bar.invitation')}>
         <div className="lv-row">
           <span className="lv-row__lead"><Avatar name={live.fullName(invitation.inviterId)} id={invitation.inviterId} size="sm" /></span>
           {invitation.anchor.context.type === 'space' ? (
-            <p className="lv-row__text"><b>{live.nameOf(invitation.inviterId)}</b> invited you to the call in <b>{invitation.anchor.label}</b>
-              <span className="lv-row__muted"> · you see and hear yourself first</span></p>
+            <p className="lv-row__text"><Rich area="live" k="live.bar.invitedSpace" values={{ who: live.nameOf(invitation.inviterId), place: invitation.anchor.label }}
+              components={[<b />, <b />, <span className="lv-row__muted" />]} /></p>
           ) : (
-            <p className="lv-row__text"><b>{live.nameOf(invitation.inviterId)}</b> invited you to a call on <b>“{invitation.anchor.label}”</b>
-              <span className="lv-row__muted"> · {KIND_WORD[invitation.anchor.context.type]}, you see and hear yourself first</span></p>
+            <p className="lv-row__text"><Rich area="live" k="live.bar.invitedOn" values={{ who: live.nameOf(invitation.inviterId), place: invitation.anchor.label, kind: invitation.anchor.context.type }}
+              components={[<b />, <b />, <span className="lv-row__muted" />]} /></p>
           )}
           <span className="lv-row__acts">
-            <Button variant="primary" onClick={() => void live.answerInvitation('join')}>Join</Button>
-            <Button variant="quiet" onClick={() => void live.answerInvitation('later')}>Later</Button>
-            <Button variant="quiet" icon="chat" onClick={() => void live.answerInvitation('text')}>Reply in text</Button>
+            <Button variant="primary" onClick={() => void live.answerInvitation('join')}>{t('live.entry.join')}</Button>
+            <Button variant="quiet" onClick={() => void live.answerInvitation('later')}>{t('live.bar.later')}</Button>
+            <Button variant="quiet" icon="chat" onClick={() => void live.answerInvitation('text')}>{t('live.bar.replyInText')}</Button>
           </span>
         </div>
         {/* Someone calls the person: the one offer to turn notifications on may come here too, under the same conditions as on Home (#1243, F-041). */}
@@ -90,11 +93,11 @@ export function LiveBar() {
 
   if (live.phase === 'ended' && live.notice) {
     return (
-      <section className="lv-bar lv-bar--ended" aria-label="Call">
+      <section className="lv-bar lv-bar--ended" aria-label={t('live.entry.call')}>
         <div className="lv-row" role="status">
           <span className="lv-row__lead"><Icon name="together" size={16} /></span>
           <p className="lv-row__text">{live.notice}</p>
-          <span className="lv-row__acts"><Button variant="quiet" onClick={live.dismissNotice}>Dismiss</Button></span>
+          <span className="lv-row__acts"><Button variant="quiet" onClick={live.dismissNotice}>{t('live.bar.dismiss')}</Button></span>
         </div>
       </section>
     );
@@ -104,11 +107,11 @@ export function LiveBar() {
   if ((live.phase === 'starting' || live.phase === 'joining') && live.anchor) {
     const connectingTo = live.anchor;
     return (
-      <section className="lv-bar" aria-label="Call">
+      <section className="lv-bar" aria-label={t('live.entry.call')}>
         <div className="lv-row">
-          <span className="lv-row__lead" role="status" aria-live="polite"><Spinner /><span className="lv-status">Connecting…</span></span>
+          <span className="lv-row__lead" role="status" aria-live="polite"><Spinner /><span className="lv-status">{t('live.bar.connecting')}</span></span>
           <button type="button" className="lv-where" onClick={() => navigate(anchorPath(connectingTo), { state: { liveFollow: true } })}
-            title={connectingTo.context.type === 'space' ? `Back to ${connectingTo.label}` : `Back to “${connectingTo.label}”`}>
+            title={t('live.bar.backTo', { kind: connectingTo.context.type === 'space' ? 'space' : 'other', label: connectingTo.label })}>
             <span className="lv-where__t">{callTitle(connectingTo)}</span>
             {connectingTo.context.type === 'space' ? null : <span className="lv-where__k">{KIND_WORD[connectingTo.context.type]}</span>}
           </button>
@@ -137,7 +140,7 @@ export function LiveBar() {
   const screenBig = live.stage.open && live.callMode === 'speaker' && screens.length > 0 && !pinnedPerson;
   const followingName = live.following ? live.nameOf(live.following) : null;
   const where = live.anchor;
-  const status = connecting ? 'Connecting…' : reconnecting ? 'Reconnecting…' : live.quiet ? 'Quiet' : 'Live';
+  const status = connecting ? t('live.bar.connecting') : reconnecting ? t('live.bar.reconnecting') : live.quiet ? t('live.bar.quiet') : t('live.bar.live');
 
   const showThis = async () => {
     if (!presentable || showBusy) return;
@@ -146,7 +149,7 @@ export function LiveBar() {
   };
 
   const faces = (
-    <span className="lv-faces lv-faces--room" aria-label={`In the call: ${namesLine(people.map((p) => p.userId), live.nameOf, live.meId)}`}>
+    <span className="lv-faces lv-faces--room" aria-label={t('live.bar.inTheCall', { names: namesLine(people.map((p) => p.userId), live.nameOf, live.meId) })}>
       {people.slice(0, phone ? 3 : 5).map((person) => <FaceSound key={person.userId} live={live} person={person}><Face person={person} name={live.fullName(person.userId)} /></FaceSound>)}
       {people.length > (phone ? 3 : 5) ? <span className="lv-face lv-face--more">+{people.length - (phone ? 3 : 5)}</span> : null}
     </span>
@@ -165,34 +168,34 @@ export function LiveBar() {
   const nobodyJoined = live.phase === 'in' && live.session?.createdBy === live.meId && !live.othersJoined && others.length === 0;
 
   return (
-    <section className={`lv-bar${live.quiet ? ' is-quiet' : ''}${reconnecting ? ' is-reconnecting' : ''}`} aria-label="Call">
+    <section className={`lv-bar${live.quiet ? ' is-quiet' : ''}${reconnecting ? ' is-reconnecting' : ''}`} aria-label={t('live.entry.call')}>
       <div className="lv-row">
         <span className="lv-row__lead" role="status" aria-live="polite">
           {connecting || reconnecting ? <Spinner /> : <LiveDot on={!live.quiet} />}
           <span className="lv-status">{status}</span>
         </span>
         <button type="button" className="lv-where" onClick={() => navigate(anchorPath(where), { state: { liveFollow: true } })}
-          title={where.context.type === 'space' ? `Back to ${where.label}` : `Back to “${where.label}”`}>
+          title={t('live.bar.backTo', { kind: where.context.type === 'space' ? 'space' : 'other', label: where.label })}>
           <span className="lv-where__t">{callTitle(where)}</span>
           {where.context.type === 'space' ? null : <span className="lv-where__k">{KIND_WORD[where.context.type]}</span>}
         </button>
         {!phone ? faces : null}
         <span className="lv-row__acts">
           {live.quiet ? (
-            <Button variant="secondary" icon="hearing" onClick={() => live.setQuiet(false)}>Return</Button>
+            <Button variant="secondary" icon="hearing" onClick={() => live.setQuiet(false)}>{t('live.bar.return')}</Button>
           ) : (
             <>
-              {soundBlocked ? <Button variant="secondary" icon="hearing" onClick={() => void live.startAudio()}>Turn on sound</Button> : null}
+              {soundBlocked ? <Button variant="secondary" icon="hearing" onClick={() => void live.startAudio()}>{t('live.bar.turnOnSound')}</Button> : null}
               {!phone && presentable ? (
                 <Button variant="quiet" icon="show" busy={showBusy} onClick={() => void showThis()} aria-disabled={live.phase !== 'in' || undefined}
-                  data-tip={`Show “${presentable.label}” to everyone here`}>Show this</Button>
+                  data-tip={t('live.bar.showTip', { label: presentable.label })}>{t('live.bar.showThis')}</Button>
               ) : null}
-              {!phone && canInvite ? <Button ref={inviteRef} variant="quiet" icon="plus" aria-haspopup="dialog" aria-expanded={inviteOpen} onClick={openInvite}>Invite someone</Button> : null}
+              {!phone && canInvite ? <Button ref={inviteRef} variant="quiet" icon="plus" aria-haspopup="dialog" aria-expanded={inviteOpen} onClick={openInvite}>{t('live.bar.invite')}</Button> : null}
               {landscapePhone && live.stage.open ? (
                 // Sideways, the call view has no bar of its own: its full screen and Back to work are in this row (C-87).
                 <>
-                  {screenBig && canFullscreenCall() ? <IconButton icon={fullscreen ? 'full-exit' : 'full'} label={fullscreen ? 'Exit full screen' : 'Full screen'} onClick={() => void toggleCallFullscreen()} /> : null}
-                  <Button variant="quiet" icon="chevron-left" onClick={live.closeStage}>Back to work</Button>
+                  {screenBig && canFullscreenCall() ? <IconButton icon={fullscreen ? 'full-exit' : 'full'} label={fullscreen ? t('live.bar.exitFullScreen') : t('live.bar.fullScreen')} onClick={() => void toggleCallFullscreen()} /> : null}
+                  <Button variant="quiet" icon="chevron-left" onClick={live.closeStage}>{t('live.entry.backToWork')}</Button>
                 </>
               ) : null}
               <MicControl live={live} />
@@ -200,8 +203,8 @@ export function LiveBar() {
               {!phone && canPublishScreen() ? <DeviceButton kind="screen" live={live} /> : null}
             </>
           )}
-          <IconButton ref={moreRef} icon="more" label="Call details and more" aria-expanded={moreOpen} aria-haspopup="dialog" onClick={() => { if (moreOpen) setMoreOpen(false); else openPanel(); }} />
-          <Button variant="danger" icon={phone ? undefined : 'leave'} className="lv-leave" onClick={() => void live.leave()}>Leave</Button>
+          <IconButton ref={moreRef} icon="more" label={t('live.bar.details')} aria-expanded={moreOpen} aria-haspopup="dialog" onClick={() => { if (moreOpen) setMoreOpen(false); else openPanel(); }} />
+          <Button variant="danger" icon={phone ? undefined : 'leave'} className="lv-leave" onClick={() => void live.leave()}>{t('live.bar.leave')}</Button>
         </span>
       </div>
 
@@ -210,14 +213,14 @@ export function LiveBar() {
         // Only for you, and in no other words (C-88, the founder's calls mockup): it goes by itself when the link recovers.
         <div className="lv-line lv-line--weak" role="status">
           <SignalBars size={14} />
-          <span className="lv-line__text"><b>Your connection is weak — video paused</b></span>
+          <span className="lv-line__text"><b>{t('live.bar.weakLine')}</b></span>
         </div>
       ) : null}
       {nobodyJoined && !live.quiet ? (
         <div className="lv-line" role="status">
           <Icon name="together" size={14} />
-          <span className="lv-line__text">Nobody joined</span>
-          {phone && canInvite ? <Button variant="quiet" aria-haspopup="dialog" onClick={openInvite}>Invite someone</Button> : null}
+          <span className="lv-line__text">{t('live.bar.nobodyJoined')}</span>
+          {phone && canInvite ? <Button variant="quiet" aria-haspopup="dialog" onClick={openInvite}>{t('live.bar.invite')}</Button> : null}
         </div>
       ) : null}
       {sharingScreen ? (
@@ -226,9 +229,9 @@ export function LiveBar() {
           {me?.screen ? <SentPreview video={me.screen} /> : <span className="lv-dot lv-dot--share" aria-hidden="true" />}
           {/* One sentence and Stop sharing (the founder's calls mockup, 2026-12-08): what everyone sees, and "with sound" only when
               its sound goes too. How the screen is sent is chosen in ⋯. */}
-          <span className="lv-line__text"><b>Everyone in the call sees {SURFACE_WORDS[media?.screenSurface ?? ''] ?? 'your screen'}</b>
-            {media?.screenSound ? <span className="lv-row__muted"> · with sound</span> : null}</span>
-          <Button variant="quiet" onClick={() => void live.setDevice('screen', false)}>Stop sharing</Button>
+          <span className="lv-line__text"><b>{t('live.bar.everyoneSees', { surface: media?.screenSurface && media.screenSurface in SURFACES ? media.screenSurface : 'other' })}</b>
+            {media?.screenSound ? <span className="lv-row__muted">{t('live.bar.withSound')}</span> : null}</span>
+          <Button variant="quiet" onClick={() => void live.setDevice('screen', false)}>{t('live.bar.stopSharing')}</Button>
         </div>
       ) : null}
       {screenRefused ? (
@@ -246,14 +249,14 @@ export function LiveBar() {
           <span className="lv-preview" aria-hidden="true" onClick={() => live.openStage(screens[0]?.key ?? null)}>
             <LiveVideo key={screens[0]!.key} video={screens[0]!} className="lv-preview__video" />
           </span>
-          <span className="lv-line__text"><b>{namesLine([...new Set(screens.map((p) => p.userId))], live.nameOf, live.meId)}</b> {new Set(screens.map((p) => p.userId)).size === 1 ? 'is' : 'are'} sharing a screen</span>
-          <Button variant="secondary" onClick={() => live.openStage(screens[0]?.key ?? null)}>View</Button>
+          <span className="lv-line__text"><Rich area="live" k="live.bar.isSharing" values={{ names: namesLine([...new Set(screens.map((p) => p.userId))], live.nameOf, live.meId), count: new Set(screens.map((p) => p.userId)).size }} components={[<b />]} /></span>
+          <Button variant="secondary" onClick={() => live.openStage(screens[0]?.key ?? null)}>{t('live.bar.view')}</Button>
         </div>
       ) : null}
       {live.screenStopped && !screens.some((screen) => screen.userId === live.screenStopped) ? (
         <div className="lv-line" role="status">
           <Icon name="screen" size={14} />
-          <span className="lv-line__text">{live.nameOf(live.screenStopped).split(' ')[0]} stopped sharing</span>
+          <span className="lv-line__text">{t('live.bar.stoppedSharing', { name: live.nameOf(live.screenStopped).split(' ')[0]! })}</span>
         </div>
       ) : null}
       {shown && (shown.fresh || live.following) ? (
@@ -262,49 +265,50 @@ export function LiveBar() {
       {followingName ? (
         <div className="lv-line" role="status">
           <Icon name="follow" size={14} />
-          <span className="lv-line__text">Following {followingName}: you move with what they show. Moving on your own stops it.</span>
+          <span className="lv-line__text">{t('live.bar.following', { name: followingName })}</span>
           {/* The followed person's Show line above carries Stop following (C-79; the calls mockup's row 7): this line only says what
               following does, so there is one Stop following. */}
           {shown && shown.presentation.createdBy === live.following && shown.fragment.path ? null
-            : <Button variant="quiet" onClick={() => live.follow(null)}>Stop following</Button>}
+            : <Button variant="quiet" onClick={() => live.follow(null)}>{t('live.bar.stopFollowing')}</Button>}
         </div>
       ) : null}
 
       {phone ? (
         // On a phone a new shared screen is offered, not opened (F-041): View or Not now.
-        <Sheet open={!!live.screenOffer} onClose={live.dismissScreenOffer} label="Shared screen" className="lv-sheet">
+        <Sheet open={!!live.screenOffer} onClose={live.dismissScreenOffer} label={t('live.bar.sharedScreen')} className="lv-sheet">
           {live.screenOffer ? (
             <div className="lv-offer">
               {/* The screen itself, small and live (#1665): the same picture the stage shows. */}
               {screens.find((screen) => screen.key === live.screenOffer!.key) ? (
                 <LiveVideo video={screens.find((screen) => screen.key === live.screenOffer!.key)!} className="lv-offer__video" aria-hidden="true" />
               ) : null}
-              <p className="lv-offer__text"><b>{live.nameOf(live.screenOffer.userId).split(' ')[0]}</b> is sharing a screen</p>
-              <Button variant="primary" onClick={() => live.openStage(live.screenOffer!.key)}>{`View ${live.nameOf(live.screenOffer.userId).split(' ')[0]}’s screen`}</Button>
-              <Button variant="quiet" onClick={live.dismissScreenOffer}>Not now</Button>
+              <p className="lv-offer__text"><Rich area="live" k="live.bar.offerSharing" values={{ name: live.nameOf(live.screenOffer.userId).split(' ')[0]! }} components={[<b />]} /></p>
+              <Button variant="primary" onClick={() => live.openStage(live.screenOffer!.key)}>{t('live.bar.viewScreen', { name: live.nameOf(live.screenOffer.userId).split(' ')[0]! })}</Button>
+              <Button variant="quiet" onClick={live.dismissScreenOffer}>{t('live.bar.notNow')}</Button>
             </div>
           ) : null}
         </Sheet>
       ) : null}
       {phone || moreAs === 'sheet' ? (
-        <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="Call details" className="lv-sheet">{panel}</Sheet>
+        <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label={t('live.bar.callDetails')} className="lv-sheet">{panel}</Sheet>
       ) : (
-        <Popover open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreRef} label="Call details" className="lv-pop--panel">{panel}</Popover>
+        <Popover open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreRef} label={t('live.bar.callDetails')} className="lv-pop--panel">{panel}</Popover>
       )}
       {phone || inviteAs === 'sheet' ? (
-        <Sheet open={inviteOpen} onClose={() => setInviteOpen(false)} label="Invite someone" className="lv-sheet lv-sheet--half">{invitePanel}</Sheet>
+        <Sheet open={inviteOpen} onClose={() => setInviteOpen(false)} label={t('live.bar.invite')} className="lv-sheet lv-sheet--half">{invitePanel}</Sheet>
       ) : (
-        <Popover open={inviteOpen} onClose={() => setInviteOpen(false)} anchorRef={inviteRef} label="Invite someone" className="lv-pop--panel">{invitePanel}</Popover>
+        <Popover open={inviteOpen} onClose={() => setInviteOpen(false)} anchorRef={inviteRef} label={t('live.bar.invite')} className="lv-pop--panel">{invitePanel}</Popover>
       )}
     </section>
   );
 }
 
-/** What the sharer picked, in their line (`displaySurface`); a browser that does not say gets "your screen". */
-const SURFACE_WORDS: Record<string, string> = { monitor: 'your entire screen', window: 'the window you chose', browser: 'the tab you chose' };
+/** What the sharer picked, in their line (`displaySurface`); a browser that does not say gets "your screen" (the message's `other`). */
+const SURFACES: Record<string, true> = { monitor: true, window: true, browser: true };
 
 /** A still of what your shared screen sends, taken again each second (#1665): a live picture of a whole screen would film itself. */
 function SentPreview({ video }: { video: VideoRef }) {
+  const t = useT('live');
   const canvas = useRef<HTMLCanvasElement>(null);
   const attach = useRef(video.attach);
   useEffect(() => { attach.current = video.attach; });
@@ -328,10 +332,11 @@ function SentPreview({ video }: { video: VideoRef }) {
     return () => { window.clearInterval(timer); detach(); element.srcObject = null; };
   // A track published again (the other screen mode) is drawn from then on.
   }, [video.key, video.trackSid]);
-  return <canvas ref={canvas} className="lv-preview lv-preview--sent" role="img" aria-label="What your screen sends" />;
+  return <canvas ref={canvas} className="lv-preview lv-preview--sent" role="img" aria-label={t('live.bar.sentLabel')} />;
 }
 
 function ShownLine({ live }: { live: LiveValue }) {
+  const t = useT('live');
   const shown = live.shown!;
   const mine = shown.presentation.createdBy === live.meId;
   const who = live.nameOf(shown.presentation.createdBy);
@@ -349,24 +354,24 @@ function ShownLine({ live }: { live: LiveValue }) {
     <div ref={ref} className="lv-line lv-line--shown" role="status" aria-live="polite">
       <Icon name="show" size={14} />
       <span className="lv-line__text">
-        You are showing <b>“{shown.fragment.label}”</b><span className="lv-row__muted"> · {shown.fragment.what}</span>
+        <Rich area="live" k="live.bar.youShowing" values={{ label: shown.fragment.label }} components={[<b />]} /><span className="lv-row__muted"> · {shown.fragment.what}</span>
         {followersText ? <span className="lv-row__muted lv-line__followers"> · {followersText}</span> : null}
       </span>
-      <span className="lv-line__acts"><Button variant="quiet" onClick={() => void live.stopShowing()}>Stop showing</Button></span>
+      <span className="lv-line__acts"><Button variant="quiet" onClick={() => void live.stopShowing()}>{t('live.bar.stopShowing')}</Button></span>
     </div>
   );
   return (
     <div ref={ref} className="lv-line lv-line--shown" role="status" aria-live="polite">
       <Icon name="show" size={14} />
       <span className="lv-line__text">
-        {`${who} is showing `}<b>“{shown.fragment.label}”</b><span className="lv-row__muted"> · {shown.fragment.what}</span>
+        <Rich area="live" k="live.bar.isShowing" values={{ who, label: shown.fragment.label }} components={[<b />]} /><span className="lv-row__muted"> · {shown.fragment.what}</span>
       </span>
       {shown.fragment.path ? (
         <span className="lv-line__acts">
-          <Button variant="secondary" onClick={() => live.view(shown)}>View</Button>
+          <Button variant="secondary" onClick={() => live.view(shown)}>{t('live.bar.view')}</Button>
           {following
-            ? <Button variant="quiet" onClick={() => live.follow(null)}>Stop following</Button>
-            : <Button variant="quiet" icon="follow" onClick={() => live.follow(shown.presentation.createdBy)}>Follow {who.split(' ')[0]}</Button>}
+            ? <Button variant="quiet" onClick={() => live.follow(null)}>{t('live.bar.stopFollowing')}</Button>
+            : <Button variant="quiet" icon="follow" onClick={() => live.follow(shown.presentation.createdBy)}>{t('live.bar.follow', { name: who.split(' ')[0]! })}</Button>}
         </span>
       ) : null}
     </div>
