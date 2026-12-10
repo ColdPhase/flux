@@ -127,6 +127,19 @@ describe('the order of tasks in a column', () => {
     assert.equal((await placeIt(task, { edge: 'top' }, outsider)).status, 404);
   });
 
+  test('a column that gets many tasks on top (a Done column fills one completion at a time) never outgrows the key check', async () => {
+    const first = await create('Top 0', { status: 'done' });
+    // 400 tasks put on top one after another: before the trigger renumbered a long key, the 345th failed the 64-character check.
+    for (let i = 1; i <= 400; i += 1) {
+      await pool.query(`INSERT INTO project_work_items (id, workspace_id, project_id, title, status, created_by_kind, created_by_id)
+        SELECT gen_random_uuid(), workspace_id, project_id, $2, 'done', created_by_kind, created_by_id FROM project_work_items WHERE id = $1`, [first.id, `Top ${i}`]);
+    }
+    const rows = await keys('done');
+    assert.ok(rows.length >= 401);
+    assert.ok(rows.every((row) => row.order_key.length <= 25), 'a long key was renumbered by the trigger');
+    assert.deepEqual(rows.filter((row) => row.title.startsWith('Top ')).map((row) => row.title), Array.from({ length: 401 }, (_, i) => `Top ${400 - i}`), 'the newest is on top, in the order made');
+  });
+
   test('every task of a database has a place: the key is never empty, never ends in zero, and the status trigger leaves a drag\'s own key alone', async () => {
     const rows = (await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE order_key = '' OR order_key ~ '0$' OR order_key !~ '^[0-9A-Za-z]{1,64}$'`)).rows[0] as { n: number };
     assert.equal(rows.n, 0);

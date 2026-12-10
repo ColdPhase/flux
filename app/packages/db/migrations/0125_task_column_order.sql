@@ -10,7 +10,7 @@
 --    nothing is deleted and no other column changes.
 -- 2. A task made, and a task whose status changes, goes to the TOP of its column: a trigger takes the key from the column's first one. Every path that makes or
 --    changes a task (a person, an agent, a GitHub rule, an Undo) gets it without knowing about the order; a change that names its own key (a drag) keeps it.
--- 3. `flux_compact_order_keys` renumbers one column evenly in its present order. The application calls it when a key has grown long (a gap that was halved many
+-- 3. `flux_compact_order_keys` renumbers one column evenly in its present order. The application and the top trigger call it when a key has grown long (a gap that was halved many
 --    times) or two neighbours have the same key; it takes the same advisory lock as a drag.
 --
 -- It waits at most 5 s for a table's lock (C-68 (4)): API and worker are stopped during an upgrade, so a wait means another session holds it.
@@ -69,6 +69,8 @@ CREATE INDEX project_work_items_order_idx ON public.project_work_items (project_
 CREATE FUNCTION public.flux_task_order_top() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
+DECLARE
+  top text;
 BEGIN
   IF TG_OP = 'UPDATE' AND (NEW.status = OLD.status OR NEW.order_key IS DISTINCT FROM OLD.order_key) THEN
     RETURN NEW;
@@ -76,8 +78,17 @@ BEGIN
   IF TG_OP = 'INSERT' AND NEW.order_key IS NOT NULL THEN
     RETURN NEW;
   END IF;
-  NEW.order_key := public.flux_order_key_between(NULL, (SELECT min(order_key COLLATE "C") FROM public.project_work_items
+  top := public.flux_order_key_between(NULL, (SELECT min(order_key COLLATE "C") FROM public.project_work_items
     WHERE project_id = NEW.project_id AND status = NEW.status AND id <> NEW.id));
+  -- A key before the first one is a character longer every ~6 tasks put on top (a column of finished tasks gets one on every completion): at 24 characters the
+  -- column is renumbered under the space's order lock (the same as a drag takes, `task-order.ts`), so a key never reaches the 64 of the check.
+  IF length(top) > 24 THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('flux.task-order:' || NEW.project_id::text, 0));
+    PERFORM public.flux_compact_order_keys(NEW.project_id, NEW.status);
+    top := public.flux_order_key_between(NULL, (SELECT min(order_key COLLATE "C") FROM public.project_work_items
+      WHERE project_id = NEW.project_id AND status = NEW.status AND id <> NEW.id));
+  END IF;
+  NEW.order_key := top;
   RETURN NEW;
 END;
 $$;
