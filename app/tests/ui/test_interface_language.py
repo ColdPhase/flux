@@ -40,8 +40,10 @@ class InterfaceLanguage(unittest.TestCase):
         cls.pw.stop()
 
     def api(self, page: Page, method: str, path: str, body: dict | None = None, status: int = 200) -> dict:
-        response = page.request.fetch(f"{ORIGIN}{path}", method=method, headers={"origin": ORIGIN, "content-type": "application/json", "idempotency-key": str(uuid.uuid4())},
-                                      data=json.dumps(body) if body is not None else None)
+        headers = {"origin": ORIGIN, "idempotency-key": str(uuid.uuid4())}
+        if body is not None:
+            headers["content-type"] = "application/json"
+        response = page.request.fetch(f"{ORIGIN}{path}", method=method, headers=headers, data=json.dumps(body) if body is not None else None)
         self.assertEqual(response.status, status, response.text())
         return json.loads(response.text()) if response.text() else {}
 
