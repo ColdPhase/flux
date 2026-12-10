@@ -5,27 +5,26 @@ import { Button, Icon, SearchField, useToast } from '../ui';
 import { MoreMenu, type MoreItem } from '../app/HeaderParts';
 import { awaitField } from '../ui/keys';
 import { focusOnOpen } from '../ui/focusField';
+import { Rich, formatNumber, useT, type T } from '../i18n';
 import { getCompanyLanguages, problemText, setCompanyLanguages } from './api';
 
-/** A pack's size as Settings says it: "0.5 MB", "12 MB". */
-export const megabytes = (bytes: number) => `${bytes < 9_950_000 ? (bytes / 1_000_000).toFixed(1) : Math.round(bytes / 1_000_000)} MB`;
+/** A pack's size as Settings says it: "0.5 MB", "12 MB" (the number in the language in use). */
+const ONE_DECIMAL: Intl.NumberFormatOptions = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+export const megabytes = (bytes: number) => `${bytes < 9_950_000 ? formatNumber(bytes / 1_000_000, ONE_DECIMAL) : formatNumber(Math.round(bytes / 1_000_000))} MB`;
 
 /** What a chosen language gives, after its English name (README Settings › Company › Languages). */
-function stateLine(language: CompanyLanguage, rereading: number) {
-  const search = language.wordForms ? 'Ready' : 'Ready · search without word forms';
+function stateLine(t: T, language: CompanyLanguage, rereading: number) {
   switch (language.scans) {
-    case 'downloading': return `Downloading… ${megabytes(language.packBytes)}${rereading ? `, then reading ${rereading} earlier ${rereading === 1 ? 'picture' : 'pictures'} in the background` : ''}`;
-    case 'waiting': return `Waiting to download ${megabytes(language.packBytes)}`;
+    case 'downloading': return t('people.lang.downloading', { size: megabytes(language.packBytes), rereading });
+    case 'waiting': return t('people.lang.waitingDownload', { size: megabytes(language.packBytes) });
     case 'failed': return null;
-    default: return search;
+    default: return t('people.lang.ready', { wordForms: language.wordForms ? 'yes' : 'no' });
   }
 }
 
 /** What adding a language would give: search's word forms, and OCR's pack (in Flux already, or a download of its size). */
-function optionLine(option: LanguageOption, scansOn: boolean) {
-  const search = option.wordForms ? 'Search: word forms' : 'Search: basic (no word forms)';
-  if (!scansOn) return search;
-  return `${search} · Text in scans: ${option.packShipped ? 'ready' : `download ${megabytes(option.packBytes)}`}`;
+function optionLine(t: T, option: LanguageOption, scansOn: boolean) {
+  return t('people.lang.option', { wordForms: option.wordForms ? 'yes' : 'no', scansOn: scansOn ? 'yes' : 'no', packShipped: option.packShipped ? 'yes' : 'no', size: megabytes(option.packBytes) });
 }
 
 /**
@@ -33,6 +32,7 @@ function optionLine(option: LanguageOption, scansOn: boolean) {
  * Search and OCR follow in the background, and this card says how far they are, asking again every few seconds until they are done.
  */
 export function CompanyLanguagesSection({ workspaceId, workspaceName }: { workspaceId: string; workspaceName: string }) {
+  const t = useT('people');
   const [view, setView] = useState<CompanyLanguages | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -84,7 +84,7 @@ export function CompanyLanguagesSection({ workspaceId, workspaceName }: { worksp
     next.splice(at, 1);
     next.splice(at + step, 0, language.code);
     if (!(await save(next))) return;
-    setSaid(`${language.native}, moved to position ${at + step + 1} of ${next.length}`);
+    setSaid(t('people.lang.movedTo', { language: language.native, position: at + step + 1, total: next.length }));
     part(`[data-language="${CSS.escape(language.code)}"] .lang__more`)?.focus({ preventScroll: true });
   };
   const remove = async (language: CompanyLanguage) => {
@@ -92,11 +92,11 @@ export function CompanyLanguagesSection({ workspaceId, workspaceName }: { worksp
     if (!(await save(codes.filter((code) => code !== language.code)))) return;
     setSaid('');
     requestAnimationFrame(() => (part('.lang__more') ?? part('.lang__add'))?.focus({ preventScroll: true }));
-    toast({ message: `${language.native} removed`, tone: 'success', action: { label: 'Undo', key: 'Z', onClick: () => void save(was) } });
+    toast({ message: t('people.lang.removed', { language: language.native }), tone: 'success', action: { label: t('people.lang.undo'), key: 'Z', onClick: () => void save(was) } });
   };
   const add = async (option: LanguageOption) => {
     if (!(await save([...codes, option.code]))) return;
-    setSaid(`${option.native} added.`);
+    setSaid(t('people.lang.added', { language: option.native }));
     setFilter('');
     requestAnimationFrame(() => part('.lang__form input')?.focus({ preventScroll: true }));
   };
@@ -108,75 +108,75 @@ export function CompanyLanguagesSection({ workspaceId, workspaceName }: { worksp
 
   return (
     <section className="details__sec lang" aria-labelledby={headingId} data-company-languages={workspaceId}>
-      <h4 id={headingId}>Languages</h4>
-      <p className="sset-note sset-note--sub lang__lead">The languages your team works in. Search understands their word forms, and text in scans and photos is read in them.
-        Agents write in the first one when nothing else says which.</p>
-      <ul className="people__list sset-card lang__list" aria-label="The company’s languages">
+      <h4 id={headingId}>{t('people.lang.title')}</h4>
+      <p className="sset-note sset-note--sub lang__lead">{t('people.lang.lead')}</p>
+      <ul className="people__list sset-card lang__list" aria-label={t('people.lang.list')}>
         {view.languages.map((language, at) => {
           const items: MoreItem[] = view.canChange ? [
-            ...(at > 0 ? [{ label: 'Move up', icon: 'chevron-up' as const, run: () => void move(language, -1) }] : []),
-            ...(at < codes.length - 1 ? [{ label: 'Move down', icon: 'chevron-down' as const, run: () => void move(language, 1) }] : []),
-            ...(codes.length > 1 ? [{ label: 'Remove', icon: 'trash' as const, run: () => void remove(language) }] : []),
+            ...(at > 0 ? [{ label: t('people.lang.moveUp'), icon: 'chevron-up' as const, run: () => void move(language, -1) }] : []),
+            ...(at < codes.length - 1 ? [{ label: t('people.lang.moveDown'), icon: 'chevron-down' as const, run: () => void move(language, 1) }] : []),
+            ...(codes.length > 1 ? [{ label: t('people.lang.remove'), icon: 'trash' as const, run: () => void remove(language) }] : []),
           ] : [];
-          const line = stateLine(language, view.rereading);
+          const line = stateLine(t, language, view.rereading);
           return (
             <li className="people__item" key={language.code} data-language={language.code} data-scans={language.scans}>
               <div className="people__row lang__row">
                 <Icon name="check" size={14} className="lang__check" />
                 <span className="people__who" lang={language.code}>
                   <b>{language.native}</b>
-                  <span lang="en">{language.name}{at === 0 ? ' · Default' : ''}{line ? ` · ${line}` : null}
-                    {language.scans === 'failed' ? <> · Text in scans couldn’t be downloaded{language.error ? ` (${language.error})` : ''}. Without internet:{' '}
-                      <code>./flux ocr-language add {language.pack} &lt;file&gt;</code>, the file from <span className="lang__url">{language.packUrl}</span></> : null}</span>
+                  <span>
+                    <Rich area="people" k="people.lang.row" values={{ name: language.name, isDefault: at === 0 ? 'yes' : 'no', hasLine: line ? 'yes' : 'no', line: line ?? '' }} components={[<span lang="en" />]} />
+                    {language.scans === 'failed' ? <Rich area="people" k="people.lang.packFailed" values={{ hasError: language.error ? 'yes' : 'no', error: language.error ?? '', command: `./flux ocr-language add ${language.pack} <file>`, url: language.packUrl ?? '' }}
+                      components={[<code />, <span className="lang__url" />]} /> : null}</span>
                 </span>
-                {items.length ? <MoreMenu label={`More for ${language.native}`} size={14} className="lang__more" items={items} /> : null}
+                {items.length ? <MoreMenu label={t('people.lang.more', { language: language.native })} size={14} className="lang__more" items={items} /> : null}
               </div>
             </li>
           );
         })}
       </ul>
       <p className="ui-vh" role="status" aria-live="polite">{said}</p>
-      {!view.scansOn ? <p className="sset-note lang__note">Text in scans and photos isn’t read on this server.</p> : null}
-      {view.scansOn && view.rereading > 0 && !downloading ? <p className="sset-note lang__note">Reading {view.rereading} earlier {view.rereading === 1 ? 'picture' : 'pictures'} in the background.</p> : null}
-      {view.search.rebuilding ? <p className="sset-note lang__note" data-search-rebuilding="">Search is learning the new languages{percent !== null ? `: ${percent} %` : ''}. It answers as before until then.</p> : null}
+      {!view.scansOn ? <p className="sset-note lang__note">{t('people.lang.noScans')}</p> : null}
+      {view.scansOn && view.rereading > 0 && !downloading ? <p className="sset-note lang__note">{t('people.lang.rereading', { count: view.rereading })}</p> : null}
+      {view.search.rebuilding ? <p className="sset-note lang__note" data-search-rebuilding="">{t('people.lang.learning', { hasPercent: percent !== null ? 'yes' : 'no', percent: percent ?? 0 })}</p> : null}
       {view.search.failed || (failedPack && view.canChange) ? (
         <>
-          {view.search.failed ? <p className="sset-note lang__note">Search couldn’t learn the new languages ({view.search.failed}). It answers with the ones it had.</p> : null}
-          {view.canChange ? <div className="sset-lead lang__actions"><Button variant="quiet" size="sm" busy={busy} onClick={() => void save(codes)}>Try again</Button></div> : null}
+          {view.search.failed ? <p className="sset-note lang__note">{t('people.lang.learnFailed', { error: view.search.failed })}</p> : null}
+          {view.canChange ? <div className="sset-lead lang__actions"><Button variant="quiet" size="sm" busy={busy} onClick={() => void save(codes)}>{t('people.lang.tryAgain')}</Button></div> : null}
         </>
       ) : null}
-      {view.canChange ? (full ? <p className="sset-note lang__note">Six languages at most. Remove one to add another.</p> : (
+      {view.canChange ? (full ? <p className="sset-note lang__note">{t('people.lang.full')}</p> : (
         <>
           <div className="sset-lead lang__actions">
             <Button ref={addRef} variant="quiet" icon="plus" className="lang__add" aria-expanded={adding}
-              onClick={() => { if (adding) { closeAdding(); return; } if (!window.matchMedia('(hover: none)').matches) awaitField(); setAdding(true); }}>Add a language</Button>
+              onClick={() => { if (adding) { closeAdding(); return; } if (!window.matchMedia('(hover: none)').matches) awaitField(); setAdding(true); }}>{t('people.lang.add')}</Button>
           </div>
           {adding ? (
-            <div className="sset-card lang__form" role="group" aria-label="Add a language" ref={formRef}
+            <div className="sset-card lang__form" role="group" aria-label={t('people.lang.add')} ref={formRef}
               onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeAdding(); } }}>
-              <SearchField className="ui-input lang__filter" phoneIcon aria-label="Search languages" placeholder="Search languages" value={filter} onValue={setFilter}
+              <SearchField className="ui-input lang__filter" phoneIcon aria-label={t('people.lang.search')} placeholder={t('people.lang.search')} value={filter} onValue={setFilter}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
                   event.preventDefault();
                   if (options.length === 1 && !busy) void add(options[0]!);
                 }} />
-              <ul className="people__list lang__options" aria-label="Languages to add">
+              <ul className="people__list lang__options" aria-label={t('people.lang.toAdd')}>
                 {options.slice(0, 8).map((option) => (
                   <li className="people__item" key={option.code} data-option={option.code}>
                     <div className="people__row lang__row">
-                      <span className="people__who" lang={option.code}><b>{option.native}</b><span lang="en">{option.name} · {optionLine(option, view.scansOn)}</span></span>
-                      <Button variant="secondary" size="sm" disabled={busy} aria-label={`Add ${option.name}`} onClick={() => void add(option)}>Add</Button>
+                      <span className="people__who" lang={option.code}><b>{option.native}</b><span><span lang="en">{option.name}</span> · {optionLine(t, option, view.scansOn)}</span></span>
+                      <Button variant="secondary" size="sm" disabled={busy} aria-label={t('people.lang.addNamed', { name: option.name })} onClick={() => void add(option)}>{t('people.lang.addButton')}</Button>
                     </div>
                   </li>
                 ))}
               </ul>
-              {!options.length ? <p className="sset-note lang__none">No language matches. Flux reads the languages written with spaces between words.</p> : null}
-              {options.length > 8 ? <p className="sset-note lang__none">{options.length - 8} more: type to find them.</p> : null}
-              <div className="sset-lead"><Button variant="quiet" className="lang__close" onClick={closeAdding}>Close</Button></div>
+              {!options.length ? <p className="sset-note lang__none">{t('people.lang.noMatch')}</p> : null}
+              {options.length > 8 ? <p className="sset-note lang__none">{t('people.lang.moreHidden', { count: options.length - 8 })}</p> : null}
+              <div className="sset-lead"><Button variant="quiet" className="lang__close" onClick={closeAdding}>{t('people.lang.close')}</Button></div>
             </div>
           ) : null}
         </>
-      )) : <p className="sset-note lang__note">Only the owner changes the languages.</p>}
+      )) : <p className="sset-note lang__note">{t('people.lang.ownerOnly')}</p>}
     </section>
   );
 }

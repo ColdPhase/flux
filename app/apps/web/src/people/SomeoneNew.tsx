@@ -3,6 +3,7 @@ import type { WorkspaceInvite, WorkspaceMember } from '@flux/contracts';
 import { Button, Icon, Input } from '../ui';
 import { attemptKeys, createInvite, problemText, revokeInvite } from './api';
 import { youLabel } from '../docs/format';
+import { formatDate, useT } from '../i18n';
 import './people.css';
 import './space.css';
 
@@ -14,7 +15,9 @@ async function copyText(text: string): Promise<boolean> {
 
 /** Enter in a link's read-only field does nothing: in New space it would submit the window (personas-36: it created the space early). */
 const keepWindow = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') event.preventDefault(); };
-const until = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const UNTIL = { day: 'numeric', month: 'short' } as const;
+/** How long a link made here works (days), also the number its messages say. */
+const INVITE_DAYS = 7;
 
 /**
  * "Someone new?" under the company's people in Add people (founder decisions 2026-11-13, #1438, and 2026-11-14, #1424): one component for
@@ -35,6 +38,7 @@ export function SomeoneNew({ workspaceId, spaceId, spaceName, companyName, membe
   /** The parent lists the links (Space settings' `SpaceLinks`): this row then shows none of its own. */
   listed?: boolean;
 }) {
+  const t = useT('people');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -51,23 +55,22 @@ export function SomeoneNew({ workspaceId, spaceId, spaceName, companyName, membe
     if (busy) return;
     const address = email.trim().toLowerCase();
     setStatus(''); setProblem('');
-    if (!EMAIL.test(address)) { setProblem('Enter their email address.'); toField(); return; }
+    if (!EMAIL.test(address)) { setProblem(t('people.new.enterEmail')); toField(); return; }
     const known = members.find((member) => member.email.toLowerCase() === address);
     if (known) {
-      if (known.userId === meId || inSpace(known.userId)) setProblem(`${known.userId === meId ? 'You are' : `${known.name} is`} already in ${spaceName}.`);
-      else { onTick(known.userId); setEmail(''); setStatus(`${known.name} is in ${companyName}: ticked above.`); }
+      if (known.userId === meId || inSpace(known.userId)) setProblem(t('people.new.alreadyIn', { self: known.userId === meId ? 'yes' : 'no', name: known.name, space: spaceName }));
+      else { onTick(known.userId); setEmail(''); setStatus(t('people.new.ticked', { name: known.name, company: companyName })); }
       toField();
       return;
     }
     setBusy(true);
     try {
-      const made = await createInvite(workspaceId, { role: 'member', email: address, expiresInDays: 7, spaceId }, keys.current.for(`space:${spaceId ?? 'new'}:${address}`));
+      const made = await createInvite(workspaceId, { role: 'member', email: address, expiresInDays: INVITE_DAYS, spaceId }, keys.current.for(`space:${spaceId ?? 'new'}:${address}`));
       keys.current.done();
       setOwn((list) => [...list, made]); setEmail('');
       onMade?.(made);
       // One sentence says what happened and what to do (#1424, persona B-4): the link's field has no second hint.
-      setStatus(await copyText(made.link) ? 'Invite link created and copied. It works once, for 7 days: paste it into your message to them.'
-        : 'Invite link created. Copy it and paste it into your message to them. It works once, for 7 days.');
+      setStatus(await copyText(made.link) ? t('people.new.createdCopied', { days: INVITE_DAYS }) : t('people.new.created', { days: INVITE_DAYS }));
     } catch (error) {
       setProblem(problemText(error, { workspace: companyName, email: address }));
     } finally { setBusy(false); requestAnimationFrame(toField); }
@@ -75,20 +78,20 @@ export function SomeoneNew({ workspaceId, spaceId, spaceName, companyName, membe
   return (
     <div className="spset__new" data-someone-new="">
       {/* Not a <form>: New space is one already, and a form inside a form would also submit the window (Enter included). */}
-      <div className="spset__newform" role="form" aria-label="Invite someone new">
-        <Input ref={fieldRef} id="spset-new-email" label="Someone new?" type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@example.com" value={email}
+      <div className="spset__newform" role="form" aria-label={t('people.new.form')}>
+        <Input ref={fieldRef} id="spset-new-email" label={t('people.new.label')} type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder={t('people.new.placeholder')} value={email}
           aria-invalid={problem ? true : undefined} aria-describedby={problem || fresh ? undefined : 'spset-new-hint'} onChange={(event) => { setEmail(event.target.value); if (problem) setProblem(''); }}
           onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void invite(event); }} />
-        <Button variant="secondary" busy={busy} onClick={(event) => void invite(event)}>Invite</Button>
+        <Button variant="secondary" busy={busy} onClick={(event) => void invite(event)}>{t('people.new.invite')}</Button>
       </div>
       {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p>
-        : fresh ? null : <p className="people__hint" id="spset-new-hint">They join {companyName} and {spaceName} with the link.</p>}
+        : fresh ? null : <p className="people__hint" id="spset-new-hint">{t('people.new.hint', { company: companyName, space: spaceName })}</p>}
       {made.map((invite, at) => (
-        <div key={invite.id} className="people__link" role="group" aria-label="New invite link">
-          <Input id={`spset-new-link-${at}`} label={`Link for ${invite.email ?? 'anyone'}`} readOnly value={invite.link}
+        <div key={invite.id} className="people__link" role="group" aria-label={t('people.new.linkGroup')}>
+          <Input id={`spset-new-link-${at}`} label={t('people.new.linkFor', { has: invite.email ? 'yes' : 'no', email: invite.email ?? '' })} readOnly value={invite.link}
             onFocus={(event) => event.currentTarget.select()} onKeyDown={keepWindow} />
-          <div className="details__actions"><Button variant="secondary" aria-label={`Copy link for ${invite.email ?? 'anyone'}`}
-            onClick={() => void copyText(invite.link).then((ok) => setStatus(ok ? 'Link copied.' : 'Copying isn’t allowed here. Select the link and copy it.'))}><Icon name="copy" size={14} />Copy link</Button></div>
+          <div className="details__actions"><Button variant="secondary" aria-label={t('people.new.copyFor', { has: invite.email ? 'yes' : 'no', email: invite.email ?? '' })}
+            onClick={() => void copyText(invite.link).then((ok) => setStatus(ok ? t('people.new.copied') : t('people.new.copyBlocked')))}><Icon name="copy" size={14} />{t('people.new.copyLink')}</Button></div>
         </div>
       ))}
       <p className="people__invite-status" role="status">{status ? <><Icon name="check" size={13} />{status}</> : null}</p>
@@ -113,39 +116,40 @@ export function InviteLinkList({ headingId, links, meta, shown, linkId, linkRef,
   shown: (invite: WorkspaceInvite) => boolean; linkId: (invite: WorkspaceInvite) => string; linkRef?: RefObject<HTMLInputElement | null>;
   canRevoke?: (invite: WorkspaceInvite) => boolean; onCopy: (invite: WorkspaceInvite) => void; onRevoke: (invite: WorkspaceInvite) => void;
 }) {
+  const t = useT('people');
   const [revoking, setRevoking] = useState<string | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
-  const who = (invite: WorkspaceInvite) => invite.email ?? 'Anyone with the link';
+  const who = (invite: WorkspaceInvite) => invite.email ?? t('people.new.anyone');
   useEffect(() => { if (revoking) askRef.current?.querySelector<HTMLButtonElement>('button:last-child')?.focus(); }, [revoking]);
   const keep = (invite: WorkspaceInvite) => { setRevoking(null); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-invite="${CSS.escape(invite.id)}"] [data-revoke]`)?.focus()); };
   return (
     <>
-      <h4 id={headingId}>Waiting to be used <span className="people__count">{links.length}</span></h4>
-      <ul className="people__list sset-card people__waiting" aria-label={`Waiting to be used · ${links.length}`}>
+      <h4 id={headingId}>{t('people.new.waiting')} <span className="people__count">{links.length}</span></h4>
+      <ul className="people__list sset-card people__waiting" aria-label={t('people.new.waitingCount', { count: links.length })}>
         {links.map((invite) => (
           <li className="people__item" key={invite.id} data-invite={invite.id}>
             <div className="people__row">
               <span className="people__who"><b>{who(invite)}</b><span>{meta(invite)}</span></span>
               <span className="people__acts">
-                <Button variant="quiet" size="sm" className="people__act" onClick={() => onCopy(invite)}>Copy link<span className="ui-vh"> for {who(invite)}</span></Button>
+                <Button variant="quiet" size="sm" className="people__act" onClick={() => onCopy(invite)}>{t('people.new.copyLink')}<span className="ui-vh"> {t('people.new.forWho', { who: who(invite) })}</span></Button>
                 {canRevoke(invite) ? <Button variant="quiet" size="sm" className="people__act" data-revoke="" aria-expanded={revoking === invite.id}
-                  onClick={() => setRevoking(revoking === invite.id ? null : invite.id)}>Revoke<span className="ui-vh"> link for {who(invite)}</span></Button> : null}
+                  onClick={() => setRevoking(revoking === invite.id ? null : invite.id)}>{t('people.new.revoke')}<span className="ui-vh"> {t('people.new.linkForWho', { who: who(invite) })}</span></Button> : null}
               </span>
             </div>
             {shown(invite) ? (
-              <div className="people__link" role="group" aria-label="New invite link">
-                <Input ref={linkRef} id={linkId(invite)} label={`Link for ${invite.email ?? 'anyone'}`} readOnly value={invite.link} onFocus={(event) => event.currentTarget.select()} onKeyDown={keepWindow} />
+              <div className="people__link" role="group" aria-label={t('people.new.linkGroup')}>
+                <Input ref={linkRef} id={linkId(invite)} label={t('people.new.linkFor', { has: invite.email ? 'yes' : 'no', email: invite.email ?? '' })} readOnly value={invite.link} onFocus={(event) => event.currentTarget.select()} onKeyDown={keepWindow} />
               </div>
             ) : null}
             {note?.about === invite.id ? note.line : null}
             {/* A revoked link can't come back, so Revoke asks once, in place (#763 FT-13). */}
             {revoking === invite.id ? (
-              <div className="people__edit" role="group" aria-label={`Revoke link for ${who(invite)}`} ref={askRef}
+              <div className="people__edit" role="group" aria-label={t('people.new.revokeFor', { who: who(invite) })} ref={askRef}
                 onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); keep(invite); } }}>
-                <p className="access__preview">The link stops working at once and can’t be restored. You can make a new one.</p>
+                <p className="access__preview">{t('people.new.revokeNote')}</p>
                 <div className="details__actions">
-                  <Button variant="danger" onClick={() => { setRevoking(null); onRevoke(invite); }}>Revoke link</Button>
-                  <Button variant="secondary" onClick={() => keep(invite)}>Keep it</Button>
+                  <Button variant="danger" onClick={() => { setRevoking(null); onRevoke(invite); }}>{t('people.new.revokeLink')}</Button>
+                  <Button variant="secondary" onClick={() => keep(invite)}>{t('people.new.keepIt')}</Button>
                 </div>
               </div>
             ) : null}
@@ -164,6 +168,7 @@ export function InviteLinkList({ headingId, links, meta, shown, linkId, linkRef,
 export function SpaceLinks({ workspaceId, companyName, links, fresh, meId, onRevoked }: {
   workspaceId: string; companyName: string; links: WorkspaceInvite[]; fresh: string | null; meId: string; onRevoked: (id: string) => void;
 }) {
+  const t = useT('people');
   // What was said and which link it is about (null: about none listed, as a revoked one): drawn in that link's row (round 15).
   const [said, setSaid] = useState<{ text: string; about: string | null }>({ text: '', about: null });
   const setStatus = (text: string, about: string | null = null) => setSaid({ text, about });
@@ -172,7 +177,7 @@ export function SpaceLinks({ workspaceId, companyName, links, fresh, meId, onRev
   const [shown, setShown] = useState<string | null>(null);
   async function copy(invite: WorkspaceInvite) {
     const copied = await copyText(invite.link);
-    setStatus(copied ? 'Link copied.' : 'Copying isn’t allowed here. Select the link and copy it.', invite.id);
+    setStatus(copied ? t('people.new.copied') : t('people.new.copyBlocked'), invite.id);
     // Where the browser refuses, the link is shown in its row to be selected by hand.
     if (!copied) setShown(invite.id);
   }
@@ -180,7 +185,7 @@ export function SpaceLinks({ workspaceId, companyName, links, fresh, meId, onRev
     setProblem(''); setStatus('');
     try {
       await revokeInvite(workspaceId, invite.id);
-      setStatus('Invite link revoked. It no longer works.');
+      setStatus(t('people.new.revoked'));
       onRevoked(invite.id);
     } catch (error) {
       setProblem(problemText(error, { workspace: companyName }));
@@ -191,7 +196,7 @@ export function SpaceLinks({ workspaceId, companyName, links, fresh, meId, onRev
   return (
     <section className="details__sec spset__links" aria-labelledby="spset-links-h" data-space-links="">
       <InviteLinkList headingId="spset-links-h" links={links} shown={(invite) => fresh === invite.id || shown === invite.id} linkId={(invite) => `spset-link-${invite.id}`}
-        meta={(invite) => `Member · until ${until.format(new Date(invite.expiresAt))} · by ${youLabel(invite.createdBy.name, invite.createdBy.id === meId)}`}
+        meta={(invite) => t('people.new.meta', { date: formatDate(invite.expiresAt, UNTIL), who: youLabel(invite.createdBy.name, invite.createdBy.id === meId) })}
         onCopy={(invite) => void copy(invite)} onRevoke={(invite) => void revoke(invite)}
         note={said.about && said.text ? { about: said.about, line: <p className="people__invite-status" role="status"><Icon name="check" size={13} />{said.text}</p> } : null} />
       {statusLine}
