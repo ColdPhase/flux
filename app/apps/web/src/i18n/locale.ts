@@ -52,10 +52,13 @@ export function loadArea(language: InterfaceLanguage, area: string): Ready {
   const known = ready.get(key);
   if (known) return known;
   const promise: Ready = (async () => {
-    i18n.load(DEFAULT_INTERFACE_LANGUAGE, await file(DEFAULT_INTERFACE_LANGUAGE, area) as never);
+    // Copies: the runtime keeps the object it is given as a language's first messages and merges the next file into it, which would
+    // turn the cached English file into Polish and make a later switch back to English read Polish.
+    const english = await file(DEFAULT_INTERFACE_LANGUAGE, area);
+    i18n.load(DEFAULT_INTERFACE_LANGUAGE, { ...english } as never);
     if (language !== DEFAULT_INTERFACE_LANGUAGE) {
-      i18n.load(language, await file(DEFAULT_INTERFACE_LANGUAGE, area) as never);
-      i18n.load(language, await file(language, area) as never);
+      i18n.load(language, { ...english } as never);
+      i18n.load(language, { ...await file(language, area) } as never);
     }
   })();
   promise.status = 'pending';
