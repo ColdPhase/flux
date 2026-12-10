@@ -59,7 +59,7 @@ export function usePanelOpening(scrollRef: RefObject<HTMLElement | null>, object
     if (!scroller) return undefined;
     if (opensAtTop(scroller)) {
       scroller.scrollTop = 0;
-      showWhole(scroller, scroller.querySelector<HTMLElement>(ask), scroller.querySelector<HTMLElement>('.details__title'));
+      showWhole(scroller, scroller.querySelector<HTMLElement>(ask), scroller.querySelector<HTMLElement>('.details__title')); // i18n-skip: a type or a handler, not text
     }
     // Whether the reader has since scrolled on to the panel's end (`wantsNewest`): a later part that grows the panel (its rows, its
     // discussion) moves the end away from them without a scroll of theirs.

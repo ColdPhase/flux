@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Icon, Overlay } from '../ui';
+import { useT } from '../i18n';
 import type { MenuItem } from './messageActions';
 import './message-sheet.css';
 
@@ -12,6 +13,7 @@ import './message-sheet.css';
  * round the whole sheet is for the keyboard), so no row looks selected before it is tapped.
  */
 export function MessageSheet({ open, items, preview, focusFirst, onClose }: { open: boolean; items: MenuItem[]; preview: string; focusFirst: boolean; onClose: (restoreFocus: boolean) => void }) {
+  const t = useT('work');
   const menu = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const primary = items.filter((item) => !item.secondary);
@@ -32,10 +34,10 @@ export function MessageSheet({ open, items, preview, focusFirst, onClose }: { op
     </button>
   );
   return (
-    <Overlay open={open} onClose={() => onClose(true)} placement="bottom" label="Message" initialFocus={focusFirst ? first : undefined} className={`ui-list-sheet msg-sheet${focusFirst ? '' : ' msg-sheet--touch'}`}>
+    <Overlay open={open} onClose={() => onClose(true)} placement="bottom" label={t('work.sheet.title')} initialFocus={focusFirst ? first : undefined} className={`ui-list-sheet msg-sheet${focusFirst ? '' : ' msg-sheet--touch'}`}>
       <div className="ui-grabber" aria-hidden="true"><span /></div>
       {preview ? <div className="msg-sheet__message"><p>{preview}</p></div> : null}
-      <div ref={menu} role="menu" aria-label="Message actions" className="ui-list-sheet__rows" onKeyDown={onKeyDown}>
+      <div ref={menu} role="menu" aria-label={t('work.sheet.actions')} className="ui-list-sheet__rows" onKeyDown={onKeyDown}>
         {primary.map(render)}
         {secondary.length && primary.length ? <div className="ui-list-sheet__sep" role="separator" /> : null}
         {secondary.map(render)}

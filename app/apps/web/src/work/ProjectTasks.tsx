@@ -9,6 +9,7 @@ import { useShellActions } from '../app/shellContext';
 import { useShellData } from '../app/data';
 import { remember } from '../app/remembered';
 import { STATUS_LABEL, isFinished } from './format';
+import { Rich, useT } from '../i18n';
 import { TaskRow, type TaskRowProps } from './TaskRow';
 import { useStateChange } from './taskState';
 import { getProjectWorkView, workViewReadUrl } from './read-api';
@@ -56,8 +57,8 @@ function Group({ id, title, count, children }: { id: string; title: string; coun
 const GROUPS = ['open', 'in_progress', 'blocked', 'finished'] as const;
 type GroupId = typeof GROUPS[number];
 const GROUP_LABEL: Record<GroupId, string> = {
-  // "Done", the board's word for the same tasks (#763 C5); the URL keeps `finished`.
-  in_progress: STATUS_LABEL.in_progress, blocked: STATUS_LABEL.blocked, open: STATUS_LABEL.open, finished: STATUS_LABEL.done,
+  // "Done", the board's word for the same tasks (#763 C5); the URL keeps `finished`. Getters: read where drawn, in the language in use.
+  get in_progress() { return STATUS_LABEL.in_progress; }, get blocked() { return STATUS_LABEL.blocked; }, get open() { return STATUS_LABEL.open; }, get finished() { return STATUS_LABEL.done; },
 };
 const isGroup = (value: string | null): value is GroupId => GROUPS.includes(value as GroupId);
 
@@ -83,6 +84,7 @@ function keepCursor(key: string, cursor: string | null) {
 
 /** The project's Tasks tab: committed work as a board or a grouped list, the rules it follows and what was learned. */
 export function ProjectTasks() {
+  const t = useT('work');
   const { project } = useLoaderData() as TasksData;
   const owners = useAgentOwners(project);
   const { openDetails, openCreate } = useShellActions();
@@ -298,7 +300,7 @@ export function ProjectTasks() {
   const nothing = data !== null && cursor === null && !Object.values(data.summary.all).some(Boolean);
   const emptyContinuation = data !== null && cursor !== null && !data.items.length;
   // One empty state for both views (#1560): a space with no tasks says so in the same block on the Board and in the List.
-  const emptySpace = <div className="view-empty"><EmptyState icon="tasks" title="No tasks yet"><p>A task starts when one of you makes it from a message, or adds it here. Not every idea has to become a task.</p></EmptyState></div>;
+  const emptySpace = <div className="view-empty"><EmptyState icon="tasks" title={t('work.list.emptyTitle')}><p>{t('work.list.emptyBody')}</p></EmptyState></div>;
 
   // A task that changes state moves to another group, a new one grows in, a finished list collapses its rows (#593 AC-4).
   useRowMotion(scroller, '.ws-task[data-work-id]', (el) => el.dataset.workId, [mode, status ?? 'all', mine, cursor ?? '', needle, phone, read.phase === 'ready' || read.phase === 'refreshing' ? 'ready' : 'loading'].join('|'));
@@ -322,20 +324,20 @@ export function ProjectTasks() {
         {/* The one control row above holds Mine for both views on every device (#868); a list opened on one state from the board
             says so in one line with its way back. */}
         <div className="ws-task-controls">
-          {status ? <p className="ws-only">Only {GROUP_LABEL[status]} · <Button variant="link" size="sm" onClick={() => setView({ status: null })}>Show all tasks</Button></p> : null}
+          {status ? <p className="ws-only">{t('work.list.only', { state: GROUP_LABEL[status] })}<Button variant="link" size="sm" onClick={() => setView({ status: null })}>{t('work.list.showAll')}</Button></p> : null}
           {/* No Refresh: the List updates live, and on focus (#1419). */}
-          <WorkPagination noun="tasks" page={data} caption={needle && data ? `${work.length} ${work.length === 1 ? 'match' : 'matches'}` : undefined} busy={read.phase !== 'ready' && read.phase !== 'unavailable'} onCursor={movePage} stepsWhenPaged />
+          <WorkPagination noun="tasks" page={data} caption={needle && data ? t('work.list.matches', { count: work.length }) : undefined} busy={read.phase !== 'ready' && read.phase !== 'unavailable'} onCursor={movePage} stepsWhenPaged />
         </div>
-        {read.phase === 'unavailable' ? <ErrorState title="Tasks couldn’t be loaded" actions={<Button variant="secondary" icon="refresh" onClick={refresh}>Try again</Button>}><p>Your private draft is kept.</p></ErrorState> : null}
+        {read.phase === 'unavailable' ? <ErrorState title={t('work.list.loadFailed')} actions={<Button variant="secondary" icon="refresh" onClick={refresh}>{t('work.list.tryAgain')}</Button>}><p>{t('work.list.draftKept')}</p></ErrorState> : null}
         {nothing ? emptySpace : null}
-        {emptyContinuation ? <p className="ws-none" role="status">This page changed and has no rows. Use Previous or Next if available, or <Button variant="link" size="sm" onClick={refresh}>refresh from the start</Button>.</p> : null}
-        {group !== 'status' && data && (data.previousCursor || data.nextCursor) ? <p className="tb-note" role="note"><Icon name="list" size={14} /><span>The groups hold the tasks on this page. Use Previous and Next to see the others.</span></p> : null}
-        {searchedPage ? <p className="tb-note" role="note"><Icon name="search" size={14} /><span>The search looks through the tasks on this page. Use Previous and Next to look through the others.</span></p> : null}
-        {needle && loaded.length && !work.length ? <p className="ws-none" role="status">No task{mine ? ' of yours' : ''} matches “{boardSearch.trim()}”.{' '}
-          <Button variant="link" size="sm" onClick={() => setBoardSearch('')}>Clear the search</Button></p> : null}
+        {emptyContinuation ? <p className="ws-none" role="status"><Rich area="work" k="work.list.emptyPage" components={[<Button variant="link" size="sm" onClick={refresh} />]} /></p> : null}
+        {group !== 'status' && data && (data.previousCursor || data.nextCursor) ? <p className="tb-note" role="note"><Icon name="list" size={14} /><span>{t('work.list.groupsNote')}</span></p> : null}
+        {searchedPage ? <p className="tb-note" role="note"><Icon name="search" size={14} /><span>{t('work.list.searchNote')}</span></p> : null}
+        {needle && loaded.length && !work.length ? <p className="ws-none" role="status">{t('work.board.noMatch', { mine: mine ? 'yes' : 'no', query: boardSearch.trim() })}{' '}
+          <Button variant="link" size="sm" onClick={() => setBoardSearch('')}>{t('work.list.clearSearch')}</Button></p> : null}
         {data && !nothing && !emptyContinuation && !data.total ? <p className="ws-none" role="status">
-          {isFiltered(filter) ? 'No task matches these filters.' : mine ? `Nothing of yours${status ? ` in ${GROUP_LABEL[status]}` : ''} right now.` : `Nothing in ${status ? GROUP_LABEL[status] : 'this view'} right now.`}{' '}
-          <Button variant="link" size="sm" onClick={() => { if (isFiltered(filter)) setFilter(NO_FILTER); else setView(mine ? { mine: false } : { status: null }); }}>{isFiltered(filter) ? 'Clear filters' : mine ? 'Show everyone’s' : 'Show all'}</Button>
+          {isFiltered(filter) ? t('work.list.noFilterMatch') : mine ? t('work.list.noneMine', { status: status ? 'yes' : 'no', state: status ? GROUP_LABEL[status] : '' }) : t('work.list.noneIn', { status: status ? 'yes' : 'no', state: status ? GROUP_LABEL[status] : '' })}{' '}
+          <Button variant="link" size="sm" onClick={() => { if (isFiltered(filter)) setFilter(NO_FILTER); else setView(mine ? { mine: false } : { status: null }); }}>{isFiltered(filter) ? t('work.toolbar.clear') : mine ? t('work.list.showEveryones') : t('work.list.showAllShort')}</Button>
         </p> : null}
         {group === 'status' ? <>
           <Group id="open" title={GROUP_LABEL.open} count={groupCount('open', by('open').length)}>{by('open').map((item) => workRow(item))}</Group>

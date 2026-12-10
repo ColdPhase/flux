@@ -3,6 +3,7 @@ import { useLocation, useRevalidator } from 'react-router';
 import { projectWorkSummaryPath, type ProjectWorkView } from '@flux/contracts';
 import { getProjectWorkSummary } from './read-api';
 import { WORK_EVENT, streamLive, subscribe } from '../api/stream';
+import { useT } from '../i18n';
 import { ProjectWorkFacetStore, readStateForScope, type ReadScope, type ReadState } from './read-state';
 
 interface WorkReadContextValue { accountId: string; projectId: string | null; store: ProjectWorkFacetStore }
@@ -10,6 +11,9 @@ const WorkReadContext = createContext<WorkReadContextValue | null>(null);
 
 /** One shared observation for the current account/project, including the outer header. */
 export function WorkReadProvider({ accountId, projectId, children }: { accountId: string; projectId: string | null; children: ReactNode }) {
+  // The `work` messages are loaded for the whole signed-in app, here at its root: the task states, due days and priority words are read as plain
+  // words by other areas' files (`STATUS_LABEL`, `TASK_STATE_WORD`, `dueShort`), which pass no `t` and need the area to be there already.
+  useT('work');
   // A fresh store per account/project: no observation outlives the identity that made it.
   const owner = JSON.stringify([accountId, projectId]);
   const { store } = useMemo(() => ({ owner, store: new ProjectWorkFacetStore() }), [owner]);
