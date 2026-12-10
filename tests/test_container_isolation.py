@@ -37,6 +37,10 @@ NAMED_VOLUME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 LONG_BIND_TYPE = re.compile(r"^\s*(?:-\s*)?type:\s*[\"']?bind\b")
 LONG_SOURCE = re.compile(r"^\s*(?:-\s*)?[\"']?source[\"']?:\s*(?P<src>[^\s]+)")
 DEVICE = re.compile(r"^\s*[\"']?device[\"']?:\s*(?P<src>[^\s]+)")
+DEVICES = re.compile(r"^(?P<indent> *)devices:\s*$")
+# The one device a Compose file may pass through: the host's GPU render nodes, in the opt-in overlay that measures a call's camera
+# background on a real GPU (#1742). A test overlay only; never a deployable file (FORBIDDEN refuses `devices` there).
+GPU_DEVICE = ("compose.live.gpu.test.yaml", "/dev/dri:/dev/dri")
 TRAILING_COMMENT = re.compile(r"\s+#.*$")
 VOLUMES = re.compile(r"""^(?P<indent> *)["']?volumes["']?:\s*(?P<value>.*)$""")
 INLINE_VOLUMES = re.compile(r"""(?:^|[,{])\s*(?:volumes|["']volumes["'])\s*:""")
@@ -104,11 +108,19 @@ def bind_problems(compose: Path, text: str) -> list[str]:
     named_volume_indent = None
     services_indent = None
     in_services = False
+    devices_indent = None
     for number, raw in enumerate(text.splitlines(), 1):
         line = TRAILING_COMMENT.sub("", raw) if not raw.lstrip().startswith("#") else ""
         if not line.strip():
             continue
         indent = len(line) - len(line.lstrip())
+        if devices_indent is not None and indent <= devices_indent and not line.lstrip().startswith("- "):
+            devices_indent = None
+        if (devices := DEVICES.match(line)):
+            devices_indent = len(devices.group("indent"))
+            continue
+        if devices_indent is not None and (compose.name, line.strip().removeprefix("- ")) == GPU_DEVICE:
+            continue
         # A flow/aliased service may hide all its mounts from the line parser. Restrict only
         # service mappings, leaving flow commands, environment and network settings alone.
         services = SERVICES.match(line)
@@ -198,6 +210,14 @@ class ContainerIsolationTest(unittest.TestCase):
             text = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
             for pattern, what in FORBIDDEN:
                 self.assertIsNone(pattern.search(text), f"{path.relative_to(ROOT)} uses {what}")
+
+    def test_only_the_gpu_overlay_passes_a_device_through(self) -> None:
+        gpu = ROOT / "docker" / "compose.live.gpu.test.yaml"
+        other = ROOT / "docker" / "compose.live.test.yaml"
+        text = "services:\n  ui-test:\n    devices:\n      - /dev/dri:/dev/dri\n"
+        self.assertEqual(bind_problems(gpu, text), [])
+        self.assertNotEqual(bind_problems(other, text), [], "another file may not pass the GPU through")
+        self.assertNotEqual(bind_problems(gpu, text.replace("/dev/dri:/dev/dri", "/dev/sda:/dev/sda")), [], "nor the overlay another device")
 
     def test_bind_mounts_come_only_from_the_checkout(self) -> None:
         for path in compose_files():

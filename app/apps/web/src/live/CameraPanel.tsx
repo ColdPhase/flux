@@ -24,7 +24,7 @@ function CameraPicture({ live }: { live: LiveValue }) {
   const own = live.media?.cameras.find((camera) => camera.local) ?? preview?.video ?? null;
   return (
     <div className={`lv-tile lv-camera__pic${own ? ' has-video' : ' is-off'}`}>
-      {own ? <LiveVideo video={own} className="lv-tile__video is-mirror" /> : (
+      {own ? <LiveVideo video={own} className="lv-tile__video is-mirror" second /> : (
         <span className="lv-camera__off"><Avatar name={live.fullName(live.meId)} id={live.meId} size="lg" tone="me" /></span>
       )}
       <span className="lv-tile__name"><span>You</span></span>
