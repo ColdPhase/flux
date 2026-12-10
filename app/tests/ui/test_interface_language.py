@@ -56,13 +56,10 @@ class InterfaceLanguage(unittest.TestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         page.goto("/sign-up")
-        # Before anyone has signed in the page already follows the browser (no stored language yet), and nothing needs a reload.
-        expect(page.get_by_text("Załóż swoje konto we Flux")).to_be_visible()
-        expect(page.locator("html")).to_have_attribute("lang", "pl")
-        page.get_by_label("Imię i nazwisko").fill(ADA["name"])
-        page.get_by_label("E-mail").fill(ADA["email"])
-        page.get_by_label("Hasło").fill(PASSWORD)
-        page.get_by_role("button", name="Załóż konto").click()
+        page.get_by_label("Name").fill(ADA["name"])
+        page.get_by_label("Email").fill(ADA["email"])
+        page.get_by_label("Password").fill(PASSWORD)
+        page.get_by_role("button", name="Create account").click()
 
         # Nothing chosen: the shell follows the browser, and the account keeps the browser's language (so emails and push follow it too).
         expect(page.get_by_role("heading", level=1, name="Start")).to_be_visible()

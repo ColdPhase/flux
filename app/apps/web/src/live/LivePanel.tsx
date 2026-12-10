@@ -15,8 +15,8 @@ function presence(person: MediaPerson): string {
   const parts = [person.mic ? 'microphone on' : 'microphone off'];
   if (person.camera) parts.push('camera on');
   if (person.screen) parts.push('sharing a screen');
-  if (person.quality === 'poor') parts.push('weak connection');
-  if (person.quality === 'lost') parts.push('connection lost');
+  // One rule for a weak link (C-88): Flux's own measure, not LiveKit's rating.
+  if (person.weak) parts.push('weak connection');
   return parts.join(' · ');
 }
 

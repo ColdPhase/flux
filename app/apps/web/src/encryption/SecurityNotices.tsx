@@ -3,10 +3,9 @@ import type { InboxItem } from '@flux/contracts';
 import { Button, Icon } from '../ui';
 import { useStreamEvents } from '../api/stream';
 import { INBOX_CHANGED, announceInboxChange, getInbox, markInboxRead } from '../notifications/api';
-import { formatDate, useT } from '../i18n';
 import './encryption.css';
 
-const STAMP: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+const at = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
  * The Inbox's security notices about encrypted spaces (F-030, #655): "Ben now has an unlock password for Garden club", "Garden club's
@@ -15,7 +14,6 @@ const STAMP: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour
  * read with **Got it**, which also takes it out of the Inbox count.
  */
 export function SecurityNotices({ userId }: { userId: string }) {
-  const t = useT('encryption');
   const [notices, setNotices] = useState<InboxItem[]>([]);
   const [again, setAgain] = useState(0);
   useEffect(() => {
@@ -40,16 +38,16 @@ export function SecurityNotices({ userId }: { userId: string }) {
   };
   return (
     <section className="security-notices" aria-labelledby="security-notices-h" data-security-notices="">
-      <h2 id="security-notices-h">{t('encryption.notices.title')}</h2>
+      <h2 id="security-notices-h">About your encrypted spaces</h2>
       <ul>
         {notices.map((notice) => (
           <li key={notice.id} data-security-notice={notice.id}>
             <Icon name="lock" size={14} />
             <div className="security-notices__text">
               <p>{notice.title}</p>
-              <time dateTime={notice.createdAt}>{formatDate(notice.createdAt, STAMP)}</time>
+              <time dateTime={notice.createdAt}>{at.format(new Date(notice.createdAt))}</time>
             </div>
-            <Button variant="quiet" onClick={() => dismiss(notice.id)} aria-label={t('encryption.notices.gotItNamed', { title: notice.title })}>{t('encryption.notices.gotIt')}</Button>
+            <Button variant="quiet" onClick={() => dismiss(notice.id)} aria-label={`Got it: ${notice.title}`}>Got it</Button>
           </li>
         ))}
       </ul>
