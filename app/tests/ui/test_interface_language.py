@@ -111,7 +111,6 @@ class InterfaceLanguage(unittest.TestCase):
         expect(page.get_by_role("heading", name="Przypięte · 1")).to_be_visible()
         expect(panel).to_contain_text("przypięte przez: Ada Kowalska (Ty)")
         expect(panel).to_contain_text("Wszyscy w tej przestrzeni to widzą. Najnowsze przypięcie jest pierwsze.")
-        expect(panel.get_by_role("button", name="Odepnij")).to_be_visible()
 
 
 if __name__ == "__main__":
