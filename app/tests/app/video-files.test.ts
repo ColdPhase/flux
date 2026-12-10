@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { schema } from '@flux/db';
-import { FILE_LIMITS, FILE_LIMITS_PATH, SEARCH_PATH, filePosterPath, fileVideoPath, imageTypeOf, type Conversation, type FileLimits, type SearchResponse, type StagedFile } from '@flux/contracts';
+import { FILE_LIMITS, FILE_LIMITS_PATH, SEARCH_PATH, filePosterPath, fileVideoPath, fileVideoStatePath, imageTypeOf, type Conversation, type FileLimits, type SearchResponse, type StagedFile } from '@flux/contracts';
 import { createSealed, passphrase } from './support/encryption.js';
 import { db, pool } from './support/db.js';
 import { addMember, expectStatus, grant, person, project, removeFromSpace, workspace, type Person } from './support/people.js';
@@ -318,6 +318,39 @@ test('access is checked on every request: only the sender before it is sent, the
   assert.equal((await get(f.reader, fileVideoPath(staged.id), {}, 'HEAD')).status, 404);
 });
 
+test('where a video is being prepared is read under the video\'s own access: a stranger or a removed member is told what a file that does not exist is told (C-96, #1761)', async () => {
+  const f = await scene();
+  const staged = (await upload(f.sender, f.place.id, clip('clip.mp4'), 'state.mp4')).body;
+  const nothing = await get(f.outsider, fileVideoStatePath(randomUUID()));
+  assert.equal(nothing.status, 404);
+  const none = await nothing.json() as { code: string; error: string };
+  assert.equal(none.code, 'FILE_UNAVAILABLE');
+  const same = async (response: Response) => { assert.equal(response.status, 404); assert.deepEqual(await response.json(), none); };
+  // Before it is sent only its sender may ask; everybody else is told the same as for a file that is not there.
+  for (const other of [f.owner, f.reader, f.outsider]) await same(await get(other, fileVideoStatePath(staged.id)));
+  assert.equal((await get(f.sender, fileVideoStatePath(staged.id))).status, 200);
+  assert.equal((await fetch(new URL(fileVideoStatePath(staged.id), f.sender.browser.base))).status, 401, 'signed out');
+  await send(f.sender, f.place.id, [staged.id]);
+  for (const reader of [f.reader, f.owner]) {
+    const asked = await get(reader, fileVideoStatePath(staged.id));
+    assert.equal(asked.status, 200);
+    assert.equal(asked.headers.get('cache-control'), 'private, no-store');
+    const body = await asked.json() as Record<string, unknown>;
+    assert.ok(['preparing', 'ready', 'failed'].includes(body.videoState as string), JSON.stringify(body));
+    assert.deepEqual(Object.keys(body).filter((key) => !['videoState', 'width', 'height'].includes(key)), [], 'nothing but the state and the picture\'s size');
+  }
+  await same(await get(f.outsider, fileVideoStatePath(staged.id)));
+  // Once a person leaves the space, their next question is the same unknown file.
+  await removeFromSpace(f.owner, f.place.id, f.reader);
+  await same(await get(f.reader, fileVideoStatePath(staged.id)));
+  // A file that is no video has no state, to a person who may read it: that is its own answer, not a leak of the first.
+  const note = (await upload(f.sender, f.place.id, Buffer.from('plain words'), 'note.txt')).body;
+  await send(f.sender, f.place.id, [note.id]);
+  const notVideo = await get(f.owner, fileVideoStatePath(note.id));
+  assert.deepEqual([notVideo.status, ((await notVideo.json()) as { code: string }).code], [404, 'FILE_NO_VIDEO']);
+  await same(await get(f.outsider, fileVideoStatePath(note.id)));
+});
+
 test('a video travels with a message: its own cap, its poster and the four files at the file cap of the rest', async () => {
   const f = await scene();
   const video = (await upload(f.sender, f.place.id, longClip(7 * MiB), 'seven.mp4')).body;
@@ -418,6 +451,11 @@ test('in an encrypted space a video is an ordinary sealed file: 5 MiB, no poster
   assert.equal(staged.status, 201, JSON.stringify(staged.body));
   assert.equal(staged.body.video, undefined, 'no container is recorded for a sealed space');
   assert.equal((await get(ada, fileVideoPath(staged.body.id))).status, 404, 'no playback route');
+  // Nor a state: a sealed video is no video frame, and a stranger is told what a file that is not there is told.
+  const asked = await get(ada, fileVideoStatePath(staged.body.id));
+  assert.deepEqual([asked.status, ((await asked.json()) as { code: string }).code], [404, 'FILE_NO_VIDEO']);
+  const stranger = await person('Sealed stranger');
+  assert.deepEqual([(await get(stranger, fileVideoStatePath(staged.body.id))).status], [404]);
   assert.equal((await poster(ada, place.id, staged.body.id, png())).status, 404, 'no poster');
   const row = (await db.select().from(schema.projectFiles).where(eq(schema.projectFiles.id, staged.body.id)))[0]!;
   assert.equal(row.videoContainer, null);
