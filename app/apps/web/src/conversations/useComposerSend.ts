@@ -23,16 +23,17 @@ interface Options {
 }
 
 // `/task …` and `/decide …` act when sent; the words after the command are the title. Both open the one Create window.
-const COMMAND_EXAMPLE = { task: 'Order the probes', decide: 'Use the second supplier' } as const;
+const COMMAND_EXAMPLE = { task: 'conversations.command.exampleTask', decide: 'conversations.command.exampleDecide' } as const;
 
 /** What Send does in a pane (#264): a message joins the end at once and the field empties; a command opens its window. */
 export function useComposerSend({ project, conversation, writable, aiOff, guest, composerId }: PaneCore, options: Options) {
   useT('assistant'); // loads the words this file reads from the assistant's messages
+  const t = useT('conversations');
   const { drafts, menu, ask, thread, typing, touch, rootMessageId, newestRootAt, scrollToEnd, hideIfDenied, onPosted, onSending } = options;
   const { asking, publicComposer, draft, captureScope } = drafts;
   const { openCreate } = useShellActions();
   async function runCommand(name: keyof typeof COMMAND_EXAMPLE, text: string) {
-    if (!text) { menu.setCommandHint(`Say what it is after the command, for example /${name} ${COMMAND_EXAMPLE[name]}.`); document.getElementById(composerId)?.focus(); return; }
+    if (!text) { menu.setCommandHint(t('conversations.command.sayWhat', { name, example: t(COMMAND_EXAMPLE[name]) })); document.getElementById(composerId)?.focus(); return; }
     // Consume that exact stored revision under its original key. Changing panes does not leave a
     // successful command ready to send again; words typed later or in another conversation stay.
     const submitted = publicComposer.draft;

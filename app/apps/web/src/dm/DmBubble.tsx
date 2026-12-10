@@ -1,4 +1,5 @@
 import type { DmMessage } from '@flux/contracts';
+import { useT } from '../i18n';
 import { Avatar, Icon, Kreska } from '../ui';
 import { MessageContent } from '../composer/Files';
 import { OutboxStatus, PendingFiles } from '../composer/Outbox';
@@ -46,6 +47,7 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
   onOpenThread?: (message: DmMessage, trigger: HTMLElement) => void;
   onRetry?: () => void; onRemove?: () => void;
 }) {
+  const t = useT('dm');
   // An agent's answer its asker posted reads as that agent's message, for the asker too (#1232): `authored` keeps Edit and Delete theirs.
   const shown = message ? shownAnswer(message) : null;
   const mine = authored && !shown;
@@ -63,18 +65,19 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
   };
   const touch = useTouchActions<HTMLLIElement>(actions);
   const { className: touchClass, ...touchHandlers } = touch.props;
-  const label = shown ? shownLabel(shown, name).spoken : mine ? 'Your message' : `${name}’s message`;
+  const label = shown ? shownLabel(shown, name).spoken : t(mine ? 'dm.bubble.mine' : 'dm.bubble.theirs', { name });
   // AI used in this conversation (#842, F-036 AG-4): one line for both people, naming the company that receives the conversation.
   // A change of someone's "AI off" here (C-73, #1591) is the same kind of line: who did it, and who still keeps AI off.
   if (message?.notice) {
-    const who = mine ? 'You' : name.split(/\s+/)[0] || name;
-    const line = message.notice === 'ai_used' ? `${mine ? 'You' : name} used AI here (${message.body})`
-      : message.notice === 'ai_off' ? `${who} turned off AI in this conversation`
-      : message.body ? `${who} took back ${mine ? 'your' : 'their'} AI off · AI stays off, turned off by ${message.body}`
-      : `${who} turned AI back on`;
+    const first = name.split(/\s+/)[0] || name;
+    const who = { mine: mine ? 'yes' : 'no', name: first };
+    const line = message.notice === 'ai_used' ? t('dm.notice.aiUsed', { mine: mine ? 'yes' : 'no', name, body: message.body })
+      : message.notice === 'ai_off' ? t('dm.notice.aiOff', who)
+      : message.body ? t('dm.notice.takenBack', { ...who, body: message.body })
+      : t('dm.notice.aiBack', who);
     return (
       <li id={`${nav === 'thread' ? 'thread-message' : 'message'}-${message.id}`} tabIndex={-1} className="dm-notice" data-message-id={message.id} data-sequence={message.sequence}
-        aria-label={message.notice === 'ai_used' ? 'AI was used here' : 'AI in this conversation changed'}>
+        aria-label={t(message.notice === 'ai_used' ? 'dm.notice.usedLabel' : 'dm.notice.changedLabel')}>
         {day ? <MessageDay as="p" label={day} /> : null}
         <p className="dm-notice__line"><Icon name="lock" size={12} />{line}</p>
       </li>
@@ -107,8 +110,8 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
         <span className="dm-msg__face">{continued || mine ? null : shown ? <Kreska size={32} hue={shown.colour} className="author-face" /> : <Avatar name={name} id={message.authorId} size="lg" tone="neutral" />}</span>
         <div className={`dm-msg__main${mine ? ' is-mine' : ''}`}>
           {continued || mine ? null : shown ? <p className="dm-msg__meta"><ShownAnswerName shown={shown} asker={name} /></p>
-            : <p className="dm-msg__meta"><b>{name}</b>{message.via ? <span className="dm-msg__via">via {message.via}</span> : null}</p>}
-          {mine && message.via ? <p className="dm-msg__meta"><span className="dm-msg__via">via {message.via}</span></p> : null}
+            : <p className="dm-msg__meta"><b>{name}</b>{message.via ? <span className="dm-msg__via">{t('dm.bubble.via', { via: message.via })}</span> : null}</p>}
+          {mine && message.via ? <p className="dm-msg__meta"><span className="dm-msg__via">{t('dm.bubble.via', { via: message.via })}</span></p> : null}
           {/* A message may be only files (#1438 point 10): no empty bubble of words above them. */}
           <PinnedLine messageId={message.id} />
           <MessageContent framed body={own.slot ?? (message.body ? <div className={`dm-msg__body${message.removedAt ? ' message-body--removed' : ''}`}><MessageText body={message.body} /></div> : null)}
@@ -116,10 +119,10 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
             context={{ author: name, at: message.createdAt, caption: message.body, onReply: writable ? onReply : undefined, onCreateTask: writable ? () => onCreateTask(message, undefined) : undefined }} />
           <MessageTime at={message.createdAt} receipt={receipt} edited={message.editedAt} last={!!groupLast} />
           {nav === 'stream' && message.replyCount > 0 ? (
-            <button type="button" className="dm-replies" data-replies={message.replyCount} aria-label={`${message.replyCount} ${message.replyCount === 1 ? 'reply' : 'replies'}, open thread`}
+            <button type="button" className="dm-replies" data-replies={message.replyCount} aria-label={t('dm.replies.openThread', { count: message.replyCount })}
               onClick={(event) => onOpenThread?.(message, event.currentTarget)}>
-              <Icon name="chat" size={13} />{message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
-              {message.lastReplyAt ? <span className="convo-replies__when">· last {dayOf(message.lastReplyAt) === 'Today' ? clock(message.lastReplyAt) : dayOf(message.lastReplyAt)}</span> : null}
+              <Icon name="chat" size={13} />{t('dm.replies.count', { count: message.replyCount })}
+              {message.lastReplyAt ? <span className="convo-replies__when">{t('dm.bubble.lastReply', { when: dayOf(message.lastReplyAt) === 'Today' ? clock(message.lastReplyAt) : dayOf(message.lastReplyAt) })}</span> : null}
             </button>
           ) : null}
           {actions ? <MessageActions {...actions} /> : null}
