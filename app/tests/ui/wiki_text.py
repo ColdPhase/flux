@@ -17,6 +17,8 @@ from playwright.sync_api import Locator, Page, expect
 
 LIVE = os.environ.get("FLUX_LIVE_EDITING", "on") != "off"
 TEXT = '.cm-content[aria-label="Page text"]'
+# The editor is named in the interface language (`editing.pageText`, C-95): a Polish reader's page text is "Tekst strony".
+PAGE_TEXT = {"en": "Page text", "pl": "Tekst strony"}
 
 
 def existing_text(page: Page) -> Locator:
@@ -24,9 +26,9 @@ def existing_text(page: Page) -> Locator:
     return page.locator(TEXT)
 
 
-def wait_until_shared(page: Page) -> None:
-    """The page's text is editable (with live editing, the shared room is connected); typed text is kept from here on."""
-    expect(page.locator(TEXT)).to_have_attribute("contenteditable", "true")
+def wait_until_shared(page: Page, language: str = "en") -> None:
+    """The page's text is editable (with live editing, the shared room is connected); typed text is kept from here on. `language` is the page's interface language."""
+    expect(page.locator(f'.cm-content[aria-label="{PAGE_TEXT[language]}"]')).to_have_attribute("contenteditable", "true")
 
 
 def saved(page: Page) -> Locator:

@@ -34,7 +34,7 @@ const MEDIUM: Options = { dateStyle: 'medium' };
 export const formatDate = (value: Date | string | number, options: Options = MEDIUM) =>
   formatter('date', options, (language) => new Intl.DateTimeFormat(language, options)).format(asDate(value));
 
-/** A natural clock: "11:02", or "4:55 PM" where the language is read with a 12-hour clock, never a zero-padded "04:55 PM". */
+/** A natural clock: "11:02" in English and Polish (never "4:55 PM" from the browser's region); a language read with a 12-hour clock would write "4:55 PM", never a zero-padded "04:55 PM". */
 const CLOCK: Options = { hour: 'numeric', minute: '2-digit' };
 export const formatTime = (value: Date | string | number) => formatDate(value, CLOCK);
 

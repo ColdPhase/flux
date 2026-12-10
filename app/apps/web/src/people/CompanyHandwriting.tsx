@@ -3,14 +3,14 @@ import type { CompanyHandwriting, HandwritingProblem } from '@flux/contracts';
 import { useToast } from '../ui';
 import { Option, Select } from '../ui/Select';
 import { ApiError } from '../api/client';
-import { Rich, formatNumber, useT } from '../i18n';
+import { usd } from '../ai/usd';
+import { Rich, useT } from '../i18n';
 import { getCompanyHandwriting, problemText, setCompanyHandwriting } from './api';
 
 const OFF = 'off';
 
-/** What a picture costs at most, in dollars rounded up to the cent: "$0.04". */
-const DOLLARS: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD' };
-const dollars = (micros: number) => formatNumber(Math.ceil(micros / 10_000) / 100, DOLLARS);
+/** What a picture costs at most, in dollars rounded up to the cent: "$0.04" ("en-GB" alone would say "US$0.04"; `usd` writes it as drawn). */
+const dollars = (micros: number) => usd(Math.ceil(micros / 10_000) / 100);
 
 const PROBLEM: Record<HandwritingProblem, string> = {
   key_refused: 'people.hand.problem.keyRefused',
