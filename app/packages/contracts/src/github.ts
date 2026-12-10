@@ -45,7 +45,7 @@ export interface GithubCapabilities {
 
 /**
  * How a task rule finishes once every required PR is merged (#74 G-1a): `complete` marks the task done when it has no
- * written criteria (Flux never checks criteria off); otherwise, and always in `ready`, the task shows Ready to close.
+ * checklist; otherwise, and always in `ready`, the task shows Ready to close (a person decides, also when every item is ticked).
  */
 export const GITHUB_RULE_MODES = ['complete', 'ready'] as const;
 export type GithubRuleMode = (typeof GITHUB_RULE_MODES)[number];
@@ -131,7 +131,7 @@ export interface SetGithubTaskRuleCommand {
   expectedRuleRevision?: number;
 }
 export interface GithubRuleDefault {
-  /** Null: Ready to close for tasks with written criteria, Complete for the others. */
+  /** Null: Ready to close for tasks with a checklist, Complete for the others. */
   mode: GithubRuleMode | null;
   setBy: NamedPrincipal | null;
 }

@@ -1,4 +1,4 @@
-import { WORK_LIMITS, WORK_STATUSES, type ObjectRef, type PageQuery, type PrincipalRef, type TaskPlanIntent, type WorkObjectType, type WorkStatus } from '@flux/contracts';
+import { CHECKLIST_LIMITS, isLabelColour, isTaskPriority, LABEL_COLOURS, LABEL_LIMITS, TASK_PRIORITIES, WORK_LIMITS, WORK_STATUSES, type LabelColour, type ObjectRef, type PageQuery, type PrincipalRef, type TaskPlanIntent, type TaskPriority, type WorkObjectType, type WorkStatus } from '@flux/contracts';
 import { InvalidInputError, PreconditionRequiredError } from '../access/errors.js';
 import type { PageWindow } from './ports.js';
 
@@ -127,19 +127,46 @@ export function ids(value: unknown, label: string): string[] {
 }
 
 /**
- * Task criteria (#152): a list of at most 20 statements, each trimmed to 1-1,000 characters, in the
- * order given with exact duplicates dropped. More than 20 entries is refused, never truncated.
+ * The words of a new task's checklist (#1692, C-89): at most 20 items, each trimmed to 1-1,000 characters, in the order given. Items need not
+ * be distinct. More than 20 is refused, never truncated.
  */
-export function criteria(value: unknown): string[] {
+export function checklist(value: unknown): string[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > WORK_LIMITS.criteria) throw new InvalidInputError(`criteria must be a list of at most ${WORK_LIMITS.criteria} statements`);
-  const unique = new Set<string>();
-  value.forEach((item, index) => {
-    const statement = typeof item === 'string' ? item.trim() : '';
-    if (!statement || statement.length > WORK_LIMITS.criterion) throw new InvalidInputError(`criteria[${index}] must be 1–${WORK_LIMITS.criterion} characters`);
-    unique.add(statement);
-  });
-  return [...unique];
+  if (!Array.isArray(value) || value.length > CHECKLIST_LIMITS.items) throw new InvalidInputError(`checklist must be a list of at most ${CHECKLIST_LIMITS.items} items`);
+  return value.map((item, index) => checklistText(item, `checklist[${index}]`));
+}
+
+/** One checklist item's words: trimmed, 1-1,000 characters. */
+export function checklistText(value: unknown, label = 'text'): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || text.length > CHECKLIST_LIMITS.text) throw new InvalidInputError(`${label} must be 1–${CHECKLIST_LIMITS.text} characters`);
+  return text;
+}
+
+/** A task's priority (#1693, C-89). */
+export function priority(value: unknown): TaskPriority {
+  if (!isTaskPriority(value)) throw new InvalidInputError(`priority must be one of ${TASK_PRIORITIES.join(', ')}`);
+  return value;
+}
+
+/** The labels of a task (#1694, C-89): at most 10 distinct ids of the space's labels, in the order given. */
+export function labelIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > LABEL_LIMITS.perTask) throw new InvalidInputError(`labelIds must be a list of at most ${LABEL_LIMITS.perTask} label ids`);
+  return [...new Set(value.map((item, index) => id(item, `labelIds[${index}]`)))];
+}
+
+/** A label's name (#1694): trimmed, 1-40 characters on one line. */
+export function labelName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name || name.length > LABEL_LIMITS.name || /[\r\n]/.test(name)) throw new InvalidInputError(`name must be 1–${LABEL_LIMITS.name} characters on one line`);
+  return name;
+}
+
+/** A label's colour (#1694): one of the seven. */
+export function labelColour(value: unknown): LabelColour {
+  if (!isLabelColour(value)) throw new InvalidInputError(`colour must be one of ${LABEL_COLOURS.join(', ')}`);
+  return value;
 }
 
 /** Prerequisite task ids (#152): at most 50 distinct UUIDs, lowercase and ascending. */

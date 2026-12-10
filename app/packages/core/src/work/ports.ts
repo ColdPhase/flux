@@ -1,4 +1,4 @@
-import type { AgentProjectOwner, DecisionStatus, WaitingOn, LinkOwnerType, LinkRole, ObjectRef, TaskPlanIntent, WorkStatus } from '@flux/contracts';
+import type { AgentProjectOwner, DecisionStatus, LabelColour, WaitingOn, LinkOwnerType, LinkRole, ObjectRef, TaskLabel, TaskPlanIntent, TaskPriority, WorkStatus } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { PlanIntentRecord, TaskGraphReader } from './task-graph.js';
 import type { GithubRuleReading } from '../github/rules.js';
@@ -38,8 +38,10 @@ export interface WorkRecord {
   dueOn: string | null;
   /** Everyone who is to do it (#1669), in the order they were added; empty for nobody. */
   owners: ActorRef[];
-  /** Distinct trimmed statements; `[]` for tasks that never had any (#152). */
-  criteria: string[];
+  /** The task's checklist (#1692, C-89), in its order; `[]` for a task without one. */
+  checklist: ChecklistRecord[];
+  /** Urgent, High, Normal or Low (#1693). */
+  priority: TaskPriority;
   createdBy: ActorRef;
   version: number;
   createdAt: Date;
@@ -51,6 +53,12 @@ export interface WorkRecord {
   creationRevertedBy?: ActorRef | null;
   creationReversionNoticeId?: string | null;
 }
+
+/** One item of a task's checklist as it is stored: who ticked it by id, and when (ISO 8601). */
+export interface ChecklistRecord { id: string; text: string; done: boolean; doneBy: ActorRef | null; doneAt: string | null }
+
+/** A label of a space (#1694); `createdBy` is who made it. */
+export interface LabelRecord { id: string; workspaceId: string; projectId: string; name: string; colour: LabelColour; createdBy: ActorRef; createdAt: Date }
 
 export interface DecisionRecord {
   id: string;
@@ -83,8 +91,9 @@ export interface ObjectLinkRecord {
 }
 
 /** A task to insert; its number is given by the database (#276). */
-export type NewWork = Omit<WorkRecord, 'number' | 'version' | 'createdAt' | 'updatedAt' | 'criteria' | 'dropped' | 'cameOfIt'> & {
-  criteria?: string[];
+export type NewWork = Omit<WorkRecord, 'number' | 'version' | 'createdAt' | 'updatedAt' | 'checklist' | 'priority' | 'dropped' | 'cameOfIt'> & {
+  checklist?: ChecklistRecord[];
+  priority?: TaskPriority;
   clientCommandId?: string;
   requestFingerprint?: string;
 };
@@ -129,7 +138,7 @@ export interface NativeCommandReceipt {
   /** Contribution messages this command made on canonical task threads. */
   messageIds: string[];
 }
-export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'owners' | 'criteria'>>;
+export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'owners' | 'checklist' | 'priority'>>;
 
 /** What one change of a task's status, owners, due date, title or description kept (#488); the repository records it with the change. */
 export type TaskActivityDetail =
@@ -138,7 +147,16 @@ export type TaskActivityDetail =
   | { kind: 'owner'; added: ActorRef[]; removed: ActorRef[] }
   | { kind: 'due'; from: string | null; to: string | null }
   | { kind: 'title'; from: string; to: string }
-  | { kind: 'description' };
+  | { kind: 'description' }
+  | { kind: 'priority'; from: TaskPriority; to: TaskPriority }
+  /** Which labels one change added and took off, as they were named then (#1694). */
+  | { kind: 'labels'; added: TaskLabel[]; removed: TaskLabel[] }
+  /** One checklist item added, ticked, unticked, changed (`from` its earlier words) or removed (#1692). */
+  | { kind: 'checklist'; change: 'added' | 'ticked' | 'unticked' | 'changed' | 'removed'; itemId: string; text: string; from?: string }
+  /** On the subtask: the task it was part of and the one it is part of now, by id; null for none (C-89 (6)). */
+  | { kind: 'parent'; from: string | null; to: string | null }
+  /** On the parent: a subtask added or removed, by id. */
+  | { kind: 'subtask'; change: 'added' | 'removed'; taskId: string };
 export type TaskActivityRecord = TaskActivityDetail & {
   id: string;
   workId: string;
@@ -188,7 +206,7 @@ export interface WorkAccess {
    * `write` is not allowed. Inside a change pass `lock` so a concurrent revocation waits or is
    * seen. Returns the project's workspace.
    */
-  requireProject(principal: Principal, action: 'read' | 'write', projectId: string, options?: { lock?: boolean }): Promise<{ workspaceId: string }>;
+  requireProject(principal: Principal, action: 'read' | 'write' | 'manage', projectId: string, options?: { lock?: boolean }): Promise<{ workspaceId: string; guest?: boolean }>;
   /** Throws NotFoundError unless the principal is active in the workspace. */
   requireWorkspace(principal: Principal, workspaceId: string): Promise<void>;
   /** Whether a prospective owner can currently read the project. */
@@ -335,6 +353,28 @@ export interface WorkRepository extends TaskGraphReader {
   /** Inserts links; an identical existing link is kept. */
   /** IDs of newly inserted links only; an exact existing link is an observation. */
   insertLinks(links: NewObjectLink[]): Promise<string[]>;
+  /** The labels of these tasks in the order they were added (#1694); a task with none is absent. */
+  labelsOf(workIds: readonly string[]): Promise<Map<string, TaskLabel[]>>;
+  /** Those of these ids that are labels of the space, in the order of `ids` (a label of another space is not one). */
+  labelsIn(projectId: string, ids: readonly string[], options?: { lock?: boolean }): Promise<TaskLabel[]>;
+  /** Gives the task exactly these labels (#1694) and keeps one history line of who was added and taken off. The caller holds the task row. */
+  setTaskLabels(scope: { workspaceId: string; projectId: string }, taskId: string, labelIds: readonly string[], by: ActorRef): Promise<void>;
+  /** Gives a task made with labels those labels; creation is not a history line. */
+  attachTaskLabels(scope: { workspaceId: string; projectId: string }, taskId: string, labelIds: readonly string[]): Promise<void>;
+  /** The labels of a space in the order they were made; with how many tasks carry each from `labelCounts`. */
+  listLabels(projectId: string): Promise<LabelRecord[]>;
+  labelCounts(projectId: string): Promise<Map<string, number>>;
+  findLabel(id: string, options?: { lock?: boolean }): Promise<LabelRecord | null>;
+  /** The one lock under which a space's label names are compared (ciphertext cannot be compared in SQL). */
+  lockLabels(projectId: string): Promise<void>;
+  insertLabel(label: { id: string; workspaceId: string; projectId: string; name: string; colour: LabelColour; createdBy: ActorRef }): Promise<LabelRecord>;
+  updateLabel(id: string, changes: { name?: string; colour?: LabelColour }): Promise<LabelRecord>;
+  /** Removes the label from every task and deletes it; the tasks' versions do not move. */
+  deleteLabel(id: string): Promise<void>;
+  /** A task made as a subtask: the parent's history and its own say so, as a change of "Part of" does (C-89 (6)). */
+  noteSubtaskCreated(scope: { workspaceId: string; projectId: string }, taskId: string, parentId: string, by: ActorRef): Promise<void>;
+  /** The number and title (now) of these tasks, for a history line that names them by id; a task that is gone is absent. */
+  taskLines(ids: readonly string[]): Promise<Map<string, { id: string; number: number; title: string }>>;
   /** The task this one is part of (C-81), or null for a task of its own. */
   parentOf(taskId: string): Promise<string | null>;
   /** Whether a task of which the creation was not undone is part of this one. */

@@ -269,7 +269,7 @@ export const EVENT_DATA_KEYS = [
   'email', 'end', 'error', 'eventId', 'events', 'evidenceRef', 'expected', 'expiresAt', 'fence', 'file', 'fileId',
   'fingerprint', 'firstMessageBody', 'from', 'fromTitle', 'goal', 'goalId', 'grantId', 'hasMoreBefore', 'height', 'holders',
   'id', 'ids', 'inbox', 'index', 'input', 'intent', 'intents', 'interpretation', 'invitationId', 'inviteId', 'items', 'keys',
-  'kind', 'level', 'lifecycle', 'limit', 'link', 'linkId', 'linkIds', 'lock', 'materialId', 'maxLength', 'message',
+  'kind', 'labelId', 'level', 'lifecycle', 'limit', 'link', 'linkId', 'linkIds', 'lock', 'materialId', 'maxLength', 'message',
   'messageId', 'messageIds', 'messagePage', 'messages', 'myName', 'name', 'nextBeforeSequence', 'noticeId',
   'objectId', 'observed', 'ok', 'op', 'operation', 'outcome', 'owner', 'ownerUserId', 'pairKey', 'participantIds',
   'password', 'postconditions', 'principal', 'project', 'projectId', 'prompt', 'provider', 'query',

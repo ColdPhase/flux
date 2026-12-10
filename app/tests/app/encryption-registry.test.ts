@@ -145,6 +145,8 @@ describe('F-030 registry against the live catalog', () => {
       search_index_dm_message: 'as search_index_decision', search_index_material_version: 'as search_index_decision',
       search_index_message: 'as search_index_decision', search_index_project: 'as search_index_decision',
       search_index_sketch: 'as search_index_decision', search_index_thought: 'as search_index_decision', search_index_work: 'as search_index_decision',
+      // C-89 (0122): a label renamed re-indexes the tasks that have it; it compares the name only, and search_put stores a placeholder for a sealed workspace.
+      search_index_label_name: 'compares only (IS DISTINCT FROM): no value leaves the row; search_put_work stores a placeholder for a sealed workspace',
       // C-85 (25): a comment's message, indexed as a message is.
       search_index_doc_comment_message: 'as search_index_decision',
       // C-63 (0072): a file's name decides only whether its text is read; it returns first for a sealed workspace, and nothing of a sealed row is stored or queued.
@@ -165,6 +167,19 @@ describe('F-030 registry against the live catalog', () => {
       }
     }
     assert.deepEqual([...found].filter((name) => !allowed[name]).sort(), [], 'a trigger function that reads a sealed column must be moved to the application or allowed here');
+  });
+});
+
+describe('C-89 task fields in a sealed workspace (#1692, #1693, #1694, migration 0122)', () => {
+  test('a checklist and a label\'s name are sealed with their tasks; a priority, a colour and who ticked are visible with a reason; the label tables are content', () => {
+    assert.equal(SEALED_COLUMNS.project_work_items?.columns.criteria?.kind, 'json', 'the checklist is the sealed column that was "Done when"');
+    assert.equal(SEALED_COLUMNS.project_labels?.columns.name?.kind, 'text');
+    assert.equal(SEALED_COLUMNS.project_task_activity?.columns.detail?.kind, 'json', 'a history line names the item, the labels and the parent in its sealed detail');
+    assert.match(VISIBLE_COLUMNS.project_work_items?.priority ?? '', /enum/);
+    assert.match(VISIBLE_COLUMNS.project_labels?.colour ?? '', /enum/);
+    assert.equal(TABLE_CLASSES.project_labels, 'content');
+    assert.equal(TABLE_CLASSES.project_work_labels, 'content');
+    assert.equal(SEALED_COLUMNS.project_work_labels, undefined, 'a task\'s labels are two ids and a position');
   });
 });
 

@@ -207,7 +207,7 @@ SHA-256:
 
 | Tool | Version | For |
 | --- | --- | --- |
-| Python 3 | 3.14.10 | scripts |
+| Python 3 | 3.14.11 | scripts |
 | pandas, NumPy | 3.0.3, 2.4.6 | tables, CSV |
 | openpyxl | 3.1.5 | XLSX |
 | python-docx (and lxml) | 1.2.0 (6.1.1) | DOCX |

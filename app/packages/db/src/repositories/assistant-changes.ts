@@ -223,11 +223,11 @@ export function assistantChangeRows(db: DbExecutor) {
     async inbox(ownerUserId: string): Promise<AssistantChangeInView[]> {
       return viewRows(and(eq(c.ownerUserId, ownerUserId), eq(c.state, 'waiting')));
     },
-    /** A task with what Undo compares: done-when, who it waits for and its prerequisites (ascending). */
+    /** A task with what Undo compares: priority, labels, what it is part of, who it waits for and its prerequisites (ascending). */
     async work(id: string) {
       const w = schema.projectWorkItems;
       const [row] = await db.select({ id: w.id, projectId: w.projectId, number: w.number, title: w.title, outcome: w.outcome, status: w.status,
-        blocker: w.blocker, version: w.version, owners: ownersOfRow, criteria: w.criteria, waitingForUserId: w.waitingForUserId,
+        blocker: w.blocker, version: w.version, owners: ownersOfRow, priority: w.priority, waitingForUserId: w.waitingForUserId,
         waitingForDecisionId: w.waitingForDecisionId, waitingForWorkId: w.waitingForWorkId, dropped: w.dropped, cameOfIt: w.cameOfIt, dueOn: w.dueOn,
         createdByKind: w.createdByKind, createdById: w.createdById }).from(w).where(eq(w.id, id));
       if (!row) return null;
@@ -235,7 +235,11 @@ export function assistantChangeRows(db: DbExecutor) {
       const dependencies = await db.select({ id: d.prerequisiteId }).from(d).where(and(eq(d.projectId, row.projectId), eq(d.taskId, id))).orderBy(asc(d.prerequisiteId));
       // What it waits for besides a person is one value for Undo to compare: `decision:<id>` or `task:<id>` (#868).
       const waitingOn = row.waitingForDecisionId ? `decision:${row.waitingForDecisionId}` : row.waitingForWorkId ? `task:${row.waitingForWorkId}` : null;
-      return { ...row, waitingOn, dependencyIds: dependencies.map((item) => item.id) };
+      // What Undo also compares (C-89): the task's labels, in the order they were added, and what it is part of.
+      const labels = await db.select({ id: schema.projectWorkLabels.labelId }).from(schema.projectWorkLabels).where(eq(schema.projectWorkLabels.workId, id)).orderBy(asc(schema.projectWorkLabels.position));
+      const l = schema.projectObjectLinks;
+      const [part] = await db.select({ id: l.toId }).from(l).where(and(eq(l.fromType, 'work'), eq(l.fromId, id), eq(l.role, 'part_of'), eq(l.toType, 'work'))).limit(1);
+      return { ...row, waitingOn, dependencyIds: dependencies.map((item) => item.id), labelIds: labels.map((item) => item.id), parentId: part?.id ?? null };
     },
     async doc(id: string) {
       return first<{ id: string; projectId: string; title: string; body: string; version: number; userId: string | null; agentId: string | null; parentId: string | null }>(db, sql`

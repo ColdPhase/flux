@@ -1,6 +1,7 @@
 import type { MessageFile } from './files.js';
 import type { ProjectAccess, ProjectGrantRole, ProjectVisibility, WorkspaceRole } from './access.js';
 import type { MessageContribution } from './conversation.js';
+import type { LabelColour, TaskPriority } from './task-fields.js';
 import type { DecisionStatus, LinkOwnerType, LinkRole, ObjectRef, WorkStatus } from './work.js';
 
 /**
@@ -164,10 +165,25 @@ export interface ProjectExportWork {
   blocker: string | null;
   /** Everyone who is to do it, in the order they were added (#1669); empty for nobody. */
   owners: ExportActor[];
+  /** Urgent, High, Normal or Low (#1693). */
+  priority: TaskPriority;
+  /** The checklist (#1692, C-89), in its order; it replaces the "Done when" list v0.2.2 exported only inside the creation baseline. */
+  checklist: { id: string; text: string; done: boolean; doneBy: ExportActor | null; doneAt: string | null }[];
+  /** The ids of the space's labels this task has (#1694), in the order they were added; the labels are `labels` of the export. */
+  labelIds: string[];
   createdBy: ExportActor;
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A label of the space (#1694, C-89). */
+export interface ProjectExportLabel {
+  id: string;
+  name: string;
+  colour: LabelColour;
+  createdBy: ExportActor;
+  createdAt: string;
 }
 
 export interface ProjectExportDecision {
@@ -257,6 +273,8 @@ export interface ProjectExport {
   docs: ProjectExportDoc[];
   sketches: ProjectExportSketch[];
   work: ProjectExportWork[];
+  /** The space's labels (#1694), in the order they were made. */
+  labels: ProjectExportLabel[];
   decisions: ProjectExportDecision[];
   /** Typed links between exported objects. */
   links: ProjectExportLink[];

@@ -1,13 +1,16 @@
 """`scripts/check_contrast.py` on the final design's tokens (#338): `--failures-only` (#201) prints only
-failing pairs and a summary with the same exit code, an accent colour fails, and dark text below the
-APCA bounds (#432) fails even when its WCAG 2 ratio passes.
+failing pairs and a summary with the same exit code, an accent colour fails, dark text below the
+APCA bounds (#432) fails even when its WCAG 2 ratio passes, and a task label's name on its pill (C-89, #1694) is checked on
+every colour, surface and theme.
 
 Runs the script on the real tokens and on a copy with one deliberately weakened token.
 """
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import subprocess
 import sys
 import tempfile
@@ -76,6 +79,27 @@ class FailuresOnlyTest(unittest.TestCase):
         self.assertAlmostEqual(module.apca("#000000", "#ffffff"), 106.04, places=1)
         self.assertAlmostEqual(module.apca("#ffffff", "#000000"), -107.88, places=1)
         self.assertEqual(module.apca("#777777", "#777777"), 0.0)
+
+    def test_every_label_colour_is_checked_on_every_surface_in_both_themes(self) -> None:
+        pills = [line for line in run().stdout.splitlines() if "label pill" in line]
+        self.assertEqual(len(pills), 2 * 7 * 4, "two themes, seven colours (grey is --t3), four surfaces")
+        self.assertTrue(all(line.startswith("ok") for line in pills), "\n".join(pills))
+        for colour in ("--agent-teal", "--agent-indigo", "--agent-ochre", "--agent-clay", "--agent-sage", "--agent-plum", "--t3"):
+            self.assertTrue(any(f"on a {colour} label pill over --hov" in line for line in pills), colour)
+
+    def test_a_label_pill_tinted_too_strongly_fails(self) -> None:
+        spec = importlib.util.spec_from_file_location("check_contrast", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.blend("#000000", "#ffffff", 0.1), "#e6e6e6")
+        self.assertEqual(module.blend("#ffffff", "#000000", 0.1), "#1a1a1a")
+        module.LABEL_TINT = 0.6
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = module.main(["--failures-only"])
+        self.assertEqual(code, 1, out.getvalue())
+        failing = out.getvalue().strip().splitlines()[:-1]
+        self.assertTrue(failing and all("label pill" in line for line in failing), out.getvalue())
 
     def test_default_output_is_unchanged(self) -> None:
         result = run()

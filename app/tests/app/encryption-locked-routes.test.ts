@@ -64,7 +64,7 @@ before(async () => {
   const dm = await post(ada, `/api/v1/workspaces/${A}/dms`, { participantIds: [ben.id], title: null }, 201);
   const dmMessage = await post(ada, `/api/v1/dms/${dm.id}/messages`, { body: `${canary} dm`, clientMessageId: randomUUID() }, 201);
   const decision = await post(ada, `/api/v1/projects/${project.id}/decisions`, { title: `${canary} decision`, rationale: 'why' }, 201);
-  const task = await post(ada, `/api/v1/projects/${project.id}/work`, { title: `${canary} task`, outcome: 'done', criteria: ['one'] }, 201);
+  const task = await post(ada, `/api/v1/projects/${project.id}/work`, { title: `${canary} task`, outcome: 'done', checklist: ['one'] }, 201);
   const doc = await post(ada, `/api/v1/projects/${project.id}/docs`, { title: `${canary} doc`, body: 'body' }, 201);
   const upload = await fetch(new URL(`/api/v1/projects/${project.id}/files?uploadId=${randomUUID()}&name=${encodeURIComponent(`${canary}.txt`)}`, ada.browser.base), {
     method: 'POST', headers: { 'content-type': 'application/octet-stream', cookie: ada.browser.cookieHeader(), origin: ada.browser.defaultOrigin }, body: Buffer.from(`bytes ${canary}`) });

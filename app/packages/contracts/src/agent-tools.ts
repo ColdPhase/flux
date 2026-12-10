@@ -26,6 +26,8 @@ export const AGENT_TOOLS: readonly AgentToolEntry[] = [
   read('flux_get_doc'),
   read('flux_list_work'),
   read('flux_get_work'),
+  // C-89: the labels of a space.
+  read('flux_list_labels'),
   read('flux_list_decisions'),
   read('flux_get_decision'),
   read('flux_list_conversations'),
@@ -55,6 +57,10 @@ export const AGENT_TOOLS: readonly AgentToolEntry[] = [
   effect('flux_update_task', 'work.update'),
   effect('flux_link_pull_request', 'work.update'),
   effect('flux_undo_task_creation', 'work.creation.revert'),
+  // C-89: the items of a task's checklist and the labels of its space.
+  effect('flux_add_checklist_item', 'work.checklist.add'),
+  effect('flux_tick_checklist_item', 'work.checklist.tick'),
+  effect('flux_create_label', 'label.create'),
   effect('flux_propose_decision', 'decision.propose'),
   effect('flux_create_doc', 'doc.create'),
   effect('flux_update_doc', 'doc.update'),

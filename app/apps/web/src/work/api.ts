@@ -1,5 +1,7 @@
 import {
+  labelPath, projectLabelsPath, taskChecklistItemPath, taskChecklistPath,
   decisionAcceptPath, decisionUnacceptPath, decisionWithdrawPath, workspaceAgentsPath, taskActivityPath, projectDecisionsPath, projectWorkPath, workItemPath, workspaceAssignedWorkPath, workspaceGivenWorkPath, taskCreationUndoPath,
+  type AddChecklistItemCommand, type ChangeChecklistItemCommand, type CreateLabelCommand, type SpaceLabel, type SpaceLabels, type UpdateLabelCommand,
   type CreateWorkCommand, type Decision, type Page,
   type ProposeDecisionCommand, type TaskActivityPage, type TaskActivityQuery, type UndoTaskCreationResult, type UpdateWorkCommand, type WorkItem, type Agent,
 } from '@flux/contracts';
@@ -52,3 +54,22 @@ export const getTaskActivity = (workId: string, options: TaskActivityQuery & { s
   if (options.before) query.set('before', options.before);
   return request<TaskActivityPage>(`${taskActivityPath(workId)}${query.size ? `?${query}` : ''}`, { signal: options.signal });
 };
+
+
+/**
+ * A task's checklist (#1692, C-89): each change is made on one item, as it is now, and carries no version, so two people ticking at once both
+ * land. They answer with the task. `id` makes a retry of the same add add once.
+ */
+export const addChecklistItem = (workId: string, command: AddChecklistItemCommand) =>
+  request<WorkItem>(taskChecklistPath(workId), { method: 'POST', body: command });
+export const changeChecklistItem = (workId: string, itemId: string, command: ChangeChecklistItemCommand) =>
+  request<WorkItem>(taskChecklistItemPath(workId, itemId), { method: 'PATCH', body: command });
+export const removeChecklistItem = (workId: string, itemId: string) =>
+  request<WorkItem>(taskChecklistItemPath(workId, itemId), { method: 'DELETE' });
+
+/** The labels of a space (#1694, C-89), each with how many tasks carry it; anyone in the space makes one, its admins rename and delete. */
+export const listSpaceLabels = (projectId: string, signal?: AbortSignal) => request<SpaceLabels>(projectLabelsPath(projectId), { signal });
+export const createSpaceLabel = (projectId: string, command: CreateLabelCommand) =>
+  request<SpaceLabel>(projectLabelsPath(projectId), { method: 'POST', body: command });
+export const updateSpaceLabel = (labelId: string, command: UpdateLabelCommand) => request<SpaceLabel>(labelPath(labelId), { method: 'PATCH', body: command });
+export const deleteSpaceLabel = (labelId: string) => request<void>(labelPath(labelId), { method: 'DELETE' });

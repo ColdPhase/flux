@@ -5,7 +5,7 @@ import { apiKeySpendToday } from './api-key-spend.js';
 import { FILE_TEXT_CHANNEL, insertFileParts, type FileTextPart } from './file-text.js';
 
 /**
- * Handwriting (C-91, #1580, migration 0124): the company's owner picks one of their own API keys, and a model of that key writes down the text of
+ * Handwriting (C-91, #1580, migration 0123): the company's owner picks one of their own API keys, and a model of that key writes down the text of
  * the pictures that OCR (C-70) read and found nothing in. `company_handwriting` is the one row of the setting; each file's own state is on
  * `project_files` (`handwriting_state`, `handwriting_model`); what each request cost is a row of `handwriting_reads`, counted in the key's daily budget.
  * The API reads and writes the setting; the file reader (apps/worker/src/file-text) takes the pictures, sends them and stores what the model wrote.

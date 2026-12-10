@@ -1,10 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { WorkStatus } from '@flux/contracts';
+import { PRIORITY_WORDS, TASK_PRIORITIES, type TaskPriority, type WorkStatus } from '@flux/contracts';
 import { StatusGlyph } from '../ui';
 import { Morph } from '../ui/Morph';
 import { DateField } from '../ui/DateField';
 import { STATUS_LABEL, TASK_STATES, dueLabel, statusPhrase } from './format';
 import { PropertyMenu } from './PropertyMenu';
+import { PriorityMark } from './taskMarks';
 import { isTyping } from '../ui/keys';
 import { useAutoGrow } from '../ui/useAutoGrow';
 
@@ -42,6 +43,19 @@ export function StatusControl({ status, dropped, disabled, onChoose }: { status:
   return (
     <PropertyMenu label="Status" value={status} options={options} disabled={disabled} onChoose={(value) => onChoose(value as WorkStatus)}>
       <StatusGlyph status={status} size={16} /><Morph value={status}>{statusPhrase({ status, dropped })}</Morph>
+    </PropertyMenu>
+  );
+}
+
+/**
+ * The task's priority (#1693, C-89): one row whose value opens the four, each with its mark and its key 1 to 4 (Urgent, High, Normal, Low), the chosen one
+ * checked, and Normal saying "no mark on the card". It is a mark and a filter; it never sorts a column. Create's chip opens the same menu.
+ */
+export function PriorityControl({ priority, disabled, onChoose }: { priority: TaskPriority; disabled?: boolean; onChoose: (priority: TaskPriority) => void }) {
+  const options = TASK_PRIORITIES.map((value, index) => ({ value, label: PRIORITY_WORDS[value], key: String(index + 1), icon: <PriorityMark priority={value} dash />, hint: value === 'normal' ? '· no mark on the card' : undefined }));
+  return (
+    <PropertyMenu label="Priority" value={priority} options={options} disabled={disabled} checks onChoose={(value) => onChoose(value as TaskPriority)}>
+      <PriorityMark priority={priority} dash /><span>{PRIORITY_WORDS[priority]}</span>
     </PropertyMenu>
   );
 }

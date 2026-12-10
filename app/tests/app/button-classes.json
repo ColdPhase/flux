@@ -26,7 +26,8 @@
         "origin-back",
         "ui-pick__btn",
         "lv-facesound__btn",
-        "lv-prev__mic"
+        "lv-prev__mic",
+        "splb__dot"
       ]
     },
     "row": {
@@ -62,7 +63,9 @@
         "pins__open",
         "wiki-tree__tw",
         "ccomments__row",
-        "cthread__quote-t"
+        "cthread__quote-t",
+        "chk__text",
+        "splb__name"
       ]
     },
     "inline": {

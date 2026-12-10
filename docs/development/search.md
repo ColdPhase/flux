@@ -239,7 +239,7 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   to read it (the pending index's predicate). Only the batch that starts a read (page 1) records it; a later batch of a long scan (#1658) leaves it, so a language gained between two
   batches has the file read again from page 1. When OCR gains a language, `readWith` sets it back to NULL on every file read without it,
   and they are read again in the batches above; with no ready pack nothing is read and the files wait.
-- **Handwriting** ([C-91](../product/decisions.md), #1580, migration 0124): a picture or scan OCR read and found nothing in (`ocr_state = 'none'`,
+- **Handwriting** ([C-91](../product/decisions.md), #1580, migration 0123): a picture or scan OCR read and found nothing in (`ocr_state = 'none'`,
   `ocr_languages` set) is sent to the model of the key the company's owner chose in Settings › Company › Handwriting, and what it writes is
   stored through the same `insertFileParts` as OCR text (search rows kind `file`, audience `project:<id>`, status `transcribed`, which the label
   "File · read by AI" shows), with `project_files.handwriting_state`/`handwriting_model`. The file reader (`apps/worker/src/file-text/handwriting.ts`)

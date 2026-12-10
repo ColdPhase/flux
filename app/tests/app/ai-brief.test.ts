@@ -41,7 +41,7 @@ const DM_MESSAGES: MessageSource[] = [
 ];
 const TASK: TaskFacts = {
   id: TASK_ID, number: 12, title: 'Calibrate north barrel', status: 'in_progress', outcome: 'Readings within 2% of the reference',
-  criteria: ['The north barrel reads within 2% of the reference probe', 'The steps are on the Wiki page [[Calibration]]'], dueOn: '2026-11-12', blocker: null,
+  checklist: [{ text: 'The north barrel reads within 2% of the reference probe', done: false }, { text: 'The steps are on the Wiki page [[Calibration]]', done: true }], dueOn: '2026-11-12', blocker: null,
   prerequisites: [{ number: 10, title: 'Order reference probe', status: 'done' }],
 };
 const READS = ['flux_get_conversation', 'flux_get_work', 'flux_list_conversations', 'flux_list_work', 'flux_search', 'flux_read_around'];
@@ -259,7 +259,7 @@ describe('the brief of every run (#1064)', () => {
     // Round 15 real-model confirmation: a task written in English got a Polish report, guessed from names; the task's own language holds.
     assert.ok(buildBrief(task).system.includes('Write the report, its Done line and anything you post in the task\'s discussion in the language of the task (its title and description), never one guessed from a name, a place or a time zone.'),
       'a task\'s report keeps the language the task is written in');
-    assert.ok(buildBrief(task).request.includes('Done when:\n- The north barrel reads within 2% of the reference probe'), 'a task run gets its outcome and done-when');
+    assert.ok(buildBrief(task).request.includes('Checklist:\n- [ ] The north barrel reads within 2% of the reference probe\n- [x] The steps are on the Wiki page'), 'a task run gets its outcome and its checklist, ticked or not');
     assert.match(runtimeBrief(CASES['runtime-task']!), /Outcome: Readings within 2% of the reference/);
     // C-84 (#1586): where a task's or a schedule's own words do not tell which language, the company's first one; their words still decide first.
     assert.ok(buildBrief({ ...task, language: 'German' }).system.includes('in the language of the task (its title and description); when that cannot be told, in German, the company\'s first language, never one guessed from a name, a place or a time zone.'),

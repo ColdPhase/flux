@@ -1,4 +1,4 @@
-import { TASK_ACTIVITY_PAGE, removedName, type NamedPrincipal, type TaskActivityEntry, type TaskActivityPage, type TaskActivityQuery } from '@flux/contracts';
+import { TASK_ACTIVITY_PAGE, removedName, type NamedPrincipal, type TaskActivityEntry, type TaskActivityPage, type TaskActivityQuery, type TaskActivityTask } from '@flux/contracts';
 import { InvalidInputError } from '../access/errors.js';
 import type { ActorRef, TaskActivityPosition, TaskActivityRecord, WorkPorts } from './ports.js';
 
@@ -54,7 +54,12 @@ export async function readTaskActivity(ports: WorkPorts, task: { id: string; pro
     return { ...who, name: name === undefined ? (who.kind === 'agent' ? 'Agent' : 'Former member') : gone.has(key(who)) ? removedName(name) : name, ...(projectOwner ? { projectOwner } : {}) };
   };
   const namedOrNull = (who: ActorRef | null) => who ? named(who) : null;
-  const entries = items.map((record): TaskActivityEntry => {
+  // A "Part of" line names tasks by id; their number and title are the ones they have now (C-89 (6)).
+  const lines = await ports.work.taskLines(items.flatMap((record) => record.kind === 'parent' ? [record.from, record.to].filter((id): id is string => id !== null)
+    : record.kind === 'subtask' ? [record.taskId] : []));
+  const line = (id: string | null): TaskActivityTask | null => (id ? lines.get(id) ?? null : null);
+  const entries = items.flatMap((record): TaskActivityEntry[] => [entryOf(record)].filter((entry): entry is TaskActivityEntry => entry !== null));
+  function entryOf(record: TaskActivityRecord): TaskActivityEntry | null {
     const base = { id: record.id, kind: record.kind, at: record.at.toISOString(), actor: named(record.by), ...(record.automation ? { automation: record.automation } : {}) };
     switch (record.kind) {
       case 'status': return { ...base, status: { from: record.from, to: record.to, blocker: record.blocker, waitingFor: namedOrNull(waiting(record)), waitingOn: record.waitingOn, dropped: record.dropped } };
@@ -62,8 +67,13 @@ export async function readTaskActivity(ports: WorkPorts, task: { id: string; pro
       case 'due': return { ...base, due: { from: record.from, to: record.to } };
       case 'title': return { ...base, title: { from: record.from, to: record.to } };
       case 'description': return base;
+      case 'priority': return { ...base, priority: { from: record.from, to: record.to } };
+      case 'labels': return { ...base, labels: { added: record.added, removed: record.removed } };
+      case 'checklist': return { ...base, checklist: { change: record.change, itemId: record.itemId, text: record.text, ...(record.from !== undefined ? { from: record.from } : {}) } };
+      case 'parent': return { ...base, parent: { from: line(record.from), to: line(record.to) } };
+      case 'subtask': { const task = line(record.taskId); return task ? { ...base, subtask: { change: record.change, task } } : null; }
     }
-  });
+  }
   const last = items.at(-1);
   return { workId: task.id, items: entries, nextBefore: hasMore && last ? encodeActivityCursor({ position: last.position, id: last.id }) : null };
 }

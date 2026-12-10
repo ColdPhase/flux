@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, MEDIA, Overlay, useMediaQuery, usePop } from '../ui';
+import { Button, Icon, MEDIA, Overlay, useMediaQuery, usePop } from '../ui';
 import { containPointer, useAnchoredLayer } from '../ui/pickerPlace';
 import { useBackLayer } from '../ui/backLayer';
+import './work.css';
 
 /** The tallest a computer's menu grows before it scrolls: 20 lines of the root size, so it grows with the system's text size. */
 const menuCap = () => 20 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
@@ -17,6 +18,8 @@ export interface PropertyOption {
   key?: string;
   /** A small heading before the first option of a group ("People", "Agents"). */
   group?: string;
+  /** A few quiet words after the label ("· no mark on the card"). */
+  hint?: string;
 }
 
 /**
@@ -28,7 +31,7 @@ export interface PropertyOption {
  * window's edge, and scrolling when they are taller than the room. Inside the task panel they were cut by the panel's composer at 200 %
  * text, so Blocked and Done could not be reached.
  */
-export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen, onClose, adds = false, children }: {
+export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen, onClose, adds = false, line = false, checks = false, triggerClass, children }: {
   /** The property's name: the button's and the menu's accessible name. */
   label: string;
   value: string;
@@ -43,6 +46,15 @@ export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen
    * ("Add an owner"), whose menu lists what can still be added and checks none of it.
    */
   adds?: boolean;
+  /**
+   * The button is one quiet line, "+ Part of a task…" (`children` its words), under the rows: it opens the same kind of menu and checks none of it.
+   * Like `adds` it shows no value.
+   */
+  line?: boolean;
+  /** The chosen option is marked with a check at the right (Priority, #1693). */
+  checks?: boolean;
+  /** The button's own class where it is not a row's value: Create's chip (`create__chip`). It shows its children and no arrow. */
+  triggerClass?: string;
   /** What the button shows: the current value. */
   children?: ReactNode;
 }) {
@@ -122,9 +134,10 @@ export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen
   const rows = options.map((option, index) => (
     <div key={option.value} role="none">
       {option.group && option.group !== options[index - 1]?.group ? <p className="wd-menu__group" role="presentation">{option.group}</p> : null}
-      <button ref={(node) => { items.current[index] = node; if (index === active) first.current = node; }} type="button" role={adds ? 'menuitem' : 'menuitemradio'} aria-checked={adds ? undefined : option.value === value} tabIndex={index === active ? 0 : -1}
+      <button ref={(node) => { items.current[index] = node; if (index === active) first.current = node; }} type="button" role={adds || line ? 'menuitem' : 'menuitemradio'} aria-checked={adds || line ? undefined : option.value === value} tabIndex={index === active ? 0 : -1}
         className="wd-menu__item" onClick={() => choose(option.value)} onMouseMove={() => setActive(index)}>
-        {option.icon}<span>{option.label}</span>{option.key ? <kbd>{option.key}</kbd> : null}
+        {option.icon}<span>{option.label}</span>{option.hint ? <small>{option.hint}</small> : null}{option.key ? <kbd>{option.key}</kbd> : null}
+        {checks && option.value === value ? <Icon name="check" size={14} className="wd-menu__check" /> : null}
       </button>
     </div>
   ));
@@ -134,13 +147,19 @@ export function PropertyMenu({ label, value, options, disabled, onChoose, onOpen
     <div className="wd-menu" ref={root}>
       {/* While a choice saves the value is unavailable but keeps its focus (`aria-disabled`): a disabled button drops focus to the page,
           where the next key is no longer the panel's and Esc did not close it (persona round 26, P2 #6). */}
-      <button ref={button} type="button" className={adds ? 'wd-add' : 'wd-state'} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} aria-disabled={disabled || undefined}
+      {line ? (
+        <Button ref={button} variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} aria-disabled={disabled || undefined}
+          onClick={() => { if (open) setOpen(false); else if (!disabled) openMenu(); }}
+          onKeyDown={(event) => { if (open) { onMenuKey(event); return; } if (event.key === 'ArrowDown' && !disabled) { event.preventDefault(); openMenu(); } }}>{children}</Button>
+      ) : (
+      <button ref={button} type="button" className={triggerClass ?? (adds ? 'wd-add' : 'wd-state')} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} aria-disabled={disabled || undefined}
         onClick={() => { if (open) setOpen(false); else if (!disabled) openMenu(); }}
         // While the menu is open its keys work from the value too: a key pressed as the menu arrives, before focus is in it, still
         // closes it (Esc) or picks a state, and never reaches the panel.
         onKeyDown={(event) => { if (open) { onMenuKey(event); return; } if (event.key === 'ArrowDown' && !disabled) { event.preventDefault(); openMenu(); } }}>
-        {adds ? <Icon name="plus" size={14} /> : <>{children}<Icon name="chevron-down" size={14} className="wd-state__go" /></>}
+        {adds ? <Icon name="plus" size={14} /> : triggerClass ? children : <>{children}<Icon name="chevron-down" size={14} className="wd-state__go" /></>}
       </button>
+      )}
       {sheet ? (
         <Overlay open={open} onClose={() => setOpen(false)} placement="bottom" label={label} className="ui-select-sheet" initialFocus={first}>
           <div className="ui-select-sheet__body">

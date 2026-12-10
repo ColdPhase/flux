@@ -9,13 +9,13 @@ import type { GithubRuleChangeCode, GithubRuleMode, GithubTaskRule, WorkStatus }
  * | A required PR is open (also a draft)         | open -> in_progress                                               |
  * | A check fails on an open required PR's head  | open/in_progress -> blocked, "Check “ci” failed on PR #42"        |
  * | Every check passes again                     | blocked by this rule -> in_progress                               |
- * | Every required PR is merged                  | done (Complete, no written criteria, every merged head's checks   |
+ * | Every required PR is merged                  | done (Complete, no checklist, every merged head's checks   |
  * |                                              | passed, prerequisites done) or Ready to close                     |
  * | A required PR is closed without merge        | blocked, "PR #42 closed without merge"; never done                |
  *
  * It never touches done work, never clears a blocker a person wrote, never reassigns and never
  * changes the audience. Related links are not inputs. A manual change of status or blocker since the rule last acted
- * suspends it; other edits (title, owner, criteria) only move the version it expects.
+ * suspends it; other edits (title, owner, checklist) only move the version it expects.
  */
 
 export type GithubRuleBlock = 'check' | 'closed';
@@ -53,7 +53,8 @@ export interface GithubRuleTask {
   status: WorkStatus;
   blocker: string | null;
   version: number;
-  criteria: readonly string[];
+  /** How many items the task's checklist has (#1692): a task with items shows Ready to close, a person decides. */
+  checklistItems: number;
   /** Every direct prerequisite is done: starting or finishing is allowed. */
   prerequisitesMet: boolean;
 }
@@ -90,9 +91,9 @@ export type GithubRuleOutcome =
 const FINISHED: ReadonlySet<WorkStatus> = new Set(['done']);
 export const GITHUB_CHECK_NAME_LIMIT = 200;
 
-/** Ready to close for tasks with written criteria (Flux never checks them off), Complete for the others. */
-export function defaultGithubRuleMode(criteria: readonly string[]): GithubRuleMode {
-  return criteria.length ? 'ready' : 'complete';
+/** Ready to close for tasks with a checklist (a person decides, also when every item is ticked), Complete for the others. */
+export function defaultGithubRuleMode(checklistItems: number): GithubRuleMode {
+  return checklistItems ? 'ready' : 'complete';
 }
 
 /** A person changed the status or blocker since the rule last acted. Finished work is never the rule's. */
@@ -150,8 +151,8 @@ export function evaluateGithubRule(rule: Pick<GithubRuleRecord, 'state' | 'mode'
       readyToClose: false, pull: closed, checkName: null } : keep('pull_closed', false, closed);
   } else if (pulls.every((pull) => pull.merged)) {
     const last = pulls.at(-1)!;
-    // Merge alone never finishes: Complete also needs no written criteria and every merged head's checks verified.
-    const finish = rule.mode === 'complete' && task.criteria.length === 0 && task.prerequisitesMet && movable && pulls.every(verified);
+    // Merge alone never finishes: Complete also needs no checklist and every merged head's checks verified.
+    const finish = rule.mode === 'complete' && task.checklistItems === 0 && task.prerequisitesMet && movable && pulls.every(verified);
     // Ready to close only where Done is allowed now: every prerequisite done.
     const ready = task.prerequisitesMet;
     effect = finish ? { code: 'merged_done', status: 'done', blocker: null, blockedBy: null, readyToClose: false, pull: last, checkName: null }

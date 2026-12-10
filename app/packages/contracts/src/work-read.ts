@@ -1,4 +1,5 @@
 import type { ProjectAccess } from './access.js';
+import type { ChecklistCounts, TaskLabel, TaskPriority } from './task-fields.js';
 import type { Decision, NamedPrincipal, ObjectLink, TaskLifecycle, WaitingOn, WorkItem, WorkObjectType, WorkStatus } from './work.js';
 
 /** Bounded native reads (#155/#151/#136). These projections are NOT full WorkItem DTOs. */
@@ -25,7 +26,9 @@ export interface WorkReadQuery {
 /** Flat URL fields are closed: combinations not in this union are invalid. */
 export type ProjectWorkViewQuery = WorkReadQuery & (
   /** `kinds: 'work'` lists only tasks: the Tasks tab shows tasks, decisions wait in the Inbox (#342). */
-  | { purpose?: 'tasks'; group?: 'all' | WorkGroup; mine?: boolean; kinds?: 'work' }
+  | { purpose?: 'tasks'; group?: 'all' | WorkGroup; mine?: boolean; kinds?: 'work';
+      /** Only tasks of this priority (#1693) or carrying this label of the space (#1694); both together: tasks that are both. */
+      priority?: TaskPriority; labelId?: string }
   | { purpose: 'choices'; choice: 'accepted_decisions'; q?: string }
   | { purpose: 'choices'; choice: 'open_work'; q?: string; selected?: string }
   | { purpose: 'choices'; choice: 'doc_refs'; kind: WorkObjectType; q?: string }
@@ -76,6 +79,12 @@ export interface WorkRowProjection extends NativeRowBase {
   status: WorkStatus;
   /** Its owners in the order they were added (#1669); empty for "No owner". */
   owners: NamedPrincipal[];
+  /** Urgent, High, Normal or Low (#1693): the card's and the List row's mark; Normal has none. */
+  priority: TaskPriority;
+  /** Its labels in the order they were added (#1694). */
+  labels: TaskLabel[];
+  /** How many checklist items are ticked of all (#1692), "2/5" on the card; `total` 0 for a task without a checklist. The items are on the task's detail. */
+  checklistCounts: ChecklistCounts;
   blocker: string | null;
   /** The one person a blocked task waits for (#550). */
   waitingFor: NamedPrincipal | null;

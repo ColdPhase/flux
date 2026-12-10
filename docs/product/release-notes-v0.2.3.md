@@ -20,6 +20,18 @@ and the database image holds its time-zone data at the same release. The databas
 for Node, and a test compares the wall clock Node and PostgreSQL give in every zone both know. No stored data changes. When a Node 24 ships 2026f or later, the extra files
 are deleted ([containers guide](../development/containers.md#time-zone-data-one-iana-release-in-node-and-postgresql)).
 
+## A checklist you tick, a priority and labels
+
+A task's "Done when" list is now a **checklist** you tick (up to 20 items; "Checklist 3 of 5" with a thin bar in the panel, "☑ 2/5" on a card and
+a List row), a task has a **priority** (Urgent, High, Normal or Low, a mark and a filter, never a sort) and up to ten **labels** of its space
+(a name and one of seven colours, made from the task's own picker; renamed and deleted in Space settings). Agents read, add and tick checklist
+items (named as the one who ticked), set the priority and make and set labels ([#1692](https://github.com/ColdPhase/flux/issues/1692),
+[#1693](https://github.com/ColdPhase/flux/issues/1693), [#1694](https://github.com/ColdPhase/flux/issues/1694), [C-89](decisions.md)). Migration 0122
+turns every task's "Done when" statement into an unticked item with the same words in the same place, makes every task Normal and adds the two label
+tables (empty); the statements of an encrypted space, which a migration cannot open, are read as items and written in the new shape at the first change.
+The agent tools and the project export change in place (`criteria` is `checklist`; no old name is kept). With *Ask me first* an agent's tick waits for
+its owner's OK like every other change.
+
 ## Handwriting in search
 
 Settings › Company › Handwriting lets the company's owner choose one of their own API keys (Anthropic, OpenAI or Gemini) whose model reads the

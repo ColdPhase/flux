@@ -63,7 +63,7 @@ export interface GithubRuleDefaultRecord { mode: GithubRuleMode | null; setByUse
 /** The native task as the rule reads and changes it. */
 export interface GithubTaskState {
   id: string; workspaceId: string; projectId: string; status: WorkStatus; blocker: string | null;
-  criteria: string[]; version: number; prerequisitesMet: boolean;
+  checklistItems: number; version: number; prerequisitesMet: boolean;
 }
 /**
  * The native task side of a GitHub unit of work. Lock order inside it: the project task-graph lock, then one ascending

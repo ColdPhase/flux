@@ -12,6 +12,8 @@ import type { MessageFile } from './files.js';
 export const ASSISTANT_RUN_EFFECT_TOOLS = [
   'flux_create_task', 'flux_update_task', 'flux_propose_decision', 'flux_create_unit',
   'flux_create_doc', 'flux_update_doc', 'flux_delete_doc', 'flux_move_doc',
+  // C-89: the items of a task's checklist and the labels of its space.
+  'flux_add_checklist_item', 'flux_tick_checklist_item', 'flux_create_label',
   'flux_attach_image',
   // #1437: a file the run made or wrote, attached to its answer like its asker's own upload.
   'flux_attach_file',
@@ -154,6 +156,9 @@ const PHRASES: Record<string, { phrase: string; verb: string; noun: string }> = 
   'work.create': { phrase: 'add', verb: 'Add', noun: 'task' },
   'work.update': { phrase: 'change', verb: 'Change', noun: 'task' },
   'decision.propose': { phrase: 'propose', verb: 'Propose', noun: 'decision' },
+  'work.checklist.add': { phrase: 'add an item to', verb: 'Add an item', noun: 'task' },
+  'work.checklist.tick': { phrase: 'tick an item of', verb: 'Tick an item', noun: 'task' },
+  'label.create': { phrase: 'add', verb: 'Add', noun: 'label' },
   'doc.create': { phrase: 'add', verb: 'Add', noun: 'page' },
   'doc.update': { phrase: 'edit', verb: 'Edit', noun: 'page' },
   'doc.delete': { phrase: 'delete', verb: 'Delete', noun: 'page' },
@@ -185,7 +190,9 @@ export function assistantWorkChangeArgs(changes: Record<string, unknown> | null 
 }
 
 const WORK_FIELD_PHRASES: Record<string, { phrase: string; verb: string }> = {
-  criteria: { phrase: 'add done-when to', verb: 'Add done-when' },
+  priority: { phrase: 'set priority of', verb: 'Set priority' },
+  labelIds: { phrase: 'set labels of', verb: 'Set labels' },
+  parentId: { phrase: 'set the parent of', verb: 'Set parent' },
   dependencyIds: { phrase: 'set prerequisites of', verb: 'Set prerequisites' },
   waitingFor: { phrase: 'set waiting-for of', verb: 'Set waiting-for' },
   waitingOn: { phrase: 'set waiting-for of', verb: 'Set waiting-for' },
@@ -214,7 +221,7 @@ export function assistantChangeSummary(changes: readonly Pick<AssistantChange, '
 
 const PAST: Record<string, string> = { add: 'added', change: 'changed', close: 'closed', rename: 'renamed', record: 'recorded', propose: 'proposed',
   edit: 'edited', delete: 'deleted', remove: 'removed', move: 'moved', post: 'posted', set: 'set', hand: 'handed', send: 'sent', take: 'took', attach: 'attached',
-  pause: 'paused', finish: 'finished', decline: 'declined', suggest: 'suggested' };
+  pause: 'paused', finish: 'finished', decline: 'declined', suggest: 'suggested', tick: 'ticked' };
 /** "add task" becomes "added task" for a message about what already happened. */
 export function assistantPastPhrase(phrase: string): string {
   const space = phrase.indexOf(' ');

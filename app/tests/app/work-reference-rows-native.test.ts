@@ -46,7 +46,7 @@ describe('selected native reference rows with exact sessions and current members
     projectId = (await project(owner, workspaceId, 'Exact reference scope', 'restricted')).id;
     foreignId = (await project(owner, workspaceId, 'Other reference scope', 'restricted')).id;
     await grant(owner, projectId, writer, 'contributor'); await grant(owner, projectId, viewer, 'contributor');
-    work = await createWork('Current native cited work', projectId, { outcome: 'Long own outcome must not escape', criteria: ['Own full criterion'], owners: [{ kind: 'human', id: writer.id }] });
+    work = await createWork('Current native cited work', projectId, { outcome: 'Long own outcome must not escape', checklist: ['Own full item'], owners: [{ kind: 'human', id: writer.id }] });
     foreign = await createWork('Foreign title must not escape', foreignId, { owners: [{ kind: 'human', id: owner.id }] });
     decision = await post<Decision>(owner, `/api/v1/projects/${projectId}/decisions`, { title: 'Selected native decision', rationale: 'Long private-to-detail rationale' });
   });
@@ -59,7 +59,7 @@ describe('selected native reference rows with exact sessions and current members
     assert.deepEqual(observation.unavailable, [foreign.id, missing].sort().map((id) => ({ kind: 'work', id })));
     const row = observation.items.find(({ kind }) => kind === 'work'); assert.ok(row?.kind === 'work');
     assert.deepEqual(row.owners, [{ kind: 'human', id: writer.id, name: 'reference-writer' }]); assert.equal(row.version, work.version);
-    for (const item of observation.items) for (const forbidden of ['links', 'outcome', 'criteria', 'dependencyIds', 'prerequisites', 'planIntent', 'rationale', 'evidence']) assert.equal(forbidden in item, false);
+    for (const item of observation.items) for (const forbidden of ['links', 'outcome', 'checklist', 'criteria', 'dependencyIds', 'prerequisites', 'planIntent', 'rationale', 'evidence']) assert.equal(forbidden in item, false);
     assert.equal(JSON.stringify(observation).includes(foreign.title), false);
     assert.equal(JSON.stringify(observation).includes(foreignId), false);
     const onlyUnavailable = await read(`work:${missing},work:${foreign.id}`);

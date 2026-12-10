@@ -5,6 +5,7 @@ import {
   type AssistantChange,
   MAX_SNOOZE_DAYS,
   oneLinePreviewText,
+  ownerList,
   type NeedsYouAsideEntry,
   type NeedsYouAsideResponse,
   type NeedsYouItem,
@@ -39,8 +40,12 @@ const NOTIFYING_NEWEST = 100;
 const OVER = new Set(['done']);
 /** Whether the person is among the task's owners (#1669). */
 const ownedBy = (task: WorkRecord, userId: string) => task.owners.some((owner) => owner.kind === 'human' && owner.id === userId);
-/** Who waits on a blocked task, as "Ada is waiting for you" names them: its first owner, or whoever made it when nobody owns it. */
-const askerOf = (task: WorkRecord) => task.owners[0] ?? task.createdBy;
+/** Who waits on a blocked task, as "Ada is waiting for you" names them: its owners, or whoever made it when nobody owns it. */
+const askersOf = (task: WorkRecord) => (task.owners.length ? task.owners : [task.createdBy]);
+/** The askers in one line, as the cards name owners: "Ada", "Ada and Jonas", "Ada, Jonas and 2 more" (#1669, C-89). */
+const askerLine = (task: WorkRecord, names: ReadonlyMap<string, string>) => ownerList(askersOf(task).map((asker) => names.get(`${asker.kind}:${asker.id}`) ?? 'Someone'));
+/** The item's title for the person waited on: "Ada is waiting for you: #4 Title", "Ada and Jonas are waiting for you: #4 Title". */
+const waitingTitle = (task: WorkRecord, askers: string) => `${askers} ${askersOf(task).length > 1 ? 'are' : 'is'} waiting for you: #${task.number} ${excerpt(task.title, 80)}`;
 
 const DAY_MS = 86_400_000;
 
@@ -160,7 +165,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
 
     // The person's blocked tasks.
     const plans = blocked.length ? await ports.work.taskPlans(blocked.map((task) => task.id)) : new Map();
-    const askers = await ports.work.names(blocked.flatMap((task) => (task.waitingFor?.id === userId ? [askerOf(task)] : [])));
+    const askers = await ports.work.names(blocked.flatMap((task) => (task.waitingFor?.id === userId ? askersOf(task) : [])));
     const waitedFor = await ports.work.names(blocked.flatMap((task) => (task.waitingFor ? [task.waitingFor] : [])));
     // An item's time is when the task was blocked (C11), not its last edit: put back to Blocked by an Undo, it keeps its place in the list.
     const changedAt = blocked.length ? await ports.repository.statusChangedAt(blocked.map((task) => task.id)) : new Map<string, Date>();
@@ -174,7 +179,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
       const waitingDecision = task.waitingOn?.kind === 'decision' ? await ports.work.findDecision(task.waitingOn.id) : null;
       // The person waited on hears it as "Ada is waiting for you"; the owner (or an agent owner's person) keeps the plain item.
       const waitedOn = task.waitingFor?.id === userId && !ownedBy(task, userId);
-      const asker = waitedOn ? askers.get(`${askerOf(task).kind}:${askerOf(task).id}`) ?? 'Someone' : null;
+      const asker = waitedOn ? askerLine(task, askers) : null;
       const reason = task.blocker?.trim() ? excerpt(task.blocker, 120) : null;
       // The task is the title, and what it waits for is the line under it, in the words the board, the panel and Home use (personas-28):
       // "#6 Seal the lids", "Waiting for Basia Wrona · the new seals". The person waited on reads who waits, and the reason alone.
@@ -184,7 +189,7 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
       const blockedAt = iso(changedAt.get(task.id) ?? task.createdAt);
       items.push({
         key: `blocked:${task.id}`, kind: 'blocked',
-        title: waitedOn ? `${asker} is waiting for you: #${task.number} ${excerpt(task.title, 80)}` : `#${task.number} ${excerpt(task.title, 120)}`,
+        title: waitedOn ? waitingTitle(task, asker!) : `#${task.number} ${excerpt(task.title, 120)}`,
         detail: waitedOn ? reason ?? '' : excerpt(blockedWords({ blocker: task.blocker, waitingFor: person, waitingOn: on }), 160), project: { id: task.projectId, name: projectNames.get(task.projectId) ?? 'Space' },
         from: null, at: blockedAt, url: `/projects/${task.projectId}/tasks?open=work:${task.id}`,
         decision: null, reason: null,
@@ -362,11 +367,10 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
   async function doneBlockedItem(key: string, restore: NeedsYouRestore, projects: ReadonlySet<string>): Promise<NeedsYouItem | null> {
     const task = await ports.work.findWork(restore.workId);
     if (!task || task.version !== restore.version || task.creationRevertedAt || !projects.has(task.projectId)) return null;
-    const asker = askerOf(task);
-    const waitedBy = restore.wait ? (await ports.work.names([asker])).get(`${asker.kind}:${asker.id}`) ?? 'Someone' : null;
+    const waitedBy = restore.wait ? askerLine(task, await ports.work.names(askersOf(task))) : null;
     const name = (await ports.access.projectNames([task.projectId])).get(task.projectId) ?? 'Space';
     return {
-      key, kind: 'blocked', title: waitedBy ? `${waitedBy} is waiting for you: #${task.number} ${excerpt(task.title, 80)}` : `#${task.number} ${excerpt(task.title, 120)}`,
+      key, kind: 'blocked', title: waitedBy ? waitingTitle(task, waitedBy) : `#${task.number} ${excerpt(task.title, 120)}`,
       detail: '', project: { id: task.projectId, name }, from: null, at: iso(task.updatedAt), url: `/projects/${task.projectId}/tasks?open=work:${task.id}`,
       decision: null, reason: null, snoozeTask: null,
       blocked: { workId: task.id, number: task.number, version: task.version, blocker: null, since: iso(task.updatedAt), waitingForUserId: restore.waitingForUserId ?? null,

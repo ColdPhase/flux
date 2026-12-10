@@ -127,7 +127,7 @@ async function fixture() {
     const result = toolValue(await connection.tool('flux_create_task', { projectId: place.id,
       runtimeSessionId: connection.runtimeSessionId, clientCommandId: randomUUID(),
       peerRequestClass: 'execute', sources: [], task: { title, outcome: 'A reproducible low-light measurement',
-        criteria: ['Twenty gestures per light level', 'Attach the raw counts before drawing a conclusion'] } }));
+        checklist: ['Twenty gestures per light level', 'Attach the raw counts before drawing a conclusion'] } }));
     const item = await read(String(result.workId)); assert.equal(item.creationUndo?.eligible, true); return item;
   };
   const undo = async (item: WorkItem, who = author, clientCommandId = randomUUID()) =>
@@ -527,11 +527,11 @@ test('desktop and phone-width history render readable actor and time, keyboard l
       assert.equal(await activity.locator('time').first().getAttribute('datetime'), item.createdAt);
       assert.equal(await activity.locator('time').last().getAttribute('datetime'), life.revertedAt);
       assert.match(await activity.innerText(), /Ari's\s*Trial planning agent/);
-      assert.equal(await panel(page).getByRole('region', { name: 'Done when', exact: true }).locator('li').count(), 2);
+      assert.equal(await panel(page).getByRole('region', { name: /^Checklist/ }).locator('li').count(), 2);
       const overflow = await page.evaluate(() => {
         const bounds = document.querySelector('.details.wd')!.getBoundingClientRect();
         return { page: document.documentElement.scrollWidth - window.innerWidth,
-          outside: [...document.querySelectorAll('.details.wd .details__title,.details.wd .wd-checks li,.details.wd .wd-muted,.details.wd .wd-ids')]
+          outside: [...document.querySelectorAll('.details.wd .details__title,.details.wd .chk__item,.details.wd .wd-muted,.details.wd .wd-ids')]
             .filter((element) => element.getBoundingClientRect().right > bounds.right + 1).map((element) => element.className) };
       });
       assert.ok(overflow.page <= 0 && overflow.outside.length === 0, JSON.stringify(overflow));

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { before, describe, test } from 'node:test';
 import WebSocket from 'ws';
 import { PgBoss } from 'pg-boss';
-import { decisionAppPath, projectObjectNoticesPath, type Project } from '@flux/contracts';
+import { decisionAppPath, projectLabelsPath, projectObjectNoticesPath, taskChecklistItemPath, taskChecklistPath, type Project } from '@flux/contracts';
 import { connectionString, pool } from './support/db.js';
 import { sealedNotificationTitle } from '@flux/core';
 import { apiUrl, Browser, publicOrigin } from './support/http.js';
@@ -24,12 +24,13 @@ import { addMember, expectStatus, person, workspace, type Person } from './suppo
 let ada: Person; let ben: Person; let cy: Person;
 let A: string; let B: string;
 const pw = passphrase();
-const kinds = ['project', 'message', 'reply', 'large', 'dmTitle', 'dmMessage', 'decision', 'rationale', 'cameOfIt', 'task', 'outcome', 'criterion', 'blocker', 'taskRename',
+const kinds = ['project', 'message', 'reply', 'large', 'dmTitle', 'dmMessage', 'decision', 'rationale', 'cameOfIt', 'task', 'outcome', 'criterion', 'checklistItem', 'checklistEdit', 'label', 'blocker', 'taskRename',
   'docTitle', 'docBody', 'docEdit', 'materialTitle', 'materialBody', 'mapTitle', 'thought', 'fileName', 'mention'] as const;
 type Kind = typeof kinds[number];
 const canaries: Record<'A' | 'B', Record<Kind, string>> = { A: {} as Record<Kind, string>, B: {} as Record<Kind, string> };
 for (const side of ['A', 'B'] as const) {
-  for (const kind of kinds) canaries[side][kind] = `canary-${side}-${kind}-${randomUUID()}`;
+  // A label's name has at most 40 characters: its canary is as long as the name may be.
+  for (const kind of kinds) canaries[side][kind] = kind === 'label' ? `canary-${side}-${randomUUID().slice(0, 20)}` : `canary-${side}-${kind}-${randomUUID()}`;
   // Over 8 KiB of repetitive text, so PostgreSQL TOASTs and compresses it (the dump decompresses; the scan reads values).
   canaries[side].large = `${canaries[side].large} ${'garden '.repeat(1500).trim()}`;
 }
@@ -60,11 +61,18 @@ async function writeEverything(side: 'A' | 'B', ws: string) {
   expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${finished.id}`, { body: { status: 'done', cameOfIt: c.cameOfIt },
     headers: { ...key(), 'if-match': `"${finished.version}"` } }), 200, 'task done');
   // S2a-2: a task with every text field, a rename (activity), a move into Blocked with its reason (an update), all by PATCH with a key.
-  const task = await post(ada, `/api/v1/projects/${project.id}/work`, { title: c.task, outcome: c.outcome, criteria: [c.criterion] }, 201);
+  const task = await post(ada, `/api/v1/projects/${project.id}/work`, { title: c.task, outcome: c.outcome, checklist: [c.criterion] }, 201);
   const renamed = expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { title: c.taskRename },
     headers: { ...key(), 'if-match': `"${task.version}"` } }), 200, 'task rename') as { version: number };
   expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { status: 'blocked', blocker: c.blocker },
     headers: { ...key(), 'if-match': `"${renamed.version}"` } }), 200, 'task blocked');
+  // C-89 (#1692, #1694): the checklist is sealed with the task, an item added, ticked and reworded later too, and a label's name like a title.
+  const first = (expectStatus(await ada.browser.request('GET', `/api/v1/work/${task.id}`), 200) as { checklist: { id: string }[] }).checklist[0]!;
+  await post(ada, taskChecklistPath(String(task.id)), { text: c.checklistItem }, 201);
+  expectStatus(await ada.browser.request('PATCH', taskChecklistItemPath(String(task.id), first.id), { body: { done: true, text: c.checklistEdit }, headers: key() }), 200, 'item ticked and reworded');
+  const label = await post(ada, projectLabelsPath(project.id), { name: c.label, colour: 'teal' }, 201);
+  const labelled = expectStatus(await ada.browser.request('GET', `/api/v1/work/${task.id}`), 200) as { version: number };
+  expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { labelIds: [String(label.id)] }, headers: { ...key(), 'if-match': `"${labelled.version}"` } }), 200, 'task labelled');
   // S2a-2b: a doc with a PATCH and an added section, and a second page a message could cite (a saved source until #1508).
   const doc = await post(ada, `/api/v1/projects/${project.id}/docs`, { title: c.docTitle, body: c.docBody }, 201);
   const patched = expectStatus(await ada.browser.request('PATCH', `/api/v1/docs/${doc.id}`, { body: { body: `${c.docBody}\n\n${c.docEdit}` },
@@ -143,9 +151,9 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
       assert.deepEqual({ ...decision, status: decision.status }, { ...decision, title: c.decision, rationale: c.rationale, status: 'accepted' }, side);
       const notices = expectStatus(await ben.browser.request('GET', projectObjectNoticesPath(id.project)), 200) as { items: { title: string }[] };
       assert.deepEqual(new Set(notices.items.map((item) => item.title)), new Set([c.decision]), `${side}: object notices (#696) open their titles`);
-      const task = expectStatus(await ben.browser.request('GET', `/api/v1/work/${id.task}`), 200) as { title: string; outcome: string; criteria: string[]; blocker: string | null; status: string };
-      assert.deepEqual({ title: task.title, outcome: task.outcome, criteria: task.criteria, blocker: task.blocker, status: task.status },
-        { title: c.taskRename, outcome: c.outcome, criteria: [c.criterion], blocker: c.blocker, status: 'blocked' }, `${side}: task`);
+      const task = expectStatus(await ben.browser.request('GET', `/api/v1/work/${id.task}`), 200) as { title: string; outcome: string; checklist: { text: string; done: boolean }[]; labels: { name: string }[]; blocker: string | null; status: string };
+      assert.deepEqual({ title: task.title, outcome: task.outcome, checklist: task.checklist.map((item) => [item.text, item.done]), labels: task.labels.map((label) => label.name), blocker: task.blocker, status: task.status },
+        { title: c.taskRename, outcome: c.outcome, checklist: [[c.checklistEdit, true], [c.checklistItem, false]], labels: [c.label], blocker: c.blocker, status: 'blocked' }, `${side}: task`);
       const activity = JSON.stringify((await ben.browser.request('GET', `/api/v1/work/${id.task}/activity`)).json);
       assert.ok(activity.includes(c.task) && activity.includes(c.taskRename), `${side}: the title change is in the activity`);
     }
@@ -551,6 +559,8 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
       const work = await one(`SELECT flux_is_sealed(title) AS title, flux_is_sealed(outcome) AS outcome, flux_is_sealed(blocker) AS blocker, flux_is_sealed(criteria) AS criteria
         FROM project_work_items WHERE id = $1`, [ids[side].task]);
       assert.deepEqual(work, { title: sealed, outcome: sealed, blocker: sealed, criteria: sealed }, `${side}: task`);
+      const labels = await one(`SELECT bool_and(flux_is_sealed(name)) AS name, count(*)::int AS n FROM project_labels WHERE workspace_id = $1`, [ws]);
+      assert.deepEqual(labels, { name: sealed, n: 1 }, `${side}: a label's name is sealed`);
       const activity = (await pool.query(`SELECT bool_and(flux_is_sealed(detail)) AS detail, count(*)::int AS n FROM project_task_activity WHERE workspace_id = $1`, [ws])).rows[0];
       assert.ok(activity.n >= 2);
       assert.equal(activity.detail, sealed, `${side}: activity`);

@@ -43,9 +43,9 @@ What Ada Nowak asked you to remember:
 <task number="12" status="Doing" due="2026-11-12">
 Title: Calibrate north barrel
 Outcome: Readings within 2% of the reference
-Done when:
-- The north barrel reads within 2% of the reference probe
-- The steps are on the Wiki page [[Calibration]]
+Checklist:
+- [ ] The north barrel reads within 2% of the reference probe
+- [x] The steps are on the Wiki page [[Calibration]]
 Prerequisites: #10 Order reference probe (Done)
 </task>
 

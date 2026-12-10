@@ -2,14 +2,14 @@
 
 Runs through scripts/check_ui.sh against the running Compose application, on the engine named by
 FLUX_UI_BROWSER (run it with chromium and with webkit). Ola owns "Meal box pickup": a brainstorm message
-about a 4-digit SMS code, two accepted decisions, task #1 with three done-when criteria, and the Wiki page
+about a 4-digit SMS code, two accepted decisions, task #1 with a three-item checklist, and the Wiki page
 "How pickup works", which still mentions a map and a thought from before C-75 (#1688). Lena joins afterwards
 as a contributor. On a computer (1440 x 900) and a phone (390 x 844, touch):
 
 * CW-1, CW-2 went with the map (C-75): a message is no longer put on a map, and no thought opens a message.
 * CW-4: the Wiki editor shows a reference's kind, never `flux:decision/<id>`.
 * CW-5: a toast never lies over a sheet's buttons on the phone.
-* CW-6: a task lists its done-when criteria, each unchecked.
+* CW-6: a task lists its checklist, each item unticked (C-89).
 * CW-7: one word per object; a decision opens with its kind and state.
 * CW-9: "Add to a Wiki page" puts a card under the heading the person picks.
 * CW-16: a decision card names the message it came from; an old mention of a map or a thought is its words, with no link (C-75).
@@ -39,7 +39,7 @@ LOCKERS = "Lockers in the hallway"
 D_SMS = "Pickup with a 4-digit SMS code"
 D_SAT = "Pickup window: Saturday 10:00–13:00"
 TASK = "Send the pickup codes"
-CRITERIA = ["Every household gets its code", "Codes are logged with the box number", "Warns the coordinator when the gateway is down"]
+CHECKLIST = ["Every household gets its code", "Codes are logged with the box number", "Warns the coordinator when the gateway is down"]
 PAGE = "How pickup works"
 
 
@@ -90,7 +90,7 @@ class ConnectedFlow(unittest.TestCase):
                             {"title": title, "rationale": "5 of 8 regulars had no email on their phone", "sources": [{"type": "message", "id": message}]})
             call("ola", "POST", f"/api/v1/decisions/{decision['id']}/accept", {}, {"if-match": "\"1\""})
             decisions.append(decision["id"])
-        task = call("ola", "POST", f"/api/v1/projects/{pid}/work", {"title": TASK, "criteria": CRITERIA})
+        task = call("ola", "POST", f"/api/v1/projects/{pid}/work", {"title": TASK, "checklist": CHECKLIST})
         body = "\n".join([f"From the [Pickup ideas](flux:sketch/{sketch['id']}) map and its [SMS thought](flux:thought/{thought['id']}).", "",
                           "## Pickup", "", f"[{D_SMS}](flux:decision/{decisions[0]})", "", "Codes go out the evening before.", "",
                           "## Still open", "", "Lockers?", ""])
@@ -125,18 +125,18 @@ class ConnectedFlow(unittest.TestCase):
 
     # ---------------------------------------------------------------- CW-1: a message onto the map
 
-    def test_06_a_task_lists_its_criteria_unchecked(self) -> None:
+    def test_06_a_task_lists_its_checklist_unticked(self) -> None:
         for phone in (False, True):
             with self.subTest(phone=phone):
                 page = self.page(phone=phone)
                 page.goto(f"/projects/{self.ids['project']}/tasks?open=work:{self.ids['task']}")
                 panel = page.locator("[data-detail-kind='work']")
                 expect(panel).to_be_visible()
-                criteria = panel.get_by_role("region", name=re.compile("^Done when"))
-                expect(criteria.locator("li")).to_have_text(CRITERIA)
-                expect(criteria.get_by_role("img", name="Not checked off")).to_have_count(3)
-                expect(criteria).to_contain_text("Flux does not check them off")
-                shot(page, f"cw6-task-criteria-{'phone' if phone else 'desktop'}")
+                checklist = panel.get_by_role("region", name=re.compile("^Checklist"))
+                expect(checklist.locator("li .chk__text")).to_have_text(CHECKLIST)
+                expect(checklist.get_by_role("checkbox", checked=False)).to_have_count(3)
+                expect(checklist).to_contain_text("0 of 3")
+                shot(page, f"cw6-task-checklist-{'phone' if phone else 'desktop'}")
 
     # ---------------------------------------------------------------- CW-7: one word per object
 

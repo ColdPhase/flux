@@ -161,7 +161,7 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     await ensureSpaceAiAllowed(aiOffId);
   });
 
-  test('migration 0124: the setting exists, off, with no key, and no file was marked read by a model', async () => {
+  test('migration 0123: the setting exists, off, with no key, and no file was marked read by a model', async () => {
     const row = (await pool.query('SELECT count(*) OVER ()::int AS rows, connection_id FROM company_handwriting')).rows[0] as { rows: number; connection_id: string | null };
     assert.equal(row.rows, 1, 'one setting for the instance');
     assert.equal(row.connection_id, null);

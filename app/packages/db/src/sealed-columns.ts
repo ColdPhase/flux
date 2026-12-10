@@ -31,7 +31,7 @@ const ai = [
   // them only for a file of a plain space (`fileTextRows.claim` and `store` skip `workspace_sealed`), so a sealed workspace has none. The table
   // has no workspace path of its own (it is keyed by file), so it carries no `sealed_workspace_no_ai` trigger.
   'file_page_pictures',
-  // C-91 (0124, #1580): what each picture a model read for search cost on a key (the key, the model, a time and an amount); never a picture, its words or a
+  // C-91 (0123, #1580): what each picture a model read for search cost on a key (the key, the model, a time and an amount); never a picture, its words or a
   // file. Written only for a file of a plain space whose AI is on, and counted in the key's daily budget like `api_key_checks`.
   'handwriting_reads',
 ] as const;
@@ -72,7 +72,7 @@ const refused = [
 const content = [
   'workspaces', 'workspace_members', 'project_ai_policies', 'projects', 'project_grants', 'project_conversations',
   'project_messages', 'message_references', 'message_pins', 'doc_comments', 'doc_comment_messages', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
-  'project_materials', 'project_material_versions', 'project_work_items', 'project_work_owners', 'project_task_activity', 'project_task_updates', 'project_task_notices',
+  'project_materials', 'project_material_versions', 'project_work_items', 'project_work_owners', 'project_labels', 'project_work_labels', 'project_task_activity', 'project_task_updates', 'project_task_notices',
   'project_task_plan_intents', 'project_task_dependencies', 'project_task_discussions', 'project_decision_discussions', 'project_decision_resumptions', 'task_creation_undo_receipts', 'native_command_receipts',
   'project_decisions', 'project_object_links', 'sketches', 'sketch_thoughts',
   'sketch_links', 'project_files', 'doc_live_heads', 'doc_live_archives', 'doc_live_updates', 'doc_live_snapshots', 'doc_live_presence',
@@ -132,6 +132,8 @@ export const SEALED_COLUMNS: Readonly<Record<string, SealedTable>> = Object.free
   table('idempotency_keys', ['principal', 'operation', 'key'], { response_body: 'json', request_hash: 'digest' }, 'S2a-1'),
   table('project_work_items', ['id'], { title: 'text', outcome: 'text', blocker: 'text', criteria: 'json', creation_baseline: 'json', request_fingerprint: 'digest', came_of_it: 'text' }, 'S2a-2'),
   table('project_task_activity', ['id'], { detail: 'json' }, 'S2a-2'),
+  // C-89 (0122, #1694): a label's name is content, sealed like a title; the colour is an enum.
+  table('project_labels', ['id'], { name: 'text' }, 'S2a-2'),
   table('project_task_updates', ['id'], { reason: 'text' }, 'S2a-2'),
   table('project_decision_resumptions', ['decision_id', 'work_id'], { blocker: 'text' }, 'S2a-2'),
   // C-85 (0120, #1648): a comment thread's quoted words and its messages, sealed like a message's words.
@@ -186,10 +188,14 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   project_materials: { created_by: 'a user id' },
   project_material_versions: { author_id: 'a user id' },
   project_work_items: { status: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id',
-    creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id' },
+    creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id',
+    // C-89 (0122, #1693): Urgent, High, Normal or Low.
+    priority: 'an enum' },
   // C-76 (0121, #1669): who owns a task, as the task's one owner column said before; never content.
   project_work_owners: { user_id: 'a user id' },
-  project_task_activity: { kind: 'an enum (status, owner, due or title changed)', actor_kind: 'an enum', actor_id: 'a principal id' },
+  // C-89 (0122, #1694): a label's colour and who made it; its name is sealed. A task's labels are two ids.
+  project_labels: { colour: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id' },
+  project_task_activity: { kind: 'an enum (status, owner, due, title, description, priority, labels, checklist, parent or subtask changed)', actor_kind: 'an enum', actor_id: 'a principal id' },
   project_task_updates: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', waiting_for_user_id: 'a user id' },
   project_task_notices: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', sources: 'object refs (types and ids)' },
   project_task_plan_intents: { intent_key: 'client-chosen opaque key; the web client sends random UUIDs (F-030 Client-chosen visible text)' },

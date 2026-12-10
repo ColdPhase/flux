@@ -7,8 +7,9 @@ export function policyWorkAccess(tx: DbExecutor): WorkAccess {
   return {
     async requireProject(principal, action, projectId, options) {
       const checked = enforce(await evaluateProject(principal,
-        action === 'write' ? 'project.write' : 'project.read', projectId, accessReader(tx), options), 'project');
-      return { workspaceId: checked.project!.workspaceId };
+        action === 'manage' ? 'project.manage' : action === 'write' ? 'project.write' : 'project.read', projectId, accessReader(tx), options), 'project');
+      // `guest`: the company's role of the caller (an agent has its owner's), which decides who makes a label (C-89).
+      return { workspaceId: checked.project!.workspaceId, guest: checked.actor?.role === 'guest' };
     },
     requireWorkspace: (principal, workspaceId) => assertAuthorized(principal,
       'workspace.read', { type: 'workspace', id: workspaceId }, accessReader(tx)),

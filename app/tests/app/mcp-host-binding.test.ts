@@ -21,7 +21,7 @@ test('host binding narrows the bearer before discovery, reads, bootstrap and com
   assert.deepEqual((toolValue(listed.message).projects as { id: string }[]).map(row => row.id), [f.projectId]);
   const invalidBootstrap = await call(own, 'tools/call', { name: 'flux_bootstrap', arguments: { projectId: other.id, clientSessionId: randomUUID() } });
   assert.equal((invalidBootstrap.message?.result as { isError?: boolean })?.isError, true);
-  const command = { projectId: f.projectId, clientCommandId: randomUUID(), sources: [f.source], task: { title: 'Bound task', criteria: ['Compare both runs'],
+  const command = { projectId: f.projectId, clientCommandId: randomUUID(), sources: [f.source], task: { title: 'Bound task', checklist: ['Compare both runs'],
       dependencyIds: [], planIntent: { ...f.source, intentKey: 'host-bound' } } };
   const created = toolValue((await call(own, 'tools/call', { name: 'flux_create_task', arguments: command })).message);
   const refusedReplay = await call(another, 'tools/call', { name: 'flux_create_task', arguments: command });

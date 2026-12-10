@@ -28,7 +28,8 @@ export interface TaskFacts {
   title: string;
   status: string;
   outcome: string;
-  criteria: string[];
+  /** The task's checklist in its order, each item with whether it is ticked (C-89). */
+  checklist: { text: string; done: boolean }[];
   dueOn: string | null;
   blocker: string | null;
   prerequisites: { number: number; title: string; status: string }[];
@@ -442,7 +443,7 @@ function taskTag(task: TaskFacts): string[] {
   return [`<task number="${task.number}" status="${statusWord(task.status)}"${task.dueOn ? ` due="${task.dueOn}"` : ''}>`,
     `Title: ${text(task.title)}`,
     ...(task.outcome.trim() ? [`Outcome: ${text(task.outcome.trim())}`] : []),
-    ...(task.criteria.length ? ['Done when:', ...task.criteria.map((criterion) => `- ${text(criterion)}`)] : []),
+    ...(task.checklist.length ? ['Checklist:', ...task.checklist.map((item) => `- [${item.done ? 'x' : ' '}] ${text(item.text)}`)] : []),
     ...(task.prerequisites.length ? [`Prerequisites: ${task.prerequisites.map((item) => `#${item.number} ${text(item.title)} (${statusWord(item.status)})`).join('; ')}`] : []),
     ...(task.blocker ? [`Blocked: ${text(task.blocker)}`] : []),
     '</task>'];
@@ -522,7 +523,7 @@ export function briefPrivateText(input: BriefInput): string {
   const pieces = [input.ownerName, input.agentName, input.agentId, input.scheduleTitle ?? '',
     ...(place.kind === 'space' ? [place.spaceId, place.spaceName ?? '', place.conversationId ?? '', place.task?.title ?? ''] : place.kind === 'dm' ? place.others : []),
     ...(input.agent ? [input.agent.name, input.agent.instructions, ...input.agent.memory] : []),
-    ...(task ? [task.id, task.title, task.outcome, ...task.criteria, task.blocker ?? '', ...task.prerequisites.map((item) => item.title)] : []),
+    ...(task ? [task.id, task.title, task.outcome, ...task.checklist.map((item) => item.text), task.blocker ?? '', ...task.prerequisites.map((item) => item.title)] : []),
     ...input.messages.flatMap((message) => [message.authorName, message.body, message.via ?? '', message.thread ?? '', ...(message.files ?? []).map((file) => file.name)]),
     ...input.turns.flatMap((turn) => [turn.prompt, turn.answer, ...(turn.files ?? []).map((file) => file.name)]), ...(input.files ?? []).map((file) => file.name), input.earlier ?? '',
     input.prompt];

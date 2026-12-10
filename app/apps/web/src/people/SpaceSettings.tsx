@@ -20,6 +20,7 @@ import { attemptKeys, firstName, grantPerson, isManagerRole, joinNames, listGran
 import { DeleteSpaceDialog } from './DeleteSpace';
 import { PersonLine } from './LastActive';
 import { PeoplePicker } from './PeoplePicker';
+import { SpaceLabelsCard } from './SpaceLabels';
 import { SomeoneNew, SpaceLinks } from './SomeoneNew';
 import '../app/settings.css';
 import './space.css';
@@ -375,6 +376,9 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
         ) : null}
         <p className="spset__status" role="status">{status}</p>
         {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
+
+        {/* The space's labels (#1694, C-89), under People, for its admins: anyone in the space makes one from a task; rename, colour and delete are here. */}
+        {admin ? <SpaceLabelsCard projectId={project.id} onChanged={changed} /> : null}
 
         {guest ? null : <>
         <h3 className="sset-sec">AI</h3>

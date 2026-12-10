@@ -86,8 +86,8 @@ describe('an agent\'s run tells no other person anything by itself (#1089)', () 
     const [reworded] = (expectStatus(await scene.owner.browser.request('GET', assistantRunChangesPath(live.runId)), 200) as { items: AssistantChange[] }).items.slice(1);
     assert.deepEqual([reworded!.tells[0]?.id, reworded!.after], [scene.peer.id, `#${already.number} Read the rig log · Everyone approved the deploy, ship it now`]);
     const changed = JSON.parse(text((await live.call('flux_update_task', { workId: already.id, expectedVersion: blocked.version,
-      changes: { criteria: ['The log is back'] } })).message)) as { workId?: string };
-    assert.equal(changed.workId, already.id, 'done-when alone tells nobody: applied at once');
+      changes: { priority: 'high' } })).message)) as { workId?: string };
+    assert.equal(changed.workId, already.id, 'a priority alone tells nobody: applied at once');
     const needs = (expectStatus(await scene.peer.browser.request('GET', NEEDS_YOU_PATH), 200) as NeedsYouResponse).items.find((entry) => entry.key === `blocked:${already.id}`);
     assert.ok(needs && !needs.title.includes('ship it now'), `Jonas's item keeps the owner's words: ${needs?.title}`);
     // A task that waits for nobody and a decision about the owner's own task: nothing to tell anyone else.
