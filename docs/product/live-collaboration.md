@@ -597,7 +597,7 @@ camera tiles) and do not move other controls.
 - **A shared screen** (Sharp text) is sent in three layers: the capture at up to 3.5 Mbit/s, 960×540 at up to 600 kbit/s and
   15 fps, 320×180 at up to 150 kbit/s and 10 fps. A viewer on 500 kbit/s sees the screen at 5 fps or more with no stretch over 2 s
   without a frame (profile b); a viewer on a good link who has the screen big (a big tile, full screen, 1:1, zoomed) gets the whole
-  capture at its frame rate. 1:1 and the zoom are of the screen as shared. Layers nobody watches are not encoded. While your own connection is weak, the screens you watch wait up to 0.8 s for a lost packet to come again
+  capture at its frame rate. 1:1 and the zoom are of the screen as shared, asked for by the pixels it fills on the display (1:1 on a retina display gets the capture). Layers nobody watches are not encoded. While your own connection is weak, the screens you watch wait up to 0.8 s for a lost packet to come again
   instead of dropping the frame and freezing (that screen is 0.8 s later on your screen only).
 - **Recovery.** After the link is lost for 5 s the sound is back within 3 s of its return; after an IP change the call is back within
   5 s, with no action by anyone (profiles d and e). The client's own reconnection does this; no extra path.

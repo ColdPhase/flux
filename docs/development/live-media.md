@@ -970,7 +970,11 @@ other agents' suites during every run (load average in the result lines); number
    serve more, gets the middle or the lowest. The sender encodes every layer below the highest one anybody watches (dynacast stops only
    the layers above it), so the top layer shares the sender's processor with the two smaller; at a host load of 6 to 11 it still held
    14.9 fps. **1:1 and the zoom steps are of the screen as it is shared** (the publication's size, `VideoRef.width`), not of the picture
-   that arrives: that is a smaller layer while the link is weak, and 1:1 of it would have asked the media server for no more.
+   that arrives: that is a smaller layer while the link is weak, and 1:1 of it would have asked the media server for no more. **And a
+   shared screen is asked for by device pixels** (`askByDevicePixels`): LiveKit asks for CSS pixels (a device ratio up to 2 counts as 1), so
+   on a display of two device pixels to one, 1:1 is 960×540 CSS pixels for a 1920×1080 screen and the middle layer's 540 rows would be all
+   that was asked for. The retina check of the test (`CDP` device ratio 2 on the strong viewer, press 1:1) sees 540 rows without it and
+   1080 with it. Cameras stay by CSS pixels: twice the size on every retina display would double the rate of every camera there.
 2. **The lowest layer is sent whole, and a viewer whose own link is weak asks for it** (`media.ts`, `flattenLowestScreenLayer`,
    `screenPatience`). On profile b the first head's weak viewer got 2 to 6.3 fps, in two modes: the media server, finding his link small
    (5 % loss makes the estimate small), dropped the temporal layers of the lowest layer (the browser makes three by default, L1T3): the
