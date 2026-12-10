@@ -223,6 +223,7 @@ class ReturnViewJourney(unittest.TestCase):
         self.api(ari, "POST", f"/api/v1/projects/{self.project_id}/work", {"title": "Print a new cable clip", "owners": [{"kind": "human", "id": NIA["id"]}]}, status=201)
         # The question waits in her Inbox first; Home offers it under Continue once she has handled it there (#1424).
         self.settle_waiting("nia", asked)
+        home_point = self.summary(self.page("nia"), "home")["point"]["savedAt"]
         for label, viewport, phone in (("desktop-1440", {"width": 1440, "height": 900}, False),
                                        ("desktop-1280", {"width": 1280, "height": 800}, False),
                                        ("tablet-768", {"width": 768, "height": 1024}, True),
@@ -232,8 +233,14 @@ class ReturnViewJourney(unittest.TestCase):
             expect(page.get_by_role("region", name="Continue where you left off").get_by_role("link")).to_contain_text("Answer Ari's question")
             self.no_horizontal_scroll(page)
             shot(page, f"matched-home-{label}")
-            # Visiting saved nothing (HOME-1), so the next viewport shows the same state.
-            self.assertTrue(self.summary(page, "home")["items"], "visiting Home saved nothing")
+            # Visiting saved nothing (HOME-1), so the next viewport shows the same state. The first viewport still lists the space's news in
+            # Home's summary; the conversation it opens next is read to its end, and a space read to its end moves its point (C-77, #1650,
+            # #1723), so what that conversation held is no longer "since you left" at the next viewport: its Continue step is derived from
+            # what is still waiting, and the summary's items are not the test of it.
+            summary = self.summary(page, "home")
+            self.assertEqual(summary["point"]["savedAt"], home_point, "visiting Home moved its point")
+            if label == "desktop-1440":
+                self.assertTrue(summary["items"], "visiting Home saved nothing")
             page.goto(f"/projects/{self.project_id}/conversations/{self.conversation_id}")
             # The conversation comes first, with nothing floating over it.
             expect(page.locator(".project-convo__message", has_text="The PIR mount fits, but the cable needs 2 cm more slack.")).to_be_visible()
