@@ -10,6 +10,7 @@ import type { Browser } from './support/http.js';
 import { expect, toolValue } from './support/mcp.js';
 import { actionScene, approveWaiting, waits } from './support/mcp-actions.js';
 import { addMember, expectStatus, grant, person, type Person } from './support/people.js';
+import { text } from './support/assistant-scene.js';
 
 // A local client's work in a Wiki page is a change of AG-3 like any other (founder rule, Hubert, 2026-11-13: "Ask me first covers changes in
 // Flux"; C-85 (11.6), (23)). A file it puts in a page (`flux_attach_file` with `docId`) is something every reader of the space sees (its
@@ -76,7 +77,7 @@ describe('a local client\'s changes in a Wiki page follow Ask me first (AG-3, C-
     assert.equal((await bytesOf(jonas.browser, staged!.id)).status, 404, 'another reader of the space gets nothing');
     assert.equal(await searchRows(staged!.id), 0, 'search holds neither its name nor its text');
     // A retry of the same command still waits, with one waiting change and one file.
-    assert.ok(waits(await attach(command, 'prices.txt', content)), 'a retry still waits');
+    assert.match(text(await attach(command, 'prices.txt', content)), /waiting for your owner's OK/, 'a retry still waits');
     assert.equal(Number((await pool.query(`SELECT count(*)::int AS n FROM assistant_changes WHERE connection_id = $1 AND state = 'waiting' AND tool = 'flux_attach_file'`,
       [f.connectionId])).rows[0].n), 1);
     assert.equal((await fileNamed('prices.txt')).length, 1);
