@@ -213,7 +213,8 @@ test('a genuine agent finishing a task with a line or saving a blocker through t
     const blocked = await session.updateWork(principal, t.id, { status: 'blocked', blocker: 'Needs a calibration run', clientCommandId: randomUUID() }, t.version);
     const finished = await session.updateWork(principal, second.id, { status: 'done', cameOfIt: 'Agent measured it', clientCommandId: randomUUID() }, second.version);
     assert.deepEqual(session.eventIntents.map((intent) => intent.kind).sort(),
-      ['project.conversation_created.v1', 'project.conversation_created.v1', 'project.work_updated.v1', 'project.work_updated.v1']);
+      ['project.conversation_created.v1', 'project.conversation_created.v1', 'project.work_discussed.v1', 'project.work_discussed.v1',
+        'project.work_updated.v1', 'project.work_updated.v1']);
     await session.flushEvents();
     return { blocked, finished };
   });
