@@ -46,11 +46,6 @@ function JoinCall({ call, variant }: { call: { projectId: string; sessionId: str
 // The kind of an item, in words, by message key; `kindKey` is what this folder draws.
 const KIND_KEY = { decision: 'notifications.kind.decision', question: 'notifications.kind.question', blocked: 'notifications.kind.blocked', mention: 'notifications.kind.mention', task: 'notifications.kind.task', reminder: 'notifications.kind.reminder' } as const;
 export const kindKey = (item: NeedsYouItem) => (item.call ? 'notifications.kind.call' : item.answer ? 'notifications.kind.reply' : KIND_KEY[item.kind]);
-// English, for `app/Home.tsx` (another batch), which reads these without `t`: they move with it, then these go.
-export const KIND_WORD = { decision: 'Decision', question: 'Question', blocked: 'Blocked', mention: 'Mention', task: 'Task', reminder: 'Reminder' } as const; // i18n-skip: as above
-/** The word that names an item wherever it is listed: a call's notice or an invitation to a call is a Call (F-041), never a Question (#1368). */
-/** A call is "Call" and an answer to your question is "Reply" (#1424 decision 1): each is its kind otherwise (a question, a mention). */
-export const kindWord = (item: NeedsYouItem) => (item.call ? 'Call' : item.answer ? 'Reply' : KIND_WORD[item.kind]); // i18n-skip: as above
 const NOTE_ICON: Record<'question' | 'mention', IconName> = { question: 'chat', mention: 'people' };
 /** Why a run's changes wait, once each, in their own words (#1089); the general sentence only if none has words. */
 const waitReasons = (t: T, changes: readonly { line: string | null }[]) =>
@@ -65,14 +60,6 @@ export function reminderText(t: T, reminder: NonNullable<NeedsYouItem['reminder'
   const today = dayInZone(now, browserZone());
   const due = !reminder.dueOn || reminder.status === 'done' ? null : reminder.dueOn < today ? t('notifications.card.overdue', { day: dayWords(reminder.dueOn) }) : reminder.dueOn === today ? t('notifications.card.dueToday') : t('notifications.card.due', { day: dayWords(reminder.dueOn) });
   return [t('notifications.kind.reminder'), state, due].filter(Boolean).join(' · ');
-}
-
-// English, for `app/Home.tsx` (another batch), which reads it without `t`: it moves with it, then this goes.
-export function reminderLine(reminder: NonNullable<NeedsYouItem['reminder']>, now = new Date()): string {
-  const state = statusPhrase({ status: reminder.status });
-  const today = dayInZone(now, browserZone());
-  const due = !reminder.dueOn || reminder.status === 'done' ? null : reminder.dueOn < today ? `overdue since ${dayWords(reminder.dueOn)}` : reminder.dueOn === today ? 'due today' : `due ${dayWords(reminder.dueOn)}`; // i18n-skip: as above
-  return ['Reminder', state, due].filter(Boolean).join(' · ');
 }
 
 /** One change waits: it is approved, not "all" of one thing (round 15 AI P3). */

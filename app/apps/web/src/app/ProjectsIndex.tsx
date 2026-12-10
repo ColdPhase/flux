@@ -26,7 +26,7 @@ import './settings.css';
  * something there needs the person (#1250). The order is the person's own and a row's ⋯ moves it (always shown on touch).
  */
 export function ProjectsIndex() {
-  const t = useT('shell');
+  const t = useT('app');
   const { me, directMessages, agents, lockedWorkspaces, removedFrom, workspace } = useShellData();
   const projects = useOrderedProjects();
   const { openCreate } = useShellActions();
@@ -46,8 +46,8 @@ export function ProjectsIndex() {
   const move = useKeyboardMove(list, rows);
   const moveBy = (id: string, step: -1 | 1) => move(() => { moves.moveTo(id, projects.findIndex((project) => project.id === id) + step); }, `[data-space-id="${CSS.escape(id)}"] .proj-index__more`);
   const moveItems = (id: string, at: number): MoreItem[] => [
-    ...(at > moves.fixed ? [{ label: 'Move up', icon: 'chevron-up' as const, run: () => moveBy(id, -1) }] : []),
-    ...(at < projects.length - 1 ? [{ label: 'Move down', icon: 'chevron-down' as const, run: () => moveBy(id, 1) }] : []),
+    ...(at > moves.fixed ? [{ label: t('shell.nav.moveUp'), icon: 'chevron-up' as const, run: () => moveBy(id, -1) }] : []),
+    ...(at < projects.length - 1 ? [{ label: t('shell.nav.moveDown'), icon: 'chevron-down' as const, run: () => moveBy(id, 1) }] : []),
   ];
   const phone = useMediaQuery(MEDIA.phone);
   // An encrypted space has a small lock after its name, as in the sidebar (F-026 §4).
@@ -58,7 +58,7 @@ export function ProjectsIndex() {
     <div className="pane-scroll">
       <div className="pane-in set">
         {projects.length || lockedWorkspaces.length ? (
-          <ul className="set-card proj-index__spaces" aria-label="Spaces" ref={list}>
+          <ul className="set-card proj-index__spaces" aria-label={t('shell.nav.spaces')} ref={list}>
             {projects.map((project, at) => {
               const encrypted = !!project.workspaceId && encryptedIn.has(project.workspaceId);
               const quiet = muted.has(`project:${project.id}`);
@@ -83,7 +83,7 @@ export function ProjectsIndex() {
                   {/* No chevron: a row of this list ends in its dot and its ⋯, as a Messages row below ends in its time; a dot, a chevron and a
                       ⋯ in a row were three ends (round 14, look-b P20). */}
                 </Link>
-                {items.length ? <MoreMenu label={`More for ${project.name}`} size={14} className="proj-index__more" items={items} /> : null}
+                {items.length ? <MoreMenu label={t('app.projects.moreFor', { name: project.name })} size={14} className="proj-index__more" items={items} /> : null}
               </li>
               );
             })}
@@ -104,12 +104,12 @@ export function ProjectsIndex() {
           // The one empty state, centred like every other (README "One look for one element"), not a paragraph of its own.
           <div className="view-empty proj-index__empty">
             {removedFrom ? (
-              <EmptyState icon="grid" title={`You’re no longer in ${removedFrom}`}><p>Ask an owner or admin of the company for an invite link to come back.</p></EmptyState>
+              <EmptyState icon="grid" title={t('app.gone.noLongerIn', { company: removedFrom })}><p>{t('app.gone.invite')}</p></EmptyState>
             ) : (
               /* A guest does not start spaces (#1424): their line says only how one reaches them. */
-              <EmptyState icon="grid" title="No spaces yet"
-                action={startsSpaces(workspace) ? <Button variant="primary" onClick={() => openCreate({ kind: 'space' })}><Icon name="plus" />Create a space</Button> : undefined}>
-                <p>{startsSpaces(workspace) ? 'Create one, or it appears here when someone adds you to theirs.' : 'A space appears here when someone adds you to it.'}</p>
+              <EmptyState icon="grid" title={t('app.projects.none')}
+                action={startsSpaces(workspace) ? <Button variant="primary" onClick={() => openCreate({ kind: 'space' })}><Icon name="plus" />{t('app.tasks.createSpace')}</Button> : undefined}>
+                <p>{startsSpaces(workspace) ? t('app.projects.createOrAppears') : t('app.projects.appears')}</p>
               </EmptyState>
             )}
           </div>
@@ -119,13 +119,13 @@ export function ProjectsIndex() {
             Messages heading over nothing, as in the sidebar (audit P3 5, persona round 6): the first one someone starts with them brings it. */}
         {phone && (directMessages.length || agents.length || (!!workspace && startsConversations(workspace))) ? (
           <section className="proj-index__dms" aria-labelledby="proj-index-dms">
-            <h2 id="proj-index-dms">Messages</h2>
+            <h2 id="proj-index-dms">{t('shell.header.messages')}</h2>
             {/* The same list as the Messages page (dm/DmIndex.tsx): the spaces' card and grid, with a fixed time column (#763 NV-5). */}
             {directMessages.length || agents.length ? (
               <DmRows />
-            ) : <p className="proj-index__lead">No messages yet. Only the people in each conversation can read it.</p>}
+            ) : <p className="proj-index__lead">{t('app.projects.noMessages')}</p>}
             {/* A guest replies in conversations they are added to and starts none (#1424): no New message for them. */}
-            {(!!workspace && startsConversations(workspace)) ? <Link to="/dm/new" className="ui-btn ui-btn--secondary"><Icon name="plus" />New message</Link> : null}
+            {(!!workspace && startsConversations(workspace)) ? <Link to="/dm/new" className="ui-btn ui-btn--secondary"><Icon name="plus" />{t('shell.nav.newMessage')}</Link> : null}
           </section>
         ) : null}
       </div>
