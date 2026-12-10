@@ -55,7 +55,7 @@ export const authUsers = pgTable('auth_users', {
   deviceGeneration: integer('device_generation').notNull().default(0),
   /** The IANA zone of the browser the person uses Flux in, saved by the web app when it differs (migration 0052, #1168, C-57); UTC until one has said. */
   timeZone: text('time_zone').notNull().default('UTC'),
-  /** The language Flux speaks to the person, in the app and in their emails and push (migration 0127, #1586, C-95): a shipped code, 'en' until one is set. */
+  /** The language Flux speaks to the person, in the app and in their emails and push (migration 0124, #1586, C-95): a shipped code, 'en' until one is set. */
   interfaceLanguage: text('interface_language').notNull().default('en'),
   /** True while the language follows the person's browser (the default): the web app then saves the browser's language when it differs. */
   interfaceLanguageAuto: boolean('interface_language_auto').notNull().default(true),

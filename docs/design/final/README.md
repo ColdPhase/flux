@@ -2944,33 +2944,8 @@ address opens My map, and `/map` shows the place that is not available. What fol
     **Add me**. **No row has a Delete** (#1424): a space is deleted in its own settings, **Space settings › Delete space…**, the one way.
     The only row with a Delete is an encrypted space the admin cannot open (a company admin may delete it, never read it), which has no
     settings to reach.
-  - **Languages** (C-84, [#1586](https://github.com/ColdPhase/flux/issues/1586); the founder's flow of 2026-11-20): after Spaces, for
-    everyone in the company but guests; only the owner changes it. The interface stays in English.
-    - The heading "Languages" and one line under it: "The languages your team works in. Search understands their word forms, and text
-      in scans and photos is read in them. Agents write in the first one when nothing else says which."
-    - **One card, a row per language in the list's order**: a check (`--t2`), the language's own name ("Polski", "Deutsch", "Tiếng Việt")
-      and under it, in the row's second line, its English name and what it gives: "Polish · Default · Ready" on the first row, then
-      "English · Ready", "Vietnamese · Ready · search without word forms" (no stemmer), "Vietnamese · Downloading… 1.8 MB, then reading 214
-      earlier pictures in the background" (the pack's size; the count while there are pictures to read), "Vietnamese · Waiting to download
-      1.8 MB". A pack that could not be downloaded says why and the way without internet, in the same line: "Vietnamese · Text in scans
-      couldn’t be downloaded (the server answered 404). Without internet: ./flux ocr-language add vie <file>, the file from
-      https://…/vie.traineddata", the command in `code`. Never a language that half works without saying so.
-    - **The owner's rows end in ⋯** (the space list's quiet icon button, 32 px and 44 px on touch), always shown, with the space list's menu:
-      **Move up**, **Move down** (the one that cannot apply is left out) and **Remove** (left out while it is the only language). The order
-      sets the default: what moves to the top becomes "Default". A move keeps the focus on the row's ⋯ and says "English, moved to position
-      1 of 3" in a polite live region. Remove is at once, with the app's 10 s Undo toast, "Deutsch removed · Undo".
-    - **＋ Add a language** under the card (the quiet `plus` button, as "+ Invite") opens a card of its own, 16 px under it: a search field
-      ("Search languages", the one search field), then the languages that match by their own or English name, each a row with its own name,
-      its English name, the line "Search: word forms · Text in scans: ready" or "Search: basic (no word forms) · Text in scans: download
-      1.8 MB" and a `secondary` **Add** at its end; under them a quiet **Close**. Add puts the language last in the list at once (the card
-      stays open for another); a pack it needs downloads in the background. Six languages at most: at six, the button is the line "Six
-      languages at most. Remove one to add another."
-    - **On a server that does not read scans** (FLUX_FILE_OCR off) the rows say only what search does ("Ready", "Ready · search without
-      word forms"), the options say only "Search: …", and one line under the card says "Text in scans and photos isn’t read on this server."
-    - **While search is rebuilt** for a changed list, one line under the card says "Search is learning the new languages: 40 %. It answers as
-      before until then." (the per cent when PostgreSQL reports it). A failed rebuild says "Search couldn’t learn the new languages (why). It
-      answers with the ones it had." with a quiet **Try again**, which also retries a failed download.
-    - Someone who cannot change it sees the same rows without ⋯ or Add and the line "Only the owner changes the languages."
+  - **Languages** (C-84, #1586) and **Handwriting** (C-91, #1580): after Spaces, in that order; drawn in full in
+    [company-settings.md](company-settings.md).
 
 #### One look for every Settings page
 

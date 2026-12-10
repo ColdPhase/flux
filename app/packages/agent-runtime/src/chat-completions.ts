@@ -50,6 +50,8 @@ export interface ChatRequest {
   turns?: readonly PersonalTurn[];
   /** A run's last request (#1410): no tool may be called (`tool_choice: none`), and Flux's words follow the last results. */
   answerNow?: string;
+  /** The request's own pictures (C-91, #1580), as `image_url` parts of its user message. */
+  images?: Parameters<typeof chatMessages>[4];
   /**
    * OpenRouter's web search (#1585, C-72): `flux_web_search`'s one request carries OpenRouter's `web` plugin (`OPENROUTER_WEB_PLUGIN`), which
    * searches once before the model answers and returns its sources as `url_citation` annotations. Only OpenRouter, and never with tools.
@@ -96,7 +98,7 @@ const tokens = (value: unknown) => (typeof value === 'number' && Number.isSafeIn
 export async function chatCompletion(fetch: GuardedFetch, request: ChatRequest): Promise<ChatResult> {
   const body: Record<string, unknown> = {
     model: request.model,
-    messages: chatMessages(request.system, request.user, request.turns, request.answerNow),
+    messages: chatMessages(request.system, request.user, request.turns, request.answerNow, request.images),
     ...(request.tools?.length ? { tools: chatTools(request.tools), ...(request.answerNow ? { tool_choice: 'none' } : {}) } : {}),
     [MAX_TOKENS_FIELD[request.provider as Exclude<AiProviderKind, 'anthropic'>] ?? 'max_tokens']: request.maxTokens,
   };

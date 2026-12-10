@@ -546,6 +546,12 @@ export interface PersonalComputeRequest {
   effort: 'low';
   system: string;
   input: string;
+  /**
+   * Pictures that go with `input` in the request's first message (C-91, #1580: the one request that reads a picture OCR could not), as base64:
+   * an Anthropic `image` block, a Responses `input_image`, a Chat Completions `image_url`. Never with `tools` or `turns`; at most
+   * `HANDWRITING_LIMITS.pictures` of them, each within `HANDWRITING_LIMITS.pictureBytes`.
+   */
+  images?: readonly { mimeType: string; data: string }[];
   tools?: readonly PersonalTool[];
   turns?: readonly PersonalTurn[];
   /**

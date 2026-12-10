@@ -22,6 +22,7 @@ import { ROLE_HINT, ROLE_LABEL, addMember, attemptKeys, changeRole, createInvite
   keepPlaces, peopleOrder, revokeInvite } from './api';
 import { DeleteSpaceDialog, type DeletableSpace } from './DeleteSpace';
 import { CompanyLanguagesSection } from './CompanyLanguages';
+import { CompanyHandwritingSection } from './CompanyHandwriting';
 import { PersonLine } from './LastActive';
 import { InviteLinkList } from './SomeoneNew';
 import { PeoplePicker } from './PeoplePicker';
@@ -255,6 +256,8 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
       {page && manager ? <CompanySpaces workspaceId={workspace.id} /> : null}
       {/* The company's languages (C-84): everyone but a guest reads them; the owner changes them. */}
       {page && members ? <CompanyLanguagesSection workspaceId={workspace.id} workspaceName={workspace.name} /> : null}
+      {/* Handwriting in search (C-91): everyone but a guest sees which provider receives the pictures OCR could not read; the owner picks the key. An encrypted workspace has no AI: no section. */}
+      {page && members && !workspace.encryption ? <CompanyHandwritingSection workspaceId={workspace.id} workspaceName={workspace.name} /> : null}
 
       {/* Encrypted spaces (F-030, #655): Encryption comes before AI and keeps its place in every state; AI is off for good and has no switch. */}
       {workspace.encryption ? <EncryptionSection workspace={workspace} members={members} meId={me.user.id} myRole={myRole} offerCode={offerCode} onChanged={() => { load(); revalidator.revalidate(); }} /> : null}

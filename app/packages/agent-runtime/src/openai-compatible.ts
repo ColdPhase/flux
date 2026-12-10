@@ -44,7 +44,7 @@ export function openAiCompatiblePersonalCompute({ enabled, resolveKey, policy = 
           return await geminiSearch(fetch, { baseUrl: geminiApiRoot(baseUrl), apiKey, model: request.model, system: request.system, user: request.input,
             maxTokens: request.maxTokens, signal });
         const result = await chatCompletion(fetch, { provider: request.connection.provider, baseUrl, apiKey, model: request.model,
-          system: request.system, user: request.input, maxTokens: request.maxTokens, tools: request.tools, turns: request.turns,
+          system: request.system, user: request.input, maxTokens: request.maxTokens, tools: request.tools, turns: request.turns, ...(request.images?.length ? { images: request.images } : {}),
           ...(request.answerNow ? { answerNow: request.answerNow } : {}), ...(request.webSearch ? { webSearch: true } : {}), signal });
         return { kind: 'completed', text: result.text, stopReason: result.stopReason, usage: result.usage,
           ...(result.toolCalls ? { toolCalls: result.toolCalls, replay: result.replay } : {}), ...(result.webSearch ? { webSearch: result.webSearch } : {}) };
