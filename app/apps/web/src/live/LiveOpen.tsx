@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { originOf } from '../place/origin';
 import { NotAvailable } from '../app/NotAvailable';
 import { Spinner } from '../ui';
+import { useT } from '../i18n';
 import { anchorPath } from './anchors';
 import { getSession } from './api';
 
@@ -12,6 +13,7 @@ import { getSession } from './api';
  * Access is checked again now; an ended or hidden session says so without details.
  */
 export function LiveOpen() {
+  const t = useT('live');
   const { projectId = '', sessionId = '' } = useParams();
   const [search] = useSearchParams();
   const navigate = useNavigate();
@@ -31,6 +33,6 @@ export function LiveOpen() {
     return () => controller.abort();
   }, [projectId, sessionId, invitationId, navigate]);
 
-  if (!failed) return <div className="lv-opening"><Spinner label="Opening the call" /></div>;
-  return <NotAvailable title="This call is no longer open" back={{ to: `/projects/${projectId}`, label: 'Back to the space' }} />;
+  if (!failed) return <div className="lv-opening"><Spinner label={t('live.open.opening')} /></div>;
+  return <NotAvailable title={t('live.open.closed')} back={{ to: `/projects/${projectId}`, label: t('live.open.back') }} />;
 }

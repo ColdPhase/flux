@@ -6,6 +6,7 @@ import { useProjectShell } from '../project/data';
 import { anchorLabel, anchorPath, KIND_WORD, sameContext, type LiveAnchor } from './anchors';
 import { sessionAt, useLive, useLiveHere, useProjectSessions } from './LiveProvider';
 import { Popover } from './Popover';
+import { formatList, t as say, useT } from '../i18n';
 
 /** The live mark; its breathing ring runs only while it can be seen (#155 AC-4) and never with reduced motion. */
 export function LiveDot({ on }: { on: boolean }) {
@@ -17,20 +18,19 @@ function firstName(name: string) { return name.trim().split(/\s+/)[0] || name; }
 
 export function namesLine(ids: string[], nameOf: (id: string) => string, meId: string): string {
   const others = ids.filter((id) => id !== meId).map((id) => firstName(nameOf(id)));
-  const withMe = ids.includes(meId) ? [...others, 'you'] : others;
-  if (!withMe.length) return 'Nobody yet';
-  if (withMe.length === 1) return withMe[0]!.replace(/^you$/, 'You');
-  if (withMe.length <= 3) return `${withMe.slice(0, -1).join(', ')} and ${withMe.at(-1)}`;
-  return `${withMe.slice(0, 2).join(', ')} and ${withMe.length - 2} others`;
+  const withMe = ids.includes(meId) ? [...others, say('live.names.youInList')] : others;
+  if (!withMe.length) return say('live.names.nobody');
+  if (withMe.length === 1) return others.length ? withMe[0]! : say('live.names.you');
+  if (withMe.length <= 3) return formatList(withMe);
+  return say('live.names.others', { first: withMe[0]!, second: withMe[1]!, count: withMe.length - 2 });
 }
 
 /** Who may join: everyone who can open the anchor, which is the project's audience. */
 export function audienceOf(people: ProjectPerson[] | null | undefined, meId: string): string {
   const humans = (people ?? []).filter((person) => person.kind === 'human' && person.id !== meId).map((person) => firstName(person.name));
-  if (!humans.length) return 'Only you can join';
-  if (humans.length === 1) return `${humans[0]} can join`;
-  if (humans.length <= 3) return `${humans.slice(0, -1).join(', ')} and ${humans.at(-1)} can join`;
-  return `${humans.slice(0, 2).join(', ')} and ${humans.length - 2} others can join`;
+  if (!humans.length) return say('live.audience.onlyYou');
+  if (humans.length <= 3) return say('live.audience.some', { names: formatList(humans), count: humans.length });
+  return say('live.audience.many', { first: humans[0]!, second: humans[1]!, count: humans.length - 2 });
 }
 
 /** Who is in a call, by first name, never you: "Nia", "Nia and Jonas" (F-041). */
@@ -45,8 +45,8 @@ function whoIsIn(session: LiveSession, nameOf: (id: string) => string, meId: str
  * one open. A call of the space itself is never "at" anything: it is the space's.
  */
 export function joinWords(session: LiveSession, opts: { who: string | null; place: string | null; away: boolean }): string {
-  const at = opts.away && session.context.type !== 'space' ? ` · at ${opts.place ? `“${opts.place}”` : `the ${KIND_WORD[session.context.type]}`}` : '';
-  return `Join${opts.who ? ` · ${opts.who}` : ''}${at}`;
+  const at = opts.away && session.context.type !== 'space' ? (opts.place ? 'place' : session.context.type) : 'none';
+  return say('live.join.words', { hasWho: opts.who ? 'yes' : 'no', who: opts.who ?? '', at, place: opts.place ?? '' });
 }
 
 /**
@@ -58,6 +58,7 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   /** `more`: the header's Call as a row of More (⋯), where a narrow header moves it (Spokój rule 3). */
   variant?: 'header' | 'inline' | 'more'; anchor?: LiveAnchor | null; onAction?(): void;
 }) {
+  const t = useT('live');
   const live = useLive();
   const here = useLiveHere();
   const navigate = useNavigate();
@@ -84,17 +85,17 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   // (#1378); it is the same quiet button and explains itself, so it starts nothing and the slot keeps its width.
   const dimmed = (reason: string, mark?: 'in' | 'connecting') => variant === 'more' ? (
     <button type="button" role="menuitem" className="newmenu__item top__more-narrow lv-now" data-more-row aria-disabled="true" aria-describedby={noteId}>
-      {mark ? mark === 'connecting' ? <Spinner /> : <LiveDot on /> : <Icon name="call" size={16} />}<span>{mark ? 'In call' : 'Call'}</span><span id={noteId} className="ui-vh">{reason}</span>
+      {mark ? mark === 'connecting' ? <Spinner /> : <LiveDot on /> : <Icon name="call" size={16} />}<span>{mark ? t('live.entry.inCall') : t('live.entry.call')}</span><span id={noteId} className="ui-vh">{reason}</span>
     </button>
   ) : variant === 'header' ? (
     <span className="lv-entry">
-      <Button ref={buttonRef} variant="quiet" icon={mark ? undefined : 'call'} className="lv-entry__btn lv-entry__btn--why" aria-label={mark ? 'In call' : 'Call'} aria-describedby={noteId}
+      <Button ref={buttonRef} variant="quiet" icon={mark ? undefined : 'call'} className="lv-entry__btn lv-entry__btn--why" aria-label={mark ? t('live.entry.inCall') : t('live.entry.call')} aria-describedby={noteId}
         aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((value) => !value)}>
         {mark ? mark === 'connecting' ? <Spinner /> : <LiveDot on /> : null}
-        <span className="lv-entry__label">{mark ? 'In call' : 'Call'}</span>
+        <span className="lv-entry__label">{mark ? t('live.entry.inCall') : t('live.entry.call')}</span>
       </Button>
       <span id={noteId} className="ui-vh">{reason}</span>
-      <Popover open={open} onClose={() => setOpen(false)} anchorRef={buttonRef} label="Call" className="lv-pop--narrow">
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={buttonRef} label={t('live.entry.call')} className="lv-pop--narrow">
         <p className="lv-pop__text">{reason}</p>
       </Popover>
     </span>
@@ -116,35 +117,35 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
     live.openStage(null);
   };
   if (inSession) {
-    if (busy && (variant === 'header' || variant === 'more')) return dimmed('Connecting to the call.', 'connecting');
+    if (busy && (variant === 'header' || variant === 'more')) return dimmed(t('live.entry.connecting'), 'connecting');
     if (variant === 'more') return (
       <button type="button" role="menuitem" className="newmenu__item top__more-narrow lv-now" data-more-row aria-describedby={noteId} onClick={() => { onAction?.(); goToCall(); }}>
-        <LiveDot on={!live.quiet} /><span className="lv-now__t">In call</span><span id={noteId} className="ui-vh">{live.stage.open ? 'Back to work.' : 'Open the call view.'}</span>
+        <LiveDot on={!live.quiet} /><span className="lv-now__t">{t('live.entry.inCall')}</span><span id={noteId} className="ui-vh">{live.stage.open ? t('live.entry.backToWorkDot') : t('live.entry.openCallView')}</span>
       </button>
     );
     if (variant === 'header') return (
       <span className="lv-entry">
-        <Button variant="quiet" className="lv-entry__btn lv-entry__btn--on" aria-label="In call" aria-describedby={noteId} aria-pressed={live.stage.open} data-tip={live.stage.open ? 'Back to work' : 'Show everyone in the call'} onClick={goToCall}>
-          <LiveDot on={!live.quiet} /><span className="lv-entry__label">In call</span>
+        <Button variant="quiet" className="lv-entry__btn lv-entry__btn--on" aria-label={t('live.entry.inCall')} aria-describedby={noteId} aria-pressed={live.stage.open} data-tip={live.stage.open ? t('live.entry.backToWork') : t('live.entry.showEveryone')} onClick={goToCall}>
+          <LiveDot on={!live.quiet} /><span className="lv-entry__label">{t('live.entry.inCall')}</span>
         </Button>
-        <span id={noteId} className="ui-vh">{live.stage.open ? 'You are in this call. Go back to work.' : 'You are in this call. Open the call view.'}</span>
+        <span id={noteId} className="ui-vh">{live.stage.open ? t('live.entry.inBack') : t('live.entry.inOpen')}</span>
       </span>
     );
     if (anchor && live.session && sameContext(live.session.context, anchor.context))
-      return <p className="lv-inline-note lv-inline-note--on"><span className="lv-dot" aria-hidden="true" />You are in the call for this {KIND_WORD[anchor.context.type]}.</p>;
+      return <p className="lv-inline-note lv-inline-note--on"><span className="lv-dot" aria-hidden="true" />{t('live.entry.inCallFor', { kind: anchor.context.type })}</p>;
     return null;
   }
 
   // Nothing open to start at (Tasks or Wiki without an object open) and no call of the space to join: Call says why (the order of #763:
   // the place first).
-  if (!anchor && !(hereJoinable ?? away)) return dimmed('Open a conversation, task or page to start a call there.');
+  if (!anchor && !(hereJoinable ?? away)) return dimmed(t('live.entry.openFirst'));
 
   const target = hereJoinable ?? away;
-  const word = anchor ? KIND_WORD[anchor.context.type] : 'space';
+  const kind = anchor ? anchor.context.type : 'space';
   const audience = audienceOf(projectPeople, live.meId);
   const joinable = !!target;
   const present = target ? (target.participants ?? []).map((p) => p.userId).filter((id) => id !== live.meId) : [];
-  const label = target ? joinWords(target, { who: whoIsIn(target, nameOf, live.meId), place: awayLabel, away: target === away }) : 'Call';
+  const label = target ? joinWords(target, { who: whoIsIn(target, nameOf, live.meId), place: awayLabel, away: target === away }) : t('live.entry.call');
 
   // Join and Call open the preview (#1706); the header's button, pressed again, closes it.
   const act = () => {
@@ -156,16 +157,16 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
 
   if (variant === 'more') return (
     <button type="button" role="menuitem" className="newmenu__item top__more-narrow lv-now" data-more-row aria-describedby={noteId} onClick={() => { onAction?.(); act(); }}>
-      {joinable ? <LiveDot on /> : <Icon name="call" size={16} />}<span className="lv-now__t">{joinable ? label : 'Call'}</span>
-      <span id={noteId} className="ui-vh">{joinable ? 'A preview first. Nothing is sent until you join.' : `Call about this ${word}. ${audience}.`}</span>
+      {joinable ? <LiveDot on /> : <Icon name="call" size={16} />}<span className="lv-now__t">{joinable ? label : t('live.entry.call')}</span>
+      <span id={noteId} className="ui-vh">{joinable ? t('live.entry.previewFirst') : t('live.entry.callAbout', { kind, audience })}</span>
     </button>
   );
 
   if (variant === 'inline') {
     return (
       <div className="lv-inline">
-        <Button variant={joinable ? 'primary' : 'secondary'} icon="together" busy={busy} onClick={act} aria-describedby={noteId}>{joinable ? (present.length ? `Join ${namesLine(present, nameOf, live.meId)}` : 'Join the call') : label}</Button>
-        <p id={noteId} className="lv-inline__note">{joinable ? `${present.length ? 'Live now · ' : ''}a preview first, nothing is sent until you join` : `${audience} · a preview first, nothing is sent until you start`}</p>
+        <Button variant={joinable ? 'primary' : 'secondary'} icon="together" busy={busy} onClick={act} aria-describedby={noteId}>{joinable ? (present.length ? t('live.entry.joinNames', { names: namesLine(present, nameOf, live.meId) }) : t('live.entry.joinTheCall')) : label}</Button>
+        <p id={noteId} className="lv-inline__note">{joinable ? t('live.entry.noteJoin', { live: present.length ? 'yes' : 'no' }) : t('live.entry.noteStart', { audience })}</p>
       </div>
     );
   }
@@ -174,13 +175,13 @@ export function LiveEntry({ variant = 'header', anchor: given, onAction }: {
   return (
     <span className="lv-entry">
       <Button variant={joinable ? 'primary' : 'quiet'} icon={joinable ? undefined : 'call'} busy={busy} className={`lv-entry__btn${joinable ? ' lv-entry__btn--join' : ''}`}
-        onClick={act} data-tip={joinable ? label : `${audience}. A preview first.`} aria-describedby={noteId} aria-expanded={live.preview ? true : undefined}
-        aria-label={joinable ? 'Join' : 'Call'}>
+        onClick={act} data-tip={joinable ? label : t('live.entry.tipStart', { audience })} aria-describedby={noteId} aria-expanded={live.preview ? true : undefined}
+        aria-label={joinable ? t('live.entry.join') : t('live.entry.call')}>
         {joinable ? <LiveDot on /> : null}
         {joinable && present.length ? <span className="lv-faces" aria-hidden="true">{present.slice(0, 2).map((id) => <Avatar key={id} name={nameOf(id)} id={id} size="sm" />)}</span> : null}
-        <span className="lv-entry__label">{joinable ? 'Join' : 'Call'}</span>
+        <span className="lv-entry__label">{joinable ? t('live.entry.join') : t('live.entry.call')}</span>
       </Button>
-      <span id={noteId} className="ui-vh">{joinable ? `${label}. A preview first: nothing is sent until you join.` : `Call about this ${word}. ${audience}. A preview first: nothing is sent until you start.`}</span>
+      <span id={noteId} className="ui-vh">{joinable ? t('live.entry.srJoin', { label }) : t('live.entry.srStart', { kind, audience })}</span>
     </span>
   );
 }
@@ -262,27 +263,29 @@ function useWarmLabel(given: LiveSession | null): string | null {
  * when one starts and nothing in it moves. Starting a call here stays Call's one click.
  */
 export function LiveNowRows() {
+  const t = useT('live');
   const { live, others, rows, joinable, nameOf, anchor, inSession } = useElsewhere();
   // The header's slot joins the call elsewhere; starting a separate call here is a row (one more click, as it is rarer).
   const startHere = !inSession && !joinable && others.length > 0 && anchor && live.capability === 'configured';
   return <>
     {rows.map((session) => <LiveNowRow key={session.id} session={session} nameOf={nameOf} />)}
     {startHere ? <button type="button" role="menuitem" className="newmenu__item" data-more-row onClick={() => void live.start(anchor)}>
-      <span>Start a call here</span><span className="ui-vh">, a separate call for this {KIND_WORD[anchor.context.type]}</span>
+      <span>{t('live.entry.startHere')}</span><span className="ui-vh">{t('live.entry.startHereFor', { kind: anchor.context.type })}</span>
     </button> : null}
   </>;
 }
 
 function LiveNowRow({ session, nameOf }: { session: LiveSession; nameOf: (id: string) => string }) {
+  const t = useT('live');
   const live = useLive();
   const shell = useProjectShell();
   const label = useWarmLabel(session);
   // The row is there from the first frame (the place's title may be a moment behind): it never appears above a row that has focus.
-  const words = joinWords(session, { who: session.participants === null ? 'presence unknown' : whoIsIn(session, nameOf, live.meId), place: label, away: true });
+  const words = joinWords(session, { who: session.participants === null ? t('live.entry.presenceUnknown') : whoIsIn(session, nameOf, live.meId), place: label, away: true });
   return (
     <button type="button" role="menuitem" className="newmenu__item lv-now" data-more-row
       onClick={() => void live.join(session, awayAnchor(session, label, shell?.project))}>
-      <LiveDot on /><span className="lv-now__t">{words}</span><span className="ui-vh">, live now in this space</span>
+      <LiveDot on /><span className="lv-now__t">{words}</span><span className="ui-vh">{t('live.entry.liveNowSpace')}</span>
     </button>
   );
 }
@@ -293,6 +296,7 @@ function LiveNowRow({ session, nameOf }: { session: LiveSession; nameOf: (id: st
  * never lands on More. The rows are in More; this warms the places' titles for them.
  */
 export function LiveCue({ id, buttonId }: { id: string; buttonId: string }) {
+  const t = useT('live');
   const { others, rows, joinable } = useElsewhere();
   const folded = useCallFolded();
   // The header's Join shows the first call; the dot says More holds more of them, or holds Join itself when the header is folded.
@@ -307,7 +311,7 @@ export function LiveCue({ id, buttonId }: { id: string; buttonId: string }) {
   return (
     <span className="top__live-cue" id={id}>
       <LiveDot on />
-      <span className="ui-vh">{others.length ? 'live now in this space' : 'live now here'}</span>
+      <span className="ui-vh">{others.length ? t('live.entry.liveNowThere') : t('live.entry.liveNowHere')}</span>
       {others.map((session) => <LabelWarm key={session.id} session={session} />)}
     </span>
   );

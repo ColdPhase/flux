@@ -4,6 +4,7 @@ import { getConversation } from '../conversations/api';
 import { getDoc } from '../docs/api';
 import { getWork } from '../work/api';
 import { getProject } from '../project/api';
+import { t } from '../i18n';
 
 /**
  * Where a live session lives and what can be shown in it (#59 §3). Anchors and fragments are
@@ -27,11 +28,12 @@ export interface Presentable {
   what: string;
 }
 
+/** The noun for a kind, in the language in use, read where it is drawn (a getter: callers in other files index it as before). */
 export const KIND_WORD: Record<AnchorKind, string> = {
-  space: 'space',
-  conversation: 'conversation',
-  work: 'task',
-  doc: 'doc',
+  get space() { return t('live.kind.space'); },
+  get conversation() { return t('live.kind.conversation'); },
+  get work() { return t('live.kind.work'); },
+  get doc() { return t('live.kind.doc'); },
 };
 
 export function excerpt(text: string, max = 72) {
@@ -51,7 +53,7 @@ export function anchorPath(anchor: Pick<LiveAnchor, 'projectId' | 'context'>): s
 
 /** How a call is named where it shows: a call of the space is "Call in Gesture lamp" (F-041); any other keeps its object's title. */
 export function callTitle(anchor: Pick<LiveAnchor, 'context' | 'label'>): string {
-  return anchor.context.type === 'space' ? `Call in ${anchor.label}` : anchor.label;
+  return anchor.context.type === 'space' ? t('live.title.callIn', { label: anchor.label }) : anchor.label;
 }
 
 export function sameContext(a: LiveContextRef | null | undefined, b: LiveContextRef | null | undefined) {
@@ -95,24 +97,24 @@ export async function resolveFragment(projectId: string, ref: LivePresentationRe
       case 'work': {
         const item = await getWork(ref.id, signal);
         const changed = item.version !== ref.version;
-        return { label: item.title, what: changed ? 'task, changed since it was shown' : 'task', path: `/projects/${projectId}/tasks?open=work:${item.id}` };
+        return { label: item.title, what: changed ? t('live.fragment.taskChanged') : t('live.fragment.task'), path: `/projects/${projectId}/tasks?open=work:${item.id}` };
       }
       case 'material': {
         const doc = await getDoc(ref.id, signal);
-        if (doc.projectId.toLowerCase() !== projectId.toLowerCase()) return { label: 'No longer available', what: 'removed or not shared with you', path: null };
+        if (doc.projectId.toLowerCase() !== projectId.toLowerCase()) return { label: t('live.fragment.gone'), what: t('live.fragment.goneWhat'), path: null };
         const page = `/projects/${projectId}/docs/${doc.id}`;
         // The live page, where everyone in the call is writing, at the heading the presenter has in view (C-79, #1662).
-        if (ref.section !== undefined) return { label: doc.title, what: 'Wiki page', path: ref.section > 0 ? `${page}#section-${ref.section}` : page, section: ref.section };
+        if (ref.section !== undefined) return { label: doc.title, what: t('live.fragment.wikiPage'), path: ref.section > 0 ? `${page}#section-${ref.section}` : page, section: ref.section };
         // A saved version, shown from History (every saved source is a page since #1508).
         const latest = doc.version === ref.version;
-        return { label: doc.title, what: latest ? 'Wiki page' : `Wiki page · earlier version ${ref.version}`, path: latest ? page : `${page}/versions/${ref.version}` };
+        return { label: doc.title, what: latest ? t('live.fragment.wikiPage') : t('live.fragment.wikiEarlier', { version: ref.version }), path: latest ? page : `${page}/versions/${ref.version}` };
       }
       case 'message':
         // Messages have no location endpoint yet; Flux does not offer showing one (#62 notes).
-        return { label: 'A message', what: 'message', path: null };
+        return { label: t('live.fragment.aMessage'), what: t('live.fragment.message'), path: null };
     }
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return { label: 'No longer available', what: 'removed or not shared with you', path: null };
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return { label: t('live.fragment.gone'), what: t('live.fragment.goneWhat'), path: null };
     throw error;
   }
 }

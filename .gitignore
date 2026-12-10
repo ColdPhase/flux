@@ -13,6 +13,7 @@ dist/
 .env
 # The worker's kernel sandbox is compiled in the image build (docker/Dockerfile), never committed.
 *.node
+app/apps/worker/native/video-run
 
 # Test and tool artifacts.
 test-results/

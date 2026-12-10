@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useNavigation } from 'react-router';
 import { Button, Spinner } from '../ui';
-import { routeLabel } from './routeLabel';
+import { useT } from '../i18n';
+import { routePlace } from './routePlace';
 import './route-progress.css';
 
 /** A navigation that is quick (its code already here, or arriving at once) never shows the row; one that is still waiting after this does. */
@@ -15,6 +16,7 @@ export const ROUTE_PROGRESS_AT_LEAST_MS = 300;
  * need saying (#719): a switch of view that finishes within a few frames shows nothing, instead of a row that flashes in and out.
  */
 export function RouteProgress() {
+  const t = useT('shell');
   const navigation = useNavigation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -36,7 +38,7 @@ export function RouteProgress() {
   if (!shown) return null;
   // After the navigation has ended the row only waits out its minimum: there is nothing left to cancel.
   return <div className="route-progress" data-route-pending={shown.path}>
-    <span role="status" aria-live="polite"><Spinner />Opening {routeLabel(shown.path)}…</span>
-    <Button variant="secondary" disabled={!target} onClick={() => { setShown(null); void navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, defaultShouldRevalidate: false, state: location.state }); }}>Cancel</Button>
+    <span role="status" aria-live="polite"><Spinner />{t('shell.route.opening', { place: routePlace(shown.path) })}</span>
+    <Button variant="secondary" disabled={!target} onClick={() => { setShown(null); void navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, defaultShouldRevalidate: false, state: location.state }); }}>{t('shell.route.cancel')}</Button>
   </div>;
 }

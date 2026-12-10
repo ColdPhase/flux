@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Keyb
 import { createPortal } from 'react-dom';
 import type { MessageReader } from '@flux/contracts';
 import { Avatar, Button, usePop } from '../ui';
-import { clock, day } from './timeFormat';
+import { formatList, useT, type T } from '../i18n';
+import { clock, day, isToday } from './timeFormat';
 import type { Receipt } from './receipts';
 import './receipt-faces.css';
 import { useBackLayer } from '../ui/backLayer';
@@ -13,6 +14,7 @@ import { useBackLayer } from '../ui/backLayer';
  * or a tap (phone) opens the list with names and times, whose first 20 rows are read only then and which pages on scroll.
  */
 export function ReceiptFaces({ receipt }: { receipt: Receipt }) {
+  const t = useT('stream');
   const { count, readers } = receipt;
   const faces = readers.slice(0, FACES);
   const more = count - faces.length;
@@ -37,7 +39,7 @@ export function ReceiptFaces({ receipt }: { receipt: Receipt }) {
 
   return (
     <>
-      <button ref={button} type="button" className="seen" aria-label={seenBy(faces, count)} aria-haspopup="dialog" aria-expanded={mode !== null}
+      <button ref={button} type="button" className="seen" aria-label={seenBy(t, faces, count)} aria-haspopup="dialog" aria-expanded={mode !== null}
         onPointerEnter={(event) => { if (event.pointerType !== 'mouse' || mode) { window.clearTimeout(timer.current); return; } window.clearTimeout(timer.current); timer.current = window.setTimeout(() => open('hover'), HOVER_WAIT_MS); }}
         onPointerLeave={(event) => { if (event.pointerType === 'mouse') leave(); }}
         onClick={(event) => {
@@ -72,12 +74,11 @@ const GAP = 8;
 const MARGIN = 12;
 
 /** "Seen by Maurycy", "Seen by Maurycy and Ada", "Seen by Maurycy, Ada, Jonas and 47 others": first names, the faces' own name for a screen reader. */
-export function seenBy(readers: readonly MessageReader[], count: number): string {
+export function seenBy(t: T, readers: readonly MessageReader[], count: number): string {
   const names = readers.map((reader) => reader.name.trim().split(/\s+/)[0] || reader.name);
   const others = count - names.length;
-  if (others > 0) return `Seen by ${names.join(', ')} and ${others} ${others === 1 ? 'other' : 'others'}`;
-  if (names.length < 2) return `Seen by ${names[0] ?? ''}`;
-  return `Seen by ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  if (others > 0) return t('stream.seen.others', { names: names.join(', '), others });
+  return t('stream.seen.some', { names: formatList(names) });
 }
 
 /** Above the faces when there is room for the list, else below, and always inside the screen. */
@@ -90,12 +91,13 @@ function placement(box: DOMRect): CSSProperties {
 }
 
 /** "9:58 PM" today, "Nov 12, 9:58 PM" on another day. */
-const stamp = (iso: string) => (day(iso) === 'Today' ? clock(iso) : `${day(iso)}, ${clock(iso)}`);
+const stamp = (t: T, iso: string) => (isToday(iso) ? clock(iso) : t('stream.seen.stamp', { day: day(iso), time: clock(iso) }));
 
 function ReaderList({ receipt, place, pinned, focusList, onClose, onEnter, onLeave, anchor }: {
   receipt: Receipt; place: CSSProperties; pinned: boolean; focusList: boolean; onClose: (restoreFocus: boolean) => void;
   onEnter: () => void; onLeave: () => void; anchor: { current: HTMLElement | null };
 }) {
+  const t = useT('stream');
   const pop = usePop(true, { from: 'above' });
   useBackLayer(true, () => onClose(false));
   const scroller = useRef<HTMLDivElement>(null);
@@ -168,21 +170,21 @@ function ReaderList({ receipt, place, pinned, focusList, onClose, onEnter, onLea
   return createPortal(
     <>
       {pinned ? <div {...pop.props} data-pop-fade="" className="msg-menu__scrim" onPointerDown={(event) => { event.stopPropagation(); onClose(false); }} /> : null}
-      <div {...pop.props} {...isolated} className="seen-list" role="dialog" aria-label="Seen by" style={place} onKeyDown={onKeyDown}
+      <div {...pop.props} {...isolated} className="seen-list" role="dialog" aria-label={t('stream.seen.list')} style={place} onKeyDown={onKeyDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') onEnter(); }} onPointerLeave={(event) => { if (event.pointerType === 'mouse' && !pinned) onLeave(); }}>
-        <div ref={scroller} className="seen-list__scroll" role="region" tabIndex={0} aria-label="People who have read this">
+        <div ref={scroller} className="seen-list__scroll" role="region" tabIndex={0} aria-label={t('stream.seen.people')}>
           <ul className="seen-list__rows">
             {rows.map((reader) => (
               <li key={reader.id} className="seen-list__row">
                 <Avatar name={reader.name} id={reader.id} size="sm" />
                 <span className="seen-list__name">{reader.name}</span>
-                <time className="seen-list__at" dateTime={reader.at}>{stamp(reader.at)}</time>
+                <time className="seen-list__at" dateTime={reader.at}>{stamp(t, reader.at)}</time>
               </li>
             ))}
           </ul>
           {failed ? (
-            <p className="seen-list__more">Couldn’t load the rest <Button variant="quiet" size="sm" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>Try again</Button></p>
-          ) : more ? <p ref={end} className="seen-list__more">and {remaining} {remaining === 1 ? 'other' : 'others'}</p> : null}
+            <p className="seen-list__more">{t('stream.seen.loadFailed')} <Button variant="quiet" size="sm" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>{t('stream.seen.tryAgain')}</Button></p>
+          ) : more ? <p ref={end} className="seen-list__more">{t('stream.seen.more', { remaining })}</p> : null}
         </div>
       </div>
     </>,

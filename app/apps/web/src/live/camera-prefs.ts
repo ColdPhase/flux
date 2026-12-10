@@ -2,19 +2,22 @@
  * What a person chose for the camera in a call (#1708, C-86): the device and the background, kept on this browser only. Pure: no browser
  * objects (but for the one WebAssembly question), so the rules are tested without a browser. Nothing here is sent to anyone.
  */
+import { say, type Say } from './say.js';
 
 export const CAMERA_KEY = 'flux.live.camera';
 
 /** None, Blur and two calm pictures made for Flux. */
 export type Background = 'none' | 'blur' | 'sand' | 'slate';
-export const BACKGROUNDS: readonly { id: Background; word: string }[] = [
-  { id: 'none', word: 'None' },
-  { id: 'blur', word: 'Blur' },
-  { id: 'sand', word: 'Sand' },
-  { id: 'slate', word: 'Slate' },
+export const BACKGROUNDS: readonly { id: Background; word: string; key: string }[] = [
+  { id: 'none', word: 'None', key: 'call.camera.bgNone' }, // i18n-skip: `word` is the name in the console's log; `key` is what people read
+  { id: 'blur', word: 'Blur', key: 'call.camera.bgBlur' }, // i18n-skip: the log's word
+  { id: 'sand', word: 'Sand', key: 'call.camera.bgSand' }, // i18n-skip: the log's word
+  { id: 'slate', word: 'Slate', key: 'call.camera.bgSlate' }, // i18n-skip: the log's word
 ];
 
+/** The background's name in a log line (English, for developers). People read `t(backgroundKey(id))`. */
 export const backgroundWord = (background: Background) => BACKGROUNDS.find((item) => item.id === background)!.word;
+export const backgroundKey = (background: Background) => BACKGROUNDS.find((item) => item.id === background)!.key;
 
 export interface CameraPrefs {
   /** The camera chosen, `null` for the browser's default. The label is kept to say what went missing. */
@@ -49,8 +52,8 @@ export function writeCamera(storage: CameraStorage | null | undefined, prefs: Ca
 }
 
 /** The words for a camera that went missing, once. */
-export function missingCameraNote(label: string | null): string {
-  return label ? `“${label}” was disconnected. Flux uses the default camera.` : 'That camera was disconnected. Flux uses the default camera.';
+export function missingCameraNote(label: string | null): Say {
+  return label ? say('call.camera.goneNamed', { label }) : say('call.camera.gone');
 }
 
 // ---- A device that is too slow for a background ----

@@ -1,4 +1,5 @@
 import type { ConversationMessage, ConversationRoot, ObjectRef, ReturnSummary, TaskCreationNotice } from '@flux/contracts';
+import type { T, Values } from '../i18n';
 import { day } from './messageParts';
 
 interface StreamEntryLike { kind: string; key: string; at: string }
@@ -29,37 +30,38 @@ export function noticeSource(notice: Pick<TaskCreationNotice, 'sources'>, author
   return notice.sources.length ? { kind: 'other' } : { kind: 'none' };
 }
 
-/** "Jonas" for "Jonas Berg": the possessive reads as speech, not a form field. */
-export function possessive(name: string): string {
-  const first = name.trim().split(/\s+/)[0] ?? name;
-  return `${first}’s`;
-}
-
 /**
- * Whose message, said to the reader (#763 WF-2): the actor's own message is "your message" when the reader is the actor
- * and "their own message" otherwise; anyone else's is "Jonas’s message".
+ * Whose message a line says it came from, for the sentence that names it (#763 WF-2): the actor's own message is "your message" when the
+ * reader is the actor and "their own message" otherwise; anyone else's is "Jonas’s message", with their first name ("Jonas" for "Jonas Berg").
  */
-export function messageOf(author: string, actor?: { name: string; mine: boolean }): string {
-  if (actor && author === actor.name) return actor.mine ? 'your message' : 'their own message';
-  return `${possessive(author)} message`;
+export function whoseMessage(author: string, actor?: { name: string; mine: boolean }): { which: 'yours' | 'theirs' | 'author'; first: string } {
+  const first = author.trim().split(/\s+/)[0] ?? author;
+  if (actor && author === actor.name) return { which: actor.mine ? 'yours' : 'theirs', first };
+  return { which: 'author', first };
 }
 
-/** The part after the creator's name for one task: "created a task from", "created a task", ... A new task is always "created" (#1424). */
-export function sourcePhrase(source: NoticeSource, actor?: { name: string; mine: boolean }): { lead: string; link?: string } {
+const FROM_MESSAGE = { yours: 'stream.notice.fromYours', theirs: 'stream.notice.fromTheirs', author: 'stream.notice.fromAuthor' } as const;
+
+/** The line after the creator's name for one task ("created a task from <Jonas’s message>"): a whole message of the `stream` catalogue, whose `<0>` is the part that links. A new task is always "created" (#1424). */
+export function sourcePhrase(source: NoticeSource, actor?: { name: string; mine: boolean }): { key: string; values: Values } {
   switch (source.kind) {
-    case 'message': return source.author ? { lead: 'created a task from', link: messageOf(source.author, actor) } : { lead: 'created a task from', link: 'a message' };
-    case 'thought': return { lead: 'created a task from a thought' };
-    case 'material': return { lead: 'created a task from a source' };
-    default: return { lead: 'created a task' };
+    case 'message': {
+      if (!source.author) return { key: 'stream.notice.fromMessage', values: {} };
+      const whose = whoseMessage(source.author, actor);
+      return { key: FROM_MESSAGE[whose.which], values: { first: whose.first } };
+    }
+    case 'thought': return { key: 'stream.notice.fromThought', values: {} };
+    case 'material': return { key: 'stream.notice.fromSource', values: {} };
+    default: return { key: 'stream.notice.created', values: {} };
   }
 }
 
 /**
  * Plain words for the folded line, each person named once (persona round 6): "Ada created 2 tasks, Claude Code created a task from a message",
  * "Stefan Nowak created 2 tasks and updated a task". Where every task of a person came from one place it is said ("from a message", "from a
- * source"); tasks from several places are only counted.
+ * source"); tasks from several places are only counted. Each person's part is one message, so a language orders its words as it needs.
  */
-export function foldSummary(notices: TaskCreationNotice[], authorOf: (messageId: string) => string | null, nameOf: (notice: TaskCreationNotice) => string): string {
+export function foldSummary(t: T, notices: TaskCreationNotice[], authorOf: (messageId: string) => string | null, nameOf: (notice: TaskCreationNotice) => string): string {
   const people = new Map<string, { name: string; created: number; wheres: Set<string>; messages: Set<string>; updated: Set<string> }>();
   for (const notice of notices) {
     const key = `${notice.createdBy.kind}:${notice.createdBy.id}`;
@@ -69,17 +71,17 @@ export function foldSummary(notices: TaskCreationNotice[], authorOf: (messageId:
     if (notice.kind === 'task.blocked' || notice.kind === 'task.unblocked' || notice.kind === 'task.resumed') { person.updated.add(notice.workId); continue; }
     const source = noticeSource(notice, authorOf);
     person.created += 1;
-    person.wheres.add(source.kind === 'message' ? '\0message' : source.kind === 'material' ? ' from a source' : '');
+    person.wheres.add(source.kind === 'message' ? 'message' : source.kind === 'material' ? 'source' : 'none');
     if (source.kind === 'message') person.messages.add(source.messageId);
   }
-  const count = (n: number) => (n === 1 ? 'a task' : `${n} tasks`);
   return [...people.values()].map((person) => {
-    const only = person.wheres.size === 1 ? [...person.wheres][0]! : '';
+    const only = person.wheres.size === 1 ? [...person.wheres][0]! : 'none';
     // From one message it is "from a message", from several "from messages" (personas-27: never "from messages" for one).
-    const from = only === '\0message' ? (person.messages.size === 1 ? ' from a message' : ' from messages') : only;
-    const did = [person.created ? `created ${count(person.created)}${from}` : null, person.updated.size ? `updated ${count(person.updated.size)}` : null].filter(Boolean);
-    return `${person.name} ${did.join(' and ')}`;
-  }).join(', ');
+    const from = only === 'message' ? (person.messages.size === 1 ? 'message' : 'messages') : only;
+    if (person.created && person.updated.size) return t('stream.fold.both', { name: person.name, created: person.created, from, updated: person.updated.size });
+    if (person.created) return t('stream.fold.created', { name: person.name, count: person.created, from });
+    return t('stream.fold.updated', { name: person.name, count: person.updated.size });
+  }).join(t('stream.fold.separator'));
 }
 
 /** The stream as drawn: roots, single announcements and folded runs of announcements. */

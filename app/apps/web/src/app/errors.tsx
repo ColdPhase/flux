@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, isRouteErrorResponse, useLocation, useMatches, useRevalidator, useRouteError } from 'react-router';
 import { ApiError, NetworkError } from '../api/client';
 import { Button, ErrorState, Spinner } from '../ui';
-import { routeLabel } from './routeLabel';
+import { useT } from '../i18n';
+import { routePlace } from './routePlace';
 import { ReloadRecovery } from './ReloadRecovery';
 import { getProject } from '../project/api';
 import { NavigateWithNote } from './NavigateWithNote';
@@ -63,6 +64,7 @@ export function placeTitle(pathname: string): string {
  * A place that is gone or closed is the one calm "not available" page (#1371). No raw status text anywhere.
  */
 function ErrorPage({ shell }: { shell: boolean }) {
+  const t = useT('shell');
   const error = useRouteError();
   const revalidator = useRevalidator();
   const retrying = revalidator.state === 'loading';
@@ -109,7 +111,7 @@ function ErrorPage({ shell }: { shell: boolean }) {
   let actions: ReactNode = tryAgain;
   if (codeUnavailable) {
     title = 'This page couldn’t be loaded';
-    body = `Flux couldn’t open ${routeLabel(pathname)}. Check your connection. Return to your work or reload when this tab can do so safely.`;
+    body = t('shell.error.couldntOpen', { place: routePlace(pathname) });
     actions = <><ReloadRecovery />{home}</>;
   } else if (unreachable) {
     title = shell ? `${noun} couldn’t be loaded` : 'Flux can’t be reached';
@@ -180,5 +182,6 @@ function NearestProject({ pathname }: { pathname: string }) {
 
 /** Initial navigation waits for the actual session and matched route; no authenticated shell is invented. */
 export function Booting() {
-  return <main className="page-center booting" aria-busy="true"><p className="booting__msg" role="status"><Spinner /> Opening {routeLabel(window.location.pathname)}…</p></main>;
+  const t = useT('shell');
+  return <main className="page-center booting" aria-busy="true"><p className="booting__msg" role="status"><Spinner /> {t('shell.route.opening', { place: routePlace(window.location.pathname) })}</p></main>;
 }

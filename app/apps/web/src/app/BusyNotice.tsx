@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Spinner } from '../ui';
+import { useT } from '../i18n';
 import { publishTopEdge } from '../ui/edgeInset';
 import { busyUntil, subscribeBusy } from '../api/busy';
 import { useConnection, useConnectionLineShown } from '../composer/connection';
@@ -19,6 +20,7 @@ function useNoticeEdge() {
  * work like the route progress row, that counts down. Nothing moves, nothing is lost, and the page asks again by itself.
  */
 export function BusyNotice() {
+  const t = useT('shell');
   const until = useSyncExternalStore(subscribeBusy, busyUntil, () => 0);
   const edge = useNoticeEdge();
   const [now, setNow] = useState(() => Date.now());
@@ -32,7 +34,7 @@ export function BusyNotice() {
   if (!until) return null;
   const seconds = Math.max(1, Math.ceil((until - now) / 1000));
   return <div ref={edge} className="route-progress busy-notice" data-busy-notice="">
-    <span role="status" aria-live="polite"><Spinner />Flux is busy. Trying again in {seconds} {seconds === 1 ? 'second' : 'seconds'}.</span>
+    <span role="status" aria-live="polite"><Spinner />{t('shell.busy.retry', { seconds })}</span>
   </div>;
 }
 
@@ -42,11 +44,12 @@ export function BusyNotice() {
  * themselves. Where a composer shows its own connection line, that line says it, once.
  */
 export function OfflineNotice() {
+  const t = useT('shell');
   const state = useConnection();
   const lineShown = useConnectionLineShown();
   const edge = useNoticeEdge();
   if (state !== 'offline' || lineShown) return null;
   return <div ref={edge} className="route-progress busy-notice" data-offline-notice="">
-    <span role="status" aria-live="polite">You’re offline. Flux shows what it last loaded and catches up when you’re back.</span>
+    <span role="status" aria-live="polite">{t('shell.offline.notice')}</span>
   </div>;
 }

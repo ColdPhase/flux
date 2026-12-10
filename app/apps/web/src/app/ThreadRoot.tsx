@@ -1,5 +1,6 @@
 import type { ConversationMessage } from '@flux/contracts';
 import { MessageObjects, MessageTaskCards } from '../work/inline';
+import { useT } from '../i18n';
 import type { MessageWorkPreview } from '../work/message-associations';
 import { AgentAuthor, AuthorFace, DeletedSourceCitation, ShownAnswerName, SourceCitation, MessageTime, ViaTag, messageHue, shownAnswer, shownLabel } from './messageParts';
 import { MessageContent, type PhotoActions } from '../composer/Files';
@@ -18,13 +19,14 @@ export function ThreadRoot({ message, projectId, body, author, agentOwner = null
   /** Reply and Create task in the photo viewer, as this reader may use them (#348). */
   photo?: PhotoActions & { place?: string };
 }) {
+  const t = useT('stream');
   // An agent's answer its asker posted reads as that agent's message, for the asker too (#1232).
   const shown = message ? shownAnswer(message) : null;
   const mine = !!message && message.authorId === meId && !shown;
   const people = useProjectShell()?.people ?? null;
   return (
     <>
-      <article className={`thread__root${mine ? ' is-mine' : ''}`} id={message ? `thread-root-${message.id}` : undefined} data-message-id={message?.id} {...(shown ? { 'data-shown-answer': '' } : {})} aria-label={shown && author ? shownLabel(shown, author).spoken : author ? `Message from ${mine ? 'you' : author}` : 'Opening message'}>
+      <article className={`thread__root${mine ? ' is-mine' : ''}`} id={message ? `thread-root-${message.id}` : undefined} data-message-id={message?.id} {...(shown ? { 'data-shown-answer': '' } : {})} aria-label={shown && author ? shownLabel(shown, author).spoken : author ? (mine ? t('stream.thread.messageFromYou') : t('stream.thread.messageFrom', { name: author })) : t('stream.thread.opening')}>
         {message && author && !mine ? (
           <div className="thread__root-meta">
             <AuthorFace kind={message.authorId === null || shown ? 'agent' : 'human'} id={message.authorId} name={author} mine={mine} hue={messageHue(message)} />
@@ -46,7 +48,7 @@ export function ThreadRoot({ message, projectId, body, author, agentOwner = null
       </article>
       {/* A thread nobody answered yet says nothing more: its head already says "0 replies" and the reply field waits under it (release audit
           ffcb07c: "Reply to this message. No new topic needed." was jargon the design does not draw). */}
-      {replies ? <p className="thread__hint">{`${replies} ${replies === 1 ? 'reply' : 'replies'}${firstDay ? ` · ${firstDay}` : ''}`}</p> : null}
+      {replies ? <p className="thread__hint">{t('stream.replies.line', { count: replies, hasDay: firstDay ? 'yes' : 'no', day: firstDay ?? '' })}</p> : null}
     </>
   );
 }

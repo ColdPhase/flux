@@ -7,6 +7,7 @@ import { useLinkPreviews } from './linkPreviews';
 import { OwnChip, OwnKind, ownAddress } from './ownLinks';
 import { oldMapAddress } from './oldMapAddress';
 import { RefLink } from '../place/origin';
+import { useT } from '../i18n';
 import { RefChipOpen } from './refChips';
 import { WebSources } from './WebSources';
 import '../composer/attachments.css';
@@ -131,6 +132,7 @@ export function useReferenceChips({ people = null, linked = true, cite }: { peop
  * into what the caller draws for source 3 (null leaves the text as it is).
  */
 export function MessageText({ body, linked = true, people = null, cite }: { body: string; linked?: boolean; people?: readonly NamedPerson[] | null; cite?: (index: number) => ReactNode | null }) {
+  const t = useT('stream');
   // The list Flux appended to an agent's web answer is its own quiet "Sources (N)" disclosure, never raw addresses under the words
   // (founder check, Hubert 2026-11-17).
   const sourcesAt = useMemo(() => webSourcesStart(body), [body]);
@@ -149,7 +151,7 @@ export function MessageText({ body, linked = true, people = null, cite }: { body
   return <>{blocks.map((block, index) => {
     switch (block.kind) {
       case 'text': return <Fragment key={`p${index}`}>{inline(block.inline, `p${index}-`)}</Fragment>;
-      case 'quote': return <blockquote key={`q${index}`} className="msg-quote" aria-label={block.author ? `Quoted message from ${block.author}` : 'Quoted message'}>
+      case 'quote': return <blockquote key={`q${index}`} className="msg-quote" aria-label={block.author ? t('stream.quote.from', { author: block.author }) : t('stream.quote.plain')}>
         {block.author ? <cite className="msg-quote__author">{block.author}</cite> : null}
         <span className="msg-quote__text">{inline(block.inline, `q${index}-`)}</span>
       </blockquote>;
@@ -175,19 +177,20 @@ function addressTitle(url: URL) {
  * a page that says nothing, the title is read from the address and the third line is the address.
  */
 export function LinkPreviews({ body, projectId, messageId }: { body: string; projectId: string; messageId: string | null }) {
+  const t = useT('stream');
   const fetched = useLinkPreviews(projectId, messageId, body);
   // The addresses of the message that get a card: the one rule the server shares, which leaves out what Flux's own list holds (#1222)
   // and this Flux's own addresses, which are chips in the text (#1647); a former map address is one of them, plain text with no card (C-75).
   const urls = messageLinkUrls(body, typeof window === 'undefined' ? null : window.location.origin);
   const cards = urls.flatMap((raw) => { try { return [{ raw, url: new URL(raw) }]; } catch { return []; } });
   if (!cards.length) return null;
-  return <ul className="link-previews" aria-label={cards.length === 1 ? 'Link preview' : 'Link previews'}>{cards.map(({ raw, url }) => {
+  return <ul className="link-previews" aria-label={cards.length === 1 ? t('stream.preview.one') : t('stream.preview.many')}>{cards.map(({ raw, url }) => {
     const page = fetched.get(raw);
     return <li key={raw}>
       <a className="link-preview" href={raw} target="_blank" rel="noopener noreferrer nofollow" data-page={page?.description ? 'described' : page?.title ? 'titled' : 'address'}>
         <span className="link-preview__site"><Icon name="link" size={12} />{url.hostname.replace(/^www\./, '')}</span>
         <strong>{page?.title ?? addressTitle(url)}</strong>
-        <small>{page?.description ?? (url.pathname.length > 1 ? breakable(`${url.hostname}${url.pathname}`) : 'Opens in a new tab')}</small>
+        <small>{page?.description ?? (url.pathname.length > 1 ? breakable(`${url.hostname}${url.pathname}`) : t('stream.preview.newTab'))}</small>
       </a>
     </li>;
   })}</ul>;

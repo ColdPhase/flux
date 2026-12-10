@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui';
-import { newBelowText } from '../ui/motion-rules';
+import { useT } from '../i18n';
 import { readerActive, watchReaderInput } from '../work/readerIntent';
 import { isTyping } from '../ui/keys';
 import './unread-reading.css';
@@ -35,17 +35,18 @@ export const UNREAD_READ_BACK = 2;
  * day, the one divider names both, "New · Today", and no day line stands over it (round 14: "Today" and "New" stacked with nothing between).
  */
 export function UnreadDivider({ day = null }: { day?: string | null }) {
-  return <li className="convo-unread" data-unread-start="" role="separator" aria-label={day ? `New · ${day}` : 'New'}>
-    <span>New{day ? <span className="convo-unread__day"> · {day}</span> : null}</span>
+  const t = useT('stream');
+  return <li className="convo-unread" data-unread-start="" role="separator" aria-label={day ? t('stream.unread.newDay', { day }) : t('stream.unread.new')}>
+    <span>{t('stream.unread.new')}{day ? <span className="convo-unread__day"> · {day}</span> : null}</span>
   </li>;
 }
 
 /** The "↓ 3 new" line at the foot of a feed, in its own room while it shows (no text under it), announced once per change. Its frame is `.convo-stream`. */
 export function NewBelow({ count, onClick }: { count: number; onClick: () => void }) {
-  const text = newBelowText(count);
+  const t = useT('stream');
   return (
     <p className="convo-newbelow" role="status" aria-live="polite">
-      {text ? <button type="button" className="convo-newbelow__b" aria-label={`${text}. Go to the newest`} onClick={onClick}><Icon name="chevron-down" size={14} />{text}</button> : null}
+      {count > 0 ? <button type="button" className="convo-newbelow__b" aria-label={t('stream.unread.belowGo', { count })} onClick={onClick}><Icon name="chevron-down" size={14} />{t('stream.unread.below', { count })}</button> : null}
     </p>
   );
 }
