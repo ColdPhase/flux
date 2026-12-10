@@ -3,15 +3,13 @@ import { Kreska, initials, type AgentHue } from '../ui';
 import type { ColouredAgent } from '../agents/hues';
 import { named } from '../docs/youLabel';
 import { firstName } from '../people/api';
-import { useT } from '../i18n';
+import { t as say, useT } from '../i18n';
 
 /**
  * A task's owners (#1669, C-76): everyone who is to do it, people and agents, in the order they were added. These helpers name and draw
  * them the same way on the Board's card, a List row, Home, the conversation's card and the task panel (design README "The task panel").
  */
 
-/** The one word for a task nobody owns (v0.2.1 personas round): Create, the Board, the List, a conversation's card and the panel say it. */
-export const NO_OWNER = 'No owner'; // i18n-skip: read as plain words by the Board, List and filter (L2b), which pass no t
 /** At most this many faces on a card or a row; the rest are one "+N". */
 export const OWNER_FACES = 3;
 
@@ -32,7 +30,7 @@ export function ownerShortName(owner: NamedPrincipal, owners: readonly NamedPrin
  * names as the Inbox's "waiting for you" line names them (C-89): "Ada (you) and Jonas", "Ada, Jonas and Kai", "Ada, Jonas and 2 more"; nobody is "No owner".
  */
 export function ownerNames(owners: readonly NamedPrincipal[], meId: string): string {
-  if (!owners.length) return NO_OWNER;
+  if (!owners.length) return say('work.owner.none'); // the one word for a task nobody owns (`work` catalogue, loaded at the app's root)
   if (owners.length === 1) return named(owners[0]!, meId);
   return ownerList(owners.map((owner) => ownerShortName(owner, owners, meId)));
 }
