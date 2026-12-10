@@ -213,6 +213,24 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
     } catch (error) { return toolError(error); }
   });
 
+  // C-94 (#1697): a reminder is a person's own. The agent sets its OWNER's, through the owner's rights, never another person's.
+  register('work.reminder.set').registerTool('flux_set_reminder', {
+    title: 'Remind your owner of a task',
+    description: 'Set a reminder for your owner on one task they can read: at a moment with its offset (such as 2026-12-11T09:00:00+01:00, at least a minute and at most a year ahead). '
+      + 'At that time it is an item in their Inbox, "Reminder · #1 …", and a push if their notifications allow it. It is only theirs: nobody else sees or is told it, and it changes nothing '
+      + 'of the task. Setting it again moves it; at null clears it. You cannot remind anyone else.',
+    inputSchema: z.strictObject({ ...execution(), workId: id, at: z.string().max(40).nullable() }),
+    annotations,
+  }, async ({ workId, at, ...input }, call) => {
+    try {
+      return toolResult(await execute(call)(input, 'work.reminder.set', workId, { at }, async ({ work: native }) => {
+        const owner = { kind: 'human' as const, id: call.claims.ownerUserId };
+        const reminder = at === null ? await native.clearReminder(owner, workId) : await native.setReminder(owner, workId, { at });
+        return { value: { workId, reminderAt: reminder.reminder?.at ?? null }, postconditions: [] };
+      }));
+    } catch (error) { return toolError(error); }
+  });
+
   // C-89: a label for the space. Anyone who can change its tasks makes one; renaming and deleting are people's, in Space settings.
   register('label.create').registerTool('flux_create_label', {
     title: 'Create a label of the space',

@@ -55,7 +55,7 @@ test('every operation has a registered postcondition entry; an incomplete sample
   const samples: Record<AgentOperation, AgentPostcondition[]> = {
     'work.create': [{ kind: 'work', id: uuid(), version: 1 }], 'work.update': [{ kind: 'work', id: uuid(), version: 2 }],
     'work.creation.revert': [{ kind: 'work', id: uuid(), version: 2 }],
-    'work.checklist.add': [{ kind: 'work', id: uuid(), version: 2 }], 'work.checklist.tick': [{ kind: 'work', id: uuid(), version: 3 }], 'label.create': [],
+    'work.checklist.add': [{ kind: 'work', id: uuid(), version: 2 }], 'work.checklist.tick': [{ kind: 'work', id: uuid(), version: 3 }], 'label.create': [], 'work.reminder.set': [],
     'decision.propose': [{ kind: 'decision', id: uuid(), version: 1 }],
     'doc.create': [{ kind: 'doc', id: uuid(), version: 1 }], 'doc.update': [{ kind: 'doc', id: uuid(), version: 2 }],
     'doc.delete': [{ kind: 'doc_removed', id: uuid() }], 'doc.move': [{ kind: 'doc', id: uuid(), version: 2 }],

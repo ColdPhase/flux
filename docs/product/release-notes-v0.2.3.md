@@ -32,6 +32,18 @@ tables (empty); the statements of an encrypted space, which a migration cannot o
 The agent tools and the project export change in place (`criteria` is `checklist`; no old name is kept). With *Ask me first* an agent's tick waits for
 its owner's OK like every other change.
 
+## Repeating tasks and a reminder of your own
+
+A task can **repeat** (Never, Every day, Every weekday, Every week or 2 weeks on its day, Every month on its number, or Custom) and be **reminded** to you
+at a time you choose. When a repeating task is done the next one appears in To do with the next due day, the same words, owners, labels and priority, an
+unticked checklist and the same repeat; the finished one stays as history (an Undo of the Done takes the untouched next one back, and exactly one is made however
+often Done is sent). A reminder is only yours: at its time it is an Inbox item with *Open* and *Remind me later* (3 hours) and a push by your own settings and quiet
+hours, in your own time zone through summer time; one on a task you can no longer read is dropped, and one on a finished task says Done. Agents create and change
+repeating tasks and can remind their own owner ([#1697](https://github.com/ColdPhase/flux/issues/1697), [#1698](https://github.com/ColdPhase/flux/issues/1698),
+[C-94](decisions.md)). Migration 0126 adds the repeat and where the next task came from to tasks, a table for reminders and the `reminder` notification
+reason; nothing is converted, no existing task repeats and no reminder is set. Reminders are not part of the space export (they are a person's own); the
+export carries each task's due day, repeat and the task it came from.
+
 ## Known issues
 
 - **Antigravity is verified against an emulation of Google, not a real sign-in.** Google's sign-in and Code Assist services were
