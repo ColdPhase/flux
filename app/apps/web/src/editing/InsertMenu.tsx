@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { WORK_LIMITS, type NativeWorkRow } from '@flux/contracts';
 import { useShellData } from '../app/data';
+import { Rich, useT } from '../i18n';
 import { Icon, Overlay, SearchField } from '../ui';
 import { useBackLayer } from '../ui/backLayer';
 import { useWorkChoices } from '../work/useDetailReads';
@@ -10,12 +11,16 @@ import { INSERT_ROWS, MENU_ID, rowId, type InsertRow } from './insertMenu';
 // page's text (the focus stays there, `aria-activedescendant`); on the phone the Insert sheet with the same rows in two columns. The
 // Task row's picker finds a task of the space or creates one.
 
+/** The keys under a menu or picker: each key is a `<kbd>`, the words around them are the language's. */
+const KEYS = [<kbd key="up" />, <kbd key="down" />, <kbd key="enter" />, <kbd key="esc" />];
+
 /** The computer's menu: three groups of 34 px rows, each its icon, name and Markdown, and the keys in its footer. */
 export function InsertMenu({ rows, active, top, left, onChoose }: { rows: InsertRow[]; active: InsertRow; top: number; left: number; onChoose: (row: InsertRow) => void }) {
+  const t = useT('editing');
   return (
     <div className="wiki-insert wiki-menu" style={{ top, left }} ref={(node) => { node?.scrollIntoView({ block: 'nearest' }); }}
       onMouseDown={(event) => event.preventDefault()}>
-      <ul className="wiki-menu__list" id={MENU_ID} role="listbox" aria-label="Insert">
+      <ul className="wiki-menu__list" id={MENU_ID} role="listbox" aria-label={t('editing.insert.title')}>
         {rows.map((row, index) => (
           <li key={row.kind} role="presentation">
             {index && rows[index - 1]!.group !== row.group ? <span className="wiki-insert__sep" role="separator" /> : null}
@@ -28,7 +33,7 @@ export function InsertMenu({ rows, active, top, left, onChoose }: { rows: Insert
           </li>
         ))}
       </ul>
-      <p className="wiki-insert__foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> insert · <kbd>Esc</kbd> close</p>
+      <p className="wiki-insert__foot" aria-hidden="true"><Rich area="editing" k="editing.insert.keys" components={KEYS} /></p>
     </div>
   );
 }
@@ -38,13 +43,14 @@ export function InsertMenu({ rows, active, top, left, onChoose }: { rows: Insert
  * tiles and no Markdown. While it is open the keyboard is hidden; it comes back with the caret in the new block.
  */
 export function InsertSheet({ open, onChoose, onClose }: { open: boolean; onChoose: (row: InsertRow) => void; onClose: () => void }) {
+  const t = useT('editing');
   const titleId = useId();
   return (
     <Overlay open={open} onClose={onClose} placement="bottom" labelledBy={titleId} className="ui-list-sheet wiki-insert-sheet">
       <div className="ui-grabber" aria-hidden="true"><span /></div>
       <div className="wiki-insert-sheet__head">
-        <h2 className="wiki-insert-sheet__title" id={titleId}>Insert</h2>
-        <button type="button" className="ui-icon-btn wiki-insert-sheet__close" aria-label="Close" onClick={onClose}><Icon name="x" size={20} /></button>
+        <h2 className="wiki-insert-sheet__title" id={titleId}>{t('editing.insert.title')}</h2>
+        <button type="button" className="ui-icon-btn wiki-insert-sheet__close" aria-label={t('editing.insert.close')} onClick={onClose}><Icon name="x" size={20} /></button>
       </div>
       <div className="wiki-insert-sheet__grid">
         {INSERT_ROWS.map((row) => (
@@ -53,7 +59,7 @@ export function InsertSheet({ open, onChoose, onClose }: { open: boolean; onChoo
           </button>
         ))}
       </div>
-      <p className="wiki-insert-sheet__note">The same list on the computer: type / on a new line.</p>
+      <p className="wiki-insert-sheet__note">{t('editing.insert.sheetNote')}</p>
     </Overlay>
   );
 }
@@ -68,6 +74,7 @@ export type PickedTask = { kind: 'task'; row: NativeWorkRow & { kind: 'work' } }
 export function TaskPicker({ projectId, lineWords, busy, error, onPick, onClose }: {
   projectId: string; lineWords: string; busy: boolean; error: string | null; onPick: (picked: PickedTask) => void; onClose: () => void;
 }) {
+  const t = useT('editing');
   const { me } = useShellData();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -88,25 +95,25 @@ export function TaskPicker({ projectId, lineWords, busy, error, onPick, onClose 
     else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
   };
   return (
-    <div className="doc-picker" role="dialog" aria-label="Insert a task">
+    <div className="doc-picker" role="dialog" aria-label={t('editing.task.dialog')}>
       <SearchField ref={input} className="doc-picker__search" iconSize={14} role="combobox" aria-expanded="true" aria-controls={listId}
-        aria-activedescendant={options[current] ? `${listId}-${current}` : undefined} maxLength={WORK_LIMITS.title} aria-label="Find a task, or name a new one"
-        placeholder="Find a task or name a new one…" value={query} onValue={(next) => { setQuery(next); setActive(0); }} onKeyDown={onKey} />
-      {work.read.phase === 'unavailable' ? <p className="doc-muted doc-picker__empty" role="alert">Could not load this space’s tasks. <button type="button" className="ui-link" onClick={work.onRefresh}>Retry</button></p> : null}
+        aria-activedescendant={options[current] ? `${listId}-${current}` : undefined} maxLength={WORK_LIMITS.title} aria-label={t('editing.task.find')}
+        placeholder={t('editing.task.placeholder')} value={query} onValue={(next) => { setQuery(next); setActive(0); }} onKeyDown={onKey} />
+      {work.read.phase === 'unavailable' ? <p className="doc-muted doc-picker__empty" role="alert">{t('editing.task.unavailable')} <button type="button" className="ui-link" onClick={work.onRefresh}>{t('editing.task.retry')}</button></p> : null}
       {error ? <p className="doc-notice doc-picker__empty" role="alert">{error}</p> : null}
-      <ul className="doc-picker__list" id={listId} role="listbox" aria-label="Tasks" aria-busy={busy || !work.page || undefined}>
+      <ul className="doc-picker__list" id={listId} role="listbox" aria-label={t('editing.task.list')} aria-busy={busy || !work.page || undefined}>
         {options.map((option, index) => (
           <li key={option.kind === 'task' ? option.row.id : 'create'} id={`${listId}-${index}`} role="option" aria-selected={index === current}
             className={`doc-picker__opt${option.kind === 'create' ? ' doc-picker__opt--create' : ''}`}
             onMouseDown={(event) => { event.preventDefault(); if (!busy) onPick(option); }} onMouseEnter={() => setActive(index)}>
             {option.kind === 'task'
               ? <><span className="doc-picker__k">#{option.row.number}</span><span className="doc-picker__t">{option.row.title}</span></>
-              : <><span className="doc-picker__k"><Icon name="plus" size={14} /></span><span className="doc-picker__t">Create task “{option.title}”</span></>}
+              : <><span className="doc-picker__k"><Icon name="plus" size={14} /></span><span className="doc-picker__t">{t('editing.task.create', { title: option.title })}</span></>}
           </li>
         ))}
       </ul>
-      {!options.length && work.page ? <p className="doc-muted doc-picker__empty">No task matches. Type its name to create it.</p> : null}
-      <p className="doc-picker__keys"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> insert · <kbd>Esc</kbd> close</p>
+      {!options.length && work.page ? <p className="doc-muted doc-picker__empty">{t('editing.task.none')}</p> : null}
+      <p className="doc-picker__keys"><Rich area="editing" k="editing.insert.keys" components={KEYS} /></p>
     </div>
   );
 }

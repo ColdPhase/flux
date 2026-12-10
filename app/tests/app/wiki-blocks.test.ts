@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { docHeadings } from '@flux/contracts';
+import './support/editing-words.js';
 import { RefHosts, codeAt, previewDecorations, previewFields, setFocus, taskAt, tickChange } from '../../apps/web/src/editing/livePreview.js';
 import { filterRows, insertion, opensMenu, slashRows, slashStateForTest, INSERT_ROWS, ROW_MARKDOWN, type InsertKind } from '../../apps/web/src/editing/insertMenu.js';
 import { flattenForTest, pageStateForTest, tablesForTest } from '../../apps/web/src/editing/tables.js';

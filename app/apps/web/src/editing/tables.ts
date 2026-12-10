@@ -1,6 +1,7 @@
 import type { SyntaxNode } from '@lezer/common';
 import { Annotation, EditorSelection, EditorState, Facet, Prec, StateEffect, StateField, Transaction, type ChangeSpec, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, drawSelection, keymap, runScopeHandlers, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { say } from './words.js';
 import { REF, RefChip, RefHosts, previewFields, refData, syntax, type RefData, type RefTarget, type TableControls } from './livePreview.js';
 
 // A Wiki table is edited where it is read, cell by cell (C-78, #1666; its cells' marks drawn, #1646). The page's text stays the plain GFM table
@@ -232,7 +233,7 @@ class TableWidget extends WidgetType {
     const region = document.createElement('div');
     region.className = 'doc-table cm-md-table-card';
     region.setAttribute('role', 'region');
-    region.setAttribute('aria-label', 'Table');
+    region.setAttribute('aria-label', say('editing.table.region'));
     region.tabIndex = 0;
     region.append(document.createElement('table'));
     wrap.append(region);
@@ -409,7 +410,7 @@ function deleteWord(editor: EditorView, direction: 1 | -1) {
   const range = editor.state.selection.main;
   const end = range.empty ? editor.moveByGroup(range, direction > 0).head : direction < 0 ? range.to : range.from;
   const [from, to] = range.empty ? [Math.min(end, range.head), Math.max(end, range.head)] : [range.from, range.to];
-  if (to > from) editor.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: direction < 0 ? 'delete.backward' : 'delete.forward' });
+  if (to > from) editor.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: direction < 0 ? 'delete.backward' : 'delete.forward' }); // i18n-skip: code, not words
   return true;
 }
 
@@ -443,7 +444,8 @@ class CellEditors {
     const table = tableAt(this.view.state, this.view.state.field(writing)!.from);
     const at = table && place(table, this.view.state.field(writing)!.from);
     const heading = table && at ? this.view.state.doc.sliceString(table.rows[0]!.cells[at.column]?.from ?? 0, table.rows[0]!.cells[at.column]?.to ?? 0).replace(/[*_`~\\]/g, '').trim() : '';
-    const label = at ? `${heading || `Column ${at.column + 1}`}${at.row ? `, row ${at.row}` : ', heading'}` : 'Table cell';
+    const column = heading || say('editing.table.column', { number: (at?.column ?? 0) + 1 });
+    const label = at ? say(at.row ? 'editing.table.cellRow' : 'editing.table.cellHeading', { column, row: at.row }) : say('editing.table.cell');
     const editor = new EditorView({
       state: EditorState.create({ doc: text, selection: { anchor: caret }, extensions: this.extensions(label) }),
       dispatchTransactions: (transactions, target) => this.written(transactions, target),

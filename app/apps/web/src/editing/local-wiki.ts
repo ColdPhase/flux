@@ -4,7 +4,7 @@ import { ApiError } from '../api/client.js';
 import { getVersion, newestVersions, updateDoc } from '../docs/api.js';
 import { documentDraftGeneration, draftKey, keep, keepLeft, readKept, takeLeft, type Kept } from '../docs/drafts.js';
 import { dropSavedCopy, copyOf } from './saved-copy.js';
-import { AUTOSAVE } from './wiki.js';
+import { AUTOSAVE, type Problem } from './wiki.js';
 
 const LOADED = Symbol('text from the server');
 
@@ -39,7 +39,7 @@ export class LocalWiki {
   savedAt: number;
   saving = false;
   dirty = false;
-  problem: string | null = null;
+  problem: Problem | null = null;
   /** The server answered 404 to a save: the page may be deleted (#941); the page asks. */
   missing = false;
   /** The version someone saved while this text was written, until the person chooses. */
@@ -84,7 +84,7 @@ export class LocalWiki {
   }
 
   subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
-  refuseInput(message: string) { this.problem = message; this.changed(); }
+  refuseInput(message: Problem) { this.problem = message; this.changed(); }
   private changed() { for (const listener of this.listeners) listener(); }
 
   private changedText = (_update: Uint8Array, origin: unknown) => {
@@ -128,9 +128,9 @@ export class LocalWiki {
         // The newer version already holds this text (the save sent when the page was left): nothing to choose.
         if (current && current.body === this.text.toString() && !explicit) this.adopt(current, current.body);
         else if (cause instanceof ApiError && cause.code === 'VERSION_CONFLICT') this.conflict = current;
-        else if (cause instanceof ApiError && cause.status === 403) this.problem = 'You can read this space but not change its pages.';
-        else if (cause instanceof ApiError && cause.status === 404) { this.missing = true; this.problem = 'This page is no longer available to you.'; }
-        else { this.problem = 'Not saved yet. Your text is kept here and saves when the connection is back.'; if (!this.stopped) this.schedule(5000); }
+        else if (cause instanceof ApiError && cause.status === 403) this.problem = { key: 'editing.problem.readOnlySpace' };
+        else if (cause instanceof ApiError && cause.status === 404) { this.missing = true; this.problem = { key: 'editing.problem.pageGone' }; }
+        else { this.problem = { key: 'editing.problem.notSavedYet' }; if (!this.stopped) this.schedule(5000); }
         if (explicit) throw cause;
       } finally { this.saving = false; this.running = null; this.changed(); }
     })();
