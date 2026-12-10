@@ -13,6 +13,7 @@
     "notifications/format.ts",
     "notifications/givenTask.ts",
     "notifications/levelWords.ts",
+    "notifications/levels.ts",
     "notifications/mutes.tsx",
     "notifications/needsYou.ts",
     "notifications/noticeEvents.ts",

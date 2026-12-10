@@ -1,8 +1,20 @@
+import { say, type Say } from '../i18n/say.js';
 import { assessReceiverQuality, readReceiverSample, type RtcStatsRecord } from './receiver-quality.js';
 
-export function measurement(value: number | undefined | null, unit: string, digits = 0): string {
-  return value === undefined || value === null || !Number.isFinite(value) || value < 0
-    ? `– ${unit}` : `${value.toFixed(digits)} ${unit}`;
+/** A number and the words of its unit (`live.diag.fps`: "{value} fps"), said where it is drawn: `value` is written in the language in use to `digits` places; null is not measured. */
+export interface Measure { key: string; value: number | null; digits: number }
+/** One piece of a diagnostics row: a name or figure as it is, words as a key and its arguments, or a measurement. */
+export type Part = string | Say | Measure;
+
+export function measurement(value: number | undefined | null, key: string, digits = 0): Measure {
+  return { key, value: value === undefined || value === null || !Number.isFinite(value) || value < 0 ? null : value, digits };
+}
+
+/** A part in words: `translate` says a key (the language in use, or English in a node test), `number` writes a figure to its places ("–" when it is not measured). */
+export function spoken(part: Part, translate: (what: Say) => string, number: (value: number, digits: number) => string): string {
+  if (typeof part === 'string') return part;
+  if ('digits' in part) return translate(say(part.key, { value: part.value === null ? '–' : number(part.value, part.digits) }));
+  return translate(part);
 }
 
 /** Per-track, on-demand history. Missing reports invalidate the next interval;
@@ -40,13 +52,14 @@ export class TrackDiagnostics {
     // establish a stalled receiver. Paused/muted tracks are not expected flow.
     const quality = assessReceiverQuality(sample, record && expected ? [kind] : []);
     const dimensions = track?.width && track.height ? `${track.width}×${track.height}` : '– ×–';
-    const values = kind === 'video'
-      ? [dimensions, measurement(track?.fps, 'fps', 1), measurement(track?.bitrateKbps, 'kbit/s'),
-        measurement(track?.lossPercent, '% lost', 1), codec ?? ''].filter(Boolean)
-      : [measurement(track?.bitrateKbps, 'kbit/s'), measurement(track?.jitterMs, 'ms jitter'),
-        measurement(track?.lossPercent, '% lost', 1), measurement(concealmentEvents, 'gaps total')];
-    const warning = !expected ? null : quality.warnings.join(' · ') ||
-      (quality.status === 'unknown' ? 'Receiver measurements unavailable; waiting for a valid interval' : null);
+    const values: Part[] = kind === 'video'
+      ? [dimensions, measurement(track?.fps, 'live.diag.fps', 1), measurement(track?.bitrateKbps, 'live.diag.kbit'),
+        measurement(track?.lossPercent, 'live.diag.lost', 1), codec ?? ''].filter(Boolean)
+      : [measurement(track?.bitrateKbps, 'live.diag.kbit'), measurement(track?.jitterMs, 'live.diag.jitter'),
+        measurement(track?.lossPercent, 'live.diag.lost', 1), measurement(concealmentEvents, 'live.diag.gaps')];
+    // The receiver's own reasons (`receiver-quality.ts`) stay English until that file is converted.
+    const warning: Part | null = !expected ? null : quality.warnings.join(' · ') ||
+      (quality.status === 'unknown' ? say('live.diag.unavailable') : null);
     return { values, warning, sample, quality };
   }
 }

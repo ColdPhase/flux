@@ -82,7 +82,7 @@ test('an explicitly saved nonempty blocker contributes its exact text; clearing 
   assert.deepEqual([read.root?.body, read.root?.contribution, read.root?.authorId, read.root?.sequence],
     ['Waiting for the hinge', { kind: 'blocker' }, f.writer.id, 1]);
   assert.equal(read.rootMessageId, read.root!.id);
-  assert.deepEqual(delta(await f.counts(), quiet), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 2, search: 1 });
+  assert.deepEqual(delta(await f.counts(), quiet), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 3, search: 1 });
   const canonical = expectStatus(await f.reader.browser.request('GET', `/api/v1/conversations/${read.conversationId}`), 200) as Conversation;
   assert.deepEqual(canonical.messages, read.messages, 'the canonical conversation API shows the same contribution');
   assert.equal(canonical.firstMessageBody, 'Waiting for the hinge');
@@ -154,11 +154,11 @@ test('the line saved at Done contributes one "what came of it" message to the fi
   // A thread opened by a person or an agent is the task's use, but the version the writer saw is the current one.
   const done = [expectStatus(await f.finish(f.writer, a.id, line, (await f.current(a.id)).version, commandIds[0]), 200) as WorkItem,
     expectStatus(await f.finish(f.writer, b.id, line, (await f.current(b.id)).version, commandIds[1]), 200) as WorkItem];
-  assert.deepEqual(delta(await f.counts(), base), { messages: 2, conversations: 0, bindings: 0, receipts: 2, events: 4, search: 2 },
+  assert.deepEqual(delta(await f.counts(), base), { messages: 2, conversations: 0, bindings: 0, receipts: 2, events: 6, search: 2 },
     'one message per finished task in its existing thread, and no new thread');
   const beforeNew = await f.counts();
   const fresh = expectStatus(await f.finish(f.writer, c.id, line, c.version, commandIds[2]), 200) as WorkItem;
-  assert.deepEqual(delta(await f.counts(), beforeNew), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 2, search: 1 }, 'a task without a thread gets its first one');
+  assert.deepEqual(delta(await f.counts(), beforeNew), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 3, search: 1 }, 'a task without a thread gets its first one');
   for (const [task, sequence] of [[a, 2], [b, 2], [c, 1]] as const) {
     const read = await f.discussion(f.reader, task.id);
     const message = read.messages.at(-1)!;
@@ -213,7 +213,8 @@ test('a genuine agent finishing a task with a line or saving a blocker through t
     const blocked = await session.updateWork(principal, t.id, { status: 'blocked', blocker: 'Needs a calibration run', clientCommandId: randomUUID() }, t.version);
     const finished = await session.updateWork(principal, second.id, { status: 'done', cameOfIt: 'Agent measured it', clientCommandId: randomUUID() }, second.version);
     assert.deepEqual(session.eventIntents.map((intent) => intent.kind).sort(),
-      ['project.conversation_created.v1', 'project.conversation_created.v1', 'project.work_updated.v1', 'project.work_updated.v1']);
+      ['project.conversation_created.v1', 'project.conversation_created.v1', 'project.work_discussed.v1', 'project.work_discussed.v1',
+        'project.work_updated.v1', 'project.work_updated.v1']);
     await session.flushEvents();
     return { blocked, finished };
   });
@@ -236,7 +237,7 @@ test('an explicit public handoff is a contribution through the same primitive; A
   const sent = expectStatus(await f.writer.browser.request('POST', path, { body: command }), 201) as ConversationMessage;
   assert.deepEqual([sent.contribution, sent.authorId, sent.sequence], [{ kind: 'handoff' }, f.writer.id, 1]);
   assert.equal((await f.discussion(f.reader, t.id)).rootMessageId, sent.id);
-  assert.deepEqual(delta(await f.counts(), base), { messages: 1, conversations: 1, bindings: 1, receipts: 0, events: 1, search: 1 });
+  assert.deepEqual(delta(await f.counts(), base), { messages: 1, conversations: 1, bindings: 1, receipts: 0, events: 2, search: 1 });
   assert.deepEqual(expectStatus(await f.writer.browser.request('POST', path, { body: command }), 201), sent, 'exact retry');
   const reused = await f.writer.browser.request('POST', path, { body: { ...command, kind: 'text' } });
   assert.deepEqual([reused.status, code(reused)], [409, 'IDEMPOTENCY_CONFLICT'], 'the kind is part of the intent');
@@ -302,7 +303,7 @@ test('every associated write of a blocker save or a finish with a line rolls the
   const saved = expectStatus(await f.patch(f.writer, t.id, save, blocked.version), 200) as WorkItem;
   const finished = expectStatus(await f.patch(f.writer, u.id, finish, u.version), 200) as WorkItem;
   const final = await f.counts();
-  assert.deepEqual(delta(final, before), { messages: 2, conversations: 2, bindings: 2, receipts: 2, events: 4, search: 2 });
+  assert.deepEqual(delta(final, before), { messages: 2, conversations: 2, bindings: 2, receipts: 2, events: 6, search: 2 });
   // A replay returns the current presentation of the original outcome.
   const replayed = expectStatus(await f.patch(f.writer, t.id, save, blocked.version), 200) as WorkItem;
   assert.deepEqual([replayed.version, replayed.blocker], [saved.version, saved.blocker]);
@@ -326,7 +327,7 @@ test('failure in a caller-owned native transaction before or after the final flu
       const session = nativeWorkInTransaction(tx);
       await session.updateWork(human(f.writer), t.id, { blocker: 'Atomic blocker', clientCommandId: randomUUID() }, blocked.version);
       await session.updateWork(human(f.writer), u.id, { status: 'done', cameOfIt: 'Atomic line', clientCommandId: randomUUID() }, u.version);
-      assert.equal(session.eventIntents.length, 4);
+      assert.equal(session.eventIntents.length, 6);
       if (phase === 'after') await session.flushEvents();
       throw new Error(`outer failure ${phase} the final flush`);
     }), /outer failure/);
@@ -449,7 +450,7 @@ test('an agent saving a blocker or finishing a task with a line composes the nat
   const read = await g.discussion(g.reader, t.id);
   assert.deepEqual([read.root?.body, read.root?.contribution, read.root?.authorId, read.root?.author?.id, read.root?.author?.kind],
     ['Ledger blocker', { kind: 'blocker' }, null, g.agent.id, 'agent']);
-  assert.deepEqual(delta(await g.counts(), base), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 2, search: 1 });
+  assert.deepEqual(delta(await g.counts(), base), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 3, search: 1 });
   // A matching retry replays the ledger value: no effect, no second message, no second debit, no second event.
   const afterFirst = await g.counts();
   assert.deepEqual(await g.run(update, saveBlocker), first);
@@ -467,7 +468,7 @@ test('an agent saving a blocker or finishing a task with a line composes the nat
     .then((view) => ({ value: { workId: view.id, version: view.version } as AgentJsonValue, postconditions: [{ kind: 'work' as const, id: view.id, version: view.version }] }));
   const beforeFinish = await g.counts();
   const finished = await g.run(finish, finishing) as { workId: string; version: number };
-  assert.deepEqual(delta(await g.counts(), beforeFinish), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 2, search: 1 });
+  assert.deepEqual(delta(await g.counts(), beforeFinish), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 3, search: 1 });
   const message = (await g.discussion(g.reader, u.id)).messages.at(-1)!;
   assert.deepEqual([message.contribution, message.authorId, message.author?.id], [{ kind: 'came_of_it' }, null, g.agent.id]);
   const afterFinish = await g.counts();
@@ -513,7 +514,7 @@ test('blocker and finish-line contributions finish every domain, receipt and res
     await session.updateWork(human(f.writer), t.id, { blocker: 'Batch blocker', clientCommandId: randomUUID() }, blocked.version);
     await session.updateWork(human(f.writer), u.id, { status: 'done', cameOfIt: 'Batch line', clientCommandId: randomUUID() }, u.version);
     assert.equal(guarded.started, false, 'no event was inserted while the work, appends and receipts were prepared');
-    assert.equal(session.eventIntents.length, 4);
+    assert.equal(session.eventIntents.length, 6);
     const staged = await tx.execute(sql`SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid()
       AND classid=((hashtext('flux.events.seq')::bigint >> 32) & 4294967295)::oid
       AND objid=(hashtext('flux.events.seq')::bigint & 4294967295)::oid AND objsubid=1) AS stream_lock`);
@@ -522,7 +523,7 @@ test('blocker and finish-line contributions finish every domain, receipt and res
     assert.equal(guarded.started, true);
     return flushed;
   });
-  assert.equal(events.length, 4);
+  assert.equal(events.length, 6);
   const audience = (await pool.query('SELECT DISTINCT recipient FROM event_audience WHERE event_id=ANY($1::uuid[])', [events])).rows.map((row) => row.recipient);
   assert.ok(audience.includes(`human:${f.reader.id}`) && audience.includes(`human:${f.owner.id}`), 'every current reader is in the one final audience');
   assert.equal(audience.includes(`human:${f.outsider.id}`), false);
@@ -583,7 +584,7 @@ test('concurrent exact duplicates of a keyed save or a keyed finish share one co
   const finish = { status: 'done', cameOfIt: 'Duplicate line', clientCommandId: randomUUID() };
   const finishes = (await Promise.all(Array.from({ length: 4 }, () => f.patch(f.writer, u.id, finish, u.version)))).map((response) => expectStatus(response, 200) as WorkItem);
   assert.equal(new Set(finishes.map((item) => item.version)).size, 1);
-  assert.deepEqual(delta(await f.counts(), base), { messages: 2, conversations: 2, bindings: 2, receipts: 2, events: 4, search: 2 });
+  assert.deepEqual(delta(await f.counts(), base), { messages: 2, conversations: 2, bindings: 2, receipts: 2, events: 6, search: 2 });
 });
 
 // ---- the effects coexist with the native task graph (#152 plan, migration 0039) ----
@@ -657,7 +658,7 @@ test('replacing prerequisites and saving a blocker in one keyed command is one o
   const base = await f.counts();
   const saved = expectStatus(await f.patch(f.writer, t.id, command, t.version), 200) as WorkItem;
   assert.deepEqual(saved.dependencyIds, [first.id, second.id].sort());
-  assert.deepEqual(delta(await f.counts(), base), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 2, search: 1 });
+  assert.deepEqual(delta(await f.counts(), base), { messages: 1, conversations: 1, bindings: 1, receipts: 1, events: 3, search: 1 });
   const afterSave = await f.counts();
   const swapped = await f.patch(f.writer, t.id, { ...command, dependencyIds: [second.id, first.id] }, t.version);
   assert.deepEqual([swapped.status, (swapped.json as WorkItem).dependencyIds], [200, saved.dependencyIds], 'the order of prerequisites is not part of the intent');
