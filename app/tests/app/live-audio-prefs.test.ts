@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { Say } from '../../apps/web/src/live/say.js';
 import { test } from 'node:test';
 import {
   AUDIO_KEY, DEFAULT_PREFS, clampVolume, meterLevel, meterWord, missingDeviceNote, normalizePrefs, personSound, readPrefs, resolveDevice,
   screenLevel, screenSoundKey, voiceLevel, withPerson, writePrefs, type AudioPrefs, type PrefsStorage,
 } from '../../apps/web/src/live/audio-prefs.js';
+
+// The notes are messages (key and arguments); their English is the catalogue's.
+const english = JSON.parse(readFileSync('apps/web/src/locales/en/call.json', 'utf8')) as Record<string, string>;
+const words = (what: Say) => english[what.key]!.replace(/\{(\w+)\}/g, (_match, name: string) => String(what.values?.[name]));
 
 function store(initial?: string): PrefsStorage & { value: string | null } {
   const box = { value: initial ?? null };
@@ -104,9 +110,9 @@ test('a remembered device that is gone falls back to the default and says so; be
   assert.deepEqual(resolveDevice(list, 'default'), { id: null, missing: false });
   assert.deepEqual(resolveDevice([], 'a'), { id: 'a', missing: false });
   assert.deepEqual(resolveDevice([{ id: '', label: '' }], 'a'), { id: 'a', missing: false });
-  assert.equal(missingDeviceNote('speakers', 'Headphones'), '“Headphones” was disconnected. Sound plays through the default output.');
-  assert.equal(missingDeviceNote('speakers', null), 'The speakers or headphones were disconnected. Sound plays through the default output.');
-  assert.equal(missingDeviceNote('microphone', 'USB microphone'), '“USB microphone” was disconnected. Flux uses the default microphone.');
+  assert.equal(words(missingDeviceNote('speakers', 'Headphones')), '“Headphones” was disconnected. Sound plays through the default output.');
+  assert.equal(words(missingDeviceNote('speakers', null)), 'The speakers or headphones were disconnected. Sound plays through the default output.');
+  assert.equal(words(missingDeviceNote('microphone', 'USB microphone')), '“USB microphone” was disconnected. Flux uses the default microphone.');
 });
 
 test('the meter shows the capture times the volume and says one word', () => {
