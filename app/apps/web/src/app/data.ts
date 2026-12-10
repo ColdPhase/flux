@@ -6,6 +6,7 @@ import { pacedShellRead } from './shellPace';
 import { forgetKeptPages } from './keepPage';
 import { keepTimeZone } from './timeZone';
 import { keepLanguage } from '../i18n/account';
+import { t } from '../i18n';
 import { signInPath } from '../auth/logic';
 import { listAllDms } from '../api/direct-messages';
 import { listMyAgents } from '../my-agents/api';
@@ -143,9 +144,9 @@ async function readShell({ request }: LoaderFunctionArgs): Promise<ShellData> {
   const directMessages = dms.map((dm) => ({
     id: dm.id, workspaceId: dm.workspaceId, kind: dm.kind, title: dmTitle(dm, me.user.id),
     people: othersIn(dm, me.user.id).map((person) => person.name), peopleIds: othersIn(dm, me.user.id).map((person) => person.id), participantIds: dm.audience.participantIds,
-    audience: audienceLine(dm, me.user.id), preview: dm.lastMessageBody && dm.lastMessageVia ? `via ${dm.lastMessageVia}: ${plainMessageText(dm.lastMessageBody)}` : dm.lastMessageBody ? plainMessageText(dm.lastMessageBody)
+    audience: audienceLine(dm, me.user.id), preview: dm.lastMessageBody && dm.lastMessageVia ? t('shell.dm.via', { via: dm.lastMessageVia, text: plainMessageText(dm.lastMessageBody) }) : dm.lastMessageBody ? plainMessageText(dm.lastMessageBody)
       // A message of files alone has no words (#1438 point 10): the row says so.
-      : dm.lastMessageAt && dm.lastMessageBody === '' ? 'Sent a file' : dm.lastMessageBody, lastAt: dm.lastMessageAt, unread: dm.unread ?? 0,
+      : dm.lastMessageAt && dm.lastMessageBody === '' ? t('shell.dm.sentFile') : dm.lastMessageBody, lastAt: dm.lastMessageAt, unread: dm.unread ?? 0,
     aiOff: dm.aiOff ?? [],
   }));
   return { me, workspace, removedFrom, workspaces, lockedWorkspaces, projects, spaceOrder, reachableSpaces, directMessages, agents, photos };

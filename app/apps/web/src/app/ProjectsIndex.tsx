@@ -67,7 +67,7 @@ export function ProjectsIndex() {
               const unread = fresh > 0 && !quiet;
               const label = spaceRowLabel(t, project.name, { encrypted, quiet, fresh, needsYou: needing.has(project.id), call: calls.has(project.id) });
               const preview = previews.get(project.id);
-              const said = preview ? previewLine(preview, me.user.id) : '';
+              const said = preview ? previewLine(t, preview, me.user.id) : '';
               const items = at < moves.fixed ? [] : moveItems(project.id, at);
               return (
               <li key={project.id} className="proj-index__row" data-space-id={project.id} data-everyone={at < moves.fixed ? '' : undefined}>
