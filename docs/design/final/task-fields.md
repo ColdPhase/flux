@@ -12,8 +12,9 @@ the README refer to it. Decision C-89 in `docs/product/decisions.md`; issues
   28 px (44 px on the phone, a finger's width) with a 16 px checkbox (20 px on the phone, 6 px radius, a `--t3` edge, which is the 3:1 a control's edge needs against the page, where `--line2` is not; ticked, a `--inv` fill with a check) and its text: **a tap or
   Space on the box ticks it**, and a ticked item reads in `--t2` with **who ticked it** at the right in `--t3` ("Jonas", "Ada's Planner"; the phone shows it in the
   box's name for a screen reader, not in the row). The text is edited where it is read: a click (a tap) on it opens a one-line field with its
-  words, Enter saves, Esc cancels, leaving the field saves; with the field open a **×** at the right ("Delete item") removes the item, and on the computer the same × shows
-  while the row is hovered or has the focus. **+ Add an item** opens a one-line field, Enter adds the item and the field stays open for the next, Esc closes it, as
+  words, Enter saves, Esc cancels, leaving the field saves; with the field open a **×** at the right ("Delete item") removes the item at once, and on the computer the same × shows
+  while the row is hovered or has the focus. **Deleting offers Undo** (principle 6, the app's 10 s toast "Item deleted · Undo"), which puts the item back where it was, with its
+  words, ticked again only when the person undoing had ticked it; the other item commands have no toast, because a tick or a rename is as quick to take back as to make. **+ Add an item** opens a one-line field, Enter adds the item and the field stays open for the next, Esc closes it, as
   **+ Add a subtask** does. At most 20 items of 1 to 1,000 characters. Ticking writes no line in the task's discussion: the history says it ("Jonas ticked
   “Dry one probe at 105 °C”", "Ada's Planner unticked …", "Ada added …", "Ada changed …", "Ada deleted …"). Every item change is made on the item as it is now, with no
   version to match, so two people ticking at once both land; the card's `☑ 2/5` and the panel update live for everyone. A task whose creation was undone is read only.

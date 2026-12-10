@@ -66,6 +66,8 @@ export interface AddChecklistItemCommand {
   text: string;
   /** The item's id, chosen by the caller: a retry of the same add adds once (409 for another text under the same id). */
   id?: string;
+  /** Where in the list it goes (0 is first); at the end when left out. The panel's Undo of a deleted item puts it back in its place. */
+  at?: number;
 }
 export interface ChangeChecklistItemCommand {
   text?: string;

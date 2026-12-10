@@ -119,6 +119,18 @@ describe('a task has a checklist you tick', () => {
     assert.equal(first.checklist[0]!.id, id, 'the caller\'s id is the item\'s');
   });
 
+  test('an item added with a place goes there (what the panel\'s Undo of a delete uses); a place past the end is the end; a negative or fractional one is refused', async () => {
+    const task = await create({ title: 'Put it back', checklist: ['One', 'Two', 'Three'] });
+    const gone = task.checklist[1]!;
+    await expectStatus(await ada.browser.request('DELETE', taskChecklistItemPath(task.id, gone.id)), 200);
+    const back = await add(task, { text: gone.text, id: gone.id, at: 1 });
+    assert.deepEqual([back.checklist.map((item) => item.text), back.checklist[1]!.id], [['One', 'Two', 'Three'], gone.id], 'in its place, with its id');
+    assert.deepEqual((await add(task, { text: 'Last', at: 99 })).checklist.map((item) => item.text), ['One', 'Two', 'Three', 'Last']);
+    assert.deepEqual((await add(task, { text: 'First', at: 0 })).checklist.map((item) => item.text)[0], 'First');
+    await add(task, { text: 'Below zero', at: -1 }, ada, 400);
+    await add(task, { text: 'Half', at: 1.5 }, ada, 400);
+  });
+
   test('two ticks at once both land: items carry no version, each is made on the list as it is', async () => {
     const task = await create({ title: 'Ticked together', checklist: Array.from({ length: 6 }, (_, index) => `Part ${index + 1}`) });
     const ids = task.checklist.map((item) => item.id);

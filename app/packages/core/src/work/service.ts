@@ -847,6 +847,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       if (!command || typeof command !== 'object') throw new InvalidInputError('Item is required');
       const text = valid.checklistText(command.text);
       const itemId = command.id === undefined ? randomUUID() : valid.id(command.id, 'id');
+      if (command.at !== undefined && (!Number.isInteger(command.at) || command.at < 0)) throw new InvalidInputError('at must be a place in the list');
       return changeChecklist(principal, workId, (items) => {
         const same = items.find((item) => item.id === itemId);
         // A retry of the same add (the same id and words) adds once; the same id with other words is another item's.
@@ -855,7 +856,8 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
           return null;
         }
         if (items.length >= CHECKLIST_LIMITS.items) throw new RuleViolationError(`A checklist has at most ${CHECKLIST_LIMITS.items} items`, 'CHECKLIST_FULL');
-        return { items: [...items, { id: itemId, text, done: false, doneBy: null, doneAt: null }] };
+        const place = Math.min(command.at ?? items.length, items.length);
+        return { items: [...items.slice(0, place), { id: itemId, text, done: false, doneBy: null, doneAt: null }, ...items.slice(place)] };
       });
     },
 

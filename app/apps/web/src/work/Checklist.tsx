@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CHECKLIST_LIMITS, checklistCounts, type ChecklistItem, type NamedPrincipal } from '@flux/contracts';
-import { Button, Icon, IconButton } from '../ui';
+import { Button, Icon, IconButton, useToast } from '../ui';
+import { ApiError } from '../api/client';
 import { writeNow } from '../ui/focusField';
 import { addChecklistItem, changeChecklistItem, removeChecklistItem } from './api';
 import './taskFields.css';
@@ -11,7 +12,8 @@ import './taskFields.css';
  * by its name, "Ada's Planner"). The words are edited where they are read: a click opens a one-line field, Enter or leaving it saves, Esc cancels, and
  * the × deletes. "+ Add an item" opens a field where Enter adds the item and the field stays for the next, and Esc closes it. Every change is made on
  * the one item as it is now, with no version to match, so two people ticking at once both land; ticking writes no line in the discussion.
- * The panel shows a change at once and then reads the task again.
+ * The panel shows a change at once and then reads the task again. Deleting an item is the one change that is not as quick to take back as to make: its toast
+ * offers Undo (design README principle 6), which puts the item back where it was.
  */
 export function Checklist({ taskId, version, items, writable, me, ticker, reload, onFail }: {
   taskId: string;
@@ -32,15 +34,18 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const heading = useId();
+  const toast = useToast();
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
   const { done, total } = checklistCounts(shown);
   const adder = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
   const show = (next: ChecklistItem[]) => setMine({ items: next, since: version });
-  async function run(request: () => Promise<unknown>, next: ChecklistItem[]) {
+  async function run(request: () => Promise<unknown>, next: ChecklistItem[]): Promise<boolean> {
     show(next);
-    try { await request(); reload(); }
-    catch (cause) { setMine(null); onFail(cause); reload(); }
+    try { await request(); reload(); return true; }
+    catch (cause) { setMine(null); onFail(cause); reload(); return false; }
   }
   const tick = (item: ChecklistItem) => {
     const on = !item.done;
@@ -61,8 +66,20 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
       (boxes?.[Math.min(at, (boxes?.length ?? 1) - 1)] ?? adder.current)?.focus({ preventScroll: true });
     });
     setEditing(null);
-    void run(() => removeChecklistItem(taskId, item.id), shown.filter((one) => one.id !== item.id));
+    void run(() => removeChecklistItem(taskId, item.id), shown.filter((one) => one.id !== item.id)).then((ok) => {
+      if (ok) toast({ message: 'Item deleted', action: { label: 'Undo', key: 'Z', onClick: () => void putBack(item, at) } });
+    });
   };
+  /** Undo of a delete: the item comes back with its id and words in its place; it is ticked again only when the person undoing had ticked it (never as someone else). */
+  async function putBack(item: ChecklistItem, at: number) {
+    try {
+      await addChecklistItem(taskId, { text: item.text, id: item.id, at });
+      if (item.done && item.doneBy?.kind === me.kind && item.doneBy.id === me.id) await changeChecklistItem(taskId, item.id, { done: true });
+    } catch (cause) {
+      toast({ message: cause instanceof ApiError && cause.message ? cause.message : 'Undo did not work. Open the task to look again.', tone: 'danger' });
+    }
+    if (alive.current) reload();
+  }
   const add = async (text: string, id: string): Promise<boolean> => {
     const next = shown.length < CHECKLIST_LIMITS.items ? text.trim() : '';
     if (!next) return false;

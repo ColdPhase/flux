@@ -182,6 +182,11 @@ class TaskFields(unittest.TestCase):
         expect(panel.get_by_role("heading", name=re.compile(r"^Checklist"))).to_contain_text("0 of 4")
         self.settled(lambda: len(self.stored(self.phone_probes)["checklist"]), 4)
         expect(panel.get_by_role("list", name="Task activity")).to_contain_text(f"deleted “{STEPS[1]}” from the checklist")
+        # Deleting is the one item change the toast offers Undo for (design principle 6): the item comes back in its place, with its words.
+        page.locator(".ui-toast").get_by_role("button", name=re.compile(r"^Undo")).click()
+        expect(panel.get_by_role("checkbox", name=STEPS[1], exact=True)).to_be_visible()
+        expect(panel.get_by_role("heading", name=re.compile(r"^Checklist"))).to_contain_text("0 of 5")
+        self.settled(lambda: [entry["text"] for entry in self.stored(self.phone_probes)["checklist"]][1], STEPS[1])
 
     def test_03_on_the_phone_a_tap_ticks_and_the_box_is_a_finger_wide(self):
         for scheme in ("light", "dark"):

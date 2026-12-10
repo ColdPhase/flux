@@ -92,7 +92,7 @@ const updateWork = { type: 'object', additionalProperties: false, minProperties:
   // C-81: the task it is part of; null makes it a task of its own.
   parentId: { type: ['string', 'null'], format: 'uuid' },
 } } as const;
-const addItem = { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' }, id: { type: 'string', format: 'uuid' } } } as const;
+const addItem = { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' }, id: { type: 'string', format: 'uuid' }, at: { type: 'integer', minimum: 0, maximum: CHECKLIST_LIMITS.items } } } as const;
 const changeItem = { type: 'object', additionalProperties: false, minProperties: 1, properties: { text: { type: 'string' }, done: { type: 'boolean' } } } as const;
 const createLabel = { type: 'object', required: ['name', 'colour'], additionalProperties: false,
   properties: { name: { type: 'string' }, colour: { type: 'string', enum: [...LABEL_COLOURS] } } } as const;
