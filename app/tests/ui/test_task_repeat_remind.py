@@ -112,7 +112,7 @@ class TaskRepeatRemind(unittest.TestCase):
         panel = self.open_task(page, self.weekly)
         row = panel.locator(".wd-row", has=page.locator("dt", has_text="Due"))
         row.get_by_role("button", name=re.compile(r"^Due ")).click()
-        picker = page.get_by_role("dialog", name="Due date")
+        picker = page.get_by_role("dialog").filter(has=page.get_by_role("radiogroup", name="Repeat"))
         group = picker.get_by_role("radiogroup", name="Repeat")
         expect(group.get_by_role("radio")).to_have_count(7)
         self.assertEqual([option.inner_text().strip() for option in group.get_by_role("radio").all()],
@@ -133,7 +133,7 @@ class TaskRepeatRemind(unittest.TestCase):
         panel = self.open_task(page, self.custom)
         row = panel.locator(".wd-row", has=page.locator("dt", has_text="Due"))
         row.get_by_role("button", name=re.compile(r"^Due")).click()
-        picker = page.get_by_role("dialog", name="Due date")
+        picker = page.get_by_role("dialog").filter(has=page.get_by_role("radiogroup", name="Repeat"))
         picker.get_by_role("radio", name="Custom…").click()
         custom = picker.get_by_role("group", name="Custom repeat")
         custom.get_by_label("Every how many").fill("3")
