@@ -144,7 +144,7 @@ export function checklistText(value: unknown, label = 'text'): string {
 }
 
 /** How a task repeats (#1698, C-94): `null` for never, else a rule of a day, week (with its weekdays) or month (with its day of the month) count of 1 to 99. */
-export function repeat(value: unknown): TaskRepeat | null {
+export function repeatRule(value: unknown): TaskRepeat | null {
   if (value === null) return null;
   const rule = normalizeRepeat(value);
   if (!rule) throw new InvalidInputError('repeat must be null or { unit: "day" | "week" | "month", every: 1-99, weekdays: [1-7] for a week, monthDay: 1-31 for a month }', 'INVALID_REPEAT');

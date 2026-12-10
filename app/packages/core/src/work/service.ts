@@ -622,7 +622,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork, clock: () => Date = () =
       if (waitingOn && waitingFor) throw new InvalidInputError('A task waits for one thing');
       if (waitingOn && status !== 'blocked') throw new InvalidInputError('Something to wait for applies to blocked work only');
       let dueOn = valid.dueOn(command.dueOn ?? null);
-      const repeat = command.repeat === undefined ? null : valid.repeat(command.repeat);
+      const repeat = command.repeat === undefined ? null : valid.repeatRule(command.repeat);
       const sources = valid.refs(command.sources, valid.SOURCE_TYPES, 'sources');
       const related = valid.refs(command.related, valid.ANY_TYPES, 'related');
       const checklist = valid.checklist(command.checklist);
@@ -742,7 +742,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork, clock: () => Date = () =
       }
       if (command.cameOfIt !== undefined) changes.cameOfIt = valid.cameOfIt(command.cameOfIt);
       if (command.dueOn !== undefined) changes.dueOn = valid.dueOn(command.dueOn);
-      if (command.repeat !== undefined) changes.repeat = valid.repeat(command.repeat);
+      if (command.repeat !== undefined) changes.repeat = valid.repeatRule(command.repeat);
       if (command.restore !== undefined && command.restore !== true) throw new InvalidInputError('restore can only be true');
       if (command.priority !== undefined) changes.priority = valid.priority(command.priority);
       // The labels the task is to have, as a whole (#1694); the items of its checklist change one at a time, never here (C-89).
