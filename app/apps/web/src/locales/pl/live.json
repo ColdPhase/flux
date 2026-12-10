@@ -15,8 +15,8 @@
   "live.bar.inTheCall": "W rozmowie: {names}",
   "live.bar.invitation": "Zaproszenie do rozmowy głosowej",
   "live.bar.invite": "Zaproś kogoś",
-  "live.bar.invitedOn": "Zaproszenie od <0>{who}</0> do rozmowy głosowej: <1>„{place}”</1><2> · {kind, select, conversation {rozmowa} work {zadanie} other {strona}}, najpierw zobaczysz i usłyszysz siebie</2>",
-  "live.bar.invitedSpace": "Zaproszenie od <0>{who}</0> do rozmowy głosowej w przestrzeni <1>{place}</1><2> · najpierw zobaczysz i usłyszysz siebie</2>",
+  "live.bar.invitedOn": "<0>{who}</0> zaprosił(a) Cię do rozmowy głosowej o <1>„{place}”</1><2> · {kind, select, conversation {rozmowa} work {zadanie} other {strona}}, najpierw zobaczysz i usłyszysz siebie</2>",
+  "live.bar.invitedSpace": "<0>{who}</0> zaprosił(a) Cię do rozmowy głosowej w przestrzeni <1>{place}</1><2> · najpierw zobaczysz i usłyszysz siebie</2>",
   "live.bar.isSharing": "<0>{names}</0> {count, plural, one {udostępnia ekran} few {udostępniają ekran} many {udostępniają ekran} other {udostępniają ekran}}",
   "live.bar.isShowing": "{who} pokazuje <0>„{label}”</0>",
   "live.bar.later": "Później",
@@ -36,7 +36,7 @@
   "live.bar.stopFollowing": "Przestań podążać",
   "live.bar.stopSharing": "Zatrzymaj udostępnianie",
   "live.bar.stopShowing": "Przestań pokazywać",
-  "live.bar.stoppedSharing": "{name}: koniec udostępniania ekranu",
+  "live.bar.stoppedSharing": "{name} przestał(a) udostępniać ekran",
   "live.bar.turnOnSound": "Włącz dźwięk",
   "live.bar.view": "Pokaż",
   "live.bar.viewScreen": "Pokaż ekran: {name}",
@@ -156,6 +156,6 @@
   "live.toast.left": "Rozmowa opuszczona. Wszystko, co zapisano, zostaje na swoim miejscu.",
   "live.toast.leftAlone": "Rozmowa opuszczona. Nikogo innego tu nie było, więc wkrótce się zamknie. Twoja praca jest zapisana.",
   "live.toast.reconnected": "Połączono ponownie. Mikrofon, kamera i ekran pozostają wyłączone, dopóki ich nie włączysz.",
-  "live.toast.stoppedShowing": "{known, select, yes {Koniec pokazywania przez: {who}. Zostajesz tam, gdzie jesteś.} other {Koniec pokazywania. Zostajesz tam, gdzie jesteś.}}",
+  "live.toast.stoppedShowing": "{known, select, yes {{who} przestał(a) pokazywać. Zostajesz tam, gdzie jesteś.} other {Ta osoba przestała pokazywać. Zostajesz tam, gdzie jesteś.}}",
   "live.toast.writeReply": "Napisz odpowiedź w rozmowie. Nic nie zostało wysłane za Ciebie."
 }
