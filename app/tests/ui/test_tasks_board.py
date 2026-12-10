@@ -46,6 +46,9 @@ PETG = "Print a diffuser sample in white PETG"
 SAMPLE = "Print three diffuser samples for the reading corner"
 PROPOSAL = "Prefer the ToF sensor for the next prototype"
 RULE = "Keep every sensor reading on the lamp itself"
+COUNTED = "Check the diffuser against the log"
+COUNTED_SUB = "Photograph the diffuser"
+COUNTED_NONE = "Wipe the workbench"
 
 
 class TasksBoardJourney(unittest.TestCase):
@@ -952,6 +955,50 @@ class TasksBoardJourney(unittest.TestCase):
                 shot(page, f"tasks-board-1440-lane-drop-{'dark' if dark else 'light'}")
                 page.keyboard.press("Escape")
                 page.mouse.up()
+
+    def test_17_a_card_and_a_list_row_count_subtasks_messages_and_repeats_whole(self) -> None:
+        """#1696: `1/2` of its subtasks, the discussion's messages and ↻ show only when they are not zero or set, on the card and the List row, and the
+        meta row wraps whole items: at a narrow width no item breaks inside itself."""
+        page = self.page("ada", viewport={"width": 1440, "height": 900})
+        study = self.ids["study"]
+        base = f"/api/v1/projects/{study}/work"
+        due = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 3 * 86400))
+        parent = self.api(page, "POST", base, {"title": COUNTED, "dueOn": due, "repeat": {"unit": "day", "every": 1}, "owners": [{"kind": "human", "id": ADA["id"]}]}, status=201)
+        first = self.api(page, "POST", base, {"title": COUNTED_SUB, "parentId": parent["id"]}, status=201)
+        self.api(page, "POST", base, {"title": f"{COUNTED_SUB} two", "parentId": parent["id"], "status": "done"}, status=201)
+        self.api(page, "POST", base, {"title": COUNTED_NONE}, status=201)
+        for text in ("First of two lines", "Second of two lines"):
+            self.api(page, "POST", f"/api/v1/work/{parent['id']}/discussion", {"body": text, "clientMessageId": str(uuid.uuid4())}, status=201)
+        self.api(page, "POST", f"/api/v1/work/{first['id']}/discussion", {"body": "A single line", "clientMessageId": str(uuid.uuid4())}, status=201)
+        page.goto(f"/projects/{study}/tasks")
+        expect(page.locator(".tb-board")).to_be_visible()
+        card = self.card(page, COUNTED)
+        expect(card.locator(".sub-count")).to_contain_text("1/2")
+        expect(card.locator(".sub-count")).to_contain_text("Subtasks: 1 of 2 done")
+        expect(card.locator(".msg-count")).to_contain_text("2 messages in the discussion")
+        expect(card.locator(".rpt-mark")).to_have_count(1)
+        # A subtask has its own count of one line, and says it in the singular; a task with none shows none, never 0/0 or a bare 0.
+        expect(self.card(page, COUNTED_SUB).first.locator(".msg-count")).to_contain_text("1 message in the discussion")
+        expect(self.card(page, COUNTED_SUB).first.locator(".sub-count")).to_have_count(0)
+        plain = self.card(page, COUNTED_NONE)
+        for mark in (".sub-count", ".msg-count", ".rpt-mark"):
+            expect(plain.locator(mark)).to_have_count(0)
+        self.assertNotIn("0/0", plain.inner_text())
+        # Whole items: squeeze the card's meta row, and every item in it (the due day with its ↻, each count) stays on one line.
+        foot = card.locator(".tb-card__foot")
+        foot.evaluate("(el) => { el.style.width = '150px'; }")
+        heights = foot.evaluate("(el) => [...el.children].map((child) => [child.className, Math.round(child.getBoundingClientRect().height)])")
+        self.assertGreaterEqual(len(heights), 5, heights)
+        for name, height in heights:
+            self.assertLessEqual(height, 26, f"{name} is one line, not broken inside itself")
+        # The List row shows the same three, after the due day.
+        choose_view(page, "List")
+        row = page.locator(".ws-item", has_text=COUNTED).first
+        expect(row.locator(".sub-count")).to_contain_text("1/2")
+        expect(row.locator(".msg-count")).to_contain_text("2 messages in the discussion")
+        expect(row.locator(".rpt-mark")).to_have_count(1)
+        for mark in (".sub-count", ".msg-count", ".rpt-mark"):
+            expect(page.locator(".ws-item", has_text=COUNTED_NONE).first.locator(mark)).to_have_count(0)
 
 
 if __name__ == "__main__":

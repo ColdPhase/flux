@@ -4,6 +4,8 @@
  * every rule is tested without a browser.
  */
 
+import { say, type Say } from '../i18n/say.js';
+
 /** A person as far as the view needs them. */
 export interface TilePerson {
   userId: string;
@@ -93,10 +95,10 @@ export const FOLLOWERS_SHOWN = 2;
 
 /**
  * Who follows the presenter, as the presenter's line says it (C-87, #1722): "Jonas is following", "Jonas and Maria are following",
- * "Jonas, Maria +3 are following". First names, as in every short summary; two people with one first name are named in full (the README's
+ * "Jonas, Maria +3 are following" (`live.bar.followers`, said where it is drawn). First names, as in every short summary; two people with one first name are named in full (the README's
  * Naming people). In the order the call lists them: the order they joined. Null when nobody follows.
  */
-export function followersLine(followers: readonly string[], opts: { fullName: (id: string) => string }): string | null {
+export function followersLine(followers: readonly string[], opts: { fullName: (id: string) => string }): Say | null {
   if (!followers.length) return null;
   const nameOf = (id: string) => {
     const full = opts.fullName(id);
@@ -105,10 +107,9 @@ export function followersLine(followers: readonly string[], opts: { fullName: (i
   };
   const shown = followers.slice(0, FOLLOWERS_SHOWN).map(nameOf);
   const rest = followers.length - shown.length;
-  const verb = followers.length === 1 ? 'is' : 'are';
-  if (rest > 0) return `${shown.join(', ')} +${rest} ${verb} following`;
-  if (shown.length === 2) return `${shown[0]} and ${shown[1]} ${verb} following`;
-  return `${shown[0]} ${verb} following`;
+  if (rest > 0) return say('live.bar.followers', { shape: 'more', first: shown[0]!, second: shown[1]!, rest });
+  if (shown.length === 2) return say('live.bar.followers', { shape: 'two', first: shown[0]!, second: shown[1]! });
+  return say('live.bar.followers', { shape: 'one', first: shown[0]! });
 }
 
 /** Zoom steps of a shared screen, as Fit, 1:1 and the steps between (the keys + − 0 1 and the buttons). */

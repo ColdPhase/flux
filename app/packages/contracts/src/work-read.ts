@@ -96,6 +96,10 @@ export interface WorkRowProjection extends NativeRowBase {
   labels: TaskLabel[];
   /** How many checklist items are ticked of all (#1692), "2/5" on the card; `total` 0 for a task without a checklist. The items are on the task's detail. */
   checklistCounts: ChecklistCounts;
+  /** How many of its subtasks (C-81) are Done of all (#1696): `1/3` on the card and the List row; `total` 0 for a task without subtasks. A subtask whose creation was undone is not counted. */
+  subtaskCounts: ChecklistCounts;
+  /** How many messages its discussion holds (#1696), the speech bubble and the number on the card and the List row; 0 for none. A message the assistant's Undo took back is not counted. */
+  messageCount: number;
   blocker: string | null;
   /** The one person a blocked task waits for (#550). */
   waitingFor: NamedPrincipal | null;

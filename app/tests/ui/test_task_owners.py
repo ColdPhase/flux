@@ -180,6 +180,11 @@ class TaskOwners(unittest.TestCase):
         add = panel.get_by_role("button", name="Add an owner", exact=True)
         area = hit_area(add)
         self.assertTrue(has_minimum_hit_area(area), f"a finger reaches the + over 44 px: {area}")
+        # The Labels row's + is the same 32 px drawing under the same 44 px hit area (#1794): the box stays small, the finger's reach does not.
+        label = panel.get_by_role("button", name="Add a label", exact=True)
+        area = hit_area(label)
+        self.assertTrue(has_minimum_hit_area(area), f"a finger reaches the Add a label + over 44 px: {area}")
+        self.assertLessEqual(area["box"][0], 32, f"the + is still drawn 32 px wide: {area}")
         add.tap()
         sheet = page.get_by_role("menu", name="Add an owner")
         expect(sheet).to_be_visible()

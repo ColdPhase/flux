@@ -3,6 +3,7 @@ import type { CallAudio } from './call-audio.js';
 import type { CameraControl } from './camera.js';
 import { alreadyAllowed, recalledStart, rememberStart, startsOn } from './start-state.js';
 import type { DeviceKind, DeviceStatus, VideoRef } from './media.js';
+import { say } from '../i18n/say.js';
 
 /**
  * The preview before a call (#1706, C-86): your camera and microphone as they are, before anyone else sees or hears them. The tracks are
@@ -147,7 +148,7 @@ export class PreviewSession {
         if (run !== this.generation.mic) { track.stop(); return; }
         this.mic = track;
         track.mediaStreamTrack.addEventListener('ended', () => {
-          if (this.mic === track) this.stop('mic', { state: 'off', note: 'The microphone stopped (unplugged or taken by another app).' });
+          if (this.mic === track) this.stop('mic', { state: 'off', note: say('live.note.stopped', { device: 'mic' }) });
         }, { once: true });
         void this.audio.levelOf(track.mediaStreamTrack).then((tap) => {
           if (this.mic !== track) { tap?.close(); return; }
@@ -166,7 +167,7 @@ export class PreviewSession {
           attach: (element) => { track.attach(element); return () => { track.detach(element); }; },
         };
         track.mediaStreamTrack.addEventListener('ended', () => {
-          if (this.cam === track) this.stop('camera', { state: 'off', note: 'The camera stopped (unplugged or taken by another app).' });
+          if (this.cam === track) this.stop('camera', { state: 'off', note: say('live.note.stopped', { device: 'camera' }) });
         }, { once: true });
       }
       this.set(kind, { state: 'on', note: null });

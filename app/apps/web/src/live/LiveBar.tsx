@@ -15,6 +15,7 @@ import { LivePanel } from './LivePanel';
 import { Popover } from './Popover';
 import { LiveDot, namesLine } from './LiveEntry';
 import { followersLine } from './callview-model';
+import { said } from '../i18n/say';
 import { canFullscreenCall, leaveCallFullscreen, toggleCallFullscreen, useCallFullscreen } from './fullscreen';
 import { SignalBars } from './SignalBars';
 import { PushOffer } from '../notifications/PushOffer';
@@ -238,7 +239,7 @@ export function LiveBar() {
         // The system would not let the browser record the screen (macOS's Screen & System Audio Recording, #1665): how to allow it.
         <div className="lv-line" role="alert">
           <Icon name="screen" size={14} />
-          <span className="lv-line__text">{media?.devices.screen.note}</span>
+          <span className="lv-line__text">{media?.devices.screen.note ? said(t, media.devices.screen.note) : null}</span>
         </div>
       ) : null}
       {screens.length && !screenBig ? (
@@ -348,7 +349,8 @@ function ShownLine({ live }: { live: LiveValue }) {
   const following = live.following === shown.presentation.createdBy;
   // Who follows the presenter (C-87, #1722): each follower's own call field, read from the room, so it changes the moment someone starts or stops.
   const followers = mine ? (live.media?.people ?? []).filter((person) => !person.local && person.following === live.meId).map((person) => person.userId) : [];
-  const followersText = followersLine(followers, { fullName: live.fullName });
+  const followersSay = followersLine(followers, { fullName: live.fullName });
+  const followersText = followersSay ? said(t, followersSay) : null;
   if (mine) return (
     // The presenter's own line says what happened and how it ends (C-79, #1661).
     <div ref={ref} className="lv-line lv-line--shown" role="status" aria-live="polite">

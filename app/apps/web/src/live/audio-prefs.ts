@@ -2,7 +2,7 @@
  * What a person chose for sound in a call (#1244), kept on this device only. Pure: no browser objects, so the rules are
  * tested without a browser. Nothing here is sent to anyone.
  */
-import { say, type Say } from './say.js';
+import { say, type Say } from '../i18n/say.js';
 
 export const AUDIO_KEY = 'flux.live.audio';
 /** Microphone and a person's volume go to 200 %; everything you hear only lowers (0 to 100 %). */

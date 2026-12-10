@@ -10,7 +10,7 @@ import { useDmUnread } from './dmUnread';
 import { usePlaceMutes } from '../notifications/mutes';
 import { Avatar, Button, EmptyState, Icon, Kreska, MEDIA, SearchField, useMediaQuery } from '../ui';
 import { focusField, stopAwaitingField, waitForField } from '../ui/keys';
-import { audienceOfWith } from './names';
+import { audienceOf } from './names';
 import { useT } from '../i18n';
 import { startsConversations } from '../people/api';
 import '../app/settings.css';
@@ -223,7 +223,7 @@ export function NewDm() {
       : current.length >= DM_LIMITS.others ? current : [...current, id]);
   };
   const only = selected.length === 1 ? nameOf(selected[0]!) : '';
-  const audience = selected.length ? audienceOfWith(t, selected.map(nameOf)) : t('dm.new.chooseAudience');
+  const audience = selected.length ? audienceOf(selected.map(nameOf)) : t('dm.new.chooseAudience');
 
   // Reached by address (nothing in the app leads a guest here): the one rule, and the way back, instead of a form that refuses at its end.
   if (guest) {

@@ -79,7 +79,7 @@ html.tb-is-dragging .tb-card:hover { box-shadow: var(--sh-card); }
 /* The task open in the panel is a soft fill, not a ring (#763 IN-3, Spokój rule 6); keyboard focus keeps its outline. The fill is --hov,
    where every word of the card (its number and owner in --t3) keeps 4.5:1 (design L69); --pick did not. */
 .tb-card:has(.tb-card__open[aria-current="true"]) { background: var(--hov); }
-.tb-card__id { font-family: var(--mono); font-size: var(--fs-sm); color: var(--t3); font-variant-numeric: tabular-nums; }
+.tb-card__id { white-space: nowrap; font-family: var(--mono); font-size: var(--fs-sm); color: var(--t3); font-variant-numeric: tabular-nums; }
 .tb-card__state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--t2); }
 .tb-card__t { margin: 0; font-size: var(--fs-base); font-weight: 400; line-height: var(--lh); }
 .tb-card__open { display: block; width: 100%; text-align: left; color: var(--t1); }
@@ -94,7 +94,7 @@ html.tb-is-dragging .tb-card:hover { box-shadow: var(--sh-card); }
    spill "(you)" past the card's edge (round 15 look-3 F1). */
 .tb-card__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: var(--fs-sm); }
 .tb-card__foot > :not(.tb-card__owner) { flex: none; }
-.tb-card__due { color: var(--t2); font-size: var(--fs-sm); }
+.tb-card__due { color: var(--t2); font-size: var(--fs-sm); white-space: nowrap; }
 .tb-card__foot > .tb-card__owner { margin-left: auto; }
 .tb-card__owner { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; flex: 1 1 80px; min-width: 0; max-width: max-content; }
 /* An agent's one label (#1364) keeps its whole words and takes the next line when it must. */

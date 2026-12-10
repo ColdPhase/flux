@@ -103,11 +103,12 @@ export function usePresence(open: boolean) {
 /** Tab stays inside `root`; returns true when it handled the key. */
 export function trapTab(event: KeyboardEvent<HTMLElement>, root: HTMLElement | null): boolean {
   if (event.key !== 'Tab' || !root) return false;
-  const items = focusableIn(root);
+  const active = document.activeElement;
+  // The Tab stops: a choice of a radio group that is not its stop (tabindex -1) is no end of the trap, unless focus is on it now.
+  const items = focusableIn(root).filter((el) => el.tabIndex >= 0 || el === active);
   if (!items.length) { event.preventDefault(); root.focus(); return true; }
   const first = items[0]!;
   const last = items[items.length - 1]!;
-  const active = document.activeElement;
   if (event.shiftKey && (active === first || active === root)) { event.preventDefault(); last.focus(); return true; }
   if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); return true; }
   return false;
@@ -232,6 +233,13 @@ let destinationTakesFocus = false;
 export function leaveFocusToDestination() { destinationTakesFocus = true; }
 
 /**
+ * The focus a closing surface has not yet given back, until the task that does. A surface that opens in the same commit (a sheet's item that
+ * opens another surface: `onClose(); item.run()`) finds the focus still inside the closing one, a control about to leave the page, and takes
+ * the closing surface's opener as its own, so the second close gives the focus back where the first would have.
+ */
+let returning: { target: HTMLElement; surface: HTMLElement | null } | null = null;
+
+/**
  * Focus goes back to the opener in the task that follows the press that closed the surface, not inside it (#1689). The root has just left
  * inert, and a focus asks for the page's style to be worked out: in the press itself that is every element of the page (a third of the
  * 60 to 110 ms the close took), and React puts the focus back on the control that had it when a commit moves it, which asks again. Whoever
@@ -239,7 +247,10 @@ export function leaveFocusToDestination() { destinationTakesFocus = true; }
  * surface, or nowhere, goes back to the opener.
  */
 function giveFocusBack(target: HTMLElement, surface: HTMLElement | null) {
+  const pending = { target, surface };
+  returning = pending;
   const back = (again: boolean) => {
+    if (again && returning === pending) returning = null;
     if (!target.isConnected) return;
     const active = document.activeElement;
     if (active && active !== document.body && !surface?.contains(active)) return;
@@ -268,7 +279,9 @@ export function Overlay({ open, onClose, placement, label, labelledBy, initialFo
   useLayoutEffect(() => {
     if (!open || !mounted) return;
     // Remember the opener before focus moves into the surface.
-    returnRef.current = document.activeElement as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
+    const owed = returning && returning.target.isConnected && (!active || active === document.body || !!returning.surface?.contains(active)) ? returning.target : null;
+    returnRef.current = owed ?? active;
     const surface = surfaceRef.current;
     const scrim = scrimRef.current;
     // The focus moves in at once, so the first key after the press is the surface's (Esc closes it), and before the page turns inert (#1689):

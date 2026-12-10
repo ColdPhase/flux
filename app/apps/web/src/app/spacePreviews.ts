@@ -35,9 +35,11 @@ export function useSpacePreviews(projectIds: readonly string[]): ReadonlyMap<str
   return useMemo(() => (found?.key === key ? found.items : new Map<string, SpacePreview>()), [found, key]);
 }
 
-/** "Maja: I moved the calibration notes…": a space's first name before the words, "You" for the reader's own, "Sent a file" (said by `shell.dm.sentFile`) for files alone (README, Home's notice previews). */
+/** "Maja: I moved the calibration notes…": a space's first name before the words, "You" for the reader's own, "Sent a file" (`shell.dm.sentFile`, or `shell.preview.sentFileBy` for someone else's) for files alone (README, Home's notice previews). */
 export function previewLine(t: T, preview: SpacePreview, meId: string): string {
-  const who = preview.author ? (preview.author.kind === 'human' && preview.author.id === meId ? t('shell.preview.you') : preview.author.kind === 'human' ? firstName(preview.author.name) : preview.author.name) : null;
-  const words = preview.body || (preview.files ? t('shell.dm.sentFile') : '');
+  const mine = preview.author?.kind === 'human' && preview.author.id === meId;
+  const who = preview.author ? (mine ? t('shell.preview.you') : preview.author.kind === 'human' ? firstName(preview.author.name) : preview.author.name) : null;
+  // Files alone: for the reader's own line, and where no one is named, the words name no one ("Ty: Wysłano plik"); for someone else, what they did.
+  const words = preview.body || (preview.files ? t(!who || mine ? 'shell.dm.sentFile' : 'shell.preview.sentFileBy') : '');
   return who && words ? `${who}: ${words}` : words;
 }
