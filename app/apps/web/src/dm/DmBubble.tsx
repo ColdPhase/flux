@@ -5,6 +5,7 @@ import { MessageContent } from '../composer/Files';
 import { OutboxStatus, PendingFiles } from '../composer/Outbox';
 import type { PendingSend } from '../composer/draft';
 import { MessageDay, MessageTime, ShownAnswerName, clock, day as dayOf, shownAnswer, shownLabel } from '../app/messageParts';
+import { isToday } from '../app/timeFormat';
 import type { Receipt } from '../app/receipts';
 import { MessageText } from '../app/MessageText';
 import { MessageActions, useTouchActions, type DmActionOptions } from '../work/messageActions';
@@ -122,7 +123,7 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
             <button type="button" className="dm-replies" data-replies={message.replyCount} aria-label={t('dm.replies.openThread', { count: message.replyCount })}
               onClick={(event) => onOpenThread?.(message, event.currentTarget)}>
               <Icon name="chat" size={13} />{t('dm.replies.count', { count: message.replyCount })}
-              {message.lastReplyAt ? <span className="convo-replies__when">{t('dm.bubble.lastReply', { when: dayOf(message.lastReplyAt) === 'Today' ? clock(message.lastReplyAt) : dayOf(message.lastReplyAt) })}</span> : null}
+              {message.lastReplyAt ? <span className="convo-replies__when">{t('dm.bubble.lastReply', { when: isToday(message.lastReplyAt) ? clock(message.lastReplyAt) : dayOf(message.lastReplyAt) })}</span> : null}
             </button>
           ) : null}
           {actions ? <MessageActions {...actions} /> : null}
