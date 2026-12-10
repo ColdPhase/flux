@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ProjectPerson } from '@flux/contracts';
 import { Avatar, usePop } from '../ui';
+import { useT } from '../i18n';
 import './composer-menu.css';
 
 // "@" mentions people and "/" runs one of four actions in the composer (F-026 S5, #1419), in place of separate Ask and Cite buttons.
@@ -15,6 +16,7 @@ export interface ComposerOption {
   label: string;
   /** A person's user id: their avatar's photo (F-039). */
   personId?: string;
+  /** A message of the `stream` catalogue ("stream.menu.task"), read where the row is drawn; empty for a suggestion. */
   hint: string;
   /** What replaces the typed trigger when it is chosen. */
   insert: string;
@@ -37,10 +39,10 @@ export function composerTrigger(value: string, caret: number): ComposerTrigger |
 }
 
 const ACTIONS: { id: SlashId; hint: string }[] = [
-  { id: 'task', hint: 'Create a task' },
-  { id: 'decide', hint: 'Propose a decision' },
-  { id: 'file', hint: 'Attach a file or link' },
-  { id: 'ai', hint: 'Ask your assistant' },
+  { id: 'task', hint: 'stream.menu.task' }, // i18n-skip: a message key, read with t() where the row is drawn
+  { id: 'decide', hint: 'stream.menu.decide' }, // i18n-skip: a message key, read with t() where the row is drawn
+  { id: 'file', hint: 'stream.menu.file' }, // i18n-skip: a message key, read with t() where the row is drawn
+  { id: 'ai', hint: 'stream.menu.ai' }, // i18n-skip: a message key, read with t() where the row is drawn
 ];
 
 /**
@@ -59,7 +61,7 @@ export function composerOptions(trigger: ComposerTrigger, { people, meId, aiOff 
   return (people ?? []).filter((person) => person.kind === 'human' && person.id !== meId && person.name.toLowerCase().includes(query))
     .sort((a, b) => Number(b.name.toLowerCase().startsWith(query)) - Number(a.name.toLowerCase().startsWith(query)) || a.name.localeCompare(b.name))
     .slice(0, 8)
-    .map((person) => ({ id: `mention-human-${person.id}`, kind: 'person' as const, personId: person.id, label: person.name, hint: person.guest ? 'Guest' : 'Person', insert: `@${person.name} ` }));
+    .map((person) => ({ id: `mention-human-${person.id}`, kind: 'person' as const, personId: person.id, label: person.name, hint: person.guest ? 'stream.menu.guest' : 'stream.menu.person', insert: `@${person.name} ` }));
 }
 
 /** The menu above the composer's box. `active` is the option the keys act on. */
@@ -81,6 +83,7 @@ export function ComposerMenu({ open, ...props }: ComposerMenuProps & { open: boo
 }
 
 function ComposerMenuList({ id, options, active, onPick, onHover, trigger, popProps }: ComposerMenuProps & { popProps: ReturnType<typeof usePop>['props'] }) {
+  const t = useT('stream');
   const list = useRef<HTMLDivElement>(null);
   // The menu is never taller than the room above its box inside whatever clips it (a phone's thread sheet is short): `--cmenu-room` is that room,
   // and the CSS takes the smaller of it and the menu's own height; what does not fit scrolls inside the menu.
@@ -120,20 +123,20 @@ function ComposerMenuList({ id, options, active, onPick, onHover, trigger, popPr
     if (index !== active) onHover(index);
   };
   return (
-    <div {...popProps} ref={list} className="cmenu" id={id} role="listbox" aria-label={trigger === '@' ? 'Mention' : 'Actions'}
+    <div {...popProps} ref={list} className="cmenu" id={id} role="listbox" aria-label={trigger === '@' ? t('stream.menu.mention') : t('stream.menu.actions')}
       // The field keeps focus: choosing never moves it, so the press must not blur the field.
       onMouseDown={(event) => event.preventDefault()}>
-      <div className="cmenu__h" aria-hidden="true">{trigger === '@' ? 'Mention' : 'Actions'}</div>
+      <div className="cmenu__h" aria-hidden="true">{trigger === '@' ? t('stream.menu.mention') : t('stream.menu.actions')}</div>
       {options.map((option, index) => (
         <div key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={index === active}
           className={`cmenu__o${option.kind === 'suggestion' ? ' cmenu__o--ask' : ''}${index === active ? ' is-active' : ''}`}
           data-ai-surface={option.kind === 'suggestion' || option.slash && AI_ACTIONS.has(option.slash) ? 'composer-ai-option' : undefined}
-          aria-label={option.kind === 'suggestion' ? `Ask your assistant: ${option.label}` : undefined}
+          aria-label={option.kind === 'suggestion' ? t('stream.menu.ask', { text: option.label }) : undefined}
           onMouseMove={hover(index)} onClick={() => onPick(option)}>
           {option.kind === 'action' ? <code className="cmenu__cmd">{option.label}</code>
             : option.kind === 'suggestion' ? <span className="cmenu__name">{option.label}</span>
               : <Fragment><Avatar name={option.label} id={option.personId} size="md" /><span className="cmenu__name">{option.label}</span></Fragment>}
-          {option.kind === 'suggestion' ? null : <span className="cmenu__hint">{option.hint}</span>}
+          {option.kind === 'suggestion' ? null : <span className="cmenu__hint">{t(option.hint)}</span>}
           {/* Every row keeps the ↵ badge's slot, so the hints stay in one column as the highlight moves (visual review 2026-11-17). */}
           <kbd className="cmenu__kbd" aria-hidden="true" style={index === active ? undefined : { visibility: 'hidden' }}>↵</kbd>
         </div>

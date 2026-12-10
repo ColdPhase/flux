@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation, useNavigate, useNavigationType, useRevalidator } from 'react-router';
+import { useT } from '../i18n';
 import type { Conversation, ConversationMessage, ConversationRoot, NativeWorkRow, ObjectNotice } from '@flux/contracts';
 import type { MessageWorkPreview } from '../work/message-associations';
 import { ApiError } from '../api/client';
@@ -66,6 +67,7 @@ interface NavState { writeDecision?: boolean; fromStream?: boolean; backToStream
  * here opens the same URL without moving the stream, and closing returns to the same place.
  */
 export function OneConversation({ data, Pane }: { data: ProjectData; Pane: ComponentType<PaneProps> }) {
+  const t = useT('stream');
   const { project, conversation, members } = data;
   const { me } = useShellData();
   const shell = useProjectShell();
@@ -128,7 +130,7 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const root = thread ? roots.roots.find((item) => item.conversationId === thread.id) ?? null : null;
   const [endToken, setEndToken] = useState(0);
   // The control on a page opened from here names this place: a task's thread is "#12 Order sensors" (#592).
-  useOriginLabel(thread ? 'Thread' : 'Conversation');
+  useOriginLabel(thread ? t('stream.thread.title') : t('stream.origin.conversation'));
 
   const author = useCallback((message: ConversationMessage) => {
     if (message.authorId === null) return agentAuthorLabel(message.author);
@@ -213,7 +215,7 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const rootMessage = root?.message ?? thread?.messages.find((message) => message.sequence === 1) ?? null;
   // A thread a reference led to, in a sheet or an overlay over the header, carries the way back to where it was followed from (#592).
   const originBack = useOriginPanelBack();
-  const slot = useOwnedPanel(thread ? { key: `thread:${thread.id}`, chip: 'Thread', label: 'Replies', ...(originBack ? { origin: originBack } : {}), onClose: close } : null);
+  const slot = useOwnedPanel(thread ? { key: `thread:${thread.id}`, chip: t('stream.thread.title'), label: t('stream.thread.replies'), ...(originBack ? { origin: originBack } : {}), onClose: close } : null);
   // A link to a reply, or one that asks to keep the panel, shows the thread even when another object (a task) covers it.
   const toReply = !!arrived && arrived !== rootMessage?.id;
   useEffect(() => {
@@ -264,7 +266,7 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
   // A link from a task's "Came from" names the task: the message it arrived at is tagged "Source of #1" for two seconds.
-  const sourceOf = arrived && state?.sourceOf ? { messageId: arrived, label: `Source of ${state.sourceOf}` } : null;
+  const sourceOf = arrived && state?.sourceOf ? { messageId: arrived, label: t('stream.source.of', { task: state.sourceOf }) } : null;
   return (
     <SourceOfContext.Provider value={sourceOf}>
     <div className="convo-split">
