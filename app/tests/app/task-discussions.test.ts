@@ -362,7 +362,7 @@ test('co-work composition rolls back actual agent contribution before and after 
       const session = taskDiscussionInTransaction(tx);
       const contribution = await session.contribute(principal, f.task.id, command);
       assert.equal(contribution.authorId, null);
-      assert.equal(session.eventIntents[0]!.data.messageId, contribution.id);
+      assert.equal('messageId' in session.eventIntents[0]!.data && session.eventIntents[0]!.data.messageId, contribution.id);
       if (phase === 'after') await session.flushEvents();
       // Actual153 durable request/receipt/lease integration remains separate.
       throw new Error(`outer control resolution failed ${phase} final events`);
@@ -410,7 +410,9 @@ test('two genuine contributions defer every audience until final state and take 
     const root = await first;
     const reply = await session.contribute(principal, f.task.id, commands[1]!);
     const intents = session.eventIntents;
-    assert.deepEqual(intents.map((intent) => intent.data.messageId), [root.id, reply.id]);
+    // Each message is followed by the event that tells the board to read its task's card count again (#1801).
+    assert.deepEqual(intents.map((intent) => 'messageId' in intent.data ? intent.data.messageId : `discussed:${intent.data.workId}`),
+      [root.id, `discussed:${f.task.id}`, reply.id, `discussed:${f.task.id}`]);
     assert.ok(Object.isFrozen(intents) && intents.every((intent) => Object.isFrozen(intent)
       && Object.isFrozen(intent.principal) && Object.isFrozen(intent.data)));
     const staged = await tx.execute(sql`SELECT
@@ -425,7 +427,7 @@ test('two genuine contributions defer every audience until final state and take 
     const flush = session.flushEvents();
     assert.equal(session.flushEvents(), flush);
     const eventIds = await flush;
-    assert.equal(eventIds.length, 2);
+    assert.equal(eventIds.length, 4);
     assert.equal(eventInsertStarted, true);
     await assert.rejects(session.contribute(principal, f.task.id, commands[0]!), /session is closed/);
     await assert.rejects(session.getDiscussion(principal, f.task.id), /session is closed/);
@@ -478,7 +480,7 @@ test('native work, the finishing line and a genuine agent root share the caller 
     await assert.rejects(session.contribute(principal, work.id, { body: 'Too late', clientMessageId: randomUUID() }), /session is closed/);
     return { work, root, events };
   });
-  assert.equal(committed.events.length, 4);
+  assert.equal(committed.events.length, 6);
   const rows = (await pool.query('SELECT event_id,recipient FROM event_audience WHERE event_id=ANY($1::uuid[])', [committed.events])).rows;
   for (const event of committed.events) {
     assert.ok(rows.some((row) => row.event_id === event && row.recipient === `human:${f.owner.id}`));
