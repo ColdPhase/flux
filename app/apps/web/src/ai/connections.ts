@@ -1,3 +1,6 @@
+import { t } from '../i18n';
+import { formatDate, formatTime } from '../i18n/format';
+import { usd } from './usd';
 import { AGENT_RUNTIME_CLIENTS, type AgentRuntimeClient, type AgentRuntimeConnection, type AgentRuntimeStatus, type AgentRuntimeUsage, type BackgroundComputeConnection } from '@flux/contracts';
 
 // Connect AI's lines (#854, #843): one per connection, its name, its state and the provider's remaining usage, in plain
@@ -23,47 +26,45 @@ export interface AiConnectionLine {
   since: number;
 }
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-
-/** "at 14:00" today, "Mon" within a week, otherwise a date. */
-export function resetWords(iso: string, now = Date.now()): string {
+/** When a plan or a budget starts again, as a word the sentence around it can take: a time today ("at 14:00"), a weekday within a week, otherwise a date. */
+export interface ResetWhen { kind: 'time' | 'weekday' | 'date'; when: string }
+export function resetWhen(iso: string, now = Date.now()): ResetWhen {
   const at = new Date(iso);
   const hours = (at.getTime() - now) / 3_600_000;
-  if (hours < 20 && at.getDate() === new Date(now).getDate()) return `at ${clock(iso)}`;
-  if (hours < 24 * 6) return at.toLocaleDateString(undefined, { weekday: 'short' });
-  return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  if (hours < 20 && at.getDate() === new Date(now).getDate()) return { kind: 'time', when: formatTime(iso) };
+  if (hours < 24 * 6) return { kind: 'weekday', when: formatDate(at, { weekday: 'short' }) };
+  return { kind: 'date', when: formatDate(at, { day: 'numeric', month: 'short' }) };
 }
-
-const WINDOW: Record<NonNullable<AgentRuntimeUsage['window']>, string> = { five_hour: '5-hour', weekly: 'weekly' };
 
 /**
  * A plan's line: "62% of your 5-hour limit left · resets at 14:00", "Claude limit reached, resumes at 14:00", or
  * "Plan limits apply" when the provider reported nothing.
  */
 export function planUsageLine(company: 'Claude' | 'ChatGPT' | 'Google', usage: AgentRuntimeUsage | null): string {
-  if (!usage) return 'Plan limits apply';
-  if (usage.limitReached) return usage.resetsAt ? `${company} limit reached, resumes ${resetWords(usage.resetsAt)}` : `${company} limit reached`;
-  if (usage.leftPercent === null) return 'Plan limits apply';
-  const window = usage.window ? `${WINDOW[usage.window]} ` : '';
-  return `${usage.leftPercent}% of your ${window}limit left${usage.resetsAt ? ` · resets ${resetWords(usage.resetsAt)}` : ''}`;
+  if (!usage) return t('ai.usage.planLimits');
+  if (usage.limitReached) return usage.resetsAt ? t('ai.usage.limitResumes', { company, ...resetWhen(usage.resetsAt) }) : t('ai.usage.limitReached', { company });
+  if (usage.leftPercent === null) return t('ai.usage.planLimits');
+  return t('ai.usage.left', { percent: usage.leftPercent, window: usage.window ?? 'none', ...(usage.resetsAt ? resetWhen(usage.resetsAt) : { kind: 'none', when: '' }) });
 }
 
-export const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
-const spent = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
+/** A whole-dollar budget without cents ("$5"), otherwise with them ("$0.50"). */
+export const money = (cents: number) => usd(cents / 100, cents % 100 === 0 ? 0 : 2, 2);
+const spent = (micros: number) => usd(micros / 1_000_000);
 
 /** An API key's line: its one daily budget, "$0.40 of $5 today", or that it is used and when it resumes. */
 export function keyUsageLine(key: Pick<BackgroundComputeConnection, 'dailyBudgetCents' | 'today' | 'price'>): string {
-  if (!key.price) return 'No known price for its model, so it can’t be used';
+  if (!key.price) return t('ai.usage.noPrice');
   const used = key.today.spentMicros;
-  if (used >= key.dailyBudgetCents * 10_000) return `Daily budget of ${money(key.dailyBudgetCents)} used, resumes ${resetWords(key.today.resetsAt)}`;
-  return `${spent(used)} of ${money(key.dailyBudgetCents)} today`;
+  if (used >= key.dailyBudgetCents * 10_000) return t('ai.usage.budgetUsed', { budget: money(key.dailyBudgetCents), ...resetWhen(key.today.resetsAt) });
+  return t('ai.usage.spent', { spent: spent(used), budget: money(key.dailyBudgetCents) });
 }
 
 /** Each plan's connection in Connect AI and the page behind its "Change" (C-82 adds the Google AI plan through Antigravity). */
 export const PLAN_LINES: Record<AgentRuntimeClient, { kind: Exclude<AiConnectionKind, 'api_key'>; company: 'Claude' | 'ChatGPT' | 'Google'; name: string; to: string }> = {
-  claude_code: { kind: 'claude_plan', company: 'Claude', name: 'Claude plan', to: '/settings/agents/claude-code' },
-  codex: { kind: 'chatgpt_plan', company: 'ChatGPT', name: 'ChatGPT plan', to: '/settings/agents/codex' },
-  antigravity: { kind: 'google_plan', company: 'Google', name: 'Google AI plan', to: '/settings/agents/antigravity' },
+  // `name` is read when it is drawn (the language in use then), by a component that has loaded the `ai` messages.
+  claude_code: { kind: 'claude_plan', company: 'Claude', get name() { return t('ai.plan.claude'); }, to: '/settings/agents/claude-code' },
+  codex: { kind: 'chatgpt_plan', company: 'ChatGPT', get name() { return t('ai.plan.chatgpt'); }, to: '/settings/agents/codex' },
+  antigravity: { kind: 'google_plan', company: 'Google', get name() { return t('ai.plan.google'); }, to: '/settings/agents/antigravity' },
 };
 
 function planLine(client: AgentRuntimeClient, connection: AgentRuntimeConnection | null): AiConnectionLine | null {
@@ -73,7 +74,7 @@ function planLine(client: AgentRuntimeClient, connection: AgentRuntimeConnection
   return {
     id: kind, kind, name,
     state: connection.state === 'signed_in' ? 'connected' : 'sign_in_again',
-    usage: connection.state === 'signed_in' ? planUsageLine(company, usage) : 'Sign in again to keep using it',
+    usage: connection.state === 'signed_in' ? planUsageLine(company, usage) : t('ai.usage.signInAgain'),
     used: usage ? (usage.limitReached ? 100 : usage.leftPercent === null ? null : 100 - usage.leftPercent) : null,
     to,
     since: connection.signedInAt ? Date.parse(connection.signedInAt) : 0,

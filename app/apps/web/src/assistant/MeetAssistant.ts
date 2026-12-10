@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 
 // What the ask bar remembers on this device: whether Home's old set-up card was dismissed, and how often the assistant was used.
 // Connecting AI in Settings gives a person their Assistant (F-036 AG-1), so there is no set-up card on Home any more.
@@ -13,11 +14,11 @@ export const noteAssistantUse = (userId: string) => { try { localStorage.setItem
 
 export type SuggestionPlace = 'thread' | 'space' | 'task' | 'dm';
 const SUGGESTIONS: Record<SuggestionPlace, readonly string[]> = {
-  thread: ['Catch me up on this thread', 'Turn this thread into tasks'],
-  space: ['Catch me up', 'Tidy this space\'s tasks'],
-  task: ['Summarise this task', 'What\'s left?'],
+  thread: ['assistant.suggest.threadCatchUp', 'assistant.suggest.threadTasks'],
+  space: ['assistant.suggest.spaceCatchUp', 'assistant.suggest.spaceTidy'],
+  task: ['assistant.suggest.taskSummarise', 'assistant.suggest.taskLeft'],
   dm: [],
 };
 
 /** The suggestions of a place; none once the person has used the assistant three times, or while it is not ready to be asked. */
-export const assistantSuggestions = (place: SuggestionPlace, userId: string, ready: boolean): readonly string[] => ready && assistantUses(userId) < 3 ? SUGGESTIONS[place] : [];
+export const assistantSuggestions = (place: SuggestionPlace, userId: string, ready: boolean): readonly string[] => ready && assistantUses(userId) < 3 ? SUGGESTIONS[place].map((name) => t(name)) : [];

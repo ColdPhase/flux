@@ -4,6 +4,7 @@ import { streamLive, useStreamEvents } from '../api/stream';
 import { askAssistant, getAgentStatus, listPlaceRuns, retryRun, stopRun } from '../assistant/api';
 import { isWorking } from '../assistant/format';
 import { listAgentChatMessages, readAgentChat } from './api';
+import { useT } from '../i18n';
 
 // The private chat with one of the person's agents (#842, F-036 AG-4): what they said to it and what it answered, one run each, oldest first.
 // Nobody else sees any of it; there is no Show everyone here, and no space: the agent reads what its owner can see.
@@ -11,6 +12,7 @@ import { listAgentChatMessages, readAgentChat } from './api';
 const LATEST = 50;
 
 export function useAgentChat(agentId: string, meId: string) {
+  useT('assistant'); // the chat says its working and ended lines with the assistant's messages
   const [runs, setRuns] = useState<AssistantRun[] | null>(null);
   const [lines, setLines] = useState<AgentChatMessage[]>([]);
   const [status, setStatus] = useState<PersonalAssistantStatus | null>(null);

@@ -7,6 +7,7 @@ import { Button } from '../ui';
 import { listObjectChanges } from './api';
 import { WaitingChanges } from './WaitingChanges';
 import './assistant.css';
+import { useT } from '../i18n';
 
 // What a local client changed on a task or a Wiki page, on that page (#868, mcp-cowork LC-2): the same change line with Undo as the
 // assistant's messages, one per change, so an Undo takes back that change and never the client's earlier work (C-18). The newest three
@@ -27,6 +28,7 @@ export function ClientChanges({ projectId, kind, id, refreshKey, onChanges }: {
   /** The changes the lines show, as they are read: a task's timeline leaves out the entries these lines already say (#1116). */
   onChanges?: (changes: AssistantChange[]) => void;
 }) {
+  const t = useT('assistant');
   const { me } = useShellData();
   const aiOff = useSpaceAi(projectId).blocked;
   const [changes, setChanges] = useState<AssistantChange[]>([]);
@@ -58,7 +60,7 @@ export function ClientChanges({ projectId, kind, id, refreshKey, onChanges }: {
   return (
     <div className="client-changes" data-client-changes={kind}>
       {shown.map((group) => <WaitingChanges key={group[0]!.id} changes={group} onChanged={refresh} meId={me.user.id} standalone here />)}
-      {shown.length < groups.length ? <Button variant="link" onClick={() => setAll(true)}>Show {groups.length - shown.length} earlier</Button> : null}
+      {shown.length < groups.length ? <Button variant="link" onClick={() => setAll(true)}>{t('assistant.client.earlier', { count: groups.length - shown.length })}</Button> : null}
     </div>
   );
 }

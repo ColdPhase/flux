@@ -10,6 +10,7 @@ import { decideAgentConsent, followOAuthRedirect, getConsentContext, listAgentCo
 import { ClientGuide } from './ClientGuide';
 import { AskMeFirst } from './AskMeFirst';
 import './connection.css';
+import { Rich, t, useT } from '../i18n';
 
 interface ConnectionData { connections: AgentConnection[] }
 
@@ -49,13 +50,13 @@ export async function agentConsentLoader({ request }: LoaderFunctionArgs): Promi
 }
 
 function describeError(error: unknown) {
-  if (error instanceof NetworkError) return 'Flux cannot be reached. Check your connection and try again.';
+  if (error instanceof NetworkError) return t('agentconnection.error.network');
   if (error instanceof ApiError) {
-    if (error.status === 401) return 'Your session ended. Sign in, then start the connection again.';
-    if (error.status === 403 || error.status === 404) return 'This connection is no longer available to you.';
-    if (error.status === 400 || error.status === 409) return 'This authorization request is no longer valid. Start again in your agent client.';
+    if (error.status === 401) return t('agentconnection.error.session');
+    if (error.status === 403 || error.status === 404) return t('agentconnection.error.gone');
+    if (error.status === 400 || error.status === 409) return t('agentconnection.error.invalid');
   }
-  return error instanceof Error && error.message.startsWith('Flux did not return') ? error.message : 'Something went wrong. Try again.';
+  return error instanceof Error && error.message.startsWith('Flux did not return') ? error.message : t('agentconnection.error.other'); // i18n-skip: matches a thrown error's own text
 }
 
 function Head({ eyebrow, title, children }: { eyebrow?: string; title: string; children: ReactNode }) {
@@ -69,6 +70,7 @@ function Head({ eyebrow, title, children }: { eyebrow?: string; title: string; c
 
 /** The person's own Claude Code or Codex (F-026 §7): each connected one with its Ask me first switch and Disconnect, then how to connect another (#1363). */
 export function AgentConnectionPage() {
+  const t = useT('agentconnection');
   const { connections } = useLoaderData() as ConnectionData;
   const [items, setItems] = useState(connections.filter((connection) => !connection.revokedAt));
   const [ended, setEnded] = useState(connections.filter((connection) => connection.revokedAt));
@@ -88,32 +90,31 @@ export function AgentConnectionPage() {
     finally { setBusy(false); }
   }
 
-  return <section className="connection" aria-label="Claude Code, Codex or another app">
-    <Head title="Claude Code, Codex or another app on your computer">
-      For code on your computer. It signs in once, with one click, and then acts as you with the same rules as your agents: it sees and changes what you can, and with Ask me first
-      on every change waits for your OK. Deleting and other people’s things always wait for your OK.
+  return <section className="connection" aria-label={t('agentconnection.page.label')}>
+    <Head title={t('agentconnection.page.title')}>
+      {t('agentconnection.page.lead')}
     </Head>
     {error ? <div className="connection__alert" role="alert">{error}</div> : null}
-    {items.length ? <ul className="connection__list" aria-label="Connected clients">{items.map((connection) => <li className="connection__saved sset-card" key={connection.id}>
+    {items.length ? <ul className="connection__list" aria-label={t('agentconnection.page.list')}>{items.map((connection) => <li className="connection__saved sset-card" key={connection.id}>
       <div className="connection__row">
         {/* The app's one mark, the terminal, as in its row in Settings › AI (F-026 §7): it is not an agent, so no Kreska and no agent colour. */}
         <span className="connection__mark" aria-hidden="true"><Icon name="terminal" size={16} /></span>
         <div className="connection__summary">
           <strong>{connection.name}</strong>
-          <span className="connection__meta">For code on your computer. Same rules as your agents.</span>
+          <span className="connection__meta">{t('agentconnection.row.sub')}</span>
         </div>
       </div>
       <AskMeFirst connectionId={connection.id} initial={connection.mayDo} />
       {confirming === connection.id
-        ? <div className="connection__revoke"><span>Disconnect now? Its access stops at once and what it had waiting is dropped.</span>
-          <Button variant="secondary" size="sm" busy={busy} onClick={() => { void disconnect(connection.id); }}>Disconnect</Button>
-          <Button variant="quiet" size="sm" onClick={() => setConfirming(null)}>Cancel</Button></div>
-        : <Button variant="quiet" size="sm" onClick={() => setConfirming(connection.id)}>Disconnect</Button>}
-    </li>)}</ul> : <p className="connection__help">Nothing is connected yet. Add Flux to the app you use below; it asks you once.</p>}
+        ? <div className="connection__revoke"><span>{t('agentconnection.row.confirm')}</span>
+          <Button variant="secondary" size="sm" busy={busy} onClick={() => { void disconnect(connection.id); }}>{t('agentconnection.row.disconnect')}</Button>
+          <Button variant="quiet" size="sm" onClick={() => setConfirming(null)}>{t('agentconnection.row.cancel')}</Button></div>
+        : <Button variant="quiet" size="sm" onClick={() => setConfirming(connection.id)}>{t('agentconnection.row.disconnect')}</Button>}
+    </li>)}</ul> : <p className="connection__help">{t('agentconnection.page.none')}</p>}
     {ended.length ? <details className="connection__history">
-      <summary>Disconnected ({ended.length})</summary>
-      <p>These can’t sign in again. Connecting the app again makes a new connection; what it did stays where it was.</p>
-      <ul>{ended.map((connection) => <li key={connection.id}><strong>{connection.name}</strong><span>Disconnected</span></li>)}</ul>
+      <summary>{t('agentconnection.page.history', { count: ended.length })}</summary>
+      <p>{t('agentconnection.page.historyNote')}</p>
+      <ul>{ended.map((connection) => <li key={connection.id}><strong>{connection.name}</strong><span>{t('agentconnection.page.disconnected')}</span></li>)}</ul>
     </details> : null}
     <ClientGuide origin={window.location.origin} />
   </section>;
@@ -133,36 +134,36 @@ export function AgentConnectionSettings() {
 
 /** Where an approved request goes (#287): the redirect host, the client_id host and a warning off this computer. */
 function ConsentDestination({ context }: { context: ConsentContext }) {
+  const t = useT('agentconnection');
   const { redirect, clientIdHost } = context;
   return <section className="connection__destination" aria-labelledby="consent-destination">
-    <h2 id="consent-destination">Where access goes</h2>
+    <h2 id="consent-destination">{t('agentconnection.consent.where')}</h2>
     <dl>
-      <div><dt>Sends access to</dt><dd className="connection__host">{redirect.host}</dd></div>
-      <div><dt>Client details from</dt>{clientIdHost
+      <div><dt>{t('agentconnection.consent.sendsTo')}</dt><dd className="connection__host">{redirect.host}</dd></div>
+      <div><dt>{t('agentconnection.consent.details')}</dt>{clientIdHost
         ? <dd className="connection__host">{clientIdHost}</dd>
-        : <dd>Registered on this Flux server</dd>}</div>
+        : <dd>{t('agentconnection.consent.registered')}</dd>}</div>
     </dl>
     {redirect.kind === 'loopback'
-      ? <p>This address is on your own computer, where your agent client runs.{clientIdHost
-        ? <> Access goes to a program on this computer that names itself as the client at <strong>{clientIdHost}</strong>; Flux cannot check that claim.</>
-        : null}</p>
+      ? <p><Rich area="agentconnection" k="agentconnection.consent.loopback" values={{ named: clientIdHost ? 'yes' : 'no', host: clientIdHost ?? '' }} components={[<strong key="host" />]} /></p>
       : <p className="connection__warning" role="note">
         <Icon name="alert" size={16} />
         {redirect.kind === 'app'
-          ? <span><strong>This access goes to an app link.</strong> Flux will hand it to whichever app on this device opens that link. Allow only if you set up this client and trust that app.</span>
-          : <span><strong>This address is not on your computer.</strong> Flux will send access to {redirect.host}, and whoever controls that address can use this connection. Allow only if you set up this client and trust that address.</span>}
+          ? <span><Rich area="agentconnection" k="agentconnection.consent.appLink" components={[<strong key="b" />]} /></span>
+          : <span><Rich area="agentconnection" k="agentconnection.consent.remote" values={{ host: redirect.host }} components={[<strong key="b" />]} /></span>}
       </p>}
   </section>;
 }
 
 export function AgentConsentPage() {
+  const t = useT('agentconnection');
   const { context, oauthQuery } = useLoaderData() as { context: ConsentContext | null; oauthQuery: string };
   if (!context) {
     return (
       <div className="auth__head">
-        <h1 className="auth__title">This sign-in link isn’t complete</h1>
-        <p className="auth__lead">Start the connection again in your agent client.</p>
-        <p><Link className="ui-btn ui-btn--secondary ui-btn--lg" to="/">Go to Home</Link></p>
+        <h1 className="auth__title">{t('agentconnection.consent.incomplete')}</h1>
+        <p className="auth__lead">{t('agentconnection.consent.incompleteLead')}</p>
+        <p><Link className="ui-btn ui-btn--secondary ui-btn--lg" to="/">{t('agentconnection.consent.home')}</Link></p>
       </div>
     );
   }
@@ -174,6 +175,7 @@ export function AgentConsentPage() {
  * Allow makes the client's connection when it has none, with an agent of the person's own behind it; Deny makes nothing.
  */
 function ConsentReview({ context, oauthQuery }: { context: ConsentContext; oauthQuery: string }) {
+  const t = useT('agentconnection');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function decide(accept: boolean) {
@@ -181,23 +183,23 @@ function ConsentReview({ context, oauthQuery }: { context: ConsentContext; oauth
     try { followOAuthRedirect(await decideAgentConsent(accept, oauthQuery)); }
     catch (cause) { setError(describeError(cause)); setBusy(false); }
   }
-  return <section className="connection connection--consent" aria-label="Agent access consent">
-    <Head eyebrow="Agent connection" title={`Connect ${context.clientName} to Flux`}>
-      <strong>{context.clientName}</strong> {context.connectionName
-        ? <>is already connected as <strong>{context.connectionName}</strong>. Allow signs it in again.</>
-        : <>wants to sign in. It will act as you.</>}
+  return <section className="connection connection--consent" aria-label={t('agentconnection.consent.label')}>
+    <Head eyebrow={t('agentconnection.consent.eyebrow')} title={t('agentconnection.consent.title', { name: context.clientName })}>
+      {context.connectionName
+        ? <Rich area="agentconnection" k="agentconnection.consent.again" values={{ name: context.clientName, connection: context.connectionName }} components={[<strong key="a" />, <strong key="b" />]} />
+        : <Rich area="agentconnection" k="agentconnection.consent.wants" values={{ name: context.clientName }} components={[<strong key="a" />]} />}
     </Head>
     {error ? <div className="connection__alert" role="alert">{error}</div> : null}
     <ConsentDestination context={context} />
-    <ul className="connection__scopes" aria-label="What it will be">
-      <li><Icon name="check" size={15} /><span><strong>Acts with your rights</strong><small>It sees and changes only what you can, in the spaces where AI is on, and no more.</small></span></li>
-      <li><Icon name="check" size={15} /><span><strong>Makes changes and tells you, with Undo</strong><small>Turn on Ask me first any time in Settings › AI, and every change waits for your OK.</small></span></li>
-      <li><Icon name="check" size={15} /><span><strong>Deleting and other people’s things wait for your OK</strong><small>Whatever you choose. Only you, here, can approve.</small></span></li>
+    <ul className="connection__scopes" aria-label={t('agentconnection.consent.scopes')}>
+      <li><Icon name="check" size={15} /><span><strong>{t('agentconnection.consent.rightsTitle')}</strong><small>{t('agentconnection.consent.rights')}</small></span></li>
+      <li><Icon name="check" size={15} /><span><strong>{t('agentconnection.consent.undoTitle')}</strong><small>{t('agentconnection.consent.undo')}</small></span></li>
+      <li><Icon name="check" size={15} /><span><strong>{t('agentconnection.consent.waitTitle')}</strong><small>{t('agentconnection.consent.wait')}</small></span></li>
     </ul>
     <div className="connection__footer">
-      <Button variant="primary" size="lg" busy={busy} onClick={() => { void decide(true); }}>Allow</Button>
-      <Button size="lg" disabled={busy} onClick={() => { void decide(false); }}>Deny</Button>
+      <Button variant="primary" size="lg" busy={busy} onClick={() => { void decide(true); }}>{t('agentconnection.consent.allow')}</Button>
+      <Button size="lg" disabled={busy} onClick={() => { void decide(false); }}>{t('agentconnection.consent.deny')}</Button>
     </div>
-    <p className="connection__help">Your external client handles compute; Flux does not receive provider credentials or verify how the client is billed. You can disconnect it any time in Settings › AI.</p>
+    <p className="connection__help">{t('agentconnection.consent.help')}</p>
   </section>;
 }

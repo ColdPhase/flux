@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useEffect, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import type { AgentRuntimeStatus, BackgroundComputeConnection } from '@flux/contracts';
@@ -17,6 +18,7 @@ import { AI_CONNECTED_EVENT } from './connected';
  * person's keys and whether this server runs agents on API keys), so the window offers exactly what it offers there.
  */
 export default function ConnectAiDialog({ onClose }: { onClose: () => void }) {
+  useT('ai'); // the window's and the connections' words are read in this area
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const { workspace } = useShellData();

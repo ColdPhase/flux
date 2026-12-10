@@ -7,7 +7,8 @@ import { refreshAssistantModel } from '../assistant/model';
 import { SettingsBack } from '../app/SettingsBack';
 import { Button, Input } from '../ui';
 import { listBackgroundConnections, revokeBackgroundConnection, updateBackgroundConnection } from './api';
-import { BUDGET_PROBLEM, budgetCents, keyFailure, money } from './AddKeyForm';
+import { budgetCents, budgetProblem, keyFailure, money } from './AddKeyForm';
+import { useT } from '../i18n';
 import { ConnectAiWindow } from './ConnectAiWindow';
 import { GeminiSearchTerms, plainPrice, priceSourceText } from './ConnectionFields';
 import './background.css';
@@ -26,6 +27,7 @@ export function AiConnectionsSettings() {
 }
 
 function AiConnectionsPage({ initial }: { initial: { connections: BackgroundComputeConnection[] } }) {
+  const t = useT('ai');
   const [params, setParams] = useSearchParams();
   const revalidator = useRevalidator();
   const [connections, setConnections] = useState(initial.connections);
@@ -67,12 +69,12 @@ function AiConnectionsPage({ initial }: { initial: { connections: BackgroundComp
   async function changeBudget(target: BackgroundComputeConnection, value: FormDataEntryValue | null) {
     if (busy) return;
     const budget = budgetCents(value);
-    if (budget === null) { setError(BUDGET_PROBLEM); focusAfterRender.current = 'error'; return; }
+    if (budget === null) { setError(budgetProblem()); focusAfterRender.current = 'error'; return; }
     setBusy(true); setError(''); setSaved('');
     try {
       const changed = await updateBackgroundConnection(target.id, { dailyBudgetCents: budget });
       setConnections((current) => current.map((item) => (item.id === changed.id ? changed : item)));
-      announce(`${changed.name}: daily budget ${money(changed.dailyBudgetCents)}.`);
+      announce(t('ai.keys.budgetSaved', { name: changed.name, amount: money(changed.dailyBudgetCents) }));
     } catch (cause) {
       setError(cause instanceof ApiError && cause.code === 'AI_BUDGET_TOO_SMALL' ? `${cause.message}.` : keyFailure(cause));
       focusAfterRender.current = 'error';
@@ -92,7 +94,7 @@ function AiConnectionsPage({ initial }: { initial: { connections: BackgroundComp
     try {
       await revokeBackgroundConnection(target.id);
       setConnections((current) => current.filter((item) => item.id !== target.id));
-      announce('Removed from Flux. What used this key waits until you pick another model; nothing switches by itself.');
+      announce(t('ai.keys.removed'));
     } catch (cause) { setError(keyFailure(cause)); focusAfterRender.current = 'error'; }
     finally { setBusy(false); }
   }
@@ -100,17 +102,17 @@ function AiConnectionsPage({ initial }: { initial: { connections: BackgroundComp
   return <div className="pane-scroll"><div className="pane-in sset-in background-settings">
     <SettingsBack />
     <header className="background-settings__head">
-      <h2>Your API keys</h2>
+      <h2>{t('ai.keys.title')}</h2>
       {/* One short line (v0.2.1 UI audit): each key says its own budget below. */}
-      <p>Only you can see or change your keys.</p>
+      <p>{t('ai.keys.privacy')}</p>
     </header>
     <p ref={statusRef} className="background-settings__saved" tabIndex={-1} role="status">{saved}</p>
     <section className="background-settings__section" aria-labelledby="background-current">
       <div className="background-settings__section-head">
-        <h3 id="background-current">Keys</h3>
-        <Button ref={addRef} icon="plus" disabled={busy} onClick={() => { setAdding(true); setError(''); setSaved(''); }}>Add a key</Button>
+        <h3 id="background-current">{t('ai.keys.section')}</h3>
+        <Button ref={addRef} icon="plus" disabled={busy} onClick={() => { setAdding(true); setError(''); setSaved(''); }}>{t('ai.keys.add')}</Button>
       </div>
-      {connections.length ? null : <p className="background-settings__help">No API key yet. A key from Anthropic, OpenAI or another provider lets your agents answer on its own daily budget.</p>}
+      {connections.length ? null : <p className="background-settings__help">{t('ai.keys.empty')}</p>}
       {error ? <p ref={errorRef} className="background-settings__error" role="alert" tabIndex={-1}>{error}</p> : null}
       <ul className="background-settings__connections">
         {connections.map((item) => <li key={item.id} id={`connection-${item.id}`} className="background-settings__connection" aria-labelledby={`connection-${item.id}-name`}>
@@ -119,37 +121,37 @@ function AiConnectionsPage({ initial }: { initial: { connections: BackgroundComp
           </div>
           <p className="background-settings__usage" data-testid="key-usage">{keyUsageLine(item)}</p>
           <dl className="background-settings__metadata">
-            <div><dt>Provider</dt><dd>{AI_PROVIDERS[item.provider].label}</dd></div>
+            <div><dt>{t('ai.keys.provider')}</dt><dd>{AI_PROVIDERS[item.provider].label}</dd></div>
             {/* The model's one name, as Connect AI said it (the provider's "Claude Sonnet 5.7"; release audit ffcb07c: this page said "Sonnet 5"). */}
-            <div><dt>Model</dt><dd>{item.modelName}</dd></div>
-            {item.baseUrl ? <div><dt>Endpoint</dt><dd>{item.baseUrl}</dd></div> : null}
-            <div><dt>Price</dt><dd>{item.price
-              ? <>{plainPrice(item.price)} · {priceSourceText(item.price, item.provider)}</>
-              : 'Unknown. It cannot be used until a price is known; add the key again with a price.'}</dd></div>
-            <div><dt>Key</dt><dd>Ending {item.keyLastFour}</dd></div>
+            <div><dt>{t('ai.keys.model')}</dt><dd>{item.modelName}</dd></div>
+            {item.baseUrl ? <div><dt>{t('ai.keys.endpoint')}</dt><dd>{item.baseUrl}</dd></div> : null}
+            <div><dt>{t('ai.keys.price')}</dt><dd>{item.price
+              ? t('ai.keys.priceLine', { price: plainPrice(item.price), source: priceSourceText(item.price, item.provider) })
+              : t('ai.keys.priceUnknown')}</dd></div>
+            <div><dt>{t('ai.keys.key')}</dt><dd>{t('ai.keys.ending', { last: item.keyLastFour })}</dd></div>
           </dl>
           {item.provider === 'gemini' ? <GeminiSearchTerms /> : null}
           <form className="background-settings__budget" noValidate onSubmit={(event) => { event.preventDefault(); void changeBudget(item, new FormData(event.currentTarget).get('dailyBudget')); }}>
             {/* The app's own field, not the browser's number box (#1362); a bad amount is said in the line above the keys. */}
-            <Input label="Daily budget (USD)" name="dailyBudget" inputMode="decimal" autoComplete="off" defaultValue={(item.dailyBudgetCents / 100).toFixed(2)}
+            <Input label={t('ai.key.budgetLabel')} name="dailyBudget" inputMode="decimal" autoComplete="off" defaultValue={(item.dailyBudgetCents / 100).toFixed(2)}
               aria-describedby={`connection-${item.id}-budget`} />
-            <Button type="submit" disabled={busy}>Save budget</Button>
+            <Button type="submit" disabled={busy}>{t('ai.keys.saveBudget')}</Button>
           </form>
-          <p id={`connection-${item.id}-budget`} className="background-settings__help">Everything your agents do on this key counts against this budget. At the budget they pause until midnight in {item.timeZone}. The provider’s invoice may differ slightly from Flux’s count.</p>
+          <p id={`connection-${item.id}-budget`} className="background-settings__help">{t('ai.keys.budgetNote', { zone: item.timeZone })}</p>
           <div className="background-settings__actions">
             {removing === item.id ? (
-              <div className="background-settings__confirm" role="group" aria-label={`Remove ${item.name}, key ending ${item.keyLastFour}`}
+              <div className="background-settings__confirm" role="group" aria-label={t('ai.keys.removeLabel', { name: item.name, last: item.keyLastFour })}
                 onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); keepKey(item.id); } }}>
-                <p>Remove this key? It stops what uses it at once and can’t be restored.</p>
+                <p>{t('ai.keys.removeAsk')}</p>
                 <div className="background-settings__actions">
-                  <Button variant="danger" size="sm" busy={busy} onClick={() => { setRemoving(null); void disconnect(item); }}>Remove key</Button>
-                  <Button variant="secondary" size="sm" autoFocus disabled={busy} onClick={() => keepKey(item.id)}>Keep it</Button>
+                  <Button variant="danger" size="sm" busy={busy} onClick={() => { setRemoving(null); void disconnect(item); }}>{t('ai.keys.removeKey')}</Button>
+                  <Button variant="secondary" size="sm" autoFocus disabled={busy} onClick={() => keepKey(item.id)}>{t('ai.keys.keepIt')}</Button>
                 </div>
               </div>
             ) : <Button id={`remove-${item.id}`} variant="quiet" size="sm" className="background-settings__remove" disabled={busy} onClick={() => setRemoving(item.id)}
-              aria-label={`Remove ${item.name}, key ending ${item.keyLastFour}`}>Remove</Button>}
+              aria-label={t('ai.keys.removeLabel', { name: item.name, last: item.keyLastFour })}>{t('ai.keys.remove')}</Button>}
           </div>
-          <p className="background-settings__help">Removing deletes this key from Flux. Revoke it at {item.provider === 'openai_compatible' ? 'your endpoint' : AI_PROVIDERS[item.provider].label} too if it should stop working outside Flux.</p>
+          <p className="background-settings__help">{t('ai.keys.removeNote', { own: item.provider === 'openai_compatible' ? 'yes' : 'no', provider: AI_PROVIDERS[item.provider].label })}</p>
         </li>)}
       </ul>
     </section>
@@ -159,7 +161,7 @@ function AiConnectionsPage({ initial }: { initial: { connections: BackgroundComp
         // The first key gives a person their Assistant on the server: the shell's agents and the models are read again, so Back to AI is not stale (#959).
         void revalidator.revalidate(); void refreshAssistantModel();
         closeWindow();
-        announce(added ? `Key saved with a daily budget of ${money(added.dailyBudgetCents)}.` : 'Key saved.');
+        announce(added ? t('ai.keys.saved', { amount: money(added.dailyBudgetCents) }) : t('ai.keys.savedPlain'));
       }} /> : null}
   </div></div>;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { StreamRunText } from '@flux/contracts';
 import { onRunText } from '../api/stream';
 import { useMediaQuery } from '../ui/motion';
+import { t } from '../i18n';
 
 // The asker's live view of their own run (#1248): the words the agent writes, as the live stream brings them, and the Flux tool it uses
 // now. Kept per run for this tab only, never stored; the run's answer replaces them when it is done. A piece that comes after a missed one
@@ -87,13 +88,13 @@ export function useReducedMotion(): boolean {
 /** The working line's words for the Flux tool the agent uses now (#1248). */
 export function stepWords(tool: string | null): string | null {
   if (!tool) return null;
-  if (/conversation|task_discussion|changes_since|orientation/.test(tool)) return 'Reading the conversation…';
-  if (/read_web/.test(tool)) return 'Reading a web page…';
-  if (/search/.test(tool)) return 'Searching…';
-  if (/^flux_(list|get)_work/.test(tool)) return 'Looking at the tasks…';
-  if (/^flux_(list|get)_doc/.test(tool)) return 'Reading the Wiki…';
-  if (/^flux_(list|get)_decision/.test(tool)) return 'Looking at the decisions…';
-  if (/^flux_(list|read)_material/.test(tool)) return 'Reading the files…';
-  if (/^flux_(list|get)_/.test(tool)) return 'Reading…';
-  return 'Making a change…';
+  if (/conversation|task_discussion|changes_since|orientation/.test(tool)) return t('assistant.step.conversation');
+  if (/read_web/.test(tool)) return t('assistant.step.web');
+  if (/search/.test(tool)) return t('assistant.step.search');
+  if (/^flux_(list|get)_work/.test(tool)) return t('assistant.step.tasks');
+  if (/^flux_(list|get)_doc/.test(tool)) return t('assistant.step.wiki');
+  if (/^flux_(list|get)_decision/.test(tool)) return t('assistant.step.decisions');
+  if (/^flux_(list|read)_material/.test(tool)) return t('assistant.step.files');
+  if (/^flux_(list|get)_/.test(tool)) return t('assistant.step.reading');
+  return t('assistant.step.change');
 }

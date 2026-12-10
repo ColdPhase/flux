@@ -25,17 +25,19 @@ import { useAgentSchedules, type AgentSchedulesState } from './useAgentSchedules
 import '../dm/dm.css';
 import './my-agents.css';
 import { touchFirst } from '../ui/focusField';
+import { Rich, useT } from '../i18n';
 
 /**
  * An agent as a private conversation in Messages (F-036 AG-4, #857, #842; mockup AgentReports): its header, the line that only its owner
  * talks to it, what was said, and the box to say more. Each message is a run of the agent: the answer arrives here and nowhere else.
  */
 export function AgentConversation() {
+  const t = useT('myagents');
   const { agentId = '' } = useParams();
   const { agents } = useShellData();
   const agent = agents.find((item) => item.id === agentId);
   if (!agent) {
-    return <NotAvailable title="This agent isn’t here" back={{ to: '/dm', label: 'Back to Messages' }} />;
+    return <NotAvailable title={t('myagents.common.missing')} back={{ to: '/dm', label: t('myagents.chat.back') }} />;
   }
   return <AgentChatPane key={agent.id} agent={agent} />;
 }
@@ -51,6 +53,7 @@ function useChatLookups() {
 
 /** One turn: what the owner said, then what the agent is doing or answered. */
 function Turn({ run, agent, chat, schedules, first, newDay }: { run: AssistantRun; agent: MyAgent; chat: AgentChat; schedules: AgentSchedulesState; first: boolean; newDay: boolean }) {
+  const t = useT('myagents');
   const lookups = useChatLookups();
   const [busy, setBusy] = useState('');
   const [failed, setFailed] = useState('');
@@ -95,16 +98,16 @@ function Turn({ run, agent, chat, schedules, first, newDay }: { run: AssistantRu
             {run.answer && run.pictures?.length ? <MessageFiles files={run.pictures} context={{ author: agent.name }} /> : null}
             {run.answer ? <MessageBubble><div className="dm-msg__body agc__answer"><AnswerBody answer={run.answer} lookups={lookups} /></div></MessageBubble>
               : writing ? <MessageBubble><div className="dm-msg__body agc__answer" data-writing-run={run.id} aria-busy="true"><WritingWords words={shownWords(live.text, reduced)} reduced={reduced} people={lookups.people} /></div></MessageBubble>
-                : <div className="dm-msg__body agc__state" data-run-status={run.status}>{working ? step ?? workingText(run) : ended ?? 'Nothing to say.'}</div>}
+                : <div className="dm-msg__body agc__state" data-run-status={run.status}>{working ? step ?? workingText(run) : ended ?? t('myagents.chat.nothing')}</div>}
             {prepared ? <ReadySchedule job={prepared} state={schedules} agent={agent} /> : null}
-            {run.answer?.truncated ? <p className="assistant-answer__truncated"><Icon name="alert" size={13} />Stopped at the length limit, so this answer is incomplete.</p> : null}
-            {run.answer && run.status === 'stopped' ? <p className="assistant-answer__truncated" data-stopped-answer=""><Icon name="alert" size={13} />Stopped by you, so this answer is incomplete.</p> : null}
+            {run.answer?.truncated ? <p className="assistant-answer__truncated"><Icon name="alert" size={13} />{t('myagents.chat.truncated')}</p> : null}
+            {run.answer && run.status === 'stopped' ? <p className="assistant-answer__truncated" data-stopped-answer=""><Icon name="alert" size={13} />{t('myagents.chat.stoppedByYou')}</p> : null}
             {run.answer ? <AnswerTools answer={run.answer} onRetry={() => chat.retry(run)} /> : null}
             <div className="agc__actions">
-              {working && !run.stopRequested ? <Button variant="outline" icon="stop" busy={busy === 'stop'} onClick={() => void act('stop', () => chat.stop(run))}>Stop</Button> : null}
-              {!working && !run.answer && canRetry(run) ? <Button variant="quiet" busy={busy === 'retry'} onClick={() => void act('retry', () => chat.retry(run))}>Try again</Button> : null}
-              {!working && run.endReason === 'sign_in_again' ? <Link className="ui-btn ui-btn--quiet" to="/settings/agents">Sign in</Link> : null}
-              {!working && run.endReason === 'model_unavailable' ? <Link className="ui-btn ui-btn--quiet" to={`/settings/agents/${agent.id}`}>Choose a model</Link> : null}
+              {working && !run.stopRequested ? <Button variant="outline" icon="stop" busy={busy === 'stop'} onClick={() => void act('stop', () => chat.stop(run))}>{t('myagents.chat.stop')}</Button> : null}
+              {!working && !run.answer && canRetry(run) ? <Button variant="quiet" busy={busy === 'retry'} onClick={() => void act('retry', () => chat.retry(run))}>{t('myagents.common.tryAgain')}</Button> : null}
+              {!working && run.endReason === 'sign_in_again' ? <Link className="ui-btn ui-btn--quiet" to="/settings/agents">{t('myagents.common.signIn')}</Link> : null}
+              {!working && run.endReason === 'model_unavailable' ? <Link className="ui-btn ui-btn--quiet" to={`/settings/agents/${agent.id}`}>{t('myagents.common.chooseModel')}</Link> : null}
               {!working ? <time className="agc__time" dateTime={run.completedAt ?? run.createdAt}>{clock(run.completedAt ?? run.createdAt)}</time> : null}
             </div>
             {failed ? <p className="assistant-answer__error" role="alert">{failed}</p> : null}
@@ -122,6 +125,7 @@ function Turn({ run, agent, chat, schedules, first, newDay }: { run: AssistantRu
  * with the schedule's name and times after its own. A firing that gave no result says why in a muted line (C-53), with the way to fix a sign-out.
  */
 function ScheduleLine({ line, schedule, agent, newDay }: { line: AgentChatMessage; schedule: NonNullable<AgentChatMessage['schedule']>; agent: MyAgent; newDay: boolean }) {
+  const t = useT('myagents');
   const lookups = useChatLookups();
   const actions: AgentChatActionOptions = { kind: 'agent', messageId: line.id, body: line.body, writable: true };
   const touch = useTouchActions(actions);
@@ -137,7 +141,7 @@ function ScheduleLine({ line, schedule, agent, newDay }: { line: AgentChatMessag
             <div className="agc__line agc__line--failed">
               <Icon name="alert" size={13} />
               <span>{line.body}</span>
-              {/^Sign in to /.test(line.body) ? <Link className="ui-btn ui-btn--quiet ui-btn--sm" to="/settings/agents">Sign in</Link> : null}
+              {/^Sign in to /.test(line.body) ? <Link className="ui-btn ui-btn--quiet ui-btn--sm" to="/settings/agents">{t('myagents.common.signIn')}</Link> : null}
             </div>
           ) : <><PinnedLine messageId={line.id} /><MessageBubble><div className="dm-msg__body agc__answer"><AnswerBody answer={{ body: line.body, sources: [] }} lookups={lookups} /></div></MessageBubble></>}
           <MessageActions {...actions} />{touch.dots}
@@ -159,6 +163,7 @@ function Line({ line, agent, newDay, onChanged }: { line: AgentChatMessage; agen
  * discussion (#856); once nothing stands the line is struck through and says "Undone by you".
  */
 function ReportLine({ line, agent, newDay, onChanged }: { line: AgentChatMessage; agent: MyAgent; newDay: boolean; onChanged: () => void }) {
+  const t = useT('myagents');
   const lookups = useChatLookups();
   const [undoing, setUndoing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -174,7 +179,7 @@ function ReportLine({ line, agent, newDay, onChanged }: { line: AgentChatMessage
     } catch { setFailed(true); } finally { setUndoing(false); }
   };
   const total = line.changes + line.undone;
-  const count = total ? ` · ${total} ${total === 1 ? 'change' : 'changes'}` : '';
+  const count = total ? t('myagents.chat.changes', { count: total }) : '';
   const undone = total > 0 && line.changes === 0;
   const actions: AgentChatActionOptions = { kind: 'agent', messageId: line.id, body: line.words ?? line.body, writable: true };
   const touch = useTouchActions(actions);
@@ -198,11 +203,11 @@ function ReportLine({ line, agent, newDay, onChanged }: { line: AgentChatMessage
           ) : null}
           <div className="agc__line">
             <Icon name="check" size={13} />
-            <span>{undone ? <><s>{line.body}{count}</s> · <b>Undone by you</b></> : <>{line.body}{count}</>}</span>
-            {line.changes > 0 ? <Button variant="quiet" size="sm" busy={undoing} onClick={() => void undo()}>Undo</Button> : null}
+            <span>{undone ? <><s>{line.body}{count}</s> · <b>{t('myagents.chat.undone')}</b></> : <>{line.body}{count}</>}</span>
+            {line.changes > 0 ? <Button variant="quiet" size="sm" busy={undoing} onClick={() => void undo()}>{t('myagents.chat.undo')}</Button> : null}
           </div>
           {note ? <p className="agc__line-note" role="status">{note}</p> : null}
-          {failed ? <p className="agc__line-note" role="alert">Could not undo. Try again.</p> : null}
+          {failed ? <p className="agc__line-note" role="alert">{t('myagents.chat.undoFailed')}</p> : null}
           <MessageActions {...actions} />{touch.dots}
         </div>
       </div>
@@ -212,6 +217,7 @@ function ReportLine({ line, agent, newDay, onChanged }: { line: AgentChatMessage
 }
 
 function AgentChatPane({ agent }: { agent: MyAgent }) {
+  const t = useT('myagents');
   const touch = useMediaQuery(MEDIA.touch);
   // On the phone the shell's title row is the chat's header (Back, its face, its name and "Your agent · only you talk to it", #1356): the
   // lock line below would say the same again.
@@ -342,11 +348,11 @@ function AgentChatPane({ agent }: { agent: MyAgent }) {
       <div className="convo-stream">
       <div className="dm__feed" ref={attachFeed}>
         <div className="dm__in agc" ref={column}>
-          {phone ? null : <p className="agc__note"><Icon name="lock" size={13} />Only you talk to {agent.name}. Reports of its work arrive here.</p>}
-          {chat.runs === null ? (chat.failed ? <p className="agc__empty" role="alert">This chat couldn’t be loaded. <button type="button" className="ui-link" onClick={chat.refresh}>Try again</button></p> : null)
+          {phone ? null : <p className="agc__note"><Icon name="lock" size={13} />{t('myagents.chat.note', { name: agent.name })}</p>}
+          {chat.runs === null ? (chat.failed ? <p className="agc__empty" role="alert"><Rich area="myagents" k="myagents.chat.failed" components={[<button key="retry" type="button" className="ui-link" onClick={chat.refresh} />]} /></p> : null)
             : entries.length ? (<>
-              {chat.incomplete ? <p className="agc__empty" role="alert">Some of this chat couldn’t be loaded. <button type="button" className="ui-link" onClick={chat.refresh}>Try again</button></p> : null}
-              <ol className="dm__list" aria-label={`Your chat with ${agent.name}`}>
+              {chat.incomplete ? <p className="agc__empty" role="alert"><Rich area="myagents" k="myagents.chat.incomplete" components={[<button key="retry" type="button" className="ui-link" onClick={chat.refresh} />]} /></p> : null}
+              <ol className="dm__list" aria-label={t('myagents.chat.list', { name: agent.name })}>
                 {entries.flatMap((entry, index) => {
                   const previous = entries[index - 1];
                   const newDay = !previous || day(previous.at) !== day(entry.at);
@@ -356,8 +362,8 @@ function AgentChatPane({ agent }: { agent: MyAgent }) {
                   return entry.key === newFrom ? [<UnreadDivider key="unread" day={newDay ? day(entry.at) : null} />, item] : item;
                 })}
               </ol>
-            </>) : chat.incomplete ? <p className="agc__empty" role="alert">This chat couldn’t be loaded. <button type="button" className="ui-link" onClick={chat.refresh}>Try again</button></p>
-              : <p className="agc__empty">Nothing here yet. Say what you want {agent.name} to do, or ask it something.</p>}
+            </>) : chat.incomplete ? <p className="agc__empty" role="alert"><Rich area="myagents" k="myagents.chat.failed" components={[<button key="retry" type="button" className="ui-link" onClick={chat.refresh} />]} /></p>
+              : <p className="agc__empty">{t('myagents.chat.empty', { name: agent.name })}</p>}
         </div>
       </div>
       <NewBelow count={newBelow.count} onClick={newBelow.toEnd} />
@@ -366,9 +372,9 @@ function AgentChatPane({ agent }: { agent: MyAgent }) {
         <div className="composer__in">
           <ConnectionLine />
           <ComposerFiles state={composer} attach="none" disabled={sending} />
-          <ComposerBox id="agent-composer" label={`Message ${agent.name}`} fieldRef={field} value={draft} placeholder={[`Message ${agent.name}`, 'Message']}
+          <ComposerBox id="agent-composer" label={t('myagents.chat.placeholder', { name: agent.name })} fieldRef={field} value={draft} placeholder={[t('myagents.chat.placeholder', { name: agent.name }), t('myagents.chat.placeholderShort')]}
             onChange={(value) => { setDraft(value); setError(''); }} onKeyDown={onKey} disabled={sending} boxDisabled={sending} attach={composer} attachDisabled={sending}
-            sendLabel={`Send to ${agent.name}`} sendDisabled={!ready || sending} onSend={() => void send()} />
+            sendLabel={t('myagents.chat.send', { name: agent.name })} sendDisabled={!ready || sending} onSend={() => void send()} />
           {state.kind === 'blocked' && chat.status ? <p className="composer__audience" role="status"><Icon name="alert" size={13} /><span>{state.note}</span></p> : null}
           {error ? <p className="dm__error" role="alert"><Icon name="alert" size={13} />{error}</p> : null}
         </div>
