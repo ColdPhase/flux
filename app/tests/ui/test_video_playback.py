@@ -292,7 +292,7 @@ class VideoPlayback(unittest.TestCase):
         self.assertLess(items.index("Copy link"), items.index("Download"))
         with page.expect_download() as download:
             menu.get_by_role("menuitem", name="Download").click()
-        self.assertEqual(download.value.suggested_filename, "Garden walk.webm")
+        self.assertEqual(download.value.suggested_filename.replace("_", " "), "Garden walk.webm")  # WebKit writes spaces as underscores
         self.assertEqual(Path(download.value.path()).read_bytes(), WEBM)
 
     def test_a_video_the_browser_cannot_play_says_so_on_its_frame_and_keeps_download_in_the_menu(self) -> None:
@@ -309,7 +309,7 @@ class VideoPlayback(unittest.TestCase):
         # The download itself is the whole file, as sent.
         with page.expect_download() as download:
             menu.get_by_role("menuitem", name="Download").click()
-        self.assertEqual(download.value.suggested_filename, "Odd codec.mov")
+        self.assertEqual(download.value.suggested_filename.replace("_", " "), "Odd codec.mov")  # WebKit writes spaces as underscores
         self.assertEqual(Path(download.value.path()).read_bytes(), ODD_CODEC)
 
     def test_a_video_being_prepared_or_failed_says_so_and_does_not_play(self) -> None:
@@ -329,7 +329,7 @@ class VideoPlayback(unittest.TestCase):
         # A failed video still downloads: from the message's ⋯ menu.
         with page.expect_download() as download:
             self.menu(page, "mov").get_by_role("menuitem", name="Download").click()
-        self.assertEqual(download.value.suggested_filename, "Compost heap.mov")
+        self.assertEqual(download.value.suggested_filename.replace("_", " "), "Compost heap.mov")  # WebKit writes spaces as underscores
 
     def test_an_mp4_and_a_mov_play_where_the_browser_has_the_codec_and_say_so_where_it_does_not(self) -> None:
         page = self.page()
