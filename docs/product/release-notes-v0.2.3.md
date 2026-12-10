@@ -111,8 +111,8 @@ Everything else of this release changes no stored data: the toolbar's filters, t
   Person, Due, Label or Priority. The choices are in the address, so a link and Back keep them; "5 of 14 tasks" and Clear filters show when any is on,
   and a phone has one Filter sheet. A task with two owners is under each when grouped by Person.
 - **Agents do the same as people** ([#1756](https://github.com/ColdPhase/flux/issues/1756)). `flux_place_task` puts a task in a column before, after or at the edge of another, and `flux_list_work`
-  reads a column in the Tasks tab's order and filters by mine, priority, labels, owners and due day, with the toolbar's rules. Under *Ask me first* an
-  agent's move of another person's task waits for its owner's OK.
+  reads a column in the Tasks tab's order and filters by mine, priority, labels, owners and due day, with the toolbar's rules. An agent's move
+  of another person's task always waits for the OK of the agent's owner.
 - **A task has several owners** ([#1669](https://github.com/ColdPhase/flux/issues/1669), [C-76](decisions.md)): everyone who is to do it, people or agents, with the same rights and notices. Two read
   "Ada (you) and Kai".
 - **A task's description is Markdown you edit in place**, up to 20,000 characters, a change of it is a line in the task's history, and people add subtasks
