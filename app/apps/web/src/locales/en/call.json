@@ -32,6 +32,7 @@
   "call.camera": "Camera",
   "call.camera.bgBlur": "Blur",
   "call.camera.bgNone": "None",
+  "call.camera.bgPrefix": "Background: ",
   "call.camera.bgSand": "Sand",
   "call.camera.bgSlate": "Slate",
   "call.camera.chosen": "Chosen camera",

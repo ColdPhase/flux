@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useT, type T } from '../i18n';
 import { Avatar, Button, Icon, IconButton, MEDIA, Sheet, Spinner, useMediaQuery } from '../ui';
 import { Option, Select } from '../ui/Select';
@@ -186,7 +186,7 @@ function Parts({ live, request, phone, join }: { live: LiveValue; request: Previ
         <div className="lv-prev__row">
           <span className="lv-prev__icon" aria-hidden="true"><Icon name="image" size={16} /></span>
           {cameraSnap?.canBackground === false ? <span className="lv-prev__plain">{t('call.camera.noBackground')}</span> : (
-            <Select aria-label={t('call.background')} className="lv-prev__select lv-prev__bg" value={bg} onChange={(id) => void live.camera?.setBackground(id as typeof bg)}>
+            <Select aria-label={t('call.background')} className="lv-prev__select lv-prev__bg" style={{ '--lv-bg-prefix': JSON.stringify(t('call.camera.bgPrefix')) } as CSSProperties} value={bg} onChange={(id) => void live.camera?.setBackground(id as typeof bg)}>
               {BACKGROUNDS.map((item) => <Option key={item.id} value={item.id}>{t(item.key)}</Option>)}
             </Select>
           )}
