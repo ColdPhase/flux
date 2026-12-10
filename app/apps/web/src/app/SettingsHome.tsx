@@ -7,7 +7,7 @@ import { listAgentConnections } from '../agent-connection/api';
 import { getAssistantStatus } from '../assistant/api';
 import { listBackgroundConnections } from '../ai/api';
 import { getPreferences } from '../notifications/api';
-import { notificationSummary } from '../notifications/levels';
+import { notificationSummary } from '../notifications/levelWords';
 import { guestAiLine, serverAiOffLine } from '../assistant/format';
 import { AgentsList } from '../my-agents/AgentsList';
 import { Avatar, Button, Icon, Kreska, MEDIA, Spinner, useMediaQuery } from '../ui';
@@ -236,15 +236,16 @@ export function SettingsAppearance() {
 function PhoneSettings() {
   const t = useT('shell');
   const tSettings = useT('settings');
+  const tNotifications = useT('notifications');
   const shell = useShellData();
   const { me, workspace, agents } = shell;
   const gone = goneFrom(shell);
   const theme = useTheme();
   // What the person hears about, said as it is now: quiet hours are named only while they are on (#1424). Until it is read the line keeps its height.
-  const [heard, setHeard] = useState<string | null>(null);
+  const [heard, setHeard] = useState<Awaited<ReturnType<typeof getPreferences>> | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    getPreferences(controller.signal).then((prefs) => setHeard(notificationSummary(prefs)), () => undefined);
+    getPreferences(controller.signal).then(setHeard, () => undefined);
     return () => controller.abort();
   }, []);
   return (
@@ -258,7 +259,7 @@ function PhoneSettings() {
         </Link>
         <ul className="sset-card sset-gap">
           <LinkRow to="/settings/appearance" icon={<Icon name="sun" size={16} />} title={t('shell.settings.appearance')} detail={tSettings(THEME_LABEL[theme])} />
-          {gone ? null : <LinkRow to="/settings/notifications" icon={<Icon name="bell" size={16} />} title={t('shell.settings.notifications')} detail={heard ?? '\u00a0'} />}
+          {gone ? null : <LinkRow to="/settings/notifications" icon={<Icon name="bell" size={16} />} title={t('shell.settings.notifications')} detail={heard ? notificationSummary(tNotifications, heard) : '\u00a0'} />}
           {isGuest(workspace) || gone ? null : <LinkRow to="/settings/agents" icon={<Icon name="spark" size={16} />} title={t('shell.settings.ai')} detail={agents.length ? tSettings('settings.ai.agents', { count: agents.length }) : undefined} />}
           <LinkRow to="/settings/company" icon={<Icon name="people" size={16} />} title={t('shell.settings.company')}
             detail={workspace ? tSettings('settings.company.peopleNamed', { name: workspace.name }) : gone ? tSettings('settings.company.noLongerIn', { company: gone }) : tSettings('settings.company.people')} />

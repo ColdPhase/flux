@@ -2,10 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NOTIFICATION_LEVELS, NOTIFICATION_REASONS } from '@flux/contracts';
 import { channelsOf } from '@flux/core';
-import { LEVEL_REASONS, LEVELS, REASON_WORDS } from '../../apps/web/src/notifications/levels.js';
+import { LEVEL_REASONS, REASON_KEY } from '../../apps/web/src/notifications/levels.js';
+import { inEnglish } from './support/say-words.js';
 
 // Settings › Notifications › Tell me about (#1173): the line under each level names what reaches the person at that level by push and
-// email, no more and no less. The rules are core's (`channelsOf`); the words are the settings page's.
+// email, no more and no less. The rules are core's (`channelsOf`); the words are the `notifications.reason.*` and `notifications.level.*`
+// messages (`levelWords.ts` joins them as the language joins a list, which a node test cannot load: it joins them the English way).
+const REASON_WORDS = Object.fromEntries(NOTIFICATION_REASONS.map((reason) => [reason, inEnglish({ key: REASON_KEY[reason] })])) as Record<(typeof NOTIFICATION_REASONS)[number], string>;
+const list = (reasons: readonly (typeof NOTIFICATION_REASONS)[number][]) => {
+  const words = reasons.map((reason) => REASON_WORDS[reason]);
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+};
+const needsYouLine = list(LEVEL_REASONS.needsYou).replace(/^./, (letter) => letter.toUpperCase());
+const LEVELS = [
+  { id: 'needsYou', detail: needsYouLine },
+  { id: 'everything', detail: inEnglish({ key: 'notifications.level.also', values: { list: list(LEVEL_REASONS.everything.filter((reason) => !LEVEL_REASONS.needsYou.includes(reason))) } }) },
+  { id: 'nothing', detail: inEnglish({ key: 'notifications.level.nothingLine' }) },
+];
 
 const sent = (level: (typeof NOTIFICATION_LEVELS)[number]) => NOTIFICATION_REASONS.filter((reason) => channelsOf({ level, emailMe: true })[reason].push);
 

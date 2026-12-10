@@ -2,7 +2,7 @@ import { createLocalVideoTrack, type LocalVideoTrack, type VideoResolution } fro
 import type { DeviceChoice } from './audio-prefs.js';
 import { say, type Say } from '../i18n/say.js';
 import {
-  backgroundWord, median, missingCameraNote, readCamera, simdSupported, slowPercentile, tooSlow, SLOW_WARMUP, writeCamera,
+  median, missingCameraNote, readCamera, simdSupported, slowPercentile, tooSlow, SLOW_WARMUP, writeCamera,
   type Background, type CameraPrefs,
 } from './camera-prefs.js';
 
@@ -309,12 +309,12 @@ export class CameraControl {
   }
 
   /** The measured cost of the background on this device, for the call's diagnostics; null while none is running. */
-  diagnostics(): { background: string; median: number; p95: number } | null {
+  diagnostics(): { background: Background; median: number; p95: number } | null {
     for (const entry of this.tracks.values()) {
       if (!entry) continue;
       const mid = median(entry.times);
       const top = slowPercentile(entry.times) ?? mid;
-      if (mid !== null && top !== null) return { background: backgroundWord(this.prefs.background), median: mid, p95: top };
+      if (mid !== null && top !== null) return { background: this.prefs.background, median: mid, p95: top };
     }
     return null;
   }

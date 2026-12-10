@@ -111,6 +111,7 @@
   "notifications.level.needsYou": "Only what needs me",
   "notifications.level.nothing": "Nothing",
   "notifications.level.nothingLine": "No push or email. Everything still waits in the Inbox",
+  "notifications.level.summaryQuiet": "{level} · quiet {start}–{end}",
   "notifications.moment.at": "{day} at {time}",
   "notifications.moment.today": "today",
   "notifications.moment.tomorrow": "tomorrow",

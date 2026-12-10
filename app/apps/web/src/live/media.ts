@@ -9,7 +9,7 @@ import { installIceServerNormalizer } from './ice-servers.js';
 import { CallAudio } from './call-audio.js';
 import { CAMERA_CAPTURE, CameraControl } from './camera.js';
 import { PreviewSession } from './preview.js';
-import { measurement as fmt, receiverReport, TrackDiagnostics } from './diagnostics.js';
+import { measurement as fmt, receiverReport, TrackDiagnostics, type Part } from './diagnostics.js';
 import { LINK_TICK_MS, LinkMeter, readLinkReport, type LinkReading } from './link-quality.js';
 
 /**
@@ -150,10 +150,10 @@ export interface MediaSnapshot {
 }
 
 export interface DiagnosticRow {
-  who: string;
-  what: string;
-  values: string[];
-  warning: string | null;
+  who: Part;
+  what: Part;
+  values: Part[];
+  warning: Part | null;
 }
 
 const IDLE_DEVICES: Record<DeviceKind, DeviceStatus> = {
@@ -629,7 +629,7 @@ export class LiveMediaConnection {
     const now = performance.now();
     const version = this.trackDiagnostics.version;
     const keys = new Set<string>();
-    rows.push({ who: 'Connection', what: this.connection === 'connected' ? 'Connected' : this.connection, values: [`${this.snapshot.people.length || 1} ${this.snapshot.people.length === 1 ? 'person' : 'people'} in the room`], warning: this.connection === 'reconnecting' ? 'Reconnecting to the call' : null });
+    rows.push({ who: say('live.diag.connection'), what: say('live.diag.state', { state: this.connection }), values: [say('live.diag.inRoom', { count: this.snapshot.people.length || 1 })], warning: this.connection === 'reconnecting' ? say('live.diag.reconnecting') : null });
     const local = this.room.localParticipant;
     for (const publication of local.trackPublications.values()) {
       keys.add(`out:${publication.trackSid}`);
@@ -640,23 +640,23 @@ export class LiveMediaConnection {
         const key = `out:${publication.trackSid}`;
         const kbps = this.trackDiagnostics.sender(key, stats?.bytesSent, now);
         rows.push({
-          who: 'You', what: publication.source === Track.Source.ScreenShare ? 'Sending screen' : 'Sending camera',
-          values: [stats ? `${stats.frameWidth}×${stats.frameHeight}` : '– ×–', fmt(stats?.framesPerSecond, 'fps'), fmt(kbps, 'kbit/s'), fmt(stats?.roundTripTime !== undefined ? stats.roundTripTime * 1000 : null, 'ms RTT')],
-          warning: stats?.qualityLimitationReason && stats.qualityLimitationReason !== 'none' ? `Limited by ${stats.qualityLimitationReason}` : null,
+          who: say('live.diag.you'), what: say(publication.source === Track.Source.ScreenShare ? 'live.diag.sendingScreen' : 'live.diag.sendingCamera'),
+          values: [stats ? `${stats.frameWidth}×${stats.frameHeight}` : '– ×–', fmt(stats?.framesPerSecond, 'live.diag.fps'), fmt(kbps, 'live.diag.kbit'), fmt(stats?.roundTripTime !== undefined ? stats.roundTripTime * 1000 : null, 'live.diag.rtt')],
+          warning: stats?.qualityLimitationReason && stats.qualityLimitationReason !== 'none' ? say('live.diag.limited', { reason: stats.qualityLimitationReason }) : null,
         });
       } else if (track instanceof LocalAudioTrack) {
         const stats = await track.getSenderStats().catch(() => undefined);
         if (version !== this.trackDiagnostics.version) return [];
         const kbps = this.trackDiagnostics.sender(`out:${publication.trackSid}`, stats?.bytesSent, now);
-        rows.push({ who: 'You', what: publication.isMuted ? 'Microphone muted' : 'Sending voice', values: [fmt(kbps, 'kbit/s'), fmt(stats?.roundTripTime !== undefined ? stats.roundTripTime * 1000 : null, 'ms RTT'), fmt(stats?.packetsLost, 'lost total')], warning: null });
+        rows.push({ who: say('live.diag.you'), what: say(publication.isMuted ? 'live.diag.micMuted' : 'live.diag.sendingVoice'), values: [fmt(kbps, 'live.diag.kbit'), fmt(stats?.roundTripTime !== undefined ? stats.roundTripTime * 1000 : null, 'live.diag.rtt'), fmt(stats?.packetsLost, 'live.diag.lostTotal')], warning: null });
       }
     }
     const background = this.camera.diagnostics();
-    if (background) rows.push({ who: 'You', what: `Background: ${background.background}`, values: [`${fmt(background.median, 'ms a frame')} · ${fmt(background.p95, 'ms slowest 5 %')}`], warning: this.camera.getSnapshot().slow ? 'Too slow for 15 frames a second' : null });
+    if (background) rows.push({ who: say('live.diag.you'), what: say('live.diag.background', { background: background.background }), values: [fmt(background.median, 'live.diag.frame'), fmt(background.p95, 'live.diag.slowest')], warning: this.camera.getSnapshot().slow ? say('live.diag.tooSlow') : null });
     for (const participant of this.room.remoteParticipants.values()) {
       const userId = userIdOf(participant.identity);
       // Your own other tab or device is you, not an unknown participant.
-      const who = !userId ? 'Unknown participant' : userId === userIdOf(local.identity) ? 'You (another device)' : names(userId);
+      const who: Part = !userId ? say('live.diag.unknown') : userId === userIdOf(local.identity) ? say('live.diag.youOther') : names(userId);
       for (const publication of participant.trackPublications.values()) {
         keys.add(`in:${publication.trackSid}`);
         const track = publication.track;
@@ -666,7 +666,7 @@ export class LiveMediaConnection {
           const stats = receiverReport(raw, 'video', track.mediaStreamTrack.id);
           const measured = this.trackDiagnostics.receiver(`in:${publication.trackSid}`, 'video', stats?.record, now,
             !publication.isMuted && track.streamState !== 'paused', stats?.codec);
-          rows.push({ who, what: publication.source === Track.Source.ScreenShare ? 'Screen' : 'Camera',
+          rows.push({ who, what: say(publication.source === Track.Source.ScreenShare ? 'live.diag.screen' : 'live.diag.camera'),
             values: measured.values, warning: measured.warning });
         } else if (track instanceof RemoteAudioTrack) {
           const raw = await track.getRTCStatsReport().catch(() => undefined);
@@ -674,12 +674,12 @@ export class LiveMediaConnection {
           const stats = receiverReport(raw, 'audio', track.mediaStreamTrack.id);
           const measured = this.trackDiagnostics.receiver(`in:${publication.trackSid}`, 'audio', stats?.record, now,
             this.hearing && !publication.isMuted, undefined, stats?.concealmentEvents);
-          const what = publication.source === Track.Source.ScreenShareAudio ? 'Screen sound' : 'Voice';
-          rows.push({ who, what: this.hearing ? what : `${what} (paused while quiet)`,
+          const sound = publication.source === Track.Source.ScreenShareAudio;
+          rows.push({ who, what: say(sound ? (this.hearing ? 'live.diag.screenSound' : 'live.diag.screenSoundPaused') : (this.hearing ? 'live.diag.voice' : 'live.diag.voicePaused')),
             values: measured.values, warning: measured.warning });
         }
       }
-      rows.push({ who, what: 'Link quality', values: [quality(participant.connectionQuality)], warning: this.isWeak(participant) ? 'Weak connection' : null });
+      rows.push({ who, what: say('live.diag.linkQuality'), values: [say('live.diag.quality', { quality: quality(participant.connectionQuality) })], warning: this.isWeak(participant) ? say('live.diag.weak') : null });
     }
     this.trackDiagnostics.retain(keys);
     return rows;
@@ -790,7 +790,7 @@ export class LiveMediaConnection {
   }
 
   /** Runs one publication step once the earlier ones are over; a step that fails does not stop the ones after it. */
-  private inOrder<T>(step: () => Promise<T>): Promise<T> {
+  private inOrder<T>(step: () => Promise<T>): Promise<T> { // i18n-skip: code, not text
     const run = this.publications.then(step, step);
     this.publications = run.catch(() => undefined);
     return run;

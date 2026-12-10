@@ -428,8 +428,8 @@ function ListAgent({ agent, pinned, onNavigate }: { agent: MyAgent; pinned: bool
 
 /** A conversation's name in its row: a long name ends in "…" before "(removed)", which always stays whole (round 14: "Tomek Wiśniewski (remo…"). */
 function SideName({ title }: { title: string }) {
-  const removed = title.endsWith(REMOVED_MARK) ? REMOVED_MARK.trim() : null;
-  if (!removed) return <span className="side__label">{title}</span>;
-  return <span className="side__label side__label--removed"><span>{title.slice(0, -REMOVED_MARK.length)}</span> <span className="side__removed">{removed}</span></span>;
+  const t = useT('shell');
+  if (!title.endsWith(REMOVED_MARK)) return <span className="side__label">{title}</span>;
+  return <span className="side__label side__label--removed"><span>{title.slice(0, -REMOVED_MARK.length)}</span> <span className="side__removed">{t('shell.sidebar.removed')}</span></span>;
 }
-const REMOVED_MARK = ' (removed)';
+const REMOVED_MARK = ' (removed)'; // i18n-skip: the end of the name the server gives someone who left (`removedName`); the mark people read is the message
