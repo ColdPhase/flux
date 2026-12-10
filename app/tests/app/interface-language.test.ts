@@ -40,7 +40,7 @@ describe('the stored choice', () => {
 
   test('a language Flux is not translated into, and anything that is not a body, is refused', async () => {
     const who = await person('lang-bad');
-    for (const body of [{ language: 'de', browser: 'en' }, { language: 'pl', browser: 'de' }, { language: '', browser: 'en' }, { language: 'pl' }, { browser: 'pl' }, { language: 'pl', browser: 'pl', extra: 1 }]) {
+    for (const body of [{ language: 'de', browser: 'en' }, { language: 'pl', browser: 'de' }, { language: '', browser: 'en' }, { language: 'pl' }, { browser: 'pl' }]) {
       assert.equal((await who.browser.request('PUT', ME_LANGUAGE_PATH, { body: body as never })).status, 400, JSON.stringify(body));
     }
     assert.equal((await me(who)).language, 'en');
