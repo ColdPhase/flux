@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Icon } from '../ui';
+import { useT } from '../i18n';
 import './waiting-field.css';
 
 /** One thing a blocked task can wait for: a person (`human:<id>`), or in the task panel a decision (`decision:<id>`) or a task (`task:<id>`). */
@@ -16,7 +17,7 @@ const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLo
  * never the window around it. It lists everything when the field is entered
  * and what the words typed after that match; words that match nothing are simply a reason.
  */
-export function WaitingField({ label = 'Waiting for', choices, choice, choiceLabel, text, onChoice, onText, disabled, pickDisabled, maxLength, autoFocus }: {
+export function WaitingField({ label, choices, choice, choiceLabel, text, onChoice, onText, disabled, pickDisabled, maxLength, autoFocus }: {
   label?: string;
   choices: readonly WaitingChoice[];
   /** The value of what is picked, or ''. */
@@ -33,6 +34,7 @@ export function WaitingField({ label = 'Waiting for', choices, choice, choiceLab
   autoFocus?: boolean;
 }) {
   const id = useId();
+  const t = useT('task');
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(-1);
@@ -83,17 +85,17 @@ export function WaitingField({ label = 'Waiting for', choices, choice, choiceLab
   }
   return (
     <div className="ui-field waiting">
-      <div className="ui-field__top"><label className="ui-field__label" htmlFor={id}>{label}</label></div>
+      <div className="ui-field__top"><label className="ui-field__label" htmlFor={id}>{label ?? t('task.waiting.label')}</label></div>
       <div className="waiting__box" data-disabled={disabled ? '' : undefined}>
         {choice ? (
           <span className="waiting__pick">
             {choice.startsWith('human:') ? <Avatar name={pickedName} id={choice.slice('human:'.length)} size="sm" /> : <Icon name={choice.startsWith('decision:') ? 'flag' : 'tasks'} size={14} />}
             <span className="waiting__name">{pickedName}</span>
-            <button type="button" className="waiting__x" aria-label={`Stop waiting for ${pickedName}`} disabled={disabled || pickDisabled} onClick={() => { onChoice(''); document.getElementById(id)?.focus(); }}><Icon name="x" size={12} /></button>
+            <button type="button" className="waiting__x" aria-label={t('task.waiting.stop', { name: pickedName })} disabled={disabled || pickDisabled} onClick={() => { onChoice(''); document.getElementById(id)?.focus(); }}><Icon name="x" size={12} /></button>
           </span>
         ) : null}
         <input id={id} className="waiting__input" type="text" role="combobox" autoComplete="off" value={text} maxLength={maxLength} disabled={disabled} autoFocus={autoFocus}
-          placeholder={choice ? 'Add a reason (optional)' : 'A person, or what it is waiting for'}
+          placeholder={choice ? t('task.waiting.reasonOptional') : t('task.waiting.placeholder')}
           aria-expanded={open} aria-autocomplete="list" aria-controls={open ? `${id}-list` : undefined} aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
           onChange={(event) => { onText(event.target.value); setTyped(true); setActive(-1); setDismissed(false); }}
           onFocus={() => setFocused(true)} onBlur={left} onKeyDown={onKeyDown} />

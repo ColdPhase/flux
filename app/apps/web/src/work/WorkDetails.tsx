@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { isTyping } from '../ui/keys';
+import { Rich, useT, type T } from '../i18n';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useRevalidator } from 'react-router';
-import { NO_BLOCK_REASON, PRIORITY_WORDS, WORK_LIMITS, waitingPhrase, withoutCiteMarks, type TaskLabel, type ObjectLink, type PrincipalRef, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
+import { WORK_LIMITS, waitingPhrase, withoutCiteMarks, type TaskLabel, type ObjectLink, type PrincipalRef, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
 import { AgentIdentity, Avatar, Button, Icon, Kreska, PanelGlyph, StatusGlyph, useToast } from '../ui';
@@ -81,23 +82,23 @@ async function loadContext(projectId: string, signal: AbortSignal): Promise<Cont
   return { project, members, spacePeople };
 }
 
-function readable(error: unknown) {
-  if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') return 'Someone changed this a moment ago. The latest version is shown; try again if it still applies.';
-  if (error instanceof ApiError && error.code === 'TASK_PREREQUISITES_UNMET') return 'It can start or finish only when every task it waits for is done.';
-  if (error instanceof ApiError && error.code === 'WAITING_ON_RESOLVED') return 'That is already decided or done, so there is nothing to wait for.';
-  if (error instanceof ApiError && error.code === 'WAITING_ON_CYCLE') return 'That task is waiting for this one.';
-  if (error instanceof ApiError && error.code === 'WAITING_ON_ITSELF') return 'A task cannot wait for itself.';
-  if (error instanceof ApiError && error.code === 'TASK_PART_OF_ITSELF') return 'A task cannot be part of itself.';
-  if (error instanceof ApiError && error.code === 'TASK_PART_OF_CYCLE') return 'A task cannot be part of its own subtask.';
-  if (error instanceof ApiError && error.code === 'TASK_SUBTASK_DEPTH') return 'A subtask has no subtasks of its own, so a task with subtasks cannot be one.';
-  if (error instanceof ApiError && error.code === 'CHECKLIST_FULL') return 'A checklist has at most 20 items.';
-  if (error instanceof ApiError && error.code === 'CHECKLIST_ITEM_NOT_FOUND') return 'That item is gone. The latest checklist is shown.';
-  if (error instanceof ApiError && (error.code === 'LABEL_NOT_FOUND' || error.code === 'LABEL_LIMIT')) return error.code === 'LABEL_NOT_FOUND' ? 'That label is gone. The latest labels are shown.' : 'A task has at most 10 labels.';
-  if (error instanceof ApiError && error.code === 'NOT_WAITING_FOR_YOU') return 'This task no longer waits for you. The latest state is shown.';
-  if (error instanceof ApiError && error.code === 'SUPERSEDED_DECISION_CHANGED') return 'The decision this would replace has already changed. Check it first.';
-  if (error instanceof ApiError && error.status === 404) return 'This is no longer available to you.';
-  if (error instanceof ApiError && error.status === 403) return 'You can read this space but not change it.';
-  return error instanceof Error ? error.message : 'Could not save. Try again.';
+function readable(t: T, error: unknown) {
+  if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') return t('task.error.versionConflict');
+  if (error instanceof ApiError && error.code === 'TASK_PREREQUISITES_UNMET') return t('task.error.prerequisitesUnmet');
+  if (error instanceof ApiError && error.code === 'WAITING_ON_RESOLVED') return t('task.error.waitingResolved');
+  if (error instanceof ApiError && error.code === 'WAITING_ON_CYCLE') return t('task.error.waitingCycle');
+  if (error instanceof ApiError && error.code === 'WAITING_ON_ITSELF') return t('task.error.waitingItself');
+  if (error instanceof ApiError && error.code === 'TASK_PART_OF_ITSELF') return t('task.error.partOfItself');
+  if (error instanceof ApiError && error.code === 'TASK_PART_OF_CYCLE') return t('task.error.partOfCycle');
+  if (error instanceof ApiError && error.code === 'TASK_SUBTASK_DEPTH') return t('task.error.subtaskDepth');
+  if (error instanceof ApiError && error.code === 'CHECKLIST_FULL') return t('task.error.checklistFull');
+  if (error instanceof ApiError && error.code === 'CHECKLIST_ITEM_NOT_FOUND') return t('task.error.checklistItemGone');
+  if (error instanceof ApiError && (error.code === 'LABEL_NOT_FOUND' || error.code === 'LABEL_LIMIT')) return error.code === 'LABEL_NOT_FOUND' ? t('task.error.labelGone') : t('task.error.labelLimit');
+  if (error instanceof ApiError && error.code === 'NOT_WAITING_FOR_YOU') return t('task.error.notWaitingForYou');
+  if (error instanceof ApiError && error.code === 'SUPERSEDED_DECISION_CHANGED') return t('task.error.supersededChanged');
+  if (error instanceof ApiError && error.status === 404) return t('task.error.gone');
+  if (error instanceof ApiError && error.status === 403) return t('task.error.readOnly');
+  return error instanceof Error ? error.message : t('task.error.saveFailed');
 }
 
 type OwnWork = Extract<WorkDetailObject, { kind: 'work' }>;
@@ -114,6 +115,7 @@ interface PanelCommands {
 
 /** Object scope owns private state; versions and paging never remount it. */
 export function WorkDetails({ view }: { view: ObjectView }) {
+  const t = useT('task');
   const { me } = useShellData();
   const shell = useProjectShell();
   const projectId = view.projectId ?? shell?.project.id ?? '';
@@ -149,9 +151,9 @@ export function WorkDetails({ view }: { view: ObjectView }) {
     // A read that failed for now is said as every place says it, with Try again and no server words (#1369); one that is gone or closed is "Not available".
     const failure = contextRead.phase === 'unavailable' ? contextRead.error : own.read.phase === 'unavailable' ? own.read.error : null;
     const gone = !projectId || (failure instanceof ApiError && (failure.status === 404 || failure.status === 403));
-    return <div className="details"><p className="details__eyebrow">Details</p><h3 className="details__title">{gone ? 'Not available' : 'The details couldn’t be loaded'}</h3>
-      <p className="details__lead" role="alert">{!projectId ? 'Open this object in its space.' : gone ? 'This is no longer available to you.' : 'Nothing was lost.'}</p>
-      {gone ? null : <Button variant="secondary" icon="refresh" onClick={reload}>Try again</Button>}</div>;
+    return <div className="details"><p className="details__eyebrow">{t('task.panel.eyebrow')}</p><h3 className="details__title">{gone ? t('task.panel.notAvailable') : t('task.panel.loadFailed')}</h3>
+      <p className="details__lead" role="alert">{!projectId ? t('task.panel.openInSpace') : gone ? t('task.error.gone') : t('task.panel.nothingLost')}</p>
+      {gone ? null : <Button variant="secondary" icon="refresh" onClick={reload}>{t('task.action.tryAgain')}</Button>}</div>;
   }
   // A task's panel appears in its final layout (#899, motion rule 2): its relationships decide which rows and sections it has,
   // so their first read finishes before it is shown. Once shown, a refresh or another page keeps the panel (and its drafts).
@@ -165,21 +167,22 @@ export function WorkDetails({ view }: { view: ObjectView }) {
 }
 
 function RelationPages({ relations }: { relations: DetailRelations }) {
+  const t = useT('task');
   // Pagination shows only when there is another page (Spokój rule 4); a failed read stays visible. While the first read is pending its status
   // is still there for a screen reader, but it takes no room: a row that stood for the length of the read pushed the sections below it down
   // by 61 px and took them back when the page arrived (#863 rule 6).
   const paged = !relations.page || !!relations.page.previousCursor || !!relations.page.nextCursor || relations.page.before > 0;
   const pending = !relations.page && relations.read.phase !== 'unavailable';
   return <div data-detail-relations-phase={relations.read.phase} data-detail-relations-observed-at={relations.page?.observedAt}>
-    {paged ? pending ? <nav className="ui-vh" aria-label="Object relationship pages" aria-busy="true"><span role="status">Loading work…</span></nav>
-      : <WorkPagination {...relations} page={relations.page} label="Object relationship pages" noun="links" stepsWhenPaged /> : null}
-    {relations.read.phase === 'unavailable' ? <p className="wd-error" role="alert">Relationships could not be loaded. <button type="button" className="wd-inline" onClick={relations.onRefresh}>Refresh relationships</button></p> : null}
-    {relations.page && !relations.complete ? <p className="wd-muted">Linked sections show this page of relationships. Browse all pages to explore every link.</p> : null}
+    {paged ? pending ? <nav className="ui-vh" aria-label={t('task.relations.pages')} aria-busy="true"><span role="status">{t('task.relations.loading')}</span></nav>
+      : <WorkPagination {...relations} page={relations.page} label={t('task.relations.pages')} noun="links" stepsWhenPaged /> : null}
+    {relations.read.phase === 'unavailable' ? <p className="wd-error" role="alert">{t('task.relations.failed')} <button type="button" className="wd-inline" onClick={relations.onRefresh}>{t('task.relations.refresh')}</button></p> : null}
+    {relations.page && !relations.complete ? <p className="wd-muted">{t('task.relations.partial')}</p> : null}
   </div>;
 }
 
-function emptyLinks(relations: DetailRelations, empty: string) {
-  return relations.complete ? empty : relations.page ? 'No matching links on this page.' : relations.busy ? 'Loading relationships…' : 'Relationships are unavailable.';
+function emptyLinks(t: T, relations: DetailRelations, empty: string) {
+  return relations.complete ? empty : relations.page ? t('task.relations.noMatch') : relations.busy ? t('task.relations.loadingList') : t('task.relations.unavailable');
 }
 
 /** Buttons and links to the other ends of an object's links. */
@@ -190,6 +193,7 @@ function Linked({ items, empty }: { items: { key: string; label: ReactNode; open
 
 /** The other ends a task, decision or result came from; `of` names the task a message link arrives for ("Source of #1"). */
 function Sources({ links, id, project, of }: { links: ObjectLink[]; id: string; project: Project; of?: string }) {
+  const t = useT('task');
   const sources = links.filter((link) => link.from.id === id && link.role === 'source');
   if (!sources.length) return null;
   return (
@@ -198,7 +202,7 @@ function Sources({ links, id, project, of }: { links: ObjectLink[]; id: string; 
         const to = link.to.type === 'message'
           ? `/projects/${project.id}/conversations/${link.conversationId}#message-${link.to.id}`
           : link.to.type === 'material' ? `/materials/${link.to.id}/versions/${link.to.version}` : null;
-        const kind = link.to.type === 'message' ? 'Message' : link.to.type === 'thought' ? 'Thought' : `Wiki page v${link.to.type === 'material' ? link.to.version : ''}`;
+        const kind = link.to.type === 'message' ? t('task.source.message') : link.to.type === 'thought' ? t('task.source.thought') : t('task.source.wikiPage', { version: link.to.type === 'material' ? link.to.version : '' });
         // A task made from a map thought before the map was removed (C-75) names it as plain text: there is no map to open.
         return <li key={link.id}>{to ? <RefLink className="wd-link" to={to} state={link.to.type === 'message' ? { keepPanel: true, ...(of ? { sourceOf: of } : {}) } : undefined}><span><b>{kind}:</b> {link.toTitle}</span><Icon name="chevron-right" size={14} /></RefLink>
           : link.to.type === 'thought' ? <span className="wd-link"><span><b>{kind}:</b> {link.toTitle}</span></span> : null}</li>;
@@ -210,9 +214,12 @@ function Sources({ links, id, project, of }: { links: ObjectLink[]; id: string; 
 /** Wiki pages that include or mention this result or decision (#112), and "Add to a Wiki page" (#763 D6: the view is the Wiki). */
 /** Every native role has a reachable destination, including links outside the named sections. */
 /** One word per object (CW-7, journeys-and-vocabulary.md). */
-const OBJECT_WORD: Record<string, string> = { work: 'Task', decision: 'Decision', doc: 'Wiki page', message: 'Message', material: 'File' };
+const PRIORITY_KEY = { urgent: 'task.priority.urgent', high: 'task.priority.high', normal: 'task.priority.normal', low: 'task.priority.low' } as const;
+const OBJECT_WORD: Record<string, string> = { work: 'task.object.task', decision: 'task.object.decision', doc: 'task.object.doc', 'message': 'task.object.message', material: 'task.object.file' };
+const LINK_ROLE: Record<string, string> = { source: 'task.role.source', affects: 'task.role.affects', related: 'task.role.related', mentions: 'task.role.mentions', part_of: 'task.role.partOf' };
 
 function OtherRelationships({ object, relations, project }: { object: WorkDetailObject; relations: DetailRelations; project: Project }) {
+  const t = useT('task');
   const { openDetails } = useShellActions();
   const items = relations.links.flatMap((link) => {
     const outgoing = link.from.type === object.kind && link.from.id === object.id;
@@ -226,7 +233,7 @@ function OtherRelationships({ object, relations, project }: { object: WorkDetail
     // The map was removed (C-75): a link kept to one of its thoughts or maps is not listed, since nothing can open it.
     if (other.type === 'thought' || other.type === 'sketch') return [];
     if (object.kind === 'decision' && other.type === 'work' && ['affects'].includes(link.role)) return [];
-    const body = <><span>{OBJECT_WORD[other.type] ?? other.type}: {title}</span><small>{link.role.replaceAll('_', ' ')}</small><Icon name="chevron-right" size={14} /></>;
+    const body = <><span>{OBJECT_WORD[other.type] ? t(OBJECT_WORD[other.type]!) : other.type}: {title}</span><small>{LINK_ROLE[link.role] ? t(LINK_ROLE[link.role]!) : link.role.replaceAll('_', ' ')}</small><Icon name="chevron-right" size={14} /></>;
     if (other.type === 'work' || other.type === 'decision') {
       const kind = other.type, id = other.id;
       return [<li key={link.id}><button type="button" className="wd-link" onClick={() => openDetails({ kind, id, projectId: project.id })}>{body}</button></li>];
@@ -236,24 +243,25 @@ function OtherRelationships({ object, relations, project }: { object: WorkDetail
         : other.type === 'doc' ? `/projects/${project.id}/docs/${other.id}` : null;
     return to ? [<li key={link.id}><RefLink className="wd-link" to={to}>{body}</RefLink></li>] : [];
   });
-  return items.length ? <section className="details__sec" aria-label="Also linked"><h4>Also linked</h4><ul className="wd-links">{items}</ul></section> : null;
+  return items.length ? <section className="details__sec" aria-label={t('task.also')}><h4>{t('task.also')}</h4><ul className="wd-links">{items}</ul></section> : null;
 }
 
 /** "Shown on the Wiki page Sensor network." A sentence only when the object is on a page; the action to add it stays (#871). */
 function InDocs({ object, kind, project, relations, notYet }: { object: { id: string; title: string }; relations: DetailRelations; kind?: 'decision'; project: Project; notYet?: string }) {
+  const t = useT('task');
   const { openDetails } = useShellActions();
   const docs = docsLinking(relations.links, object.id);
   const pages = docs.map((doc, index) => (
-    <Fragment key={doc.id}>{index === 0 ? '' : index === docs.length - 1 ? ' and ' : ', '}<RefLink className="wd-inline" to={`/projects/${project.id}/docs/${doc.id}`}>{doc.title}</RefLink></Fragment>
+    <Fragment key={doc.id}>{index === 0 ? '' : index === docs.length - 1 ? <>{' '}{t('task.docs.and')}{' '}</> : ', '}<RefLink className="wd-inline" to={`/projects/${project.id}/docs/${doc.id}`}>{doc.title}</RefLink></Fragment>
   ));
   const addable = !!kind && !notYet;
   if (!docs.length && !kind) return null;
   return (
     <div className="details__sec wd-docs">
-      {docs.length ? <p className="wd-sentence">Shown on the Wiki {docs.length === 1 ? 'page' : 'pages'} {pages}.</p> : null}
-      {!docs.length && !relations.complete ? <p className="wd-muted">{emptyLinks(relations, '')}</p> : null}
-      {kind && notYet ? <div className="wd-actions wd-actions--hint"><Button variant="secondary" icon="doc" disabled aria-describedby={`wd-docs-hint-${object.id}`}>Add to a Wiki page</Button><small className="wd-muted" id={`wd-docs-hint-${object.id}`}>{notYet}</small></div> : null}
-      {addable ? <div className="wd-actions"><Button variant="secondary" icon="doc" onClick={() => openDetails({ kind: 'add-to-doc', projectId: project.id, from: { type: kind, id: object.id, title: object.title }, inDocs: docs.filter((doc) => doc.role === 'source').map((doc) => doc.id), inDocsComplete: relations.complete })}>Add to a Wiki page</Button></div> : null}
+      {docs.length ? <p className="wd-sentence"><Rich area="task" k="task.docs.shown" values={{ count: docs.length }} components={[<Fragment key="pages">{pages}</Fragment>]} /></p> : null}
+      {!docs.length && !relations.complete ? <p className="wd-muted">{emptyLinks(t, relations, '')}</p> : null}
+      {kind && notYet ? <div className="wd-actions wd-actions--hint"><Button variant="secondary" icon="doc" disabled aria-describedby={`wd-docs-hint-${object.id}`}>{t('task.docs.add')}</Button><small className="wd-muted" id={`wd-docs-hint-${object.id}`}>{notYet}</small></div> : null}
+      {addable ? <div className="wd-actions"><Button variant="secondary" icon="doc" onClick={() => openDetails({ kind: 'add-to-doc', projectId: project.id, from: { type: kind, id: object.id, title: object.title }, inDocs: docs.filter((doc) => doc.role === 'source').map((doc) => doc.id), inDocsComplete: relations.complete })}>{t('task.docs.add')}</Button></div> : null}
     </div>
   );
 }
@@ -261,9 +269,10 @@ function InDocs({ object, kind, project, relations, notYet }: { object: { id: st
 /** The one word for a task nobody owns (F-026 §7 Tasks): Create, the Board, the conversation's card and the panel say it alike. */
 
 function WorkPanel({ item, context, detail, relations, reload, commands }: { item: OwnWork; context: Context; detail: WorkDetailProjection; relations: DetailRelations; reload: () => void; commands: PanelCommands }) {
+  const t = useT('task');
   const { openDetails, labelPanel } = useShellActions();
   // A thread opened from here offers "‹ Task #1" back to this task.
-  const label = `Task ${taskNumber(item)}`;
+  const label = t('task.panel.label', { number: taskNumber(item) });
   useEffect(() => { labelPanel(label); return () => labelPanel(null); }, [labelPanel, label]);
   // Your own agents (the shell's list, #904): the only agents the Owner field offers.
   const { me, agents: ownAgents, workspace } = useShellData();
@@ -297,12 +306,12 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   const latest = useRef(item);
   useEffect(() => { latest.current = item; });
   const toast = useToast();
-  async function change(command: Parameters<typeof updateWork>[1], base: Pick<OwnWork, 'id' | 'version'> = item, onConflict?: () => void, onSaved?: (stored: Awaited<ReturnType<typeof updateWork>>) => void): Promise<boolean> {
+  async function change(command: Parameters<typeof updateWork>[1], base: Pick<OwnWork, 'id' | 'version'> = item, onConflict?: () => void, onSaved?: (stored: Awaited<ReturnType<typeof updateWork>>) => void): Promise<boolean> { // i18n-skip: generic type arguments, not text
     const key = JSON.stringify([base.id, base.version, command]);
     if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
     setBusy(true); setError('');
     try { const stored = await updateWork(base, command, attempt.current.id); attempt.current = null; if (isCurrent()) { onSaved?.(stored); reload(); } return true; }
-    catch (cause) { if (!isCurrent()) return false; setError(readable(cause)); if (cause instanceof ApiError && cause.status === 409) { attempt.current = null; onConflict?.(); reload(); } return false; }
+    catch (cause) { if (!isCurrent()) return false; setError(readable(t, cause)); if (cause instanceof ApiError && cause.status === 409) { attempt.current = null; onConflict?.(); reload(); } return false; }
     finally { setBusy(false); }
   }
   // A title draft is based on the version shown when its editing began. A newer version that arrives live while the
@@ -361,7 +370,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
     if (at === null) return;
     focusAfter.current = null;
     const row = ownersRow.current;
-    (row?.querySelectorAll<HTMLButtonElement>('.wd-owner__x')[at] ?? row?.querySelector<HTMLButtonElement>('.wd-add'))?.focus({ preventScroll: true });
+    (row?.querySelectorAll<HTMLButtonElement>('.wd-owner__x')[at] ?? row?.querySelector<HTMLButtonElement>('.wd-add'))?.focus({ preventScroll: true }); // i18n-skip: generic type arguments, not text
   }, [item.version]);
   async function saveOwners(next: PrincipalRef[], said: string, removedAt?: number) {
     if (busy) return;
@@ -373,7 +382,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   function addOwner(value: string) {
     const [kind, ...rest] = value.split(':');
     const option = addOptions.find((one) => one.value === value);
-    if (kind === 'human' || kind === 'agent') void saveOwners(withOwner(item.owners, { kind, id: rest.join(':') }), `Added ${option?.label ?? 'an owner'}`);
+    if (kind === 'human' || kind === 'agent') void saveOwners(withOwner(item.owners, { kind, id: rest.join(':') }), option ? t('task.owners.added', { name: option.label }) : t('task.owners.addedUnnamed'));
   }
   /** The blocked task's Inbox Done (`POST /needs-you/blocked:<id>`), kept with the person's choice so it is in done today and Undo puts it back. */
   async function doneAsInbox(words: string, mascot?: 'wink') {
@@ -383,14 +392,14 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
     try {
       await resolveNeedsYou(key, { action: 'done' });
       announceInboxChange();
-      toast({ message: words, ...(mascot ? { mascot } : {}), action: { label: 'Undo', key: 'Z', onClick: () => {
+      toast({ message: words, ...(mascot ? { mascot } : {}), action: { label: t('task.action.undo'), key: 'Z', onClick: () => {
         void restoreNeedsYou(key).then(() => { announceInboxChange(); if (isCurrent()) reload(); }, (cause: unknown) => {
-          toast({ message: cause instanceof ApiError && cause.message ? cause.message : 'Undo did not work. Open the task to look again.', tone: 'danger' });
+          toast({ message: cause instanceof ApiError && cause.message ? cause.message : t('task.toast.undoFailed'), tone: 'danger' });
         });
       } } });
       if (isCurrent()) reload();
     }
-    catch (cause) { if (isCurrent()) { setError(readable(cause)); if (cause instanceof ApiError && (cause.status === 409 || cause.status === 404)) reload(); } }
+    catch (cause) { if (isCurrent()) { setError(readable(t, cause)); if (cause instanceof ApiError && (cause.status === 409 || cause.status === 404)) reload(); } }
     finally { setBusy(false); }
   }
   // One tap or a key changes the state at once, and the toast takes it back (S9).
@@ -414,7 +423,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
           : { status: before.status, restore: true as const };
       // Closing says it in the words of the wink (#N done); the other states keep their status label, in the board's words.
       // Z takes it back from the panel too, as on the board (#763 C2).
-      toast({ message: stateWords(item, next), mascot, action: { label: 'Undo', key: 'Z', onClick: () => { void change(restore, latest.current); } } });
+      toast({ message: stateWords(item, next), mascot, action: { label: t('task.action.undo'), key: 'Z', onClick: () => { void change(restore, latest.current); } } });
     }
   }
   useStateKeys(writable, (status) => void setState(status));
@@ -436,7 +445,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
       } catch (cause) {
         saves.pending--;
         if (!isCurrent()) return;
-        setError(readable(cause));
+        setError(readable(t, cause));
         if (saves.pending === 0) { setLabelsShown(null); reload(); }
       }
     });
@@ -452,12 +461,12 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   // F-029 (#614): a workspace whose AI is off offers no agent as an owner. #904: only your own agents are offered; a task another
   // person's agent holds keeps showing it among the owners, without it being a choice.
   const aiOff = useSpaceAi(context.project.id).blocked;
-  const agents = aiOff ? [] : ownAgents.map((agent) => ({ value: `agent:${agent.id}`, label: `${agent.name} (agent)` }));
+  const agents = aiOff ? [] : ownAgents.map((agent) => ({ value: `agent:${agent.id}`, label: t('task.owners.agentLabel', { name: agent.name }) }));
   // "Add an owner" lists the people of the space and then your agents who are not owners yet (#1669).
   const owned = new Set(item.owners.map((owner) => `${owner.kind}:${owner.id}`));
   const addOptions = [
-    ...people.filter((person) => !owned.has(person.value)).map(({ name, ...person }) => ({ ...person, group: 'People', icon: <Avatar name={name} id={humanId(person.value)} size="sm" /> })),
-    ...agents.filter((agent) => !owned.has(agent.value)).map((agent) => ({ ...agent, group: 'Your agents', icon: <Kreska size={16} hue={hue(agent.value.slice('agent:'.length))} /> })),
+    ...people.filter((person) => !owned.has(person.value)).map(({ name, ...person }) => ({ ...person, group: t('task.owners.people'), icon: <Avatar name={name} id={humanId(person.value)} size="sm" /> })),
+    ...agents.filter((agent) => !owned.has(agent.value)).map((agent) => ({ ...agent, group: t('task.owners.yourAgents'), icon: <Kreska size={16} hue={hue(agent.value.slice('agent:'.length))} /> })),
   ];
   // Each owner is its face and first name, "Ada (you)" (#1669); an agent is "Ada's Planner" for every reader, as on the card, the List row and
   // the discussion (L1414–1416, L277).
@@ -470,13 +479,13 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   const taskChoices = useWorkChoices(me.user.id, context.project.id, choosingWait ? { purpose: 'choices', choice: 'open_work' } : null, choosingWait);
   const waitingValue = item.waitingFor ? `human:${item.waitingFor.id}` : item.waitingOn ? `${item.waitingOn.kind}:${item.waitingOn.id}` : '';
   const waitOptions = [
-    ...(decisionChoices.page?.items ?? []).flatMap((row) => row.kind === 'decision' && row.status === 'proposed' ? [{ value: `decision:${row.id}`, label: row.title, group: 'Decisions to make' }] : []),
-    ...(taskChoices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id ? [{ value: `task:${row.id}`, label: `${taskNumber(row)} ${row.title}`, group: 'Tasks' }] : []),
+    ...(decisionChoices.page?.items ?? []).flatMap((row) => row.kind === 'decision' && row.status === 'proposed' ? [{ value: `decision:${row.id}`, label: row.title, group: t('task.waiting.decisions') }] : []),
+    ...(taskChoices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id ? [{ value: `task:${row.id}`, label: `${taskNumber(row)} ${row.title}`, group: t('task.waiting.tasks') }] : []),
   ];
   if (item.waitingOn && !waitOptions.some((option) => option.value === waitingValue))
-    waitOptions.push({ value: waitingValue, label: item.waitingOn.kind === 'task' ? `${taskNumber(item.waitingOn)} ${item.waitingOn.title}` : item.waitingOn.title, group: item.waitingOn.kind === 'task' ? 'Tasks' : 'Decisions to make' });
-  const waitingOptions = [{ value: '', label: 'No one in particular' }, ...waitingPeople.map((person) => ({ value: `human:${person.id}`, label: person.label, group: 'People' })), ...waitOptions];
-  const waitingName = item.waitingFor?.name ?? (item.waitingOn ? waitingPhrase(item.waitingOn) : 'No one in particular');
+    waitOptions.push({ value: waitingValue, label: item.waitingOn.kind === 'task' ? `${taskNumber(item.waitingOn)} ${item.waitingOn.title}` : item.waitingOn.title, group: item.waitingOn.kind === 'task' ? t('task.waiting.tasks') : t('task.waiting.decisions') });
+  const waitingOptions = [{ value: '', label: t('task.waiting.noOne') }, ...waitingPeople.map((person) => ({ value: `human:${person.id}`, label: person.label, group: t('task.owners.people') })), ...waitOptions];
+  const waitingName = item.waitingFor?.name ?? (item.waitingOn ? waitingPhrase(item.waitingOn) : t('task.waiting.noOne'));
   function chooseWait(value: string) {
     const [kind, ...rest] = value.split(':');
     const id = rest.join(':');
@@ -490,7 +499,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   // with Undo (Z), the item in done today, and Undo or Put back make the task Blocked again for this person with its reason.
   const waitedOnMe = item.status === 'blocked' && item.waitingFor?.id === me.user.id;
   // A task of your own that waits for you is finished by its Done, as in the Inbox.
-  const waitingDone = () => doneAsInbox(personOwns(item.owners, me.user.id) ? stateWords(item, 'done') : `${taskNumber(item)} can continue`);
+  const waitingDone = () => doneAsInbox(personOwns(item.owners, me.user.id) ? stateWords(item, 'done') : t('task.waiting.canContinue', { number: taskNumber(item) }));
   const finished = isFinished(item);
   const composer = useComposerDraft(me.user.id, context.project.id, `task:${item.id}`);
   const activity = useTaskActivity({ item, links: relations.links, project: context.project, members: context.members, me: { id: me.user.id, name: me.user.name }, revision: detail.observedAt });
@@ -508,29 +517,30 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
       <PanelGlyph><StatusGlyph status={item.status} size={14} /></PanelGlyph>
       <div className="wd__scroll" ref={scrollRef}>
         {/* "#4 · Rain barrel monitor" above the title, as drawn (§7 Tasks): the task's number and the space it belongs to (#1364). */}
-        <p className="wd__ref"><span className="ui-task-number">{taskNumber(item)}</span><span aria-hidden="true"> ·</span><span className="ui-vh"> in</span>{' '}{context.project.name}</p>
+        <p className="wd__ref"><span className="ui-task-number">{taskNumber(item)}</span><span aria-hidden="true"> ·</span><span className="ui-vh">{' '}{t('task.panel.in')}</span>{' '}{context.project.name}</p>
         <TitleField title={item.title} editable={writable} onEdit={() => { titleBase.current = item.version; }}
           onDraftChange={() => { fieldEdits.current.title++; }} onSave={(title) => saveField('title', title)} />
         <DescriptionField value={item.outcome} editable={writable} addSlot={descriptionSlot} people={context.spacePeople.map((member) => ({ kind: 'human' as const, name: member.name }))}
           onEdit={() => { outcomeBase.current = Math.max(item.version, savedVersion.current.id === item.id ? savedVersion.current.version : 0); }} onDraftChange={() => { fieldEdits.current.outcome++; }} onSave={(text) => saveField('outcome', text)} />
         {item.status === 'blocked' ? (
-          <section className="wd-blocker" aria-label="Blocker">
+          <section className="wd-blocker" aria-label={t('task.blocker.label')}>
             {/* Status already says Blocked: the card is what it waits for, then Edit and Unblock (or Done) under the words (round 14 look-b P8).
                 It stands under the title, as a decision's answer stands under its reason, so a phone's half sheet shows what the task is and what
                 it waits for without scrolling the title away (round 15 look-1 P2-1, look-3 F2). */}
             <div className="wd-blocker__head">
               <p className="wd-blocker__text">
-                {item.waitingFor ? <>Waiting for <b>{named(item.waitingFor, me.user.id)}</b>{item.blocker ? ` · ${item.blocker}` : ''}</>
-                  : item.waitingOn ? <>Waiting for <button type="button" className="wd-inline" onClick={() => openDetails({ kind: item.waitingOn!.kind === 'decision' ? 'decision' : 'work', id: item.waitingOn!.id, projectId: item.projectId }, { back: 'push' })}><b>{item.waitingOn.kind === 'task' ? `${taskNumber(item.waitingOn)} ${item.waitingOn.title}` : waitingPhrase(item.waitingOn)}</b></button>{item.blocker ? ` · ${item.blocker}` : ''}</>
+                {item.waitingFor ? <><Rich area="task" k="task.blocker.waitingFor" values={{ name: named(item.waitingFor, me.user.id) }} components={[<b />]} />{item.blocker ? ` · ${item.blocker}` : ''}</>
+                  : item.waitingOn ? <><Rich area="task" k="task.blocker.waitingForLink" values={{ name: item.waitingOn.kind === 'task' ? `${taskNumber(item.waitingOn)} ${item.waitingOn.title}` : waitingPhrase(item.waitingOn) }}
+                    components={[<button type="button" className="wd-inline" onClick={() => openDetails({ kind: item.waitingOn!.kind === 'decision' ? 'decision' : 'work', id: item.waitingOn!.id, projectId: item.projectId }, { back: 'push' })} />, <b />]} />{item.blocker ? ` · ${item.blocker}` : ''}</>
                     : blockedLine(item, me.user.id)}
               </p>
               {(writable || waitedOnMe) && !editingBlocker ? <div className="wd-blocker__acts">
-                {writable ? <Button ref={editButton} variant="quiet" size="sm" disabled={busy} onClick={() => { blockerBase.current ??= item.version; setEditingBlocker(true); }}>Edit</Button> : null}
-                {waitedOnMe ? <Button variant="secondary" size="sm" className="wd-blocker__resolve" disabled={busy} onClick={() => void waitingDone()}>Done</Button>
+                {writable ? <Button ref={editButton} variant="quiet" size="sm" disabled={busy} onClick={() => { blockerBase.current ??= item.version; setEditingBlocker(true); }}>{t('task.action.edit')}</Button> : null}
+                {waitedOnMe ? <Button variant="secondary" size="sm" className="wd-blocker__resolve" disabled={busy} onClick={() => void waitingDone()}>{t('task.action.done')}</Button>
                   : <Button variant="quiet" size="sm" className="wd-blocker__resolve" disabled={busy} onClick={() => {
                     // The button goes with the blocker: focus goes to Status, which says what changed and where Z puts it back (F-026 §4).
                     void setState('in_progress').then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('#details .wd-state[aria-label="Status"]')?.focus({ preventScroll: true })));
-                  }}>Unblock</Button>}
+                  }}>{t('task.action.unblock')}</Button>}
               </div> : null}
             </div>
             {writable && editingBlocker ? (
@@ -538,10 +548,10 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
                 {/* One field (#1438 point 12): the reason as words, or a person, a decision or a task picked from its list. */}
                 <WaitingField choices={waitingOptions.filter((option) => option.value !== '')} choice={waitingValue} choiceLabel={waitingName} text={blocker} pickDisabled={busy} autoFocus={writeNow} maxLength={2000}
                   onChoice={chooseWait} onText={(value) => { fieldEdits.current.blocker++; blockerBase.current ??= item.version; setBlocker(value); }} />
-                {commands.state.blocker !== undefined && item.blocker !== blocker ? <p className="wd-muted">Now: {item.blocker || NO_BLOCK_REASON}</p> : null}
+                {commands.state.blocker !== undefined && item.blocker !== blocker ? <p className="wd-muted">{t('task.blocker.now', { reason: item.blocker || t('task.blocker.noReason') })}</p> : null}
                 <div className="wd-blocker__form-acts">
-                  <Button variant="secondary" size="sm" onClick={() => { blockerBase.current = null; setBlocker(undefined); setEditingBlocker(false); }}>Cancel</Button>
-                  <Button type="submit" variant="secondary" size="sm" busy={busy} disabled={blocker.trim() === (item.blocker ?? '')}>Save</Button>
+                  <Button variant="secondary" size="sm" onClick={() => { blockerBase.current = null; setBlocker(undefined); setEditingBlocker(false); }}>{t('task.action.cancel')}</Button>
+                  <Button type="submit" variant="secondary" size="sm" busy={busy} disabled={blocker.trim() === (item.blocker ?? '')}>{t('task.action.save')}</Button>
                 </div>
               </form>
             ) : null}
@@ -550,11 +560,11 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
 
         <dl className="wd-rows">
           <div className="wd-row">
-            <dt>{TASK_ROWS.status}</dt>
-            <dd>{writable ? <StatusControl status={item.status} dropped={item.dropped} disabled={busy} onChoose={(status) => void setState(status)} /> : <span className="wd-value"><StatusGlyph status={item.status} size={16} /><span>{reverted ? 'Undone · read-only history' : statusPhrase(item)}</span></span>}</dd>
+            <dt>{t(TASK_ROWS.status)}</dt>
+            <dd>{writable ? <StatusControl status={item.status} dropped={item.dropped} disabled={busy} onChoose={(status) => void setState(status)} /> : <span className="wd-value"><StatusGlyph status={item.status} size={16} /><span>{reverted ? t('task.status.undoneHistory') : statusPhrase(item)}</span></span>}</dd>
           </div>
           <div className="wd-row">
-            <dt id={`${item.id}-owners`}>{TASK_ROWS.owners}</dt>
+            <dt id={`${item.id}-owners`}>{t(TASK_ROWS.owners)}</dt>
             <dd ref={ownersRow} className="wd-owners">
               {item.owners.length ? (
                 <ul className="wd-owners__list" aria-labelledby={`${item.id}-owners`}>
@@ -562,56 +572,56 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
                     <li key={`${owner.kind}:${owner.id}`} className="wd-owner">
                       {ownerFace(owner)}
                       {/* While a change saves the × keeps its focus (aria-disabled), as the property menus do. */}
-                      {writable ? <button type="button" className="wd-owner__x" aria-label={`Remove ${named(owner, me.user.id)} as an owner`} aria-disabled={busy || undefined}
-                        onClick={() => void saveOwners(withoutOwner(item.owners, owner), `Removed ${named(owner, me.user.id)}`, index)}><Icon name="x" size={12} /></button> : null}
+                      {writable ? <button type="button" className="wd-owner__x" aria-label={t('task.owners.removeLabel', { name: named(owner, me.user.id) })} aria-disabled={busy || undefined}
+                        onClick={() => void saveOwners(withoutOwner(item.owners, owner), t('task.owners.removed', { name: named(owner, me.user.id) }), index)}><Icon name="x" size={12} /></button> : null}
                     </li>
                   ))}
                 </ul>
               ) : <span className="wd-value"><Icon name="person" size={16} /><span className="wd-muted">{NO_OWNER}</span></span>}
-              {writable && addOptions.length ? <PropertyMenu label="Add an owner" adds value="" options={addOptions} disabled={busy} onChoose={addOwner} /> : null}
+              {writable && addOptions.length ? <PropertyMenu label={t('task.owners.add')} adds value="" options={addOptions} disabled={busy} onChoose={addOwner} /> : null}
               <span className="wd-owners__said" role="status">{ownersSaid}</span>
             </dd>
           </div>
           <div className="wd-row">
-            <dt>{TASK_ROWS.priority}</dt>
+            <dt>{t(TASK_ROWS.priority)}</dt>
             <dd>{writable ? <PriorityControl priority={item.priority} disabled={busy} onChoose={(priority) => void change({ priority })} />
-              : <span className="wd-value"><PriorityMark priority={item.priority} dash /><span>{PRIORITY_WORDS[item.priority]}</span></span>}</dd>
+              : <span className="wd-value"><PriorityMark priority={item.priority} dash /><span>{t(PRIORITY_KEY[item.priority])}</span></span>}</dd>
           </div>
           <div className="wd-row">
-            <dt id={`${item.id}-labels`}>{TASK_ROWS.labels}</dt>
+            <dt id={`${item.id}-labels`}>{t(TASK_ROWS.labels)}</dt>
             <dd className="wd-labels" aria-labelledby={`${item.id}-labels`}>
               <LabelPills labels={labels} size="panel" />
-              {writable ? <LabelPicker projectId={item.projectId} selected={labels} onChange={saveLabels} canCreate={workspace?.role !== 'guest'} label="Add a label" className="wd-add"><Icon name="plus" size={14} /></LabelPicker>
-                : labels.length ? null : <span className="wd-muted">No labels</span>}
+              {writable ? <LabelPicker projectId={item.projectId} selected={labels} onChange={saveLabels} canCreate={workspace?.role !== 'guest'} label={t('task.label.add')} className="wd-add"><Icon name="plus" size={14} /></LabelPicker>
+                : labels.length ? null : <span className="wd-muted">{t('task.row.noLabels')}</span>}
             </dd>
           </div>
           {cameFrom ? <div className="wd-row">
-            <dt>{TASK_ROWS.from}</dt>
-            <dd className="wd-from"><CameFrom item={item} links={relations.links} project={context.project} empty={emptyLinks(relations, '')} /></dd>
+            <dt>{t(TASK_ROWS.from)}</dt>
+            <dd className="wd-from"><CameFrom item={item} links={relations.links} project={context.project} empty={emptyLinks(t, relations, '')} /></dd>
           </div> : null}
           {item.parent ? <div className="wd-row">
-            <dt>Part of</dt>
+            <dt>{t('task.row.partOf')}</dt>
             <dd><PartOf item={item} parent={item.parent} writable={writable} busy={busy} projectId={context.project.id}
               onChoose={(parentId) => void change({ parentId })} open={(id) => openDetails({ kind: 'work', id, projectId: item.projectId }, { back: 'push' })} /></dd>
           </div> : null}
           {writable || item.dueOn ? <div className="wd-row">
-            <dt>{TASK_ROWS.due}</dt>
+            <dt>{t(TASK_ROWS.due)}</dt>
             <dd><DueField value={item.dueOn} editable={writable} finished={finished} disabled={busy} onSave={(day) => change({ dueOn: day })}
               repeat={item.repeat} number={item.number} onRepeat={(rule) => change({ repeat: rule })} /></dd>
           </div> : null}
           {!reverted ? <div className="wd-row">
-            <dt>{TASK_ROWS.remind}</dt>
-            <dd><ReminderField key={item.id} workId={item.id} dueOn={item.dueOn} disabled={busy} onFail={(cause) => setError(readable(cause))} /></dd>
+            <dt>{t(TASK_ROWS.remind)}</dt>
+            <dd><ReminderField key={item.id} workId={item.id} dueOn={item.dueOn} disabled={busy} onFail={(cause) => setError(readable(t, cause))} /></dd>
           </div> : null}
           <TaskPeople workId={item.id} revision={`${detail.observedAt}:${activity.lines.length}`} />
         </dl>
-        {reverted ? <p className="wd-muted wd-history" data-task-lifecycle="creation_reverted">Undone by {named(reverted.revertedBy, me.user.id)} {shortDate(reverted.revertedAt) === 'today' ? 'today' : `on ${shortDate(reverted.revertedAt)}`}. This task stays here as history.</p> : null}
+        {reverted ? <p className="wd-muted wd-history" data-task-lifecycle="creation_reverted">{t('task.undone.line', { name: named(reverted.revertedBy, me.user.id), today: shortDate(reverted.revertedAt) === 'today' ? 'yes' : 'no', date: shortDate(reverted.revertedAt) })}</p> : null}
         {error ? <p className="wd-error" role="alert">{error}</p> : null}
 
         {/* At Done, one optional line (#868). It sits below the actions, so no control above it moves when a task is finished (Spokój rule 7). */}
         {finished && !reverted && (writable || item.cameOfIt) ? <dl className="wd-rows wd-rows--after">
           <div className="wd-row">
-            <dt>What came of it</dt>
+            <dt>{t('task.row.cameOfIt')}</dt>
             <dd><CameOfIt line={item.cameOfIt} dropped={item.dropped} editable={writable} disabled={busy} onSaveLine={(line) => change({ cameOfIt: line })} onDropped={(dropped) => void change({ dropped })} /></dd>
           </div>
         </dl> : null}
@@ -622,8 +632,8 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
 
         <Checklist key={item.id} taskId={item.id} version={item.version} items={item.checklist} writable={writable} me={{ kind: 'human', id: me.user.id, name: me.user.name }}
           ticker={(by) => by.kind === 'agent' ? <AgentIdentity icon={false} name={by.name} owner={agentAuthorOwner(by, owners)} />
-            : by.id === me.user.id ? 'You' : ownerShortName(by, item.owners, me.user.id)}
-          reload={reload} onFail={(cause) => setError(readable(cause))} />
+            : by.id === me.user.id ? t('task.you') : ownerShortName(by, item.owners, me.user.id)}
+          reload={reload} onFail={(cause) => setError(readable(t, cause))} />
 
         {item.prerequisites.length ? <Prerequisites item={item} openDetails={(view) => openDetails(view, { back: 'push' })} /> : null}
         <div ref={setDescriptionSlot} className="wd-adddesc-slot" />
@@ -635,7 +645,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
 
         {decisions.length ? (
           <section className="details__sec" aria-labelledby="wd-decisions">
-            <h4 id="wd-decisions">Decisions</h4>
+            <h4 id="wd-decisions">{t('task.section.decisions')}</h4>
             <Linked items={decisions.map((entry) => ({ key: entry.link.id, label: entry.title, open: () => openDetails({ kind: 'decision', id: entry.id, projectId: context.project.id }, { back: 'push' }) }))} />
           </section>
         ) : null}
@@ -658,6 +668,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
  * Enter or leaving the field saves, Esc puts the old line back, and the line is also written in the task's discussion once.
  */
 function CameOfIt({ line, dropped, editable, disabled, onSaveLine, onDropped }: { line: string | null; dropped: boolean; editable: boolean; disabled?: boolean; onSaveLine: (line: string | null) => Promise<boolean>; onDropped: (dropped: boolean) => void }) {
+  const t = useT('task');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const field = useRef<HTMLInputElement>(null);
@@ -677,17 +688,17 @@ function CameOfIt({ line, dropped, editable, disabled, onSaveLine, onDropped }: 
   return (
     <div className="wd-came">
       {editing ? (
-        <input ref={field} type="text" className="wd-came__field" aria-label="What came of it" maxLength={500} value={draft} placeholder="One line, optional" disabled={disabled}
+        <input ref={field} type="text" className="wd-came__field" aria-label={t('task.row.cameOfIt')} maxLength={500} value={draft} placeholder={t('task.came.placeholder')} disabled={disabled}
           onChange={(event) => setDraft(event.target.value.replace(/\n/g, ' '))} onBlur={() => void save(true)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void save(false); }
             else if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); leave(); }
           }} />
       ) : (
-        <button ref={opener} type="button" className="wd-state wd-came__text" disabled={disabled} aria-label={line ? `What came of it: ${line}. Edit` : 'What came of it, add a line'}
-          onClick={() => { setDraft(line ?? ''); setEditing(true); }}><span className={line ? undefined : 'wd-muted'}>{line ?? 'Add a line'}</span></button>
+        <button ref={opener} type="button" className="wd-state wd-came__text" disabled={disabled} aria-label={line ? t('task.came.edit', { line }) : t('task.came.addLabel')}
+          onClick={() => { setDraft(line ?? ''); setEditing(true); }}><span className={line ? undefined : 'wd-muted'}>{line ?? t('task.came.add')}</span></button>
       )}
-      <label className="wd-came__dropped"><input type="checkbox" checked={dropped} disabled={disabled} onChange={(event) => onDropped(event.target.checked)} /><span>Dropped, not finished</span></label>
+      <label className="wd-came__dropped"><input type="checkbox" checked={dropped} disabled={disabled} onChange={(event) => onDropped(event.target.checked)} /><span>{t('task.came.dropped')}</span></label>
     </div>
   );
 }
@@ -697,6 +708,7 @@ function CameOfIt({ line, dropped, editable, disabled, onSaveLine, onDropped }: 
  * survives a remount and a lost response, so a retry returns the same receipt instead of a second notice.
  */
 function UndoCreation({ item, userId, reload, isCurrent }: { item: OwnWork; userId: string; reload: () => void; isCurrent: () => boolean }) {
+  const t = useT('task');
   const identityKey = `flux:creation-undo:${userId}:${item.projectId}:${item.id}:${item.version}`;
   const attempt = useRef<string | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -718,25 +730,26 @@ function UndoCreation({ item, userId, reload, isCurrent }: { item: OwnWork; user
       if (!controller.signal.aborted && isCurrent()) reload();
     } catch (cause) {
       if (!controller.signal.aborted && isCurrent()) setError(cause instanceof ApiError && cause.status === 409
-        ? 'This task has changed or been used. Refresh its details before trying again.' : readable(cause));
+        ? t('task.undo.changed') : readable(t, cause));
     } finally { if (!controller.signal.aborted) setBusy(false); }
   }
-  return <section className="details__sec wd-undo" aria-label="Undo task creation">
-    <Button variant="secondary" busy={busy} disabled={busy} onClick={() => void undo()}>Undo task creation</Button>
-    <p className="wd-muted">Available while this AI-created task is unchanged and unused. Its history stays visible.</p>
-    {error ? <p className="wd-error" role="alert">{error} <button type="button" className="wd-inline" onClick={reload}>Refresh details</button></p> : null}
+  return <section className="details__sec wd-undo" aria-label={t('task.undo.label')}>
+    <Button variant="secondary" busy={busy} disabled={busy} onClick={() => void undo()}>{t('task.undo.label')}</Button>
+    <p className="wd-muted">{t('task.undo.note')}</p>
+    {error ? <p className="wd-error" role="alert">{error} <button type="button" className="wd-inline" onClick={reload}>{t('task.undo.refresh')}</button></p> : null}
   </section>;
 }
 
 /** Where the task came from, as one value: its sources, or the plan revision that made it. */
 function CameFrom({ item, links, project, empty }: { item: OwnWork; links: ObjectLink[]; project: Project; empty: string }) {
+  const t = useT('task');
   const has = links.some((link) => link.from.id === item.id && link.role === 'source');
   return (
     <>
       <Sources links={links} id={item.id} project={project} of={taskNumber(item)} />
       {item.planIntent ? (
-        <p className="wd-plan">Planned from <RefLink className="wd-inline" to={`/materials/${item.planIntent.materialId}/versions/${item.planIntent.version}`}>plan revision {item.planIntent.version}</RefLink>
-          {' '}as <code>{item.planIntent.intentKey}</code>. This task stays tied to that revision.</p>
+        <p className="wd-plan"><Rich area="task" k="task.plan.from" values={{ version: item.planIntent.version, key: item.planIntent.intentKey }}
+          components={[<RefLink className="wd-inline" to={`/materials/${item.planIntent.materialId}/versions/${item.planIntent.version}`} />, <code />]} /></p>
       ) : null}
       {!has && !item.planIntent ? <span className="wd-muted">{empty}</span> : null}
     </>
@@ -745,14 +758,15 @@ function CameFrom({ item, links, project, empty }: { item: OwnWork; links: Objec
 
 /** What this task waits for: each direct prerequisite with its state in words, never colour alone. */
 function Prerequisites({ item, openDetails }: { item: OwnWork; openDetails: ReturnType<typeof useShellActions>['openDetails'] }) {
+  const t = useT('task');
   const waiting = item.prerequisites.filter((prerequisite) => !prerequisite.met).length;
   // What still blocks it comes first.
   const ordered = [...item.prerequisites].sort((a, b) => Number(a.met) - Number(b.met) || a.title.localeCompare(b.title));
   return (
     <section className="details__sec" aria-labelledby={`wd-waits-${item.id}`}>
-      <h4 id={`wd-waits-${item.id}`}>Waits for</h4>
+      <h4 id={`wd-waits-${item.id}`}>{t('task.prereq.title')}</h4>
       <p className={waiting ? 'wd-waiting' : 'wd-muted'} role="status">
-        {waiting ? `Waiting on ${waiting} of ${item.prerequisites.length} ${item.prerequisites.length === 1 ? 'prerequisite' : 'prerequisites'}. It can start when every one is done.` : 'Every prerequisite is done.'}
+        {waiting ? t('task.prereq.waiting', { waiting, total: item.prerequisites.length }) : t('task.prereq.allDone')}
       </p>
       <ul className="wd-links">
         {ordered.map((prerequisite) => (
@@ -760,7 +774,7 @@ function Prerequisites({ item, openDetails }: { item: OwnWork; openDetails: Retu
             <button type="button" className="wd-link" onClick={() => openDetails({ kind: 'work', id: prerequisite.id, projectId: item.projectId })}>
               <StatusGlyph status={prerequisite.status} size={14} />
               <span>{prerequisite.title}</span>
-              <small>{STATUS_LABEL[prerequisite.status]}{prerequisite.met ? '' : ' · waiting'}</small>
+              <small>{STATUS_LABEL[prerequisite.status]}{prerequisite.met ? null : <> · {t('task.prereq.stateWaiting')}</>}</small>
               <Icon name="chevron-right" size={14} />
             </button>
           </li>
@@ -777,12 +791,13 @@ function Prerequisites({ item, openDetails }: { item: OwnWork; openDetails: Retu
 function Subtasks({ item, writable, busy, reload, openDetails, onPartOf }: { item: OwnWork; writable: boolean; busy: boolean; reload: () => void; openDetails: ReturnType<typeof useShellActions>['openDetails']; onPartOf: (parentId: string) => void }) {
   const subtasks = item.subtasks ?? [];
   const meId = useShellData().me.user.id;
+  const t = useT('task');
   const done = subtasks.filter((subtask) => subtask.status === 'done').length;
   const addable = writable && !item.parent;
   if (!subtasks.length && !addable) return null;
   return (
-    <section className="details__sec wd-subtasks" aria-labelledby={subtasks.length ? `wd-subtasks-${item.id}` : undefined} aria-label={subtasks.length ? undefined : 'Subtasks'} data-subtasks="">
-      {subtasks.length ? <h4 id={`wd-subtasks-${item.id}`}>Subtasks · {done} of {subtasks.length} done</h4> : null}
+    <section className="details__sec wd-subtasks" aria-labelledby={subtasks.length ? `wd-subtasks-${item.id}` : undefined} aria-label={subtasks.length ? undefined : t('task.subtasks.label')} data-subtasks="">
+      {subtasks.length ? <h4 id={`wd-subtasks-${item.id}`}>{t('task.subtasks.title', { done, total: subtasks.length })}</h4> : null}
       {subtasks.length ? (
         <ul className="wd-links">
           {subtasks.map((subtask) => (
@@ -808,21 +823,23 @@ function Subtasks({ item, writable, busy, reload, openDetails, onPartOf }: { ite
  * "Part of" row and makes this task a subtask of the one chosen. The tasks offered are read when the menu opens; the server refuses what makes no sense.
  */
 function PartOfLine({ item, busy, onChoose }: { item: OwnWork; busy: boolean; onChoose: (parentId: string) => void }) {
+  const t = useT('task');
   const { me } = useShellData();
   const [choosing, setChoosing] = useState(false);
   const choices = useWorkChoices(me.user.id, item.projectId, choosing ? { purpose: 'choices', choice: 'open_work' } : null, choosing);
-  const tasks = (choices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id ? [{ value: row.id, label: `${taskNumber(row)} ${row.title}`, group: 'Tasks' }] : []);
-  const options = tasks.length ? tasks : [{ value: '', label: choices.page ? 'No other open task' : 'Loading tasks…' }];
+  const tasks = (choices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id ? [{ value: row.id, label: `${taskNumber(row)} ${row.title}`, group: t('task.waiting.tasks') }] : []);
+  const options = tasks.length ? tasks : [{ value: '', label: choices.page ? t('task.partOf.noOther') : t('task.partOf.loading') }];
   return (
     <div className="wd-actions wd-addsub">
-      <PropertyMenu label="Part of a task" line value="" options={options} disabled={busy} onOpen={() => setChoosing(true)} onClose={() => setChoosing(false)}
-        onChoose={(value) => { setChoosing(false); if (value) onChoose(value); }}>Part of a task…</PropertyMenu>
+      <PropertyMenu label={t('task.partOf.label')} line value="" options={options} disabled={busy} onOpen={() => setChoosing(true)} onClose={() => setChoosing(false)}
+        onChoose={(value) => { setChoosing(false); if (value) onChoose(value); }}>{t('task.partOf.line')}</PropertyMenu>
     </div>
   );
 }
 
 /** "Add a subtask": a line that opens a field; Enter makes the subtask and the field stays for the next one, Esc closes it (C-81). */
 function AddSubtask({ item, reload }: { item: OwnWork; reload: () => void }) {
+  const t = useT('task');
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
@@ -847,19 +864,19 @@ function AddSubtask({ item, reload }: { item: OwnWork; reload: () => void }) {
       setTitle('');
       created(made);
       reload();
-    } catch (cause) { setError(readable(cause)); }
+    } catch (cause) { setError(readable(t, cause)); }
     finally { inFlight.current = false; setBusy(false); requestAnimationFrame(() => field.current?.focus({ preventScroll: true })); }
   }
   const close = () => { setOpen(false); setTitle(''); setError(''); requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
-  if (!open) return <div className="wd-actions wd-addsub"><Button ref={opener} variant="quiet" icon="plus" onClick={() => setOpen(true)}>Add a subtask</Button></div>;
+  if (!open) return <div className="wd-actions wd-addsub"><Button ref={opener} variant="quiet" icon="plus" onClick={() => setOpen(true)}>{t('task.subtasks.add')}</Button></div>;
   return (
     <form className="wd-addsub__form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <label className="ui-vh" htmlFor={id}>New subtask title</label>
+      <label className="ui-vh" htmlFor={id}>{t('task.subtasks.newTitle')}</label>
       <input ref={field} id={id} type="text" className="wd-addsub__field" maxLength={WORK_LIMITS.title} value={title} readOnly={busy} autoFocus={writeNow} enterKeyHint="done" autoComplete="off"
-        placeholder="Subtask title, then Enter" aria-describedby={error ? `${id}-error` : undefined}
+        placeholder={t('task.subtasks.placeholder')} aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => { setTitle(event.target.value.replace(/\n/g, ' ')); setError(''); }}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } }} />
-      <Button variant="quiet" size="sm" onClick={close}>Done</Button>
+      <Button variant="quiet" size="sm" onClick={close}>{t('task.action.done')}</Button>
       {error ? <p className="wd-error" id={`${id}-error`} role="alert">{error}</p> : null}
     </form>
   );
@@ -870,25 +887,27 @@ function AddSubtask({ item, reload }: { item: OwnWork; reload: () => void }) {
  * own again). The tasks offered are read only when the menu is opened, as the waiting-for choices are; the server refuses what makes no sense.
  */
 function PartOf({ item, parent, writable, busy, projectId, onChoose, open }: { item: OwnWork; parent: NonNullable<OwnWork['parent']>; writable: boolean; busy: boolean; projectId: string; onChoose: (parentId: string | null) => void; open: (id: string) => void }) {
+  const t = useT('task');
   const { me } = useShellData();
   const [choosing, setChoosing] = useState(false);
   const choices = useWorkChoices(me.user.id, projectId, choosing ? { purpose: 'choices', choice: 'open_work' } : null, choosing);
   const label = `${taskNumber(parent)} ${parent.title}`;
   const view = <><StatusGlyph status={parent.status} size={14} /><span className="wd-partof__t"><span className="ui-task-number">{taskNumber(parent)}</span> {parent.title}</span></>;
-  if (!writable) return <button type="button" className="wd-state wd-partof" aria-label={`Part of ${label}. Open`} onClick={() => open(parent.id)}>{view}</button>;
-  const tasks = (choices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id && row.id !== parent.id ? [{ value: row.id, label: `${taskNumber(row)} ${row.title}`, group: 'Tasks' }] : []);
+  if (!writable) return <button type="button" className="wd-state wd-partof" aria-label={t('task.partOf.openLabel', { task: label })} onClick={() => open(parent.id)}>{view}</button>;
+  const tasks = (choices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id && row.id !== parent.id ? [{ value: row.id, label: `${taskNumber(row)} ${row.title}`, group: t('task.waiting.tasks') }] : []);
   const options = [
-    { value: 'open', label: `Open ${taskNumber(parent)}`, icon: <Icon name="chevron-right" size={16} /> },
-    { value: 'none', label: 'Not part of a task: a task of its own' },
+    { value: 'open', icon: <Icon name="chevron-right" size={16} />, label: t('task.partOf.open', { number: taskNumber(parent) }) },
+    { value: 'none', label: t('task.partOf.none') },
     ...tasks,
   ];
   return (
-    <PropertyMenu label="Part of" value="" options={options} disabled={busy} onOpen={() => setChoosing(true)} onClose={() => setChoosing(false)}
+    <PropertyMenu label={t('task.row.partOf')} value="" options={options} disabled={busy} onOpen={() => setChoosing(true)} onClose={() => setChoosing(false)}
       onChoose={(value) => { setChoosing(false); if (value === 'open') open(parent.id); else onChoose(value === 'none' ? null : value); }}>{view}</PropertyMenu>
   );
 }
 
 function DecisionPanel({ decision, context, detail, relations, reload, revision, commands }: { decision: OwnDecision; context: Context; detail: WorkDetailProjection; relations: DetailRelations; reload: () => void; revision: number; commands: PanelCommands }) {
+  const t = useT('task');
   const { openDetails } = useShellActions();
   const owners = useAgentOwners(context.project);
   const earlier = decision.supersedes ? detail.context.find((item) => item.id === decision.supersedes) : null;
@@ -1008,7 +1027,7 @@ function DecisionPanel({ decision, context, detail, relations, reload, revision,
   }
   // Plain sentences, drawn only when they apply (#871): the decision this one replaces, and the one that replaced it. A proposed decision
   // whose earlier one is named below does not also say "replaces an earlier decision" in its top line: it is said once (#1058).
-  const earlierDay = earlierObject ? ` (${shortDate(earlierObject.decidedAt ?? earlierObject.createdAt)})` : '';
+  const earlierDay = earlierObject ? shortDate(earlierObject.decidedAt ?? earlierObject.createdAt) : '';
   // On the phone's sheet and a short panel it opens at its top, with the answer's row whole (round 14 new P2-3, round 15 look-1 P2-2).
   const scrollRef = useRef<HTMLDivElement>(null);
   usePanelOpening(scrollRef, decision.id, '.wd-decide');
@@ -1025,18 +1044,18 @@ function DecisionPanel({ decision, context, detail, relations, reload, revision,
       {decision.rationale ? <div className="details__lead wd-reasons" data-decision-reasons=""><MessageText body={withoutCiteMarks(decision.rationale)} /></div> : null}
       {sources.length ? (
         <section className="details__sec" aria-labelledby="wd-based">
-          <h4 id="wd-based">Based on</h4>
+          <h4 id="wd-based">{t('task.decision.basedOn')}</h4>
           <Sources links={relations.links} id={decision.id} project={context.project} />
         </section>
       ) : null}
       <span ref={decideMark} hidden />
       {decision.status === 'proposed' ? (
-        <section className="wd-decide" aria-label="Your answer" ref={answerRef}>
+        <section className="wd-decide" aria-label={t('task.decision.yourAnswer')} ref={answerRef}>
           <div className="nyc__foot wd-decide__foot">
             <div className="nyc__actions">
-              <Button ref={acceptButton} variant="primary" busy={busy} onClick={() => void accept()}>Accept</Button>
+              <Button ref={acceptButton} variant="primary" busy={busy} onClick={() => void accept()}>{t('task.decision.accept')}</Button>
               {need ? <NotNowButton onClick={() => handlers.snooze(need, 'tomorrow')} /> : null}
-              <Button variant="quiet" onClick={() => void discuss(context.project.id, decision.id)}>Discuss</Button>
+              <Button variant="quiet" onClick={() => void discuss(context.project.id, decision.id)}>{t('task.decision.discuss')}</Button>
             </div>
             {need ? <WaitingLine item={need} /> : null}
           </div>
@@ -1045,34 +1064,36 @@ function DecisionPanel({ decision, context, detail, relations, reload, revision,
       ) : null}
       <dl className="wd-rows wd-decision-rows">
         {/* Who and when as two items of one centred row, so "· today" stands on the label's line beside an agent's Kreska (ai P3, round 15). */}
-        <div className="wd-row"><dt>Proposed</dt><dd><span className="wd-value wd-by">{decision.proposedBy.kind === 'agent' ? <AgentIdentity name={decision.proposedBy.name} owner={agentAuthorOwner(decision.proposedBy, owners)} hue={decision.proposedBy.colour} /> : <span>{youOr(decision.proposedBy)}</span>}{' '}<span>· {shortDate(decision.createdAt)}</span></span></dd></div>
+        <div className="wd-row"><dt>{t('task.decision.proposed')}</dt><dd><span className="wd-value wd-by">{decision.proposedBy.kind === 'agent' ? <AgentIdentity name={decision.proposedBy.name} owner={agentAuthorOwner(decision.proposedBy, owners)} hue={decision.proposedBy.colour} /> : <span>{youOr(decision.proposedBy)}</span>}{' '}<span>· {shortDate(decision.createdAt)}</span></span></dd></div>
         {/* The card's words (personas-30): "Accepted by Ola Nowicka · today", never a second word for the same thing. */}
-        {decision.decidedBy ? <div className="wd-row"><dt>Accepted by</dt><dd><span className="wd-value wd-by"><span>{youOr(decision.decidedBy)}</span>{' '}<span>· {shortDate(decision.decidedAt!)}</span></span></dd></div> : null}
+        {decision.decidedBy ? <div className="wd-row"><dt>{t('task.decision.acceptedBy')}</dt><dd><span className="wd-value wd-by"><span>{youOr(decision.decidedBy)}</span>{' '}<span>· {shortDate(decision.decidedAt!)}</span></span></dd></div> : null}
       </dl>
 
       {earlier ? (
         <div className="details__sec wd-replaces">
-          <p className="wd-sentence">This replaces the decision <button type="button" className="wd-inline" onClick={() => openDetails({ kind: 'decision', id: earlier.id, projectId: context.project.id })}>{earlier.title}</button>{earlierDay}.</p>
-          {earlierObject?.rationale ? <p className="wd-quote">Earlier reason: {plainWords(earlierObject.rationale)}</p> : null}
-          {earlierRead.read.phase === 'unavailable' ? <p className="wd-error" role="alert">Earlier reason could not be loaded. <button type="button" className="wd-inline" onClick={reload}>Try again</button></p> : null}
+          <p className="wd-sentence"><Rich area="task" k="task.decision.replaces" values={{ title: earlier.title, hasDate: earlierDay ? 'yes' : 'no', date: earlierDay }}
+            components={[<button type="button" className="wd-inline" onClick={() => openDetails({ kind: 'decision', id: earlier.id, projectId: context.project.id })} />]} /></p>
+          {earlierObject?.rationale ? <p className="wd-quote">{t('task.decision.earlierReason', { text: plainWords(earlierObject.rationale) })}</p> : null}
+          {earlierRead.read.phase === 'unavailable' ? <p className="wd-error" role="alert">{t('task.decision.earlierFailed')} <button type="button" className="wd-inline" onClick={reload}>{t('task.action.tryAgain')}</button></p> : null}
         </div>
       ) : null}
       {later ? (
         <div className="details__sec wd-replaces">
-          <p className="wd-sentence">This was replaced by the decision <button type="button" className="wd-inline" onClick={() => openDetails({ kind: 'decision', id: later.id, projectId: context.project.id })}>{later.title}</button>.</p>
+          <p className="wd-sentence"><Rich area="task" k="task.decision.replacedBy" values={{ title: later.title }}
+            components={[<button type="button" className="wd-inline" onClick={() => openDetails({ kind: 'decision', id: later.id, projectId: context.project.id })} />]} /></p>
         </div>
       ) : null}
 
       <RelationPages relations={relations} />
       {affected.length ? (
         <section className="details__sec" aria-labelledby="wd-affects">
-          <h4 id="wd-affects">Affects</h4>
+          <h4 id="wd-affects">{t('task.decision.affects')}</h4>
           <Linked items={affected.map((entry) => ({ key: entry.link.id, label: entry.title, open: () => openDetails({ kind: 'work', id: entry.id, projectId: context.project.id }) }))} />
         </section>
       ) : null}
 
       <OtherRelationships object={decision} relations={relations} project={context.project} />
-      <InDocs object={decision} kind="decision" project={context.project} relations={relations} notYet={decision.status === 'proposed' ? 'Only an accepted decision can be added.' : undefined} />
+      <InDocs object={decision} kind="decision" project={context.project} relations={relations} notYet={decision.status === 'proposed' ? t('task.decision.onlyAccepted') : undefined} />
       <DecisionMessages state={discussion} composer={composer} project={context.project} members={context.members} me={{ id: me.user.id, name: me.user.name }} />
       </div>
       <div className="wd__foot">
