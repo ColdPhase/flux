@@ -148,7 +148,14 @@ the stream turns `overflow-anchor` off and keeps the reader's place by its own a
 of an estimated height (`content-visibility: auto`) would shift the reader as they are drawn, and mounting only the newest rows first needs those
 anchors to reach rows that are not there yet; it is a change to the conversation's place-keeping, not a CSS line.
 `interactions_performance` failed on main (the Board/List switch moved into View in #1755: `.seg__b[data-mode='list']` is not in the toolbar); this
-branch fixes the module, and its numbers are **unverified**: it has not run since the fix.
+branch fixes the module. **Observed** on the fixed module at `43ad9db00` (Chromium, GitHub Actions, run 48659208922, one run, so noise of 10 to 30 % applies): it
+runs to the end and still fails the #1690 budgets on the same rows as the "after" table above (computer: Open a thread 10 long tasks over 50 ms, longest
+121 ms, Home → a space 3, Wiki → Conversation 1; phone: Spaces → a space 10 over 100 ms, longest 161 ms, Conversation → Tasks p75 318.5 ms, Wiki →
+Conversation 10, Open a thread 1). Long list: scrolling 1000 messages holds 60 fps on both (worst frame gap 316.7 ms on the computer, 16.8 ms on the
+phone), heap growth 33.1 MB on the computer and 0.3 MB on the phone (budget 50 MB). Interaction p75 (INP) on the computer is 16 to 72 ms in every
+step (Open a thread 72, Send a message 48), on the phone 24 to 136 ms (Send a message 136, Open a task 120, Open a thread 104). **Inferred**:
+no row is outside the range of the earlier runs of the module, so the memos did not make a budget fail that passed (the module has failed these rows
+since it was added); the module has no run of main with the harness fixed to compare against.
 
 ## How to measure it again
 
