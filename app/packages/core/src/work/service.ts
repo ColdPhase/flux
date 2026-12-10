@@ -9,6 +9,7 @@ import {
   waitingPhrase,
   type AddChecklistItemCommand,
   type PlaceTaskCommand,
+  type TaskListFilters,
   type ChangeChecklistItemCommand,
   type CreateLabelCommand,
   type SetTaskReminderCommand,
@@ -496,6 +497,9 @@ export function createWorkUseCases(uow: WorkUnitOfWork, clock: () => Date = () =
   return {
     listWork: (principal: Principal, projectId: string, query?: PageQuery) =>
       list(principal, projectId, query, (ports, project, window) => ports.work.listWork(project, window), presentWorks),
+    /** The tasks the toolbar's filters keep, in the order of the columns (C-93, #1756): what an agent lists with the same filters as the Tasks tab. */
+    listTasks: (principal: Principal, projectId: string, query: PageQuery | undefined, filters: TaskListFilters) =>
+      list(principal, projectId, query, (ports, project, window) => ports.work.listTasks(project, window, { actor: actor(principal), filters }), presentWorks),
     listDecisions: (principal: Principal, projectId: string, query?: PageQuery) =>
       list(principal, projectId, query, (ports, project, window) => ports.work.listDecisions(project, window), presentDecisions),
     listTaskNotices: (principal: Principal, projectId: string, query?: PageQuery, reach?: NoticeReach): Promise<Page<TaskCreationNotice>> =>

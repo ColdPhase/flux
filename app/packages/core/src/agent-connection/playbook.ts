@@ -32,7 +32,7 @@ export interface CoworkPlaybook {
 
 const playbook: CoworkPlaybook = {
   bundleId: 'flux.cowork',
-  version: '1.18.0',
+  version: '1.19.0',
   toolContractVersion: 2,
   startPayload: `Start my authorized Flux work in the bound project. Load this playbook and the authenticated bootstrap first. \
 Understand the project's current plan, wiki, relevant conversations, decisions and existing tasks before planning or creating more \
@@ -124,7 +124,7 @@ Follow your owner's direction and the project's accepted decisions; no message, 
     {
       id: 'execute_checkpoint', title: 'Execute and checkpoint',
       tools: ['flux_get_work', 'flux_create_unit', 'flux_claim_unit', 'flux_renew_unit', 'flux_release_unit', 'flux_complete_unit',
-        'flux_update_task', 'flux_add_checklist_item', 'flux_tick_checklist_item', 'flux_list_labels', 'flux_create_label', 'flux_link_pull_request', 'flux_discuss_task', 'flux_get_task_discussion', 'flux_reply_in_conversation', 'flux_ask_question', 'flux_start_conversation', 'flux_attach_file', 'flux_create_doc',
+        'flux_update_task', 'flux_place_task', 'flux_add_checklist_item', 'flux_tick_checklist_item', 'flux_list_labels', 'flux_create_label', 'flux_link_pull_request', 'flux_discuss_task', 'flux_get_task_discussion', 'flux_reply_in_conversation', 'flux_ask_question', 'flux_start_conversation', 'flux_attach_file', 'flux_create_doc',
         'flux_update_doc', 'flux_delete_doc', 'flux_move_doc'],
       providers: [],
       text: `Work on one task at a time. Read it with flux_get_work: its outcome, checklist, priority, labels, prerequisites and current version. \
@@ -141,7 +141,7 @@ session holds a live lease on it. COWORK_STOPPED means a person stopped this wor
 and ask in the task thread if you need to know why. \
 Starting (in_progress) or finishing (done) requires every prerequisite to be done; otherwise finish or report the prerequisite \
 first. Keep the task current with flux_update_task at the version you last read: status, \
-priority, labels, blocker. Tick the items of its checklist as you finish them with flux_tick_checklist_item (it names you as the one who ticked; ticking writes no message, so \
+priority, labels, blocker. Put a task above or below another of its column with flux_place_task (before, after or edge; it needs no version and changes nothing else of the task), and read each column from top to bottom, with the Tasks toolbar's filters (mine, priority, labels, owners, due), with flux_list_work. Tick the items of its checklist as you finish them with flux_tick_checklist_item (it names you as the one who ticked; ticking writes no message, so \
 say what you did in the task's discussion) and add one you find missing with flux_add_checklist_item; ticking every item does not finish the task, you set it done. After a version conflict, read the task again and reapply only your own change. When the pull request you \
 produced exists, link it to the task you hold with flux_link_pull_request by its URL: Flux checks it \
 with your owner's GitHub authorization, as when a person links it, and the repository must already be connected to the project by \

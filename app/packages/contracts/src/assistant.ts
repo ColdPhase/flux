@@ -16,6 +16,8 @@ export const ASSISTANT_RUN_EFFECT_TOOLS = [
   'flux_add_checklist_item', 'flux_tick_checklist_item', 'flux_create_label',
   // C-94: a reminder for the owner.
   'flux_set_reminder',
+  // C-93: a task above or below another in its column.
+  'flux_place_task',
   'flux_attach_image',
   // #1437: a file the run made or wrote, attached to its answer like its asker's own upload.
   'flux_attach_file',
@@ -162,6 +164,7 @@ const PHRASES: Record<string, { phrase: string; verb: string; noun: string }> = 
   'work.checklist.tick': { phrase: 'tick an item of', verb: 'Tick an item', noun: 'task' },
   'label.create': { phrase: 'add', verb: 'Add', noun: 'label' },
   'work.reminder.set': { phrase: 'set a reminder on', verb: 'Remind you', noun: 'task' },
+  'work.place': { phrase: 'reorder', verb: 'Reorder', noun: 'task' },
   'doc.create': { phrase: 'add', verb: 'Add', noun: 'page' },
   'doc.update': { phrase: 'edit', verb: 'Edit', noun: 'page' },
   'doc.delete': { phrase: 'delete', verb: 'Delete', noun: 'page' },
@@ -243,6 +246,7 @@ export function assistantDoneWords(change: { operation: string; objectType: Assi
   const title = change.objectTitle.trim();
   const number = change.objectType === 'work' ? title.split(' ')[0] ?? '' : '';
   if (change.operation === 'work.update' && change.status && change.status !== 'done') return `moved ${number || 'a task'} to ${STATUS_WORDS[change.status] ?? change.status}`;
+  if (change.operation === 'work.place') return `reordered ${title || 'a task'}`.trim();
   if (change.operation === 'doc.update') return `updated ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'doc.create') return `added ${DONE_NOUNS.doc} ${title}`.trim();
   if (change.operation === 'doc.delete') return `deleted ${DONE_NOUNS.doc} ${title}`.trim();

@@ -55,7 +55,7 @@ test('every operation has a registered postcondition entry; an incomplete sample
   const samples: Record<AgentOperation, AgentPostcondition[]> = {
     'work.create': [{ kind: 'work', id: uuid(), version: 1 }], 'work.update': [{ kind: 'work', id: uuid(), version: 2 }],
     'work.creation.revert': [{ kind: 'work', id: uuid(), version: 2 }],
-    'work.checklist.add': [{ kind: 'work', id: uuid(), version: 2 }], 'work.checklist.tick': [{ kind: 'work', id: uuid(), version: 3 }], 'label.create': [], 'work.reminder.set': [],
+    'work.checklist.add': [{ kind: 'work', id: uuid(), version: 2 }], 'work.checklist.tick': [{ kind: 'work', id: uuid(), version: 3 }], 'label.create': [], 'work.reminder.set': [], 'work.place': [],
     'decision.propose': [{ kind: 'decision', id: uuid(), version: 1 }],
     'doc.create': [{ kind: 'doc', id: uuid(), version: 1 }], 'doc.update': [{ kind: 'doc', id: uuid(), version: 2 }],
     'doc.delete': [{ kind: 'doc_removed', id: uuid() }], 'doc.move': [{ kind: 'doc', id: uuid(), version: 2 }],
@@ -75,7 +75,7 @@ test('every operation has a registered postcondition entry; an incomplete sample
     'answer.file.attach': [],
   };
   // C-89: a label is no object of the change log's postconditions either, so no command produces one.
-  const producesNothing = new Set<AgentOperation>(['answer.picture.attach', 'answer.file.attach', 'label.create', 'work.reminder.set']);
+  const producesNothing = new Set<AgentOperation>(['answer.picture.attach', 'answer.file.attach', 'label.create', 'work.reminder.set', 'work.place']);
   for (const operation of AGENT_OPERATIONS) if (!producesNothing.has(operation)) validateAgentPostconditions(operation, samples[operation]);
   assert.throws(() => validateAgentPostconditions('answer.picture.attach', [{ kind: 'message', id: uuid() }]), /produced post-state/);
   assert.throws(() => validateAgentPostconditions('answer.file.attach', [{ kind: 'message', id: uuid() }]), /produced post-state/);

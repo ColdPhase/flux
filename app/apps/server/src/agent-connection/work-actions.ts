@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AGENT_OPERATION_CLASSES, CHECKLIST_LIMITS, LABEL_COLOURS, LABEL_LIMITS, labelKey, TASK_PRIORITIES, WORK_LIMITS, WORK_STATUSES, type AgentJsonValue, type AgentOperation,
-  type CreateWorkCommand, type ProposeDecisionCommand, type UpdateWorkCommand } from '@flux/contracts';
+  type CreateWorkCommand, type PlaceTaskCommand, type ProposeDecisionCommand, type UpdateWorkCommand } from '@flux/contracts';
 import { workRows, type Database, type DbExecutor } from '@flux/db';
 import { actionAnnotations as annotations, actionId as id, actionInput as execution, actionVersion as version, materialSources, nativeActionExecutor,
   type ActionInput } from './action-execution.js';
@@ -71,7 +71,7 @@ async function people<T extends Record<string, unknown>>(db: Database, call: Too
  * refused in words that say what to do, whether or not such a label exists in another space. The change keeps the ids (like a person's),
  * so the call its owner's Approve repeats is the one they saw; an Approve resolves nothing again.
  */
-async function labelIdsOf(db: Database, call: ToolCall, projectId: string, given: readonly string[]): Promise<string[]> {
+export async function labelIdsOf(db: Database, call: ToolCall, projectId: string, given: readonly string[]): Promise<string[]> {
   if (call.claims.approval) return [...given];
   return withAgentConnection(db, call.claims, 'read', projectId, async ({ tx }) => {
     const known = await workRows(tx as unknown as DbExecutor).listLabels(projectId);
@@ -177,6 +177,28 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
           const work = await native.updateWork(agent, workId, update.owners ? { ...update, owners: [...update.owners, ...agents] } : update, expectedVersion);
           return { value: { workId: work.id, number: work.number, version: work.version }, postconditions: [{ kind: 'work', id: work.id, version: work.version }] };
         }));
+    } catch (error) { return toolError(error); }
+  });
+
+  // C-93 (#1756): a task's place in its column is the space's, put by the same command as a person's drag (`placeTask`: the same write check, no version,
+  // the space's order lock). The task itself does not change, so there is no version to read first and nothing to Undo.
+  register('work.place').registerTool('flux_place_task', {
+    title: 'Put a task above or below another',
+    description: 'Put one task above (before) or below (after) another task of its column, one with the same status, or at the top or the bottom of it (edge). Give exactly one of before, after or edge. '
+      + 'The order is shared by everyone in the space, like a drag on the board; the task itself does not change and needs no version. Read the order with flux_list_work, which lists each column from top to bottom. '
+      + 'A task that left the column meanwhile is TASK_ORDER_TARGET_MOVED: read the list again.',
+    inputSchema: z.strictObject({ ...execution(), workId: id, before: id.optional().describe('Put the task right above this one.'), after: id.optional().describe('Put the task right below this one.'),
+      edge: z.enum(['top', 'bottom']).optional().describe('Put the task first or last of its column.') }),
+    annotations,
+  }, async ({ workId, before, after, edge, ...input }, call) => {
+    try {
+      const given = [before, after, edge].filter((one) => one !== undefined).length;
+      if (given !== 1) throw new InvalidInputError('Give exactly one of before, after or edge');
+      const command: PlaceTaskCommand = before ? { before } : after ? { after } : { edge: edge! };
+      return toolResult(await execute(call)(input, 'work.place', workId, command as unknown as AgentJsonValue, async ({ work: native, agent }) => {
+        const work = await native.placeTask(agent, workId, command);
+        return { value: { workId: work.id, number: work.number, status: work.status, version: work.version }, postconditions: [] };
+      }));
     } catch (error) { return toolError(error); }
   });
 
