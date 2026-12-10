@@ -32,6 +32,10 @@ watchInstallPrompt();
 // awaits keeps the bundler from joining its imports into the first screen's few files (83 files, 269 KB, against 3 and 231).
 async function start() {
   await setLanguage(initialLanguage(), false);
+  // `work`'s words (task states, priorities, due days) are read as plain words by other areas, so `WorkReadProvider` waits for them at the signed-in
+  // app's root. They are requested here, beside the page's own reads, and not waited for here: by the time the shell renders they are there, and the
+  // root does not wait for a chunk it asks for only then. (A sign-in page asks for them too: two small files.)
+  void loadArea(currentLanguage(), 'work');
   // `ui` is read by `ToastProvider` at the root of every page: loaded with the shell's words, so the root never waits for it after the first render.
   await Promise.all([loadArea(currentLanguage(), 'shell'), loadArea(currentLanguage(), 'ui')]);
   // A render that failed and was recovered while the page is being left (its code download cut off by the leave, #471) is not

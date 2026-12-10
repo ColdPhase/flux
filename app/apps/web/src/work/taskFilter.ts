@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { NO_OWNER_FILTER, TASK_DUE_FILTERS, TASK_PRIORITIES, type ProjectWorkViewQuery, type TaskDueFilter, type TaskPriority } from '@flux/contracts';
 
 /**
@@ -9,7 +10,11 @@ export interface TaskFilter { people: string[]; labels: string[]; due: TaskDueFi
 export const NO_FILTER: TaskFilter = { people: [], labels: [], due: [], priority: [] };
 export const GROUP_BYS = ['status', 'person', 'due', 'label', 'priority'] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
-export const GROUP_BY_WORDS: Record<GroupBy, string> = { status: 'Status', person: 'Person', due: 'Due', label: 'Label', priority: 'Priority' };
+/** The words of the "Group by" choices, read where they are drawn (getters, in the language in use). */
+export const GROUP_BY_WORDS: Record<GroupBy, string> = {
+  get status() { return t('work.groupBy.status'); }, get person() { return t('work.groupBy.person'); }, get due() { return t('work.groupBy.due'); },
+  get label() { return t('work.groupBy.label'); }, get priority() { return t('work.groupBy.priority'); },
+};
 export const FILTER_KEYS = ['people', 'labels', 'due', 'priority', 'group', 'q'] as const;
 
 const list = (search: URLSearchParams, key: string) => [...new Set((search.get(key) ?? '').split(',').map((entry) => entry.trim()).filter(Boolean))];

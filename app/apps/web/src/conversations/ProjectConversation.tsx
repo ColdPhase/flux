@@ -1,5 +1,6 @@
 import type { Conversation, ConversationMessage } from '@flux/contracts';
 import { useMemo } from 'react';
+import { useT } from '../i18n';
 import { useLoaderData, useRouteLoaderData } from 'react-router';
 import { outboxView } from '../composer/draft';
 import { useFileDrop } from '../composer/Files';
@@ -56,6 +57,7 @@ export function ProjectConversation() {
  * and the views (`ThreadFeed`, `PaneComposer`).
  */
 function ProjectConversationContent({ data, variant, feed, rootHeader, rootMessageId = null, objects = [], onPosted, onSending, newestRootAt, onThreadSize, onOpenDiscussion }: PaneProps) {
+  const t = useT('conversations');
   // Touch devices add a line with Enter and send with the button (#189).
   const touch = useMediaQuery(MEDIA.touch);
   const core = usePaneCore(data, variant);
@@ -95,7 +97,7 @@ function ProjectConversationContent({ data, variant, feed, rootHeader, rootMessa
   // The owner's waiting changes (F-027 A3): refreshed when their run moves.
   const changes = useAssistantChanges(conversation?.id ?? null, `${assistant.run?.id ?? ''}:${assistant.run?.status ?? ''}:${assistant.tick}`, !aiOff);
 
-  if (accessLost) return <div className="pane-scroll"><div className="pane-in project-setup" role="alert"><h2>Space unavailable</h2><p>Your access to this space may have changed. Reload to check current access.</p></div></div>;
+  if (accessLost) return <div className="pane-scroll"><div className="pane-in project-setup" role="alert"><h2>{t('conversations.access.title')}</h2><p>{t('conversations.access.body')}</p></div></div>;
   // The root sits at the thread's top (and in the stream); the list holds its replies.
   // What came of this thread (#694): the decisions made from it stand among its replies, in time order.
   const made = conversation ? threadObjects(conversation.id, new Set(messages.map((message) => message.id)), objects) : [];
@@ -112,7 +114,7 @@ function ProjectConversationContent({ data, variant, feed, rootHeader, rootMessa
       people={core.people} makeWork={makeWork} arrived={arrived} seen={seen} messageAuthor={messageAuthor} openDetails={openDetails} hideIfDenied={hideIfDenied}
       waitingHere={ask.waitingHere} rootHeader={rootHeader} rootMessageId={rootMessageId} unreadFrom={unreadFrom} newBelow={newBelow} onOpenDiscussion={onOpenDiscussion} />}
     {conversation ? <MessageWorkPages read={messageWork} typed={typed} /> : null}
-    {conversation && referenceWork.state.phase === 'unavailable' ? <div className="ws-message-pages" role="alert">Referenced tasks could not be checked.{typed ? ' Your reply is kept.' : ''} <Button variant="link" size="sm" onClick={referenceWork.refresh}>Refresh task references</Button></div> : null}
+    {conversation && referenceWork.state.phase === 'unavailable' ? <div className="ws-message-pages" role="alert">{t('conversations.project.referencesUnavailable', { typed: typed ? 'yes' : 'no' })} <Button variant="link" size="sm" onClick={referenceWork.refresh}>{t('conversations.project.refreshReferences')}</Button></div> : null}
     <PaneComposer core={core} drafts={drafts} menu={menu} actions={actions} ask={ask} askBar={askBar} assistant={assistant} typing={typing}
       readFailure={thread.readFailure} />
   </div>;

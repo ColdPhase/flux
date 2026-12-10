@@ -1,14 +1,16 @@
 import type { AgentToolRegistrar, ToolCall } from './tool-registry.js';
 import { z } from 'zod';
-import { citeMark, docHeadings, viaName, type CiteKind } from '@flux/contracts';
+import { citeMark, dayInZone, docHeadings, NO_OWNER_FILTER, TASK_DUE_FILTERS, TASK_PRIORITIES, viaName, type CiteKind, type TaskListFilters } from '@flux/contracts';
 import { conversationUseCases, DomainError, getProject, NotFoundError } from '@flux/core';
-import { accessPorts, docCommentRows, schema, type Database, type DbExecutor } from '@flux/db';
+import { accessPorts, docCommentRows, personTimeZones, schema, type Database, type DbExecutor } from '@flux/db';
 import { eq } from 'drizzle-orm';
 import { conversationStore } from '../conversation/store.js';
 import { docUseCases } from '../docs/adapters.js';
 import { workUseCases } from '../work/adapters.js';
 import { taskDiscussionInTransaction } from '../work/task-discussions.js';
 import { withAgentConnection } from './context.js';
+import { spacePerson } from './space-person.js';
+import { labelIdsOf } from './work-actions.js';
 import { currentPassages } from '../doc-comments/anchors.js';
 import { AUTHORS, messagesForAgents, withAgentLabels } from './authors.js';
 import { toolError, toolResult } from './tool-results.js';
@@ -16,6 +18,14 @@ import { taskDiscussionSizes } from './search-reads.js';
 
 const page = { limit: z.int().min(1).max(50).default(20), offset: z.int().min(0).max(10_000).default(0) };
 const projectPage = z.object({ projectId: z.uuid(), ...page });
+/** The toolbar's filters (C-93, #1696) as an agent gives them: a task matches one entry of each list given, and every list given must match. */
+const taskFilters = {
+  mine: z.boolean().optional().describe('Only the tasks you own.'),
+  priority: z.array(z.enum(TASK_PRIORITIES)).min(1).max(4).optional().describe('Only these priorities: urgent, high, normal or low.'),
+  labels: z.array(z.string().min(1).max(40)).min(1).max(10).optional().describe('Only tasks with one of these labels of the space, by name (flux_list_labels).'),
+  owners: z.array(z.string().min(1).max(200)).min(1).max(20).optional().describe('Only tasks owned by one of these people of the space (name or user id); "nobody" is a task with no owner.'),
+  due: z.array(z.enum(TASK_DUE_FILTERS)).min(1).max(4).optional().describe('Only these due days: overdue, today, week (today to the coming Sunday) or none (no date). Read in your owner\'s day.'),
+};
 const object = z.object({ projectId: z.uuid(), id: z.uuid() });
 const chunk = { offset: z.int().min(0).max(100_000).default(0), version: z.int().min(1).optional() };
 const TEXT_CHUNK = 20_000;
@@ -100,9 +110,25 @@ export function registerAgentDomainReads(server: AgentToolRegistrar, db: Databas
       url: material.url, updatedAt: material.updatedAt, ...textChunk(material.body, material.version, offset, version, isRun(call)) };
   }));
 
+  // C-93, #1756: the tasks as the Tasks tab lists them: each column from top to bottom, kept by the toolbar's own filters (the same SQL; Mine is the agent's).
   server.registerTool('flux_list_work', { title: 'List native project tasks',
-    description: 'A page of the project board\'s tasks, with versions and links.',
-    inputSchema: projectPage, annotations }, ({ projectId, ...query }, call) => result(call, projectId, async ({ tx, principal }) => citedItems('task', await workUseCases(tx).listWork(principal, projectId, capped(call, query)))));
+    description: 'A page of the project\'s tasks, each column from top to bottom (To do, Doing, Blocked, Done), with versions and links. Filter them like the Tasks toolbar: mine, '
+      + 'priority (urgent), labels, owners, due (week is This week). A task matches one entry of each list given.',
+    inputSchema: z.object({ projectId: z.uuid(), ...page, ...taskFilters }), annotations },
+  async ({ projectId, mine, priority, labels, owners, due, ...query }, call) => {
+    let named: { labelIds?: string[]; people?: string[] };
+    try {
+      // Names become ids before the read, as a change tool's do; a name the space has no one or no label for is refused in words that say what to do.
+      const people: string[] = [];
+      for (const one of owners ?? []) people.push(/^nobody$/i.test(one.trim()) ? NO_OWNER_FILTER : `human:${await spacePerson(db, call.claims, projectId, one)}`);
+      named = { ...(labels ? { labelIds: await labelIdsOf(db, call, projectId, labels) } : {}), ...(owners ? { people: [...new Set(people)] } : {}) };
+    } catch (error) { return toolError(error); }
+    return result(call, projectId, async ({ tx, principal, connection }) => {
+      const today = due ? dayInZone(new Date(), await personTimeZones(tx).get(connection.ownerUserId)) : undefined;
+      const filters: TaskListFilters = { ...(mine ? { mine } : {}), ...(priority ? { priorities: priority } : {}), ...named, ...(due ? { due, today } : {}) };
+      return citedItems('task', await workUseCases(tx).listTasks(principal, projectId, capped(call, query), filters));
+    });
+  });
   // C-89: the labels of a space, which a task is given by name.
   server.registerTool('flux_list_labels', { title: 'List the labels of a space',
     description: 'The space\'s labels: name, colour (teal, indigo, ochre, clay, sage, plum or grey) and how many tasks carry each. Set a task\'s labels by these names with flux_create_task or flux_update_task; make a new one with flux_create_label.',

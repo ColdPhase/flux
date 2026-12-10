@@ -1,5 +1,6 @@
 import { StateEffect, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { currentLanguage, loadArea, t } from '../i18n';
 
 // A commented passage in the Wiki page (C-85, #1648, board 4): a quiet fill with a fine underline, and right after it a small marker with the
 // number of messages. They are decorations only: they never change the text, and the caret moves through them as through any word. A click
@@ -11,7 +12,9 @@ export const placeComments = StateEffect.define<readonly CommentPlace[]>();
 export const COMMENT_OPEN = 'flux:comment-open';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const openLabel = (count: number) => `Open comment, ${count} ${count === 1 ? 'message' : 'messages'}`;
+// A widget is drawn by the editor, outside any component: ask for the comments' messages when the editor loads this file.
+void loadArea(currentLanguage(), 'comments');
+const openLabel = (count: number) => t('comments.marker.open', { count });
 
 class Marker extends WidgetType {
   constructor(readonly id: string, readonly count: number, readonly active: boolean) { super(); }

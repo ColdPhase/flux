@@ -15,7 +15,7 @@ import uuid
 
 from playwright.sync_api import Page, expect, sync_playwright
 
-from test_app_shell import DESKTOP, ORIGIN, UI_BROWSER, UPSTREAM, start_forwarder
+from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, press_shortcut, shot, start_forwarder
 
 PASSWORD = "one way to do each thing"
 STAMP = int(time.time() * 1000)
@@ -114,6 +114,90 @@ class InterfaceLanguage(unittest.TestCase):
         expect(page.get_by_role("heading", name="Przypięte · 1")).to_be_visible()
         expect(panel).to_contain_text("przypięte przez: Ada Kowalska (Ty)")
         expect(panel).to_contain_text("Wszyscy w tej przestrzeni to widzą. Najnowsze przypięcie jest pierwsze.")
+
+        # The Tasks board and its toolbar (L2b): the four states, the controls and a card's due day read in Polish; the List's counts are Polish plurals.
+        label = self.api(page, "POST", f"/api/v1/projects/{project}/labels", {"name": "Hardware", "colour": "teal"}, 201)
+        for title, more in (("Sweep the dock", {"priority": "urgent", "labelIds": [label["id"]], "dueOn": "2031-03-14"}), ("Check the pump", {"status": "in_progress"}), ("Order seals", {"status": "blocked", "blocker": "Waiting for the supplier"}), ("Sand the hull", {})):
+            self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": title, **more}, 201)
+        page.goto(f"/projects/{project}/tasks")
+        for column in ("Do zrobienia", "W toku", "Zablokowane", "Zrobione"):
+            expect(page.get_by_role("heading", name=column, exact=True)).to_be_visible()
+        toolbar = page.locator(".tb-bar")
+        expect(toolbar.get_by_role("button", name="Nowe zadanie", exact=True)).to_be_visible()
+        expect(toolbar.get_by_label("Szukaj zadań")).to_be_visible()
+        expect(toolbar.get_by_role("button", name="Moje", exact=True)).to_be_visible()
+        expect(toolbar.get_by_role("button", name=re.compile(r"^Widok: Tablica"))).to_be_visible()
+        expect(page.locator(".tb-card", has_text="Sweep the dock")).to_contain_text("Termin: 14 mar 2031")
+        shot(page, "l2b-tasks-pl-1440")
+        toolbar.get_by_role("button", name="Filtr", exact=True).click()
+        expect(page.get_by_role("dialog", name="Filtr")).to_contain_text("Po terminie")
+        page.keyboard.press("Escape")
+        toolbar.get_by_role("button", name=re.compile(r"^Widok: Tablica")).click()
+        page.get_by_role("radio", name="Lista", exact=True).click()
+        expect(page.get_by_text("Brak zadań")).to_have_count(0)
+        expect(page.locator(".ws-group__h", has_text="Do zrobienia")).to_be_visible()
+        phone = self.browser.new_context(base_url=ORIGIN, locale="pl-PL", service_workers="block", viewport=PHONE, device_scale_factor=2, is_mobile=True, has_touch=True, storage_state=context.storage_state())
+        self.addCleanup(phone.close)
+        small = phone.new_page()
+        small.goto(f"/projects/{project}/tasks?view=board")
+        expect(small.get_by_role("tab", name=re.compile(r"^Do zrobienia")).first).to_be_visible()
+        expect(small.locator(".tb-card", has_text="Sweep the dock")).to_contain_text("Termin: 14 mar 2031")
+        shot(small, "l2b-tasks-pl-390")
+
+    def test_a_polish_browser_opens_the_create_window_with_c_and_makes_a_task(self) -> None:
+        """The Create window (L2e): `C` opens it in Polish on a computer, its tabs, fields and footer are Polish, and a task made in it is stored;
+        the phone's "+" opens the same window as a sheet."""
+        context = self.browser.new_context(base_url=ORIGIN, locale="pl-PL", timezone_id="Europe/Warsaw", service_workers="block", viewport=DESKTOP)
+        self.addCleanup(context.close)
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("/sign-up")
+        page.get_by_label("Imię i nazwisko").fill("Ada Kowalska")
+        page.get_by_label("E-mail").fill(f"ada.create+{STAMP}@example.test")
+        page.get_by_label("Hasło").fill(PASSWORD)
+        page.get_by_role("button", name="Załóż konto").click()
+        expect(page.get_by_role("heading", level=1, name="Start")).to_be_visible()
+        workspace = self.api(page, "POST", "/api/v1/workspaces", {"name": "Ogrody"}, 201)["id"]
+        project = self.api(page, "POST", f"/api/v1/workspaces/{workspace}/projects", {"name": "Ogród społeczny", "visibility": "workspace"}, 201)["id"]
+        page.goto(f"/projects/{project}")
+        expect(page.get_by_role("heading", level=1, name="Ogród społeczny")).to_be_visible()
+        page.wait_for_timeout(300)  # the shortcut is bound once the place is shown
+        press_shortcut(page, "c")
+        window = page.get_by_role("dialog", name="Nowe zadanie")
+        expect(window).to_be_visible()
+        tabs = window.get_by_role("tablist", name="Utwórz")
+        for name in ("Zadanie", "Decyzja", "Strona", "Przestrzeń"):
+            expect(tabs.get_by_role("tab", name=name, exact=True)).to_be_visible()
+        title = window.get_by_label("Tytuł", exact=True)
+        expect(title).to_have_attribute("placeholder", "Co trzeba zrobić?")
+        expect(window.get_by_role("button", name=re.compile(r"^Utwórz zadanie"))).to_be_visible()
+        expect(window.get_by_text("Trafia do Zadań i do rozmowy")).to_be_visible()
+        shot(page, "l2e-create-pl-1440")
+        tabs.get_by_role("tab", name="Decyzja", exact=True).click()
+        decision = page.get_by_role("dialog", name="Nowa decyzja")
+        expect(decision.get_by_role("button", name=re.compile(r"^Zaproponuj decyzję"))).to_be_visible()
+        decision.get_by_role("tablist", name="Utwórz").get_by_role("tab", name="Zadanie", exact=True).click()
+        expect(window).to_be_visible()
+        window.get_by_label("Tytuł", exact=True).fill("Skalibrować czujniki gleby")
+        window.get_by_role("button", name=re.compile(r"^Utwórz zadanie")).click()
+        expect(window).to_have_count(0)
+        stored = [item["title"] for item in self.api(page, "GET", f"/api/v1/projects/{project}/work?limit=100")["items"]]
+        self.assertIn("Skalibrować czujniki gleby", stored)
+
+        # The phone: the dock's "+" opens the same window as a sheet.
+        phone = self.browser.new_context(base_url=ORIGIN, locale="pl-PL", timezone_id="Europe/Warsaw", service_workers="block", viewport=PHONE,
+                                         is_mobile=True, has_touch=True, storage_state=context.storage_state())
+        self.addCleanup(phone.close)
+        small = phone.new_page()
+        small.on("pageerror", lambda error: errors.append(str(error)))
+        small.goto(f"/projects/{project}/tasks")
+        small.get_by_role("button", name="Utwórz", exact=True).click()
+        sheet = small.get_by_role("dialog", name="Nowe zadanie")
+        expect(sheet).to_be_visible()
+        expect(sheet.get_by_role("button", name=re.compile(r"^Utwórz zadanie"))).to_be_visible()
+        shot(small, "l2e-create-pl-390")
+        self.assertEqual(errors, [], "no uncaught page errors")
 
 
 if __name__ == "__main__":

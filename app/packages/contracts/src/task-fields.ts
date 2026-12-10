@@ -1,4 +1,5 @@
 import type { NamedPrincipal } from './work.js';
+import type { TaskDueFilter } from './work-read.js';
 
 // A task's checklist, priority and labels (C-89; #1692, #1693, #1694; founder direction, Hubert, 2026-12-08).
 
@@ -17,6 +18,12 @@ export const taskChecklistItemPath = (workId: string, itemId: string) => `${task
  */
 export const taskPlacePath = (workId: string) => `/api/v1/work/${workId}/place`;
 export type PlaceTaskCommand = { before: string } | { after: string } | { edge: 'top' | 'bottom' };
+
+/**
+ * The toolbar's filters for a list of tasks (C-93, #1696): Mine, then lists of which a task matches one entry, every list given together. `people` entries are
+ * `human:<id>`, `agent:<id>` or `none`; `due` is read against `today` (`YYYY-MM-DD`, the reader's own day). One reader for the Tasks tab and for agents (#1756).
+ */
+export interface TaskListFilters { mine?: boolean; priorities?: TaskPriority[]; labelIds?: string[]; people?: string[]; due?: TaskDueFilter[]; today?: string }
 
 /** What a checklist, a label and a task's labels are bounded by. */
 export const CHECKLIST_LIMITS = { items: 20, text: 1000 } as const;

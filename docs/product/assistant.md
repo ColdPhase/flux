@@ -358,6 +358,11 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
   `flux_create_label` (a name and a colour) read and make the space's labels, `flux_add_checklist_item` adds an item and `flux_tick_checklist_item` ticks or unticks one with the agent as
   the ticker ("Ada's Planner"). An agent never renames or deletes a label and never edits or deletes an item: people do, in the panel and in Space settings. A tick is no message in the
   task's discussion, so an agent that wants to say something says it there.
+- **An agent puts a task in its column and lists tasks like the toolbar** ([C-93](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override),
+  [#1756](https://github.com/ColdPhase/flux/issues/1756), founder direction on [#1696](https://github.com/ColdPhase/flux/issues/1696), 2026-12-08: agents get what people get): `flux_place_task` puts a task
+  above (`before`) or below (`after`) another of its column, or at its `edge` (top or bottom), by the command a drag uses (no version, the owner's write rights, `TASK_ORDER_TARGET_MOVED` when the card left the column);
+  `flux_list_work` reads each column from top to bottom and takes `mine`, `priority`, `labels` (names), `owners` (names, ids or `nobody`) and `due` (overdue, today, week, none; the owner's day), read by
+  the same filter as the Tasks tab. Another person's task waits for its owner's OK under Ask me first like a checklist tick; the order is the space's, so an agent has no order of its own.
 - **A task can repeat, and an agent reminds its owner** ([C-94](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override),
   [#1697](https://github.com/ColdPhase/flux/issues/1697), [#1698](https://github.com/ColdPhase/flux/issues/1698), founder direction, Hubert, 2026-12-08): `flux_create_task` and `flux_update_task` take
   `repeat` (every N days, weeks on given weekdays, or months on a day; null stops it) and `flux_get_work` and `flux_list_work` show it; a repeating task has a due day (without `dueOn` it gets today), and when it

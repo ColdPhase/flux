@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
+import { Suspense, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 import { youLabel } from '../docs/format';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useLocation, useNavigate, useRevalidator } from 'react-router';
@@ -39,12 +39,16 @@ import './create.css';
 import { touchFirst, writeNow } from '../ui/focusField';
 import { GrowingTextarea } from '../ui/GrowingTextarea';
 import { useAutoGrow } from '../ui/useAutoGrow';
+import { currentLanguage, loadArea, useT } from '../i18n';
 
 // The one Create window (F-026 S3, #345, #521): the computer's centred window and the phone's bottom sheet hold the
 // same tabs and fields, whether it opens from New / C, Tasks, a message's menu or the phone's "+". Task is the default;
 // Decision and Page are tabs in the same window, and the typed text goes with the person between them. The fourth type, Space, is
 // the last tab and opens its own window (Name, People, AI, Encrypted), since it is made in the company and needs no space chosen.
 // The same four on every device (#867, C-75): Task, Decision, Page and Space. A message is written in the composer, so it is not one.
+
+// The words are asked for as this code arrives, so the window finds them ready when it first opens (the area's own file is a chunk).
+void loadArea(currentLanguage(), 'create');
 
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,16 +59,23 @@ const oneLine = (text: string) => flat(text).trim();
 type Kind = 'task' | 'decision' | 'page';
 /** The New space window is not one of the four panels: it has its own title, Name and Cancel (F-037, S20). */
 type Shown = Kind | 'space';
-const KINDS: { id: Shown; label: string; name: string; manual?: boolean }[] = [
-  { id: 'task', label: 'Task', name: 'New task' },
-  { id: 'decision', label: 'Decision', name: 'New decision' },
-  { id: 'page', label: 'Page', name: 'New page' },
+const KINDS: { id: Shown; labelKey: string; nameKey: string; manual?: boolean }[] = [
+  { id: 'task', labelKey: 'create.kind.task', nameKey: 'create.name.task' },
+  { id: 'decision', labelKey: 'create.kind.decision', nameKey: 'create.name.decision' },
+  { id: 'page', labelKey: 'create.kind.page', nameKey: 'create.name.page' },
   // Space leaves the panels for a window of its own, so the arrow keys only move focus to it; Enter, Space or a click opens it.
-  { id: 'space', label: 'Space', name: 'New space', manual: true },
+  { id: 'space', labelKey: 'create.kind.space', nameKey: 'create.name.space', manual: true },
 ];
 
-/** Mounted once by the shell; `request` is what the person asked to create, or null while closed. */
-export function CreateHost({ request, onClose, onTask }: { request: CreateRequest | null; onClose: () => void; onTask?: (projectId: string) => void }) {
+interface CreateHostProps { request: CreateRequest | null; onClose: () => void; onTask?: (projectId: string) => void }
+
+/** Mounted once by the shell; `request` is what the person asked to create, or null while closed. Its words come with it: until they are here it shows nothing. */
+export function CreateHost(props: CreateHostProps) {
+  return <Suspense fallback={null}><Host {...props} /></Suspense>;
+}
+
+function Host({ request, onClose, onTask }: CreateHostProps) {
+  const t = useT('create');
   const phone = useMediaQuery(MEDIA.phone);
   // The new space opens with the cursor in its composer on a computer (`focusComposerOnArrival`); what is typed on the way is kept for it.
   const touch = useMediaQuery(MEDIA.touch);
@@ -79,7 +90,7 @@ export function CreateHost({ request, onClose, onTask }: { request: CreateReques
   const kind = chosen.request === request ? chosen.kind : opening;
   const navigate = useNavigate();
   return (
-    <Overlay open={request !== null} onClose={onClose} placement={phone ? 'bottom' : 'center'} label={KINDS.find((item) => item.id === kind)!.name}
+    <Overlay open={request !== null} onClose={onClose} placement={phone ? 'bottom' : 'center'} label={t(KINDS.find((item) => item.id === kind)!.nameKey)}
       className={kind === 'space' ? 'newspace-win' : 'create'}>
       {request ? (kind === 'space'
         ? <NewSpaceForm initialName={chosen.request === request && chosen.name !== undefined ? chosen.name : oneLine(request.title ?? '').slice(0, WORK_LIMITS.title)} onCancel={onClose} onCreated={(project) => { if (!touch) awaitField(); onClose(); void navigate(`/projects/${project.id}`); }} />
@@ -101,9 +112,11 @@ interface Carried {
 interface PanelIds { id: string; tab: string; field: string; active: boolean }
 
 function CreateBody({ request, phone, kind, onKind, onSpace, onClose, onTask }: { request: CreateRequest; phone: boolean; kind: Kind; onKind: (kind: Kind) => void; onSpace: (name: string) => void; onClose: () => void; onTask?: (projectId: string) => void }) {
+  const t = useT('create');
   const { me, projects, workspace } = useShellData();
   // What can be made here and nothing else (#1424): a guest starts no space.
-  const kinds = startsSpaces(workspace) ? KINDS : KINDS.filter((item) => item.id !== 'space');
+  const startsOne = startsSpaces(workspace);
+  const kinds = useMemo(() => (startsOne ? KINDS : KINDS.filter((item) => item.id !== 'space')).map((item) => ({ id: item.id, label: t(item.labelKey), manual: item.manual })), [startsOne, t]);
   const location = useLocation();
   const here = location.pathname.match(/^\/projects\/([^/]+)/)?.[1];
   const known = (id: string | undefined) => (id && projects.some((project) => project.id === id) ? id : undefined);
@@ -146,10 +159,10 @@ function CreateBody({ request, phone, kind, onKind, onSpace, onClose, onTask }: 
     <div className={closeBelow ? 'create__in create__in--close-below' : 'create__in'}>
       <div className="create__head ui-panel__head" ref={head}>
         <div className="create__kinds" onClick={pointerOnTab}>
-          <Tabs variant="segmented" className="create__tabs" label="Create" items={kinds} value={kind} panelIdPrefix={prefix}
+          <Tabs variant="segmented" className="create__tabs" label={t('create.tabs')} items={kinds} value={kind} panelIdPrefix={prefix}
             onChange={(id) => { if (id === 'space') onSpace(oneLine(carried.text).slice(0, WORK_LIMITS.title)); else onKind(id as Kind); }} />
         </div>
-        <button type="button" className="create__x" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button>
+        <button type="button" className="create__x" aria-label={t('create.close')} onClick={onClose}><Icon name="x" size={18} /></button>
       </div>
       <TaskForm {...shared} ids={ids('task')} request={request} prefilled={prefilled} onTask={onTask} />
       <DecisionForm {...shared} ids={ids('decision')} request={request} />
@@ -164,7 +177,7 @@ function CreateBody({ request, phone, kind, onKind, onSpace, onClose, onTask }: 
  * a one-line field does (the form's own button), Shift+Enter is not a new line either, since a title has none.
  */
 function TitleField({ fieldRef, className, value, onChange, ...rest }: { fieldRef: Ref<HTMLTextAreaElement>; className: string; value: string; onChange: (value: string) => void }
-  & Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'aria-label' | 'aria-describedby' | 'maxLength' | 'disabled' | 'placeholder'>) {
+  & Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'aria-label' | 'aria-describedby' | 'maxLength' | 'disabled' | 'placeholder'>) { // i18n-skip: a type, not words
   const own = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(fieldRef, () => own.current as HTMLTextAreaElement);
   // Its height follows its words, measured again whenever they or the window's width change (#1668).
@@ -203,21 +216,23 @@ function Go({ label, busy, ready, phone }: { label: string; busy: boolean; ready
 
 /** A field that holds one line: a carried text longer than it allows says so instead of being cut. */
 function TooLong({ text, limit }: { text: string; limit: number }) {
-  return text.length > limit ? <p className="create__error" role="alert">This is {text.length} characters; shorten it to {limit} to create it here.</p> : null;
+  const t = useT('create');
+  return text.length > limit ? <p className="create__error" role="alert">{t('create.tooLong', { length: text.length, limit })}</p> : null;
 }
 
 /** The project's tile and name; a native select over it, so touch and keyboard get the platform's picker. */
 function PlacePicker({ projectId, onChange, compact = false, plain = false }: { projectId: string; onChange: (id: string) => void; compact?: boolean; plain?: boolean }) {
+  const t = useT('create');
   const { projects } = useShellData();
   const current = projects.find((project) => project.id === projectId);
-  const label = current ? current.name : 'Choose a space';
+  const label = current ? current.name : t('create.place.choose');
   return (
     <label className={`create__place${plain ? ' create__place--plain' : ''}`}>
       <span className="create__tile" aria-hidden="true"><SpaceFace name={current?.name ?? '?'} icon={current?.icon} /></span>
       <span className="create__place-name">{label}</span>
       {compact ? <Icon name="chevron-down" size={12} /> : null}
-      <Select aria-label="Space" value={projectId} onChange={(next) => onChange(next)}>
-        {current ? null : <Option value="">Choose a space</Option>}
+      <Select aria-label={t('create.place.label')} value={projectId} onChange={(next) => onChange(next)}>
+        {current ? null : <Option value="">{t('create.place.choose')}</Option>}
         {/* Each space with its tile, as the chip shows the chosen one (visual review 2026-11-17). */}
         {projects.map((project) => <Option key={project.id} value={project.id}><span className="create__opt"><span className="create__tile" aria-hidden="true"><SpaceFace name={project.name} icon={project.icon} /></span>{project.name}</span></Option>)}
       </Select>
@@ -227,8 +242,9 @@ function PlacePicker({ projectId, onChange, compact = false, plain = false }: { 
 
 /** Where a task, a message or a decision goes: the project picker, shown only in the selected tab, so there is one. */
 function ProjectWhere({ ids, projectId, onProject, phone }: { ids: PanelIds; projectId: string; onProject: (id: string) => void; phone: boolean }) {
+  const t = useT('create');
   const { projects } = useShellData();
-  if (!projects.length) return <span>No space yet</span>;
+  if (!projects.length) return <span>{t('create.place.none')}</span>;
   return ids.active ? <PlacePicker projectId={projectId} onChange={onProject} compact plain={phone} /> : null;
 }
 
@@ -237,20 +253,21 @@ function ProjectWhere({ ids, projectId, onProject, phone }: { ids: PanelIds; pro
  * panel's Due does; a day, Today, Tomorrow or Clear saves at once, Esc leaves it unchanged (and keeps the window open).
  */
 function DueChip({ value, onChange, disabled }: { value: string; onChange: (day: string) => void; disabled: boolean }) {
+  const t = useT('create');
   const [editing, setEditing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const text = value ? dueLabel(value) : 'Add a date';
+  const text = value ? dueLabel(value) : t('create.due.add');
   // Back from the picker, focus returns to the chip a key or a choice closed it from; a press elsewhere keeps its own.
   const leave = (how: 'close' | 'away' = 'close') => { setEditing(false); if (how !== 'away') requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
   return (
     <div className="create__prop">
-      <span className="create__lab" aria-hidden="true">Due</span>
+      <span className="create__lab" aria-hidden="true">{t('create.due.label')}</span>
       {editing ? (
         <span className="create__date" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); leave(); } }}>
-          <DateField aria-label="Due date" value={value} clearable defaultOpen onDismiss={leave} onChange={(day) => { onChange(day); leave(); }} />
+          <DateField aria-label={t('create.due.date')} value={value} clearable defaultOpen onDismiss={leave} onChange={(day) => { onChange(day); leave(); }} />
         </span>
       ) : (
-        <button ref={opener} type="button" className="create__chip" aria-label={value ? `Due ${text}` : 'Due, add a date'} disabled={disabled} onClick={() => setEditing(true)}>
+        <button ref={opener} type="button" className="create__chip" aria-label={value ? t('create.due.chip', { date: text }) : t('create.due.chipAdd')} disabled={disabled} onClick={() => setEditing(true)}>
           <Icon name="clock" size={14} /><span>{text}</span>
         </button>
       )}
@@ -299,6 +316,7 @@ interface Context { project: Project; members: { userId: string; name: string }[
  * Esc closes it (and keeps the window); each item is shown unticked with a × and becomes a checklist item of the task made.
  */
 function CreateItems({ items, onChange, disabled }: { items: string[]; onChange: (items: string[]) => void; disabled: boolean }) {
+  const t = useT('create');
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const field = useRef<HTMLInputElement>(null);
@@ -311,22 +329,22 @@ function CreateItems({ items, onChange, disabled }: { items: string[]; onChange:
     setText('');
   };
   const close = () => { setAdding(false); setText(''); requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
-  if (!items.length && !adding) return <div className="create__items"><Button ref={opener} variant="quiet" size="sm" icon="plus" disabled={disabled} onClick={() => setAdding(true)}>Add an item</Button></div>;
+  if (!items.length && !adding) return <div className="create__items"><Button ref={opener} variant="quiet" size="sm" icon="plus" disabled={disabled} onClick={() => setAdding(true)}>{t('create.items.add')}</Button></div>;
   return (
     <div className="create__items">
       {items.length ? (
-        <ul className="create__itemlist" aria-label="Checklist">
+        <ul className="create__itemlist" aria-label={t('create.items.list')}>
           {items.map((item, index) => (
             <li key={`${index}:${item}`}><span className="chk__box" aria-hidden="true" /><span className="create__item">{item}</span>
-              <button type="button" className="create__chip-x" aria-label={`Remove the item ${item}`} disabled={disabled} onClick={() => onChange(items.filter((_, at) => at !== index))}><Icon name="x" size={12} /></button></li>
+              <button type="button" className="create__chip-x" aria-label={t('create.items.remove', { item })} disabled={disabled} onClick={() => onChange(items.filter((_, at) => at !== index))}><Icon name="x" size={12} /></button></li>
           ))}
         </ul>
       ) : null}
       {adding ? (
         <>
-          <label className="ui-vh" htmlFor={id}>New checklist item</label>
+          <label className="ui-vh" htmlFor={id}>{t('create.items.new')}</label>
           <input ref={field} id={id} type="text" className="create__itemfield" maxLength={CHECKLIST_LIMITS.text} value={text} autoFocus={writeNow} enterKeyHint="done" autoComplete="off" disabled={disabled}
-            placeholder={items.length >= CHECKLIST_LIMITS.items ? 'The checklist is full' : 'Item, then Enter'} onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))}
+            placeholder={items.length >= CHECKLIST_LIMITS.items ? t('create.items.full') : t('create.items.placeholder')} onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
               // Enter adds the item, never the task; Esc closes the field, never the window.
@@ -334,12 +352,13 @@ function CreateItems({ items, onChange, disabled }: { items: string[]; onChange:
               else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
             }} />
         </>
-      ) : items.length < CHECKLIST_LIMITS.items ? <Button ref={opener} variant="quiet" size="sm" icon="plus" disabled={disabled} onClick={() => setAdding(true)}>Add an item</Button> : null}
+      ) : items.length < CHECKLIST_LIMITS.items ? <Button ref={opener} variant="quiet" size="sm" icon="plus" disabled={disabled} onClick={() => setAdding(true)}>{t('create.items.add')}</Button> : null}
     </div>
   );
 }
 
 function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProject, onClose, onTask }: PanelProps & { request: CreateRequest; prefilled: boolean; onTask?: (projectId: string) => void }) {
+  const t = useT('create');
   // The Owner choice offers your own agents and nobody else's (#904, AG-5): another person's agent is reached through that person.
   const { me, projects, workspace, agents: ownAgents } = useShellData();
   const { openDetails, openCreate } = useShellActions();
@@ -415,13 +434,13 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
     : [{ value: `human:${me.user.id}`, label: youLabel(me.user.name, true), id: me.user.id, name: me.user.name }]), [loaded, me.user.id, me.user.name]);
   // F-029 (#614): no agent owners while the workspace's AI is off.
   const aiOff = useSpaceAi(loaded?.project.id).blocked;
-  const agents = (aiOff || !loaded ? [] : ownAgents).map((agent) => ({ value: `agent:${agent.id}`, label: `${agent.name} (agent)`, colour: agent.colour }));
+  const agents = (aiOff || !loaded ? [] : ownAgents).map((agent) => ({ value: `agent:${agent.id}`, name: agent.name, label: t('create.owners.agentName', { name: agent.name }), colour: agent.colour }));
   // An owner's chip names them by first name, "Ada (you)", and an agent by its name, as the task panel's Owners do (#1669).
   const shortOf = (value: string) => {
     const agent = agents.find((one) => one.value === value);
-    if (agent) return agent.label.replace(/ \(agent\)$/, '');
+    if (agent) return agent.name;
     const person = people.find((one) => one.value === value);
-    if (!person) return 'Someone';
+    if (!person) return t('create.owners.someone');
     const first = firstName(person.name);
     const shared = chosen.some((other) => other !== value && firstName(people.find((one) => one.value === other)?.name ?? '') === first);
     return youLabel(shared ? person.name : first, person.id === me.user.id);
@@ -483,32 +502,32 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
       // After the panel's own step (its `?open=` address), so that step does not drop the read that brings the new task's card.
       revalidator.revalidate();
     } catch (cause) {
-      if (mounted.current) setError(cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add tasks.' : cause instanceof Error ? cause.message : 'Could not create the task.');
+      if (mounted.current) setError(cause instanceof ApiError && cause.status === 403 ? t('create.task.forbidden') : cause instanceof Error ? cause.message : t('create.task.failed'));
     } finally { inFlight.current = false; if (mounted.current) setBusy(false); }
   }
   const where = <ProjectWhere ids={ids} projectId={projectId} onProject={onProject} phone={phone} />;
 
   if (noPlace) return (
-    <Panel ids={ids} where={where} onSubmit={() => undefined} foot={<><p className="create__note">A task belongs to a space</p><Go label="Create task" busy={false} ready={false} phone={phone} /></>}>
-      <p className="create__note">{startsSpaces(workspace) ? 'There is no space yet. Make one with New space, then add its tasks here.' : 'You’re not in a space yet. When someone adds you to one, you can add its tasks here.'}</p>
+    <Panel ids={ids} where={where} onSubmit={() => undefined} foot={<><p className="create__note">{t('create.task.needsSpace')}</p><Go label={t('create.go.task')} busy={false} ready={false} phone={phone} /></>}>
+      <p className="create__note">{startsSpaces(workspace) ? t('create.task.noSpace') : t('create.task.notInSpace')}</p>
     </Panel>
   );
   return (
     <Panel ids={ids} where={where} onSubmit={() => void submit()} foot={<>
-      <p className="create__note">It goes to Tasks and the conversation</p>
-      <Go label="Create task" busy={busy} ready={ready} phone={phone} />
+      <p className="create__note">{t('create.task.foot')}</p>
+      <Go label={t('create.go.task')} busy={busy} ready={ready} phone={phone} />
     </>}>
-      <label className="ui-vh" htmlFor={ids.field}>Title</label>
-      <TitleField fieldRef={titleRef} id={ids.field} className="create__title" value={flat(title)} maxLength={WORK_LIMITS.title} disabled={busy} placeholder="What needs doing?"
+      <label className="ui-vh" htmlFor={ids.field}>{t('create.task.title')}</label>
+      <TitleField fieldRef={titleRef} id={ids.field} className="create__title" value={flat(title)} maxLength={WORK_LIMITS.title} disabled={busy} placeholder={t('create.task.titlePlaceholder')}
         aria-describedby={!prefilled && (draft.text || draft.storage === 'visit') ? noteId : undefined}
         onChange={setTitle} />
-      <GrowingTextarea className="create__details" aria-label="Details" rows={2} value={outcome} maxLength={WORK_LIMITS.outcome} disabled={busy}
-        placeholder="Add details…" onChange={(event) => setOutcome(event.target.value)} />
+      <GrowingTextarea className="create__details" aria-label={t('create.task.details')} rows={2} value={outcome} maxLength={WORK_LIMITS.outcome} disabled={busy}
+        placeholder={t('create.task.detailsPlaceholder')} onChange={(event) => setOutcome(event.target.value)} />
       <CreateItems items={items} onChange={setItems} disabled={busy} />
       <div className="create__props">
         {/* Owners (#1669): each chosen owner a chip with its face and ×, then the chip that adds one, "No owner" while there is none. */}
         <div className="create__prop">
-          <span className="create__lab" aria-hidden="true">Owners</span>
+          <span className="create__lab" aria-hidden="true">{t('create.owners.label')}</span>
           <div className="create__links">
             {owners.map((value) => {
               const agent = agents.find((one) => one.value === value);
@@ -517,17 +536,17 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
                 <span key={value} className="create__chip create__chip--owner">
                   {agent ? <Kreska size={16} hue={agent.colour} /> : <Avatar name={person?.name ?? ''} id={value.slice('human:'.length)} size="xs" />}
                   <span tabIndex={-1}>{shortOf(value)}</span>
-                  <button type="button" className="create__chip-x" aria-label={`Remove ${agent ? agent.label.replace(/ \(agent\)$/, '') : person?.label ?? 'this owner'} as an owner`}
+                  <button type="button" className="create__chip-x" aria-label={t('create.owners.remove', { name: agent ? agent.name : person?.label ?? t('create.owners.thisOwner') })}
                     onClick={() => setChosen(owners.filter((other) => other !== value))}><Icon name="x" size={12} /></button>
                 </span>
               );
             })}
             {people.some((p) => !owners.includes(p.value)) || agents.some((a) => !owners.includes(a.value)) ? (
-              <label className="create__chip create__chip--add create__chip--owner-add">{owners.length ? <Icon name="plus" size={14} /> : <Icon name="person" size={14} />}<span>{owners.length ? 'Add owner' : 'No owner'}</span>
-                <Select aria-label="Add an owner" value="" onChange={(next) => { if (next && !owners.includes(next)) setChosen([...owners, next]); }}>
+              <label className="create__chip create__chip--add create__chip--owner-add">{owners.length ? <Icon name="plus" size={14} /> : <Icon name="person" size={14} />}<span>{owners.length ? t('create.owners.add') : t('create.owners.none')}</span>
+                <Select aria-label={t('create.owners.addLabel')} value="" onChange={(next) => { if (next && !owners.includes(next)) setChosen([...owners, next]); }}>
                   {/* A face on every row, as in the mention and New message lists (visual review 2026-11-17). */}
-                  <OptionGroup label="People">{people.filter((p) => !owners.includes(p.value)).map((p) => <Option key={p.value} value={p.value}><span className="create__opt"><Avatar name={p.name} id={p.id} size="sm" />{p.label}</span></Option>)}</OptionGroup>
-                  {agents.some((a) => !owners.includes(a.value)) ? <OptionGroup label="Your agents" data-ai-surface="create-agent-owners">{agents.filter((a) => !owners.includes(a.value)).map((a) => <Option key={a.value} value={a.value}><span className="create__opt"><Kreska size={20} hue={a.colour} />{a.label}</span></Option>)}</OptionGroup> : null}
+                  <OptionGroup label={t('create.owners.people')}>{people.filter((p) => !owners.includes(p.value)).map((p) => <Option key={p.value} value={p.value}><span className="create__opt"><Avatar name={p.name} id={p.id} size="sm" />{p.label}</span></Option>)}</OptionGroup>
+                  {agents.some((a) => !owners.includes(a.value)) ? <OptionGroup label={t('create.owners.agents')} data-ai-surface="create-agent-owners">{agents.filter((a) => !owners.includes(a.value)).map((a) => <Option key={a.value} value={a.value}><span className="create__opt"><Kreska size={20} hue={a.colour} />{a.label}</span></Option>)}</OptionGroup> : null}
                 </Select>
               </label>
             ) : null}
@@ -535,52 +554,52 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
         </div>
         {/* Priority and Labels (C-89): the panel's menu and picker, as chips here (rows in the phone's card), between Owners and Due. */}
         <div className="create__prop">
-          <span className="create__lab" aria-hidden="true">Priority</span>
-          <PropertyMenu label="Priority" value={priority} disabled={busy} checks triggerClass="create__chip create__chip--priority" onChoose={(value) => setPriority(value as TaskPriority)}
-            options={TASK_PRIORITIES.map((value, index) => ({ value, label: PRIORITY_WORDS[value], key: String(index + 1), icon: <PriorityMark priority={value} dash />, hint: value === 'normal' ? '· no mark on the card' : undefined }))}>
-            {priority === 'normal' ? <span>Priority</span> : <><PriorityMark priority={priority} /><span>{PRIORITY_WORDS[priority]}</span></>}
+          <span className="create__lab" aria-hidden="true">{t('create.priority.label')}</span>
+          <PropertyMenu label={t('create.priority.label')} value={priority} disabled={busy} checks triggerClass="create__chip create__chip--priority" onChoose={(value) => setPriority(value as TaskPriority)}
+            options={TASK_PRIORITIES.map((value, index) => ({ value, label: PRIORITY_WORDS[value], key: String(index + 1), icon: <PriorityMark priority={value} dash />, hint: value === 'normal' ? t('create.priority.normalHint') : undefined }))}>
+            {priority === 'normal' ? <span>{t('create.priority.label')}</span> : <><PriorityMark priority={priority} /><span>{PRIORITY_WORDS[priority]}</span></>}
           </PropertyMenu>
         </div>
         <div className="create__prop">
-          <span className="create__lab" aria-hidden="true">Labels</span>
+          <span className="create__lab" aria-hidden="true">{t('create.labels.label')}</span>
           <div className="create__links">
             {labels.map((label) => (
               <span key={label.id} className="create__chip create__chip--label">
                 <LabelPill label={label} />
-                <button type="button" className="create__chip-x" aria-label={`Remove the label ${label.name}`} onClick={() => setLabels(labels.filter((one) => one.id !== label.id))}><Icon name="x" size={12} /></button>
+                <button type="button" className="create__chip-x" aria-label={t('create.labels.remove', { name: label.name })} onClick={() => setLabels(labels.filter((one) => one.id !== label.id))}><Icon name="x" size={12} /></button>
               </span>
             ))}
             {labels.length < LABEL_LIMITS.perTask && projectId ? (
-              <LabelPicker projectId={projectId} selected={labels} onChange={setLabels} canCreate={workspace?.role !== 'guest'} label={labels.length ? 'Add a label' : 'Labels'} className="create__chip create__chip--add" disabled={busy}>
-                {labels.length ? <Icon name="plus" size={14} /> : null}<span>{labels.length ? 'Add label' : 'Labels'}</span>
+              <LabelPicker projectId={projectId} selected={labels} onChange={setLabels} canCreate={workspace?.role !== 'guest'} label={labels.length ? t('create.labels.addLabel') : t('create.labels.label')} className="create__chip create__chip--add" disabled={busy}>
+                {labels.length ? <Icon name="plus" size={14} /> : null}<span>{labels.length ? t('create.labels.add') : t('create.labels.label')}</span>
               </LabelPicker>
             ) : null}
           </div>
         </div>
         <DueChip value={due} onChange={setDue} disabled={busy} />
         <div className="create__prop">
-          <span className="create__lab" aria-hidden="true">Link</span>
+          <span className="create__lab" aria-hidden="true">{t('create.link.label')}</span>
           <div className="create__links">
             {sources.map((source) => (
               <span key={`${source.ref.type}:${source.ref.id}`} className="create__chip create__chip--link">
                 <Icon name="chat" size={13} />{/* Focusable (not in the tab order): a tap on the label is not adjusted onto the nearby Remove target. */}
                 <span tabIndex={-1}>{source.label}</span>
-                <button type="button" className="create__chip-x" aria-label={`Remove link to ${source.label}`} onClick={() => setSources(sources.filter((s) => s !== source))}><Icon name="x" size={12} /></button>
+                <button type="button" className="create__chip-x" aria-label={t('create.link.remove', { label: source.label })} onClick={() => setSources(sources.filter((s) => s !== source))}><Icon name="x" size={12} /></button>
               </span>
             ))}
-            <button type="button" className="create__chip create__chip--add" aria-expanded={linking} onClick={() => { setChoosingParentIn(null); setLinking(!linking); }}>+ From a message</button>
+            <button type="button" className="create__chip create__chip--add" aria-expanded={linking} onClick={() => { setChoosingParentIn(null); setLinking(!linking); }}>{t('create.link.fromMessage')}</button>
           </div>
         </div>
         <div className="create__prop">
-          <span className="create__lab" aria-hidden="true">Part of</span>
+          <span className="create__lab" aria-hidden="true">{t('create.parent.label')}</span>
           <div className="create__links">
             {parent ? (
               <span className="create__chip create__chip--link">
                 <Icon name="check" size={13} />
                 <span tabIndex={-1}>{parent.label}</span>
-                <button type="button" className="create__chip-x" aria-label={`Remove: part of ${parent.label}`} onClick={() => setParentFor({ projectId, task: null })}><Icon name="x" size={12} /></button>
+                <button type="button" className="create__chip-x" aria-label={t('create.parent.remove', { label: parent.label })} onClick={() => setParentFor({ projectId, task: null })}><Icon name="x" size={12} /></button>
               </span>
-            ) : <button type="button" className="create__chip create__chip--add" aria-expanded={choosingParent} onClick={() => { setLinking(false); setChoosingParentIn(choosingParent ? null : projectId); }}>+ Part of a task</button>}
+            ) : <button type="button" className="create__chip create__chip--add" aria-expanded={choosingParent} onClick={() => { setLinking(false); setChoosingParentIn(choosingParent ? null : projectId); }}>{t('create.parent.add')}</button>}
           </div>
         </div>
       </div>
@@ -590,8 +609,8 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
       {error ? <p className="create__error" role="alert">{error}</p> : null}
       {!prefilled && (draft.text || draft.storage === 'visit') ? <p id={noteId} className="create__draft" role="status">
         {draft.storage === 'visit' || (pending.text && pending.storage === 'visit')
-          ? draft.text ? 'Draft kept for this visit. Reloading may lose it.' : 'Draft changes are kept for this visit. Reloading may restore older text.'
-          : 'Draft kept on this device'}</p> : null}
+          ? draft.text ? t('create.draft.visit') : t('create.draft.visitChanges')
+          : t('create.draft.device')}</p> : null}
     </Panel>
   );
 }
@@ -601,6 +620,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
  * write, as "+ New page" in the Wiki's switcher does.
  */
 function PageForm({ ids, phone, carried, projectId, onProject, onClose }: PanelProps) {
+  const t = useT('create');
   const { projects } = useShellData();
   const navigate = useNavigate();
   const intents = useIntentKeys();
@@ -627,14 +647,14 @@ function PageForm({ ids, phone, carried, projectId, onProject, onClose }: PanelP
       navigate(docUrl(project.id, doc.id), { state: { writeAt: 'start' } });
     } catch (cause) {
       release();
-      setError(cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add pages to it.' : 'The page was not created. Your title is still here; try again.');
+      setError(cause instanceof ApiError && cause.status === 403 ? t('create.page.forbidden') : t('create.page.failed'));
     } finally { inFlight.current = false; setBusy(false); }
   }
   return (
     <Panel ids={ids} where={<ProjectWhere ids={ids} projectId={projectId} onProject={onProject} phone={phone} />} onSubmit={() => void submit()}
-      foot={<><p className="create__note">{project ? 'A page in the Wiki of this space' : 'A page belongs to a space'}</p><Go label="Create page" busy={busy} ready={ready} phone={phone} /></>}>
-      <label className="ui-vh" htmlFor={ids.field}>Page title</label>
-      <input id={ids.field} className="create__name" value={flat(carried.text)} maxLength={WORK_LIMITS.title} disabled={busy || !project} placeholder="Name of the new page"
+      foot={<><p className="create__note">{project ? t('create.page.foot') : t('create.page.needsSpace')}</p><Go label={t('create.go.page')} busy={busy} ready={ready} phone={phone} /></>}>
+      <label className="ui-vh" htmlFor={ids.field}>{t('create.page.titleLabel')}</label>
+      <input id={ids.field} className="create__name" value={flat(carried.text)} maxLength={WORK_LIMITS.title} disabled={busy || !project} placeholder={t('create.page.titlePlaceholder')}
         onChange={(event) => { carried.set(event.target.value); setError(''); }} />
       {error ? <p className="create__error" role="alert">{error}</p> : null}
     </Panel>
@@ -647,6 +667,7 @@ function PageForm({ ids, phone, carried, projectId, onProject, onClose }: PanelP
  * everyone at once; "Decision proposed · Undo" follows, and its Undo withdraws it for everyone (founder decision L, #1424, 2026-11-15).
  */
 function DecisionForm({ ids, phone, carried, projectId, onProject, onClose, request }: PanelProps & { request: CreateRequest }) {
+  const t = useT('create');
   const { projects, me, workspace } = useShellData();
   const revalidator = useRevalidator();
   const toast = useToast();
@@ -704,7 +725,7 @@ function DecisionForm({ ids, phone, carried, projectId, onProject, onClose, requ
     }, () => {
       card.drop();
       revalidator.revalidate();
-      if (!undone) toast({ tone: 'danger', message: `“${title}” wasn’t proposed. Nothing changed; propose it again.` });
+      if (!undone) toast({ tone: 'danger', message: t('create.decision.notProposed', { title }) });
     });
     // Undo withdraws it for everyone (#1424 L); pressed before the proposal was made, it is withdrawn as soon as it exists.
     async function withdraw() {
@@ -715,11 +736,11 @@ function DecisionForm({ ids, phone, carried, projectId, onProject, onClose, requ
         card.drop();
         // The panel showing it closes, as an undone task's does.
         window.dispatchEvent(new CustomEvent(WORK_CREATION_UNDONE_EVENT, { detail: { decisionId: decision.id } }));
-        toast({ message: 'Not proposed' });
+        toast({ message: t('create.decision.undone') });
       } catch (cause) {
         // Gone already is what Undo wanted; anything else keeps it: accepted or used meanwhile, it stays.
-        if (cause instanceof ApiError && cause.status === 404) { card.drop(); toast({ message: 'Not proposed' }); }
-        else toast({ message: cause instanceof ApiError && cause.status === 409 ? 'It was already accepted or used, so it stays.' : 'It could not be taken back. Open it to look again.', tone: 'danger' });
+        if (cause instanceof ApiError && cause.status === 404) { card.drop(); toast({ message: t('create.decision.undone') }); }
+        else toast({ message: cause instanceof ApiError && cause.status === 409 ? t('create.decision.stays') : t('create.decision.notTakenBack'), tone: 'danger' });
       } finally { revalidator.revalidate(); }
     }
     carried.made(snapshot);
@@ -745,7 +766,7 @@ function DecisionForm({ ids, phone, carried, projectId, onProject, onClose, requ
       };
       requestAnimationFrame(toCard);
     }
-    toast({ message: 'Decision proposed', tone: 'neutral', action: { label: 'Undo', key: 'Z', onClick: () => {
+    toast({ message: t('create.decision.proposed'), tone: 'neutral', action: { label: t('create.decision.undo'), key: 'Z', onClick: () => {
       if (undone) return;
       undone = true;
       void withdraw();
@@ -753,24 +774,25 @@ function DecisionForm({ ids, phone, carried, projectId, onProject, onClose, requ
   }
   return (
     <Panel ids={ids} where={<ProjectWhere ids={ids} projectId={projectId} onProject={onProject} phone={phone} />} onSubmit={submit}
-      foot={<><p className="create__note">{!project ? 'A decision belongs to a space' : onlyMe ? 'Only you are in this space: it stays on its card until you accept it' : 'Everyone else in the space sees it in their Inbox'}</p><Go label="Propose decision" busy={busy} ready={ready} phone={phone} /></>}>
+      foot={<><p className="create__note">{!project ? t('create.decision.footNone') : onlyMe ? t('create.decision.footAlone') : t('create.decision.footAll')}</p><Go label={t('create.go.decision')} busy={busy} ready={ready} phone={phone} /></>}>
       {project ? <>
-        <TitleField fieldRef={titleRef} id={ids.field} className="create__name" aria-label="Decision" value={flat(carried.text)} maxLength={WORK_LIMITS.title} disabled={busy} placeholder="What is being decided?"
+        <TitleField fieldRef={titleRef} id={ids.field} className="create__name" aria-label={t('create.decision.titleLabel')} value={flat(carried.text)} maxLength={WORK_LIMITS.title} disabled={busy} placeholder={t('create.decision.titlePlaceholder')}
           onChange={(value) => { carried.set(value); setError(''); }} />
-        {source ? <blockquote className="create__source"><span>From the message</span>{source.label}</blockquote> : null}
-        <GrowingTextarea ref={whyRef} className="create__details" aria-label="Why" rows={2} value={why} maxLength={WORK_LIMITS.rationale} disabled={busy} placeholder="Why (optional)"
+        {source ? <blockquote className="create__source"><span>{t('create.decision.fromMessage')}</span>{source.label}</blockquote> : null}
+        <GrowingTextarea ref={whyRef} className="create__details" aria-label={t('create.decision.why')} rows={2} value={why} maxLength={WORK_LIMITS.rationale} disabled={busy} placeholder={t('create.decision.whyPlaceholder')}
           onChange={(event) => { setWhy(event.target.value); setError(''); }} />
         <TooLong text={title} limit={WORK_LIMITS.title} />
         {error ? <p className="create__error" role="alert">{error}</p> : null}
         {replacing ? <ReplaceChoice key={project.id} projectId={project.id} value={supersedes?.id ?? ''} onChange={(next) => setReplaces(next ? { projectId: project.id, ...next } : null)} />
-          : <button type="button" className="create__more" onClick={() => setReplacing(true)}>This replaces an older decision…</button>}
-      </> : <p className="create__note">{startsSpaces(workspace) ? 'There is no space yet. Make one with New space, then propose its decisions here.' : 'You’re not in a space yet. When someone adds you to one, you can propose its decisions here.'}</p>}
+          : <button type="button" className="create__more" onClick={() => setReplacing(true)}>{t('create.decision.replaces')}</button>}
+      </> : <p className="create__note">{startsSpaces(workspace) ? t('create.decision.noSpace') : t('create.decision.notInSpace')}</p>}
     </Panel>
   );
 }
 
 /** The accepted decisions a new one can replace: a choice in the decision form, read only when asked for, with Next and Previous past 50 (#1419). */
 function ReplaceChoice({ projectId, value, onChange }: { projectId: string; value: string; onChange: (next: { id: string; title: string } | null) => void }) {
+  const t = useT('create');
   const { me } = useShellData();
   const choices = useWorkChoices(me.user.id, projectId, { purpose: 'choices', choice: 'accepted_decisions' });
   const id = useId();
@@ -784,14 +806,14 @@ function ReplaceChoice({ projectId, value, onChange }: { projectId: string; valu
   useEffect(() => { if (ready) field.current?.focus(); }, [ready]);
   return (
     <div className="create__replace">
-      <label htmlFor={id}>Does it replace an earlier decision?</label>
+      <label htmlFor={id}>{t('create.replace.question')}</label>
       <Select ref={field} id={id} value={value} disabled={!page} onChange={(next) => { const found = items.find((item) => item.id === next); const chosen = next ? { id: next, title: found?.title ?? kept?.title ?? '' } : null; setKept(chosen); onChange(chosen); }}>
-        <Option value="">No, this is a new decision</Option>
-        {value && !items.some((item) => item.id === value) ? <Option value={value}>{kept?.title || 'The chosen decision'}</Option> : null}
+        <Option value="">{t('create.replace.no')}</Option>
+        {value && !items.some((item) => item.id === value) ? <Option value={value}>{kept?.title || t('create.replace.chosen')}</Option> : null}
         {items.map((item) => <Option key={item.id} value={item.id}>{item.title}</Option>)}
       </Select>
-      {paged ? <WorkPagination {...choices} label="Decisions it can replace" noun="decisions" stepsWhenPaged /> : null}
-      {choices.read.phase === 'unavailable' ? <p className="create__error" role="alert">The decisions could not be loaded. <button type="button" className="create__more" onClick={choices.onRefresh}>Try again</button></p> : null}
+      {paged ? <WorkPagination {...choices} label={t('create.replace.pages')} noun="decisions" stepsWhenPaged /> : null}
+      {choices.read.phase === 'unavailable' ? <p className="create__error" role="alert">{t('create.replace.failed')} <button type="button" className="create__more" onClick={choices.onRefresh}>{t('create.replace.retry')}</button></p> : null}
     </div>
   );
 }
@@ -801,8 +823,10 @@ function ReplaceChoice({ projectId, value, onChange }: { projectId: string; valu
  * project, which the new one becomes a part of (C-81).
  */
 function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { projectId: string; taken: LinkableRef[]; kind?: 'source' | 'task'; onPick: (ref: LinkableRef, label: string) => void; onDone: () => void }) {
+  const t = useT('create');
   const [query, setQuery] = useState('');
-  type Found = { ref: LinkableRef; label: string; kind: string };
+  /** `kind` is a task's number; a message has none, and its word is said where it is drawn. */
+  type Found = { ref: LinkableRef; label: string; kind: string | null };
   const [answer, setAnswer] = useState<{ key: string; items: Found[] | null } | null>(null);
   const listId = useId();
   const text = query.trim();
@@ -816,7 +840,7 @@ function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { pro
         for (const result of response.items) {
           const label = result.title.map((part) => part.text).join('');
           if (kind === 'task') { if (result.target.type === 'work' && result.task) found.push({ ref: { type: 'work', id: result.target.id }, label: `#${result.task.number} ${label}`, kind: `#${result.task.number}` }); }
-          else if (result.target.type === 'message') found.push({ ref: { type: 'message', id: result.target.messageId }, label, kind: 'Message' });
+          else if (result.target.type === 'message') found.push({ ref: { type: 'message', id: result.target.messageId }, label, kind: null });
         }
         setAnswer({ key, items: found });
       }).catch(() => { if (!controller.signal.aborted) setAnswer({ key, items: null }); });
@@ -834,21 +858,21 @@ function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { pro
     // The window grows for results only once something is typed: an empty search keeps its height, with one line that says what to type
     // (round 15 look-2 P2-5: 170 px of empty window under the field).
     <div ref={box} className={`create__picker${text ? ' create__picker--searching' : ''}`}>
-      <SearchField className="ui-input" phoneIcon autoFocus={writeNow} aria-label={kind === 'task' ? 'Search tasks' : 'Search messages'} aria-controls={listId} placeholder={kind === 'task' ? 'Search tasks' : 'Search messages'} value={query}
+      <SearchField className="ui-input" phoneIcon autoFocus={writeNow} aria-label={kind === 'task' ? t('create.picker.searchTasks') : t('create.picker.searchMessages')} aria-controls={listId} placeholder={kind === 'task' ? t('create.picker.searchTasks') : t('create.picker.searchMessages')} value={query}
         onValue={setQuery}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.stopPropagation(); onDone(); }
           else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); const first = items[0]; if (first) onPick(first.ref, first.label); }
         }} />
       {state === 'loading' ? <Spinner /> : null}
-      <ul id={listId} className="create__results" aria-label={kind === 'task' ? 'Tasks' : 'Messages'}>
+      <ul id={listId} className="create__results" aria-label={kind === 'task' ? t('create.picker.tasks') : t('create.picker.messages')}>
         {text && state !== 'loading' ? items.map((item) => (
-          <li key={`${item.ref.type}:${item.ref.id}`}><button type="button" className="create__result" onClick={() => onPick(item.ref, item.label)}><small>{item.kind}</small><span>{item.label}</span></button></li>
+          <li key={`${item.ref.type}:${item.ref.id}`}><button type="button" className="create__result" onClick={() => onPick(item.ref, item.label)}><small>{item.kind ?? t('create.picker.message')}</small><span>{item.label}</span></button></li>
         )) : null}
       </ul>
-      {!text ? <p className="create__note">{kind === 'task' ? 'Type a few words of the task, or its number.' : 'Type a few words of the message.'}</p> : null}
-      {text && state === 'ready' && !items.length ? <p className="create__note" role="status">{kind === 'task' ? 'No task matches.' : 'No message matches.'}</p> : null}
-      {state === 'failed' ? <p className="create__error" role="alert">Search is unavailable right now.</p> : null}
+      {!text ? <p className="create__note">{kind === 'task' ? t('create.picker.hintTask') : t('create.picker.hintMessage')}</p> : null}
+      {text && state === 'ready' && !items.length ? <p className="create__note" role="status">{kind === 'task' ? t('create.picker.noTask') : t('create.picker.noMessage')}</p> : null}
+      {state === 'failed' ? <p className="create__error" role="alert">{t('create.picker.unavailable')}</p> : null}
     </div>
   );
 }

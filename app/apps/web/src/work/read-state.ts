@@ -17,7 +17,7 @@ export type ReadState<T> =
   | { phase: 'unavailable'; scope: ReadScope; generation: number; error: unknown };
 
 /** Render-time fence: effect cancellation has not necessarily run for a new scope. */
-export function readStateForScope<T>(state: ReadState<T>, scope: ReadScope | null): ReadState<T> {
+export function readStateForScope<T>(state: ReadState<T>, scope: ReadScope | null): ReadState<T> { // i18n-skip: a type or a handler, not text
   if (!scope) return { phase: 'idle', scope: null, generation: state.generation };
   if (!state.scope || readScopeKey(state.scope) !== readScopeKey(scope)) return { phase: 'loading', scope, generation: state.generation };
   return state;

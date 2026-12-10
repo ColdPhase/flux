@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { FILE_LIMITS, isVideoName, megabytesText, type Conversation, type ConversationMessage, type SendMessageCommand, type StagedFile } from '@flux/contracts';
+import { FILE_LIMITS, isVideoName, type Conversation, type ConversationMessage, type SendMessageCommand, type StagedFile } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
+import { currentLanguage, formatNumber, loadArea, t, useT } from '../i18n';
 import { reply, startConversation } from '../conversations/api';
 import { announceAnswered } from '../notifications/api';
 import { sendDmMessage, sendDmReply } from '../api/direct-messages';
@@ -50,7 +51,7 @@ export interface PendingSend {
   waited?: boolean;
 }
 /** An uploading file's words: its percentage while bytes go out, "Sending" once all are out, until the server confirms (#348). */
-export const uploadLabel = (file: DraftFile) => file.progress === undefined ? 'Uploading…' : file.progress >= 100 ? 'Sending…' : `Uploading ${file.progress}%`;
+export const uploadLabel = (file: DraftFile) => file.progress === undefined ? t('composer.upload.starting') : file.progress >= 100 ? t('composer.upload.sending') : t('composer.upload.progress', { percent: file.progress });
 /**
  * A confirmed message, kept for this visit so a view shows it until its own read includes it. `answered`: the Inbox items a reply
  * answered (#1170), out of the person's Inbox as Done takes them, until Undo.
@@ -115,7 +116,7 @@ const validFile = (file: DraftFile, projectId: string, context: string) => uuid(
   && ['uploading', 'failed', 'ready'].includes(file.state) && (file.state !== 'ready' || (!!file.staged && uuid(file.staged.id) && stagedHere(file.staged, projectId, context)));
 // A reload interrupts an upload: its bytes are gone, so the person selects the same file again.
 const interrupted = (files: DraftFile[]) => files.map((file): DraftFile => file.state === 'uploading'
-  ? { ...file, state: 'failed', offline: undefined, error: 'Upload was interrupted. Select the same file to retry.' } : file);
+  ? { ...file, state: 'failed', offline: undefined, error: t('composer.error.interrupted') } : file);
 
 function load(key: string, accountId: string, projectId: string, context: string): Snapshot {
   if (snapshots.has(key)) return snapshots.get(key)!;
@@ -170,22 +171,22 @@ function edit(key: string, change: (draft: ComposerDraft) => ComposerDraft) {
   put(key, { ...snapshot, error: '', draft: { ...change(snapshot.draft), commandId: crypto.randomUUID(), unconfirmed: false } });
 }
 export function composerError(cause: unknown) {
-  if (cause instanceof NetworkError) return 'Flux could not be reached. Could not confirm the send. Your text is kept with its files and sources; retry when Flux is reachable.';
+  if (cause instanceof NetworkError) return t('composer.error.send.network');
   if (cause instanceof ApiError && (cause.code === 'DM_RECIPIENT_LEFT' || cause.code === 'DM_RECIPIENT_UNAVAILABLE')) return cause.message;
-  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return 'Could not send: your access, a file or a source may be unavailable. Your draft, files and sources are kept. Remove and select an expired file again to recover it.';
-  if (cause instanceof ApiError && cause.code === 'IDEMPOTENCY_CONFLICT') return 'This send conflicts with an earlier command. Your draft is kept. Edit it to start a new send.';
-  return 'Could not confirm the send. Your text is kept with its files and sources; retry or edit it.';
+  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return t('composer.error.send.access');
+  if (cause instanceof ApiError && cause.code === 'IDEMPOTENCY_CONFLICT') return t('composer.error.send.conflict');
+  return t('composer.error.send.unconfirmed');
 }
-/** Why Remove keeps a message: it returns to the field only while the field is empty. */
-export const keepHint = 'Send or clear your text first, then remove it to edit it.';
+/** The sentences that end a failed message's reason: the way on (Remove it, or send or clear the text first), told apart from the reason before them. */
+const hints = () => [t('composer.error.removeHint'), t('composer.error.keepHint')];
 /** What a retry cannot change: the message goes back to the field to be fixed there. */
 const lasting = (cause: unknown) => cause instanceof ApiError && [400, 401, 403, 404, 409, 413, 422].includes(cause.status);
 /** The reason beside "Not sent" on the message itself. */
 function notSentReason(cause: unknown) {
   if (cause instanceof ApiError && (cause.code === 'DM_RECIPIENT_LEFT' || cause.code === 'DM_RECIPIENT_UNAVAILABLE')) return cause.message;
-  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return 'Your access, a file or a source may be unavailable. Remove it to edit it.';
-  if (cause instanceof ApiError && cause.code === 'IDEMPOTENCY_CONFLICT') return 'It conflicts with an earlier send. Remove it to edit it.';
-  if (lasting(cause)) return 'Flux could not accept it. Remove it to edit it.';
+  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return t('composer.error.notSent.access');
+  if (cause instanceof ApiError && cause.code === 'IDEMPOTENCY_CONFLICT') return t('composer.error.notSent.conflict');
+  if (lasting(cause)) return t('composer.error.notSent.refused');
   return '';
 }
 /** A picture by its name: it is written again whole by the server (#1343), so it keeps 5 MB whatever the file cap (#1549). The bytes decide there. */
@@ -195,17 +196,19 @@ const isPictureName = (name: string) => /\.(png|jpe?g|gif|webp)$/i.test(name);
  * cap. In an encrypted space the server holds every file to 5 MB and says so.
  */
 export const sizeLimit = (name: string) => isVideoName(name) ? fileLimits().videoBytes : isPictureName(name) ? FILE_LIMITS.wholeBytes : fileLimits().fileBytes;
-const megabytes = megabytesText;
-export const tooBig = (name: string) => isVideoName(name) ? `A video can be at most ${megabytes(fileLimits().videoBytes)}.`
-  : isPictureName(name) ? `A picture can be at most ${megabytes(FILE_LIMITS.wholeBytes)}.` : `Files can be up to ${megabytes(fileLimits().fileBytes)} on this server.`;
+const megabytes = (bytes: number) => `${formatNumber(Math.round(bytes / (1024 * 1024) * 10) / 10)} MB`;
+// The Wiki editor shows `tooBig` too, and no component there reads the composer's messages: ask for them when this file loads.
+void loadArea(currentLanguage(), 'composer');
+export const tooBig = (name: string) => isVideoName(name) ? t('composer.tooBig.video', { size: megabytes(fileLimits().videoBytes) })
+  : isPictureName(name) ? t('composer.tooBig.picture', { size: megabytes(FILE_LIMITS.wholeBytes) }) : t('composer.tooBig.file', { size: megabytes(fileLimits().fileBytes) });
 /** A refusal of the file's own bytes or size: the same file again meets the same answer (400, 413, 415, but never a conflict or an access answer). */
 const refusedFile = (cause: unknown) => cause instanceof ApiError && [400, 413, 415].includes(cause.status) && !['UPLOAD_CONFLICT', 'UPLOAD_TIMEOUT'].includes(cause.code ?? '');
 
 function uploadError(cause: unknown) {
-  if (cause instanceof NetworkError) return 'Flux is unreachable. Retry the upload.';
-  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return 'Upload unavailable with your current access. Your draft is kept.';
-  if (cause instanceof ApiError && cause.code === 'UPLOAD_CONFLICT') return 'Upload conflicts with the earlier bytes. Remove it and select the file again.';
-  return cause instanceof ApiError ? cause.message : 'Could not confirm this upload. Retry it.';
+  if (cause instanceof NetworkError) return t('composer.error.upload.network');
+  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return t('composer.error.upload.access');
+  if (cause instanceof ApiError && cause.code === 'UPLOAD_CONFLICT') return t('composer.error.upload.conflict');
+  return cause instanceof ApiError ? cause.message : t('composer.error.upload.unconfirmed');
 }
 
 /** The one operation each composer publishes through; the task operation is shared by every task view. */
@@ -388,6 +391,7 @@ async function upload(key: string, projectId: string, uploadId: string, file: Fi
 
 /** A scope-captured store: late A completions can never write to B, even after A → B → A. */
 export function useComposerDraft(accountId: string, projectId: string, context: string) {
+  useT('composer'); // `load` below words an interrupted upload with `t` while it renders, and its callbacks word errors: the area must be read first, or the stored text would be the key.
   const key = composerKey(accountId, projectId, context);
   const generation = sessionNumber();
   const active = () => alive(key, generation);
@@ -409,7 +413,7 @@ export function useComposerDraft(accountId: string, projectId: string, context: 
     const current = snapshots.get(key)!;
     if (current.sending) return;
     if (current.draft.files.length + files.length > FILE_LIMITS.messageFiles) {
-      put(key, { ...current, error: 'Attach at most 10 files. Your existing draft and files are kept.' }); return;
+      put(key, { ...current, error: t('composer.error.tooMany', { count: FILE_LIMITS.messageFiles }) }); return;
     }
     // A video has its own cap (C-61): the message total (four files at the file cap, #1549) is the other files', and its videos together stay within one video cap.
     const sizes = (list: readonly { name: string; size: number }[]) => ({ videos: list.filter((item) => isVideoName(item.name)).reduce((total, item) => total + item.size, 0),
@@ -417,17 +421,17 @@ export function useComposerDraft(accountId: string, projectId: string, context: 
     // A file over its own limit is refused on its own below, with its own words, and does not count here.
     const held = sizes(current.draft.files); const adding = sizes(files.filter((file) => file.size <= sizeLimit(file.name)));
     if (held.others + adding.others > fileLimits().messageBytes) {
-      put(key, { ...current, error: `Files in one message can total at most ${megabytes(fileLimits().messageBytes)}. Your existing draft and files are kept.` }); return;
+      put(key, { ...current, error: t('composer.error.totalFiles', { size: megabytes(fileLimits().messageBytes) }) }); return;
     }
     if (held.videos + adding.videos > fileLimits().videoBytes) {
-      put(key, { ...current, error: `Videos in one message can total at most ${megabytes(fileLimits().videoBytes)}. Your existing draft and files are kept.` }); return;
+      put(key, { ...current, error: t('composer.error.totalVideos', { size: megabytes(fileLimits().videoBytes) }) }); return;
     }
     const bytes = selected.get(key) ?? new Map(); selected.set(key, bytes);
     const additions = files.map((file): DraftFile => {
       const uploadId = crypto.randomUUID(); bytes.set(uploadId, file);
-      const error = file.size === 0 ? 'Empty files cannot be attached.' : file.size > sizeLimit(file.name) ? tooBig(file.name)
+      const error = file.size === 0 ? t('composer.error.empty') : file.size > sizeLimit(file.name) ? tooBig(file.name)
         : file.name.length > FILE_LIMITS.nameChars || [...file.name].some((character) => character.codePointAt(0)! < 32 || character.codePointAt(0) === 127 || character === '/' || character === '\\')
-          || ['.', '..'].includes(file.name) ? 'Choose a file with a shorter name without path characters.' : undefined;
+          || ['.', '..'].includes(file.name) ? t('composer.error.name') : undefined;
       return { uploadId, name: file.name, size: file.size, state: error ? 'failed' : 'uploading', ...(error ? { error, refused: true } : {}) };
     });
     edit(key, (value) => ({ ...value, files: [...value.files, ...additions] }));
@@ -446,7 +450,7 @@ export function useComposerDraft(accountId: string, projectId: string, context: 
     const file = replacement ?? selected.get(key)?.get(uploadId);
     if (!file) return false;
     if (file.name !== item.name || file.size !== item.size) {
-      const current = snapshots.get(key)!; put(key, { ...current, error: 'Select the same file name and size to recover this upload. Remove it to choose another file.' }); return false;
+      const current = snapshots.get(key)!; put(key, { ...current, error: t('composer.error.sameFile') }); return false;
     }
     if (file.size === 0 || file.size > sizeLimit(file.name)) return false;
     const bytes = selected.get(key) ?? new Map(); bytes.set(uploadId, file); selected.set(key, bytes);
@@ -500,7 +504,7 @@ export function useComposerDraft(accountId: string, projectId: string, context: 
     if (failedFiles.some((file) => !bytes?.has(file.uploadId))) {
       // Its bytes are gone (a reload): only the field can select the file again.
       if (blank(current.draft)) remove(id);
-      else changePending(key, id, (other) => ({ ...other, error: 'Select the file again: send or clear your current text, then remove this message to edit it.' }));
+      else changePending(key, id, (other) => ({ ...other, error: t('composer.error.selectAgain') }));
       return;
     }
     changePending(key, id, (other) => ({ ...other, error: undefined, waited: false, state: connectionState() === 'offline' ? 'waiting' : failedFiles.length ? 'uploading' : 'sending',
@@ -518,8 +522,9 @@ export function useComposerDraft(accountId: string, projectId: string, context: 
     if (!blank(current.draft) || current.sending) {
       // The field holds other text: the message stays, never lost, and says what to do first (HIG-70).
       changePending(key, id, (other) => {
-        const why = (other.error ?? '').replace(/\s*(Send or clear your text first, then remove it to edit it|Remove it to edit it)\.$/, '');
-        return { ...other, error: `${why ? `${why} ` : ''}${keepHint}` };
+        const hint = t('composer.error.keepHint');
+        const why = hints().reduce((text, tail) => text.endsWith(tail) ? text.slice(0, -tail.length) : text, other.error ?? '').trim();
+        return { ...other, error: why ? `${why} ${hint}` : hint };
       });
       return;
     }
@@ -528,7 +533,7 @@ export function useComposerDraft(accountId: string, projectId: string, context: 
     settle(id, { status: 'removed' });
   }
   return { ...snapshot, key, canSend: !snapshot.sending && draft.files.every((file) => file.state !== 'failed') && (!!draft.body.trim() || !!draft.files.length),
-    setBody: (body: string) => { if (active()) edit(key, (value) => ({ ...value, body })); },
+    setBody: (body: string) => { if (active()) edit(key, (value) => ({ ...value, body })); }, // i18n-skip: code
     // A completed command consumes its original record, even if that pane is no longer selected.
     // A newer edit or a retired session keeps its text; commandId changes on every draft edit.
     consumeBody: (submitted: Pick<ComposerDraft, 'body' | 'commandId'>) => {

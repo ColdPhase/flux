@@ -94,7 +94,7 @@ const isVersionConflict = (error: unknown) => error instanceof DomainError && er
 const OBJECT: Record<string, AssistantObjectType> = {
   'work.create': 'work', 'work.update': 'work', 'decision.propose': 'decision', 'doc.create': 'doc',
   // C-89: an item of a task's checklist is a change of that task; a label has no object type of its own, so its line stands with no object.
-  'work.checklist.add': 'work', 'work.checklist.tick': 'work', 'label.create': 'work', 'work.reminder.set': 'work',
+  'work.checklist.add': 'work', 'work.checklist.tick': 'work', 'label.create': 'work', 'work.reminder.set': 'work', 'work.place': 'work',
   'doc.update': 'doc', 'doc.delete': 'doc', 'doc.move': 'doc',
   'conversation.create': 'message', 'conversation.reply': 'message', 'doc.comment.reply': 'message', 'cowork.unit.create': 'work', 'cowork.unit.transfer': 'work', 'work.creation.revert': 'work', 'answer.picture.attach': 'picture',
   // #1437: a file on the run's answer, its own object type (migration 0077).
@@ -222,7 +222,8 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
     }
     // An item of a task's checklist (C-89): yours as the task is (its owners, or with none its maker); another person's task waits for its owner's OK.
     // The item commands carry no version, so there is none to compare, and nothing to Undo: a person unticks or deletes an item in the panel.
-    case 'work.checklist.add': case 'work.checklist.tick': {
+    // A place (C-93, #1756) is the same: a drag puts the task back.
+    case 'work.checklist.add': case 'work.checklist.tick': case 'work.place': {
       const work = objectId ? await rows.work(objectId) : null;
       if (!work) return { ...base, mine: false };
       const makers = taskMakers(work);
@@ -375,7 +376,7 @@ async function toldPerson(tx: Transaction, operation: string, objectId: string |
 }
 
 /** What makes or changes a person's things. Coordination (claims, releases, units) touches none, so the waiting rule does not read it. */
-const CHANGES_THINGS: ReadonlySet<string> = new Set(['work.create', 'work.update', 'work.checklist.add', 'work.checklist.tick', 'doc.update', 'doc.delete', 'doc.move']);
+const CHANGES_THINGS: ReadonlySet<string> = new Set(['work.create', 'work.update', 'work.checklist.add', 'work.checklist.tick', 'work.place', 'doc.update', 'doc.delete', 'doc.move']);
 
 /** Whether this change always waits for the owner's OK (F-036 AG-3): a deletion, or something of another person's. Read inside the change's transaction. */
 export async function alwaysWaits(tx: Transaction, operation: string, objectId: string | null, payload: Record<string, unknown>, owner: string): Promise<boolean> {

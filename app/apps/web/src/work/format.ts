@@ -1,34 +1,42 @@
 import { blockedWords, type Decision, type ObjectLink, type WorkItem, type WorkStatus } from '@flux/contracts';
 import { named } from '../docs/youLabel';
 import { ownerNames } from './owners';
+import { formatDate, t } from '../i18n';
 
 /**
  * A task has four states (#868): To do, Doing, Blocked and Done. A task that was dropped is Done with a "dropped" note
- * (`DROPPED`), never a fifth state.
+ * (`work.state.droppedNote`), never a fifth state.
  */
 export const STATUS_LABEL: Record<WorkStatus, string> = {
-  open: 'To do', in_progress: 'Doing', blocked: 'Blocked', done: 'Done',
+  // Getters: read where it is drawn, in the language in use (other areas index this object without `t`; the `work` area is loaded at the app's root).
+  get open() { return t('work.state.open'); },
+  get in_progress() { return t('work.state.doing'); },
+  get blocked() { return t('work.state.blocked'); },
+  get done() { return t('work.state.done'); },
 };
 /** The four states people choose from, in order (keys 1–4). */
 export const TASK_STATES = ['open', 'in_progress', 'blocked', 'done'] as const satisfies readonly WorkStatus[];
-export const DROPPED = 'dropped';
 /** The state as one phrase: "Done · dropped" for a dropped task, else its word. */
-export const statusPhrase = (item: { status: WorkStatus; dropped?: boolean }) => item.status === 'done' && item.dropped ? `Done · ${DROPPED}` : STATUS_LABEL[item.status];
+export const statusPhrase = (item: { status: WorkStatus; dropped?: boolean }) => item.status === 'done' && item.dropped ? t('work.state.dropped') : STATUS_LABEL[item.status];
 
 /** The name a task goes by on every surface (#276): its number in its project, "#12". */
-const dueFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const WITH_YEAR: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
+const WITH_WEEKDAY: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+const MONTH_DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+/** A calendar day (`YYYY-MM-DD`) at local midnight: no time zone shift. */
+const atDay = (day: string) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
 /** A calendar day (`YYYY-MM-DD`) as people read it, with no time zone shift. */
-export const dueLabel = (day: string) => dueFormat.format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
-const dayWordsFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-/** A day with its weekday, "Fri 18 Dec" (in the reader's language: "Fri, Dec 18"): where a reminder and a repeat name a day. */
-export const dayWords = (day: string) => dayWordsFormat.format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
+export const dueLabel = (day: string) => formatDate(atDay(day), WITH_YEAR);
+/** A day with its weekday, "Fri 18 Dec" (in the reader's language): where a reminder and a repeat name a day. */
+export const dayWords = (day: string) => formatDate(atDay(day), WITH_WEEKDAY);
 export const taskNumber = (item: { number: number }) => `#${item.number}`;
+/** "No owner", in the language in use: the Board, the List and the filter say it (the panel's own is `NO_OWNER`). */
+export const noOwnerWord = () => t('work.owner.none');
 
-const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 /** A day as a task or a decision says it: "today" for today (never today's date, personas-27), else "14 Nov". */
 export const shortDate = (iso: string) => {
   const date = new Date(iso);
-  return date.toDateString() === new Date().toDateString() ? 'today' : day.format(date);
+  return date.toDateString() === new Date().toDateString() ? t('work.date.today') : formatDate(date, MONTH_DAY);
 };
 
 export function isFinished(item: Pick<WorkItem, 'status'>) {
@@ -44,15 +52,20 @@ export type StatePiece = { text: string; extra?: boolean };
 export const stateText = (pieces: StatePiece[]) => pieces.map((piece) => piece.text).join('');
 
 export function workPieces(item: Pick<WorkItem, 'status' | 'owners' | 'lifecycle'> & { dropped?: boolean }, meId: string): StatePiece[] {
-  if (item.lifecycle?.state === 'creation_reverted') return [{ text: 'undone' }];
+  if (item.lifecycle?.state === 'creation_reverted') return [{ text: t('work.piece.undone') }];
   return [{ text: statusPhrase(item) }, ...(item.owners.length ? [{ text: ` · ${ownerNames(item.owners, meId)}`, extra: true }] : [])];
 }
 
-export function decisionPieces(decision: Pick<Decision, 'status' | 'supersedes' | 'decidedAt' | 'supersededAt'>): StatePiece[] {
+/** The state of a decision without its kind: "Proposed", "Accepted 14 Nov", "Replaced 3 Dec", and the clause that a proposal replaces an earlier one. */
+function decisionStatePieces(decision: Pick<Decision, 'status' | 'supersedes' | 'decidedAt' | 'supersededAt'>): StatePiece[] {
   // One state, one word (#1424, L1061): "Proposed", as the conversation's card and Search say it; the kind is the flag and "Decision".
-  if (decision.status === 'proposed') return [{ text: 'Decision · ', extra: true }, { text: 'Proposed' }, ...(decision.supersedes ? [{ text: ' · replaces an earlier decision', extra: true }] : [])];
-  if (decision.status === 'accepted') return [{ text: 'Decision · ', extra: true }, { text: `Accepted ${shortDate(decision.decidedAt!)}` }];
-  return [{ text: 'Decision · ', extra: true }, { text: `Replaced ${shortDate(decision.supersededAt!)}` }];
+  if (decision.status === 'proposed') return [{ text: t('work.decision.proposed') }, ...(decision.supersedes ? [{ text: t('work.decision.replaces'), extra: true }] : [])];
+  if (decision.status === 'accepted') return [{ text: t('work.decision.accepted', { date: shortDate(decision.decidedAt!) }) }];
+  return [{ text: t('work.decision.replaced', { date: shortDate(decision.supersededAt!) }) }];
+}
+
+export function decisionPieces(decision: Pick<Decision, 'status' | 'supersedes' | 'decidedAt' | 'supersededAt'>): StatePiece[] {
+  return [{ text: t('work.decision.kind'), extra: true }, ...decisionStatePieces(decision)];
 }
 
 export const decisionLine = (decision: Pick<Decision, 'status' | 'supersedes' | 'decidedAt' | 'supersededAt'>) => stateText(decisionPieces(decision));
@@ -62,7 +75,7 @@ export const decisionLine = (decision: Pick<Decision, 'status' | 'supersedes' | 
  * "Replaced 3 Dec", and "· replaces an earlier decision" while a proposal names none below.
  */
 export function decisionState(decision: Pick<Decision, 'status' | 'supersedes' | 'decidedAt' | 'supersededAt'>): string {
-  return decisionPieces(decision).filter((piece) => !piece.text.startsWith('Decision')).map((piece) => piece.text).join('');
+  return stateText(decisionStatePieces(decision));
 }
 
 /**
@@ -72,19 +85,18 @@ export function decisionState(decision: Pick<Decision, 'status' | 'supersedes' |
 export const blockedLine = (item: Parameters<typeof blockedWords>[0] & { waitingFor?: { kind?: string; id: string; name: string } | null }, meId: string) =>
   blockedWords({ ...item, waitingFor: item.waitingFor ? { name: named(item.waitingFor, meId) } : item.waitingFor });
 
-const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 /**
  * A due day on a card, in the panel's words for the day (round 14 look-b P10: the panel said "21 Nov 2026", the card "Due Sat"): "Due 21 Nov",
  * with the year only when it is not this year ("Due 14 Nov 2027"); "Due today" and "Overdue · 12 Nov" say so.
  */
 export function dueShort(day: string) {
-  const date = new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
+  const date = atDay(day);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Math.round((date.getTime() - today.getTime()) / 86_400_000);
-  const words = date.getFullYear() === today.getFullYear() ? monthDay.format(date) : dueLabel(day);
-  if (days < 0) return `Overdue · ${words}`;
-  if (days === 0) return 'Due today';
-  return `Due ${words}`;
+  const words = date.getFullYear() === today.getFullYear() ? formatDate(date, MONTH_DAY) : dueLabel(day);
+  if (days < 0) return t('work.due.overdue', { date: words });
+  if (days === 0) return t('work.due.today');
+  return t('work.due.on', { date: words });
 }
 
 /** The first line of a message, for prefilled titles. */

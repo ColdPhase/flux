@@ -1,4 +1,4 @@
-import type { AgentProjectOwner, DecisionStatus, LabelColour, WaitingOn, LinkOwnerType, LinkRole, ObjectRef, TaskLabel, TaskPlanIntent, TaskPriority, TaskRepeat, WorkStatus } from '@flux/contracts';
+import type { AgentProjectOwner, DecisionStatus, LabelColour, WaitingOn, LinkOwnerType, LinkRole, ObjectRef, TaskLabel, TaskPlanIntent, TaskListFilters, TaskPriority, TaskRepeat, WorkStatus } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { PlanIntentRecord, TaskGraphReader } from './task-graph.js';
 import type { GithubRuleReading } from '../github/rules.js';
@@ -232,6 +232,8 @@ export interface WorkRepository extends TaskGraphReader {
   /** The project of an object, whoever may read it; callers must authorize before using it. */
   locate(type: 'work' | 'decision', id: string): Promise<{ projectId: string } | null>;
   listWork(projectId: string, page: PageWindow): Promise<Paged<WorkRecord>>;
+  /** The tasks of a space the toolbar's filters keep (C-93, #1756), in the order of its columns; the filter is the Tasks tab's own. */
+  listTasks(projectId: string, page: PageWindow, read: { actor: ActorRef; filters: TaskListFilters }): Promise<Paged<WorkRecord>>;
   /**
    * Unfinished work owned by `owner` in the projects of `workspaceId` that pass the
    * policy's list filter (`visibleFilter`) for `principal`, applied before the page and the total.

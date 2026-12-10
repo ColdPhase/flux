@@ -23,7 +23,7 @@ const active = sql`${w.creationRevertedAt} IS NULL`;
  * group of a count are the same list: `workGroupByRank[rank]` (0 is a proposed decision, 5 and 6 accepted and superseded ones).
  */
 export const workGroupByRank = ['needs', 'open', 'in_progress', 'blocked', 'finished', 'rules', 'rules'] as const;
-const workRank = sql`CASE WHEN ${w.status} = 'open' THEN 1 WHEN ${w.status} = 'in_progress' THEN 2 WHEN ${w.status} = 'blocked' THEN 3 ELSE 4 END`;
+export const workRank = sql`CASE WHEN ${w.status} = 'open' THEN 1 WHEN ${w.status} = 'in_progress' THEN 2 WHEN ${w.status} = 'blocked' THEN 3 ELSE 4 END`;
 const decisionRank = sql`CASE ${d.status} WHEN 'proposed' THEN 0 WHEN 'accepted' THEN 5 ELSE 6 END`;
 
 /**
@@ -37,11 +37,21 @@ function literalTitle(column: SQL, q: string, idColumn: SQL, matching?: readonly
 }
 /** A text/uuid array as one parameter (never a bind parameter per entry); every entry was checked to be letters, digits, `-` or `_`. */
 const arrayOf = (values: readonly string[], type: 'text' | 'uuid') => sql`${`{${values.join(',')}}`}::${sql.raw(type)}[]`;
+/** "Mine" is a task one of whose owners is the person or one of their own agents (#865, #1669): an agent works for its owner; an agent's own are the tasks it owns. */
+export function ownedByActor(actor: PrincipalRef, mine: boolean): SQL {
+  const o = schema.projectWorkOwners;
+  if (!mine) return sql`true`;
+  return actor.kind === 'human'
+    ? sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ${actor.id}
+      OR ${o.agentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${actor.id})))`
+    : sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.agentId} = ${actor.id}::uuid)`;
+}
+
 /**
  * The filters of the Filter sheet (C-89, C-93): a task matches ONE entry of each list given, and every list given must match. A task with several
  * owners is in the People filter by any of them; Overdue is a day before today on a task not Done ("week" is today to the coming Sunday).
  */
-function taskFilters(selection: Extract<NativeWorkViewSelector, { purpose: 'tasks' }>): SQL {
+export function taskFilters(selection: Extract<NativeWorkViewSelector, { purpose: 'tasks' }>): SQL {
   const o = schema.projectWorkOwners;
   const all: SQL[] = [];
   if (selection.priorities?.length) all.push(sql`${w.priority} = ANY(${arrayOf(selection.priorities, 'text')})`);
@@ -74,12 +84,7 @@ export function nativeWorkViewKeySource(projectId: string, actor: PrincipalRef, 
     const group = selection.group;
     if (group === 'all' || ['in_progress', 'blocked', 'open', 'finished'].includes(group)) {
       const predicate = group === 'all' ? sql`true` : group === 'finished' ? sql`${w.status} = 'done'` : sql`${w.status} = ${group}`;
-      // "Mine" is a task one of whose owners is the person or one of their own agents (#865, #1669): an agent works for its owner.
-      const o = schema.projectWorkOwners;
-      const owner = !selection.mine ? sql`true` : actor.kind === 'human'
-        ? sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ${actor.id}
-          OR ${o.agentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${actor.id})))`
-        : sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.agentId} = ${actor.id}::uuid)`;
+      const owner = ownedByActor(actor, selection.mine);
       parts.push(sql`SELECT 'work'::text AS kind, ${w.id} AS id, ${w.createdAt} AS created_at, ${workRank} AS rank, ${w.orderKey} AS sort_key FROM ${w} WHERE ${w.projectId} = ${projectId}::uuid AND ${active} AND (${predicate}) AND (${owner}) AND (${taskFilters(selection)})`);
     }
     // `workOnly`: the Tasks tab lists tasks; decisions wait in the Inbox (#342).

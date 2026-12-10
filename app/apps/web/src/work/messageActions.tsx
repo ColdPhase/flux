@@ -9,6 +9,7 @@ import { isTyping } from '../ui/keys';
 import './message-actions.css';
 import { useBackLayer } from '../ui/backLayer';
 import { usePins } from '../pins/pins';
+import { useT } from '../i18n';
 
 // Actions on one message (F-026 S6, #867). On a computer they appear on hover and focus: Reply in thread, Create task and ⋯. On a phone
 // they are two gestures, a long press (the message menu) and a swipe right (Reply in thread), plus the same menu for keyboards and
@@ -105,39 +106,40 @@ const linkOf = (options: MessageActionOptions | DmActionOptions) => `${window.lo
  * phone), then Copy link, Copy text and Pin. The same list on every device and for every kind of message.
  */
 function useMenuItems(options: AnyActionOptions | null, touch: boolean): MenuItem[] {
+  const t = useT('work');
   const toast = useToast();
   const pins = usePins();
   if (!options) return [];
   const copyToClipboard = (what: 'link' | 'text', value: string) => {
-    const done = () => toast({ message: what === 'link' ? 'Link copied' : 'Text copied', timeout: 2000 });
-    const failed = () => toast({ message: `Could not copy the ${what}`, tone: 'danger' });
+    const done = () => toast({ message: what === 'link' ? t('work.msg.linkCopied') : t('work.msg.textCopied'), timeout: 2000 });
+    const failed = () => toast({ message: t('work.msg.copyFailed', { what }), tone: 'danger' });
     if (!navigator.clipboard) { failed(); return; }
     navigator.clipboard.writeText(value).then(done, failed);
   };
   const words = wordsOf(options);
   const videos = videosOf(options);
   // The file itself, under its name, through the access-checked route: the same bytes the old row's button gave.
-  const download: MenuItem[] = videos.map((file) => ({ id: `download-${file.id}`, label: videos.length > 1 ? `Download ${file.name}` : 'Download', icon: 'download' as const, stays: true,
+  const download: MenuItem[] = videos.map((file) => ({ id: `download-${file.id}`, label: videos.length > 1 ? t('work.msg.downloadFile', { name: file.name }) : t('work.msg.download'), icon: 'download' as const, stays: true,
     run: () => { const link = document.createElement('a'); link.href = filePath(file.id); link.download = file.name; document.body.append(link); link.click(); link.remove(); } }));
   // Pin is the conversation's (C-74): whoever may write in it, on a message that is still there. Before its list is read it says Pin; pinning a
   // pinned message changes nothing, so the moment cannot do harm.
   const target = pinTarget(options);
   const pinned = target ? pins.pinOf(target.id, target.part) : null;
-  const pin: MenuItem[] = target && options.writable && pins.canPin && !options.removed && pins.place ? [{ id: 'pin', label: pinned ? 'Unpin' : 'Pin', icon: 'pin', keys: 'P', stays: true,
+  const pin: MenuItem[] = target && options.writable && pins.canPin && !options.removed && pins.place ? [{ id: 'pin', label: pinned ? t('work.msg.unpin') : t('work.msg.pin'), icon: 'pin', keys: 'P', stays: true,
     run: () => pins.toggle(target.id, target.part) }] : [];
-  if (options.kind === 'agent') return [...(words ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []), ...download, ...pin];
+  if (options.kind === 'agent') return [...(words ? [{ id: 'text', label: t('work.msg.copyText'), icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []), ...download, ...pin];
   const { writable, onCreateWork, onReply, onEdit, onDelete, removed } = options;
   return [
-    ...(touch && writable && onReply ? [{ id: 'reply', label: 'Reply in thread', icon: 'reply' as const, run: onReply }] : []),
-    ...(touch && writable && !removed ? [{ id: 'task', label: 'Create task', icon: 'tasks' as const, run: onCreateWork }] : []),
-    { id: 'link', label: 'Copy link', icon: 'link' as const, run: () => copyToClipboard('link', linkOf(options)), stays: true },
+    ...(touch && writable && onReply ? [{ id: 'reply', label: t('work.msg.reply'), icon: 'reply' as const, run: onReply }] : []),
+    ...(touch && writable && !removed ? [{ id: 'task', label: t('work.msg.createTask'), icon: 'tasks' as const, run: onCreateWork }] : []),
+    { id: 'link', label: t('work.msg.copyLink'), icon: 'link' as const, run: () => copyToClipboard('link', linkOf(options)), stays: true },
     // Every message a person can read, not only their own; a deleted one has no words, and a message of files alone has none to copy.
-    ...(words && !removed ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []),
+    ...(words && !removed ? [{ id: 'text', label: t('work.msg.copyText'), icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []),
     ...download,
     ...pin,
     // Below a line, after Copy link, on the person's own messages only (#1006).
-    ...(onEdit && !removed ? [{ id: 'edit', label: 'Edit', icon: 'edit' as const, run: onEdit, secondary: true }] : []),
-    ...(onDelete && !removed ? [{ id: 'delete', label: 'Delete', icon: 'trash' as const, run: onDelete, secondary: true }] : []),
+    ...(onEdit && !removed ? [{ id: 'edit', label: t('work.msg.edit'), icon: 'edit' as const, run: onEdit, secondary: true }] : []),
+    ...(onDelete && !removed ? [{ id: 'delete', label: t('work.msg.delete'), icon: 'trash' as const, run: onDelete, secondary: true }] : []),
   ];
 }
 
@@ -227,6 +229,7 @@ function linger(pill: HTMLElement) {
  * message's corner on hover and focus and take no room in the stream; a phone has gestures instead.
  */
 export function MessageActions(options: AnyActionOptions) {
+  const t = useT('work');
   const touch = useMediaQuery('(hover: none)');
   const items = useMenuItems(options, touch);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -265,11 +268,11 @@ export function MessageActions(options: AnyActionOptions) {
   }, [touch]);
   if (touch) return null;
   return (
-    <div ref={group} className="msg-acts ui-reveal" role="group" aria-label={options.kind === 'dm' ? 'Actions on this message' : 'Message actions'}>
-      {writable && onReply ? <button type="button" className="msg-acts__b" aria-label="Reply in thread" data-tip="Reply in thread (R)" aria-keyshortcuts="R" onClick={onReply}><Icon name="reply" size={16} /></button> : null}
-      {writable && !removed && onCreateWork ? <button type="button" className="msg-acts__b" aria-label="Create task" data-tip="Create task (T)" aria-keyshortcuts="T" onClick={onCreateWork}><Icon name="plus-circle" size={16} /></button> : null}
-      <button ref={more} type="button" className="msg-acts__b" aria-label="More actions" data-tip="More actions" aria-haspopup="menu" aria-expanded={open} onClick={(event) => { if (open) setOpen(false); else { setAnchor(event.currentTarget); setOpen(true); } }}><Icon name="more" size={16} /></button>
-      {anchor ? <MessageMenuHost open={open} items={items} anchor={anchor} label="Message actions"
+    <div ref={group} className="msg-acts ui-reveal" role="group" aria-label={options.kind === 'dm' ? t('work.msg.actionsOn') : t('work.sheet.actions')}>
+      {writable && onReply ? <button type="button" className="msg-acts__b" aria-label={t('work.msg.reply')} data-tip={t('work.msg.replyTip')} aria-keyshortcuts="R" onClick={onReply}><Icon name="reply" size={16} /></button> : null}
+      {writable && !removed && onCreateWork ? <button type="button" className="msg-acts__b" aria-label={t('work.msg.createTask')} data-tip={t('work.msg.createTaskTip')} aria-keyshortcuts="T" onClick={onCreateWork}><Icon name="plus-circle" size={16} /></button> : null}
+      <button ref={more} type="button" className="msg-acts__b" aria-label={t('work.msg.more')} data-tip={t('work.msg.more')} aria-haspopup="menu" aria-expanded={open} onClick={(event) => { if (open) setOpen(false); else { setAnchor(event.currentTarget); setOpen(true); } }}><Icon name="more" size={16} /></button>
+      {anchor ? <MessageMenuHost open={open} items={items} anchor={anchor} label={t('work.sheet.actions')}
         onClose={(restore) => { setOpen(false); if (restore) more.current?.focus(); }} /> : null}
     </div>
   );
@@ -301,6 +304,7 @@ interface TouchProps<E extends HTMLElement> {
  * computer's Reply button does the same as the swipe, so a gesture is never the only way to an action.
  */
 export function useTouchActions<E extends HTMLElement = HTMLLIElement>(options: AnyActionOptions | null): { props: TouchProps<E>; node: ReactNode; dots: ReactNode } {
+  const t = useT('work');
   const touch = useMediaQuery('(hover: none)');
   const items = useMenuItems(options, touch);
   const ref = useRef<E>(null);
@@ -346,7 +350,7 @@ export function useTouchActions<E extends HTMLElement = HTMLLIElement>(options: 
         if (gesture.current === g && g.mode === 'idle') { g.mode = 'dead'; openPress(row); }
       }, HOLD_MS);
       gesture.current = g;
-    },
+    }, // i18n-skip: a type or a handler, not text
     onPointerMove: (event: ReactPointerEvent<E>) => {
       const g = gesture.current;
       if (!g || g.mode === 'dead' || event.pointerType !== 'touch') return;
@@ -359,7 +363,7 @@ export function useTouchActions<E extends HTMLElement = HTMLLIElement>(options: 
       }
       // Only rightwards, and only as far as the hint needs.
       setOffset(Math.max(0, Math.min(REPLY_MAX, dx)));
-    },
+    }, // i18n-skip: a type or a handler, not text
     onPointerUp: (event: ReactPointerEvent<E>) => {
       const g = gesture.current;
       gesture.current = null;
@@ -371,9 +375,9 @@ export function useTouchActions<E extends HTMLElement = HTMLLIElement>(options: 
       setOffset(0);
       if (event.clientX - g.x >= REPLY_AT) onReply?.();
     },
-    onPointerCancel: () => { clearTimer(); gesture.current = null; if (dragging) { setDragging(false); setOffset(0); } },
+    onPointerCancel: () => { clearTimer(); gesture.current = null; if (dragging) { setDragging(false); setOffset(0); } }, // i18n-skip: a type or a handler, not text
     // Android raises a context menu after a long press: the message menu is the answer, not the browser's.
-    onContextMenu: (event: MouseEvent<E>) => { if (!event.currentTarget.contains(event.target as Node)) return; event.preventDefault(); if (!menu) openPress(event.currentTarget); },
+    onContextMenu: (event: MouseEvent<E>) => { if (!event.currentTarget.contains(event.target as Node)) return; event.preventDefault(); if (!menu) openPress(event.currentTarget); }, // i18n-skip: a type or a handler, not text
     onClickCapture: (event: MouseEvent<E>) => { if (swallow.current) { swallow.current = false; event.preventDefault(); event.stopPropagation(); } },
   };
   const node = (
@@ -386,7 +390,7 @@ export function useTouchActions<E extends HTMLElement = HTMLLIElement>(options: 
   // The visible ⋯ (#763 FT-4, #1357): a 44 px target in the lane beside the message's bubble, where the message puts it (its bubble column
   // in a direct message, the row itself in a space), so it never covers the words.
   const dots = (
-    <button type="button" className="msg-touch__sr" aria-haspopup="menu" aria-expanded={menu === 'button'} onClick={(event) => { opener.current = event.currentTarget; setMenu('button'); }}><Icon name="more" size={16} /><span className="msg-touch__label">Message actions</span></button>
+    <button type="button" className="msg-touch__sr" aria-haspopup="menu" aria-expanded={menu === 'button'} onClick={(event) => { opener.current = event.currentTarget; setMenu('button'); }}><Icon name="more" size={16} /><span className="msg-touch__label">{t('work.sheet.actions')}</span></button>
   );
   return { props, node, dots };
 }
