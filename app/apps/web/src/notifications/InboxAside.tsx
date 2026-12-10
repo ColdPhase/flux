@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import type { NeedsYouAsideEntry, NeedsYouItem } from '@flux/contracts';
 import { Button, IconButton, MEDIA, Overlay, Spinner, useLeaveUndoToasts, useMediaQuery, useToast } from '../ui';
-import { Face, kindWord } from './NeedsYouCard';
+import { Face, kindKey } from './NeedsYouCard';
+import { formatDate, useT, type T } from '../i18n';
 import { announceInboxChange } from './api';
 import { ApiError } from '../api/client';
 import { getNeedsYouAside, restoreNeedsYou, type Queue } from './needsYou';
@@ -21,37 +22,38 @@ let focusKey: string | null = null;
 /** How many lines are mounted: one, or none when the Inbox is not shown. */
 let mounted = 0;
 
-const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const CLOCK = { hour: '2-digit', minute: '2-digit' } as const;
+const DAY = { weekday: 'short', day: 'numeric', month: 'short' } as const;
 /** "today at 14:20", "tomorrow at 08:00", "yesterday at 09:10", "Mon 17 Nov at 08:00". */
-function moment(iso: string, now = new Date()) {
+function moment(t: T, iso: string, now = new Date()) {
   const at = new Date(iso);
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
   // The day's parts set apart by spaces alone: Chromium wrote "Thu 19 Nov" and WebKit "Thu, 19 Nov" from the same format (round 15 look-1 P3-9).
-  const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday'
-    : date.formatToParts(at).filter((part) => part.type !== 'literal').map((part) => part.value).join(' ');
-  return `${day} at ${time.format(at)}`;
+  const day = days === 0 ? t('notifications.moment.today') : days === 1 ? t('notifications.moment.tomorrow') : days === -1 ? t('notifications.moment.yesterday')
+    : formatDate(at, DAY).replace(/,/g, '');
+  return t('notifications.moment.at', { day, time: formatDate(at, CLOCK) });
 }
 
 /** When it comes back, or when it was done: the line under a row's title. */
-function whenLine(entry: NeedsYouAsideEntry) {
-  if (entry.state === 'snoozed') return entry.until ? `Back ${moment(entry.until)}` : entry.untilTask ? `Back when #${entry.untilTask.number} is done` : 'Back later';
-  return `${entry.state === 'declined' ? 'Declined' : 'Done'} ${moment(entry.at)}`;
+function whenLine(t: T, entry: NeedsYouAsideEntry) {
+  if (entry.state === 'snoozed') return entry.until ? t('notifications.aside.backAt', { when: moment(t, entry.until) }) : entry.untilTask ? t('notifications.aside.backTask', { number: entry.untilTask.number }) : t('notifications.aside.backLater');
+  return entry.state === 'declined' ? t('notifications.aside.declinedAt', { when: moment(t, entry.at) }) : t('notifications.aside.doneAt', { when: moment(t, entry.at) });
 }
 
 /**
  * "Kind · who · space", as every Inbox row starts (README §7 Inbox), in the words of its row in the Inbox: a blocked task that waits for you is
  * "Blocked · waits for you", only your own is "your task" (personas-34).
  */
-function rowLine(item: NeedsYouItem) {
+function rowLine(t: T, item: NeedsYouItem) {
   const run = item.assistantChanges ?? null;
-  const blocked = item.kind === 'blocked' && !run ? (item.blocked?.waitedBy ? 'waits for you' : 'your task') : null;
-  return [run ? run.agentName : kindWord(item), run ? 'Your agent' : item.from?.name ?? null, blocked, item.about ? `about “${item.about.title}”` : item.project?.name ?? null]
+  const blocked = item.kind === 'blocked' && !run ? (item.blocked?.waitedBy ? t('notifications.row.waitsForYou') : t('notifications.row.yourTask')) : null;
+  return [run ? run.agentName : t(kindKey(item)), run ? t('notifications.row.yourAgent') : item.from?.name ?? null, blocked, item.about ? t('notifications.row.about', { title: item.about.title }) : item.project?.name ?? null]
     .filter(Boolean).join(' · ');
 }
 
-const TITLE: Record<Which, string> = { later: 'For later', done: 'Done today' };
-const ACTION: Record<Which, string> = { later: 'Bring back now', done: 'Put back' };
+const TITLE: Record<Which, string> = { later: 'notifications.aside.laterTitle', done: 'notifications.aside.doneTitle' };
+const CLOSE: Record<Which, string> = { later: 'notifications.aside.closeLater', done: 'notifications.aside.closeDone' };
+const ACTION: Record<Which, string> = { later: 'notifications.aside.bringBack', done: 'notifications.aside.putBack' };
 
 /**
  * The line under the Inbox, "2 for later · 4 done today" (founder decision, Hubert, 2026-11-15, #1424 E), and the lists it opens: what Not now
@@ -59,6 +61,7 @@ const ACTION: Record<Which, string> = { later: 'Bring back now', done: 'Put back
  * person's own choice (`DELETE /api/v1/needs-you/:key`). Nothing here touches the Inbox's own keys: while the window is open the Inbox is inert.
  */
 export function InboxAside({ queue, onBack }: { queue: Queue; onBack: (key: string) => void }) {
+  const t = useT('notifications');
   const which = useOpenList();
   // Once the window is closed and the item it put back is in the list, that item is the open one and its row takes focus (never the page
   // itself): the ring and the open item stay together, so E acts on it (F-026 §4, personas-34 P2 2).
@@ -91,8 +94,8 @@ export function InboxAside({ queue, onBack }: { queue: Queue; onBack: (key: stri
   const later = Math.max(0, queue.later - taken.later);
   const doneToday = Math.max(0, queue.doneToday - taken.done);
   const parts: { which: Which; label: string }[] = [
-    ...(later ? [{ which: 'later' as const, label: `${later} for later` }] : []),
-    ...(doneToday ? [{ which: 'done' as const, label: `${doneToday} done today` }] : []),
+    ...(later ? [{ which: 'later' as const, label: t('notifications.aside.laterCount', { count: later }) }] : []),
+    ...(doneToday ? [{ which: 'done' as const, label: t('notifications.aside.doneCount', { count: doneToday }) }] : []),
   ];
   return (
     <>
@@ -127,6 +130,7 @@ function AsideWindow({ which, queue, onBrought }: { which: Which | null; queue: 
 }
 
 function AsideList({ which, queue, onClose, onBrought }: { which: Which; queue: Queue; onClose: () => void; onBrought: (list: Which, by: number) => void }) {
+  const t = useT('notifications');
   const toast = useToast();
   const [entries, setEntries] = useState<NeedsYouAsideEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -185,7 +189,7 @@ function AsideList({ which, queue, onClose, onBrought }: { which: Which; queue: 
       back.current = back.current.filter((other) => other.item.key !== entry.item.key);
       setEntries((list) => (list && !list.includes(entry) ? [...list.slice(0, at), entry, ...list.slice(at)] : list));
       // A task changed since its Done says so in its own words (personas-33).
-      toast({ message: error instanceof ApiError && error.code === 'NEEDS_YOU_TASK_CHANGED' ? error.message : 'That did not work. Try again.', tone: 'danger' });
+      toast({ message: error instanceof ApiError && error.code === 'NEEDS_YOU_TASK_CHANGED' ? error.message : t('notifications.aside.failed'), tone: 'danger' });
     });
     if (!rest.length) onClose();
   };
@@ -204,27 +208,27 @@ function AsideList({ which, queue, onClose, onBrought }: { which: Which; queue: 
   return (
     <div className="nyq-aside">
       <div className="nyq-aside__head">
-        <h2 id="nyq-aside-title">{TITLE[which]}</h2>
-        <IconButton icon="x" label={`Close ${TITLE[which].toLowerCase()}`} onClick={onClose} />
+        <h2 id="nyq-aside-title">{t(TITLE[which])}</h2>
+        <IconButton icon="x" label={t(CLOSE[which])} onClick={onClose} />
       </div>
       {failed && !entries ? (
-        <p className="nyq-aside__note" role="alert">This couldn’t be loaded. <Button variant="link" size="sm" onClick={() => setAttempt((n) => n + 1)}>Try again</Button></p>
+        <p className="nyq-aside__note" role="alert">{t('notifications.aside.loadFailed')} <Button variant="link" size="sm" onClick={() => setAttempt((n) => n + 1)}>{t('notifications.aside.retry')}</Button></p>
       ) : !entries ? (
-        <p className="nyq-aside__note"><Spinner label="Loading" /></p>
+        <p className="nyq-aside__note"><Spinner label={t('notifications.aside.loading')} /></p>
       ) : !entries.length ? (
-        <p className="nyq-aside__note">{which === 'later' ? 'Nothing is put off.' : 'Nothing was marked done today.'}</p>
+        <p className="nyq-aside__note">{which === 'later' ? t('notifications.aside.noneLater') : t('notifications.aside.noneDone')}</p>
       ) : (
         <ul className="nyq-aside__list" ref={listRef} onKeyDown={onKeyDown} aria-labelledby="nyq-aside-title">
           {entries.map((entry) => (
             <li key={entry.item.key} className="nyq-aside__row" data-key={entry.item.key}>
               <Face item={entry.item} />
               <div className="nyq-aside__b">
-                <span className="nyq-aside__k">{rowLine(entry.item)}</span>
+                <span className="nyq-aside__k">{rowLine(t, entry.item)}</span>
                 <span className="nyq-aside__t">{entry.item.title}</span>
-                <span className="nyq-aside__k">{whenLine(entry)}</span>
+                <span className="nyq-aside__k">{whenLine(t, entry)}</span>
               </div>
-              <Button variant="secondary" size="sm" className="nyq-aside__act" aria-label={`${ACTION[which]}: ${entry.item.title}`}
-                onClick={(event) => bring(entry, event.currentTarget)}>{ACTION[which]}</Button>
+              <Button variant="secondary" size="sm" className="nyq-aside__act" aria-label={t('notifications.aside.actionLabel', { action: t(ACTION[which]), title: entry.item.title })}
+                onClick={(event) => bring(entry, event.currentTarget)}>{t(ACTION[which])}</Button>
             </li>
           ))}
         </ul>

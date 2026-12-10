@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
 import { useShellData } from '../app/data';
 import { Button, PanelActions, useToast } from '../ui';
+import { useT } from '../i18n';
 import { getFollow, setFollow } from './api';
 
 const PROJECT_MESSAGE_SENT_EVENT = 'project.message_sent.v1';
@@ -15,6 +16,7 @@ const PROJECT_MESSAGE_SENT_EVENT = 'project.message_sent.v1';
  * as a stream event of the space and is read again; nothing polls. Drawn in the panel's head, where its quiet actions sit.
  */
 export function ThreadFollow({ conversationId, projectId }: { conversationId: string; projectId: string }) {
+  const t = useT('notifications');
   const identity = useShellData().me.user.id;
   const toast = useToast();
   const [state, setState] = useState<{ id: string; following: boolean } | null>(null);
@@ -42,14 +44,14 @@ export function ThreadFollow({ conversationId, projectId }: { conversationId: st
       if (mine === version.current) setState({ id: conversationId, following: answer.following });
     } catch (error) {
       if (mine === version.current) setState({ id: conversationId, following: known });
-      toast({ message: error instanceof ApiError && error.status < 500 && error.status !== 404 ? error.message : known ? 'Could not unfollow. Try again.' : 'Could not follow. Try again.', tone: 'danger' });
+      toast({ message: error instanceof ApiError && error.status < 500 && error.status !== 404 ? error.message : known ? t('notifications.follow.unfollowFailed') : t('notifications.follow.failed'), tone: 'danger' });
     }
   };
   return (
     <PanelActions>
       <Button variant="quiet" size="sm" icon={known ? 'check' : 'plus'} className="thread-follow" data-following={known ? '' : undefined}
-        title={known ? 'You get a notice for each reply. Select to stop.' : 'Get a notice for each reply'} onClick={() => void choose()}>
-        {known ? 'Following' : 'Follow'}
+        title={known ? t('notifications.follow.followingHint') : t('notifications.follow.hint')} onClick={() => void choose()}>
+        {known ? t('notifications.follow.following') : t('notifications.follow.follow')}
       </Button>
     </PanelActions>
   );

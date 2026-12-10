@@ -7,6 +7,7 @@ import { anchorPath } from '../live/anchors';
 import { getSession } from '../live/api';
 import { useLive } from '../live/LiveProvider';
 import { Avatar, Button, IconButton, Kreska, MEDIA, duration, settle, useMediaQuery } from '../ui';
+import { useT, type T } from '../i18n';
 import { announceInboxChange, getInboxItem, markInboxRead } from './api';
 import { playSound, soundPreferences, soundsOn } from './sound';
 import { markPushOfferReady } from './PushOffer';
@@ -61,22 +62,21 @@ function withoutReader(body: string, meName: string) {
  * The title and preview of a notice: the one item's own, or the group's ("3 new messages in Tool library", "Maja: I moved…"). A call
  * invitation names the place it is in.
  */
-export function noticeWords(notice: Pick<Notice, 'family' | 'items'>, placeName: (projectId: string) => string | null, meName = ''): { title: string; body: string } {
+export function noticeWords(t: T, notice: Pick<Notice, 'family' | 'items'>, placeName: (projectId: string) => string | null, meName = ''): { title: string; body: string } {
   const newest = notice.items.at(-1)!;
   const count = notice.items.length;
   const body = withoutReader(newest.body, meName);
   const space = newest.source.type === 'project' ? placeName(newest.source.id) : null;
   if (count === 1) {
-    const title = notice.family === 'call' && newest.reason === 'invitation' && newest.from && space ? `${newest.from.name} invited you to a call in ${space}` : newest.title;
+    const title = notice.family === 'call' && newest.reason === 'invitation' && newest.from && space ? t('notifications.notice.invited', { name: newest.from.name, space }) : newest.title;
     return { title, body };
   }
   const senders = new Set(notice.items.map((item) => item.from?.name ?? ''));
-  const noun = notice.family === 'message' ? 'new messages' : 'updates';
-  const where = newest.source.type === 'project' ? ` in ${space ?? 'a space'}`
-    : senders.size === 1 && newest.from ? ` from ${newest.from.name}` : '';
+  const kind = notice.family === 'message' ? 'messages' : 'updates';
+  const where = newest.source.type === 'project' ? 'space' : senders.size === 1 && newest.from ? 'sender' : 'none';
   // In a space the newest preview always says whose it is, as drawn; a direct message's group already names its one sender.
   const named = body && newest.from && (newest.source.type === 'project' || senders.size > 1) ? `${firstName(newest.from.name)}: ${body}` : body;
-  return { title: `${count} ${noun}${where}`, body: named };
+  return { title: t('notifications.notice.group', { count, kind, where, space: space ?? '', name: newest.from?.name ?? '', hasSpace: space ? 'yes' : 'no' }), body: named };
 }
 
 /** A docked panel (from 1001 px; below it a panel lies over the work, `--float`): the notice keeps to the work beside it (audit P3 17). */
@@ -160,6 +160,7 @@ function useModalOpen(active: boolean): boolean {
  * those events once, exactly as it judges the ones it hears itself.
  */
 export function Notices({ identity, meName, placeName, first }: { identity: string; meName: string; placeName: (projectId: string) => string | null; first?: readonly StreamEvent[] }) {
+  const t = useT('notifications');
   const location = useLocation();
   const navigate = useNavigate();
   const live = useLive();
@@ -314,7 +315,7 @@ export function Notices({ identity, meName, placeName, first }: { identity: stri
   }, [notice, dismiss, navigate, live]);
 
   const newest = notice?.items.at(-1) ?? null;
-  const words = notice ? noticeWords(notice, placeName, meName) : null;
+  const words = notice ? noticeWords(t, notice, placeName, meName) : null;
   return createPortal(
     <div className="ui-notices" role="status" aria-live="polite" aria-atomic="true"
       style={lift || right !== null ? { ...(lift ? { '--notice-lift': `${lift}px` } : {}), ...(right !== null ? { '--notice-right': `${right}px` } : {}) } as CSSProperties : undefined}>
@@ -344,12 +345,12 @@ export function Notices({ identity, meName, placeName, first }: { identity: stri
           </div>
           {/* The actions come before Close in the reading and Tab order; the grid still draws Close at the top right. */}
           <div className="ui-notice__actions">
-            {notice!.family === 'call' ? <Button variant="primary" onClick={() => void join()}>Join</Button>
+            {notice!.family === 'call' ? <Button variant="primary" onClick={() => void join()}>{t('notifications.notice.join')}</Button>
               // Anything said in a direct message (a message, or a question asked there) can be answered there: Reply follows the place.
-              : notice!.family === 'message' && newest.source.type === 'dm' ? <><Button variant="outline" onClick={() => open(true)}>Reply</Button><Button variant="secondary" onClick={() => open()}>Open</Button></>
-                : <Button variant="outline" onClick={() => open()}>Open</Button>}
+              : notice!.family === 'message' && newest.source.type === 'dm' ? <><Button variant="outline" onClick={() => open(true)}>{t('notifications.notice.reply')}</Button><Button variant="secondary" onClick={() => open()}>{t('notifications.notice.open')}</Button></>
+                : <Button variant="outline" onClick={() => open()}>{t('notifications.notice.open')}</Button>}
           </div>
-          <IconButton icon="x" label="Close" className="ui-notice__close" onClick={dismiss} />
+          <IconButton icon="x" label={t('notifications.notice.close')} className="ui-notice__close" onClick={dismiss} />
         </div>
       ) : null}
     </div>,

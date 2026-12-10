@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { useT } from '../i18n';
 import { flushPlace } from '../place/memory';
 import { removedName, type SearchResult } from '@flux/contracts';
 import { useShellData } from '../app/data';
 import { Button, EmptyState, ErrorState, Icon, MEDIA, SearchField, Spinner, useMediaQuery, type IconName } from '../ui';
 import { leaveFocusToDestination } from '../ui/Overlay';
 import { targetHref } from './api';
-import { SEARCH_HINT } from './hint';
 import { placeIdentity, placeOfPath, useRecentPlaces, type RecentPlace } from './recent';
-import { groupResults } from './groups';
+import { groupResults, PEOPLE_GROUP } from './groups';
 import { ResultBody, resultName } from './ResultRow';
 import { useSearch } from './useSearch';
 import { UnsearchedSpaces } from '../encryption/WaitingSpaces';
@@ -33,14 +33,14 @@ type Option = { id: string; section: string } & (
  */
 interface PlaceName { label: string; side?: string; icon: IconName }
 const PROJECT_VIEW: Record<string, { side: string; icon: IconName }> = {
-  conversation: { side: 'Conversation', icon: 'chat' }, tasks: { side: 'Tasks', icon: 'tasks' },
-  docs: { side: 'Wiki', icon: 'doc' },
+  conversation: { side: 'search.side.conversation', icon: 'chat' }, tasks: { side: 'search.side.tasks', icon: 'tasks' },
+  docs: { side: 'search.side.wiki', icon: 'doc' },
 };
-const OWN_PLACE: Record<string, PlaceName> = {
-  home: { label: 'Home', icon: 'home' }, 'home:tasks': { label: 'My tasks', icon: 'tasks' },
-  inbox: { label: 'Inbox', icon: 'inbox' },
+// The labels are message keys, translated where the place is named.
+const OWN_PLACE: Record<string, { key: string; icon: IconName }> = {
+  home: { key: 'search.place.home', icon: 'home' }, 'home:tasks': { key: 'search.place.myTasks', icon: 'tasks' },
+  inbox: { key: 'search.place.inbox', icon: 'inbox' },
 };
-const placeName = (name: PlaceName) => (name.side ? `${name.label} · ${name.side}` : name.label);
 
 /**
  * Opens a result at its exact place (work, decisions and results in Details on Tasks). A result carries no "‹ where I came from" control: the
@@ -65,6 +65,8 @@ export function JumpToBody({ onClose, userId }: { onClose: () => void; userId: s
 }
 
 function SearchBody({ onClose, userId, phone }: { onClose: () => void; userId: string; phone: boolean }) {
+  const t = useT('search');
+  const placeName = (name: PlaceName) => (name.side ? t('search.place.named', { label: name.label, side: name.side }) : name.label);
   const [query, setQuery] = useState('');
   // The highlighted option, reset to the first whenever the text changes.
   const [activeFor, setActiveFor] = useState({ text: '', index: 0 });
@@ -90,21 +92,21 @@ function SearchBody({ onClose, userId, phone }: { onClose: () => void; userId: s
   const here = hereKey === undefined ? undefined : placeIdentity(hereKey);
   const named = (place: RecentPlace): PlaceName | null => {
     const own = OWN_PLACE[place.key];
-    if (own) return own;
+    if (own) return { label: t(own.key), icon: own.icon };
     const [kind, id, view] = place.key.split(':');
-    if (kind === 'dm') { const dm = directMessages.find((item) => item.id === id); return dm ? { label: dm.title, side: 'Message', icon: 'person' } : null; }
+    if (kind === 'dm') { const dm = directMessages.find((item) => item.id === id); return dm ? { label: dm.title, side: t('search.side.message'), icon: 'person' } : null; }
     const project = kind === 'project' ? projects.find((item) => item.id === id) : undefined;
     const shownView = view ? PROJECT_VIEW[view] : undefined;
     if (!project || !shownView) return null;
     // A Wiki page is named by its own title; the doc it folds its versions into is the place.
-    return { label: view === 'docs' && place.title && /\/docs\/[^/]+$/.test(place.path) ? place.title : project.name, side: shownView.side, icon: shownView.icon };
+    return { label: view === 'docs' && place.title && /\/docs\/[^/]+$/.test(place.path) ? place.title : project.name, side: t(shownView.side), icon: shownView.icon };
   };
   const places = recentPlaces.filter((place) => placeIdentity(place.key) !== here)
     .flatMap((place) => { const name = named(place); return name ? [{ place, ...name }] : []; }).slice(0, 4);
   // An encrypted space that waits to be unlocked is not searched and not listed here: the sidebar and Home say it waits (#1419 item 16).
   const emptyOptions: Option[] = [
-    ...places.map(({ place, label, side, icon }): Option => ({ kind: 'place', section: 'Recent', id: `place-${place.key}`, place, label, side, icon })),
-    { kind: 'command', section: 'Actions', id: 'action-inbox', label: 'Go to Inbox', icon: 'inbox', keys: ['G', 'I'], run: () => navigate('/inbox') },
+    ...places.map(({ place, label, side, icon }): Option => ({ kind: 'place', section: 'search.section.recent', id: `place-${place.key}`, place, label, side, icon })),
+    { kind: 'command', section: 'search.section.actions', id: 'action-inbox', label: t('search.action.goInbox'), icon: 'inbox', keys: ['G', 'I'], run: () => navigate('/inbox') },
   ];
   const results: Option[] = groupResults(shown).flatMap((group) => group.items.map((result): Option => ({ kind: 'result', section: group.label, id: result.id, result })));
   // A person who was removed is no longer a person of the company the server searches, yet the sidebar lists the conversation with them as
@@ -113,8 +115,8 @@ function SearchBody({ onClose, userId, phone }: { onClose: () => void; userId: s
   const removedPeople: Option[] = words.length && state.status === 'ready' ? directMessages
     .filter((dm) => dm.kind === 'pair' && dm.title.endsWith(REMOVED_MARK)
       && words.every((word) => dm.title.slice(0, -REMOVED_MARK.length).toLocaleLowerCase().split(/\s+/).some((part) => part.startsWith(word))))
-    .map((dm): Option => ({ kind: 'place', section: 'People', id: `removed-dm-${dm.id}`, place: { key: `dm:${dm.id}`, path: `/dm/${dm.id}`, title: dm.title }, label: dm.title, side: 'Message', icon: 'person' })) : [];
-  const lastPeople = results.map((option) => option.section).lastIndexOf('People');
+    .map((dm): Option => ({ kind: 'place', section: PEOPLE_GROUP, id: `removed-dm-${dm.id}`, place: { key: `dm:${dm.id}`, path: `/dm/${dm.id}`, title: dm.title }, label: dm.title, side: t('search.side.message'), icon: 'person' })) : [];
+  const lastPeople = results.map((option) => option.section).lastIndexOf(PEOPLE_GROUP);
   const withRemoved = lastPeople < 0 ? [...results, ...removedPeople] : [...results.slice(0, lastPeople + 1), ...removedPeople, ...results.slice(lastPeople + 1)];
   const options: Option[] = text ? withRemoved : emptyOptions;
   const current = Math.min(activeFor.text === text ? activeFor.index : 0, Math.max(options.length - 1, 0));
@@ -138,17 +140,17 @@ function SearchBody({ onClose, userId, phone }: { onClose: () => void; userId: s
   };
 
   const found = shown.length + removedPeople.length;
-  const status = !text ? '' : state.status === 'loading' ? 'Searching…' : state.status === 'failed' ? state.message
-    : state.status === 'ready' ? (found ? `${found}${state.answer.next ? '+' : ''} ${found === 1 ? 'result' : 'results'}` : 'No results') : '';
+  const status = !text ? '' : state.status === 'loading' ? t('search.status.searching') : state.status === 'failed' ? state.message
+    : state.status === 'ready' ? (found ? t('search.status.count', { count: found, more: state.answer.next ? 'yes' : 'no' }) : t('search.status.none')) : '';
 
   const list = options.length ? (
-    <ul className="jump__list" role="listbox" id={listId} aria-label={text ? 'Results' : places.length ? 'Recent places and actions' : 'Actions'}>
+    <ul className="jump__list" role="listbox" id={listId} aria-label={text ? t('search.list.results') : places.length ? t('search.list.recentAndActions') : t('search.list.actions')}>
       {options.map((option, index) => {
         // Section names are plain text: the list holds options only, so nothing interactive sits inside it.
-        const head = option.section !== options[index - 1]?.section ? <li key={`h-${option.section}`} role="presentation" className="jump__sh">{option.section}</li> : null;
+        const head = option.section !== options[index - 1]?.section ? <li key={`h-${option.section}`} role="presentation" className="jump__sh">{t(option.section)}</li> : null;
         return [head, (
           <li key={option.id} id={`${listId}-${index}`} role="option" aria-selected={index === current}
-            aria-label={option.kind === 'place' ? placeName(option) : option.kind === 'result' ? resultName(option.result) : undefined}
+            aria-label={option.kind === 'place' ? placeName(option) : option.kind === 'result' ? resultName(t, option.result) : undefined}
             className={`jump__opt${option.kind === 'result' ? ' sr' : ''}${index === current ? ' is-active' : ''}`}
             onMouseMove={() => { if (index !== current) setActive(index); }} onClick={() => choose(option)}>
             {option.kind === 'result' ? <ResultBody result={option.result} />
@@ -165,54 +167,54 @@ function SearchBody({ onClose, userId, phone }: { onClose: () => void; userId: s
   const empty = text && state.status === 'ready' && !found ? (
     <div className="jump__none">
       {!workspace && removedFrom ? (
-        <EmptyState icon="people" level={3} title={`You’re no longer in ${removedFrom}`}>
-          <p>Ask an owner or admin of the company for an invite link to come back.</p>
+        <EmptyState icon="people" level={3} title={t('search.empty.removed', { name: removedFrom })}>
+          <p>{t('search.empty.removedHint')}</p>
         </EmptyState>
       ) : (
-        <EmptyState mascot="looking" icon="search" level={3} title={`Nothing matches “${text}”`}>
-          <p>{/[\p{L}\p{N}]{2,}/u.test(text) ? 'Try fewer or different words.' : 'Type at least two letters of a word.'}</p>
+        <EmptyState mascot="looking" icon="search" level={3} title={t('search.empty.none', { text })}>
+          <p>{/[\p{L}\p{N}]{2,}/u.test(text) ? t('search.empty.tryFewer') : t('search.empty.typeTwo')}</p>
         </EmptyState>
       )}
     </div>
   ) : state.status === 'failed' ? (
     // The one error state, as every other place has it, never an 11 px line in an empty box (round 14, look-a B7).
-    <div className="jump__none"><ErrorState title="Search couldn’t answer"
-      actions={state.retry ? <Button variant="secondary" icon="refresh" onClick={state.retry}>Try again</Button> : undefined}><p>{state.message}</p></ErrorState></div>
+    <div className="jump__none"><ErrorState title={t('search.error.title')}
+      actions={state.retry ? <Button variant="secondary" icon="refresh" onClick={state.retry}>{t('search.error.retry')}</Button> : undefined}><p>{state.message}</p></ErrorState></div>
   ) : null;
 
   // More than the dialog lists (it does not page): one quiet last line says so, and typing more words narrows the list. It stays while the
   // next answer loads, as the rows above it do, so the dialog's bottom edge does not move on each keystroke.
   const settled = state.status === 'ready' ? state.answer : state.status === 'loading' ? state.previous : null;
   const more = text && settled?.next && found
-    ? <p className="jump__hint jump__more">Showing {found} · type more words to narrow</p> : null;
+    ? <p className="jump__hint jump__more">{t('search.more', { count: found })}</p> : null;
 
   return (
     <div className="jump__in">
       {/* The field's row is its target: the input is a control's height inside the row (#763 sweep). On the phone it is the sheet's header: the
           pill, then Cancel outside it, with no title (README §4 Phone, "Search fields"). */}
       <div className="jump__field" onMouseDown={(event) => { if (event.target === event.currentTarget) { event.preventDefault(); inputRef.current?.focus(); } }}>
-        <SearchField ref={inputRef} className="jump__search" inputClassName="jump__input" value={query} onValue={setQuery} placeholder="Search"
-          role="combobox" aria-expanded={options.length > 0} aria-controls={listId} aria-autocomplete="list" aria-label="Search"
+        <SearchField ref={inputRef} className="jump__search" inputClassName="jump__input" value={query} onValue={setQuery} placeholder={t('search.field.label')}
+          role="combobox" aria-expanded={options.length > 0} aria-controls={listId} aria-autocomplete="list" aria-label={t('search.field.label')}
           aria-describedby={statusId} aria-activedescendant={options.length ? `${listId}-${current}` : undefined}
           autoComplete="off" spellCheck={false} onKeyDown={onKeyDown}>
           {state.status === 'loading' ? <Spinner /> : null}
         </SearchField>
         {/* The name holds the visible "Esc" (WCAG 2.5.3). */}
         {/* Close says its word, with its key beside it as the footer's "↵ open" and the menus do (L539); never a bare keycap as the button's only label. */}
-        <button type="button" className="jump__close" onClick={onClose} aria-keyshortcuts={phone ? undefined : 'Escape'}>{phone ? 'Cancel' : <>Close<kbd aria-hidden="true">Esc</kbd></>}</button>
+        <button type="button" className="jump__close" onClick={onClose} aria-keyshortcuts={phone ? undefined : 'Escape'}>{phone ? t('search.cancel') : <>{t('search.close')}<kbd aria-hidden="true">Esc</kbd></>}</button>{/* i18n-skip: the Esc key's name */}
       </div>
       <p className="ui-vh" id={statusId} role="status">{status}</p>
       <div className="jump__body">
-        {phone && !text && !places.length ? <p className="jump__hint">{SEARCH_HINT}</p> : null}
+        {phone && !text && !places.length ? <p className="jump__hint">{t('search.hint')}</p> : null}
         {/* What was not searched (F-030; UI audit LK-3): an encrypted space too large to search in memory. */}
         {text && state.status === 'ready' ? <UnsearchedSpaces tooLarge={state.answer.sealedUnavailable ?? []} /> : null}
         {list}{empty}{more}
       </div>
       {phone ? null : (
         <p className="jump__foot">
-          <span className="jump__hint-line">{SEARCH_HINT}</span>
-          <span className="jump__keyhint" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move</span>
-          <span className="jump__keyhint" aria-hidden="true"><kbd>↵</kbd> open</span>
+          <span className="jump__hint-line">{t('search.hint')}</span>
+          <span className="jump__keyhint" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> {t('search.move')}</span>
+          <span className="jump__keyhint" aria-hidden="true"><kbd>↵</kbd> {t('search.open')}</span>
         </p>
       )}
     </div>

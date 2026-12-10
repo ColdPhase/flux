@@ -4,6 +4,7 @@ import { awaitField } from '../ui/keys';
 import { REMINDER_LATER_HOURS, decisionAppPath, type NeedsYouItem, type ResolveNeedsYouCommand } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { MEDIA, useToast, type ToastOptions } from '../ui';
+import { formatTime, useT } from '../i18n';
 import { updateWork } from '../work/api';
 import { stateWords } from '../work/taskState';
 import { useDiscussDecision } from '../work/discuss';
@@ -27,7 +28,10 @@ const apiMessage = (error: unknown, fallback: string) => (error instanceof ApiEr
  * Undo takes the acceptance back for everyone (founder decision, round 8, #1424; `useAcceptDecision`). Only an agent's question answered
  * with its buttons is held for its window (see `pendingAccept`).
  */
+const laterAt = () => formatTime(new Date(Date.now() + REMINDER_LATER_HOURS * 3_600_000));
+
 export function useNeedsYouActions(queue: Queue): CardHandlers {
+  const t = useT('notifications');
   const toast = useToast();
   // An item opens its source as a reference: the Inbox is where Back returns to (#592).
   const navigate = useFollow();
@@ -78,9 +82,9 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
     stored.catch((error: unknown) => {
       if (!intent.isCurrent()) return;
       current.show(item);
-      toast({ message: apiMessage(error, changesTask ? 'That did not work. Open the task to look again.' : 'That did not work. Try again.'), tone: 'danger' });
+      toast({ message: apiMessage(error, changesTask ? t('notifications.actions.taskFailed') : t('notifications.actions.failed')), tone: 'danger' });
     });
-    say({ message, action: { label: 'Undo', key: 'Z', onClick: () => {
+    say({ message, action: { label: t('notifications.actions.undo'), key: 'Z', onClick: () => {
       // Undo may come while the choice is still on its way: the DELETE follows it, and the item is pending until then.
       const restored = stored.then(() => restoreNeedsYou(item.key)).then(announceInboxChange);
       const undoIntent = current.show(item, restored);
@@ -88,14 +92,14 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
         if (!undoIntent.isCurrent()) return;
         current.hide(item.key);
         current.reload();
-        toast({ message: apiMessage(error, changesTask ? 'Undo did not work. Open the task to look again.' : 'Undo did not work. The item is back after a refresh.'), tone: 'danger' });
+        toast({ message: apiMessage(error, changesTask ? t('notifications.actions.undoTaskFailed') : t('notifications.actions.undoFailed')), tone: 'danger' });
       });
     } } });
-  }, [toast, say]);
+  }, [toast, say, t]);
 
   /** The toast of Done, in the words of the change it makes: "#12 moved to Done", "#6 can continue", else "Marked done". */
-  const doneWords = (item: NeedsYouItem) => item.kind === 'task' && item.task ? stateWords(item.task, 'done')
-    : item.kind === 'blocked' && item.blocked ? (item.blocked.waitedBy ? `#${item.blocked.number} can continue` : stateWords(item.blocked, 'done')) : 'Marked done';
+  const doneWords = useCallback((item: NeedsYouItem) => item.kind === 'task' && item.task ? stateWords(item.task, 'done')
+    : item.kind === 'blocked' && item.blocked ? (item.blocked.waitedBy ? t('notifications.actions.canContinue', { number: item.blocked.number }) : stateWords(item.blocked, 'done')) : t('notifications.actions.markedDone'), [t]);
 
   /**
    * One press, one action (personas-34 P2 3): an action that takes the open item out swaps its neighbour in at once, under the pointer and the
@@ -119,17 +123,17 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
       const current = latest.current;
       const stored = resolveNeedsYou(item.key, { action: 'remind_later' }).then(announceInboxChange);
       const intent = current.hide(item.key, stored);
-      stored.then(() => toast({ message: `Reminder set for ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(Date.now() + REMINDER_LATER_HOURS * 3_600_000))}`, tone: 'success' }), (error: unknown) => {
+      stored.then(() => toast({ message: t('notifications.actions.reminderSet', { time: laterAt() }), tone: 'success' }), (error: unknown) => {
         if (!intent.isCurrent()) return;
         current.show(item);
-        toast({ message: apiMessage(error, 'That did not work. Try again.'), tone: 'danger' });
+        toast({ message: apiMessage(error, t('notifications.actions.failed')), tone: 'danger' });
       });
     }),
 
     snooze: once((item: NeedsYouItem, choice: SnoozeChoice) => {
-      if (choice === 'decline') { resolve(item, { action: 'decline' }, 'Declined for good. Only your Inbox changed'); return; }
+      if (choice === 'decline') { resolve(item, { action: 'decline' }, t('notifications.actions.declined')); return; }
       // Not now is one button with no menu (S11): the item comes back tomorrow morning.
-      resolve(item, { action: 'snooze', until: tomorrowMorning().toISOString() }, 'Not now. Back tomorrow morning');
+      resolve(item, { action: 'snooze', until: tomorrowMorning().toISOString() }, t('notifications.actions.notNow'));
     }),
 
     accept: once((item: NeedsYouItem) => {
@@ -162,14 +166,14 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
         if (outcome === 'accepted') return;
         current.reload();
         toast(outcome === 'conflict'
-          ? { message: 'This question was answered already, or you can no longer answer it. Open it to look again.', tone: 'danger' }
-          : { message: 'Your answer didn’t send. Nothing changed. Try again.', tone: 'danger' });
+          ? { message: t('notifications.actions.answeredAlready'), tone: 'danger' }
+          : { message: t('notifications.actions.answerFailed'), tone: 'danger' });
       });
       current.hide(item.key);
-      toast({ message: `Answered: ${option}`, tone: 'success', onLeave: handle.send, action: { label: 'Undo', key: 'Z', onClick: () => {
+      toast({ message: t('notifications.actions.answered', { option }), tone: 'success', onLeave: handle.send, action: { label: t('notifications.actions.undo'), key: 'Z', onClick: () => {
         inboxSettled();
         if (handle.undo()) { current.show(item); return; }
-        toast({ message: 'Your answer was already sent. Reply in the thread to change it.' });
+        toast({ message: t('notifications.actions.alreadySent') });
       } } });
     }),
 
@@ -212,11 +216,11 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
       applied.then((result) => {
         announceInboxChange();
         const problems = [...new Set(result.changes.map((entry) => entry.message).filter((message): message is string => !!message))];
-        toast(problems.length ? { message: problems.join(' · '), tone: 'danger' } : { message: `Approved: ${changes.summary}`, tone: 'success' });
+        toast(problems.length ? { message: problems.join(' · '), tone: 'danger' } : { message: t('notifications.actions.approved', { summary: changes.summary }), tone: 'success' });
       }, (error: unknown) => {
         if (!intent.isCurrent()) return;
         current.show(item);
-        toast({ message: apiMessage(error, 'That did not work. Try again.'), tone: 'danger' });
+        toast({ message: apiMessage(error, t('notifications.actions.failed')), tone: 'danger' });
       });
     }),
 
@@ -237,18 +241,18 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
       changed.then(announceInboxChange, (error: unknown) => {
         if (!intent.isCurrent()) return;
         current.show(item);
-        toast({ message: apiMessage(error, 'The task could not be unblocked. Open it to look again.'), tone: 'danger' });
+        toast({ message: apiMessage(error, t('notifications.actions.unblockFailed')), tone: 'danger' });
       });
       // The words of the task panel's Unblock and of every state change (#763 C2, personas-30): "#6 moved to Doing".
-      say({ message: stateWords(blocked, status), action: { label: 'Undo', key: 'Z', onClick: () => {
+      say({ message: stateWords(blocked, status), action: { label: t('notifications.actions.undo'), key: 'Z', onClick: () => {
         const restored = changed.then((work) => updateWork(work, { status: 'blocked', ...(blocked.blocker ? { blocker: blocked.blocker } : {}), ...(blocked.waitingForUserId ? { waitingFor: { kind: 'human' as const, id: blocked.waitingForUserId } } : {}), ...(blocked.waitingOn ? { waitingOn: blocked.waitingOn } : {}), restore: true }, crypto.randomUUID())).then(announceInboxChange);
         const undoIntent = current.show(item, restored);
         restored.catch(() => {
           if (!undoIntent.isCurrent()) return;
           current.reload();
-          toast({ message: 'Undo did not work. Open the task to block it again.', tone: 'danger' });
+          toast({ message: t('notifications.actions.undoBlockFailed'), tone: 'danger' });
         });
       } } });
     }),
-  }), [resolve, acceptNow, toast, say, navigate, discussDecision]);
+  }), [resolve, acceptNow, toast, say, navigate, discussDecision, doneWords, t]);
 }

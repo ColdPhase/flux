@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useT } from '../i18n';
 import { onServiceWorkerUpdate, type ServiceWorkerUpdate } from './register.js';
 
 /**
@@ -19,6 +20,7 @@ const subscribeLive = (change: () => void) => {
 const liveOn = () => document.documentElement.dataset.live === 'on';
 
 export function UpdatePrompt() {
+  const t = useT('pwa');
   const [update, setUpdate] = useState<ServiceWorkerUpdate | null>(null);
   // The update the person put away. A newer waiting worker is a different update and is offered again.
   const [later, setLater] = useState<ServiceWorkerUpdate | null>(null);
@@ -48,10 +50,10 @@ export function UpdatePrompt() {
   return (
     <div ref={row} role="status" aria-live="polite" className="pwa-update" data-testid="flux-update-prompt">
       <div className="pwa-update__card">
-        <span className="pwa-update__text">{inSession ? 'A new version of Flux is available. Reloading leaves the call; saved work and drafts stay.' : 'A new version of Flux is available.'}</span>
+        <span className="pwa-update__text">{inSession ? t('pwa.update.inCall') : t('pwa.update.available')}</span>
         <span className="pwa-update__actions">
-          <button type="button" className="ui-btn ui-btn--quiet" onClick={() => setLater(update)}>Later</button>
-          <button type="button" className="ui-btn ui-btn--primary" onClick={() => update.apply()}>Reload</button>
+          <button type="button" className="ui-btn ui-btn--quiet" onClick={() => setLater(update)}>{t('pwa.update.later')}</button>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={() => update.apply()}>{t('pwa.update.reload')}</button>
         </span>
       </div>
     </div>

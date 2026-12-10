@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ASSISTANT_RUN_CHANGED_EVENT, type AssistantChange, type TaskAgentLine, type TaskAgentState as State, type WorkItem } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { formatTime, useT } from '../i18n';
 import { useStreamEvents } from '../api/stream';
 import { AgentIdentity, Button, Kreska, type KreskaExpression } from '../ui';
 import { useShellData } from '../app/data';
@@ -19,7 +20,6 @@ const FACE: Record<TaskAgentLine, KreskaExpression> = {
   waiting_for_room: 'waiting', working: 'working', waiting_for_ok: 'asking', paused_by_limit: 'asleep', failed: 'worried', stopped: 'idle', done: 'done', handed_back: 'idle',
 };
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /**
  * An agent's task that is done (personas-26, #856): the task's history line says it for every reader, so no state line is drawn for it. The
@@ -34,6 +34,7 @@ export function TaskAgentState({ item, projectId, conversationId, revision, onCh
   /** Told when the agent's task is done, or no longer: the history line says it, with the owner's Undo. */
   onDone?: (done: AgentDone | null) => void;
 }) {
+  const t = useT('agents');
   const { me } = useShellData();
   const hue = useAgentHue();
   const [state, setState] = useState<State | null>(null);
@@ -59,9 +60,9 @@ export function TaskAgentState({ item, projectId, conversationId, revision, onCh
   const act = useCallback(async (key: string, action: () => Promise<unknown>) => {
     setBusy(key); setError('');
     try { await action(); setTick((value) => value + 1); onChanged(); }
-    catch (cause) { setError(cause instanceof ApiError && cause.status < 500 ? cause.message : 'Couldn’t do that. Try again.'); }
+    catch (cause) { setError(cause instanceof ApiError && cause.status < 500 ? cause.message : t('agents.state.failed')); }
     finally { setBusy(''); }
-  }, [onChanged]);
+  }, [onChanged, t]);
 
   // At the version it has now: the agent's own finishing may have moved it since this panel was read.
   // The agent's place among the owners goes to you; the other owners stay (#1669).
@@ -93,15 +94,15 @@ export function TaskAgentState({ item, projectId, conversationId, revision, onCh
         <AgentIdentity name={state.agent.name} owner={state.agent.owner.name} icon={false} />
         <span className="wd-agent__text">{state.budget && state.resumesAt
           // The key's budget (train 37 rows 36-37): when it starts again, and for its owner where the budget is raised.
-          ? `${state.text}. It starts again at ${clock(state.resumesAt)}${state.agent.owner.id === me.user.id ? ', or raise the budget in Settings › AI' : ''}.`
+          ? t('agents.state.budgetResumes', { text: state.text, time: formatTime(state.resumesAt), mine: state.agent.owner.id === me.user.id ? 'yes' : 'no' })
           // Stopped part way by what was left of the key's budget (round 15 ai P2-1): its owner is told where to raise it.
-          : state.budget ? `${state.text}${state.agent.owner.id === me.user.id ? '. Raise the budget in Settings › AI, then Try again.' : '.'}`
-          : `${state.text}${state.resumesAt ? `, resumes at ${clock(state.resumesAt)}` : ''}`}</span>
+          : state.budget ? t('agents.state.budget', { text: state.text, mine: state.agent.owner.id === me.user.id ? 'yes' : 'no' })
+          : t('agents.state.line', { text: state.text, resumes: state.resumesAt ? 'yes' : 'no', time: state.resumesAt ? formatTime(state.resumesAt) : '' })}</span>
         <span className="wd-agent__actions">
-          {state.canStop ? <Button variant="secondary" size="sm" busy={busy === 'stop'} onClick={() => void act('stop', () => stopTaskAgent(item.id))}>Stop</Button> : null}
-          {state.canTryAgain ? <Button variant="secondary" size="sm" busy={busy === 'retry'} onClick={() => void act('retry', () => retryTaskAgent(item.id))}>Try again</Button> : null}
-          {state.canMarkDone ? <Button variant="secondary" size="sm" busy={busy === 'done'} onClick={() => void markDone()}>Mark done</Button> : null}
-          {state.canTakeBack ? <Button variant="quiet" size="sm" busy={busy === 'back'} onClick={() => void takeBack()}>Take it back</Button> : null}
+          {state.canStop ? <Button variant="secondary" size="sm" busy={busy === 'stop'} onClick={() => void act('stop', () => stopTaskAgent(item.id))}>{t('agents.state.stop')}</Button> : null}
+          {state.canTryAgain ? <Button variant="secondary" size="sm" busy={busy === 'retry'} onClick={() => void act('retry', () => retryTaskAgent(item.id))}>{t('agents.state.retry')}</Button> : null}
+          {state.canMarkDone ? <Button variant="secondary" size="sm" busy={busy === 'done'} onClick={() => void markDone()}>{t('agents.state.markDone')}</Button> : null}
+          {state.canTakeBack ? <Button variant="quiet" size="sm" busy={busy === 'back'} onClick={() => void takeBack()}>{t('agents.state.takeBack')}</Button> : null}
         </span>
       </div>
       {error ? <p className="wd-error" role="alert">{error}</p> : null}

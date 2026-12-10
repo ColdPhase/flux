@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useT } from '../i18n';
 import { Button } from '../ui';
 import { disablePushNotifications, enablePushNotifications, getPushState, type PushState } from './push.js';
 
@@ -8,10 +9,10 @@ const note = 'pwa-note';
 type View = PushState | { state: 'loading' } | { state: 'working' } | { state: 'error'; message: string };
 
 const MESSAGES: Partial<Record<View['state'], string>> = {
-  unsupported: 'This browser cannot show Flux notifications. New activity always appears in your Inbox.',
-  'needs-install': 'On iPhone and iPad, notifications work once Flux is on your Home Screen. Tap Share, then Add to Home Screen, open Flux from there and turn notifications on here.',
-  unavailable: 'Notifications are not set up on this Flux server. New activity always appears in your Inbox.',
-  denied: 'Notifications are blocked for Flux in your browser or system settings. New activity still appears in your Inbox.',
+  unsupported: 'pwa.push.unsupported',
+  'needs-install': 'pwa.push.needsInstall',
+  unavailable: 'pwa.push.unavailable',
+  denied: 'pwa.push.denied',
 };
 
 /**
@@ -21,6 +22,7 @@ const MESSAGES: Partial<Record<View['state'], string>> = {
 export function NotificationsButton({ deviceLabel }: {
   deviceLabel?: string;
 }) {
+  const t = useT('pwa');
   const [view, setView] = useState<View>({ state: 'loading' });
   const refresh = () => getPushState().then(setView, (error: unknown) => setView({ state: 'error', message: String(error) }));
   useEffect(() => { void refresh(); }, []);
@@ -28,24 +30,24 @@ export function NotificationsButton({ deviceLabel }: {
   if (view.state === 'loading') return null;
   // The Home Screen steps are said here, where the person is, never "see below" (#1424); the install row under the page does not repeat them.
   const message = MESSAGES[view.state];
-  if (message) return <p className={note} role="note">{message}</p>;
-  if (view.state === 'error') return <p className={note} role="alert">Notification settings could not be loaded. Your Inbox still works.</p>;
+  if (message) return <p className={note} role="note">{t(message)}</p>;
+  if (view.state === 'error') return <p className={note} role="alert">{t('pwa.push.loadFailed')}</p>;
   if (view.state === 'subscribed') {
     return (
       <div>
-        <p className={note}>Notifications are on for this device.</p>
+        <p className={note}>{t('pwa.push.on')}</p>
         <Button variant="secondary" className="pwa-action" onClick={() => { setView({ state: 'working' }); void disablePushNotifications().finally(refresh); }}>
-          Turn off on this device
+          {t('pwa.push.turnOff')}
         </Button>
       </div>
     );
   }
-  if (view.state === 'working') return <p className={note} aria-live="polite">Updating notifications…</p>;
+  if (view.state === 'working') return <p className={note} aria-live="polite">{t('pwa.push.updating')}</p>;
   if (view.state !== 'prompt') return null;
   const { publicKey } = view;
   return (
     <div>
-      <p className={note}>Get notified about mentions and replies, work assigned to you, decisions and agent results, even when Flux is closed.</p>
+      <p className={note}>{t('pwa.push.offer')}</p>
       {/* The row's main action is an outline button, never bare text (button system; visual review 2026-11-17 V20). */}
       <Button
         variant="outline"
@@ -57,7 +59,7 @@ export function NotificationsButton({ deviceLabel }: {
           void pending.then((result) => (result.status === 'error' ? setView({ state: 'error', message: result.message }) : refresh()));
         }}
       >
-        Turn on notifications
+        {t('pwa.push.turnOn')}
       </Button>
     </div>
   );

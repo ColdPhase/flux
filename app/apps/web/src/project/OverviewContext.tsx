@@ -4,6 +4,7 @@ import { plainMessageText, type Conversation, type ConversationRootWindow } from
 import { Icon } from '../ui';
 import { useShellData } from '../app/data';
 import { PROJECT_THREAD_ROUTE, type ProjectViewData } from '../conversations/loader';
+import { useT } from '../i18n';
 import { audienceLine, useProjectShell } from './data';
 
 /**
@@ -21,12 +22,13 @@ export function useOpenConversation(): { conversation: Conversation | null; root
  * thread when one is open, and who can read them.
  */
 export function OverviewContext() {
+  const t = useT('projects');
   const shell = useProjectShell();
   const open = useOpenConversation();
   const { me } = useShellData();
   if (!shell) return null;
   const title = open?.conversation && plainMessageText(open.conversation.firstMessageBody).split('\n')[0];
-  return <div className="ov-panel-context" aria-label="Overview context">
+  return <div className="ov-panel-context" aria-label={t('projects.overview.context')}>
     <strong>{shell.project.name}</strong>
     {title ? <span title={title}>{title}</span> : null}
     <small><Icon name={shell.project.visibility === 'workspace' ? 'people' : 'lock'} size={11} />{audienceLine(shell.people, me.user.id)}</small>
