@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""The exact Alpine and Debian package pins of an OLD release's tree that the distribution no longer serves, moved to the build it serves now.
+
+The upgrade matrix's source-checkout leg (scripts/check_upgrade_matrix.sh, step b) starts a published release from its own tree with
+`./flux up`, which builds that tree's images. An owner who installed that checkout back then built them while the pins existed, and
+`./flux upgrade` builds only the new tree; a fresh host has no such images and no BuildKit cache holding them (`./flux up` always runs
+`docker compose build`, so images loaded under its tags would be rebuilt, and no release exported a build cache). Alpine keeps one
+revision of each package per branch, so an old `apk add name=version-rN` stops resolving once Alpine rebuilds or updates that package
+(v0.2.1's `py3-pip=26.1.2-r0`, replaced by -r1 on 2026-11-21, #1626). The PostgreSQL project's apt repository does the same to a Debian
+build: v0.2.2's `postgresql-18-pgvector=0.8.7-1.pgdg13+1` became `0.8.7-2.pgdg13+1` (#1765).
+
+One rule: every exact pin of the Dockerfiles `./flux up` builds (`BUILT_BY_UP`; the test-only images are not built by it) (`name=version` in an `apk add`, `name=version` or `name=${ARG}` in an `apt-get install`)
+is checked against the package index of the image its stage is built on (Alpine's APKINDEX; `apt-get update` and `apt-cache madison`). A pin
+that index no longer has is rewritten in the tree (the `ARG NAME=version` line when the pin names an ARG) and each rewrite is printed on a
+line of its own. An apk pin moves to the version the index has now. An apt pin moves only to the newest served build of the SAME upstream
+version (`0.8.7-1.pgdg13+1` to `0.8.7-2.pgdg13+1`), never to another upstream such as 1.0.0, which would change the extension's version on
+old data. A pinned package the index does not have at all, or has only in another upstream version, fails. Nothing else in the tree changes: a rewrite touches only the pins
+inside an `apk add` or `apt-get install` of a `RUN` (an apt pin written through an ARG: that ARG's line), never the same words in an `echo`
+or another command.
+
+    old_tree_pins.py <tree>             rewrites in place; prints every change, or that none was needed; exit 1 on a pin that cannot move
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from functools import cmp_to_key
+from pathlib import Path
+
+# name=version-rN: Alpine's exact pin (pip's `name==version` and `name~version` are not matched).
+PIN = re.compile(r"(?<![\w.+=~<>-])([a-z0-9][a-z0-9_.+-]*)=(\d[\w.+~]*-r\d+)(?=$|[\s;&|)\\])")
+# apt-get install ... name=version: Debian's [epoch:]upstream[-revision]; the value may be an ARG (`${NAME}`) given in the Dockerfile.
+APT_INSTALL = re.compile(r"\bapt(?:-get)?\s+(?:-\S+\s+)*install\b")
+APT_TOKEN = re.compile(r"^([a-z0-9][a-z0-9+.-]*)=(.+)$")
+APK_ADD = re.compile(r"apk add")
+APT_LITERAL = re.compile(r"(?<![\w.+=~<>-])([a-z0-9][a-z0-9+.-]*)=[\"']?((?:\d+:)?\d[\w.+~-]*)")
+APT_VERSION = re.compile(r"^(?:\d+:)?\d[\w.+~-]*$")
+FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?\s*$", re.IGNORECASE)
+COPY_FROM = re.compile(r"^COPY\s+(?:--\S+\s+)*?--from=(\S+)", re.IGNORECASE)
+ARG = re.compile(r"^ARG\s+([A-Za-z_][A-Za-z0-9_]*)=(\S+)\s*$", re.IGNORECASE)
+
+
+# The Dockerfiles `./flux up` builds in a source checkout (docker/compose.source.yaml: the application image with its targets, and the database
+# image). The others under docker/ (the UI and live test images, the editing calibration, the public simulation) are test-only: `./flux up` never
+# builds them, so an Alpine pin there cannot stop an old tree from starting (#1638).
+BUILT_BY_UP = ("docker/Dockerfile", "docker/database/Dockerfile")
+
+
+def dockerfiles(tree: Path) -> list[Path]:
+    """The Dockerfiles of `tree` that `./flux up` builds (an old tree may have fewer)."""
+    return [tree / name for name in BUILT_BY_UP if (tree / name).is_file()]
+
+
+@dataclass(frozen=True)
+class Pin:
+    image: str  # the external image the stage is built on
+    name: str
+    version: str
+    manager: str = "apk"  # "apk" or "apt"
+    arg: str | None = None  # the ARG whose default holds the version of an apt pin written `name=${ARG}`
+
+
+def instructions(text: str) -> list[str]:
+    """Dockerfile instructions with their continuation lines joined (comment lines inside one are skipped, as Docker does)."""
+    joined: list[str] = []
+    current = ""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if current and stripped.startswith("#"):
+            continue
+        if not current and (not stripped or stripped.startswith("#")):
+            continue
+        if stripped.endswith("\\"):
+            current += stripped[:-1] + " "
+            continue
+        joined.append(current + stripped)
+        current = ""
+    if current:
+        joined.append(current)
+    return joined
+
+
+def substitute(value: str, args: dict[str, str]) -> str:
+    return re.sub(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", lambda m: args.get(m.group(1), m.group(0)), value)
+
+
+def apt_pins(instruction: str, image: str, args: dict[str, str]) -> list[Pin]:
+    """The exact `name=version` pins of every `apt-get install` of one RUN instruction."""
+    found: list[Pin] = []
+    for segment in APT_INSTALL.split(instruction)[1:]:
+        for token in re.split(r"&&|;|\|\|", segment)[0].split():
+            m = APT_TOKEN.match(token.replace('"', "").replace("'", ""))
+            if not m:
+                continue
+            variable = re.fullmatch(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", m.group(2))
+            version = substitute(m.group(2), args)
+            if APT_VERSION.match(version):
+                found.append(Pin(image, m.group(1), version, "apt", variable.group(1) if variable else None))
+    return found
+
+
+def pins(text: str, arch: str) -> list[Pin]:
+    """Every exact apk and apt pin of the Dockerfile `text`, with the external image its stage resolves to (through stage names, and through a
+    `FROM scratch` stage's first `COPY --from=`)."""
+    args = {"TARGETARCH": arch}
+    roots: dict[str, str | None] = {}
+    stage_root: str | None = None
+    scratch_pending = False
+    current_name: str | None = None
+    found: list[Pin] = []
+    for instruction in instructions(text):
+        if m := ARG.match(instruction):
+            args.setdefault(m.group(1), m.group(2))
+            continue
+        if m := FROM.match(instruction):
+            image = substitute(m.group(1), args)
+            scratch_pending = image == "scratch"
+            stage_root = None if scratch_pending else roots.get(image, image)
+            if m.group(2):
+                roots[m.group(2)] = stage_root
+            current_name = m.group(2)
+            continue
+        if scratch_pending and (m := COPY_FROM.match(instruction)):
+            source = substitute(m.group(1), args)
+            stage_root = roots.get(source, source)
+            scratch_pending = False
+            if current_name:
+                roots[current_name] = stage_root
+            continue
+        if instruction.upper().startswith("RUN ") and "apk add" in instruction:
+            if stage_root is None:
+                raise ValueError(f"an apk pin in a stage whose base image is not known: {instruction[:120]}")
+            for segment in instruction.split("apk add")[1:]:
+                segment = re.split(r"&&|;|\|\|", segment)[0]
+                found += [Pin(stage_root, n, v) for n, v in PIN.findall(segment)]
+        if instruction.upper().startswith("RUN ") and APT_INSTALL.search(instruction):
+            stage_pins = apt_pins(instruction, stage_root or "", args)
+            if stage_pins and stage_root is None:
+                raise ValueError(f"an apt pin in a stage whose base image is not known: {instruction[:120]}")
+            found += stage_pins
+    return found
+
+
+def rewrite_in_run(text: str, opener: re.Pattern[str], pin: re.Pattern[str], changes: dict[tuple[str, str], str]) -> str:
+    """`name=old` becomes `name=new` for each change, only where it is a whole pin inside an `opener` command (`apk add`, `apt-get install`) of a
+    RUN instruction: the same words in an `echo`, an `ARG`, a `pip install` or another instruction stay as they are. Everything else of the
+    text, comments and line breaks included, is kept byte for byte."""
+    def repl(m: re.Match[str]) -> str:
+        new = changes.get((m.group(1), m.group(2)))
+        return m.group(0) if new is None else m.group(0)[:m.start(2) - m.start()] + new  # the version ends the match; a quote before it stays
+
+    # The words that open or close the command inside a RUN: the arguments between them are the packages (as `pins` reads them).
+    edges = re.compile(f"(?:{opener.pattern})|&&|;|\\|\\|")
+    out: list[str] = []
+    continuing = False  # the previous line ended with a backslash: this line goes on with the same instruction
+    in_run = False
+    in_add = False
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if continuing and stripped.startswith("#"):  # a comment inside an instruction is no part of it (Docker skips it)
+            out.append(line)
+            continue
+        if not continuing:
+            if not stripped or stripped.startswith("#"):  # between instructions
+                out.append(line)
+                continue
+            in_run = stripped[:4].upper() == "RUN "
+            in_add = False
+        continuing = stripped.endswith("\\")
+        if not in_run:
+            out.append(line)
+            continue
+        pieces: list[str] = []
+        position = 0
+        for edge in edges.finditer(line):
+            pieces.append(pin.sub(repl, line[position:edge.start()]) if in_add else line[position:edge.start()])
+            pieces.append(edge.group(0))
+            in_add = opener.fullmatch(edge.group(0)) is not None
+            position = edge.end()
+        pieces.append(pin.sub(repl, line[position:]) if in_add else line[position:])
+        out.append("".join(pieces))
+    return "".join(out)
+
+
+def rewrite(text: str, changes: dict[tuple[str, str], str]) -> str:
+    """The apk pins `name=old` of an `apk add` become `name=new`."""
+    return rewrite_in_run(text, APK_ADD, PIN, changes)
+
+
+def rewrite_apt(text: str, changes: dict[tuple[str, str, str | None], str]) -> str:
+    """For each change `(name, old, arg)`: the `ARG arg=old` line becomes `ARG arg=new`, or, for a pin written in place, `name=old` becomes
+    `name=new` inside an `apt-get install`."""
+    for (_, old, arg), new in changes.items():
+        if arg:
+            text = re.sub(rf"^(ARG\s+{re.escape(arg)}=){re.escape(old)}(\s*)$", lambda m: f"{m.group(1)}{new}{m.group(2)}", text,
+                          flags=re.IGNORECASE | re.MULTILINE)
+    return rewrite_in_run(text, APT_INSTALL, APT_LITERAL, {(name, old): new for (name, old, arg), new in changes.items() if not arg})
+
+
+def served(image: str, names: list[str]) -> dict[str, tuple[set[str], str | None]]:
+    """For each package: every version the image's Alpine repositories serve now, and the newest (None when there is no such package)."""
+    script = 'apk update -q >/dev/null || exit 3; for p in "$@"; do echo "PKG $p"; apk policy "$p" | sed -n "s/^  \\([^ ].*\\):\\$/V \\1/p"; ' \
+             'apk search -x "$p" | sed -n "s/^$p-/NEWEST /p"; done'
+    result = subprocess.run(["docker", "run", "--rm", "--entrypoint", "sh", image, "-c", script, "sh", *names],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"could not read the Alpine package index of {image} (exit {result.returncode}): {result.stderr.strip()}")
+    out: dict[str, tuple[set[str], str | None]] = {}
+    name = ""
+    for line in result.stdout.splitlines():
+        kind, _, value = line.partition(" ")
+        if kind == "PKG":
+            name = value
+            out[name] = (set(), None)
+        elif kind == "V":
+            out[name][0].add(value)
+        elif kind == "NEWEST":
+            out[name] = (out[name][0], value)
+    return out
+
+
+def served_apt(image: str, names: list[str]) -> dict[str, tuple[set[str], str | None]]:
+    """For each package: every version the image's own apt repositories serve now (`apt-cache madison`); the second value is unused."""
+    script = 'apt-get update -qq >/dev/null || exit 3; for p in "$@"; do echo "PKG $p"; apt-cache madison "$p" | awk -F"|" \'{gsub(/ /, "", $2); print "V " $2}\'; done'
+    result = subprocess.run(["docker", "run", "--rm", "--entrypoint", "sh", image, "-c", script, "sh", *names],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"could not read the apt package index of {image} (exit {result.returncode}): {result.stderr.strip()}")
+    out: dict[str, tuple[set[str], str | None]] = {}
+    name = ""
+    for line in result.stdout.splitlines():
+        kind, _, value = line.partition(" ")
+        if kind == "PKG":
+            name = value
+            out[name] = (set(), None)
+        elif kind == "V":
+            out[name][0].add(value)
+    return out
+
+
+def _order(c: str) -> int:
+    """dpkg's character order inside a version: `~` before everything (even the end), then the end, letters, and the other signs."""
+    if c.isdigit():
+        return 0
+    return ord(c) if c.isalpha() else -1 if c == "~" else ord(c) + 256
+
+
+def _compare_part(a: str, b: str) -> int:
+    """dpkg's comparison of an upstream version or a revision (alternating non-digit and digit runs)."""
+    i = j = 0
+    while i < len(a) or j < len(b):
+        while (i < len(a) and not a[i].isdigit()) or (j < len(b) and not b[j].isdigit()):
+            ac = _order(a[i]) if i < len(a) else 0
+            bc = _order(b[j]) if j < len(b) else 0
+            if ac != bc:
+                return ac - bc
+            i += 1
+            j += 1
+        di, dj = i, j
+        while i < len(a) and a[i].isdigit():
+            i += 1
+        while j < len(b) and b[j].isdigit():
+            j += 1
+        left, right = int(a[di:i] or 0), int(b[dj:j] or 0)
+        if left != right:
+            return left - right
+    return 0
+
+
+def split_version(version: str) -> tuple[int, str, str]:
+    """A Debian version as (epoch, upstream, revision); a version without a hyphen has no revision."""
+    epoch, colon, rest = version.partition(":")
+    if not colon:
+        epoch, rest = "0", version
+    upstream, hyphen, revision = rest.rpartition("-")
+    return (int(epoch), upstream, revision) if hyphen else (int(epoch), rest, "")
+
+
+def compare_versions(a: str, b: str) -> int:
+    (ea, ua, ra), (eb, ub, rb) = split_version(a), split_version(b)
+    return (ea - eb) or _compare_part(ua, ub) or _compare_part(ra, rb)
+
+
+def same_upstream(a: str, b: str) -> bool:
+    return split_version(a)[:2] == split_version(b)[:2]
+
+
+def newest_build(pin: Pin, versions: set[str], newest: str | None) -> str | None:
+    """The version a pin that is no longer served moves to: an apk pin, the newest the index has; an apt pin, the newest build of the same
+    upstream version (None when the index has none)."""
+    if pin.manager == "apk":
+        return newest
+    same = [v for v in versions if same_upstream(v, pin.version)]
+    return max(same, key=cmp_to_key(compare_versions)) if same else None
+
+
+def gone_message(pin: Pin, versions: set[str]) -> str:
+    if pin.manager == "apk":
+        return f"{pin.name}={pin.version} (Alpine has no package {pin.name} any more)"
+    if not versions:
+        return f"{pin.name}={pin.version} (the apt index has no package {pin.name} any more)"
+    return (f"{pin.name}={pin.version} (the apt index serves no build of upstream version {split_version(pin.version)[1]}, only "
+            f"{', '.join(sorted(versions, key=cmp_to_key(compare_versions)))}; a pin is never moved to another upstream version)")
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or not Path(argv[1], "docker").is_dir():
+        print("usage: old_tree_pins.py <tree with docker/>", file=sys.stderr)
+        return 2
+    tree = Path(argv[1])
+    arch = subprocess.run(["docker", "version", "--format", "{{.Server.Arch}}"], capture_output=True, text=True, check=True).stdout.strip()
+    files = dockerfiles(tree)
+    by_file = {f: pins(f.read_text(encoding="utf-8"), arch) for f in files}
+    by_image: dict[tuple[str, str], set[str]] = {}
+    for found in by_file.values():
+        for pin in found:
+            by_image.setdefault((pin.manager, pin.image), set()).add(pin.name)
+    index = {(manager, image): (served if manager == "apk" else served_apt)(image, sorted(names))
+             for (manager, image), names in sorted(by_image.items())}
+    changed = 0
+    gone: list[str] = []
+    for path, found in by_file.items():
+        edits: dict[Pin, str] = {}
+        for pin in found:
+            versions, newest = index[(pin.manager, pin.image)][pin.name]
+            if pin.version in versions:
+                continue
+            new = newest_build(pin, versions, newest)
+            if new is None:
+                gone.append(f"{path.relative_to(tree)}: {gone_message(pin, versions)}")
+                continue
+            edits[pin] = new
+        if edits:
+            text = rewrite(path.read_text(encoding="utf-8"), {(p.name, p.version): new for p, new in edits.items() if p.manager == "apk"})
+            text = rewrite_apt(text, {(p.name, p.version, p.arg): new for p, new in edits.items() if p.manager == "apt"})
+            path.write_text(text, encoding="utf-8")
+            for pin, new in sorted(edits.items(), key=lambda e: (e[0].name, e[0].version)):
+                if pin.manager == "apk":
+                    same = pin.version.rsplit("-r", 1)[0] == new.rsplit("-r", 1)[0]
+                    why = f"Alpine no longer serves {pin.version}; {'a rebuild of the same version' if same else 'a different version'}"
+                else:
+                    why = (f"the apt index no longer serves {pin.version}{f' (ARG {pin.arg})' if pin.arg else ''}; "
+                           f"a rebuild of the same upstream version")
+                print(f"OLD TREE EDITED: {path.relative_to(tree)}: {pin.name}={pin.version} -> {pin.name}={new} ({why})")
+                changed += 1
+    if gone:
+        print("\n".join(f"old_tree_pins: a pinned package cannot move: {line}" for line in gone), file=sys.stderr)
+        return 1
+    total = sum(len(found) for found in by_file.values())
+    print(f"apk and apt pins of the old tree: {total} checked, {changed} no longer served and moved to the current build"
+          + ("" if changed else " (the tree is unchanged)"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -249,9 +249,9 @@ for tag in $releases; do
     mkdir "$checkout"
     git -C "$root" archive "$tag" | tar -xf - -C "$checkout"
     # Its owner built this tree's images back then; ./flux up always rebuilds them, and Alpine keeps one revision of each package, so an exact
-    # apk pin of an old tree can stop resolving (v0.2.1's py3-pip=26.1.2-r0). Only such pins move to the version Alpine serves now, each
-    # printed as OLD TREE EDITED and named in the result line; nothing else in the old tree changes (scripts/release/old_tree_apk_pins.py).
-    python3 "$root/scripts/release/old_tree_apk_pins.py" "$checkout" | tee "$work/pins-$tag.out"
+    # apk or apt pin of an old tree can stop resolving (v0.2.1's py3-pip=26.1.2-r0, v0.2.2's pgvector build). Only such pins move to the version served now (an apt pin only to a build of the same upstream version), each
+    # printed as OLD TREE EDITED and named in the result line; nothing else in the old tree changes (scripts/release/old_tree_pins.py).
+    python3 "$root/scripts/release/old_tree_pins.py" "$checkout" | tee "$work/pins-$tag.out"
     repinned=$(sed -n 's/^OLD TREE EDITED: [^:]*: \([^ ]*\) -> \([^ ]*\) .*/\1 -> \2/p' "$work/pins-$tag.out" | paste -sd, - | sed 's/,/, /g')
     ( cd "$checkout" && FLUX_PROJECT="$project" FLUX_PORT=$port FLUX_DEV_PORT=$((port + 1)) FLUX_MAILPIT_PORT=$((port + 2)) ./flux up >/dev/null )
     env_file="$checkout/docker/.env"
@@ -298,7 +298,7 @@ for tag in $releases; do
       bash "$root/scripts/release/journeys_browser.sh" "http://127.0.0.1:$port" "$journeys_state" "$journeys_out/source-checkout-shots" ||
         fail "a main screen does not open on the data $tag wrote (browser pass above)"
     fi
-    record "$tag -> $candidate_version  source checkout        PASS  $(( $(date +%s) - started )) s${repinned:+  (apk pins of the old tree Alpine no longer serves, moved: $repinned)}"
+    record "$tag -> $candidate_version  source checkout        PASS  $(( $(date +%s) - started )) s${repinned:+  (pins of the old tree its package index no longer serves, moved: $repinned)}"
     # The provider mock goes first: while it is attached, ./flux clean cannot remove the project's network.
     docker rm -fv "$run_id-s$n-provider-mock" >/dev/null 2>&1 || true
     ( cd "$checkout" && FLUX_PORT=$port FLUX_DEV_PORT=$((port + 1)) FLUX_MAILPIT_PORT=$((port + 2)) ./flux clean -y >/dev/null 2>&1 ) || true
