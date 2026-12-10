@@ -455,7 +455,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     try {
       if (!resolved) {
         const label = await anchorLabel(target.projectId, target.context);
-        if (label === null) throw new ApiError(404, 'LIVE_CONTEXT_NOT_FOUND', 'Not found');
+        if (label === null) throw new ApiError(404, 'LIVE_CONTEXT_NOT_FOUND', 'Not found'); // i18n-skip: read by its status in readable(), never shown
         resolved = { projectId: target.projectId, context: target.context, label };
       }
       // The strip is there from the click, saying it is connecting (#1304): a slow connection never looks like nothing happened.

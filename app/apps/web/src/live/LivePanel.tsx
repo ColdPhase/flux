@@ -145,9 +145,9 @@ function Diagnostics({ live }: { live: LiveValue }) {
   );
 }
 
-const SCREEN_MODES: { id: ScreenMode; label: string; tip: string }[] = [
-  { id: 'text', label: 'live.panel.sharpText', tip: 'live.panel.sharpTextTip' },
-  { id: 'motion', label: 'live.panel.smoothMotion', tip: 'live.panel.smoothMotionTip' },
+const SCREEN_MODES: { id: ScreenMode; labelKey: string; tipKey: string }[] = [
+  { id: 'text', labelKey: 'live.panel.sharpText', tipKey: 'live.panel.sharpTextTip' },
+  { id: 'motion', labelKey: 'live.panel.smoothMotion', tipKey: 'live.panel.smoothMotionTip' },
 ];
 
 /**
@@ -174,8 +174,8 @@ function ScreenModeChoice({ live }: { live: LiveValue }) {
       <span id={labelId} className="lv-screen-mode__k">{t('live.panel.howSent')}</span>
       <div ref={ref} className="seg lv-panel__seg" role="radiogroup" aria-labelledby={labelId} onKeyDown={move}>
         {SCREEN_MODES.map((item) => (
-          <button key={item.id} type="button" role="radio" className="seg__b" data-screen-mode={item.id} data-tip={t(item.tip)}
-            aria-checked={mode === item.id} tabIndex={mode === item.id ? 0 : -1} onClick={() => choose(item.id)}>{t(item.label)}</button>
+          <button key={item.id} type="button" role="radio" className="seg__b" data-screen-mode={item.id} data-tip={t(item.tipKey)}
+            aria-checked={mode === item.id} tabIndex={mode === item.id ? 0 : -1} onClick={() => choose(item.id)}>{t(item.labelKey)}</button>
         ))}
       </div>
     </div>
