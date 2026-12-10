@@ -485,7 +485,13 @@ class VideoPlayback(unittest.TestCase):
                     self.assertEqual(frame.locator("video").evaluate("v => v.error"), None)
                 elif press.count():
                     press.click()
-                    expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
+                    # No copy to play (the conversion failed, e.g. where the sandbox's run crashed) or a browser that has no WebM: the frame plays the original where this
+                    # browser decodes it, and says so with Download where the player errors. Never a dead frame.
+                    page.wait_for_function("(id) => { const f = document.querySelector(`#message-${id} .video-frame`); const v = f && f.querySelector('video'); return !!(f && f.querySelector('.video-frame__note')) || !!(v && v.readyState >= 1); }", arg=self.ids[key])
+                    if frame.locator("video").count():
+                        self.assertEqual(frame.locator("video").evaluate("v => v.error"), None)
+                    else:
+                        expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
                 else:
                     expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
 
