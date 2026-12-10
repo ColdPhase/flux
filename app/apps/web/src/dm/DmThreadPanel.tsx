@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import type { DmMessage, DmPerson, DmThread } from '@flux/contracts';
 import { dmReaders, dmReceipts, getDmThread, observeDmMessages, olderDmReplies } from '../api/direct-messages';
 import { askError, askState } from '../assistant/format';
+import { useT } from '../i18n';
 import { noteAssistantUse } from '../assistant/MeetAssistant';
 import { PrivateAiLines } from '../assistant/PrivateAiLines';
 import { useConversationAssistant } from '../assistant/useConversationAssistant';
@@ -45,6 +46,8 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
   onDenied: (cause: unknown) => void; onCreateTask: (message: DmMessage, excerpt: string | undefined) => void;
   onCount: (rootId: string, replies: number, lastReplyAt: string | null) => void;
 }) {
+  const t = useT('dm');
+  useT('assistant'); // loads the words `askState` and `askError` read from the assistant's messages
   const touch = useMediaQuery(MEDIA.touch);
   const [thread, setThread] = useState<DmThread | null>(null);
   const [replies, setReplies] = useState<DmMessage[]>([]);
@@ -201,7 +204,7 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
   async function askAgent() {
     const prompt = draft.replace(/^\/ai\s*/, '').trim();
     const state = askState(assistant.status);
-    if (!prompt) { setAskFailure('Say what to ask after /ai, for example /ai summarise this thread.'); return; }
+    if (!prompt) { setAskFailure(t('dm.ask.sayWhatThread')); return; }
     if (state.kind !== 'ready') { setAskFailure(state.note); return; }
     const active = captureScope();
     setAskFailure('');
@@ -250,22 +253,22 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
 
   return (
     <>
-      <PanelMeta>{count} {count === 1 ? 'reply' : 'replies'}</PanelMeta>
+      <PanelMeta>{t('dm.replies.count', { count })}</PanelMeta>
       <div className="thread__pane dm-thread" data-dm-thread={rootId}>
         <div className="convo-stream">
         <div className={`thread__feed${returned.pending ? ' is-returning' : ''}`} ref={attachFeed}>
           <div className="thread__in dm__in" ref={columnRef}>
             {root ? (
-              <ol className="dm__list dm-thread__root" aria-label="Message">
+              <ol className="dm__list dm-thread__root" aria-label={t('dm.thread.root')}>
                 <DmBubble dmId={dmId} key={root.id} message={root} mine={root.authorId === meId} name={label(root.authorId)} continued={false} groupLast day={null}
                   writable={writable} arrived={false} observed={root.authorId !== meId} nav="thread"
                   onReply={() => field.current?.focus()} onCreateTask={onCreateTask} />
               </ol>
-            ) : <p className="thread__hint" role="status">Opening…</p>}
-            {count && firstNew ? null : <p className="thread__hint">{count ? `${count} ${count === 1 ? 'reply' : 'replies'}${firstDay ? ` · ${firstDay}` : ''}`
-              : writable ? 'Reply to this message. Only the people in this conversation can read it.' : 'No replies yet.'}</p>}
-            {older ? <div className="dm__older"><LoadEarlier label="Show earlier replies" busy={olderBusy} auto={!opening && !returned.pending && !olderFailed} onLoad={() => void loadOlder()} /></div> : null}
-            <ol className="dm__list thread__list" aria-label="Replies">
+            ) : <p className="thread__hint" role="status">{t('dm.thread.opening')}</p>}
+            {count && firstNew ? null : <p className="thread__hint">{count ? t('dm.thread.countDay', { count, hasDay: firstDay ? 'yes' : 'no', day: firstDay ?? '' })
+              : writable ? t('dm.thread.reply') : t('dm.thread.none')}</p>}
+            {older ? <div className="dm__older"><LoadEarlier label={t('dm.thread.earlier')} busy={olderBusy} auto={!opening && !returned.pending && !olderFailed} onLoad={() => void loadOlder()} /></div> : null}
+            <ol className="dm__list thread__list" aria-label={t('dm.thread.list')}>
               {rows.flatMap(({ line, label: dayLabel, newDay: changesDay, continued, groupLast }, index) => {
                 const newDay = changesDay && !(index === 0 && firstDay && !firstNew);
                 const mine = line.authorId === meId;
@@ -296,10 +299,10 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
         <div className="composer dm__composer dm-thread__composer">
           <div className="composer__in">
             {asking || !writable ? null : <ComposerFiles state={composer} attach="none" />}
-            <ComposerBox id="dm-thread-composer" label="Reply in thread" fieldRef={field} value={draft} onChange={(value) => { setAskFailure(''); composer.setBody(value); }} onKeyDown={onKey}
-              disabled={!writable} boxDisabled={!writable} placeholder={writable ? 'Reply in thread…' : 'Nobody else is in this conversation'} attach={asking || !writable ? null : composer}
-              sendLabel={asking ? 'Ask your agent' : 'Send reply'} sendDisabled={!composer.canSend || !writable} onSend={() => void send()} />
-            {asking ? <p className="composer__audience" data-asking="true"><Icon name="lock" size={13} /><span>Only you see the answer · {others.join(', ') || 'The others'} {others.length === 1 ? 'sees' : 'see'} only a line that AI was used here</span></p>
+            <ComposerBox id="dm-thread-composer" label={t('dm.thread.replyLabel')} fieldRef={field} value={draft} onChange={(value) => { setAskFailure(''); composer.setBody(value); }} onKeyDown={onKey}
+              disabled={!writable} boxDisabled={!writable} placeholder={t(writable ? 'dm.thread.replyPlaceholder' : 'dm.conversation.nobody')} attach={asking || !writable ? null : composer}
+              sendLabel={t(asking ? 'dm.conversation.askSend' : 'dm.thread.sendReply')} sendDisabled={!composer.canSend || !writable} onSend={() => void send()} />
+            {asking ? <p className="composer__audience" data-asking="true"><Icon name="lock" size={13} /><span>{t('dm.ask.onlyYouSee', { names: others.join(', ') || t('dm.ask.others'), count: others.length })}</span></p>
               : null}
             <SendAnnouncer pending={composer.pending} />
             {askFailure ? <p className="dm__error" role="alert"><Icon name="alert" size={13} />{askFailure}</p> : null}

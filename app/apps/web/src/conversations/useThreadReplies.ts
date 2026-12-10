@@ -5,6 +5,7 @@ import { fluxAnswers, onFluxAnswered } from '../composer/connection';
 import { streamLive, useStreamEvents } from '../api/stream';
 import { getConversation, olderMessages } from './api';
 import { readableError } from './errors';
+import { t } from '../i18n';
 import { mergeMessages } from './feed';
 import { onMessageChanged } from './messageChanges';
 import type { PaneCore } from './paneCore';
@@ -55,7 +56,7 @@ export function useThreadReplies({ me, project, conversation, revalidateRef }: P
         let cursor = incoming[0]?.sequence;
         while (newestSeen > 0 && cursor && cursor > newestSeen + 1) {
           const page = await olderMessages(conversationId!, cursor);
-          if (!page.messages.length || page.messages[0]!.sequence >= cursor) throw new Error('Could not load intervening replies');
+          if (!page.messages.length || page.messages[0]!.sequence >= cursor) throw new Error(t('conversations.error.intervening'));
           incoming = mergeMessages(page.messages, incoming);
           cursor = page.messages[0]?.sequence;
         }

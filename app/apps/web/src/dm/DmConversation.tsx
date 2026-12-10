@@ -27,7 +27,8 @@ import { ComposerMenu } from '../app/ComposerMenu';
 import { useStreamEvents } from '../api/stream';
 import { useShellData } from '../app/data';
 import { Avatar, Icon, MEDIA, sendsOnEnter, useArrivals, useClearOfToast, useMediaQuery, useToast } from '../ui';
-import { aiOffLine, dmTitle, othersIn } from './names';
+import { aiOffNames, dmTitleWith, othersIn } from './names';
+import { useT } from '../i18n';
 import { pageBackTo } from '../app/seekMessage';
 import { OwnedPanelContent, useOwnedPanel } from '../app/ownedPanel';
 import { DmBubble } from './DmBubble';
@@ -60,16 +61,18 @@ export async function dmLoader({ params, request }: LoaderFunctionArgs): Promise
 }
 
 export function DmConversation() {
+  const t = useT('dm');
   const dm = useLoaderData() as Dm | null;
   const { me } = useShellData();
   // Back to a conversation that was left or closed to this person: the list of conversations, with a line saying so, not a dead end (#592).
   const returning = useReturning();
-  if (!dm) return returning ? <NavigateWithNote to="/dm" note="That conversation is no longer available to you." /> : <DmUnavailable />;
+  if (!dm) return returning ? <NavigateWithNote to="/dm" note={t('dm.conversation.goneNote')} /> : <DmUnavailable />;
   return <DmContent key={`${me.user.id}:${dm.id}`} initial={dm} />;
 }
 
 function DmUnavailable() {
-  return <NotAvailable title="This conversation isn’t available" back={{ to: '/dm', label: 'Back to Messages' }} />;
+  const t = useT('dm');
+  return <NotAvailable title={t('dm.conversation.unavailable')} back={{ to: '/dm', label: t('dm.common.back') }} />;
 }
 
 function merge(current: DmMessage[], incoming: DmMessage[]) {
@@ -79,6 +82,8 @@ function merge(current: DmMessage[], incoming: DmMessage[]) {
 }
 
 function DmContent({ initial }: { initial: Dm }) {
+  const t = useT('dm');
+  useT('assistant'); // loads the words `askState` and `askError` read from the assistant's messages
   // Touch devices add a line with Enter and send with the button (#189).
   const touch = useMediaQuery(MEDIA.touch);
   const { me, workspace } = useShellData();
@@ -158,11 +163,11 @@ function DmContent({ initial }: { initial: Dm }) {
   // #537: the task copy being previewed. Nothing is written until it is confirmed there.
   const [copy, setCopy] = useState<{ message: DmMessage; excerpt: string | undefined } | null>(null);
 
-  const title = dmTitle(dm, me.user.id);
+  const title = dmTitleWith(t, dm, me.user.id);
   const others = othersIn(dm, me.user.id);
   // An author is named by their full name, the reader "Ada Kowalska (you)", never "You" alone (design §5 "Naming people"); someone who left the
   // company or was removed is "Stefan Kowal (removed)", as the server names them in `people` (#1424, 2026-11-17).
-  const nameOf = (id: string) => id === me.user.id ? youLabel(me.user.name, true) : people.get(id)?.name ?? 'Former participant';
+  const nameOf = (id: string) => id === me.user.id ? youLabel(me.user.name, true) : people.get(id)?.name ?? t('dm.conversation.former');
 
   const learn = useCallback((list: DmPerson[]) => setPeople((current) => {
     const next = new Map(current);
@@ -339,8 +344,8 @@ function DmContent({ initial }: { initial: Dm }) {
     const prompt = draft.replace(/^\/ai\s*/, '').trim();
     const state = askState(assistant.status, false, workspace?.role === 'guest');
     // C-73 (#1591): while anyone here keeps AI off, no agent reads this conversation; the words stay in the field.
-    if (dm.aiOff?.length) { setAskFailure(`${aiOffLine(dm.aiOff, me.user.id).replace('AI off', 'AI is off in this conversation')}. Remove /ai to send these words as a message.`); return; }
-    if (!prompt) { setAskFailure('Say what to ask after /ai, for example /ai summarise this conversation.'); return; }
+    if (dm.aiOff?.length) { setAskFailure(t('dm.ask.aiOff', { names: aiOffNames(t, dm.aiOff, me.user.id) })); return; }
+    if (!prompt) { setAskFailure(t('dm.ask.sayWhatConversation')); return; }
     if (state.kind !== 'ready') { setAskFailure(state.note); if (state.action === 'connect') openConnectAi(); return; }
     const active = captureScope();
     setAskFailure('');
@@ -460,7 +465,7 @@ function DmContent({ initial }: { initial: Dm }) {
   }
   function copied(result: DmTaskCopyResult) {
     stopCopy();
-    toast({ message: `Task created in ${result.project.name}`, action: { label: 'Open task', onClick: () => navigate(`/projects/${result.project.id}/tasks?open=work:${result.task.id}`) } });
+    toast({ message: t('dm.conversation.taskCreated', { project: result.project.name }), action: { label: t('dm.conversation.openTask'), onClick: () => navigate(`/projects/${result.project.id}/tasks?open=work:${result.task.id}`) } });
   }
 
   // A 1:1 whose other person left (or was removed) has nobody to send to: say so, disable sending.
@@ -472,15 +477,15 @@ function DmContent({ initial }: { initial: Dm }) {
   const menu = useAskMenu({ fieldId: 'dm-composer', draft, enabled: !recipientGone, suggestions: [], commands: workspace?.role === 'guest' || !canHaveAi(assistant.status) ? ['file'] : ['file', 'ai'],
     onDraft: (value) => change(value), onAsk: () => undefined,
     onCommand: (command) => { if (command === 'ai' && connectsFirst(askState(assistant.status))) openConnectAi(); } });
+  const hintName = others.length === 1 ? others[0]!.name.split(/\s+/)[0] ?? title : title;
   const goneNotice = recipientGone
     // Someone no longer in the company cannot reopen it (personas-30): the notice says where they went, as a send would answer.
-    ? leftNotice || (dm.counterpartGone === 'company' ? `${counterpart!.name.split(/\s+/)[0]} is no longer in the company, so this conversation has nobody to send to.`
-      : `${counterpart!.name.split(/\s+/)[0]} left this conversation. They can reopen it by messaging you.`)
+    ? leftNotice || t(dm.counterpartGone === 'company' ? 'dm.conversation.goneCompany' : 'dm.conversation.goneLeft', { name: counterpart!.name.split(/\s+/)[0] ?? counterpart!.name })
     : '';
   const typing = useTyping(me.user.id, !gone ? { kind: 'dm', id: dm.id } : null, !recipientGone);
   const threadOpen = !!threadId && !!messages.length && !gone;
   const originBack = useOriginPanelBack();
-  const slot = useOwnedPanel(threadOpen ? { key: `dm-thread:${threadId}`, chip: 'Thread', label: 'Replies', ...(originBack ? { origin: originBack } : {}), onClose: closeThread } : null);
+  const slot = useOwnedPanel(threadOpen ? { key: `dm-thread:${threadId}`, chip: t('dm.conversation.threadChip'), label: t('dm.conversation.repliesPanel'), ...(originBack ? { origin: originBack } : {}), onClose: closeThread } : null);
   // Files dropped anywhere on the conversation join its draft, as in a space (#348, #1438 point 10); a question to the agent takes none.
   const drop = useFileDrop(composer, !asking && !recipientGone);
   if (gone) return <DmUnavailable />;
@@ -502,13 +507,13 @@ function DmContent({ initial }: { initial: Dm }) {
               <div className="dm__who">
                 <h2>{title}</h2>
                 {/* The header names who is in it ("Only you, Basia and Ola"); the start says what that means, without naming them again (round 15). */}
-                <p><Icon name="lock" size={12} /> Only the people in it can read this conversation. It stays outside every space.</p>
+                <p><Icon name="lock" size={12} /> {t('dm.conversation.privacy')}</p>
               </div>
             </header>
           )}
-          {olderCursor ? <div className="dm__older"><LoadEarlier label="Show earlier messages" busy={olderBusy} auto={!returned.pending && !waitingForUnread && !seeking && !olderFailed} onLoad={() => void loadOlder()} /></div> : null}
+          {olderCursor ? <div className="dm__older"><LoadEarlier label={t('dm.conversation.earlier')} busy={olderBusy} auto={!returned.pending && !waitingForUnread && !seeking && !olderFailed} onLoad={() => void loadOlder()} /></div> : null}
           {rows.length ? (
-            <ol className="dm__list" aria-label="Messages">
+            <ol className="dm__list" aria-label={t('dm.conversation.list')}>
               {rows.flatMap(({ line, label, newDay, continued, groupLast }) => {
                 if (!line.message) {
                   const item = line.item!;
@@ -528,7 +533,7 @@ function DmContent({ initial }: { initial: Dm }) {
               })}
             </ol>
           ) : (
-            <p className="dm__first">No messages yet. Say hello{others.length === 1 ? ` to ${others[0]!.name.split(/\s+/)[0]}` : ''}.</p>
+            <p className="dm__first">{t('dm.conversation.first', { hasName: others.length === 1 ? 'yes' : 'no', name: others.length === 1 ? others[0]!.name.split(/\s+/)[0] ?? '' : '' })}</p>
           )}
           {/* The person's own agent at work and what it answered them: theirs alone, at the end like a message about to be sent (#842). */}
           <PrivateAiLines own assistant={assistant} meId={me.user.id} meName={me.user.name} others={firstNames(others.map((person) => person.name))} composerId="dm-composer"
@@ -542,22 +547,22 @@ function DmContent({ initial }: { initial: Dm }) {
           {goneNotice ? <p className="dm__notice" role="status"><Icon name="lock" size={13} />{goneNotice}</p> : null}
           <ConnectionLine />
           {asking || recipientGone ? null : <ComposerFiles state={composer} attach="none" />}
-          <ComposerBox id="dm-composer" label={`Message ${title}`} fieldRef={textareaRef} value={draft} onChange={(value, position) => { menu.change(position); change(value); }}
+          <ComposerBox id="dm-composer" label={t('dm.conversation.composerLabel', { title })} fieldRef={textareaRef} value={draft} onChange={(value, position) => { menu.change(position); change(value); }}
             onSelect={menu.setCaret} onBlur={typing.stop} onKeyDown={onKey}
-            disabled={recipientGone} boxDisabled={recipientGone} placeholder={recipientGone ? 'Nobody else is in this conversation' : [`Message ${others.length === 1 ? others[0]!.name.split(/\s+/)[0] : title} · / actions`, `Message ${others.length === 1 ? others[0]!.name.split(/\s+/)[0] : title}…`, 'Message…']}
+            disabled={recipientGone} boxDisabled={recipientGone} placeholder={recipientGone ? t('dm.conversation.nobody') : [t('dm.conversation.hintActions', { name: hintName }), t('dm.conversation.hintShort', { name: hintName }), t('dm.conversation.hintBare')]}
             fieldProps={{ 'aria-describedby': asking && !dm.aiOff?.length ? audienceId : undefined, 'aria-controls': menu.open ? 'dm-composer-menu' : undefined,
               'aria-activedescendant': menu.open ? `dm-composer-menu-${menu.options[menu.active]!.id}` : undefined }}
             menu={<ComposerMenu open={menu.open} id="dm-composer-menu" options={menu.options} active={menu.active} trigger="/" onPick={menu.pick} onHover={menu.setIndex} />}
             attach={asking || recipientGone ? null : composer}
-            sendLabel={asking ? 'Ask your agent' : 'Send message'} sendDisabled={!canSend} onSend={() => void send()} />
+            sendLabel={t(asking ? 'dm.conversation.askSend' : 'dm.conversation.send')} sendDisabled={!canSend} onSend={() => void send()} />
           {/* While AI is off here (C-73) nobody's agent answers, so there is no audience to name: the line under the field says why. */}
-          {asking && !dm.aiOff?.length ? <p className="composer__audience" data-asking="true"><Icon name="lock" size={13} /><span id={audienceId}>Only you see the answer · {firstNames(others.map((person) => person.name)).join(', ') || 'The others'} {others.length === 1 ? 'sees' : 'see'} only a line that AI was used here</span></p>
+          {asking && !dm.aiOff?.length ? <p className="composer__audience" data-asking="true"><Icon name="lock" size={13} /><span id={audienceId}>{t('dm.ask.onlyYouSee', { names: firstNames(others.map((person) => person.name)).join(', ') || t('dm.ask.others'), count: others.length })}</span></p>
             : null}
           <TypingNotice {...typing} />
           <SendAnnouncer pending={composer.pending} />
           {askFailure ? <p className="dm__error" role="alert"><Icon name="alert" size={13} />{askFailure}</p> : null}
           {composer.error && composer.error !== goneNotice ? <p className="dm__error" role="alert"><Icon name="alert" size={13} />{composer.error}</p> : null}
-          <p hidden className="composer__hint" ><span className="composer__keys">Enter sends · Shift+Enter adds a line · </span>Unsent text stays in this tab</p>
+          <p hidden className="composer__hint" ><span className="composer__keys">{t('dm.conversation.keys')}</span>{t('dm.conversation.unsent')}</p>
         </div>
       </div>
     </div>
