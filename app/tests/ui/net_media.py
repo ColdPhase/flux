@@ -151,7 +151,9 @@ STATS_JS = """
           concealed: r.concealedSamples || 0, silent: r.silentConcealedSamples || 0, samples: r.totalSamplesReceived || 0,
           frames: r.framesDecoded || 0, width: r.frameWidth || 0, height: r.frameHeight || 0, freezeCount: r.freezeCount || 0,
           freezeS: r.totalFreezesDuration || 0, pauseCount: r.pauseCount || 0, pauseS: r.totalPausesDuration || 0,
-          fps: r.framesPerSecond || 0, nack: r.nackCount || 0, pli: r.pliCount || 0 });
+          fps: r.framesPerSecond || 0, nack: r.nackCount || 0, pli: r.pliCount || 0,
+          recv: r.framesReceived || 0, dropped: r.framesDropped || 0, key: r.keyFramesDecoded || 0, rtx: r.retransmittedPacketsReceived || 0,
+          padding: r.paddingBytesReceived || 0, discarded: r.packetsDiscarded || 0 });
         if (r.type === 'outbound-rtp') out.outbound.push({
           id: r.ssrc, kind: r.kind, rid: r.rid || '', bytes: r.bytesSent || 0, packets: r.packetsSent || 0, frames: r.framesEncoded || 0,
           width: r.frameWidth || 0, height: r.frameHeight || 0, limit: r.qualityLimitationReason || 'none',

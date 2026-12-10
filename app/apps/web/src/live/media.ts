@@ -1,14 +1,15 @@
 import {
-  AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent,
-  type LocalTrackPublication, type Participant, type RemoteParticipant, type ScreenShareCaptureOptions, type TrackPublishOptions, VideoPreset, type VideoResolution, type RemoteTrack, type RemoteTrackPublication, type TrackPublication,
+  AudioPresets, ConnectionQuality, DisconnectReason, LocalAudioTrack, createLocalScreenTracks, type LocalTrack, LocalVideoTrack, RemoteAudioTrack, RemoteVideoTrack, Room, RoomEvent, Track, TrackEvent, VideoQuality,
+  type LocalTrackPublication, type Participant, type RemoteParticipant, type ScreenShareCaptureOptions, type TrackPublishOptions, VideoPreset, type VideoResolution, type RemoteTrack, RemoteTrackPublication, type TrackPublication,
 } from 'livekit-client';
-import { LIVE_FOLLOWING_ATTRIBUTE } from '@flux/contracts';
+import { LIVE_FOLLOWING_ATTRIBUTE, LIVE_LINK_ATTRIBUTE, LIVE_LINK_WEAK } from '@flux/contracts';
 import { canPublishScreen } from './capture.js';
 import { installIceServerNormalizer } from './ice-servers.js';
 import { CallAudio } from './call-audio.js';
 import { CAMERA_CAPTURE, CameraControl } from './camera.js';
 import { PreviewSession } from './preview.js';
 import { measurement as fmt, receiverReport, TrackDiagnostics } from './diagnostics.js';
+import { LINK_TICK_MS, LinkMeter, readLinkReport, type LinkReading } from './link-quality.js';
 
 /**
  * The browser side of the self-hosted media connection (#59 §6). This is the only module
@@ -32,11 +33,14 @@ export const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; con
     resolution: { width: 2560, height: 1440, frameRate: 15 },
     contentHint: 'detail',
     // Three layers (C-88, #1700): a viewer on a weak link is served a smaller one instead of a frozen picture or none. The top layer is the
-    // whole capture at up to 3.5 Mbit/s; the middle one is 1280×720 at up to 15 fps (readable code), the lowest 320×180 at up to 10 fps. Each
-    // keeps its resolution and gives up frame rate first, so text stays sharp. Only the layers someone watches are sent (dynacast).
+    // whole capture at up to 3.5 Mbit/s; the middle one is 960×540 at up to 15 fps, the lowest 320×180 at up to 10 fps. Each keeps its
+    // resolution and gives up frame rate first. The media server serves a viewer the lowest layer that is as tall as the picture it shows,
+    // so the middle one must be shorter than any big screen tile: a viewer on a good link who has the screen big (a tile, full screen, 1:1
+    // or zoomed) is served the whole capture, as before the layers existed; one on a weak link, or with a small tile, the middle or lowest.
+    // Only the layers someone watches are sent (dynacast).
     publish: {
       degradationPreference: 'maintain-resolution', simulcast: true,
-      screenShareSimulcastLayers: [new VideoPreset(320, 180, 150_000, 10), new VideoPreset(1280, 720, 900_000, 15)],
+      screenShareSimulcastLayers: [new VideoPreset(320, 180, 150_000, 10), new VideoPreset(960, 540, 600_000, 15)],
       screenShareEncoding: { maxBitrate: 3_500_000, maxFramerate: 15 },
     },
   },
@@ -58,8 +62,8 @@ export const SCREEN_MODES: Record<ScreenMode, { resolution: VideoResolution; con
  */
 export const SCREEN_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true } as const;
 
-/** How long a connection rated poor stays shown as weak, and the camera held, after it is rated better (C-88): a link on the edge does not flicker. */
-const WEAK_HOLD_MS = 20_000;
+/** While your own link stays weak, the call tells the room again this often (the media server keeps the signal until it is told otherwise or you leave). */
+const LINK_REPORT_AGAIN_MS = 15_000;
 /** While your own link is weak, a shared screen waits this long for a lost packet to be sent again, instead of dropping the frame and freezing. */
 const SCREEN_PATIENCE_S = 0.8;
 
@@ -189,9 +193,16 @@ function quality(value: ConnectionQuality): Quality {
   }
 }
 
-/** A poor or lost connection (C-88): the one state the call shows as signal bars and, to the person themselves, as a line of words. */
-export function weak(value: ConnectionQuality): boolean {
-  return value === ConnectionQuality.Poor || value === ConnectionQuality.Lost;
+/**
+ * A shared screen is asked for by the pixels it fills on this display, not by CSS pixels as LiveKit asks for everything but a phone: on a
+ * display of two device pixels to one, 1:1 is 960×540 CSS pixels for a screen of 1920×1080, and 540 rows would be the middle layer's whole
+ * height, half of what that display can show (C-88, #1739). Cameras are left as they are: a tile of faces is not read pixel by pixel, and
+ * each one at twice the size would double the rate of every camera on every retina display. The adaptive stream keeps asking for the size
+ * of the tile it shows; only the factor changes, and only where the library has the method the factor comes from.
+ */
+function askByDevicePixels(track: RemoteVideoTrack) {
+  const adaptive = track as unknown as { getPixelDensity?: () => number };
+  if (typeof adaptive.getPixelDensity === 'function') adaptive.getPixelDensity = () => window.devicePixelRatio || 1;
 }
 
 /** A Mac, by what the browser says of its system (#1665). */
@@ -298,15 +309,22 @@ export class LiveMediaConnection {
   private publications: Promise<unknown> = Promise.resolve();
   private readonly stopDeviceWatch: () => void;
   /**
-   * The camera's upstream is held back while this connection is weak (C-88): the voice has the link, the others see the face, and the
-   * person sees the notice. It resumes when the person no longer counts as weak (`WEAK_HOLD_MS` after the last poor rating), so a link on the edge does not flap.
+   * Whether your own link is weak (C-88): Flux's measure of loss and round trip from your browser's WebRTC statistics (`link-quality.ts`), the one
+   * rule behind the notice, the signal bars the others see (`reportLink` tells the room), the camera held back and the screens read with patience.
    */
+  private linkWeak = false;
+  private readonly link = new LinkMeter();
+  private linkTimer: ReturnType<typeof setInterval> | undefined;
+  private linkReading = false;
+  private linkReported = false;
+  private linkReportedAt = 0;
+  private linkReporting = false;
+  /** Tells the room your link is weak, or no longer (set by the provider that knows the call). */
+  reportLink: ((weak: boolean) => Promise<void>) | undefined;
+  /** The camera's upstream is held back while the link is weak: the voice has the link, the others see the face, and the person sees the notice. */
   private cameraHeld = false;
   /** Whether the shared screens you watch are read with `SCREEN_PATIENCE_S` (while your own link is weak). */
   private screenPatient = false;
-  /** Until when each participant counts as weak: a connection rated poor stays shown that long after it is rated better, so a link on the edge does not flicker. */
-  private readonly weakUntil = new Map<string, number>();
-  private weakExpiry: ReturnType<typeof setTimeout> | undefined;
   /** Sound settings of the call: devices, volumes, the meter (#1244). The interface reads it through its own snapshot. */
   readonly audio: CallAudio;
   /** The camera's device and background, one choice for the preview and the call (#1708). */
@@ -343,7 +361,7 @@ export class LiveMediaConnection {
       // reports that nothing was sent (see `setDevice`).
       .on(RoomEvent.Reconnecting, () => { this.connection = 'reconnecting'; this.interruptRequests(); update(); })
       .on(RoomEvent.SignalReconnecting, () => { this.connection = 'reconnecting'; this.interruptRequests(); update(); })
-      .on(RoomEvent.Reconnected, () => { this.connection = 'connected'; if (this.cameraHeld) void this.holdCamera(true); update(); })
+      .on(RoomEvent.Reconnected, () => { this.connection = 'connected'; this.link.reset(); if (this.cameraHeld) void this.holdCamera(true); update(); })
       .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => this.onDisconnected(reason))
       .on(RoomEvent.ParticipantConnected, update)
       .on(RoomEvent.ParticipantAttributesChanged, update)
@@ -363,11 +381,7 @@ export class LiveMediaConnection {
       .on(RoomEvent.TrackMuted, update)
       .on(RoomEvent.TrackUnmuted, update)
       .on(RoomEvent.ActiveSpeakersChanged, update)
-      .on(RoomEvent.ConnectionQualityChanged, (value: ConnectionQuality, participant: Participant) => {
-        if (weak(value)) this.holdWeak(participant);
-        if (participant === this.room.localParticipant) this.onOwnQuality(value);
-        update();
-      })
+      .on(RoomEvent.ConnectionQualityChanged, update)
       .on(RoomEvent.TrackStreamStateChanged, update)
       .on(RoomEvent.AudioPlaybackStatusChanged, update)
       .on(RoomEvent.LocalTrackPublished, update)
@@ -404,6 +418,7 @@ export class LiveMediaConnection {
       await this.room.connect(url, token, { autoSubscribe: true, maxRetries: 1 });
       this.connection = 'connected';
       void this.audio.joined();
+      this.startLinkWatch();
     } catch (error) {
       this.connection = 'disconnected';
       this.endReason = 'lost';
@@ -472,11 +487,12 @@ export class LiveMediaConnection {
         } else publication.track.mediaStreamTrack.addEventListener('ended', onEnded, { once: true });
         if (kind === 'camera' && publication.track instanceof LocalVideoTrack) this.camera.sendingNow(publication.track, true);
         if (kind === 'screen') {
+          if (publication.track instanceof LocalVideoTrack) await this.flattenLowestScreenLayer(publication.track);
           this.screenSent = sentAs;
           this.screenSound = !!sound;
           this.screenSurface = (publication.track.mediaStreamTrack.getSettings() as { displaySurface?: string }).displaySurface ?? null;
         }
-        if (kind === 'camera' && weak(local.connectionQuality)) { this.holdWeak(local); await this.holdCamera(true); }
+        if (kind === 'camera' && this.linkWeak) await this.holdCamera(true);
         return this.set(kind, { state: 'on', note: null });
       });
       // The mode was chosen again while the screen was being captured or published: it is sent in the one chosen last.
@@ -489,6 +505,28 @@ export class LiveMediaConnection {
       await this.release(kind);
       return this.set(kind, failure(kind, error));
     }
+  }
+
+  /**
+   * The lowest layer of a shared screen is sent whole, in one temporal layer (L1T1), not in the three the browser makes by default (C-88, #1700).
+   * It is the layer for a viewer on a weak link, and the media server, finding the link's capacity (which loss makes look small) below
+   * the layer's rate, drops its temporal layers one by one: a viewer who needed 7 frames a second got 3 or 2 (a quarter of them), and
+   * nothing the viewer did could ask for the rest. Whole, it is the smallest picture there is and it is not thinned; a layer that cannot
+   * be sent whole is not sent smaller (the media server never pauses a viewer's screen, so that is the least it can do).
+   */
+  private async flattenLowestScreenLayer(track: LocalVideoTrack) {
+    const sender = track.sender;
+    if (!sender) return;
+    try {
+      const parameters = sender.getParameters();
+      let changed = false;
+      for (const encoding of parameters.encodings ?? []) {
+        if (encoding.rid !== 'q') continue;
+        (encoding as RTCRtpEncodingParameters & { scalabilityMode?: string }).scalabilityMode = 'L1T1';
+        changed = true;
+      }
+      if (changed) await sender.setParameters(parameters);
+    } catch { /* the browser keeps the layer as it was made */ }
   }
 
   /**
@@ -559,11 +597,9 @@ export class LiveMediaConnection {
 
   async disconnect(): Promise<void> {
     this.leaving = true;
+    this.stopLinkWatch();
     this.cameraHeld = false;
     this.screenPatient = false;
-    clearTimeout(this.weakExpiry);
-    this.weakExpiry = undefined;
-    this.weakUntil.clear();
     this.trackDiagnostics.clear();
     for (const kind of ['mic', 'camera', 'screen'] as const) { this.generation[kind]++; this.stopPending(kind); }
     // Leaving does not wait behind a publication in progress: every capture stops now and the room's disconnect takes the publications with it.
@@ -639,55 +675,92 @@ export class LiveMediaConnection {
             values: measured.values, warning: measured.warning });
         }
       }
-      rows.push({ who, what: 'Link quality', values: [quality(participant.connectionQuality)], warning: participant.connectionQuality === ConnectionQuality.Poor ? 'Weak connection' : null });
+      rows.push({ who, what: 'Link quality', values: [quality(participant.connectionQuality)], warning: this.isWeak(participant) ? 'Weak connection' : null });
     }
     this.trackDiagnostics.retain(keys);
     return rows;
   }
 
-  /** A participant's connection was rated poor: they count as weak until `WEAK_HOLD_MS` after the last such rating. */
-  private holdWeak(participant: Participant) {
-    this.weakUntil.set(participant.identity, Date.now() + WEAK_HOLD_MS);
-    this.scheduleWeakExpiry();
-  }
-
-  /** When a participant's time as weak is over: still rated poor, it goes on; otherwise they are no longer shown weak, and your own camera is sent again. */
-  private scheduleWeakExpiry() {
-    clearTimeout(this.weakExpiry);
-    this.weakExpiry = undefined;
-    const now = Date.now();
-    for (const [identity, until] of [...this.weakUntil]) {
-      if (until > now) continue;
-      const participant = this.room.getParticipantByIdentity(identity);
-      if (participant && weak(participant.connectionQuality)) { this.weakUntil.set(identity, now + WEAK_HOLD_MS); continue; }
-      this.weakUntil.delete(identity);
-      if (participant === this.room.localParticipant) {
-        this.screenPatience(false);
-        if (this.cameraHeld) void this.holdCamera(false);
-      }
-    }
-    if (this.weakUntil.size === 0) return;
-    this.weakExpiry = setTimeout(() => { this.scheduleWeakExpiry(); this.emit(); }, Math.min(...this.weakUntil.values()) - now + 20);
-  }
-
+  /** Whether a participant's link is weak: yours by your own measure, anyone else's by what the server was told of theirs (the one rule, C-88). */
   private isWeak(participant: Participant): boolean {
-    return weak(participant.connectionQuality) || (this.weakUntil.get(participant.identity) ?? 0) > Date.now();
+    if (participant === this.room.localParticipant) return this.linkWeak;
+    return participant.attributes?.[LIVE_LINK_ATTRIBUTE] === LIVE_LINK_WEAK;
   }
 
-  /** Your own connection was rated poor: the camera is held back at once; it is given back when you no longer count as weak (C-88). */
-  private onOwnQuality(value: ConnectionQuality) {
-    if (!weak(value)) return;
-    this.screenPatience(true);
-    void this.holdCamera(true);
+  private startLinkWatch() {
+    this.stopLinkWatch();
+    this.link.reset();
+    this.linkTimer = setInterval(() => { void this.readLink(); }, LINK_TICK_MS);
   }
 
-  /** While your own link is weak, the screens you watch wait for a lost packet to come again (0.8 s later on screen) instead of freezing on a dropped frame. */
+  private stopLinkWatch() {
+    clearInterval(this.linkTimer);
+    this.linkTimer = undefined;
+    this.link.reset();
+    this.linkReported = false;
+    this.linkReportedAt = 0;
+    if (this.linkWeak) { this.linkWeak = false; this.screenPatience(false); }
+  }
+
+  /** One reading of your link: the packet counters of your sent streams and of up to four voices you hear, and the round trip. */
+  private async readLink() {
+    if (this.linkReading || this.connection !== 'connected') return;
+    this.linkReading = true;
+    try {
+      const readings: LinkReading[] = [];
+      for (const publication of this.room.localParticipant.trackPublications.values()) {
+        const track = publication.track;
+        if (track instanceof LocalAudioTrack || track instanceof LocalVideoTrack) readings.push(...readLinkReport(await track.getRTCStatsReport().catch(() => undefined), 'up', publication.trackSid));
+      }
+      let voices = 0;
+      for (const participant of this.room.remoteParticipants.values()) {
+        for (const publication of participant.trackPublications.values()) {
+          if (voices >= 4 || !(publication.track instanceof RemoteAudioTrack)) continue;
+          voices += 1;
+          readings.push(...readLinkReport(await publication.track.getRTCStatsReport().catch(() => undefined), 'down', publication.trackSid));
+        }
+      }
+      if (this.connection !== 'connected') return;
+      this.setLinkWeak(this.link.add(Date.now(), { readings }));
+      this.syncLinkReport();
+    } finally { this.linkReading = false; }
+  }
+
+  /** Your link turned weak or good: the camera is held back or sent again, the screens you watch wait or not, the interface says so. */
+  private setLinkWeak(weakNow: boolean) {
+    if (weakNow === this.linkWeak) return;
+    this.linkWeak = weakNow;
+    this.screenPatience(weakNow);
+    void this.holdCamera(weakNow);
+    this.emit();
+  }
+
+  /** The room is told when your link turns weak or good, and again while it stays weak, so a missed message is made up for. */
+  private syncLinkReport() {
+    const report = this.reportLink;
+    if (!report || this.linkReporting) return;
+    const due = this.linkWeak !== this.linkReported || (this.linkWeak && Date.now() - this.linkReportedAt >= LINK_REPORT_AGAIN_MS);
+    if (!due) return;
+    const told = this.linkWeak;
+    this.linkReporting = true;
+    report(told).then(() => { this.linkReported = told; this.linkReportedAt = Date.now(); }, () => undefined).finally(() => { this.linkReporting = false; });
+  }
+
+  /**
+   * While your own link is weak, the screens you watch are the smallest layer, and wait for a lost packet to come again (0.8 s later on
+   * screen) instead of freezing on a dropped frame. Left to itself the media server tries the larger layers again and again on a link
+   * that cannot carry them (each try asks the sharer for a key frame of every layer, which costs everyone watching), and the picture is
+   * lost for seconds at a time (#1700); asked for the smallest, it does not try. When the link is good again the size is the tile's.
+   */
   private screenPatience(patient: boolean) {
     this.screenPatient = patient;
-    for (const participant of this.room.remoteParticipants.values()) {
-      const track = participant.getTrackPublication(Track.Source.ScreenShare)?.track;
-      if (track instanceof RemoteVideoTrack) track.setPlayoutDelay(patient ? SCREEN_PATIENCE_S : 0);
-    }
+    for (const participant of this.room.remoteParticipants.values()) this.patientScreen(participant.getTrackPublication(Track.Source.ScreenShare), patient);
+  }
+
+  private patientScreen(publication: TrackPublication | undefined, patient: boolean) {
+    if (!(publication instanceof RemoteTrackPublication)) return;
+    publication.setVideoQuality(patient ? VideoQuality.LOW : VideoQuality.HIGH);
+    if (publication.track instanceof RemoteVideoTrack) publication.track.setPlayoutDelay(patient ? SCREEN_PATIENCE_S : 0);
   }
 
   /**
@@ -808,7 +881,10 @@ export class LiveMediaConnection {
       this.emit();
       return;
     }
-    if (track instanceof RemoteVideoTrack && publication.source === Track.Source.ScreenShare && this.screenPatient) track.setPlayoutDelay(SCREEN_PATIENCE_S);
+    if (track instanceof RemoteVideoTrack && publication.source === Track.Source.ScreenShare) {
+      askByDevicePixels(track);
+      if (this.screenPatient) this.patientScreen(publication, true);
+    }
     if (track.kind === Track.Kind.Audio) {
       const element = track.attach() as HTMLAudioElement;
       // This voice's volume and Mute for me, and Quiet (#1244): how it plays is this person's own setting. Their screen's sound has a
@@ -821,6 +897,7 @@ export class LiveMediaConnection {
   }
 
   private onDisconnected(reason?: DisconnectReason) {
+    this.stopLinkWatch();
     this.trackDiagnostics.clear();
     this.connection = 'disconnected';
     if (this.leaving) this.endReason = 'left';

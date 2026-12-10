@@ -2279,8 +2279,9 @@ Phone, under 640 px: a full-height sheet
   Sound comes first: when the link cannot carry everything, the video gives way and the voice stays, and the call says so
   quietly.
   - **One line, only for you.** Under the strip one `lv-line` (the signal bars first, no other icon) reads "**Your connection is weak
-    — video paused**". It has no second sentence and no button, and it goes by itself when the link recovers. It shows while your
-    own connection quality is poor or lost, and not otherwise.
+    — video paused**". It has no second sentence and no button, and it goes by itself when the link recovers. It shows while Flux's
+    own measure of your link says it is weak (loss and round trip over about 20 s; the one rule behind the bars and the camera too,
+    [live collaboration](../../product/live-collaboration.md#7-quality-that-can-be-checked)), and not otherwise.
   - **Others see the bars, no words.** The signal bars (1 of 4 filled, the rest faint; `currentColor`, no new colour) sit on your
     face in the strip as the badge where the muted microphone goes, with the face dimmed (`.lv-face.is-weak`), and in your tile's
     name chip. They are drawn the same for everyone, you included; a screen reader hears "weak connection". No other word.

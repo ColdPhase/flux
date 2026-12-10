@@ -39,6 +39,7 @@ import urllib.request
 
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
+from call_preview import confirm_preview
 from net_media import SCREEN_JS, STATS_JS, speech_wav
 from test_app_shell import DESKTOP, ORIGIN, PHONE, SHOTS, UPSTREAM, shot, start_forwarder
 from test_live_sessions import INSTRUMENT, LIVE, LiveBase
@@ -46,6 +47,7 @@ from test_live_sessions import INSTRUMENT, LIVE, LiveBase
 PEER = os.environ.get("FLUX_NET_PEER", "net-weak-ctl")
 CALIBRATE = os.environ.get("FLUX_NET_CALIBRATE", "") not in ("", "0")
 # FLUX_NET_ONLY=a,b runs only those profiles (clean, a, b, c, d, e); the default runs all.
+REPEAT_B = int(os.environ.get("FLUX_NET_REPEAT_B", "1") or 1)
 ONLY = {name for name in os.environ.get("FLUX_NET_ONLY", "").replace(" ", "").split(",") if name}
 WAV = "/tmp/net-speech.wav"
 FAKE_DEVICES = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
@@ -81,15 +83,15 @@ def control(path: str, body: dict) -> dict:
     return answer
 
 
-def impair(profile: str | None, loss: float | None = None) -> None:
-    """Profile `profile` on his links (`loss`: with another random loss in each direction), or nothing (None), or "drop": all lost."""
+def impair(profile: str | None) -> None:
+    """Profile `profile` on his links, or nothing (None), or "drop": all lost."""
     if profile is None:
         control("/impair", {"off": True})
     elif profile == "drop":
         control("/impair", {"up": {"netem": "loss 100%"}, "down": {"netem": "loss 100%"}})
     else:
         spec = PROFILES[profile]
-        control("/impair", {"up": netem({**spec["up"], **({"loss": loss} if loss else {})}), "down": netem({**spec["down"], **({"loss": loss} if loss else {})})})
+        control("/impair", {"up": netem(spec["up"]), "down": netem(spec["down"])})
 
 
 # ---- the measurements -------------------------------------------------------------------------------------------------------------
@@ -196,6 +198,10 @@ def video_metrics(snaps: list[tuple[float, dict]], screen: bool) -> dict | None:
         "height": heights[len(heights) // 2] if heights else 0, "heightMax": heights[-1] if heights else 0,
         "kbps": round(8 * (b["bytes"] - a["bytes"]) / max(0.001, t1 - t0) / 1000, 1),
         "lossPct": round(100 * max(0, b["lost"] - a["lost"]) / max(1, b["packets"] - a["packets"]), 2),
+        # Where the frames went, over the window: arrived, decoded, dropped before showing, key frames, retransmissions, picture requests, NACKs.
+        "frames": {"received": b.get("recv", 0) - a.get("recv", 0), "decoded": b["frames"] - a["frames"], "dropped": b.get("dropped", 0) - a.get("dropped", 0),
+                   "keyDecoded": b.get("key", 0) - a.get("key", 0), "retransmitted": b.get("rtx", 0) - a.get("rtx", 0), "packets": b["packets"] - a["packets"],
+                   "pli": b["pli"] - a["pli"], "nack": b["nack"] - a["nack"]},
     }
 
 
@@ -281,6 +287,7 @@ class LiveNetwork(LiveBase):
     def join(self, page: Page) -> None:
         self.open_conversation(page)
         page.locator("header.top").get_by_role("button", name="Join", exact=True).click()
+        confirm_preview(page)  # every way into a call opens the preview first (#1706); its Join joins
         expect(self.bar(page).get_by_role("status").first).to_contain_text("Live", timeout=30000)
 
     def record(self, profile: str, result: dict) -> None:
@@ -324,10 +331,11 @@ class LiveNetwork(LiveBase):
         result.update(extra or {})
         self.record(profile, result)
         if SHOTS:
-            # Frame by frame, what the weak viewer's screen did: time, frames decoded, packets lost, NACKs and picture requests so far.
+            # Frame by frame, what the weak viewer's screen did, as counters so far: time, frames decoded, packets lost, NACKs, picture requests, height, frames received, frames dropped, key frames decoded, retransmissions received, padding bytes, packets received, jitter buffer delay and count.
             stream = max((s for s in streams(weak, "video").values()), key=lambda s: max(i["height"] for _, i in s), default=[])
             (SHOTS / f"net-{profile}-screen-samples.json").write_text(json.dumps(
-                [[round(t - t0, 1), i["frames"], i["lost"], i["nack"], i["pli"], i["height"]] for t, i in stream], separators=(",", ":")))
+                [[round(t - t0, 1), i["frames"], i["lost"], i["nack"], i["pli"], i["height"], i.get("recv", 0), i.get("dropped", 0), i.get("key", 0), i.get("rtx", 0), i.get("padding", 0), i.get("packets", 0), round(i.get("jbDelay", 0), 2), i.get("jbCount", 0)]
+                 for t, i in stream], separators=(",", ":")))
         return result
 
     def measure(self, series: Series, name: str, label: str, seconds: int) -> tuple[dict, float]:
@@ -342,6 +350,12 @@ class LiveNetwork(LiveBase):
         limit = {"a": 5, "b": 10, "c": 10}[name]
         for who, heard in (("the weak participant", result["weakHears"]), ("Ada, hearing the weak participant", result["adaHearsWeak"])):
             self.check(bool(heard) and heard["concealedPct"] <= limit, f"{label}: concealed samples at {who} <= {limit} % (got {(heard or {}).get('concealedPct')})")
+        if label in ("a", "c"):
+            # Flux's own measure (C-88): a link with 2 % loss and 150 ms, or a 3G-like one, is not weak: no line for him, no signal on his face.
+            # (A link that a shared screen fills, a-screen, is on the edge of the measure's loss: recorded in the signal field, not gated.)
+            seen = result["signal"]
+            shown = [seen.get("jonas", {}).get("lineShownPct", 0), *(seen.get(who, {}).get("faceSignalPct", 0) for who in ("ada", "nia"))]
+            self.check(max(shown) <= 10, f"{label}: the link is not counted as weak: no line for him and no signal on his face (got {seen})")
         return result, t1
 
     def settle(self, series: Series, began: float) -> float | None:
@@ -399,6 +413,13 @@ class LiveNetwork(LiveBase):
             t0, t1 = self.window(series, 20 if everything or "clean" in ONLY else 4)
             clean_screen = self.report(series, "clean-screen", t0, t1)
             clean_height, clean_fps = (clean_screen["strongSeesScreen"] or {}).get("heightMax", 0), (clean_screen["strongSeesScreen"] or {}).get("fps", 0.0)
+            # A viewer on a good link who has the screen big gets the whole capture (1080 rows at the shared 15 fps), as before the layers existed.
+            # The layers must not take that from him: the middle one is shorter than his tile, so the media server serves the top one (#1700, #1739).
+            self.check(clean_height >= SCREEN["height"] and clean_fps >= 0.8 * SCREEN["fps"],
+                       f"clean-screen: a strong viewer with the screen big gets the whole capture, {SCREEN['height']} rows at >= {0.8 * SCREEN['fps']:.0f} fps (got {clean_height} rows, {clean_fps} fps)")
+        with self.subTest(profile="retina"):
+            if everything or "clean" in ONLY:
+                self.retina_one_to_one(nia, series)
         with self.subTest(profile="a-screen"):
             if everything or "a" in ONLY:
                 self.measure(series, "a", "a-screen", 30)  # the delay with a screen on the same link is recorded, not gated: the issue's profile a has none
@@ -432,6 +453,11 @@ class LiveNetwork(LiveBase):
                 series.run(10)  # the link is back; nothing carries over into the next profile
                 if name == "b":
                     self.weak_connection_gone(ada, nia, jonas)
+                    # FLUX_NET_REPEAT_B=3: profile b again, to see how often its screen does what (a diagnosis aid; the first one is the gated one).
+                    for again in range(2, REPEAT_B + 1):
+                        self.measure(series, "b", f"b{again}", 60)
+                        impair(None)
+                        series.run(10)
 
         with self.subTest(profile="d"):
             if ONLY and "d" not in ONLY:
@@ -472,6 +498,27 @@ class LiveNetwork(LiveBase):
                 self.check(seconds is not None and seconds <= 5, f"e: {who} hears again <= 5 s after the switch, with no action (got {seconds})")
             self.stays_connected(jonas)
 
+    def retina_one_to_one(self, nia: Page, series: Series) -> None:
+        """A viewer on a display of two device pixels to one, 1:1: the screen fills 960x540 CSS pixels (1920x1080 of its own), and the picture
+        asked for is the capture's 1080 rows, not the 540 of the middle layer (LiveKit asks for CSS pixels; C-88, #1739)."""
+        cdp = nia.context.new_cdp_session(nia)
+        cdp.send("Emulation.setDeviceMetricsOverride", {**DESKTOP, "deviceScaleFactor": 2, "mobile": False})
+        view = nia.get_by_role("region", name="Call view")
+        try:
+            nia.locator(".lv-stage__view").hover()
+            view.get_by_role("button", name="1:1").click()
+            expect(view.get_by_role("button", name="1:1")).to_have_attribute("aria-pressed", "true")
+            size = nia.evaluate("() => { const r = document.querySelector('.lv-screen video').getBoundingClientRect(); return [r.width, r.height, devicePixelRatio]; }")
+            series.run(10)
+            now = time.time()
+            seen = video_metrics(series.snaps("nia", now - 6, now), True) or {}
+            self.check(abs(size[0] - SCREEN["width"] / 2) <= 2 and size[2] == 2 and seen.get("heightMax", 0) >= SCREEN["height"],
+                       f"retina: at 1:1 on a display of two device pixels to one the screen is {SCREEN['width'] // 2} CSS pixels wide and its {SCREEN['height']} rows are what arrives (got the element {size}, and {seen.get('heightMax')} rows)")
+        finally:
+            nia.locator(".lv-stage__view").hover()
+            view.get_by_role("button", name="Fit").click()
+            cdp.send("Emulation.clearDeviceMetricsOverride")
+
     def stays_connected(self, page: Page) -> None:
         """After an impairment the call is still the person's: Live, with no manual action (a reload or a new Join)."""
         status = self.bar(page).get_by_role("status").first
@@ -493,24 +540,16 @@ class LiveNetwork(LiveBase):
 
     def weak_connection_signal(self, ada: Page, nia: Page, jonas: Page, series: Series, since: float, until: float, found: dict) -> None:
         """In profile b: his own line, the signal for the others, and no "Video paused" on a tile (the founder's calls mockup, 2026-12-08)."""
-        # The media server rates a link every five seconds, from what it receives from him, and does not rate profile b poor all the time (it is
-        # the rating the notice follows). So the test waits, with the link as it is, until the state is on every screen at once, to look at it in
-        # every size; if the server never rates profile b poor, the random loss in each direction goes up (10 %, then 25 %) until it does.
+        # The notice and the signal follow Flux's own measure of his link (C-88): loss and round trip over a window of about 20 s, read from his
+        # browser's WebRTC statistics, and told to the others by the server. Profile b is weak by that rule as it is, with no help: the test waits
+        # with the link as it is until the state is on every screen at once, to look at it in every size.
         waited = time.time()
         visible = False
-        found["lossAtSight"] = PROFILES["b"]["up"]["loss"]
-        for loss in (None, 10, 25):
-            if loss:
-                impair("b", loss)
-                found["lossAtSight"] = loss
-            level = time.time()
-            while time.time() - level < 45:
-                visible = bool(self.bar(jonas).locator(".lv-line--weak").count() and all(self.bar(page).locator(".lv-face.is-weak .lv-signal").count() for page in (ada, nia)))
-                if visible:
-                    break
-                series.run(1)
+        while time.time() - waited < 60:
+            visible = bool(self.bar(jonas).locator(".lv-line--weak").count() and all(self.bar(page).locator(".lv-face.is-weak .lv-signal").count() for page in (ada, nia)))
             if visible:
                 break
+            series.run(1)
         seen = self.signal_summary(series, since, time.time())
         # What the sampling saw, and what is on every screen at this moment (the wait above looks between two samples).
         found.update({"lineShownPct": seen.get("jonas", {}).get("lineShownPct", 0) or (100 if visible else 0),
@@ -540,7 +579,7 @@ class LiveNetwork(LiveBase):
                 page.set_viewport_size(DESKTOP)
 
     def weak_connection_gone(self, ada: Page, nia: Page, jonas: Page) -> None:
-        """When the link is back the line goes by itself, and the signal leaves his face for the others (within 45 s: the media server rates a link every few seconds)."""
+        """When the link is back the line goes by itself, and the signal leaves his face for the others (within 45 s: the measure's window is about 20 s)."""
         began = time.time()
         gone = {"notice": False, "signal": False}
         while time.time() - began < 45 and not all(gone.values()):

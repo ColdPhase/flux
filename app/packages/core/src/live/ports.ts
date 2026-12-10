@@ -76,6 +76,11 @@ export interface LiveMedia {
    * participants in the room (C-87, #1722). The grants give a client no write access to its own attributes, so this is the only way in.
    */
   setFollowing(roomId: string, userId: string, presenterId: string | null): Promise<void>;
+  /**
+   * Writes whether `userId`'s link is weak (C-88, #1700) as the `link` attribute of each of their participants in the room ("weak", or the
+   * attribute removed). Same reason as `setFollowing`: a client cannot write its own attributes.
+   */
+  setLink(roomId: string, userId: string, weak: boolean): Promise<void>;
 }
 
 export interface LivePorts {

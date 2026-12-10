@@ -588,18 +588,22 @@ camera tiles) and do not move other controls.
   music preset (48 kbit/s); it is never paused. Targets, measured by `test_live_network`: at most 5 % concealed samples at 1 Mbit/s,
   150 ms RTT and 2 % loss (profile a), 10 % at 500 kbit/s, 300 ms RTT, 5 % loss and 30 ms jitter (b) and on a 3G-like link (c); an
   estimated one-way delay (RTT/2 plus the jitter buffer's delay per emitted sample) of at most 250 ms in a.
-- **Camera.** While the media server rates your connection poor or lost, your camera is not sent (its upstream pauses; the
-  capture and your own picture stay) and it is sent again 20 s after the last poor rating. Others see your face instead.
-- **A shared screen** (Sharp text) is sent in three layers: the capture at up to 3.5 Mbit/s, 1280×720 at up to 900 kbit/s and
+- **One measure of a weak link.** Flux's own, not the media server's rating: the browser reads the loss and the round trip of its
+  WebRTC statistics over about 20 s. The link is weak from 4 % lost in either direction or a median round trip of 600 ms, and
+  good again below 3 % and 450 ms. The camera, the notice, the bars and the screens' patience below all follow this one rule; the
+  others learn of it through the server (`POST /api/v1/live-sessions/:id/link`, which sets the participant attribute `link`).
+- **Camera.** While your link is weak, your camera is not sent (its upstream pauses; the capture and your own picture stay) and it is
+  sent again when the link is good. Others see your face instead.
+- **A shared screen** (Sharp text) is sent in three layers: the capture at up to 3.5 Mbit/s, 960×540 at up to 600 kbit/s and
   15 fps, 320×180 at up to 150 kbit/s and 10 fps. A viewer on 500 kbit/s sees the screen at 5 fps or more with no stretch over 2 s
-  without a frame (profile b) and a viewer on a good link keeps the layer his tile asks for at the same frame rate. Layers nobody
-  watches are not encoded. While your own connection is weak, the screens you watch wait up to 0.8 s for a lost packet to come again
+  without a frame (profile b); a viewer on a good link who has the screen big (a big tile, full screen, 1:1, zoomed) gets the whole
+  capture at its frame rate. 1:1 and the zoom are of the screen as shared. Layers nobody watches are not encoded. While your own connection is weak, the screens you watch wait up to 0.8 s for a lost packet to come again
   instead of dropping the frame and freezing (that screen is 0.8 s later on your screen only).
 - **Recovery.** After the link is lost for 5 s the sound is back within 3 s of its return; after an IP change the call is back within
   5 s, with no action by anyone (profiles d and e). The client's own reconnection does this; no extra path.
 - **What people see** (design: [Calls](../design/final/README.md#calls)): one line only for you, "Your connection is weak — video
-  paused", and signal bars for the others on your face and in your tile's name chip. It follows LiveKit's connection quality; it
-  appears while it is poor or lost and goes by itself.
+  paused", and signal bars for the others on your face and in your tile's name chip. It follows the one measure above and goes by
+  itself when the link is good again.
 
 Expose measured resolution, fps and a useful reason for degradation on demand.
 Record sender/receiver bitrate, jitter/loss, latency method, interruptions,

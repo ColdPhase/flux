@@ -242,9 +242,12 @@ function Face({ id, name }: { id: string; name: string }) {
  * A shared screen, big: contained on black at Fit, read at 1:1 or zoomed and panned by this viewer alone. Its controls are on the screen, shown
  * on hover and keyboard focus and while it is zoomed. A phone pinches and double-taps (a double tap fits).
  */
-function ScreenView({ video, zoom, setZoom, natural, setNatural, name }: {
+function ScreenView({ video, zoom, setZoom, natural: measured, setNatural, name }: {
   video: VideoRef; zoom: Zoom; setZoom(zoom: Zoom): void; natural: { w: number; h: number } | null; setNatural(size: { w: number; h: number }): void; name: string;
 }) {
+  // The screen's own size, as it is shared: what 1:1 and the zoom steps are of. Not the size of the picture arriving, which is a smaller layer
+  // while the link is weak (C-88): 1:1 would then be 1:1 of the smaller layer, and ask the media server for no more than it.
+  const natural = video.width && video.height ? { w: video.width, h: video.height } : measured;
   const viewportRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());

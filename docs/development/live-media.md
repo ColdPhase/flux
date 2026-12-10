@@ -912,6 +912,7 @@ console says "failed to play processor element, retrying" (the library's canvas 
 `MediaStreamTrackProcessor`), and the Camera choice answers with its one sentence, "This browser can’t change the background.", while the
 camera goes on as it is. That is the designed answer and it is verified; whether a real iPhone's Safari starts the processor, and
 what it costs there, is **not verified** (Playwright's Linux WebKit is not iOS Safari; physical devices are optional under #266).
+
 ## Weak networks (#1700, C-88, 2026-12-08)
 
 Founder direction (Hubert, 2026-12-08): better sound, delay and speed on a weak internet connection. The measure is
@@ -953,29 +954,57 @@ other agents' suites during every run (load average in the result lines); number
 
 **What changed, and why** (each change was kept only where the measurement moved):
 
-1. **A screen shared as Sharp text is sent in three layers** (`media.ts`, `SCREEN_MODES.text`): the capture at up to 3.5 Mbit/s, 1280×720
-   at 900 kbit/s and 15 fps, 320×180 at 150 kbit/s and up to 10 fps. Before, one layer of 3.4 Mbit/s filled a weak link: the media
-   server had nothing smaller to send (`allow_pause` is off, and pausing would not give a picture anyway), so the weak viewer's screen
-   was frozen for the whole minute and its queue took the sound with it. Trials of the base layer on profile b (scrolling text,
+1. **A screen shared as Sharp text is sent in three layers** (`media.ts`, `SCREEN_MODES.text`): the capture at up to 3.5 Mbit/s,
+   960×540 at 600 kbit/s and 15 fps, 320×180 at 150 kbit/s and up to 10 fps. Before, one layer of 3.4 Mbit/s filled a weak link: the
+   media server had nothing smaller to send (`allow_pause` is off, and pausing would not give a picture anyway), so the weak viewer's
+   screen was frozen for the whole minute and its queue took the sound with it. Trials of the base layer on profile b (scrolling text,
    several runs each, the host's load moved the result): 640×360 at 200 kbit/s gave 2.2 to 3.0 fps; 480×270 at 250 kbit/s 2.2 to 4.1 fps
    and up to 23 % of its packets lost (each frame was many packets, and each lost one waited a round trip); 320×180 at 150 kbit/s
    4.6 to 6.5 fps; the same size at 200 kbit/s 3.1 fps and at 100 kbit/s 1.5 fps (the encoder dropped frames); 256×144 at 150 kbit/s
-   5.8 fps with a 6 s stretch without a frame. 320×180 at 150 kbit/s stayed. A 960×540 middle layer moved the strong viewer to the full layer,
-   which three software encoders cannot keep up with (#63: 9.5 to 10 fps); 600 kbit/s for the 720p layer lowered the strong viewer's frame
-   rate on scrolling text to 9.2 fps for a smaller delay on a 1 Mbit/s link, and was not kept.
-2. **While your own connection is weak, the screens you watch wait 0.8 s for a lost packet** (`media.ts`, `screenPatience`: the
-   receiver's `playoutDelayHint` on remote screen tracks, `RemoteTrack.setPlayoutDelay`, set while you count as weak and reset 20 s
-   after). On profile b the viewer lost 4 to 5 % of the packets and the retransmissions arrived after the frame's turn: without the
-   wait the screen decoded 3 to 6 fps, with stretches of 2 to 6 s without a frame; with it, in the two runs that had it and 25 s to
-   adapt, 6.3 fps and at most 1.5 s without one (the frame series shows 8 to 10 fps through most of the minute; the first seconds, while
-   the viewer is still being moved down from the full layer, are the slow part). A viewer on a good link is not changed: the wait is
-   only on while his own link is weak.
+   5.8 fps with a 6 s stretch without a frame. 320×180 at 150 kbit/s stayed.
+   **The middle layer is shorter than any big tile.** The media server serves a viewer the lowest layer that is at least as tall as the
+   picture his tile asks for (LiveKit's `GetQualityForDimension`), and the client asks for the tile's size in CSS pixels. The first
+   head's middle layer, 1280×720, was therefore what a viewer on a good link got for a big tile (916×700 here, any tile up to 720 rows):
+   0.9 Mbit/s instead of the capture's 3.5, softer on a retina screen, in 1:1 and zoomed (review of the first head, #1739). At 960×540 a
+   tile taller than 540 rows is served the capture, as before the layers existed; a smaller tile, or a viewer the media server cannot
+   serve more, gets the middle or the lowest. The sender encodes every layer below the highest one anybody watches (dynacast stops only
+   the layers above it), so the top layer shares the sender's processor with the two smaller; at a host load of 6 to 11 it still held
+   14.9 fps. **1:1 and the zoom steps are of the screen as it is shared** (the publication's size, `VideoRef.width`), not of the picture
+   that arrives: that is a smaller layer while the link is weak, and 1:1 of it would have asked the media server for no more.
+2. **The lowest layer is sent whole, and a viewer whose own link is weak asks for it** (`media.ts`, `flattenLowestScreenLayer`,
+   `screenPatience`). On profile b the first head's weak viewer got 2 to 6.3 fps, in two modes: the media server, finding his link small
+   (5 % loss makes the estimate small), dropped the temporal layers of the lowest layer (the browser makes three by default, L1T3): the
+   viewer decoded a quarter of the frames sent (1.7 and 1.8 fps of 7.3 sent) or half (4.6 of 7.6); and it tried the larger layers again
+   and again on a link that could not carry them (17 key frames in 60 s on every layer, because a browser answers a picture request for
+   one layer with a key frame of all of them, which cost the strong viewer 4 fps; 70 % of the packets the weak viewer received were
+   retransmissions). Now the lowest layer is one temporal layer (L1T1: nothing to drop; `setParameters` on its encoding) and, while your
+   own link is weak, `setVideoQuality(LOW)` on the screens you watch (the media server does not try the larger ones). When the link is
+   good again the size is the tile's. Measured: 1.7 to 4.6 fps with 2 s stretches before; 6.3, 5.8 and 6.3 fps with at most 0.5 s after.
+   While your own connection is weak the screens you watch also **wait 0.8 s for a lost packet** (`RemoteTrack.setPlayoutDelay`, the
+   receiver's `playoutDelayHint`): on profile b the viewer lost 4 to 5 % of the packets and the retransmissions arrived after the frame's
+   turn. A viewer on a good link is not changed.
 3. **The microphone is sent as speech** (LiveKit's 24 kbit/s preset, not the music preset's 48): the sound's share of a weak uplink halves.
    The redundant copy and silence suppression were already on.
-4. **The camera is held while the media server rates your connection poor** (`pauseUpstream`, 20 s hold), so the voice has the link.
-   Nothing measured needed more of the uplink in these profiles (the camera is 20 to 70 kbit/s); it is the founder's design (the
-   notice says "video paused") and it keeps the camera from competing with the voice on a link that cannot carry both.
-5. **Not changed, by measurement:** recovery (profiles d and e: the client's reconnection was already within 3 s and 5 s) and the ICE
+4. **The camera is held while your link is weak** (`pauseUpstream`), so the voice has the link. Nothing measured needed more of the
+   uplink in these profiles (the camera is 20 to 70 kbit/s); it is the founder's design (the notice says "video paused") and it keeps the
+   camera from competing with the voice on a link that cannot carry both.
+5. **One measure of a weak link: Flux's own** (`link-quality.ts`, C-88 as amended 2026-12-10). The notice, the signal bars, the held
+   camera and the patient, smallest screens all follow it; LiveKit's connection rating is not used. Every 2 s the browser reads the
+   packet counters of its own streams (the microphone and camera it sends, with the packets the media server says it lost from its
+   receiver report; up to four voices it hears, with the packets received and lost) and the round trip, and judges them over the last
+   20 s: **weak** from 4 % lost in either direction or a median round trip of 600 ms, **good again** below 3 % and 450 ms (so a link on
+   the edge does not flap), and nothing to judge by (fewer than 400 packets in the window, no stream that moved) says nothing. Profile a
+   (2 % each way, 150 ms) is good, profile b (5 %, 300 ms plus its queue; measured 4.4 to 5.1 % and 306 to 347 ms) is weak, and profile c
+   (1 %, 294 to 316 ms) is good. A link that a shared screen fills (a, a screen shared: 2.6 % and 150 to 169 ms) is on the edge of the
+   first thresholds' 3.5 %: on Actions the first version (weak from 3.5 %, good again below 2 %) turned it weak for half of the minute and,
+   with its exit below the link's own 2.6 %, kept it there; the thresholds above are 1.4 points above that loss and 1 point below
+   profile b's. A stream that sends nothing keeps the last round trip it measured, so only a stream that moved counts: a held camera's last
+   one, from the weak time, held itself weak for as long as the test waited (found by the recovery check, 45 s). The calls' tokens let a
+   client publish nothing, so the others learn of it through the server: `POST /api/v1/live-sessions/:id/link` (a yes or a no, repeated
+   every 15 s while weak) and the media adapter sets the participant attribute `link` on the caller's own participants, as it does
+   `following` (C-87); nothing is stored. LiveKit's own rating was measured and not used: at plain profile b it often rated the connection
+   good or excellent, so the first head's test had to raise the loss to 10 % and 25 % to get the notice.
+6. **Not changed, by measurement:** recovery (profiles d and e: the client's reconnection was already within 3 s and 5 s) and the ICE
    and TURN settings (TURN over TLS is measured by `check_public_sim.sh`; not repeated here). The jitter buffer cannot be set from
    a page: it only follows the link (see the a-screen row).
 
@@ -1008,24 +1037,27 @@ participant and at Ada within the half second the test samples at (0 s before, 0
 participant heard again after 2 s → 1.5 s and Ada after 2 s → 2 s, and the strip said Live again after 2.5 s (the bar said
 "Reconnecting" 0.5 s after the switch), with no action.
 
-**The weak-connection notice** (profile b, enforced run): the line "Your connection is weak — video paused" appeared on Jonas's page,
-his face in the strip and the name chip of his tile showed the signal bars on Ada's and Nia's pages, and no tile said "Video paused"; the signal was also in the weak person's tile name chip on every page that shows tiles;
-after the link recovered all of it was gone (the test waits up to 45 s for it to clear; it took 5 to 25 s: the line stays 20 s after the last poor rating). **Observed limit:** the media server rates a
-connection poor now and then, from what it receives from the participant, and on profile b as defined (5 % loss) it did so in some
-runs and not in others. The test waits 45 s for the rating at each of 5 %, 10 % and 25 % loss (the random loss of that profile only
-goes up, and only when it has not been rated poor) and counts the state seen on all three pages at once; in the enforced run it needed
-the 25 %. The state is on the screens part of the time: 10 to 21 % of the minute's samples in the runs where the sampling saw it (the test then waits for the moment it is on every page). Flux has no measure of
-its own: the notice follows LiveKit's rating, as the founder's mockup says.
+**The weak-connection notice** (profile b, enforced runs): with no help (the first head's test raised the loss to 10 % and 25 % until
+LiveKit's rating said poor), the line "Your connection is weak — video paused" appeared on Jonas's page, his face in the strip and the
+name chip of his tile showed the signal bars on Ada's and Nia's pages, and no tile said "Video paused"; the signal was also in the weak
+person's tile name chip on every page that shows tiles. It was on for @@NOTICE_PCT@@ % of the minute's samples (the first seconds fill the
+measure's window). After the link recovered all of it was gone within @@GONE_S@@ s of the 10 s that the test waits for (the window is
+20 s). Profiles a and c, which are not weak by the measure, showed no line and no signal at all (the test gates it); a with a screen is
+on the edge, as said in item 5, and is recorded.
+**Found by this test, fixed:** the first version of the measure kept a held camera's last round trip (520 ms, from the weak time) as the
+link's, so the notice and the held camera kept each other going for as long as the test waited (45 s); only a stream that moved in the
+interval counts now.
 
-**The b screen gate and its variance.** Weak viewer at least 5 fps and no stretch over 2 s without a frame, in b. Without the wait for
-retransmissions (item 2) the same layers passed in 4 of 7 runs (6.1 fps/1.0 s, 5.8/1.0, 6.2/1.0, 6.0/0.5) and missed in 3 (4.6/3.0 s,
-4.7/2.0, 3.0/2.0), on a host with a load of 3 to 28. With it, the first run (15 s to adapt) missed on the stretch (6.5 fps, 4.0 s) and so
-did one with 25 s (6.0 fps, 3.0 s), both in the first seconds of the window, while the viewer was still being moved down from the full
-layer; four runs passed (6.3, 6.3, 6.8 and 6.3 fps; at most 1.5 s). After that miss the test waits until his screen flows again (at most
-60 s after the link changed; `settledAfterS`) and the two runs since did not need to wait (25 s). Six runs with the wait are
-not a pass rate: the gate has about one fps of margin, and a reviewer who sees it miss on a loaded host should read the frame series
-(`net-b-screen-samples.json`) before treating it as a regression. A viewer on a good link kept 14 to 14.7 fps on the 720p layer, the clean
-call's rate (the gate asks 80 % of it).
+**The b screen gate and its variance.** Weak viewer at least 5 fps and no stretch over 2 s without a frame, in b. The first head passed
+in some runs and failed in others (2.9 and 3.0 fps with a 2.5 s stretch in the reviewer's two runs, 6.3 in mine), and the counters of the
+failing runs say why (`frames` in the b line: frames received, decoded, dropped, key frames, retransmissions, packets, picture requests):
+the media server forwarded a quarter or half of the frames the lowest layer carried (1.7 and 1.8 fps of 7.3 sent; 4.6 of 7.6), because
+it thinned the layer's temporal layers when the loss made the viewer's link look small, and in one run it kept trying the larger layers
+(17 key frames on every layer in 60 s, 70 % of the viewer's packets retransmissions, 1.2 fps). It was not the playout delay, and not a
+lack of key frames (0 to 4 in the runs that held 6 fps). The lowest layer is now whole (L1T1) and the weak viewer asks for it (item 2):
+@@GATE_RUNS@@ The gate has been enforced at 5 fps and 2 s throughout; it was not lowered. A viewer on a good link keeps 14.9 to 15 fps
+on the whole capture, the clean call's rate (the gate asks 80 % of it), and the clean call itself is gated: 1080 rows at 12 fps or more at
+the strong viewer.
 
 **Open, recorded.** The estimated delay with a screen shared on a 1 Mbit/s link (a, a screen shared: 256 to 290 ms in three runs) is above the 250 ms
 that the issue asks for in a: a frame of the middle layer reaches that link as one burst, which the jitter buffer follows, and the

@@ -59,7 +59,7 @@ if [ -n "$net" ]; then $compose up -d --wait "$net"; fi
 # F-037: a setup account owns the company, so no test's own people take that role by being first.
 $compose run --rm --no-deps -w /work/tests/ui ui-test python3 company_setup.py
 status=0
-$compose run --rm -e FLUX_UI_LIVE=1 -e FLUX_NET_CALIBRATE="${FLUX_NET_CALIBRATE:-}" -e FLUX_NET_ONLY="${FLUX_NET_ONLY:-}" ui-test python3 -m unittest discover -s tests/ui -p "${FLUX_LIVE_UI_PATTERN:-test_live_sessions.py}" -v || status=$?
+$compose run --rm -e FLUX_UI_LIVE=1 -e FLUX_NET_CALIBRATE="${FLUX_NET_CALIBRATE:-}" -e FLUX_NET_ONLY="${FLUX_NET_ONLY:-}" -e FLUX_NET_REPEAT_B="${FLUX_NET_REPEAT_B:-}" ui-test python3 -m unittest discover -s tests/ui -p "${FLUX_LIVE_UI_PATTERN:-test_live_sessions.py}" -v || status=$?
 # Content-Security-Policy (#979): the calls' signalling, media and sockets are judged under the policy too (scripts/csp_gate.sh).
 csp_violations || { [ "$status" -ne 0 ] || status=3; }
 exit "$status"
