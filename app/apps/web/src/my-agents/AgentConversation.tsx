@@ -72,8 +72,8 @@ function Turn({ run, agent, chat, schedules, first, newDay }: { run: AssistantRu
   const step = working && run.status === 'dispatching' && !run.stopRequested ? stepWords(live.step) : null;
   const prepared = run.answer ? schedules.jobs?.find((job) => job.preparedRunId === run.id) ?? null : null;
   // The owner's request and the agent's answer are two messages of the chat, each with Copy text and Pin (C-74, #1615).
-  const asked: AgentChatActionOptions = { kind: 'agent', messageId: run.id, part: 'prompt', body: run.prompt, writable: true };
-  const answered: AgentChatActionOptions | null = run.answer ? { kind: 'agent', messageId: run.id, part: 'answer', body: answerWords(run.answer), writable: true } : null;
+  const asked: AgentChatActionOptions = { kind: 'agent', messageId: run.id, part: 'prompt', body: run.prompt, files: run.files, writable: true };
+  const answered: AgentChatActionOptions | null = run.answer ? { kind: 'agent', messageId: run.id, part: 'answer', body: answerWords(run.answer), files: run.pictures, writable: true } : null;
   const askedTouch = useTouchActions(asked);
   const answeredTouch = useTouchActions(answered);
   return (
@@ -82,7 +82,7 @@ function Turn({ run, agent, chat, schedules, first, newDay }: { run: AssistantRu
         {newDay ? <MessageDay as="p" label={day(run.createdAt)} /> : null}
         {/* The files its owner sent with it (#1438 point 10, C-64), as a message's: photos above, file rows in the bubble; no empty words above them. */}
         <div className="dm-msg__row"><div className="dm-msg__main is-mine"><PinnedLine messageId={run.id} part="prompt" />{run.files?.length
-          ? <MessageContent files={run.files} body={run.prompt ? <div className="dm-msg__body">{run.prompt}</div> : null} context={{ author: 'You', at: run.createdAt, caption: run.prompt }} />
+          ? <MessageContent framed files={run.files} body={run.prompt ? <div className="dm-msg__body">{run.prompt}</div> : null} context={{ author: 'You', at: run.createdAt, caption: run.prompt }} />
           : <MessageBubble><div className="dm-msg__body">{run.prompt}</div></MessageBubble>}
           <MessageActions {...asked} />{askedTouch.dots}</div></div>
         {askedTouch.node}
@@ -95,7 +95,7 @@ function Turn({ run, agent, chat, schedules, first, newDay }: { run: AssistantRu
             {run.answer ? <PinnedLine messageId={run.id} part="answer" /> : null}
             {/* The pictures the agent attached to its answer (#1217), as a message's photos: above its words. */}
             {/* Pictures (#1217) and files (#1437) its agent attached: photos in the grid, other files as rows that open in the preview. */}
-            {run.answer && run.pictures?.length ? <MessageFiles files={run.pictures} context={{ author: agent.name }} /> : null}
+            {run.answer && run.pictures?.length ? <MessageFiles framed files={run.pictures} context={{ author: agent.name }} /> : null}
             {run.answer ? <MessageBubble><div className="dm-msg__body agc__answer"><AnswerBody answer={run.answer} lookups={lookups} /></div></MessageBubble>
               : writing ? <MessageBubble><div className="dm-msg__body agc__answer" data-writing-run={run.id} aria-busy="true"><WritingWords words={shownWords(live.text, reduced)} reduced={reduced} people={lookups.people} /></div></MessageBubble>
                 : <div className="dm-msg__body agc__state" data-run-status={run.status}>{working ? step ?? workingText(run) : ended ?? t('myagents.chat.nothing')}</div>}
