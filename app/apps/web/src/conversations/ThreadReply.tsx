@@ -1,4 +1,5 @@
 import type { ConversationMessage, Project, ProjectPerson } from '@flux/contracts';
+import { useT } from '../i18n';
 import type { PendingSend } from '../composer/draft';
 import { MessageContent } from '../composer/Files';
 import { LinkPreviews, MessageText } from '../app/MessageText';
@@ -30,6 +31,7 @@ type QueuedReplyProps = { continued?: boolean; pending: PendingSend; name: strin
  * swipe, long press) and what was made from it.
  */
 export function ThreadReply(props: ThreadReplyProps | QueuedReplyProps) {
+  const t = useT('conversations');
   const stored = 'pending' in props ? null : props;
   const message = stored?.message;
   // Edit and Delete are the author's, on a message that is still there (#1006).
@@ -52,7 +54,7 @@ export function ThreadReply(props: ThreadReplyProps | QueuedReplyProps) {
   const shown = shownAnswer(message);
   const mine = stored.mine && !shown;
   return (
-    <li {...touch.props} id={`message-${message.id}`} data-message-id={message.id} {...(stored.observed ? { 'data-observe-id': message.id } : {})} {...(shown ? { 'data-shown-answer': '' } : {})} aria-label={shown ? shownLabel(shown, name).spoken : mine ? 'Your message' : `${name}’s message`} tabIndex={-1} className={`project-convo__message${mine ? ' is-mine' : ''}${arrived ? ' is-arrived' : ''}${stored.continued ? ' is-continued' : ''} ${touch.props.className}`}>
+    <li {...touch.props} id={`message-${message.id}`} data-message-id={message.id} {...(stored.observed ? { 'data-observe-id': message.id } : {})} {...(shown ? { 'data-shown-answer': '' } : {})} aria-label={shown ? shownLabel(shown, name).spoken : t(mine ? 'conversations.reply.mine' : 'conversations.reply.theirs', { name })} tabIndex={-1} className={`project-convo__message${mine ? ' is-mine' : ''}${arrived ? ' is-arrived' : ''}${stored.continued ? ' is-continued' : ''} ${touch.props.className}`}>
       <SourceTag messageId={message.id} />
       {!mine && !stored.continued ? <AuthorFace kind={message.authorId === null || shown ? 'agent' : 'human'} id={message.authorId} name={name} mine={mine} hue={messageHue(message)} /> : null}
       {!mine && !stored.continued ? <div className="project-convo__message-meta">{shown ? <ShownAnswerName shown={shown} asker={name} /> : <><strong>{message.authorId === null ? <AgentAuthor message={message} owner={agentAuthorOwner(message.author, owners)} /> : <AuthorName workspaceId={project.workspaceId} authorId={message.authorId} name={name} removed={!!message.removedAuthorName} />}</strong><ViaTag via={message.via} /></>}</div> : null}

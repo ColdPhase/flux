@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import type { ConversationMessage, ProjectPerson } from '@flux/contracts';
 import type { ComposerState, outboxView } from '../composer/draft';
 import type { SourceLookups } from '../assistant/ConversationParts';
@@ -46,6 +47,7 @@ interface Props {
 
 /** The open thread (UI116-1): its root whole at the top, then replies and what came of them, in time order, and the person's own private answers at the end. */
 export function ThreadFeed(props: Props) {
+  const t = useT('conversations');
   const { core: { me, project, writable, composerId }, thread, reading, entries, outbox, privateAi, owners, arrived, seen } = props;
   const { assistant, changes } = privateAi;
   const { attachFeed, columnRef, revealed, messageWork, discussedRow } = reading;
@@ -96,15 +98,15 @@ export function ThreadFeed(props: Props) {
   <div className={`thread__feed${revealed ? '' : ' is-opening'}`} ref={attachFeed} aria-busy={revealed ? undefined : true}>
     <div className="thread__in" ref={columnRef}>
       {props.rootHeader?.({ preview: props.rootMessageId ? messageWork.previews?.get(props.rootMessageId) ?? null : null, taskRow: discussedRow, firstDay, newFirst })}
-      <section aria-label="Replies to this message" className="project-convo__messages">
-        {thread.olderCursor ? <LoadEarlier label="Load earlier replies" busy={thread.olderBusy} auto={revealed && !thread.readFailure} onLoad={() => void thread.loadOlder()} /> : null}
+      <section aria-label={t('conversations.feed.replies')} className="project-convo__messages">
+        {thread.olderCursor ? <LoadEarlier label={t('conversations.feed.loadEarlier')} busy={thread.olderBusy} auto={revealed && !thread.readFailure} onLoad={() => void thread.loadOlder()} /> : null}
         <ol className="thread__list">{list}
         {[...changes.byRun].filter(([runId]) => !assistant.privateAnswers.some((answered) => answered.id === runId)).map(([runId, runChanges]) => (
           <li key={`changes-${runId}`} className="project-convo__message assistant-waiting-item"><WaitingChanges changes={runChanges} onChanged={changes.refresh} meId={me.user.id} standalone /></li>
         ))}
         <PrivateAiLines assistant={assistant} meId={me.user.id} meName={me.user.name} others={privateAi.others} composerId={composerId} lookups={privateAi.lookups}
           changed={(changes.byRun.get(assistant.run?.id ?? '') ?? []).filter((change) => change.state === 'applied' || change.state === 'applied_after_wait' || change.state === 'undone').length} />
-        {props.waitingHere.map((item) => <li key={item.clientRunId} className="assistant-queued" aria-live="polite">Sends when you&apos;re back</li>)}
+        {props.waitingHere.map((item) => <li key={item.clientRunId} className="assistant-queued" aria-live="polite">{t('conversations.feed.queued')}</li>)}
         </ol>
       </section>
     </div>

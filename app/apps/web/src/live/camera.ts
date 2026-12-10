@@ -18,12 +18,20 @@ import {
  *   goes out, and the snapshot says so (`exposed`).
  * - None removes the processor, so a camera without a background costs nothing.
  * - Where the browser cannot do it, or the processor cannot start, the camera works as it is and the snapshot says it cannot (`canBackground`).
+ * - After the first frame a watchdog watches the processed frames: when none comes for `STALL_MS` while the camera is still giving frames
+ *   (a lost GPU, every frame failing), it takes the same single path as a failed start (`fail`): the plain camera, the same sentence. No retry.
  */
 
 /** Up to 1080p30; simulcast sends smaller layers too, and only the layers someone shows (#59 §7). */
 export const CAMERA_CAPTURE: VideoResolution = { width: 1920, height: 1080, frameRate: 30 };
 /** The longest the first processed frame is waited for: the files, the model and the first frames on a slow device. */
 const READY_MS = 15_000;
+/** No processed frame for this long while the camera gives frames: the background has stopped (C-92). A frame takes tens of milliseconds and a healthy camera
+ *  gives one every 0.2 s at worst, so 3 s is over ten times the slowest normal gap and rides out a GC or GPU hiccup of a second or two; a false trip costs
+ *  the background until the page is loaded again, a late one a frozen picture for others, so it is neither shorter nor much longer. */
+const STALL_MS = 3000;
+/** How often the watchdog looks; a stall is found within STALL_MS + this. */
+const WATCH_MS = 1000;
 /** How often the rule for a slow device is read, in frames. */
 const SLOW_EVERY = 10;
 /** A calm blur: the subject stays sharp and the room is soft enough that nobody can read what is behind. */
@@ -56,6 +64,8 @@ interface Running {
   times: number[];
   frames: number;
   ready: boolean;
+  /** When the newest processed frame arrived (`performance.now()`); the watchdog's clock. */
+  last: number;
 }
 
 /**
@@ -233,11 +243,12 @@ export class CameraControl {
       const library = await this.load();
       const scene = wanted === 'blur' ? { blur: BLUR_RADIUS } : { picture: wanted };
       if (running && track.getProcessor() === running.processor) { await running.processor.switchTo(scene); return; }
-      const entry: Running = { processor: undefined as unknown as Wrapper, times: [], frames: 0, ready: false };
+      const entry: Running = { processor: undefined as unknown as Wrapper, times: [], frames: 0, ready: false, last: 0 };
       let first!: () => void;
       const processed = new Promise<void>((resolve) => { first = resolve; });
       entry.processor = new library.BackgroundProcessor(scene, (ms) => {
         entry.frames += 1;
+        entry.last = performance.now();
         if (entry.frames > SLOW_WARMUP) entry.times.push(ms);
         if (entry.times.length > 120) entry.times.splice(0, entry.times.length - 60);
         if (!entry.ready) { entry.ready = true; first(); }
@@ -249,17 +260,45 @@ export class CameraControl {
       let timer = 0;
       const late = new Promise<never>((_resolve, reject) => { timer = window.setTimeout(() => reject(new Error('The background did not start in time.')), READY_MS); });
       try { await Promise.race([processed, late]); } finally { window.clearTimeout(timer); }
+      this.watch(track, entry);
     } catch (error) {
-      // The files did not load, the GPU would not start the model, or the first frame never came: this browser cannot change the background.
-      // The camera goes on as it is, and the choice says so; the next load of the page tries again. The reason is left in the console for support.
-      console.warn('The camera background could not start:', error instanceof Error ? error.message : error);
-      this.processable = false;
-      this.tracks.set(track, null);
-      try { await track.stopProcessor(); } catch { /* nothing to stop */ }
+      // The files did not load, the GPU would not start the model, or the first frame never came.
+      await this.fail(track, error instanceof Error ? error.message : String(error));
     } finally {
       this.preparing -= 1;
       this.emit();
     }
+  }
+
+  /**
+   * The one way a background fails, whether it never started or stopped later: this browser cannot change the background. The camera goes on
+   * as it is (the processor is removed, so others see the plain moving picture) and the choice says so; the next load of the page tries
+   * again, and nothing here retries. The reason is left in the console for support.
+   */
+  private async fail(track: LocalVideoTrack, reason: string): Promise<void> {
+    console.warn('The camera background could not go on:', reason);
+    this.processable = false;
+    this.tracks.set(track, null);
+    this.emit();
+    try { await track.stopProcessor(); } catch { /* nothing to stop */ }
+  }
+
+  /** The no-frame watchdog: runs while this entry is the track's processor, and ends with it (a new background, None, a stopped camera). */
+  private watch(track: LocalVideoTrack, entry: Running) {
+    let looked = performance.now();
+    entry.last = looked;
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      // The page itself was paused (a sleeping laptop, a frozen tab): it says nothing about the worker, so it counts from now.
+      const paused = now - looked > STALL_MS;
+      looked = now;
+      if (this.tracks.get(track) !== entry || track.mediaStreamTrack.readyState === 'ended') { window.clearInterval(timer); return; }
+      // A camera that gives no frames (muted by the system, switched off, being restarted) is not the background's doing; it counts from when it is back.
+      if (paused || !entry.processor.cameraGivesFrames) { entry.last = now; return; }
+      if (now - Math.max(entry.last, entry.processor.startedAt) < STALL_MS) return;
+      window.clearInterval(timer);
+      void this.fail(track, 'No processed frame came for 3 seconds.'); // i18n-skip: a developer's reason, logged and never shown
+    }, WATCH_MS);
   }
 
   private refreshSlow() {
