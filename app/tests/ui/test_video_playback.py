@@ -1,17 +1,19 @@
-"""Browser tests for videos that play inside Flux (C-61, #1352): the row with its poster, the dark viewer with the browser's own controls,
-seeking by byte ranges, a browser that cannot play the file, the composer's poster and limits, and the phone.
+"""Browser tests for videos that play inside Flux (C-61, #1352, #1761): the large frame in the message with its poster, play glyph and time,
+playing in place with the browser's controls, the frame's full-screen button, Download in the message's ⋯ menu only, one video at a time,
+leaving the conversation, seeking by byte ranges, a video being prepared or not playable, the composer's poster and limits, and the phone.
 
 Runs through scripts/check_ui.sh test_video_playback (FLUX_UI_BROWSER selects chromium, the default, or webkit). The test stack gives the
 API FLUX_VIDEO_MAX_MIB=12. The API half (ranges, limits, sniffing, access, posters) is tests/app/video-files.test.ts.
 
 What a test browser decodes depends on its build: Playwright's Chromium and its Linux WebKit ship without some proprietary codecs (H.264/AAC
 above all). The tests ask the browser what it plays (`canPlayType`), print it, and assert what Flux must do in each case: play and seek
-where the browser can, and say "This browser can't play this video." with Download where it cannot. The VP9 WebM fixture is the one a
+where the browser can, and say "This video can't be played here." (Download stays in ⋯) where it cannot. The VP9 WebM fixture is the one a
 Chromium of the test image plays; a file whose codec nothing plays (the MOV with its codec's name changed) is the deterministic negative.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -40,7 +42,7 @@ MIME = {"webm": 'video/webm; codecs="vp9, opus"', "mp4": 'video/mp4; codecs="avc
 
 
 class VideoPlayback(unittest.TestCase):
-    """One space with four sent videos: a WebM with a poster, an MP4, a MOV, and a MOV no browser can play."""
+    """One space with five sent videos: two WebMs (the first with a poster), an MP4, a MOV, and a MOV no browser can play."""
 
     pw = None
     browser: Browser
@@ -98,6 +100,7 @@ class VideoPlayback(unittest.TestCase):
 
         bands = [(0.5, (88, 140, 200)), (1.0, (60, 120, 70))]
         send("webm", "Garden walk.webm", WEBM, poster=png(320, 180, bands))
+        send("webm2", "Second walk.webm", WEBM)
         send("mp4", "Greenhouse tour.mp4", MP4)
         send("mov", "Compost heap.mov", MOV)
         send("odd", "Odd codec.mov", ODD_CODEC)
@@ -109,14 +112,37 @@ class VideoPlayback(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
 
-    def page(self, who: str = "jonas", phone: bool = False) -> Page:
+    def page(self, who: str = "jonas", phone: bool = False, states: dict[str, str] | None = None, dark: bool = False) -> Page:
         options: dict = {"base_url": ORIGIN, "locale": "en-GB", "timezone_id": "Europe/Warsaw", "storage_state": self.states[who]}
         if phone:
             options.update(viewport=PHONE, device_scale_factor=3, is_mobile=True, has_touch=True)
         else:
             options.update(viewport=DESKTOP, device_scale_factor=1)
+        if dark:
+            options["color_scheme"] = "dark"
         context = self.browser.new_context(service_workers="block", **options)
         self.addCleanup(context.close)
+        if states:
+            # The server's `videoState` (VIDTX, #1761) is put on the files the messages come with, so the frame's three states are seen without a conversion.
+            def walk(node) -> None:
+                if isinstance(node, dict):
+                    if node.get("id") in states and node.get("video"):
+                        node["videoState"] = states[node["id"]]
+                    for value in node.values():
+                        walk(value)
+                elif isinstance(node, list):
+                    for value in node:
+                        walk(value)
+
+            def patch(route) -> None:
+                response = route.fetch()
+                if "json" not in response.headers.get("content-type", ""):
+                    route.fulfill(response=response)
+                    return
+                data = response.json()
+                walk(data)
+                route.fulfill(response=response, body=json.dumps(data))
+            context.route(re.compile(r"/api/v1/conversations/[^/?]+(/messages)?(\?.*)?$"), patch)
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -130,50 +156,64 @@ class VideoPlayback(unittest.TestCase):
             page.wait_for_timeout(400)
             page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
 
-    def row(self, page: Page, key: str, name: str):
-        return page.locator(f"#message-{self.ids[key]}").locator(".file-row").filter(has_text=name)
+    def frame(self, page: Page, key: str):
+        return page.locator(f"#message-{self.ids[key]} .video-frame")
 
-    def test_the_row_shows_its_poster_and_plays_and_seeks_from_ranges_in_the_viewer(self) -> None:
+    def menu(self, page: Page, key: str):
+        """The message's ⋯ menu on a computer: hover the message, press More actions."""
+        message = page.locator(f"#message-{self.ids[key]}")
+        message.hover()
+        message.get_by_role("button", name="More actions").click()
+        return page.get_by_role("menu", name="Message actions")
+
+    def test_the_frame_shows_its_poster_plays_in_place_and_seeks_from_ranges(self) -> None:
         page = self.page()
-        row = self.row(page, "webm", "Garden walk.webm")
-        # The poster the sender's browser drew stands in for the page icon, read through the access-checked route like any picture.
-        poster = row.locator(".file-row__poster img[src^='blob:']")
+        frame = self.frame(page, "webm")
+        # The poster the sender's browser drew fills the frame, read through the access-checked route like any picture.
+        poster = frame.locator("img.video-frame__poster[src^='blob:']")
         expect(poster).to_be_visible()
         self.assertTrue(poster.evaluate("image => image.naturalWidth > 0 && image.naturalWidth <= 640"), "the poster is a decoded picture of at most 640 px")
-        expect(row.locator(".file-row__play")).to_be_visible()
-        expect(row.get_by_role("button", name="Play Garden walk.webm")).to_contain_text("Video · 0:02 · ")
-        expect(row.get_by_role("link", name="Download Garden walk.webm")).to_have_attribute("href", f"/api/v1/files/{self.ids['webm:file']}")
-        # An MP4 sent without a poster keeps the page icon and the same row.
-        plain = self.row(page, "mp4", "Greenhouse tour.mp4")
-        expect(plain.locator(".file-icon[data-kind=video]")).to_be_visible()
-        expect(plain.locator(".file-row__poster")).to_have_count(0)
-        self.shot(page, "video-row-1440")
+        expect(frame.locator(".video-frame__play")).to_be_visible()
+        expect(frame.locator(".video-frame__time")).to_have_text("0:02")
+        box = frame.bounding_box()
+        self.assertAlmostEqual(box["width"], 360, delta=1, msg="a large frame: 360 px wide on a computer")
+        self.assertAlmostEqual(box["width"] / box["height"], 16 / 9, delta=0.03, msg="in the video's own shape")
+        # Download is the ⋯ menu's alone: no link, no download button on the frame, and no file row beside it.
+        expect(frame.locator("a, [download]")).to_have_count(0)
+        expect(page.locator(f"#message-{self.ids['webm']} .file-row")).to_have_count(0)
+        # An MP4 sent without a poster is the same frame with its name instead of the picture, in 16:9.
+        plain = self.frame(page, "mp4")
+        expect(plain.locator(".video-frame__name")).to_have_text("Greenhouse tour.mp4")
+        expect(plain.locator(".video-frame__poster")).to_have_count(0)
+        self.assertAlmostEqual(plain.bounding_box()["width"] / plain.bounding_box()["height"], 16 / 9, delta=0.03)
+        self.shot(page, "video-frame-1440")
 
         answers: list[tuple[int, str | None, str | None]] = []
         page.on("response", lambda response: answers.append((response.status, response.request.headers.get("range"), response.headers.get("content-range")))
                 if response.url.endswith(f"/api/v1/files/{self.ids['webm:file']}/video") else None)
-        row.get_by_role("button", name="Play Garden walk.webm").click()
-        viewer = page.get_by_role("dialog")
-        expect(viewer).to_be_visible()
-        expect(viewer.locator(".photo-viewer__who strong")).to_have_text("Garden walk.webm")
-        expect(viewer.locator(".photo-viewer__who span")).to_contain_text("Video · ")
-        video = viewer.locator("video.file-viewer__video")
+        frame.get_by_role("button", name="Play Garden walk.webm").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)  # it plays in the message, not in a viewer
+        video = frame.locator("video.video-frame__video")
         if not self.plays["webm"]:
-            # A browser without VP9 says so, with Download as the one button (still a deterministic outcome of the same file).
-            expect(viewer.get_by_text("This browser can't play this video.")).to_be_visible()
+            # A browser without VP9 says so on the frame (still a deterministic outcome of the same file).
+            expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
             return
         expect(video).to_have_attribute("src", f"/api/v1/files/{self.ids['webm:file']}/video")
         for attribute in ("controls", "playsinline"):
             self.assertTrue(video.evaluate(f"v => v.hasAttribute('{attribute}')"), attribute)
-        page.wait_for_function("() => { const v = document.querySelector('video.file-viewer__video'); return v && v.readyState >= 1; }")
+        self.assertEqual(video.get_attribute("preload"), "metadata")
+        page.wait_for_function("() => { const v = document.querySelector('video.video-frame__video'); return v && v.readyState >= 1; }")
         self.assertAlmostEqual(video.evaluate("v => v.duration"), 2.0, delta=0.3)
-        # The row's ▶ is the press that plays it: one click opens the viewer playing, not paused on a poster that wants a second click (#1424).
-        page.wait_for_function("() => { const v = document.querySelector('video.file-viewer__video'); return v && (!v.paused || v.currentTime > 0); }", timeout=15000)
+        # The press is the press that plays it: one click, no second one on a poster (#1424).
+        page.wait_for_function("() => { const v = document.querySelector('video.video-frame__video'); return v && (!v.paused || v.currentTime > 0); }", timeout=15000)
         self.assertTrue(video.evaluate("v => v.hasAttribute('controls') && !v.error"), "the browser's controls are there and the file plays")
-        self.shot(page, "video-viewer-1440")
+        after = frame.bounding_box()
+        self.assertAlmostEqual(after["width"], box["width"], delta=0.5, msg="the frame keeps its size when it plays")
+        self.assertAlmostEqual(after["height"], box["height"], delta=0.5)
+        self.shot(page, "video-frame-playing-1440")
         # It seeks: the browser asked the server for byte ranges, and the server answered 206 with the exact Content-Range.
         video.evaluate("v => { v.currentTime = 1.5; }")
-        page.wait_for_function("() => { const v = document.querySelector('video.file-viewer__video'); return !v.seeking && v.currentTime >= 1.4; }")
+        page.wait_for_function("() => { const v = document.querySelector('video.video-frame__video'); return !v.seeking && v.currentTime >= 1.4; }")
         partial = [item for item in answers if item[0] == 206]
         if UI_BROWSER == "chromium":
             self.assertTrue(partial, f"the browser used range requests: {answers}")
@@ -188,48 +228,118 @@ class VideoPlayback(unittest.TestCase):
         self.assertEqual(first.headers["content-type"], "video/webm")
         self.assertEqual(first.headers["accept-ranges"], "bytes")
         self.assertEqual(first.body(), WEBM[:2])
-        # And it plays on: the clip is two seconds long, so it runs past the seek (and may end, which is fine).
-        video.evaluate("v => { v.muted = true; v.currentTime = 0.2; return v.play(); }")
-        page.wait_for_function("() => document.querySelector('video.file-viewer__video').currentTime > 0.7", timeout=15000)
-        # Escape closes it, stops it and its download, and focus goes back to the row.
-        page.keyboard.press("Escape")
-        expect(viewer).to_have_count(0)
-        expect(page.locator("video.file-viewer__video")).to_have_count(0)
-        expect(row.get_by_role("button", name="Play Garden walk.webm")).to_be_focused()
 
-    def test_a_browser_that_cannot_play_the_video_says_so_and_offers_download(self) -> None:
+    def test_the_frame_reads_in_the_dark_theme_too(self) -> None:
+        page = self.page(dark=True)
+        frame = self.frame(page, "webm")
+        expect(frame.locator("img.video-frame__poster")).to_be_visible()
+        expect(frame.locator(".video-frame__time")).to_have_text("0:02")
+        # The chip and the glyph sit on a dark scrim in both themes: light text on it.
+        light = frame.locator(".video-frame__time").evaluate("e => getComputedStyle(e).color.match(/[\\d.]+/g).slice(0, 3).map(Number).every(c => c > 200)")
+        self.assertTrue(light, "the time is light on its scrim")
+        plain = self.frame(page, "mp4")
+        expect(plain.locator(".video-frame__name")).to_be_visible()
+        self.shot(page, "video-frame-1440-dark")
+
+    def test_one_video_plays_at_a_time_and_leaving_the_conversation_stops_it(self) -> None:
+        if not self.plays["webm"]:
+            self.skipTest("this browser build has no VP9 decoder")
+        page = self.page()
+        first, second = self.frame(page, "webm"), self.frame(page, "webm2")
+        first.get_by_role("button", name="Play Garden walk.webm").click()
+        one = first.locator("video.video-frame__video")
+        # Looped and muted, so it is still playing when the other one starts (the clip is two seconds long).
+        one.evaluate("v => { v.loop = true; v.muted = true; return v.play(); }")
+        page.wait_for_function("() => !document.querySelector('video.video-frame__video').paused")
+        second.get_by_role("button", name="Play Second walk.webm").click()
+        two = second.locator("video.video-frame__video")
+        page.wait_for_function("""() => { const v = document.querySelectorAll('video.video-frame__video')[1]; return v && !v.paused; }""", timeout=15000)
+        self.assertTrue(one.evaluate("v => v.paused"), "starting the second video paused the first")
+        self.assertFalse(two.evaluate("v => v.paused"))
+        # Leaving the conversation stops the video and its download: the player is gone, paused and with no source.
+        two.evaluate("v => { window.__left = v; }")
+        page.get_by_role("navigation", name="Places").get_by_role("link", name="Home").click()
+        expect(page.locator("video")).to_have_count(0)
+        self.assertTrue(page.evaluate("() => window.__left.paused && !window.__left.getAttribute('src')"))
+
+    def test_the_full_screen_button_asks_the_browser_and_falls_back_to_the_iphones_player(self) -> None:
+        if not self.plays["webm"]:
+            self.skipTest("this browser build has no VP9 decoder")
+        page = self.page()
+        frame = self.frame(page, "webm")
+        frame.get_by_role("button", name="Play Garden walk.webm").click()
+        video = frame.locator("video.video-frame__video")
+        page.wait_for_function("() => document.querySelector('video.video-frame__video').readyState >= 1")
+        frame.hover()
+        full = frame.get_by_role("button", name="Full screen")
+        expect(full).to_be_visible()
+        # The browser's own full screen of the video element.
+        video.evaluate("v => { window.__fs = []; v.requestFullscreen = () => { window.__fs.push('element'); return Promise.resolve(); }; }")
+        full.click()
+        self.assertEqual(page.evaluate("window.__fs"), ["element"])
+        # iPhone's WebKit has no element full screen, only the video's own player: the same button reaches it.
+        video.evaluate("""v => { window.__fs = []; v.requestFullscreen = undefined; v.webkitRequestFullscreen = undefined; v.webkitEnterFullscreen = () => window.__fs.push('webkit'); }""")
+        full.click()
+        self.assertEqual(page.evaluate("window.__fs"), ["webkit"])
+
+    def test_download_is_in_the_messages_menu_not_on_the_frame(self) -> None:
+        page = self.page()
+        menu = self.menu(page, "webm")
+        items = [text.strip() for text in menu.get_by_role("menuitem").all_inner_texts()]
+        self.assertIn("Download", items)
+        self.assertLess(items.index("Copy link"), items.index("Download"))
+        with page.expect_download() as download:
+            menu.get_by_role("menuitem", name="Download").click()
+        self.assertEqual(download.value.suggested_filename, "Garden walk.webm")
+        self.assertEqual(Path(download.value.path()).read_bytes(), WEBM)
+
+    def test_a_video_the_browser_cannot_play_says_so_on_its_frame_and_keeps_download_in_the_menu(self) -> None:
         page = self.page()
         # No browser has a decoder for this codec's name; the container itself is a MOV by its bytes (the server accepted it as one).
-        self.row(page, "odd", "Odd codec.mov").get_by_role("button", name="Play Odd codec.mov").click()
-        viewer = page.get_by_role("dialog")
-        expect(viewer.get_by_text("This browser can't play this video.")).to_be_visible()
-        download = viewer.locator(".file-viewer__state").get_by_role("link", name="Download")
-        expect(download).to_have_attribute("href", f"/api/v1/files/{self.ids['odd:file']}")
-        expect(download).to_have_attribute("download", "Odd codec.mov")
-        expect(viewer.get_by_role("alert")).to_have_count(0)
-        # Readable on the viewer's black: the viewer's own light text, not the grey of a light sheet.
-        light = viewer.get_by_text("This browser can't play this video.").evaluate(
-            "p => getComputedStyle(p).color.match(/[\\d.]+/g).slice(0, 3).map(Number).every(c => c > 200)")
-        self.assertTrue(light, "the message is light on the black stage")
-        self.shot(page, "video-unsupported-1440")
+        frame = self.frame(page, "odd")
+        frame.get_by_role("button", name="Play Odd codec.mov").click()
+        expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        expect(frame.get_by_role("alert")).to_have_count(0)
+        expect(frame.locator("a, button")).to_have_count(0)
+        self.shot(page, "video-unplayable-1440")
+        menu = self.menu(page, "odd")
         # The download itself is the whole file, as sent.
-        self.assertEqual(page.request.get(f"/api/v1/files/{self.ids['odd:file']}").body(), ODD_CODEC)
-        page.keyboard.press("Escape")
-        expect(viewer).to_have_count(0)
+        with page.expect_download() as download:
+            menu.get_by_role("menuitem", name="Download").click()
+        self.assertEqual(download.value.suggested_filename, "Odd codec.mov")
+        self.assertEqual(Path(download.value.path()).read_bytes(), ODD_CODEC)
+
+    def test_a_video_being_prepared_or_failed_says_so_and_does_not_play(self) -> None:
+        page = self.page(states={self.ids["webm:file"]: "preparing", self.ids["mov:file"]: "failed", self.ids["mp4:file"]: "ready"})
+        preparing = self.frame(page, "webm")
+        expect(preparing).to_have_attribute("data-video-state", "preparing")
+        expect(preparing.get_by_text("Preparing the video…")).to_be_visible()
+        expect(preparing.locator("button, video")).to_have_count(0)  # no play while it is being prepared
+        expect(preparing.locator("img.video-frame__poster")).to_be_visible()  # the sender's poster stays
+        failed = self.frame(page, "mov")
+        expect(failed).to_have_attribute("data-video-state", "failed")
+        expect(failed.get_by_text("This video can't be played here.")).to_be_visible()
+        expect(failed.locator("button, video, a")).to_have_count(0)
+        ready = self.frame(page, "mp4")
+        expect(ready.get_by_role("button", name="Play Greenhouse tour.mp4")).to_be_visible()
+        self.shot(page, "video-states-1440")
+        # A failed video still downloads: from the message's ⋯ menu.
+        with page.expect_download() as download:
+            self.menu(page, "mov").get_by_role("menuitem", name="Download").click()
+        self.assertEqual(download.value.suggested_filename, "Compost heap.mov")
 
     def test_an_mp4_and_a_mov_play_where_the_browser_has_the_codec_and_say_so_where_it_does_not(self) -> None:
         page = self.page()
         for key, name in (("mp4", "Greenhouse tour.mp4"), ("mov", "Compost heap.mov")):
             with self.subTest(file=name):
-                self.row(page, key, name).get_by_role("button", name=f"Play {name}").click()
-                viewer = page.get_by_role("dialog")
+                frame = self.frame(page, key)
+                frame.get_by_role("button", name=f"Play {name}").click()
                 if self.plays["mp4"]:
-                    page.wait_for_function("() => { const v = document.querySelector('video.file-viewer__video'); return v && (v.readyState >= 1 || v.error); }")
-                    self.assertAlmostEqual(viewer.locator("video").evaluate("v => v.duration"), 2.0, delta=0.3)
+                    page.wait_for_function("(id) => { const v = document.querySelector(`#message-${id} video`); return v && (v.readyState >= 1 || v.error); }", arg=self.ids[key])
+                    self.assertAlmostEqual(frame.locator("video").evaluate("v => v.duration"), 2.0, delta=0.3)
                 else:
-                    expect(viewer.get_by_text("This browser can't play this video.")).to_be_visible()
-                page.keyboard.press("Escape")
-                expect(viewer).to_have_count(0)
+                    expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
 
     def test_the_composer_draws_a_poster_sends_a_video_over_five_mib_and_refuses_one_over_the_cap(self) -> None:
         page = self.page("ada")
@@ -261,7 +371,7 @@ class VideoPlayback(unittest.TestCase):
         expect(message.get_by_role("button", name="Play Long walk.webm")).to_be_visible()
         # Chromium draws the first frame of the clip. Playwright's Linux WebKit (GStreamer) paints a canvas of a video black; Flux then keeps
         # the page icon rather than a black poster, so a poster there is either absent or a real frame (Safari itself is not under test).
-        poster = message.locator(".file-row__poster img[src^='blob:']")
+        poster = message.locator("img.video-frame__poster[src^='blob:']")
         if UI_BROWSER == "webkit":
             page.wait_for_timeout(4000)
         if self.plays["webm"] and (UI_BROWSER == "chromium" or poster.count()):
@@ -277,32 +387,35 @@ class VideoPlayback(unittest.TestCase):
             }""")
             self.assertGreater(brightness, 40, f"the poster drawn in {UI_BROWSER} shows the video's first frame (mean brightness {brightness:.1f})")
 
-    def test_the_phone_draws_the_same_row_and_a_viewer_that_fills_the_screen(self) -> None:
-        page = self.page(phone=True)
-        row = self.row(page, "webm", "Garden walk.webm")
-        row.scroll_into_view_if_needed()
-        box = row.bounding_box()
-        self.assertGreaterEqual(box["height"], 55.9, "the row keeps its 56 px")
-        self.assertLessEqual(box["x"] + box["width"], PHONE["width"] + 0.5, "the row fits the phone")
-        expect(row.locator(".file-row__poster")).to_be_visible()
-        self.shot(page, "video-row-390")
-        row.get_by_role("button", name="Play Garden walk.webm").click()
-        viewer = page.get_by_role("dialog")
-        expect(viewer).to_be_visible()
-        close = viewer.get_by_role("button", name="Close preview").bounding_box()
-        self.assertGreaterEqual(min(close["width"], close["height"]), 43.999, "the touch minimum")
-        stage = viewer.locator(".photo-viewer__stage").bounding_box()
-        self.assertLessEqual(stage["width"], PHONE["width"] + 0.5)
-        if self.plays["webm"]:
-            video = viewer.locator("video.file-viewer__video")
-            expect(video).to_be_visible()
-            page.wait_for_function("() => document.querySelector('video.file-viewer__video').readyState >= 1")
-            inside = video.bounding_box()
-            self.assertLessEqual(inside["width"], stage["width"] + 0.5)
-            self.assertLessEqual(inside["height"], stage["height"] + 0.5)
-            self.assertTrue(video.evaluate("v => v.hasAttribute('controls') && v.hasAttribute('playsinline')"))
-        self.shot(page, "video-viewer-390")
-
+    def test_the_phone_draws_the_frame_at_the_bubbles_width_and_plays_it_in_place(self) -> None:
+        for dark in (False, True):
+            with self.subTest(dark=dark):
+                page = self.page(phone=True, dark=dark)
+                frame = self.frame(page, "webm")
+                frame.scroll_into_view_if_needed()
+                box = frame.bounding_box()
+                bubble = page.locator(f"#message-{self.ids['webm']} .message-bubble").bounding_box()
+                self.assertLessEqual(box["x"] + box["width"], PHONE["width"] + 0.5, "the frame fits the phone")
+                self.assertGreaterEqual(box["width"], bubble["width"] - 28, "it fills the bubble")
+                self.assertGreater(box["height"], 150, "a large frame, not a 56 px row")
+                expect(frame.locator("img.video-frame__poster")).to_be_visible()
+                expect(frame.locator(".video-frame__time")).to_have_text("0:02")
+                self.shot(page, f"video-frame-390-{'dark' if dark else 'light'}")
+                if not self.plays["webm"]:
+                    continue
+                frame.get_by_role("button", name="Play Garden walk.webm").click()
+                expect(page.get_by_role("dialog")).to_have_count(0)
+                video = frame.locator("video.video-frame__video")
+                expect(video).to_be_visible()
+                page.wait_for_function("() => document.querySelector('video.video-frame__video').readyState >= 1")
+                inside, now = video.bounding_box(), frame.bounding_box()
+                self.assertLessEqual(inside["width"], now["width"] + 0.5)
+                self.assertLessEqual(inside["height"], now["height"] + 0.5)
+                self.assertTrue(video.evaluate("v => v.hasAttribute('controls') && v.hasAttribute('playsinline')"))
+                # The full-screen button is on the frame without a hover and is a touch target.
+                full = frame.get_by_role("button", name="Full screen").bounding_box()
+                self.assertGreaterEqual(min(full["width"], full["height"]), 43.999, "the touch minimum")
+                self.shot(page, f"video-frame-playing-390-{'dark' if dark else 'light'}")
 
 if __name__ == "__main__":
     unittest.main()

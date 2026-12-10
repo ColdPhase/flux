@@ -35,6 +35,7 @@
       "classes": [
         "sset-row",
         "file-row__open",
+        "video-frame__open",
         "sset-card",
         "spset__keys",
         "ov-row",

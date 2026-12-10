@@ -322,3 +322,26 @@ a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 
 /* Its states ("This browser can't play this video.") sit on that black, in the viewer's own light text, not the light sheet's grey. */
 .file-viewer__sheet--video .file-viewer__state { color: inherit; }
 .file-viewer__video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+/* A video in a message (C-61, #1761, docs/design/final/video.md): a large frame in the bubble, 360 px wide at most and the bubble's width on a phone, in the
+   video's own shape (3:4 to 2:1). The poster, the play glyph and the time sit on it; pressing it plays in place on the same box, letterboxed on black. */
+.video-frame { position: relative; width: 360px; max-width: 100%; border-radius: var(--r); overflow: hidden; background: var(--sub); color: #fff; }
+.video-frame__open { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.video-frame__open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.video-frame__poster { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.video-frame__name { position: absolute; left: 12px; right: 12px; top: 10px; color: var(--t2); font-size: var(--fs-sm); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video-frame__play { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; transition: var(--tr); }
+.video-frame__play svg { margin-left: 2px; }
+@media (hover: hover) { .video-frame__open:hover .video-frame__play { background: rgba(0, 0, 0, .72); } }
+.video-frame__time { position: absolute; left: 8px; bottom: 8px; padding: 2px 7px; border-radius: var(--r-sm); background: rgba(0, 0, 0, .55); color: #fff; font-family: var(--mono); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.video-frame__video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* The frame's own full-screen button: over the picture's corner, shown on hover or focus on a computer and always on a phone. */
+.video-frame__full { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; }
+@media (pointer: coarse) { .video-frame__full { width: 44px; height: 44px; top: 4px; right: 4px; } }
+@media (hover: hover) and (pointer: fine) { .video-frame__full { opacity: 0; } .video-frame:hover .video-frame__full, .video-frame__full:focus-visible { opacity: 1; } }
+@media (hover: hover) { .video-frame__full:hover { background: rgba(0, 0, 0, .72); color: #fff; } }
+/* Being prepared or not playable: the poster dimmed and one calm line on it. */
+.video-frame[data-video-state="preparing"] .video-frame__poster, .video-frame[data-video-state="failed"] .video-frame__poster { filter: brightness(.55); }
+.video-frame__note { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font-size: var(--fs-sm); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.video-frame:not(:has(.video-frame__poster)) .video-frame__note { top: 50%; bottom: auto; transform: translateY(-50%); color: var(--t2); text-align: center; text-shadow: none; }
+.video-frame__lost { margin: 0; color: var(--t2); font-size: var(--fs-sm); }
