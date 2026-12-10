@@ -1,5 +1,5 @@
 import { AI_PROVIDERS, PERSONAL_RUN_LIMITS, type AiWireFormat } from '@flux/contracts';
-import { validModelId, type PersonalComputeRequest } from '@flux/core';
+import { HANDWRITING_LIMITS, validModelId, type PersonalComputeRequest } from '@flux/core';
 
 /** Turns a connection's `keyRef` into its key, or null when it cannot be used (#124 custody). */
 export type PersonalKeyResolver = (keyRef: string) => Promise<string | null>;
@@ -54,6 +54,14 @@ export function checkRequestLimits(request: PersonalComputeRequest, wire: AiWire
   if (request.maxTokens > PERSONAL_RUN_LIMITS.maxOutputTokens || request.maxTokens < 1) throw new Error('max_tokens exceeds the O-008 limit');
   if (request.effort !== PERSONAL_RUN_LIMITS.effort) throw new Error('Only low effort is allowed');
   checkTools(request);
+  // The request's own picture (C-91, #1580): the one request that reads a picture OCR could not, alone: no tools, no turns, one picture of a type
+  // a browser shows, within the bytes a provider accepts.
+  if (request.images?.length) {
+    if (request.tools?.length || request.turns?.length || request.webSearch) throw new Error('A picture goes alone');
+    if (request.images.length > HANDWRITING_LIMITS.pictures) throw new Error('Too many pictures');
+    for (const image of request.images)
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(image.mimeType) || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data) || image.data.length > Math.ceil(HANDWRITING_LIMITS.pictureBytes / 3) * 4) throw new Error('The picture is outside the allowed bounds');
+  }
   // The provider's own web search (#954) goes only to a provider that has one: with the Flux tools (Anthropic, OpenAI), or alone as
   // `flux_web_search`'s one search request (#1441), whose number of searches is bounded.
   if (request.webSearch && !AI_PROVIDERS[request.connection.provider].searchesWeb) throw new Error('Web search is not offered on this request');

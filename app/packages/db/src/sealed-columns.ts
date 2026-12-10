@@ -31,6 +31,9 @@ const ai = [
   // them only for a file of a plain space (`fileTextRows.claim` and `store` skip `workspace_sealed`), so a sealed workspace has none. The table
   // has no workspace path of its own (it is keyed by file), so it carries no `sealed_workspace_no_ai` trigger.
   'file_page_pictures',
+  // C-91 (0123, #1580): what each picture a model read for search cost on a key (the key, the model, a time and an amount); never a picture, its words or a
+  // file. Written only for a file of a plain space whose AI is on, and counted in the key's daily budget like `api_key_checks`.
+  'handwriting_reads',
 ] as const;
 const account = [
   'auth_accounts', 'auth_email_claims', 'auth_identity_audit', 'auth_idp_standing', 'auth_link_intents', 'auth_logout_tokens',
@@ -56,6 +59,9 @@ const system = [
   // C-84 (#1586): the company's languages (language codes, who last changed them, the state of the index and the OCR packs): one row for the whole Flux
   // and the downloaded packs' states; no text of any person or space, and no workspace.
   'company_languages', 'ocr_language_packs',
+  // C-91 (#1580): which of the owner's keys reads pictures OCR could not (one row for the whole Flux: a key's id, who chose it, what the worker can do and the last
+  // problem): no text of any person or space, and no workspace. An encrypted company's files are never read this way (the file reader skips `workspace_sealed`).
+  'company_handwriting',
 ] as const;
 const refused = [
   'github_bindings', 'github_deliveries', 'github_processing', 'github_rule_defaults', 'github_task_links',
@@ -203,6 +209,8 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   sketch_links: { created_by_user_id: 'a user id' },
   project_files: { uploader_id: 'a user id', state: 'an enum', video_container: 'an enum (mp4, webm or mov): recorded only for a plain space, like the numbers read from the bytes',
     ocr_state: 'an enum (text or none, C-70): set only by the worker, which never reads a file of an encrypted space',
+    handwriting_state: 'an enum (text or none, C-91): set only by the worker, which never sends a file of an encrypted space to a model',
+    handwriting_model: 'the name of the model that wrote a picture\'s text down (C-91): set with handwriting_state, never for an encrypted space',
     ocr_languages: 'language codes (C-84) OCR read the file with: set only by the worker, which never reads a file of an encrypted space' },
   doc_live_presence: { actor_id: 'a principal id', session_id: 'a session id', cursor: 'Yjs relative positions in a 5–30 s lease, no text' },
   doc_live_replicas: { owner_kind: 'an enum', actor_id: 'a principal id' },
