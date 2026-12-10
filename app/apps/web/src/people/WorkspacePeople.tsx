@@ -18,8 +18,9 @@ import { SpaceFace } from '../ui/SpaceFace';
 import { isEncryptionEvent, type EncryptedWorkspace } from '../encryption/api';
 import { EncryptionSection } from '../encryption/EncryptionSection';
 import { listCompanyEncryptedSpaces } from '../encryption/api';
-import { ROLE_HINT, ROLE_LABEL, addMember, attemptKeys, changeRole, createInvite, firstName, getWorkspace, grantPerson, isManagerRole, joinNames, listRemovedPeople, restorePerson, listInvites, listMembers, makeResetLink, problemText, removeMember, renameCompany,
-  keepPlaces, peopleOrder, revokeInvite } from './api';
+import { ROLE_HINT_KEY, ROLE_LABEL_KEY, addMember, attemptKeys, changeRole, createInvite, firstName, getWorkspace, grantPerson, isManagerRole, joinNames, listRemovedPeople, restorePerson, listInvites, listMembers, makeResetLink, problemText, removeMember, renameCompany,
+  keepPlaces, peopleOrder, rankWord, revokeInvite } from './api';
+import { Rich, formatDate, useT, type T } from '../i18n';
 import { DeleteSpaceDialog, type DeletableSpace } from './DeleteSpace';
 import { CompanyLanguagesSection } from './CompanyLanguages';
 import { CompanyHandwritingSection } from './CompanyHandwriting';
@@ -34,7 +35,6 @@ import { focusOnOpen, writeNow } from '../ui/focusField';
 const ROLES: WorkspaceRole[] = ['owner', 'admin', 'member', 'guest'];
 /** Roles the caller may hand out: only an owner grants or changes the owner role (#29). */
 const assignable = (mine: WorkspaceRole) => ROLES.filter((role) => role !== 'owner' || mine === 'owner');
-const article = (value: WorkspaceRole) => (value === 'admin' || value === 'owner' ? 'an' : 'a');
 
 type Roster = { workspace: EncryptedWorkspace; members: WorkspaceMember[] | null };
 /** An owner or admin who reads the company's people (and so may make and list its links). */
@@ -59,11 +59,13 @@ async function fetchRoster(workspaceId: string, signal: AbortSignal): Promise<Ro
  * Being in the company opens Everyone; other spaces show only to the people added to them (#44).
  */
 export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspaceId: string; onBack: () => void; page?: boolean }) {
+  const t = useT('people');
   const { me, workspace: company } = useShellData();
   const [roster, setRoster] = useState<Roster | null>(null);
   // The order the rows were drawn in: a row keeps its place while the page is open (personas-33: Admin chosen for someone moved their row
   // under the pointer). Someone who joins or is restored meanwhile takes their sorted place among them (round 15); the next visit sorts by role again.
   const [drawn, setDrawn] = useState<{ members: WorkspaceMember[] | null; order: string[] }>({ members: null, order: [] });
+  // The message key of why the roster could not be read (read where it is drawn, so a language change reaches it); '' while nothing failed.
   const [failed, setFailed] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [done, setDone] = useState('');
@@ -93,7 +95,7 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
     const waiting = whenPageLive(() => {
       fetchRoster(workspaceId, controller.signal).then((next) => { setRoster(next); setFailed(''); }, (error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return;
-        setFailed(error instanceof ApiError && error.status === 404 ? 'You’re no longer in the company.' : 'The people here couldn’t be loaded.');
+        setFailed(error instanceof ApiError && error.status === 404 ? 'people.members.failed.gone' : 'people.members.failed.load');
       });
     });
     return () => { waiting(); controller.abort(); };
@@ -164,8 +166,8 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
   if (!roster) {
     return (
       <div className={`details people${page ? ' people--page' : ''}`}>
-        {failed ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{failed}<Button variant="link" size="sm" onClick={load}>Try again</Button></p>
-          : <div className="people__loading"><Spinner label="Loading people" /></div>}
+        {failed ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{t(failed)}<Button variant="link" size="sm" onClick={load}>{t('people.members.tryAgain')}</Button></p>
+          : <div className="people__loading"><Spinner label={t('people.members.loading')} /></div>}
       </div>
     );
   }
@@ -174,7 +176,7 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
   const myRole = workspace.role ?? 'guest';
   const manager = isManagerRole(myRole);
   const owners = members?.filter((member) => member.role === 'owner').length ?? 0;
-  const ordered = members ? keepPlaces(drawn.order, [...members].sort(peopleOrder(me.user.id, (member: WorkspaceMember) => ROLE_LABEL[member.role]))) : null;
+  const ordered = members ? keepPlaces(drawn.order, [...members].sort(peopleOrder(me.user.id, (member: WorkspaceMember) => rankWord(member.role)))) : null;
   if (members && ordered && drawn.members !== members) setDrawn({ members, order: ordered.map((member) => member.userId) });
 
   const guests = ordered?.filter((member) => member.role === 'guest') ?? [];
@@ -187,20 +189,20 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
     // Home's "Invite people" (`?invite=1`) is done with once the form closes: the address no longer opens it (persona round 29).
     if (params.has('invite')) setParams((current) => { const next = new URLSearchParams(current); next.delete('invite'); return next; }, { replace: true });
   };
-  const onAdded = (member: WorkspaceMember) => changed(`${member.name} joined ${workspace.name} as ${ROLE_LABEL[member.role].toLowerCase()}.`, false);
+  const onAdded = (member: WorkspaceMember) => changed(t('people.members.joined', { name: member.name, company: workspace.name, role: member.role }), false);
   // #1438: the company's page has one invite form. An encrypted space's panel adds people of the company, never by a link (C-24), with the
   // same Add people as Space settings: the company's people ticked in one list (round 15, daily P2-2: it was an Email and Role form).
   const closeAdding = () => { setAdding(false); requestAnimationFrame(() => addRef.current?.focus()); };
   const addPerson = canAdd && members ? (page
     ? <InviteForm workspace={workspace} members={members} myRole={myRole} links={links} onAdded={onAdded} onClose={closeInvite} />
     : adding && company && company.id !== workspace.id ? <AddPeople workspace={workspace} members={members} companyId={company.id} companyName={company.name}
-      onAdded={(names) => { setAdding(false); changed(`${joinNames(names)} ${names.length === 1 ? 'is' : 'are'} now in ${workspace.name}.`, false); requestAnimationFrame(() => addRef.current?.focus()); }}
+      onAdded={(names) => { setAdding(false); changed(t('people.members.addedNow', { names: joinNames(names), count: names.length, company: workspace.name }), false); requestAnimationFrame(() => addRef.current?.focus()); }}
       onClose={closeAdding} /> : null) : null;
   return (
     <div className={`details people${page ? ' people--page' : ''}`}>
       {page ? (
         <>
-          <p className="details__lead">Everyone in {workspace.name} works in this one Flux. Only admins can change this page.</p>
+          <p className="details__lead">{t('people.members.page.lead', { company: workspace.name })}</p>
           <CompanyName workspace={workspace} manager={manager} startEditing={params.get('name') === '1'} onChanged={() => { load(); revalidator.revalidate(); }}
             onClosed={() => { if (params.has('name')) setParams((current) => { const next = new URLSearchParams(current); next.delete('name'); return next; }, { replace: true }); }} />
         </>
@@ -208,20 +210,20 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
 
       <section className="details__sec" aria-labelledby="people-here">
         <div className="access__head">
-          <h4 id="people-here" ref={rosterRef} tabIndex={-1}>{ordered ? (page ? <>People <span className="people__count">{ordered.length}</span></> : `In ${workspace.name} · ${ordered.length}`) : `You in ${workspace.name}`}</h4>
-          {page && canAdd ? <Button ref={inviteRef} variant="quiet" icon="plus" className="access__invite" aria-expanded={inviting} onClick={() => { if (inviting) { closeInvite(); return; } if (!window.matchMedia('(hover: none)').matches) awaitField(); setInviting(true); }}>Invite</Button> : null}
-          {!page && canAdd && company && company.id !== workspace.id ? <Button ref={addRef} variant="quiet" icon="plus" className="access__invite" aria-expanded={adding} onClick={() => { if (adding) { closeAdding(); return; } setDone(''); setAdding(true); }}>Add people</Button> : null}
+          <h4 id="people-here" ref={rosterRef} tabIndex={-1}>{ordered ? (page ? <>{t('people.members.heading.people')} <span className="people__count">{ordered.length}</span></> : t('people.members.heading.in', { name: workspace.name, count: ordered.length })) : t('people.members.heading.you', { name: workspace.name })}</h4>
+          {page && canAdd ? <Button ref={inviteRef} variant="quiet" icon="plus" className="access__invite" aria-expanded={inviting} onClick={() => { if (inviting) { closeInvite(); return; } if (!window.matchMedia('(hover: none)').matches) awaitField(); setInviting(true); }}>{t('people.members.invite')}</Button> : null}
+          {!page && canAdd && company && company.id !== workspace.id ? <Button ref={addRef} variant="quiet" icon="plus" className="access__invite" aria-expanded={adding} onClick={() => { if (adding) { closeAdding(); return; } setDone(''); setAdding(true); }}>{t('people.members.addPeople')}</Button> : null}
         </div>
         {(page && inviting) || (!page && adding) ? addPerson : null}
         {/* On the company's page the people are one card, as Settings draws its cards: the single sign-on line first, then each person. */}
         <div className={page ? 'sset-card people__card' : undefined}>
         {page && sso ? (
           <p className="people__sso" data-people-sso>
-            <Icon name="key" size={14} /><span><b>Everyone who signs in with {sso.label} joins automatically</b><span>Who can sign in is managed in your identity provider.</span></span>
+            <Icon name="key" size={14} /><span><b>{t('people.members.sso.title', { label: sso.label })}</b><span>{t('people.members.sso.hint')}</span></span>
           </p>
         ) : null}
         {ordered ? (
-          <ul className="people__list" ref={listRef} aria-label={`People in ${workspace.name}`}>
+          <ul className="people__list" ref={listRef} aria-label={t('people.members.list.label', { name: workspace.name })}>
             {ordered.map((member) => (
               <MemberRow key={member.userId} member={member} self={member.userId === me.user.id} workspace={workspace} myRole={myRole} page={page} column={ordered.length > 1}
                 editable={manager && (member.role !== 'owner' || myRole === 'owner')}
@@ -233,7 +235,7 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
           </ul>
         ) : (
           <ul className="people__list">
-            <li className="people__item"><div className="people__row"><Avatar name={me.user.name} id={me.user.id} size="md" tone="me" /><span className="people__who"><b>{youLabel(me.user.name, true)}</b><span>{me.user.email}</span></span><span className="people__role">{ROLE_LABEL[myRole]}</span></div></li>
+            <li className="people__item"><div className="people__row"><Avatar name={me.user.name} id={me.user.id} size="md" tone="me" /><span className="people__who"><b>{youLabel(me.user.name, true)}</b><span>{me.user.email}</span></span><span className="people__role">{t(ROLE_LABEL_KEY[myRole])}</span></div></li>
           </ul>
         )}
         </div>
@@ -241,18 +243,18 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
         {/* The company's page already says "Only admins can change this page" at its top: a member is told once. */}
         {!manager && !(page && members) ? (
           <p className="ov-note">{members
-            ? `Only owners and admins add people or change roles in ${workspace.name}.`
-            : `Guests see only the spaces they’re added to, not everyone in ${workspace.name}.`}</p>
+            ? t('people.members.note.managersOnly', { name: workspace.name })
+            : t('people.members.note.guestView', { name: workspace.name })}</p>
         ) : null}
         {page && members ? (
           <p className="ov-note people__guests"><Icon name="person" size={13} />
-            <span>{guests.length ? `Guests: ${guests.map((guest) => `${guest.name} (${guest.email})`).join(', ')}. ` : ''}Guests see only the spaces they’re added to and never have AI.</span></p>
+            <span>{t('people.members.guests', { has: guests.length ? 'yes' : 'no', list: guests.map((guest) => `${guest.name} (${guest.email})`).join(', ') })}</span></p>
         ) : null}
       </section>
 
       {page && canAdd ? <WaitingLinks workspace={workspace} myRole={myRole} links={links} /> : null}
       {page && manager ? <RemovedPeople workspaceId={workspace.id} myRole={myRole} reload={reload}
-        onRestored={(person, more) => changed(`${person.name} is back in ${workspace.name} as ${ROLE_LABEL[person.role]}, in ${spacesWord(person)}.`, !more, false, person.userId)} /> : null}
+        onRestored={(person, more) => changed(t('people.members.restored', { name: person.name, company: workspace.name, role: person.role, count: person.spaces + 1 }), !more, false, person.userId)} /> : null}
       {page && manager ? <CompanySpaces workspaceId={workspace.id} /> : null}
       {/* The company's languages (C-84): everyone but a guest reads them; the owner changes them. */}
       {page && members ? <CompanyLanguagesSection workspaceId={workspace.id} workspaceName={workspace.name} /> : null}
@@ -265,13 +267,10 @@ export function WorkspacePeople({ workspaceId, onBack, page = false }: { workspa
       {/* An encrypted space never has AI and says so in place; the company has no AI switch (F-037: AI is per space). */}
 
       <Leave workspace={workspace} soleOwner={myRole === 'owner' && owners <= 1} holder={manager} onLeft={onBack} meId={me.user.id} />
-      {page ? null : <p className="details__keys"><kbd>]</kbd> toggles this panel · <kbd>Esc</kbd> closes it</p>}
+      {page ? null : <p className="details__keys"><Rich area="people" k="people.members.keys" components={[<kbd />, <kbd />]} /></p>}
     </div>
   );
 }
-
-/** How many spaces, Everyone counted, as the sidebar counts them (personas-30): the server's `spaces` are those besides Everyone. */
-const spacesWord = (person: Pick<RemovedPerson, 'spaces'>) => (person.spaces + 1 === 1 ? '1 space' : `${person.spaces + 1} spaces`);
 
 /**
  * Who left or was removed: Restore brings them back as they were (founder decision, #1424 F, 2026-11-15): the role they had, the spaces they
@@ -279,6 +278,7 @@ const spacesWord = (person: Pick<RemovedPerson, 'spaces'>) => (person.spaces + 1
  * `more`: another Restore took the focus (the next one in the list), so the restored person's row does not.
  */
 function RemovedPeople({ workspaceId, myRole, reload, onRestored }: { workspaceId: string; myRole: WorkspaceRole; reload: number; onRestored: (person: RemovedPerson, more: boolean) => void }) {
+  const t = useT('people');
   const [people, setPeople] = useState<RemovedPerson[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
@@ -298,24 +298,24 @@ function RemovedPeople({ workspaceId, myRole, reload, onRestored }: { workspaceI
       setPeople((current) => current.filter((entry) => entry.userId !== person.userId));
       if (after) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-removed="${CSS.escape(after.userId)}"] button`)?.focus());
       onRestored(person, !!after);
-    } catch { toast({ message: `${person.name} couldn’t be restored. Try again.` }); }
+    } catch { toast({ message: t('people.members.removed.failed', { name: person.name }) }); }
     setBusy(null);
   };
   return (
     <section className="details__sec" aria-labelledby="people-removed">
-      <h4 id="people-removed">Removed <span className="people__count">{people.length}</span></h4>
-      <ul className="people__list sset-card" aria-label="People who were removed">
+      <h4 id="people-removed">{t('people.members.removed.title')} <span className="people__count">{people.length}</span></h4>
+      <ul className="people__list sset-card" aria-label={t('people.members.removed.list')}>
         {people.map((person) => (
           <li className="people__item" key={person.userId} data-removed={person.userId}><div className="people__row">
             <Avatar name={person.name} id={person.userId} size="md" />
-            <span className="people__who"><b>{person.name}</b><span>{[person.email, ROLE_LABEL[person.role], spacesWord(person)].filter(Boolean).join(' · ')}</span></span>
+            <span className="people__who"><b>{person.name}</b><span>{t('people.members.removed.meta', { has: person.email ? 'yes' : 'no', email: person.email, role: person.role, count: person.spaces + 1 })}</span></span>
             {person.role === 'owner' && myRole !== 'owner'
-              ? <span className="people__removed-note">An owner can restore them</span>
-              : <Button variant="quiet" size="sm" className="access__invite" busy={busy === person.userId} onClick={() => void restore(person)}>Restore</Button>}
+              ? <span className="people__removed-note">{t('people.members.removed.ownerOnly')}</span>
+              : <Button variant="quiet" size="sm" className="access__invite" busy={busy === person.userId} onClick={() => void restore(person)}>{t('people.members.removed.restore')}</Button>}
           </div></li>
         ))}
       </ul>
-      <p className="ov-note">Restore brings someone back with the role, spaces and direct messages they had.</p>
+      <p className="ov-note">{t('people.members.removed.note')}</p>
     </section>
   );
 }
@@ -326,6 +326,7 @@ function RemovedPeople({ workspaceId, myRole, reload, onRestored }: { workspaceI
  * has one here, since it has no settings for them.
  */
 function CompanySpaces({ workspaceId }: { workspaceId: string }) {
+  const t = useT('people');
   const { me, reachableSpaces, projects } = useShellData();
   const revalidator = useRevalidator();
   const [busy, setBusy] = useState<string | null>(null);
@@ -350,13 +351,13 @@ function CompanySpaces({ workspaceId }: { workspaceId: string }) {
     try {
       await grantPerson(spaceId, me.user.id, 'manager', crypto.randomUUID());
       revalidator.revalidate();
-    } catch { toast({ message: `You couldn’t be added to ${spaceName}. Try again.` }); }
+    } catch { toast({ message: t('people.members.spaces.addFailed', { name: spaceName }) }); }
     setBusy(null);
   };
   return (
     <section className="details__sec" aria-labelledby="company-spaces">
-      <h4 id="company-spaces">Spaces <span className="people__count">{spaces.length + encryptedSpaces.length}</span></h4>
-      <ul className="people__list sset-card" aria-label="Every space in the company">
+      <h4 id="company-spaces">{t('people.members.spaces.title')} <span className="people__count">{spaces.length + encryptedSpaces.length}</span></h4>
+      <ul className="people__list sset-card" aria-label={t('people.members.spaces.list')}>
         {spaces.map((space) => (
           <li className="people__item" key={space.id}>
             {/* A space is its tile wherever it is named (F-040): the letter, emoji or picture of the sidebar's row. A space the reader is in is
@@ -366,7 +367,7 @@ function CompanySpaces({ workspaceId }: { workspaceId: string }) {
               <div className="people__row">
                 <span className="side__pj" style={{ width: 20, height: 20 }} aria-hidden="true"><SpaceFace name={space.name} icon={space.icon} size={20} /></span>
                 <span className="people__who"><b>{space.name}</b></span>
-                <Button variant="quiet" size="sm" className="access__invite" busy={busy === space.id} aria-label={`Add me to ${space.name}`} onClick={() => void join(space.id, space.name)}>Add me</Button>
+                <Button variant="quiet" size="sm" className="access__invite" busy={busy === space.id} aria-label={t('people.members.spaces.addMeTo', { name: space.name })} onClick={() => void join(space.id, space.name)}>{t('people.members.spaces.addMe')}</Button>
               </div>
             ) : (
               <Link className="people__row people__row--link" to={`/projects/${space.id}`}>
@@ -383,7 +384,7 @@ function CompanySpaces({ workspaceId }: { workspaceId: string }) {
             <li className="people__item" key={entry.id} data-encrypted-space={entry.id}>
               <Link className="people__row people__row--link" to={project ? `/projects/${project.id}` : `/spaces/${entry.id}`}>
                 <span className="side__pj side__pj--lock" style={{ width: 20, height: 20 }} aria-hidden="true"><Icon name="lock" size={12} /></span>
-                <span className="people__who"><b>{entry.name}</b><span>Encrypted · you’re in it</span></span>
+                <span className="people__who"><b>{entry.name}</b><span>{t('people.members.spaces.encryptedMine')}</span></span>
                 <Icon name="chevron-right" size={14} className="people__go" />
               </Link>
             </li>
@@ -392,12 +393,12 @@ function CompanySpaces({ workspaceId }: { workspaceId: string }) {
         {sealed.map((entry) => (
           <li className="people__item" key={entry.id} data-encrypted-space={entry.id}><div className="people__row">
             <span className="side__pj side__pj--lock" style={{ width: 20, height: 20 }} aria-hidden="true"><Icon name="lock" size={12} /></span>
-            <span className="people__who"><b>{entry.name}</b><span>Encrypted · made {madeOn.format(new Date(entry.createdAt))} · you can delete it, not open it</span></span>
-            <Button variant="quiet" size="sm" className="access__invite" aria-label={`Delete ${entry.name}`} onClick={() => setDeleting({ id: entry.id, name: entry.name, encrypted: true })}>Delete…</Button>
+            <span className="people__who"><b>{entry.name}</b><span>{t('people.members.spaces.encryptedSealed', { date: formatDate(new Date(entry.createdAt), MADE_ON) })}</span></span>
+            <Button variant="quiet" size="sm" className="access__invite" aria-label={t('people.members.spaces.deleteName', { name: entry.name })} onClick={() => setDeleting({ id: entry.id, name: entry.name, encrypted: true })}>{t('people.members.spaces.delete')}</Button>
           </div></li>
         ))}
       </ul>
-      <DeleteSpaceDialog space={deleting} onClose={() => setDeleting(null)} onDeleted={(_id, name) => { setDeleting(null); toast({ message: `${name} was deleted.` }); revalidator.revalidate(); }} />
+      <DeleteSpaceDialog space={deleting} onClose={() => setDeleting(null)} onDeleted={(_id, name) => { setDeleting(null); toast({ message: t('people.members.spaces.deleted', { name }) }); revalidator.revalidate(); }} />
     </section>
   );
 }
@@ -405,6 +406,7 @@ function CompanySpaces({ workspaceId }: { workspaceId: string }) {
 /** The company's name (Settings › Company): shown on the sign-in page and in emails; owners and admins change it in place. */
 /** `onClosed`: the field closed (saved or cancelled), so an address that opened it (`?name=1`) no longer says so (personas-30). */
 function CompanyName({ workspace, manager, startEditing = false, onChanged, onClosed }: { workspace: Workspace; manager: boolean; startEditing?: boolean; onChanged: () => void; onClosed?: () => void }) {
+  const t = useT('people');
   const [editing, setEditing] = useState(() => startEditing && manager);
   const [value, setValue] = useState(workspace.name);
   const [busy, setBusy] = useState(false);
@@ -419,7 +421,7 @@ function CompanyName({ workspace, manager, startEditing = false, onChanged, onCl
   async function save(event: FormEvent) {
     event.preventDefault();
     const next = value.trim();
-    if (!next) { setProblem('Give the company a name.'); return; }
+    if (!next) { setProblem(t('people.members.name.empty')); return; }
     if (busy) return;
     if (next === workspace.name) { close(); return; }
     setBusy(true); setProblem('');
@@ -434,21 +436,21 @@ function CompanyName({ workspace, manager, startEditing = false, onChanged, onCl
   }
   return (
     <section className="details__sec" aria-labelledby="company-name">
-      <h4 id="company-name">Name</h4>
+      <h4 id="company-name">{t('people.members.name.title')}</h4>
       {editing ? (
-        <form className="people__add sset-card people__nameform" onSubmit={(event) => void save(event)} noValidate aria-label="Change the company name"
+        <form className="people__add sset-card people__nameform" onSubmit={(event) => void save(event)} noValidate aria-label={t('people.members.name.form')}
           onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
-          <Input ref={fieldRef} id="company-name-input" label="Company name" value={value} maxLength={200} autoFocus={writeNow} onChange={(event) => { setValue(event.target.value); setProblem(''); }}
-            error={problem || undefined} hint="Shown on the sign-in page and in emails." />
+          <Input ref={fieldRef} id="company-name-input" label={t('people.members.name.field')} value={value} maxLength={200} autoFocus={writeNow} onChange={(event) => { setValue(event.target.value); setProblem(''); }}
+            error={problem || undefined} hint={t('people.members.name.hint')} />
           <div className="details__actions">
-            <Button type="submit" variant="primary" busy={busy}>Save name</Button>
-            <Button variant="secondary" onClick={close}>Cancel</Button>
+            <Button type="submit" variant="primary" busy={busy}>{t('people.members.name.save')}</Button>
+            <Button variant="secondary" onClick={close}>{t('people.members.cancel')}</Button>
           </div>
         </form>
       ) : (
         <div className="sset-card"><div className="people__row people__name">
-          <span className="people__who"><b>{workspace.name}</b><span>Shown on the sign-in page and in emails.</span></span>
-          {manager ? <Button ref={changeRef} variant="quiet" size="sm" className="people__change" onClick={() => { setValue(workspace.name); setEditing(true); }}>Change<span className="ui-vh"> the company name</span></Button> : null}
+          <span className="people__who"><b>{workspace.name}</b><span>{t('people.members.name.hint')}</span></span>
+          {manager ? <Button ref={changeRef} variant="quiet" size="sm" className="people__change" onClick={() => { setValue(workspace.name); setEditing(true); }}><Rich area="people" k="people.members.name.change" components={[<span className="ui-vh" />]} /></Button> : null}
         </div></div>
       )}
     </section>
@@ -462,6 +464,7 @@ function CompanyName({ workspace, manager, startEditing = false, onChanged, onCl
 function AddPeople({ workspace, members, companyId, companyName, onAdded, onClose }: {
   workspace: Workspace; members: WorkspaceMember[]; companyId: string; companyName: string; onAdded: (names: string[]) => void; onClose: () => void;
 }) {
+  const t = useT('people');
   const [company, setCompany] = useState<WorkspaceMember[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -499,18 +502,18 @@ function AddPeople({ workspace, members, companyId, companyName, onAdded, onClos
     }
   }
   return (
-    <div className="spset__add people__addpeople" role="group" aria-label="Add people" ref={root}
+    <div className="spset__add people__addpeople" role="group" aria-label={t('people.members.addPeople')} ref={root}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
       {company ? <PeoplePicker listOnly candidates={candidates} value={chosen} onChange={setChosen} disabled={busy} companyName={companyName}
-        none={company.length > 1 ? `Everyone in ${companyName} is already in ${workspace.name}.` : undefined} />
-        : <p className="pick__none" role="status">Loading people…</p>}
+        none={company.length > 1 ? t('people.members.add.none', { company: companyName, name: workspace.name }) : undefined} />
+        : <p className="pick__none" role="status">{t('people.members.add.loading')}</p>}
       {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
       {/* No dead control: Add and Cancel while someone is ticked, otherwise one Close, as Space settings' (#1424). */}
       <div className="newspace__foot">
         {chosen.length ? <>
-          <Button variant="primary" busy={busy} onClick={() => void add()}>{`Add ${chosen.length === 1 ? '1 person' : `${chosen.length} people`}`}</Button>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-        </> : <Button variant="secondary" onClick={onClose}>Close</Button>}
+          <Button variant="primary" busy={busy} onClick={() => void add()}>{t('people.members.add.button', { count: chosen.length })}</Button>
+          <Button variant="secondary" onClick={onClose}>{t('people.members.cancel')}</Button>
+        </> : <Button variant="secondary" onClick={onClose}>{t('people.members.close')}</Button>}
       </div>
     </div>
   );
@@ -522,6 +525,7 @@ function MemberRow({ member, self, workspace, myRole, page, column = false, edit
   column?: boolean;
   editing: boolean; onEdit: (open: boolean) => void; onChanged: (message: string, holderLeft?: boolean, editorClosed?: boolean) => void;
 }) {
+  const t = useT('people');
   const editId = useId();
   const removeRef = useRef<HTMLButtonElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
@@ -557,11 +561,11 @@ function MemberRow({ member, self, workspace, myRole, page, column = false, edit
       // gives the role back, and with it what the change took away (a guest's space admin roles come back with the role). Your own role
       // and an encrypted company's key change keep their line: after them you may not be able to change roles back.
       if (self || confirmed) {
-        onChanged(self ? `You’re now ${article(next)} ${ROLE_LABEL[next].toLowerCase()} of ${workspace.name}.` : `${member.name} is now ${article(next)} ${ROLE_LABEL[next].toLowerCase()}.`,
+        onChanged(self ? t('people.members.role.nowSelf', { role: next, company: workspace.name }) : t('people.members.role.nowOther', { name: member.name, role: next }),
           confirmed, false);
       } else {
         onChanged('', false, false);
-        toast({ message: `${first} is ${article(next)} ${ROLE_LABEL[next].toLowerCase()} now`, tone: 'success', action: { label: 'Undo', key: 'Z', onClick: () => {
+        toast({ message: t('people.members.role.nowToast', { name: first, role: next }), tone: 'success', action: { label: t('people.members.undo'), key: 'Z', onClick: () => {
           void changeRole(workspace.id, member.userId, was, crypto.randomUUID()).then(() => onChanged('', false, false), (error: unknown) => {
             toast({ message: problemText(error, { workspace: workspace.name, who: member.name }), tone: 'danger' });
             onChanged('', false, false);
@@ -571,7 +575,7 @@ function MemberRow({ member, self, workspace, myRole, page, column = false, edit
       requestAnimationFrame(() => { const now = document.activeElement; if (!now || now === document.body) roleRef.current?.focus({ preventScroll: true }); });
     } catch (error) {
       setDemoteTo(null);
-      setProblem(problemText(error, { workspace: workspace.name, who: self ? 'You' : member.name }));
+      setProblem(problemText(error, { workspace: workspace.name, who: member.name, self }));
       requestAnimationFrame(() => roleRef.current?.focus());
     } finally { setBusy(false); }
   }
@@ -592,7 +596,7 @@ function MemberRow({ member, self, workspace, myRole, page, column = false, edit
     setBusy(true); setProblem('');
     try {
       await removeMember(workspace.id, member.userId);
-      onChanged(`${member.name} is no longer in ${workspace.name}.`, holder);
+      onChanged(t('people.members.remove.done', { name: member.name, company: workspace.name }), holder);
     } catch (error) {
       setProblem(problemText(error, { workspace: workspace.name, who: member.name }));
       setBusy(false);
@@ -602,54 +606,54 @@ function MemberRow({ member, self, workspace, myRole, page, column = false, edit
     <li className={`people__item${editing || open ? ' is-editing' : ''}`} data-row-key={member.userId} data-person={member.userId}>
       <div className="people__row">
         <Avatar name={member.name} id={member.userId} size="md" tone={self ? 'me' : 'neutral'} />
-        <span className="people__who"><b>{member.name}{self ? <span className="people__you"> (you)</span> : null}</b><PersonLine email={member.email} lastActiveAt={self ? undefined : member.lastActiveAt} /></span>
+        <span className="people__who"><b>{member.name}{self ? <span className="people__you"> {t('people.members.you')}</span> : null}</b><PersonLine email={member.email} lastActiveAt={self ? undefined : member.lastActiveAt} /></span>
         {/* On the company's page the role is the control: "Admin ▾" is the menu of roles, and choosing one changes it (#1424). */}
         {inline && editable ? (
           <span className="people__rolecell">
-            <Select ref={roleRef} className="people__rolesel" aria-label={self ? 'Your role' : `Role of ${member.name}`} value={demoteTo ?? member.role} disabled={busy}
+            <Select ref={roleRef} className="people__rolesel" aria-label={self ? t('people.members.role.yours') : t('people.members.role.of', { name: member.name })} value={demoteTo ?? member.role} disabled={busy}
               onChange={(next) => pickRole(next as WorkspaceRole)}>
-              {roles.map((option) => <Option key={option} value={option}>{ROLE_LABEL[option]}</Option>)}
+              {roles.map((option) => <Option key={option} value={option}>{t(ROLE_LABEL_KEY[option])}</Option>)}
             </Select>
           </span>
-        ) : <span className="people__role">{ROLE_LABEL[member.role]}</span>}
+        ) : <span className="people__role">{t(ROLE_LABEL_KEY[member.role])}</span>}
         {inline && (resettable || removable) ? (
           <span className="people__acts">
             {/* While Remove asks on the row, its Remove / Keep take the column alone (round 14: beside Reset link they pushed the role 55 px left). */}
-            {resettable && !(open === 'remove' && !holder) ? <Button ref={resetRef} variant="quiet" size="sm" className="people__act" aria-expanded={open === 'reset'} aria-label={`Reset link for ${member.name}`}
-              onClick={() => toggle('reset')}>Reset link</Button> : null}
+            {resettable && !(open === 'remove' && !holder) ? <Button ref={resetRef} variant="quiet" size="sm" className="people__act" aria-expanded={open === 'reset'} aria-label={t('people.members.reset.for', { name: member.name })}
+              onClick={() => toggle('reset')}>{t('people.members.reset.button')}</Button> : null}
             {removable ? (open === 'remove' && !holder ? (
-              <span className="people__confirmrow" role="group" aria-label={`Remove ${member.name}`} ref={confirmRef}
+              <span className="people__confirmrow" role="group" aria-label={t('people.members.remove.person', { name: member.name })} ref={confirmRef}
                 onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); shut(removeRef); } }}>
-                <Button variant="danger" size="sm" busy={busy} onClick={() => void remove()}>Remove</Button>
-                <Button variant="secondary" size="sm" onClick={() => shut(removeRef)}>Keep</Button>
+                <Button variant="danger" size="sm" busy={busy} onClick={() => void remove()}>{t('people.members.remove.button')}</Button>
+                <Button variant="secondary" size="sm" onClick={() => shut(removeRef)}>{t('people.members.keep')}</Button>
               </span>
-            ) : <Button ref={removeRef} variant="quiet" size="sm" className="people__act" aria-expanded={open === 'remove'} aria-label={`Remove ${member.name} from ${workspace.name}`}
-              onClick={() => toggle('remove')}>Remove</Button>) : null}
+            ) : <Button ref={removeRef} variant="quiet" size="sm" className="people__act" aria-expanded={open === 'remove'} aria-label={t('people.members.remove.from', { name: member.name, company: workspace.name })}
+              onClick={() => toggle('remove')}>{t('people.members.remove.button')}</Button>) : null}
           </span>
         ) : inline && column ? <span className="people__acts" aria-hidden="true" /> : null}
       </div>
       {/* F-030 (#655): an owner or admin of an encrypted company who stops being one changes its key, which is said before it happens. */}
       {demoteTo ? (
-        <div className="details__confirm people__confirm" role="group" aria-label={`Make ${first} ${article(demoteTo)} ${ROLE_LABEL[demoteTo].toLowerCase()}`} data-rotation-confirm="demote"
+        <div className="details__confirm people__confirm" role="group" aria-label={t('people.members.demote.label', { name: first, role: demoteTo })} data-rotation-confirm="demote"
           onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); keepRole(); } }}>
-          <p><b>Make {first} {article(demoteTo)} {ROLE_LABEL[demoteTo].toLowerCase()}?</b></p>
-          <p>{rotationText(workspace, first)}</p>
+          <p><b>{t('people.members.demote.title', { name: first, role: demoteTo })}</b></p>
+          <p>{rotationText(t, workspace, first)}</p>
           <div className="details__actions">
-            <Button variant="primary" busy={busy} onClick={() => void applyRole(demoteTo)}>Make {first} {article(demoteTo)} {ROLE_LABEL[demoteTo].toLowerCase()}</Button>
-            <Button ref={keepRoleRef} variant="secondary" onClick={keepRole}>Keep {first} {article(member.role)} {ROLE_LABEL[member.role].toLowerCase()}</Button>
+            <Button variant="primary" busy={busy} onClick={() => void applyRole(demoteTo)}>{t('people.members.demote.label', { name: first, role: demoteTo })}</Button>
+            <Button ref={keepRoleRef} variant="secondary" onClick={keepRole}>{t('people.members.demote.keep', { name: first, role: member.role })}</Button>
           </div>
         </div>
       ) : null}
-      {open === 'remove' && !holder ? <p className="people__removing" role="status">{removalWords(first, workspace.name)}</p> : null}
+      {open === 'remove' && !holder ? <p className="people__removing" role="status">{t('people.members.removal', { name: first, company: workspace.name })}</p> : null}
       {/* F-030 (#655): removing an owner or admin of an encrypted workspace changes its key, which is said before it happens. */}
       {open === 'remove' && holder ? (
-        <div className="details__confirm people__confirm" role="group" aria-label={`Remove ${member.name}`} data-rotation-confirm="remove" ref={confirmRef}
+        <div className="details__confirm people__confirm" role="group" aria-label={t('people.members.remove.person', { name: member.name })} data-rotation-confirm="remove" ref={confirmRef}
           onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); shut(removeRef); } }}>
-          <p><b>Remove {first} from {workspace.name}?</b></p>
-          <p>{rotationText(workspace, first)}</p>
+          <p><b>{t('people.members.remove.title', { name: first, company: workspace.name })}</b></p>
+          <p>{rotationText(t, workspace, first)}</p>
           <div className="details__actions">
-            <Button variant="danger" busy={busy} onClick={() => void remove()}>Remove {first}</Button>
-            <Button variant="secondary" onClick={() => shut(removeRef)}>Keep {first}</Button>
+            <Button variant="danger" busy={busy} onClick={() => void remove()}>{t('people.members.remove.person', { name: first })}</Button>
+            <Button variant="secondary" onClick={() => shut(removeRef)}>{t('people.members.keepPerson', { name: first })}</Button>
           </div>
         </div>
       ) : null}
@@ -663,21 +667,18 @@ function MemberRow({ member, self, workspace, myRole, page, column = false, edit
   );
 }
 
-/**
- * What Remove does, in plain words for that person (personas-33/34): what they lose, what stays, and that Restore undoes it all. Their tasks
- * keep them as owner, marked "(removed)", until someone gives them to another person.
- */
-const removalWords = (first: string, company: string) =>
-  `${first} loses access to ${company} and its spaces at once. Tasks given to ${first} stay; you can give them to someone else. Restore brings everything back.`;
-
 /** What removing or demoting an owner or admin of an encrypted workspace does to its key (F-030, #655). */
-const rotationText = (workspace: Workspace, first: string) => `${workspace.name} gets a new key, and everything in it is encrypted again in the background. When that finishes, ${first}’s unlock password opens nothing made from then on. The recovery code stops working, and an owner makes a new one. A copy ${first} may already have, such as an old backup, still opens with their old password.`;
+const rotationText = (t: T, workspace: Workspace, first: string) => t('people.members.rotation', { company: workspace.name, name: first });
+
+/** The minutes a link made now lasts until `expiresAt` (at least one). */
+const minutesLeft = (expiresAt: string) => Math.max(1, Math.round((new Date(expiresAt).getTime() - Date.now()) / 60_000));
 
 /**
  * A one-time password reset link for this person (#1471), made and copied as a new invite link is: Flux sends it nowhere. It is shown
  * only here, once; making another stops the earlier one. What happened is said once, in the line under it, and Close puts it away (#1424).
  */
 function ResetLinkGroup({ id, member, workspace, onClose }: { id: string; member: WorkspaceMember; workspace: EncryptedWorkspace; onClose: () => void }) {
+  const t = useT('people');
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -690,10 +691,9 @@ function ResetLinkGroup({ id, member, workspace, onClose }: { id: string; member
     try {
       const made = await makeResetLink(member.userId);
       setLink(made.link);
-      const minutes = Math.max(1, Math.round((new Date(made.expiresAt).getTime() - Date.now()) / 60_000));
-      const lasts = minutes >= 60 ? `${Math.round(minutes / 60)} hour${Math.round(minutes / 60) === 1 ? '' : 's'}` : `${minutes} minutes`;
-      setStatus(await copyText(made.link) ? `Reset link made and copied: paste it into your message to ${first}. It works once, for ${lasts}.`
-        : `Reset link made. Copy it and paste it into your message to ${first}. It works once, for ${lasts}.`);
+      const minutes = minutesLeft(made.expiresAt);
+      const lasts = minutes >= 60 ? { unit: 'hours', count: Math.round(minutes / 60) } : { unit: 'minutes', count: minutes };
+      setStatus(await copyText(made.link) ? t('people.members.reset.madeCopied', { name: first, ...lasts }) : t('people.members.reset.made', { name: first, ...lasts }));
       requestAnimationFrame(() => linkRef.current?.select());
     } catch (error) {
       setProblem(problemText(error, { workspace: workspace.name, who: member.name }));
@@ -701,20 +701,20 @@ function ResetLinkGroup({ id, member, workspace, onClose }: { id: string; member
   }
   return (
     <div className="people__field people__reset" role="group" aria-labelledby={`${id}-reset`}>
-      <label id={`${id}-reset`}>Password</label>
-      <p className="people__hint">Make a one-time link that lets {first} choose a new password.</p>
+      <label id={`${id}-reset`}>{t('people.members.reset.title')}</label>
+      <p className="people__hint">{t('people.members.reset.hint', { name: first })}</p>
       {link ? (
         <div className="people__link">
-          <Input ref={linkRef} id={`${id}-reset-link`} label={`Reset link for ${member.name}`} readOnly value={link}
+          <Input ref={linkRef} id={`${id}-reset-link`} label={t('people.members.reset.for', { name: member.name })} readOnly value={link}
             onFocus={(event) => event.currentTarget.select()} />
           <div className="details__actions">
-            <Button variant="secondary" onClick={() => void copyText(link).then((copied) => setStatus(copied ? 'Link copied.' : 'Copying isn’t allowed here. Select the link and copy it.'))}><Icon name="copy" size={14} />Copy link</Button>
-            <Button variant="quiet" onClick={onClose}>Close</Button>
+            <Button variant="secondary" onClick={() => void copyText(link).then((copied) => setStatus(copied ? t('people.members.link.copied') : t('people.members.link.blocked')))}><Icon name="copy" size={14} />{t('people.members.link.copy')}</Button>
+            <Button variant="quiet" onClick={onClose}>{t('people.members.close')}</Button>
           </div>
         </div>
       ) : <div className="details__actions">
-        <Button variant="secondary" busy={busy} onClick={() => void make()}><Icon name="link" size={14} />Make reset link</Button>
-        <Button variant="quiet" onClick={onClose}>Cancel</Button>
+        <Button variant="secondary" busy={busy} onClick={() => void make()}><Icon name="link" size={14} />{t('people.members.reset.make')}</Button>
+        <Button variant="quiet" onClick={onClose}>{t('people.members.cancel')}</Button>
       </div>}
       {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
       <p className="people__invite-status" role="status">{status ? <><Icon name="check" size={13} />{status}</> : null}</p>
@@ -722,9 +722,9 @@ function ResetLinkGroup({ id, member, workspace, onClose }: { id: string; member
   );
 }
 
-const expiryLabel: Record<InviteExpiryDays, string> = { 1: '1 day', 7: '7 days', 30: '30 days' };
-const until = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
-const madeOn = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// How a day is written in a link's line and in an encrypted space's, by the language in use (`formatDate`).
+const UNTIL = { day: 'numeric', month: 'short' } as const;
+const MADE_ON = { day: 'numeric', month: 'short', year: 'numeric' } as const;
 const inviteRoles = (mine: WorkspaceRole): InviteRole[] => (mine === 'owner' ? ['admin', 'member', 'guest'] : ['member', 'guest']);
 
 async function copyText(text: string): Promise<boolean> {
@@ -771,11 +771,7 @@ function useInviteLinks(workspaceId: string, enabled: boolean, seen: number, onJ
  * The sentence under a new link: what happened and what to do, said once (#1424, persona B-4), in the same words as Add people's "Someone new?"
  * with how long it works (personas-28): "It works once, for 7 days".
  */
-const madeSentence = (copied: boolean, days: number) => {
-  const lasts = `${days} ${days === 1 ? 'day' : 'days'}`;
-  return copied ? `Invite link created and copied. It works once, for ${lasts}: paste it into your message to them.`
-    : `Invite link created. Copy it and paste it into your message to them. It works once, for ${lasts}.`;
-};
+const madeSentence = (t: T, copied: boolean, days: number) => t(copied ? 'people.members.invite.madeCopied' : 'people.members.invite.made', { count: days });
 
 /**
  * One invite form (F-035, #763 PE-2; founder decision 2026-11-13, #1438): an optional email and "Create invite link"; the role and how long
@@ -785,6 +781,7 @@ const madeSentence = (copied: boolean, days: number) => {
  */
 function InviteForm({ workspace, members, myRole, links, onAdded, onClose }: { workspace: Workspace; members: WorkspaceMember[]; myRole: WorkspaceRole;
   links: InviteLinks; onAdded: (member: WorkspaceMember) => void; onClose: () => void }) {
+  const t = useT('people');
   const [role, setRole] = useState<InviteRole>('member');
   const [email, setEmail] = useState('');
   const [days, setDays] = useState<InviteExpiryDays>(INVITE_DEFAULT_EXPIRY_DAYS);
@@ -811,7 +808,7 @@ function InviteForm({ workspace, members, myRole, links, onAdded, onClose }: { w
     links.setFresh(invite);
     links.setInvites((list) => [invite, ...(list ?? []).filter((item) => item.id !== invite.id)]);
     setEmail('');
-    const said = madeSentence(await copyText(invite.link), days);
+    const said = madeSentence(t, await copyText(invite.link), days);
     // The link is in its row of the list under the people, with its sentence under it: the whole row comes into view (round 15, new P3-i: the
     // field stood on the pane's bottom edge and the sentence below the fold), and the link is selected. The row is drawn with its sentence
     // first (`flushSync`): a frame could come before React drew it, and the row came into view without the sentence's two lines.
@@ -825,9 +822,9 @@ function InviteForm({ workspace, members, myRole, links, onAdded, onClose }: { w
     event.preventDefault();
     if (busy) return;
     const address = email.trim().toLowerCase();
-    if (address && !/^[^\s@]+@[^\s@]+$/.test(address)) { setProblem('Enter an email address, or leave it empty for anyone with the link.'); emailRef.current?.focus(); return; }
+    if (address && !/^[^\s@]+@[^\s@]+$/.test(address)) { setProblem(t('people.members.invite.noEmail')); emailRef.current?.focus(); return; }
     const known = address ? members.find((member) => member.email.toLowerCase() === address) : undefined;
-    if (known) { setProblem(`${known.name} is already in ${workspace.name}.`); emailRef.current?.focus(); return; }
+    if (known) { setProblem(t('people.members.invite.known', { name: known.name, company: workspace.name })); emailRef.current?.focus(); return; }
     setBusy(true); setProblem(''); links.setStatus('');
     try {
       if (address) {
@@ -851,38 +848,38 @@ function InviteForm({ workspace, members, myRole, links, onAdded, onClose }: { w
 
   return (
     <section className="details__sec people__invite" aria-labelledby="people-invite">
-      <h4 id="people-invite">Invite people</h4>
+      <h4 id="people-invite">{t('people.members.invitePeople')}</h4>
       {/* Esc in its fields closes the form and gives focus back to Invite (F-026 §4). The form is a card of its own, 16 px above the people's
           card (round 14: its Create invite link and Close touched the people's card). */}
-      <form className="people__add sset-card people__inviteform" onSubmit={(event) => void submit(event)} noValidate aria-label="Invite people"
+      <form className="people__add sset-card people__inviteform" onSubmit={(event) => void submit(event)} noValidate aria-label={t('people.members.invitePeople')}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
-        <Input ref={emailRef} id="people-invite-email" label="Email (optional)" type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder="name@example.com" value={email}
+        <Input ref={emailRef} id="people-invite-email" label={t('people.members.invite.emailLabel')} type="email" inputMode="email" autoComplete="off" spellCheck={false} placeholder={t('people.members.invite.emailExample')} value={email}
           onChange={(event) => { setEmail(event.target.value); if (problem) setProblem(''); }}
-          hint="Empty: anyone who opens the link first can join." />
+          hint={t('people.members.invite.emailHint')} />
         <Button variant="quiet" size="sm" className="people__more" aria-expanded={more} aria-controls={more ? moreId : undefined} onClick={() => setMore((open) => !open)}>
-          More<Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} />
+          {t('people.members.invite.more')}<Icon name={more ? 'chevron-up' : 'chevron-down'} size={14} />
         </Button>
         {more ? (
           <div id={moreId} className="people__more-fields">
             <div className="people__field">
-              <label htmlFor={roleId}>Joins as</label>
+              <label htmlFor={roleId}>{t('people.members.invite.joinsAs')}</label>
               <Select id={roleId} value={role} onChange={(next) => setRole(next as InviteRole)} aria-describedby={`${roleId}-hint`}>
-                {inviteRoles(myRole).map((option) => <Option key={option} value={option}>{ROLE_LABEL[option]}</Option>)}
+                {inviteRoles(myRole).map((option) => <Option key={option} value={option}>{t(ROLE_LABEL_KEY[option])}</Option>)}
               </Select>
-              <p className="people__hint" id={`${roleId}-hint`}>{ROLE_HINT[role]}</p>
+              <p className="people__hint" id={`${roleId}-hint`}>{t(ROLE_HINT_KEY[role])}</p>
             </div>
             <div className="people__field">
-              <label htmlFor={daysId}>Works for</label>
+              <label htmlFor={daysId}>{t('people.members.invite.worksFor')}</label>
               <Select id={daysId} value={String(days)} onChange={(next) => setDays(Number(next) as InviteExpiryDays)}>
-                {([1, 7, 30] as const).map((option) => <Option key={option} value={String(option)}>{expiryLabel[option]}</Option>)}
+                {([1, 7, 30] as const).map((option) => <Option key={option} value={String(option)}>{t('people.members.invite.days', { count: option })}</Option>)}
               </Select>
             </div>
           </div>
         ) : null}
         {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
         <div className="details__actions">
-          <Button type="submit" variant="primary" busy={busy}><Icon name="link" size={14} />Create invite link</Button>
-          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button type="submit" variant="primary" busy={busy}><Icon name="link" size={14} />{t('people.members.invite.create')}</Button>
+          <Button variant="secondary" onClick={onClose}>{t('people.members.close')}</Button>
         </div>
       </form>
     </section>
@@ -894,13 +891,14 @@ function InviteForm({ workspace, members, myRole, links, onAdded, onClose }: { w
  * Copy link and Revoke. The link just made shows once, in its own row, with the one sentence about it.
  */
 function WaitingLinks({ workspace, myRole, links }: { workspace: Workspace; myRole: WorkspaceRole; links: InviteLinks }) {
+  const t = useT('people');
   const { invites, setInvites, fresh, setFresh, status, about, setStatus, linkRef } = links;
   const meId = useShellData().me.user.id;
   const [problem, setProblem] = useState('');
 
   async function copy(invite: WorkspaceInvite) {
     const copied = await copyText(invite.link);
-    setStatus(copied ? 'Link copied.' : 'Copying isn’t allowed here. Select the link and copy it.', invite.id);
+    setStatus(copied ? t('people.members.link.copied') : t('people.members.link.blocked'), invite.id);
     // Where the browser refuses, the link is shown in its row to be selected by hand.
     if (!copied) setFresh(invite);
   }
@@ -909,7 +907,7 @@ function WaitingLinks({ workspace, myRole, links }: { workspace: Workspace; myRo
     setProblem(''); setStatus('');
     try {
       await revokeInvite(workspace.id, invite.id);
-      setStatus('Invite link revoked. It no longer works.');
+      setStatus(t('people.members.invite.revoked'));
     } catch (error) {
       setProblem(problemText(error, { workspace: workspace.name }));
     }
@@ -917,7 +915,6 @@ function WaitingLinks({ workspace, myRole, links }: { workspace: Workspace; myRo
     setInvites((list) => (list ?? []).filter((item) => item.id !== invite.id));
   }
 
-  const where = (invite: WorkspaceInvite) => (invite.space ? ` · ${invite.space.name}` : '');
   const statusLine = <p className="people__invite-status" role="status">{status && about === null ? <><Icon name="check" size={13} />{status}</> : null}</p>;
   // With nothing waiting, only what just happened stays (the last link revoked).
   if (!invites?.length) return <div className="people__waiting-none">{statusLine}{problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}</div>;
@@ -925,7 +922,7 @@ function WaitingLinks({ workspace, myRole, links }: { workspace: Workspace; myRo
     <section className="details__sec" aria-labelledby="people-invites-pending">
       {/* The same list as Space settings' (round 14): the link just made is shown once, in its own row, whose Copy link is the only one (#1424). */}
       <InviteLinkList headingId="people-invites-pending" links={invites} shown={(invite) => fresh?.id === invite.id} linkId={() => 'people-invite-link'} linkRef={linkRef}
-        meta={(invite) => `${ROLE_LABEL[invite.role]}${where(invite)} · until ${until.format(new Date(invite.expiresAt))} · by ${youLabel(invite.createdBy.name, invite.createdBy.id === meId)}`}
+        meta={(invite) => t('people.members.invite.meta', { role: invite.role, has: invite.space ? 'yes' : 'no', space: invite.space?.name ?? '', date: formatDate(new Date(invite.expiresAt), UNTIL), by: youLabel(invite.createdBy.name, invite.createdBy.id === meId) })}
         canRevoke={(invite) => invite.role !== 'admin' || myRole === 'owner'} onCopy={(invite) => void copy(invite)} onRevoke={(invite) => void revoke(invite)}
         note={about && status ? { about, line: <p className="people__invite-status" role="status"><Icon name="check" size={13} />{status}</p> } : null} />
       {statusLine}
@@ -936,6 +933,7 @@ function WaitingLinks({ workspace, myRole, links }: { workspace: Workspace; myRo
 
 /** Leaving ends access at once, so it asks first; the last owner is told what to do instead. */
 function Leave({ workspace, soleOwner, holder, onLeft, meId }: { workspace: EncryptedWorkspace; soleOwner: boolean; holder: boolean; onLeft: () => void; meId: string }) {
+  const t = useT('people');
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const toast = useToast();
@@ -949,26 +947,26 @@ function Leave({ workspace, soleOwner, holder, onLeft, meId }: { workspace: Encr
       onLeft();
       navigate('/', { replace: true });
       revalidator.revalidate();
-      toast({ message: `You left ${workspace.name}.` });
+      toast({ message: t('people.members.leave.done', { name: workspace.name }) });
     } catch (error) {
-      setProblem(problemText(error, { workspace: workspace.name, who: 'You' }));
+      setProblem(problemText(error, { workspace: workspace.name, self: true }));
       setBusy(false);
     }
   }
   return (
-    <section className="details__sec" aria-label={`Leave ${workspace.name}`}>
-      {soleOwner ? <p className="ov-note">You’re the only owner of {workspace.name}. To leave, make someone else an owner first.</p>
+    <section className="details__sec" aria-label={t('people.members.leave.title', { name: workspace.name })}>
+      {soleOwner ? <p className="ov-note">{t('people.members.leave.only', { name: workspace.name })}</p>
         : confirm ? (
-          <div role="group" aria-label={`Leave ${workspace.name}`} className="details__confirm">
-            <p>You lose access to {workspace.name} and its spaces at once. Someone has to add you again to come back.</p>
+          <div role="group" aria-label={t('people.members.leave.title', { name: workspace.name })} className="details__confirm">
+            <p>{t('people.members.leave.warn', { name: workspace.name })}</p>
             {/* F-030 (#655): an owner or admin who leaves an encrypted space changes its key. */}
-            {holder && workspace.encryption ? <p data-rotation-confirm="leave">{workspace.name} gets a new key when you leave. Your unlock password stops opening anything made after that.</p> : null}
+            {holder && workspace.encryption ? <p data-rotation-confirm="leave">{t('people.members.leave.key', { name: workspace.name })}</p> : null}
             <div className="details__actions">
-              <Button variant="danger" busy={busy} onClick={() => void leave()}>Leave</Button>
-              <Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button>
+              <Button variant="danger" busy={busy} onClick={() => void leave()}>{t('people.members.leave.button')}</Button>
+              <Button variant="secondary" onClick={() => setConfirm(false)}>{t('people.members.cancel')}</Button>
             </div>
           </div>
-        ) : <Button variant="quiet" className="details__leave" onClick={() => setConfirm(true)}>Leave {workspace.name}</Button>}
+        ) : <Button variant="quiet" className="details__leave" onClick={() => setConfirm(true)}>{t('people.members.leave.title', { name: workspace.name })}</Button>}
       {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
     </section>
   );
