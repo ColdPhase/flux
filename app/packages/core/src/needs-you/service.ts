@@ -4,6 +4,7 @@ import {
   decisionAppPath,
   type AssistantChange,
   MAX_SNOOZE_DAYS,
+  REMINDER_LATER_HOURS,
   oneLinePreviewText,
   ownerList,
   type NeedsYouAsideEntry,
@@ -280,6 +281,21 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
         ...(call ? { call } : {}), ...(answer ? { answer: true } : {}), ...(answer && youAsked.has(note.id) ? { asked: excerpt(youAsked.get(note.id)!, 240) } : {}), ...(about ? { about } : {}),
       });
     }
+    // A person's own reminder on a task, when it came due (#1697, C-94): from its notification while it is unread (opening the task reads it) and the person
+    // still reads the task, which is shown as it is now ("Reminder · Doing · overdue since Fri 4 Dec"), finished or not. Done puts the item away and changes nothing.
+    for (const note of inbox.items) {
+      if (note.reason !== 'reminder' || !unread(note) || note.createdAt.getTime() < since) continue;
+      const workId = /open=work:([0-9a-f-]{36})/i.exec(note.url ?? '')?.[1]?.toLowerCase();
+      const task = workId ? await work(workId) : null;
+      if (!task || !projects.has(task.projectId) || task.creationRevertedAt) continue;
+      if (!projectNames.has(task.projectId)) for (const [id, name] of await ports.access.projectNames([task.projectId])) projectNames.set(id, name);
+      items.push({
+        key: `note:${note.id}`, kind: 'reminder', title: `#${task.number} ${excerpt(task.title, 120)}`, detail: '',
+        project: { id: task.projectId, name: projectNames.get(task.projectId) ?? 'Space' }, from: null,
+        at: iso(note.createdAt), url: `/projects/${task.projectId}/tasks?open=work:${task.id}`, decision: null, blocked: null, reason: null, snoozeTask: null,
+        reminder: { workId: task.id, number: task.number, status: task.status, dueOn: task.dueOn },
+      });
+    }
     // A task someone else or an agent gave you (#1424 C), from the newest notification that gave it, while it is unread (opening the task
     // reads it) and the task is still yours, not started, not finished and not undone. A blocked one is its Blocked item.
     const givenSeen = new Set<string>();
@@ -473,6 +489,12 @@ export function createNeedsYou(ports: NeedsYouPorts, now: () => Date = () => new
         }
       }
       else if (command.action === 'decline') value = { state: 'declined', until: null, untilWorkId: null };
+      else if (command.action === 'remind_later') {
+        // The reminder comes again three hours ahead and this item is put away; the task is not changed (#1697).
+        if (item.kind !== 'reminder' || !item.reminder || !ports.tasks) throw new InvalidInputError('Only a reminder can be set again', 'NEEDS_YOU_NOT_A_REMINDER');
+        await ports.tasks.remind(principal, item.reminder.workId, new Date(now().getTime() + REMINDER_LATER_HOURS * 3_600_000));
+        value = { state: 'done', until: null, untilWorkId: null };
+      }
       else if (typeof extra.untilWorkId === 'string') {
         if (!UUID.test(extra.untilWorkId) || item.snoozeTask?.id !== extra.untilWorkId) throw new InvalidInputError('This item has no such task to wait for', 'NEEDS_YOU_TASK_UNKNOWN');
         value = { state: 'snoozed', until: null, untilWorkId: extra.untilWorkId };

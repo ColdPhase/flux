@@ -94,7 +94,7 @@ const isVersionConflict = (error: unknown) => error instanceof DomainError && er
 const OBJECT: Record<string, AssistantObjectType> = {
   'work.create': 'work', 'work.update': 'work', 'decision.propose': 'decision', 'doc.create': 'doc',
   // C-89: an item of a task's checklist is a change of that task; a label has no object type of its own, so its line stands with no object.
-  'work.checklist.add': 'work', 'work.checklist.tick': 'work', 'label.create': 'work',
+  'work.checklist.add': 'work', 'work.checklist.tick': 'work', 'label.create': 'work', 'work.reminder.set': 'work',
   'doc.update': 'doc', 'doc.delete': 'doc', 'doc.move': 'doc',
   'conversation.create': 'message', 'conversation.reply': 'message', 'doc.comment.reply': 'message', 'cowork.unit.create': 'work', 'cowork.unit.transfer': 'work', 'work.creation.revert': 'work', 'answer.picture.attach': 'picture',
   // #1437: a file on the run's answer, its own object type (migration 0077).
@@ -228,6 +228,12 @@ async function describe(tx: Transaction, operation: string, objectId: string | n
       const makers = taskMakers(work);
       const mine = makers.some(ours);
       return { ...base, title: `#${work.number} ${work.title}`.slice(0, 200), mine, maker: mine ? null : makers.map(otherPerson).find(Boolean) ?? null, undo: null };
+    }
+    // A reminder (C-94): the owner's own, on a task they can read; it changes nothing of the task and is never another person's, so it waits only under Ask me first.
+    case 'work.reminder.set': {
+      const work = objectId ? await rows.work(objectId) : null;
+      if (!work) return { ...base, mine: false };
+      return { ...base, title: `#${work.number} ${work.title}`.slice(0, 200), mine: true, maker: null, undo: null };
     }
     // A label for the space (C-89): nobody's thing, so it waits only under Ask me first. People rename and delete it.
     case 'label.create':

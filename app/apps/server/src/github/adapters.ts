@@ -1,6 +1,6 @@
 import { artifactUseRows, githubRows, prepareCanonicalArtifactTasks, TaskUseRefusal, type TaskUseFence, accessReader, type Database, type Transaction } from '@flux/db';
 import {
-  directPrerequisiteIds, enforce, evaluateProject, GITHUB_RULE_AUTOMATION, githubRuleUseCases, githubUseCases, resumeWaiting, ServiceUnavailableError, sortedIds,
+  directPrerequisiteIds, enforce, evaluateProject, GITHUB_RULE_AUTOMATION, githubRuleUseCases, githubUseCases, repeatAfter, resumeWaiting, ServiceUnavailableError, sortedIds,
   unmetPrerequisites, type GithubPorts, type GithubProvider, type GithubTasks, type GithubTaskState, type GithubUnitOfWork, type WorkRecord,
 } from '@flux/core';
 import { workRepository } from '../work/adapters.js';
@@ -44,6 +44,8 @@ function githubTasks(tx: Transaction, events: TransactionEventSession, retained:
     async move(taskId, change, by) {
       const before = await work.findWork(taskId);
       const record = await work.updateWork(taskId, change, by, 'github_rule');
+      // A repeating task a rule finishes makes its next task, as when a person finishes it (#1698).
+      if (before) await repeatAfter({ work, events }, by, by, before, record);
       // A task the rule finishes lets the tasks that wait for it continue, as when a person finishes it (#868, #1055).
       if (record.status === 'done' && before && before.status !== 'done') {
         const waiters = await work.waiters({ kind: 'task', id: taskId });

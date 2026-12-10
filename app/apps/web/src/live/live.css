@@ -91,6 +91,9 @@
 .lv-face { position: relative; display: inline-grid; border-radius: 50%; transition: box-shadow var(--dur-in) var(--ease-out); box-shadow: 0 0 0 2px var(--sub); }
 .lv-face.is-speaking { box-shadow: 0 0 0 2px var(--sub), 0 0 0 3.5px var(--t1); }
 .lv-face.is-weak .ui-avatar { opacity: .55; }
+/* The signal bars (C-88) are drawn in the badge's own colour; the badge where the muted microphone goes carries them. */
+.lv-face__weak { color: var(--t1); }
+.lv-signal { flex: none; display: block; }
 .lv-face__muted {
   position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 13px; height: 13px;
   border-radius: 50%; background: var(--sub); color: var(--t2); box-shadow: 0 0 0 1px var(--line2);

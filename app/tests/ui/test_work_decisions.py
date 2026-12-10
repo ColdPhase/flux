@@ -177,7 +177,7 @@ class WorkDecisionsJourney(unittest.TestCase):
         # Owners (#1669): the task from your own message is yours; add Kai, and the card shows you both; leave it, and it is Kai's.
         panel.get_by_role("button", name="Add an owner", exact=True).click()
         page.get_by_role("menuitem", name=re.compile(PARTNER["name"])).click()
-        expect(card.locator(".convo-notice__owner")).to_contain_text(re.compile(r"\(you\), Kai$"))
+        expect(card.locator(".convo-notice__owner")).to_contain_text(re.compile(r"\(you\) and Kai$"))
         panel.get_by_role("button", name=re.compile(r"^Remove .+ \(you\) as an owner$")).click()
         expect(card.locator(".convo-notice__owner")).to_contain_text("Kai Berg")
         stored = self.work(page)["work"]

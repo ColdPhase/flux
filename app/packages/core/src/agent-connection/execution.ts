@@ -84,6 +84,8 @@ const POSTCONDITIONS: Record<AgentExecutionCommand['operation'], readonly AgentP
   'work.checklist.add': ['work'], 'work.checklist.tick': ['work'],
   // A label is no object of the change log's postconditions; the change line alone names it.
   'label.create': [],
+  // A reminder is the owner's own and moves no version of the task: the change line alone names it.
+  'work.reminder.set': [],
   'doc.create': ['doc'], 'doc.update': ['doc'], 'doc.delete': ['doc_removed'], 'doc.move': ['doc'], 'conversation.create': ['message'], 'conversation.reply': ['message'], 'doc.comment.reply': ['comment_message'],
   'cowork.claim': ['cowork.claim_state'], 'cowork.renew': ['cowork.claim_state'], 'cowork.release': ['cowork.claim_state'],
   'cowork.unit.create': ['cowork.unit_state'],

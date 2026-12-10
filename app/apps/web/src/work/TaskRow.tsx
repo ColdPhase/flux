@@ -10,7 +10,7 @@ import { STATUS_LABEL, blockedLine, dueShort, isFinished, statusPhrase, taskNumb
 import { STATE_KEYS, nextStatus, type StateTarget } from './taskState';
 import { useShellPanel } from '../app/shellContext';
 import { NO_OWNER, OwnerFaces, ownerNames } from './owners';
-import { ChecklistCount, LabelPills, PriorityMark } from './taskMarks';
+import { ChecklistCount, LabelPills, PriorityMark, RepeatMark } from './taskMarks';
 
 // A task row as drawn (F-026 S-P-Tasks): the state glyph (one tap changes the state), the title, "#number" and
 // who or what it waits for, then the owner or a "Blocked" pill. Swipe left (touch or pen) reveals Done.
@@ -31,7 +31,6 @@ function meta(item: WorkRowProjection, meId: string, owners: AgentOwners, hue: (
       : named(owner, meId);
   const rest = [
     // Its due day in the card's words, "Due 21 Nov" (round 15 look-3 e: the List showed none).
-    item.dueOn ? dueShort(item.dueOn) : null,
     // What it waits for, in the words the board, the panel, Home and the Inbox use (personas-28).
     item.status === 'blocked' ? blockedLine(item, meId) : null,
     waiting ? `waits for ${waiting} ${waiting === 1 ? 'task' : 'tasks'}` : null,
@@ -46,6 +45,7 @@ function meta(item: WorkRowProjection, meId: string, owners: AgentOwners, hue: (
       <span className="ui-task-number">{taskNumber(item)}</span>
       {' · '}{who}
       <Morph value={item.status} changeKey={item.id} className="ws-task__word">{` · ${statusPhrase(item)}`}</Morph>
+      {item.dueOn ? <>{' · '}{dueShort(item.dueOn)}<RepeatMark repeat={item.repeat} /></> : null}
       {rest.map((part) => ` · ${part}`).join('')}
       {item.checklistCounts.total ? <>{' · '}<ChecklistCount counts={item.checklistCounts} /></> : null}
       {item.labels.length ? <>{' '}<LabelPills labels={item.labels} className="ws-item__lbls" /></> : null}

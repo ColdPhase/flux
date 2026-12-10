@@ -8,7 +8,7 @@ import { announceInboxChange } from '../notifications/api';
 import { listProjectPeople } from '../project/data';
 import { anchorLabel, anchorPath, sameContext, resolveFragment, type LiveAnchor, type Presentable, type ResolvedFragment } from './anchors';
 import {
-  discoverSessions, followInSession, getSession, joinSession, leaveSession, listPresentations, liveCapability, pendingInvitations,
+  discoverSessions, followInSession, getSession, joinSession, leaveSession, linkInSession, listPresentations, liveCapability, pendingInvitations,
   presentInSession, replyToInvitation, startSession, stopShowingInSession, type LiveCapability,
 } from './api';
 import type { CallAudio } from './call-audio';
@@ -419,6 +419,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       connectionRef.current = next;
       setConnection(next);
     }
+    // The call is told when your link turns weak, so the others see the signal bars (C-88).
+    next.reportLink = (weak) => (sessionRef.current ? linkInSession(sessionRef.current.id, weak) : Promise.reject(new Error('not in a call')));
     return next;
   }, []);
 

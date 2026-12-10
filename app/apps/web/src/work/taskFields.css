@@ -153,3 +153,31 @@ button.chk__text { cursor: text; }
 
 /* "+ Part of a task…" is a quiet line like "+ Add a subtask": its menu wraps the button, so the first-child optical alignment of the panel's quiet actions (ui.css) is repeated for it. */
 .wd .wd-actions > .wd-menu:first-child > .ui-btn--quiet:not(.ui-btn--sm, .ui-btn--lg, .ui-btn--block) { margin-inline-start: -14px; }
+
+/* ↻ after the due day (#1698, C-94). */
+.rpt-mark { display: inline-flex; align-items: center; flex: none; color: var(--t3); vertical-align: -2px; margin-left: 3px; }
+
+
+/* The Repeat section of the due day's picker (#1698, C-94). */
+.rpt { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.rpt__h { margin: 0 0 2px; padding: 0 4px; color: var(--t3); font-size: var(--fs-sm); font-weight: 500; }
+.rpt__opts { display: flex; flex-direction: column; }
+.rpt__opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: var(--r-sm); text-align: left; color: var(--t1); font: inherit; font-size: var(--fs-md); }
+.rpt__opt[data-on] { background: var(--hov); }
+@media (hover: hover) { .rpt__opt:hover { background: var(--hov); } }
+.rpt__opt:focus-visible, .rpt__unit:focus-visible, .rpt__day:focus-visible { outline: 2px solid var(--t1); outline-offset: -2px; }
+.rpt__custom { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.rpt__every { display: flex; align-items: center; gap: 8px; color: var(--t2); }
+.rpt__num { width: 4.5em; min-height: 32px; padding: 0 8px; border: 1px solid var(--line2); border-radius: var(--r-sm); background: var(--bg); color: var(--t1); font: inherit; }
+.rpt__units, .rpt__days { display: flex; flex-wrap: wrap; gap: 4px; }
+.rpt__unit, .rpt__day { min-height: 32px; min-width: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r-sm); color: var(--t1); font: inherit; font-size: var(--fs-sm); }
+.rpt__day { padding: 0; width: 32px; }
+.rpt__unit[data-on], .rpt__day[data-on] { background: var(--inv); border-color: var(--inv); color: var(--oninv); }
+.rpt__hint { color: var(--t3); }
+.rpt__acts { display: flex; gap: 4px; }
+.rpt__note { margin: 4px 4px 0; color: var(--t3); font-size: var(--fs-sm); line-height: 1.4; }
+@media (pointer: coarse) { .rpt__opt, .rpt__unit, .rpt__day, .rpt__num { min-height: 44px; } .rpt__day { width: 44px; } }
+
+/* The Remind me row's own date and time (#1697). */
+.wd-remind-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: -8px; }
+.wd-remind-note { flex-basis: 100%; }

@@ -127,6 +127,15 @@ export function liveUseCases(ports: LivePorts) {
       await ports.media.setFollowing(session.roomId, principal.id, presenterId);
     },
 
+    /** C-88 (#1700): the caller's link is weak (or no longer): the room's people see the signal bars on their face. Nothing is stored. */
+    async setLink(principal: Principal, sessionId: string, weak: boolean): Promise<void> {
+      human(principal);
+      const session = await current(principal, sessionId);
+      if (session.state !== 'available') return;
+      if (typeof weak !== 'boolean') throw new InvalidInputError('weak must be true or false');
+      await ports.media.setLink(session.roomId, principal.id, weak);
+    },
+
     async presentations(principal: Principal, sessionId: string, after: string | null = null, limit = 50) {
       human(principal);
       uuid(sessionId, 'sessionId');

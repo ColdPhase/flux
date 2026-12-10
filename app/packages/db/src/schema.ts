@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { customType, pgTable, text, timestamp, date, uuid, integer, smallint, jsonb, boolean, bigserial, bigint, index, uniqueIndex, primaryKey, foreignKey, unique, check, type AnyPgColumn, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
-import { AGENT_MAY_DO, AGENT_OPERATIONS, withoutInvisibleFormat, type AgentJsonValue, type AgentPostcondition, type CoWorkSourceRef } from '@flux/contracts';
+import { AGENT_MAY_DO, AGENT_OPERATIONS, withoutInvisibleFormat, type TaskRepeat, type AgentJsonValue, type AgentPostcondition, type CoWorkSourceRef } from '@flux/contracts';
 import { AI_PROVIDER_KINDS, ASSISTANT_RUN_END_REASONS, type AiProviderKind, type AiRate } from '@flux/contracts';
 
 /**
@@ -640,7 +640,7 @@ export const notifications = pgTable('notifications', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   // Migration 0015 (#116): why it exists, the event it came from, and whether the inbox lists it.
   // 0119 also allows 'security' (F-030): Inbox-only rows written by repositories/workspace-encryption.ts, never sent.
-  reason: text('reason').$type<'mention' | 'question' | 'reply' | 'dm' | 'assigned' | 'review' | 'invitation' | 'approval' | 'call' | 'message'>(),
+  reason: text('reason').$type<'mention' | 'question' | 'reply' | 'dm' | 'assigned' | 'review' | 'invitation' | 'approval' | 'call' | 'message' | 'reminder'>(),
   eventId: uuid('event_id'),
   inInbox: boolean('in_inbox').notNull().default(true),
   // Migration 0117 (F-029): came from AI work, set by whoever writes the row (no default: a writer that forgets it fails). While the workspace's AI is off it is hidden and never sent.
@@ -655,9 +655,26 @@ export const notifications = pgTable('notifications', {
   index('notifications_source_idx').on(table.sourceType, table.sourceId),
   // Migration 0094 (sweep-34 C1): the rows that can be items of the Inbox's "Needs you" queue, read however many others are newer.
   index('notifications_needs_idx').on(table.userId, table.createdAt.desc(), table.id.desc())
-    .where(sql`in_inbox AND reason IN ('mention', 'question', 'invitation', 'assigned')`),
+    .where(sql`in_inbox AND reason IN ('mention', 'question', 'invitation', 'assigned', 'reminder')`),
   // Migration 0094: the unread rows, for the tab's "(N)" (#1243 `notifying`), counted however many read ones are newer.
   index('notifications_unread_idx').on(table.userId, table.createdAt.desc(), table.id.desc()).where(sql`in_inbox AND read_at IS NULL`),
+]);
+/**
+ * A person's own reminder on a task (migration 0125, #1697, C-94): one for each person and task, visible to nobody else. The worker's tick takes a row
+ * that is due, removes it and records the event that makes the Inbox item, in one transaction, so a reminder fires once. A deleted task takes its
+ * reminders (the foreign key cascades); a task the person can no longer read fires nothing.
+ */
+export const taskReminders = pgTable('task_reminders', {
+  userId: text('user_id').notNull().references(() => authUsers.id, { onDelete: 'cascade' }),
+  workId: uuid('work_id').notNull(),
+  workspaceId: uuid('workspace_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  remindAt: timestamp('remind_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.workId] }),
+  foreignKey({ columns: [table.workspaceId, table.projectId, table.workId], foreignColumns: [projectWorkItems.workspaceId, projectWorkItems.projectId, projectWorkItems.id] }).onDelete('cascade'),
+  index('task_reminders_due_idx').on(table.remindAt),
 ]);
 // What a person did with an item of their Inbox "Needs you" queue (migration 0063, #342).
 export const needsYouStates = pgTable('needs_you_states', {
@@ -1227,6 +1244,10 @@ export const projectWorkItems = pgTable('project_work_items', {
   cameOfIt: text('came_of_it'),
   /** The calendar day it is due (#488, migration 0108): `YYYY-MM-DD`, no time zone, no time; null for none. */
   dueOn: date('due_on', { mode: 'string' }),
+  /** How the task repeats (migration 0125, #1698, C-94): `{unit, every, weekdays | monthDay}`; null for a task that does not. Only with a due day. */
+  repeat: jsonb('repeat').$type<TaskRepeat>(),
+  /** The task whose Done made this one the next of a repeating task (migration 0125); at most one task per task, so a double Done makes one. */
+  repeatsFrom: uuid('repeats_from').references((): AnyPgColumn => projectWorkItems.id, { onDelete: 'set null' }),
   createdByKind: text('created_by_kind', { enum: ['human', 'agent'] }).notNull(),
   createdById: text('created_by_id').notNull(),
   clientCommandId: uuid('client_command_id'),
@@ -1253,6 +1274,7 @@ export const projectWorkItems = pgTable('project_work_items', {
 }, (table) => [
   unique().on(table.workspaceId, table.projectId, table.id),
   uniqueIndex('project_work_creation_command_idx').on(table.projectId, table.createdByKind, table.createdById, table.clientCommandId),
+  uniqueIndex('project_work_repeats_from_idx').on(table.repeatsFrom).where(sql`repeats_from IS NOT NULL`),
   foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),
 ]);
 
@@ -1392,7 +1414,7 @@ export const projectTaskActivity = pgTable('project_task_activity', {
   workspaceId: uuid('workspace_id').notNull(),
   projectId: uuid('project_id').notNull(),
   workId: uuid('work_id').notNull(),
-  kind: text('kind', { enum: ['status', 'owner', 'due', 'title', 'description', 'priority', 'labels', 'checklist', 'parent', 'subtask'] }).notNull(),
+  kind: text('kind', { enum: ['status', 'owner', 'due', 'title', 'description', 'priority', 'repeat', 'labels', 'checklist', 'parent', 'subtask'] }).notNull(),
   actorKind: text('actor_kind', { enum: ['human', 'agent'] }).notNull(),
   actorId: text('actor_id').notNull(),
   detail: jsonb('detail').$type<Record<string, unknown>>().notNull(),

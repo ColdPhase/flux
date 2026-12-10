@@ -44,7 +44,7 @@ test('a standard UUID can start a live session; malformed context and retry ids 
       async grant() { return { token: 'unused', expiresAt: new Date() }; },
       async participants() { return []; },
       async occupancy() { return 0; },
-      async removeAdmissions() {}, async setFollowing() {},
+      async removeAdmissions() {}, async setFollowing() {}, async setLink() {},
       async deleteRoom() {},
     },
     mediaUrl: 'wss://live.example.test',

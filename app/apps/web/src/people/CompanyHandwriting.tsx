@@ -3,20 +3,22 @@ import type { CompanyHandwriting, HandwritingProblem } from '@flux/contracts';
 import { useToast } from '../ui';
 import { Option, Select } from '../ui/Select';
 import { ApiError } from '../api/client';
+import { Rich, formatNumber, useT } from '../i18n';
 import { getCompanyHandwriting, problemText, setCompanyHandwriting } from './api';
 
 const OFF = 'off';
 
 /** What a picture costs at most, in dollars rounded up to the cent: "$0.04". */
-const dollars = (micros: number) => `$${(Math.ceil(micros / 10_000) / 100).toFixed(2)}`;
+const DOLLARS: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD' };
+const dollars = (micros: number) => formatNumber(Math.ceil(micros / 10_000) / 100, DOLLARS);
 
 const PROBLEM: Record<HandwritingProblem, string> = {
-  key_refused: 'The provider refused the key. Pictures wait; pick the key again once it works.',
-  budget: 'The key’s daily budget is used up. Pictures wait for tomorrow.',
-  rate_limited: 'The provider is busy. Flux tries again in a while.',
-  unavailable: 'The provider didn’t answer. Flux tries again in a while.',
-  price_unknown: 'Flux doesn’t know this model’s price, so it sends nothing. Enter the price on the key in Connect AI.',
-  owner_gone: 'The owner who chose this key is no longer an owner. Pick a key of an owner.',
+  key_refused: 'people.hand.problem.keyRefused',
+  budget: 'people.hand.problem.budget',
+  rate_limited: 'people.hand.problem.rateLimited',
+  unavailable: 'people.hand.problem.unavailable',
+  price_unknown: 'people.hand.problem.priceUnknown',
+  owner_gone: 'people.hand.problem.ownerGone',
 };
 
 /**
@@ -24,6 +26,7 @@ const PROBLEM: Record<HandwritingProblem, string> = {
  * Everyone in the company but a guest sees which provider receives them; only the owner picks. Off until the owner picks a key.
  */
 export function CompanyHandwritingSection({ workspaceId, workspaceName }: { workspaceId: string; workspaceName: string }) {
+  const t = useT('people');
   const [view, setView] = useState<CompanyHandwriting | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -53,41 +56,39 @@ export function CompanyHandwritingSection({ workspaceId, workspaceName }: { work
   };
   const usable = view.options.filter((option) => !option.unusable);
   const current = view.reader ? (view.options.find((option) => option.model === view.reader!.model && option.provider === view.reader!.provider)?.connectionId ?? OFF) : OFF;
-  const blocked = !view.scansOn ? 'This server doesn’t read text in scans and photos, so there is nothing to hand to a model.'
-    : !view.aiOn ? 'This server doesn’t run AI on API keys.' : null;
+  const blocked = !view.scansOn ? t('people.hand.noScans')
+    : !view.aiOn ? t('people.hand.noAi') : null;
 
   return (
     <section className="details__sec hand" aria-labelledby={headingId} data-company-handwriting={workspaceId}>
-      <h4 id={headingId}>Handwriting</h4>
-      <p className="sset-note sset-note--sub hand__lead">Search finds words in handwriting, such as notes, whiteboards and forms filled in by hand, when an AI model reads the pictures
-        Flux couldn’t read by itself. It’s off until an owner turns it on.</p>
+      <h4 id={headingId}>{t('people.hand.title')}</h4>
+      <p className="sset-note sset-note--sub hand__lead">{t('people.hand.lead')}</p>
       <div className="sset-card hand__card">
         {view.canChange ? (
-          <label className="hand__field">Pictures are read with
-            <Select name="handwriting-key" aria-label="Pictures are read with" value={current} disabled={busy || !!blocked} aria-describedby={noteId} onChange={(next) => void choose(next)}>
-              <Option value={OFF}>Off</Option>
+          <label className="hand__field">{t('people.hand.readWithLabel')}
+            <Select name="handwriting-key" aria-label={t('people.hand.readWithLabel')} value={current} disabled={busy || !!blocked} aria-describedby={noteId} onChange={(next) => void choose(next)}>
+              <Option value={OFF}>{t('people.hand.off')}</Option>
               {view.options.map((option) => (
                 <Option key={option.connectionId} value={option.connectionId} disabled={!!option.unusable}>
-                  {option.name} · {option.providerName} · {option.modelName}{option.unusable ? ` (${option.unusable.replace(/\.$/, '')})` : ''}
+                  {t('people.hand.option', { name: option.name, provider: option.providerName, model: option.modelName, unusable: option.unusable ? 'yes' : 'no', reason: option.unusable?.replace(/\.$/, '') ?? '' })}
                 </Option>
               ))}
             </Select>
           </label>
         ) : (
-          <p className="hand__state" data-handwriting-state={view.reader ? 'on' : 'off'}>{view.reader ? <>Read with <b>{view.reader.modelName}</b> · {view.reader.providerName}</> : 'Off'}</p>
+          <p className="hand__state" data-handwriting-state={view.reader ? 'on' : 'off'}>{view.reader ? <Rich area="people" k="people.hand.readWith" values={{ model: view.reader.modelName, provider: view.reader.providerName }} components={[<b />]} /> : t('people.hand.off')}</p>
         )}
       </div>
       <div id={noteId}>
         {blocked ? <p className="sset-note hand__note" data-handwriting-blocked="">{blocked}</p> : null}
-        {!blocked && view.canChange && !usable.length ? <p className="sset-note hand__note">None of your keys has a model that sees pictures. Connect one in Connect AI.</p> : null}
+        {!blocked && view.canChange && !usable.length ? <p className="sset-note hand__note">{t('people.hand.noModel')}</p> : null}
         {view.reader ? (
-          <p className="sset-note hand__note">Only pictures Flux couldn’t read, in spaces where AI is on, are sent to {view.reader.providerName}, one at a time. Never in encrypted spaces or direct messages.
-            {view.reader.maxPictureMicros !== null ? ` A picture costs at most ${dollars(view.reader.maxPictureMicros)}, from the key’s daily budget.` : ''}</p>
-        ) : !blocked ? <p className="sset-note hand__note">Nothing is sent to an AI provider.</p> : null}
+          <p className="sset-note hand__note">{t('people.hand.sent', { provider: view.reader.providerName, hasCost: view.reader.maxPictureMicros !== null ? 'yes' : 'no', cost: view.reader.maxPictureMicros !== null ? dollars(view.reader.maxPictureMicros) : '' })}</p>
+        ) : !blocked ? <p className="sset-note hand__note">{t('people.hand.nothingSent')}</p> : null}
         {view.reader && view.waiting > 0 && !view.problem ? <p className="sset-note hand__note" data-handwriting-waiting={view.waiting}>
-          {view.waiting} {view.waiting === 1 ? 'picture is' : 'pictures are'} waiting to be read, earlier ones included.</p> : null}
-        {view.reader && view.problem ? <p className="sset-note hand__note" role="status" data-handwriting-problem={view.problem}>{PROBLEM[view.problem]}</p> : null}
-        {!view.canChange ? <p className="sset-note hand__note">Only the owner changes this.</p> : null}
+          {t('people.hand.waiting', { count: view.waiting })}</p> : null}
+        {view.reader && view.problem ? <p className="sset-note hand__note" role="status" data-handwriting-problem={view.problem}>{t(PROBLEM[view.problem])}</p> : null}
+        {!view.canChange ? <p className="sset-note hand__note">{t('people.hand.ownerOnly')}</p> : null}
       </div>
     </section>
   );

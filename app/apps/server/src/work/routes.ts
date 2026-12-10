@@ -9,6 +9,8 @@ import {
   projectLabelsPath,
   taskChecklistItemPath,
   taskChecklistPath,
+  taskReminderPath,
+  type SetTaskReminderCommand,
   taskCreationUndoPath,
   taskWaitingDonePath,
   type UndoTaskCreationCommand,
@@ -68,6 +70,8 @@ const dueOn = { type: ['string', 'null'], maxLength: 10 } as const;
 // A task's checklist is made with its items' words (C-89); the items then change one at a time. Core trims and bounds each exactly.
 const checklist = { type: 'array', maxItems: CHECKLIST_LIMITS.items, items: { type: 'string' } } as const;
 const priority = { type: 'string', enum: [...TASK_PRIORITIES] } as const;
+// How a task repeats (#1698): core checks the rule exactly; the schema fixes the type and size.
+const repeat = { type: ['object', 'null'], maxProperties: 3 } as const;
 const labelIds = { type: 'array', maxItems: LABEL_LIMITS.perTask, items: { type: 'string' } } as const;
 const dependencyIds = { type: 'array', maxItems: WORK_LIMITS.dependencies, items: { type: 'string' } } as const;
 const planIntent = { type: ['object', 'null'], required: ['materialId', 'version', 'intentKey'], additionalProperties: false,
@@ -80,7 +84,7 @@ const owners = { type: 'array', maxItems: WORK_LIMITS.owners, items: { type: 'ob
 const createWork = { type: 'object', required: ['title'], additionalProperties: false, properties: {
   title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owners, status, waitingFor: principalRef, waitingOn, dueOn,
   blocker: { type: 'string', maxLength: WORK_LIMITS.blocker }, sources: refs, related: refs, clientCommandId: { type: 'string', format: 'uuid' },
-  checklist, priority, labelIds, dependencyIds, planIntent, parentId: { type: 'string', format: 'uuid' },
+  checklist, priority, repeat, labelIds, dependencyIds, planIntent, parentId: { type: 'string', format: 'uuid' },
 } } as const;
 const updateWork = { type: 'object', additionalProperties: false, minProperties: 1, properties: {
   title, outcome: { type: 'string', maxLength: WORK_LIMITS.outcome }, owners, status, waitingFor: principalRef, waitingOn, dropped: { type: 'boolean' }, cameOfIt: { type: ['string', 'null'], maxLength: 2000 }, dueOn,
@@ -88,7 +92,7 @@ const updateWork = { type: 'object', additionalProperties: false, minProperties:
   blocker: { type: ['string', 'null'], maxLength: WORK_LIMITS.blocker }, expectedVersion: version,
   expectedGithubRuleRevision: { type: 'integer', minimum: 0 },
   clientCommandId: { type: 'string', format: 'uuid' },
-  priority, labelIds, dependencyIds,
+  priority, repeat, labelIds, dependencyIds,
   // C-81: the task it is part of; null makes it a task of its own.
   parentId: { type: ['string', 'null'], format: 'uuid' },
 } } as const;
@@ -213,6 +217,12 @@ export async function workRoutes(app: FastifyInstance, { db, sessions, storage }
     const item = await work.removeChecklistItem(await principal(request), request.params.workId, request.params.itemId);
     return reply.header('etag', versionEtag(item)).send(item);
   });
+
+  // A person's own reminder on a task (#1697, C-94): read, set and cleared by that person alone, who needs only the right to read the task.
+  app.get<{ Params: { workId: string } }>(taskReminderPath(':workId'), async (request, reply) => reply.header('cache-control', 'no-store').send(await work.getReminder(await principal(request), request.params.workId)));
+  app.put<{ Params: { workId: string }; Body: SetTaskReminderCommand }>(taskReminderPath(':workId'), { schema: { body: { type: 'object', required: ['at'], additionalProperties: false,
+    properties: { at: { type: 'string', maxLength: 40 } } } } }, async (request) => work.setReminder(await principal(request), request.params.workId, request.body));
+  app.delete<{ Params: { workId: string } }>(taskReminderPath(':workId'), async (request) => work.clearReminder(await principal(request), request.params.workId));
 
   // The labels of a space (C-89): anyone who can change its tasks makes one (never a guest); renaming and deleting are its admins'.
   app.get<{ Params: { projectId: string } }>(projectLabelsPath(':projectId'), async (request) => work.listLabels(await principal(request), request.params.projectId));

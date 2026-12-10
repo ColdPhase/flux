@@ -106,7 +106,7 @@ function roomMedia(state: Sfu, real: LiveMediaAdapter): LiveMediaAdapter {
     },
     async occupancy(roomId) { return state.rooms.get(roomId)?.length ?? 0; },
     removeAdmissions: real.removeAdmissions,
-    async setFollowing() {},
+    async setFollowing() {}, async setLink() {},
     async announceParticipant() {},
     async deleteRoom(roomId) { state.rooms.delete(roomId); },
   };

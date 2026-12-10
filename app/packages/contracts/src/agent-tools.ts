@@ -61,6 +61,8 @@ export const AGENT_TOOLS: readonly AgentToolEntry[] = [
   effect('flux_add_checklist_item', 'work.checklist.add'),
   effect('flux_tick_checklist_item', 'work.checklist.tick'),
   effect('flux_create_label', 'label.create'),
+  // C-94: a reminder for the agent's own owner.
+  effect('flux_set_reminder', 'work.reminder.set'),
   effect('flux_propose_decision', 'decision.propose'),
   effect('flux_create_doc', 'doc.create'),
   effect('flux_update_doc', 'doc.update'),
