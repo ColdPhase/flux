@@ -903,7 +903,8 @@ the model's cost at the price of a mask one frame old; (2) capture the processed
 mostly the source's size; it is a quality trade-off that needs the founder's eye on a real camera, so it is not done here); (3) move the
 processor into a dedicated worker with its own `OffscreenCanvas` and `MediaStreamTrackProcessor` (Chromium has them in a worker), which
 removes the long tasks from the page entirely and is the only fix that meets "no main-thread long task". The third is a new piece of
-work; it should become its own issue, with these two runs as its baseline and a real-GPU run as the first step.
+work; it should become its own issue, with these two runs as its baseline and a real-GPU run as the first step. (It became #1742 and is
+done: [Off the main thread](#off-the-main-thread-1742-c-92-2026-12-10) below.)
 
 **WebKit (Playwright's WebKit at an iPhone 13 viewport, 2026-12-09, `4b234f09` and later).** The engine's mock camera is captured at
 2560x1440 and sent at 1920x1080 and 10 frames a second with no background. Choosing Blur does not start the processor here: the page's
@@ -911,6 +912,75 @@ console says "failed to play processor element, retrying" (the library's canvas 
 `MediaStreamTrackProcessor`), and the Camera choice answers with its one sentence, "This browser can’t change the background.", while the
 camera goes on as it is. That is the designed answer and it is verified; whether a real iPhone's Safari starts the processor, and
 what it costs there, is **not verified** (Playwright's Linux WebKit is not iOS Safari; physical devices are optional under #266).
+
+### Off the main thread (#1742, C-92, 2026-12-10)
+
+Since [C-92](../product/decisions.md) a background is made by Flux's own processor in a dedicated worker; the page's main thread does no
+work per frame. The harness gained, for this change: the **1920x1080** capture row (Flux's `CAMERA_CAPTURE`), **long animation frames**
+(`long-animation-frame`, > 50 ms) and **INP** (a key press a second during each window, Event Timing, p75 and the longest; a press under
+16 ms leaves no entry and counts as 0), and an opt-in **real GPU**: `FLUX_LIVE_UI_GPU=1` adds `docker/compose.live.gpu.test.yaml`, which
+passes the host's `/dev/dri` to the browser container, and the browsers start with `--use-angle=gl-egl --ignore-gpu-blocklist`
+(this host: the Ryzen 9 7900X's integrated Radeon, "ANGLE (AMD … radeonsi raphael_mendocino …, OpenGL ES 3.2)"; Mesa in the Playwright image).
+Run it locally (`FLUX_LIVE_UI_GPU=1 FLUX_TEST_WHERE=local .worktrees/_coord/test.sh <sha> live chromium call_background_cost`); Actions runners have no GPU.
+
+**CDP's slowdown does not reach a worker.** A fixed loop takes about 50 ms at 1x on both threads; at 4x it takes 200 ms on the main thread
+and still about 50 ms in a worker, at 6x about 300 ms and 50 ms (every run below). So the harness slows the background's worker itself: a shim
+loaded before the worker's script busy-waits as each processed frame is made, (slowdown - 1) times what that frame took since it was read.
+The wait runs before the processed frame is read back from the GPU (`new VideoFrame` waits for the drawing), so it stretches the worker's
+own work and not the GPU's, as CDP does to the main thread; the first three frames of a worker (the model's first run and its GPU
+programs) are not slowed. The receiving browser showed the camera small, so the sender encoded its smallest simulcast layer in every row, before and after;
+the frames a second are the processed track's rate either way (the fake camera gives 20).
+
+Blur, each row "frames a second sent; frame median/p95 ms; main-thread long tasks in 10 s; INP p75/longest ms". Before: `a56208158`
+(the library on the main thread); after: `c0f972e67` (the worker). The picture (Sand) costs what Blur costs in every run; the whole
+tables, None and Sand included, are in the PR.
+
+**Real GPU:**
+
+| Slowdown | Capture | Before | After |
+| --- | --- | --- | --- |
+| 1x | 640x360 | 20.0; 2/2; 0; 0/16 | 20.1; 1/1; 0; 0/16 |
+| 1x | 1280x720 | 20.1; 2/3; 0; 0/16 | 20.1; 1/1; 0; 0/16 |
+| 1x | 1920x1080 | 19.9; 3/3; 0; 0/16 | 20.1; 1/2; 0; 0/16 |
+| 4x | 640x360 | **20.0; 7/8; 0; 16/16** | **20.0; 3/4; 0; 0/16** |
+| 4x | 1280x720 | 20.0; 8/11; 0; 0/16 | 20.0; 4/5; 0; 16/16 |
+| 4x | 1920x1080 | 19.9; 10/16; 0; 16/24 | 20.0; 8/9; 0; 16/16 |
+| 6x | 640x360 | 20.1; 10/14; 0; 16/16 | 19.9; 7/9; 0; 16/24 |
+| 6x | 1280x720 | 20.0; 11/16; 0; 16/24 | 20.1; 8/10; 0; 16/16 |
+| 6x | 1920x1080 | 20.0; 15/26; 0; 24/24 | 20.0; 12/13; 0; 0/24 |
+
+**Software GL (SwiftShader):**
+
+| Slowdown | Capture | Before | After |
+| --- | --- | --- | --- |
+| 1x | 640x360 | 19.8; 46/58; 20; 40/64 | 20.0; 45/51; 0; 0/16 |
+| 1x | 1280x720 | 13.9; 75/91; 149; 56/88 | 16.5; 62/69; 0; 0/16 |
+| 1x | 1920x1080 | 11.3; 101/118; 124; 56/104 | 10.2; 102/126; 0; 0/16 |
+| 4x | 640x360 | **17.5; 61/75; 172; 32/72** | **17.0; 63/82; 0; 16/16** |
+| 4x | 1280x720 | 9.5; 139/152; 104; 96/128 | 9.5; 115/136; 0; 16/24 |
+| 4x | 1920x1080 | 5.1; 248/270; 62; 176/208 | 4.9; 200/269; 0; 16/16 |
+| 6x | 640x360 | 14.7; 81/96; 158; 64/80 | 13.7; 73/94; 0; 16/24 |
+| 6x | 1280x720 | 5.7; 232/281; 67; 152/176 | 6.7; 157/219; 0; 16/24 |
+| 6x | 1920x1080 | 3.4; 371/400; 44; 208/272 | 3.7; 275/308; 0; 0/16 |
+
+What the numbers say:
+
+* **On a real GPU the budget is met before and after, at every capture size including 1080p**: at 4x Blur sends 20 frames a second with a
+  p95 of 8 to 16 ms before and 4 to 9 ms after, with no long task and no long animation frame. The software-GL figures of #1708 were the
+  pessimistic case, as that issue said.
+* **In software GL the worker removes the long tasks and keeps the page responsive, but the frame time does not fall.** Before, Blur made
+  20 to 172 long tasks in 10 s and an INP of up to 208 ms at 4x and 1080p; after, none and at most 24 ms, at every row. The frames a second
+  and the frame time stay where they were (17.0 against 17.5 frames a second and p95 82 against 75 ms at 4x and 640x360): in SwiftShader
+  the drawing and the model run in Chromium's GPU process on the CPU, which neither CDP's slowdown nor the move to a worker touches. So at
+  4x and 640x360 without a GPU the budget's frames a second and its "no long task" are met, and its p95 of 50 ms is not; at 720p and 1080p
+  without a GPU a background is not usable, before or after (the Camera choice then says the device is too slow).
+* The "before" frame times are the library's own `processingTimeMs`, which counts the segmentation twice (`segmentationTimeMs` plus a
+  `filterTimeMs` that already contains it); the "after" ones are the worker's, from the frame read to the processed frame made.
+* **Capture stays 1080p.** The budget is met at 1920x1080 on the real GPU, so this change keeps `CAMERA_CAPTURE` as it is; capturing at
+  720p while a background is on stays the founder's open question on #1742.
+* Not measured: a phone's real CPU and GPU, battery and heat; Safari and Firefox (C-92: they say "This browser can't change the
+  background."; Playwright's WebKit has no `MediaStreamTrackProcessor`, on the page or in a worker, and no WebGL 2 on a worker's
+  `OffscreenCanvas`, probed 2026-12-10).
 
 ## Sources and inference
 
