@@ -24,6 +24,9 @@
 .wd-skeleton__sec { display: grid; gap: 14px; margin-top: 22px; }
 .wd-skeleton__sec i:first-child { width: 80px; }
 .wd-skeleton__sec i:last-child { width: 70%; }
+/* The empty Checklist's one line: a step of 28 px under the rows like its section (`.details__sec`), then its "Add an item" button in the 4 px step of `.wd-addsub` and one control high. */
+.wd-skeleton .wd-skeleton__chk { display: flex; align-items: center; box-sizing: border-box; height: calc(4px + var(--ctl)); margin-top: 28px; padding-top: 4px; }
+.wd-skeleton .wd-skeleton__chk i { width: 96px; }
 /* Search while its code arrives: the dialog's own classes (search/search.css) give its size; these are the bars. */
 .jump-skeleton__input { display: flex; align-items: center; flex: 1; min-width: 0; height: var(--ctl); }
 .jump-skeleton__input b { width: 44%; }
