@@ -5,6 +5,8 @@ import {
   type WorkspaceEncryption,
 } from '@flux/contracts';
 import { ApiError, NetworkError, request } from '../api/client';
+import { t } from '../i18n';
+import { clock } from './when';
 
 // F-030 encrypted workspaces (#655), slice S3: the interface of an encrypted workspace. The wire types, paths, codes and events are
 // `@flux/contracts` `encryption.ts` (S1); every call the interface makes to the routes is in this one module. None of these routes uses
@@ -54,7 +56,7 @@ export function noteLockedWorkspaces<T>(answer: T): T {
 }
 
 /** A read of one workspace's content that answers `423` because it locked meanwhile: nothing to list there until it is unlocked. */
-export async function unlessLocked<T>(read: Promise<T>, fallback: T): Promise<T> {
+export async function unlessLocked<T>(read: Promise<T>, fallback: T): Promise<T> { // i18n-skip: a generic signature, not text
   try { return await read; } catch (error) {
     if (isWorkspaceLocked(error)) return fallback;
     throw error;
@@ -111,64 +113,64 @@ export const setUnlockPassword = (workspaceId: string, body: SetUnlockPasswordCo
 export const newRecoveryCode = (workspaceId: string, password: string) => whileKeysSettle(() =>
   request<NewRecoveryCodeResult>(workspaceRecoveryCodePath(workspaceId), { method: 'POST', body: { password } satisfies NewRecoveryCodeCommand }));
 
-const clockTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
-/** "at 08:12" from the answer's `retryAfterSeconds` (UI audit LK-8); "in 15 minutes" when the answer does not say. */
-function tryAgainAt(error: ApiError): string {
+/** "at 08:12" from the answer's `retryAfterSeconds` (UI audit LK-8); "in 15 minutes" when the answer does not say: the arguments of the message that says it. */
+function tryAgainAt(error: ApiError): { when: 'in' | 'at'; time: string } {
   const seconds = Number((error.body as { retryAfterSeconds?: unknown } | null)?.retryAfterSeconds);
-  if (!Number.isFinite(seconds) || seconds <= 0) return 'in 15 minutes';
-  return `at ${clockTime.format(new Date(Date.now() + Math.ceil(seconds / 60) * 60_000))}`;
+  if (!Number.isFinite(seconds) || seconds <= 0) return { when: 'in', time: '' };
+  return { when: 'at', time: clock(new Date(Date.now() + Math.ceil(seconds / 60) * 60_000)) };
 }
 
 /** A calm sentence for a refused encryption call; never the server's own message, and never an echo of what was typed. */
 export function encryptionProblem(error: unknown, context: { workspace: string; who?: string }): string {
-  if (error instanceof NetworkError) return 'Flux can’t be reached right now. Nothing changed; try again in a moment.';
-  if (!(error instanceof ApiError)) return 'That didn’t work. Nothing changed; try again.';
+  if (error instanceof NetworkError) return t('encryption.error.network');
+  if (!(error instanceof ApiError)) return t('encryption.error.generic');
+  const name = context.workspace;
   switch (error.code) {
     case 'UNLOCK_INCORRECT':
-      return `That password doesn’t unlock ${context.workspace}.`;
+      return t('encryption.error.wrongPassword', { name });
     case 'UNLOCK_RATE_LIMITED':
-      return `Too many tries. Try again ${tryAgainAt(error)}.`;
+      return t('encryption.error.rateLimited', tryAgainAt(error));
     case 'CREATION_RATE_LIMITED':
-      return `You’ve made several encrypted spaces just now. Try again ${tryAgainAt(error)}.`;
+      return t('encryption.error.creationLimited', tryAgainAt(error));
     case 'PASSWORD_TOO_WEAK':
-      return 'Use at least 20 characters that are hard to guess, for example the six words suggested.';
+      return t('encryption.error.weak');
     case 'ENCRYPTION_TAMPERED':
-      return `${context.workspace}’s encryption keys were changed outside Flux. It stays locked.`;
+      return t('encryption.error.tampered', { name });
     case 'NO_UNLOCK_PASSWORD':
-      return `You don’t have an unlock password for ${context.workspace} yet. Another owner or admin can unlock it, or you can use the recovery code.`;
+      return t('encryption.error.noPassword', { name });
     case 'UNLOCK_PASSWORD_GRANT_REQUIRED':
-      return 'Another owner or admin has to let you set your first unlock password, or you can use the recovery code.';
+      return t('encryption.error.grantRequired');
     case 'ALREADY_HAS_PASSWORD':
-      return `${context.who ?? 'They'} already ${context.who ? 'has' : 'have'} an unlock password.`;
+      return t('encryption.error.alreadyHas', { hasWho: context.who ? 'yes' : 'no', who: context.who ?? '' });
     case 'LAST_UNLOCK_PASSWORD':
-      return `${context.workspace} needs at least one unlock password. Ask another owner or admin to set theirs first.`;
+      return t('encryption.error.lastPassword', { name });
     case 'UNLOCK_GRANT_FORBIDDEN':
-      return 'Only an owner or admin with an unlock password can let someone else set one.';
+      return t('encryption.error.grantForbidden');
     case 'CURRENT_PASSWORD_REQUIRED':
-      return 'Enter your current unlock password, or use the recovery code.';
+      return t('encryption.error.currentRequired');
     case 'ENCRYPTION_CHANGED':
-      return `${context.workspace}’s keys changed just now. Try again.`;
+      return t('encryption.error.keysChanged', { name });
     case 'OWNER_REQUIRED':
-      return 'Only an owner can make a new recovery code.';
+      return t('encryption.error.ownerRequired');
     case 'WORKSPACE_NOT_ENCRYPTED':
-      return `${context.workspace} isn’t encrypted.`;
+      return t('encryption.error.notEncrypted', { name });
     case 'WORKSPACE_ENCRYPTION_ADMIN_REQUIRED':
-      return `Only owners and admins of ${context.workspace} can do this.`;
+      return t('encryption.error.adminRequired', { name });
     case 'KEYRING_UNAVAILABLE':
-      return 'Encrypted spaces aren’t available on this server right now: its key service isn’t running. Its operator needs to start it.';
+      return t('encryption.error.keyring');
     case 'SWAP_UNSAFE':
-      return 'This server can write memory to disk. Its operator needs to turn off swap or confirm it is encrypted.';
+      return t('encryption.error.swap');
     case 'UNLOCK_BUSY':
-      return 'Many people are unlocking at once. Try again in a moment.';
+      return t('encryption.error.busy');
     case 'IDEMPOTENCY_CONFLICT':
-      return 'This form was already used for another name. Close it and start a new space.';
+      return t('encryption.error.formUsed');
     case WORKSPACE_LOCKED:
-      return `${context.workspace} is waiting to be unlocked.`;
+      return t('encryption.error.waiting', { name });
     default:
-      if (error.status === 403) return `Only owners and admins of ${context.workspace} can do this.`;
-      if (error.status === 429) return 'Too many tries. Try again in 15 minutes.';
-      if (error.status === 503) return 'This server can’t do that right now. Try again in a moment.';
-      return 'That didn’t work. Nothing changed; try again.';
+      if (error.status === 403) return t('encryption.error.adminRequired', { name });
+      if (error.status === 429) return t('encryption.error.tooMany');
+      if (error.status === 503) return t('encryption.error.unavailable');
+      return t('encryption.error.generic');
   }
 }
 
