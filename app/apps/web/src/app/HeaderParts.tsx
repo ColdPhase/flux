@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ProjectPerson } from '@flux/contracts';
+import { useT } from '../i18n';
 import { Avatar, Icon, IconButton, Kreska, usePop, type IconName } from '../ui';
 import { activeFirst } from '../people/lastActive';
 import { useFitInWindow } from '../ui/pickerPlace';
@@ -15,6 +16,7 @@ import { useAgentWorkingIn } from './WorkingAgent';
  * narrower one for two people, the agent and "+N" (a two-digit one too), so both counts are drawn and the pane's width chooses (project-header.css).
  */
 export function HeaderFaces({ people, meId, audience, projectId, onOpen }: { people: ProjectPerson[]; meId: string; audience: string; projectId?: string; onOpen: () => void }) {
+  const t = useT('shell');
   const working = useAgentWorkingIn(projectId);
   // The people active now come first (#1236, #1225), then the others as the list has them.
   const humans = activeFirst(people, meId).filter((person) => person.kind === 'human');
@@ -25,7 +27,7 @@ export function HeaderFaces({ people, meId, audience, projectId, onOpen }: { peo
   return (
     <span className="top__faces-slot">
       <button type="button" className="top__audience top__faces" onClick={onOpen} aria-haspopup="dialog" title={audience}>
-        <span className="ui-vh">{audience}, who can see this space</span>
+        <span className="ui-vh">{t('shell.header.whoCanSee', { audience })}</span>
         {shown.map((person, at) => <span key={person.id} className={`top__face${at === 2 ? ' top__face--wide' : ''}`}><Avatar name={person.name} id={person.id} size="sm" /></span>)}
         {working ? <Kreska size={20} expression="working" className="top__face" /> : null}
         {humans.length > narrow ? <span className="top__more-faces top__more-faces--narrow" aria-hidden="true">{count(narrow)}</span> : null}
@@ -48,7 +50,9 @@ export type MoreItem = { label: string; run: () => void; icon?: IconName; keys?:
 const shownRows = (menu: HTMLElement | null) => [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter((el) => el.getClientRects().length > 0);
 
 /** More (⋯): the place's quieter actions, each with its key shown (F-026 §4, S18). `cue` is a small mark on the button (a call is live). No items, no ⋯. */
-export function MoreMenu({ items, label = 'More', icon = 'more', className, size, cue }: { items: MoreItem[]; label?: string; icon?: 'more' | 'plus'; className?: string; size?: number; cue?: (id: string, buttonId: string) => ReactNode }) {
+export function MoreMenu({ items, label: labelProp, icon = 'more', className, size, cue }: { items: MoreItem[]; label?: string; icon?: 'more' | 'plus'; className?: string; size?: number; cue?: (id: string, buttonId: string) => ReactNode }) {
+  const t = useT('shell');
+  const label = labelProp ?? t('shell.header.more');
   const [open, setOpen] = useState(false);
   // Back closes the open menu first (#1545).
   useBackLayer(open, () => setOpen(false));

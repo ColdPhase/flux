@@ -32,9 +32,11 @@ test('a full preview shows its title and body, and a hidden one only its title, 
     [{ title: 'Ada mentioned you in Tool library', body: '', tag: id }]);
 });
 
-test('a generic, an unknown or a broken payload shows the fixed text and no content', async () => {
+test('a generic payload shows the server\'s fixed title in the person\'s language and no body; an unknown or a broken one shows the English fixed text and no content', async () => {
   const fixed = [{ title: 'New activity in Flux', body: '', tag: id }];
   assert.deepEqual(await push({ preview: 'generic', notificationId: id, title: 'New activity in Flux' }), fixed);
+  assert.deepEqual(await push({ preview: 'generic', notificationId: id, title: 'Nowa aktywność we Flux', body: 'must not be shown' }), [{ title: 'Nowa aktywność we Flux', body: '', tag: id }]);
+  assert.deepEqual(await push({ preview: 'generic', notificationId: id }), fixed);
   assert.deepEqual(await push({ preview: 'something-new', notificationId: id, title: 'Secret title', body: 'Secret body' }), fixed);
   assert.deepEqual(await push({ preview: 'hidden', notificationId: id, title: '' }), fixed);
   assert.deepEqual(await push({ preview: 'hidden', notificationId: id }), fixed);

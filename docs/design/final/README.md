@@ -3508,6 +3508,7 @@ screen, colour or control: it is one line in the rows that exist, and one switch
   the sidebar, the composer's mentions or a message. The header's faces use it only to put the people active now first, with an agent last.
 - **Calm.** It changes when the page is read again (opening the page, or the people changing), never by itself: nothing ticks,
   moves or animates, and "Active now" does not flash. On a phone the line stands under the address, with no dot between them.
+- **Language (C-95).** Account › "Your details" ends with a **Language** row: its value ("Same as this browser (Polski)", "English") and **Change**, which opens the one select with each language by its own name. It applies at once, with no Save. Text is never clipped to fit a language.
 - **Account.** Settings › Account has one more row in its own card, between the account card and Sign out: the switch **Show when
   I was last active**, on by default, with the line "People who can see you in Flux see when you were last active, never where.
   Turn it off and nobody does." It is the standard switch row (36 × 22, `--t1` when on), like the AI switch of a space.

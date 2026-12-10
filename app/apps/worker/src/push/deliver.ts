@@ -1,6 +1,6 @@
 import https from 'node:https';
 import { WebPushError, getVapidHeaders, sendNotification } from 'web-push';
-import { assignmentDeliveryAdmission, pushDeliveryRepository, accessReader, type Database } from '@flux/db';
+import { assignmentDeliveryAdmission, pushDeliveryRepository, accessReader, personLanguages, type Database } from '@flux/db';
 import { pushHidePreviewsCheck, pushPreferenceCheck, pushQuietCheck } from '../notifications/adapters.js';
 import { createPublicOnlyLookup, type PublicLookupResolver } from './public-lookup.js';
 import {
@@ -102,6 +102,7 @@ export async function deliverPush(deps: DeliveryDependencies, job: PushSendJob):
     stillWanted: pushPreferenceCheck(db),
     quiet: pushQuietCheck(db),
     hidePreviews: pushHidePreviewsCheck(db),
+    language: (userId) => personLanguages(db).of(userId),
     reading: deps.reading,
     log: deps.log,
   }, job);

@@ -1,3 +1,4 @@
+import { Rich, formatDate, useT } from '../i18n';
 import { getCapabilities, getLinkState, startLink, startSso } from '../api/auth';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Form, Link, Outlet, useLocation, useNavigation, useSearchParams } from 'react-router';
@@ -27,14 +28,15 @@ import { SwitchRow } from '../ui/SwitchRow';
 // page; on the phone Settings is that list (the account card, then the sections) and each section is a page.
 // A tablet lists Shortcuts too: a keyboard can be attached to it (README §7 Settings). The phone has no keyboard to attach.
 
+/** Each section's label is a message key (docs/development/i18n.md): the list is module-level, so it is translated where it is drawn. */
 const SECTIONS: { to: string; label: string; match: RegExp }[] = [
-  { to: '/settings/account', label: 'Account', match: /^\/settings\/account$/ },
-  { to: '/settings', label: 'Appearance', match: /^\/settings(\/appearance)?$/ },
-  { to: '/settings/notifications', label: 'Notifications', match: /^\/settings\/notifications/ },
-  { to: '/settings/agents', label: 'AI', match: /^\/settings\/(agents|assistant|background-compute|ai-connections)/ },
+  { to: '/settings/account', label: 'shell.settings.account', match: /^\/settings\/account$/ },
+  { to: '/settings', label: 'shell.settings.appearance', match: /^\/settings(\/appearance)?$/ },
+  { to: '/settings/notifications', label: 'shell.settings.notifications', match: /^\/settings\/notifications/ },
+  { to: '/settings/agents', label: 'shell.settings.ai', match: /^\/settings\/(agents|assistant|background-compute|ai-connections)/ },
   // The company's name and people have one stable place (F-037, #763 PE-1): read-only for members and guests.
-  { to: '/settings/company', label: 'Company', match: /^\/settings\/company/ },
-  { to: '/settings/shortcuts', label: 'Shortcuts', match: /^\/settings\/shortcuts$/ },
+  { to: '/settings/company', label: 'shell.settings.company', match: /^\/settings\/company/ },
+  { to: '/settings/shortcuts', label: 'shell.settings.shortcuts', match: /^\/settings\/shortcuts$/ },
 ];
 
 /** A guest has no agents and no AI (F-036 AG-2), so Settings shows them no AI section. */
@@ -50,6 +52,7 @@ const COMPANY_ONLY = /^\/settings\/(notifications|agents|assistant|background-co
 
 /** The section list beside every Settings page on the computer; the phone leads from the Settings page instead. */
 export function SettingsLayout() {
+  const t = useT('shell');
   const { pathname } = useLocation();
   const shell = useShellData();
   const { workspace } = shell;
@@ -59,10 +62,10 @@ export function SettingsLayout() {
   return (
     <div className="sset">
       {phone ? null : (
-        <nav className="sset__nav" aria-label="Settings sections">
+        <nav className="sset__nav" aria-label={t('shell.settings.sections')}>
           {offered.map((section) => (
             <Link key={section.to} to={section.to} className="sset__link" aria-current={section.match.test(pathname) ? 'page' : undefined}>
-              {section.label}
+              {t(section.label)}
             </Link>
           ))}
         </nav>
@@ -203,12 +206,13 @@ function AgentsAndAi() {
 
 /** Settings → Appearance: the theme and the face switch (text size and reduced motion follow the system, #1419 item 17); on the phone also This phone. */
 export function SettingsAppearance() {
+  const t = useT('shell');
   const phone = useMediaQuery(MEDIA.phone);
   return (
     <div className="pane-scroll">
       <div className="pane-in sset-in">
         {/* The same title row as Account, Company, Notifications and AI on every device (#1568). */}
-        <PageHead title="Appearance" />
+        <PageHead title={t('shell.settings.appearance')} />
         <ThemeChoices />
         {phone ? <h2 className="sset-sec">This phone</h2> : null}
         {/* Notifications and installing Flux on this device live under Notifications → This device (#763 SG-8). */}
@@ -265,13 +269,14 @@ export function SettingsHome() {
 
 /** Settings → AI on its own page: Connect AI, your agents and agent apps. */
 export function SettingsAgents() {
+  const t = useT('shell');
   const { workspace } = useShellData();
   // A guest has no agents and no AI (AG-2): not Connect AI, not Your agents. A direct link says so instead of a page of controls.
   if (isGuest(workspace)) {
     return (
       <div className="pane-scroll">
         <div className="pane-in sset-in">
-          <PageHead title="AI" />
+          <PageHead title={t('shell.settings.ai')} />
           <p className="sset-note" data-ai-settings="guest">{GUEST_AI_LINE}</p>
         </div>
       </div>
@@ -280,7 +285,7 @@ export function SettingsAgents() {
   return (
     <div className="pane-scroll">
       <div className="pane-in sset-in">
-        <PageHead title="AI" />
+        <PageHead title={t('shell.settings.ai')} />
         <AgentsAndAi />
       </div>
     </div>
@@ -293,13 +298,14 @@ export function SettingsAgents() {
  * AI is switched per space.
  */
 export function SettingsCompany() {
+  const t = useT('shell');
   const shell = useShellData();
   const { workspace } = shell;
   const gone = goneFrom(shell);
   return (
     <div className="pane-scroll">
       <div className="pane-in sset-in">
-        <PageHead title="Company" />
+        <PageHead title={t('shell.settings.company')} />
         {/* Someone removed (or who left) reads what Home says, not that they were never in one (round 14). */}
         {workspace ? <WorkspacePeople key={workspace.id} workspaceId={workspace.id} page onBack={() => undefined} />
           : <p className="sset-note" data-no-longer-in={gone ? '' : undefined}>{gone ? `You’re no longer in ${gone}. Ask an owner or admin of the company for an invite link to come back.`
@@ -368,10 +374,11 @@ function SingleSignOnLink() {
 }
 
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Settings → Account: who is signed in, their name, address and password, where they are signed in, and Sign out (#763 SG-1). */
 export function SettingsAccount() {
+  const t = useT('account');
+  const tShell = useT('shell');
   const { me } = useShellData();
   const navigation = useNavigation();
   const signingOut = navigation.state !== 'idle' && navigation.formAction === '/sign-out';
@@ -379,22 +386,22 @@ export function SettingsAccount() {
   return (
     <div className="pane-scroll">
       <div className="pane-in sset-in">
-        <PageHead title="Account" />
+        <PageHead title={tShell('shell.settings.account')} />
         <SingleSignOnLink />
-        <section className="sset-card sset-me" aria-label="Signed in as">
+        <section className="sset-card sset-me" aria-label={t('account.page.signedInAs')}>
           <Avatar name={me.user.name} id={me.user.id} tone="me" size="lg" />
           <div className="sset-me__b">
             <b>{me.user.name}</b>
             <span>{me.user.email}</span>
-            <span className="sset-me__session">Signed in on this device until <time dateTime={me.session.expiresAt}>{Number.isNaN(expires.getTime()) ? me.session.expiresAt : dateFormat.format(expires)}</time></span>
+            <span className="sset-me__session"><Rich area="account" k="account.page.session" values={{ when: Number.isNaN(expires.getTime()) ? me.session.expiresAt : formatDate(expires, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }} components={[<time dateTime={me.session.expiresAt} />]} /></span>
           </div>
         </section>
-        <AccountEditing userId={me.user.id} name={me.user.name} email={me.user.email} />
+        <AccountEditing userId={me.user.id} name={me.user.name} email={me.user.email} language={me.user.language} languageAuto={me.user.languageAuto} />
         <LastActiveSwitch shows={me.user.showLastActive} />
         <Form method="post" action="/sign-out" className="sset-card sset-gap">
           <button type="submit" className="sset-row sset-row--link" aria-disabled={signingOut || undefined}>
             <span className="sset-row__ic" aria-hidden="true">{signingOut ? <Spinner /> : <Icon name="sign-out" size={16} />}</span>
-            <span className="sset-row__b"><span className="sset-row__t">{signingOut ? 'Signing out…' : 'Sign out'}</span><span className="sset-row__s">On this device only</span></span>
+            <span className="sset-row__b"><span className="sset-row__t">{signingOut ? t('account.page.signingOut') : t('account.page.signOut')}</span><span className="sset-row__s">{t('account.page.signOutHint')}</span></span>
           </button>
         </Form>
       </div>

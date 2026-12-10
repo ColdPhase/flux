@@ -1,4 +1,5 @@
-import { GENERIC_PUSH_TITLE, type NotificationReason, type PushPayload } from '@flux/contracts';
+import type { NotificationReason, PushPayload } from '@flux/contracts';
+import { serverText } from '../i18n/index.js';
 import { PUSH_CONTACT_FIX, pushEndpointViolation } from './config.js';
 import { readsSource } from './notifications.js';
 import type { NotificationRecord, NotificationSourceRef, ProviderDeliveryAdmission, PushDeliveryRepository, PushSender, PushSendJob, PushSendResult, SourceReadAuthorizer, SourceReadDecision } from './ports.js';
@@ -21,8 +22,9 @@ export class RetryableDeliveryError extends Error {
  * can read its source right now. Otherwise the device gets a fixed title and an opaque id, and
  * the service worker asks the server (which rechecks) for details when the person taps it.
  */
-export function buildPushPayload(notification: NotificationRecord, decision: SourceReadDecision, hide: { hidePreviews?: boolean; hiddenTitle?: string } = {}): PushPayload {
-  const generic: PushPayload = { preview: 'generic', notificationId: notification.id, title: GENERIC_PUSH_TITLE };
+export function buildPushPayload(notification: NotificationRecord, decision: SourceReadDecision, hide: { hidePreviews?: boolean; hiddenTitle?: string; language?: string | null } = {}): PushPayload {
+  // The fixed title is written in the recipient's interface language (C-95); the service worker shows it as it shows a hidden preview's.
+  const generic: PushPayload = { preview: 'generic', notificationId: notification.id, title: serverText(hide.language)('push.generic.title') };
   if (!readsSource(decision, notification.source)) return generic;
   // "Hide previews" (#1346): only who and where, in the one title the generator wrote from facts, and nothing else: no body, no link, and
   // nothing taken from the notification's own text. Without such a title there is no who and where to say, so the fixed text goes.
@@ -82,6 +84,8 @@ export interface DeliveryPorts {
   quiet?: (userId: string) => Promise<boolean>;
   /** The recipient's "Hide previews" (#1346) right now: true sends only who and where. Absent for callers without preferences: previews show. */
   hidePreviews?: (userId: string) => Promise<boolean>;
+  /** The recipient's interface language (C-95): the fixed text a push carries is written in it. English where absent. */
+  language?: (userId: string) => Promise<string>;
   log?: (message: string, details?: Record<string, unknown>) => void;
 }
 
@@ -117,7 +121,7 @@ export async function deliverPushJob(ports: DeliveryPorts, job: PushSendJob): Pr
     return { outcome: 'rejected', status: null, reason: violation };
   }
 
-  const payload = buildPushPayload(notification, decision, { hidePreviews: await ports.hidePreviews?.(job.userId), hiddenTitle: job.hiddenTitle });
+  const payload = buildPushPayload(notification, decision, { hidePreviews: await ports.hidePreviews?.(job.userId), hiddenTitle: job.hiddenTitle, language: await ports.language?.(job.userId) });
   const admission = await ports.admitSend(notification.id, () => ports.sender.send(subscription, payload));
   if (admission.status === 'suppressed') return { outcome: 'skipped', reason: 'task creation was undone before delivery' };
   if (admission.status === 'unknown') return { outcome: 'skipped', reason: 'delivery outcome unknown after provider admission' };

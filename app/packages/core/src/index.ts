@@ -52,6 +52,7 @@ export type {
 export type {
   AccountLookup, AccountRecord, AgentRecord, GrantRecord, GrantWrite, MemberRecord, ProjectRecord, SweptRun, WorkspaceRecord,
 } from './access/records.js';
+export * from './i18n/index.js';
 export * from './idempotency.js';
 export { placeReaders, readersPage, receiptRun, runIndex, type RunReader } from './receipts.js';
 export * from './stream-audience.js';

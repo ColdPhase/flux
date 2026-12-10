@@ -5,6 +5,7 @@ import { getMe, type MeResponse } from '../api/auth';
 import { pacedShellRead } from './shellPace';
 import { forgetKeptPages } from './keepPage';
 import { keepTimeZone } from './timeZone';
+import { keepLanguage } from '../i18n/account';
 import { signInPath } from '../auth/logic';
 import { listAllDms } from '../api/direct-messages';
 import { listMyAgents } from '../my-agents/api';
@@ -125,6 +126,7 @@ async function readShell({ request }: LoaderFunctionArgs): Promise<ShellData> {
     throw redirect(signInPath(`${url.pathname}${url.search}`));
   }
   keepTimeZone(me);
+  await keepLanguage(me);
   const all = read ?? await apiRead<EncryptedWorkspace[]>(WORKSPACES_PATH, { signal: request.signal });
   const [{ workspaces, lockedWorkspaces, projects: reachableSpaces }, dms, agents, spaceOrder] = await Promise.all([
     listAccessibleProjects(request.signal, all),

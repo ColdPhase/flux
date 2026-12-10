@@ -322,7 +322,8 @@ docker compose --env-file docker/.env -p flux28 -f docker/compose.source.yaml --
 Endpoints: Better Auth under `/api/auth/*` (`sign-up/email`, `sign-in/email`,
 `sign-out`, `request-password-reset`, `reset-password`, and with single sign-on
 `sign-in/social` with the provider id and `callback/<provider id>`; a raw `idToken` sign-in is refused); Flux session routes
-`GET /api/v1/me` (with the person's time zone and `showLastActive`), `PUT /api/v1/me/time-zone` (the shell saves its browser's zone when it differs, C-57),
+`GET /api/v1/me` (with the person's time zone, `showLastActive`, `language` and `languageAuto`), `PUT /api/v1/me/time-zone` (the shell saves its browser's zone when it differs, C-57),
+`PUT /api/v1/me/language` (`{ language: 'en' | 'pl' | 'auto', browser }`, 204: the person's interface language, Settings › Account › Language; the browser's is saved while they follow it, C-95),
 `PUT /api/v1/me/last-active` (`{ show }`, 204: "Show when I was last active", C-58; off erases `auth_users.last_active_at`, which a used session otherwise writes at most once a minute),
 `GET /api/v1/me/first-steps` and `POST /api/v1/me/first-steps/hide` (Home's first-steps card, #1438: the steps left for a new person
 (joined the company in the last 30 days) by company role, with the plans the agent runtime offers for the Connect AI step's line (`plans`);

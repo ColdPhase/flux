@@ -51,6 +51,7 @@ import { PlaceMutesProvider, notificationsChanged, useMuteRow } from '../notific
 import { PhotosContext } from '../people/photos';
 import { startsSpaces } from '../people/api';
 import { PinsScope, usePinList } from '../pins/pins';
+import { useT, type T } from '../i18n';
 import { PhoneAvatar, PhoneBack, PhoneDock, PhoneHomeLead, phoneHidesDock, phoneOffersCreate, phonePlaces } from './PhoneChrome';
 import { isTyping, stopAwaitingField, watchConversationLinks, watchLostFocus, windowOrMenuOpen } from '../ui/keys';
 
@@ -96,29 +97,29 @@ const SIDEBAR_KEY = 'flux.sidebar';
 /** The lists that show a conversation's newest line: Messages and the phone's Spaces. */
 const DM_PREVIEW_LISTS = new Set(['/dm', '/projects']);
 /** The views of a space, drawn inactive in a locked space's header (F-026 §7 Spaces). */
-const LOCKED_VIEWS = [{ id: 'conversation', label: 'Conversation' }, { id: 'tasks', label: 'Tasks' }, { id: 'docs', label: 'Wiki' }];
+/** The wordmark is the product's name in every language. */
+const WORDMARK = 'flux';
+const lockedViews = (t: T) => [{ id: 'conversation', label: t('shell.header.conversation') }, { id: 'tasks', label: t('shell.header.tasks') }, { id: 'docs', label: t('shell.header.wiki') }];
 /** The width the sidebar settles at when it is full and when it is the rail (tokens.css). */
 const SIDE_WIDTHS = { full: '--side-w', rail: '--rail-w' } as const;
 
 /** A view that takes the panel's whole content: opening another one over it leaves "‹ back" (Spokój rule 2). */
 const REPLACING = new Set(['owned', 'work', 'decision']);
 const replaces = (view: DetailsView) => typeof view === 'object' && REPLACING.has(view.kind);
-const KIND_LABEL: Record<string, string> = { work: 'Task', decision: 'Decision' };
+const KIND_LABEL: Record<string, string> = { work: 'shell.panel.kindTask', decision: 'shell.panel.kindDecision' };
 /**
  * The heading of a panel that has no kind chip is the label of what opened it (#1058; #871 one label per thing): "People and privacy" for a
  * direct message's own panel (a space has no panel of its own, #1419), "Linked objects" for a message's, the button's own words for the rest.
  * Its close control is "Close <heading>", except where the heading is a request ("Add to a Wiki page"), which only reads as "Close". A panel
  * with a chip keeps "Details" as its name for assistive technology, with its kind after it.
  */
-const panelHeading = (view: DetailsView): { title: string; close: string } => {
-  const named = (title: string) => ({ title, close: `Close ${title.charAt(0).toLowerCase()}${title.slice(1)}` });
-  const asked = (title: string) => ({ title, close: 'Close' });
-  if (view === 'place') return named('People and privacy');
+const panelHeading = (t: T, view: DetailsView): { title: string; close: string } => {
+  if (view === 'place') return { title: t('shell.panel.place'), close: t('shell.panel.placeClose') };
   switch (view.kind) {
-    case 'add-to-doc': return asked('Add to a Wiki page');
-    case 'people': return named('People and encryption');
-    case 'overview': return named('Linked objects');
-    default: return named('Details');
+    case 'add-to-doc': return { title: t('shell.panel.addToDoc'), close: t('shell.panel.close') };
+    case 'people': return { title: t('shell.panel.people'), close: t('shell.panel.peopleClose') };
+    case 'overview': return { title: t('shell.panel.overview'), close: t('shell.panel.overviewClose') };
+    default: return { title: t('shell.panel.details'), close: t('shell.panel.detailsClose') };
   }
 };
 
@@ -197,6 +198,7 @@ export function AppLayout() {
 }
 
 function AppLayoutContent() {
+  const t = useT('shell');
   const { me, workspace, workspaces, lockedWorkspaces, projects, reachableSpaces, directMessages, agents } = useShellData();
   // F-030 (#655): the workspaces that wait to be unlocked, as the latest read has them, for the handler of `423` below.
   const lockedNow = useRef(lockedWorkspaces);
@@ -278,7 +280,7 @@ function AppLayoutContent() {
   useLayoutEffect(() => { now.current = { detailsOpen, detailsView, toggleDetails }; });
   // The open object names itself for the way back ("Task #2"); without a name its kind does.
   const panelLabel = useRef<string | null>(null);
-  const labelOf = useCallback((view: DetailsView) => panelLabel.current ?? (typeof view === 'object' ? (view.kind === 'owned' ? ownedRef.current?.chip : KIND_LABEL[view.kind]) : undefined) ?? 'Back', []);
+  const labelOf = useCallback((view: DetailsView) => panelLabel.current ?? (typeof view === 'object' ? (view.kind === 'owned' ? ownedRef.current?.chip : KIND_LABEL[view.kind] && t(KIND_LABEL[view.kind]!)) : undefined) ?? t('shell.panel.back'), [t]);
   const showPanel = useCallback((panel: OwnedPanel) => {
     const current = now.current;
     // A thread that replaces a task keeps the way back to it; another registration of the same view does not.
@@ -776,19 +778,19 @@ function AppLayoutContent() {
   // Conversation · Tasks · Wiki, every space from the start (#873, C-75); quiet tabs without
   // counts. The unfinished work count stays readable to assistive technology on the Tasks tab.
   const projectViews = projectId ? [
-    { id: 'conversation', label: 'Conversation', to: onConversation ? `${location.pathname}${location.search}` : lastConversationPath(me.user.id, projectId) },
-    { id: 'tasks', label: 'Tasks', to: `/projects/${projectId}/tasks${lastTasksSearch(me.user.id, projectId)}`, ...(openWork ? { countLabel: `, ${openWork} open` } : {}) },
-    { id: 'docs', label: 'Wiki', to: `/projects/${projectId}/docs`, end: false },
+    { id: 'conversation', label: t('shell.header.conversation'), to: onConversation ? `${location.pathname}${location.search}` : lastConversationPath(me.user.id, projectId) },
+    { id: 'tasks', label: t('shell.header.tasks'), to: `/projects/${projectId}/tasks${lastTasksSearch(me.user.id, projectId)}`, ...(openWork ? { countLabel: t('shell.header.openCount', { count: openWork }) } : {}) },
+    { id: 'docs', label: t('shell.header.wiki'), to: `/projects/${projectId}/docs`, end: false },
   ] : null;
-  const places = phonePlaces(location.pathname, inboxUnread);
+  const places = phonePlaces(t, location.pathname, inboxUnread);
   // The phone's "+" where its place offers one, for someone who can make something: a guest in no space makes nothing (C-75).
   const phoneCreate = (startsSpaces(workspace) || projects.length > 0) && phoneOffersCreate(location.pathname);
-  const audience = project ? audienceLine(project.people, me.user.id) : 'People with space access';
+  const audience = project ? audienceLine(project.people, me.user.id) : t('shell.header.spaceAccess');
   // The audience line leads to the space's settings, where its people are and its admins change them (F-037, #874).
   const openAudience = () => { if (projectId) void navigate(`/projects/${projectId}/settings`); };
   // A task or decision opens in the one detail panel with its kind as a chip (F-026 S4).
   const ownedShown = isOwned(detailsView) && owned ? owned : null;
-  const objectChip = ownedShown ? ownedShown.chip : typeof detailsView === 'object' ? KIND_LABEL[detailsView.kind] : undefined;
+  const objectChip = ownedShown ? ownedShown.chip : typeof detailsView === 'object' ? (KIND_LABEL[detailsView.kind] ? t(KIND_LABEL[detailsView.kind]!) : undefined) : undefined;
   // "‹ back": the owner's own way back (an agent's thread to its agent), else the step this content replaced.
   const trailTop = trail.at(-1);
   const goToOrigin = useGoToOrigin(routeOrigin ?? NO_ORIGIN);
@@ -944,7 +946,7 @@ function AppLayoutContent() {
   const notAvailable = useNotAvailableShown();
   // An encrypted space has a small lock after its name in its header, locked or not (F-026 §4, as the locked space is drawn).
   const encryptedHere = lockedHere || (!!activeProject?.workspaceId && workspaces.some((space) => space.id === activeProject.workspaceId && !!space.encryption));
-  const encryptedMark = encryptedHere ? <Icon name="lock" size={14} label="Encrypted" className="title-lock" data-encrypted-mark="" /> : null;
+  const encryptedMark = encryptedHere ? <Icon name="lock" size={14} label={t('shell.header.encrypted')} className="title-lock" data-encrypted-mark="" /> : null;
   // A locked space keeps its header (F-026 §7 Spaces): its name and lock, the views inactive, its people as faces and ⋯, no Call.
   const lockedPeople = useLockedPeople(lockedHere ? lockedSpace.id : null);
   // A place has a name and, when it is locked, one line saying so. No place carries a subtitle that describes it or its audience
@@ -952,10 +954,10 @@ function AppLayoutContent() {
   const place = lockedHere
     ? { crumb: null, title: lockedSpace.name, noDetails: true }
     : location.pathname === '/projects'
-    ? { crumb: null, title: 'Spaces', noDetails: true }
+    ? { crumb: null, title: t('shell.header.spaces'), noDetails: true }
     // One header for the whole of Settings, whatever page is open in it (F-026 §4, #1362).
     : /^\/settings(\/(appearance|account|company|notifications|agents|ai-connections|shortcuts)(\/.*)?)?$/.test(location.pathname)
-    ? { crumb: null, title: 'Settings', noDetails: true }
+    ? { crumb: null, title: t('shell.header.settings'), noDetails: true }
     : activeAgent
     ? { crumb: null, title: activeAgent.name, noDetails: true }
     : activeProject
@@ -963,9 +965,9 @@ function AppLayoutContent() {
     ? { crumb: null, title: activeProject.name, noDetails: true }
     : where === 'inbox'
       ? location.pathname.startsWith('/settings/')
-        ? { crumb: null, title: 'Notification settings', noDetails: true }
+        ? { crumb: null, title: t('shell.header.notificationSettings'), noDetails: true }
         // The count beside the title says what the Inbox holds ("Inbox 5", a quiet number and never a pill, README §2 and §7, #1367).
-        : { crumb: null, title: 'Inbox', count: location.pathname === '/inbox' ? inboxUnread : 0, noDetails: true }
+        : { crumb: null, title: t('shell.header.inbox'), count: location.pathname === '/inbox' ? inboxUnread : 0, noDetails: true }
     : where === 'dm'
       ? activeDm
         // A pair is named by the other person. A group names its people beneath its title, since the title may be a topic (#871).
@@ -973,26 +975,26 @@ function AppLayoutContent() {
         ? { crumb: null, title: activeDm.title, ...(activeDm.kind === 'group' || activeDm.aiOff.length
           ? { topic: [activeDm.kind === 'group' ? activeDm.audience : '', aiOffLine(activeDm.aiOff, me.user.id)].filter(Boolean).join(' · ') } : {}) }
         : dmId === 'new'
-          ? { crumb: null, title: 'New message', noDetails: true }
-          : { crumb: null, title: 'Messages', noDetails: true }
+          ? { crumb: null, title: t('shell.header.newMessage'), noDetails: true }
+          : { crumb: null, title: t('shell.header.messages'), noDetails: true }
       // Pages reached from Home name themselves (#763 NV-1); only `/` is Home. My tasks span every space, so no single
       // space is named above them (#190).
       : location.pathname === '/tasks'
-        ? { crumb: null, title: 'My tasks', noDetails: true }
+        ? { crumb: null, title: t('shell.header.myTasks'), noDetails: true }
       : notFound
-        ? { crumb: null, title: 'Page not found', noDetails: true }
+        ? { crumb: null, title: t('shell.header.notFound'), noDetails: true }
       // A header names the place or nothing (#1371): a page of the Wiki, an agent that is not there and a space that did not open are never "Home".
       : /^\/materials\//.test(location.pathname)
         // A saved source by its id alone, for the moment before it goes to its place in its space (its header names the space and has its tabs).
-        ? { crumb: null, title: 'Wiki', noDetails: true }
+        ? { crumb: null, title: t('shell.header.wiki'), noDetails: true }
       : /^\/agents\//.test(location.pathname)
-        ? { crumb: null, title: 'Messages', noDetails: true }
+        ? { crumb: null, title: t('shell.header.messages'), noDetails: true }
       : /^\/projects\/[^/]+/.test(location.pathname)
-        ? { crumb: null, title: 'Spaces', noDetails: true }
-      : { crumb: location.pathname === '/' ? workspace?.name ?? null : null, title: 'Home', noDetails: true };
+        ? { crumb: null, title: t('shell.header.spaces'), noDetails: true }
+      : { crumb: location.pathname === '/' ? workspace?.name ?? null : null, title: t('shell.header.home'), noDetails: true };
   // A place without its own Details (Inbox, the DM list) never keeps the generic panel open.
   if ('noDetails' in place && detailsOpen && detailsView === 'place') setDetailsOpen(false);
-  const placeCount = 'count' in place && place.count ? <span className="top__n">{place.count}<span className="ui-vh"> need you</span></span> : null;
+  const placeCount = 'count' in place && place.count ? <span className="top__n">{place.count}<span className="ui-vh">{t('shell.header.needYou', { count: place.count })}</span></span> : null;
 
   // The computer's header is one row (F-026 §4): the name, the place's views as underline tabs,
   // then what needs you, the people and agents, and More.
@@ -1011,28 +1013,28 @@ function AppLayoutContent() {
     if (spaceId) rememberSpace(me.user.id, spaceId);
   }, [location.pathname, openable, me.user.id, docTitle]);
   const rowViews = phone ? null
-    : activeProject && projectViews ? { items: projectViews, label: 'Space views', inactive: false }
-      : lockedHere ? { items: LOCKED_VIEWS, label: 'Space views', inactive: true }
+    : activeProject && projectViews ? { items: projectViews, label: t('shell.header.spaceViews'), inactive: false }
+      : lockedHere ? { items: lockedViews(t), label: t('shell.header.spaceViews'), inactive: true }
       : null;
-  const heading = typeof detailsView === 'object' && detailsView.kind === 'pins' ? { title: `Pinned · ${pinCount}`, close: 'Close pinned messages' } : panelHeading(detailsView);
+  const heading = typeof detailsView === 'object' && detailsView.kind === 'pins' ? { title: t('shell.header.pinnedCount', { count: pinCount }), close: t('shell.header.closePinned') } : panelHeading(t, detailsView);
   // The Inbox's and the Spaces list's one bulk action (#1250): everything unread is read; what needs an action stays in the Inbox. It is on every Inbox address
   // (an open item and a missing one too), so the header's ⋯ never comes and goes (#1376).
   const offersBulkRead = (where === 'inbox' && /^\/inbox(\/|$)/.test(location.pathname)) || location.pathname === '/projects';
-  const bulkRead: MoreItem[] = offersBulkRead ? [{ label: 'Mark all as read', icon: 'check', run: markAllRead }] : [];
+  const bulkRead: MoreItem[] = offersBulkRead ? [{ label: t('shell.nav.markAllRead'), icon: 'check', run: markAllRead }] : [];
   const moreItems: MoreItem[] = [
     ...bulkRead,
     // A header with no room for them (Spokój rule 3) moves the people and Call here; the views stay in the row. The people go first,
     // where the name would otherwise be cut under its 220 px slot (#1375).
-    ...(project?.people ? [{ label: 'People', icon: 'people' as const, run: openAudience, narrow: 'people' as const }] : []),
+    ...(project?.people ? [{ label: t('shell.header.people'), icon: 'people' as const, run: openAudience, narrow: 'people' as const }] : []),
     // The header's pin button moves here with the people (C-74).
-    ...(activeProject && pinCount ? [{ label: 'Pinned', icon: 'pin' as const, run: openPins, narrow: 'people' as const, count: pinCount }] : []),
-    ...(activeProject ? [{ label: 'Call', node: <LiveEntry variant="more" /> }, { label: 'Live now', node: <LiveNowRows /> }] : []),
-    ...(activeProject && projectId ? [{ label: 'Settings', icon: 'gear' as const, run: () => void navigate(`/projects/${projectId}/settings`) }] : []),
+    ...(activeProject && pinCount ? [{ label: t('shell.nav.pinned'), icon: 'pin' as const, run: openPins, narrow: 'people' as const, count: pinCount }] : []),
+    ...(activeProject ? [{ label: t('shell.header.call'), node: <LiveEntry variant="more" /> }, { label: t('shell.header.liveNow'), node: <LiveNowRows /> }] : []),
+    ...(activeProject && projectId ? [{ label: t('shell.header.settings'), icon: 'gear' as const, run: () => void navigate(`/projects/${projectId}/settings`) }] : []),
     ...(placeMute ? [{ label: placeMute.label, icon: placeMute.icon, hint: placeMute.hint, run: placeMute.run }] : []),
     // An agent's chat keeps its Settings in ⋯ on the computer as on the phone (#1419 item 14): the header names it once.
-    ...(activeAgent ? [{ label: 'Settings', icon: 'gear' as const, run: () => void navigate(`/settings/agents/${activeAgent.id}`) }] : []),
+    ...(activeAgent ? [{ label: t('shell.header.settings'), icon: 'gear' as const, run: () => void navigate(`/settings/agents/${activeAgent.id}`) }] : []),
     // Only a direct message has a panel of its own; a space's people, AI and GitHub are in its settings (#1419).
-    ...(activeDm ? [{ label: 'People and privacy', icon: 'people' as const, run: () => shell.openDetails('place') }] : []),
+    ...(activeDm ? [{ label: t('shell.header.peopleAndPrivacy'), icon: 'people' as const, run: () => shell.openDetails('place') }] : []),
     // No sidebar row: the sidebar folds with its own control and `[`, and the rail and the navigation button open it (README §4, #1376).
   ];
   // The same conditions as the rows above: My tasks, an agent's chat and Settings have none, and then no ⋯ is shown (#1424).
@@ -1069,7 +1071,7 @@ function AppLayoutContent() {
   };
   // An opened reference leads back to where it was followed from, in the place of the generic back (#592).
   const phoneBack = (fallback: string) => routeOrigin ? <RouteOriginBack origin={routeOrigin} className="origin-back--phone" /> : <PhoneBack onBack={() => goBack(fallback)} />;
-  const searchButton = <IconButton icon="search" label="Search" size={24} className="phead__round" onClick={shell.openSearch} />;
+  const searchButton = <IconButton icon="search" label={t('shell.header.search')} size={24} className="phead__round" onClick={shell.openSearch} />;
   /** "5 people": agents are not members and are not counted (#1424). */
   const peopleLine = (people: ProjectPerson[] | null) => {
     if (!people) return '';
@@ -1079,20 +1081,20 @@ function AppLayoutContent() {
   // The phone's More holds the space's Search and Call (Join, while a call is live, which the header also shows from 360 px wide), its Settings
   // and Mute: a space has no panel of its own (#873, #1239, #1419).
   // Pinned N is the second row, after Search, while something is pinned (C-74).
-  const pinnedRow: MoreItem[] = pinCount ? [{ label: 'Pinned', icon: 'pin', run: openPins, count: pinCount }] : [];
+  const pinnedRow: MoreItem[] = pinCount ? [{ label: t('shell.nav.pinned'), icon: 'pin', run: openPins, count: pinCount }] : [];
   const phoneMoreItems: MoreItem[] = projectId ? [
-    { label: 'Search', icon: 'search', run: shell.openSearch },
+    { label: t('shell.header.search'), icon: 'search', run: shell.openSearch },
     ...pinnedRow,
-    ...(activeProject ? [{ label: 'Call', node: <LiveEntry variant="more" /> }, { label: 'Live now', node: <LiveNowRows /> }] : []),
-    { label: 'Settings', icon: 'gear', run: () => void navigate(`/projects/${projectId}/settings`) },
+    ...(activeProject ? [{ label: t('shell.header.call'), node: <LiveEntry variant="more" /> }, { label: t('shell.header.liveNow'), node: <LiveNowRows /> }] : []),
+    { label: t('shell.header.settings'), icon: 'gear', run: () => void navigate(`/projects/${projectId}/settings`) },
     ...(spaceMute ? [{ label: spaceMute.label, icon: spaceMute.icon, hint: spaceMute.hint, run: spaceMute.run }] : []),
   ] : [];
   // A direct message's More holds what a space's does that applies to it: Search first, Mute and People and privacy (#1374). It has no calls (#1419).
   const phoneDmItems: MoreItem[] = activeDm ? [
-    { label: 'Search', icon: 'search', run: shell.openSearch },
+    { label: t('shell.header.search'), icon: 'search', run: shell.openSearch },
     ...pinnedRow,
     ...(dmMute ? [{ label: dmMute.label, icon: dmMute.icon, hint: dmMute.hint, run: dmMute.run }] : []),
-    { label: 'People and privacy', icon: 'people', run: () => shell.openDetails('place') },
+    { label: t('shell.header.peopleAndPrivacy'), icon: 'people', run: () => shell.openDetails('place') },
   ] : [];
   const mainPlace = ['/projects', '/inbox', '/dm', '/settings'].includes(location.pathname) || /^\/inbox\//.test(location.pathname);
   const homePage = /^\/(tasks|docs)(\/|$)/.test(location.pathname);
@@ -1115,7 +1117,7 @@ function AppLayoutContent() {
         <>{phoneBack('/projects')}
           <div className="phead__id"><div className="phead__title">
             <h1 title={activeDm.title}>{activeDm.title}</h1>
-            <p className="phead__sub">{activeDm.aiOff.length ? aiOffLine(activeDm.aiOff, me.user.id) : activeDm.kind === 'group' ? `Messages · ${activeDm.audience}` : 'Messages'}</p>
+            <p className="phead__sub">{activeDm.aiOff.length ? aiOffLine(activeDm.aiOff, me.user.id) : activeDm.kind === 'group' ? t('shell.header.messagesWith', { audience: activeDm.audience }) : t('shell.header.messages')}</p>
           </div></div></>
       ) : activeAgent ? (
         // An agent's chat is a normal conversation (F-026 §7 Agents and AI, drawn in phone-assistant, #1356): Back, its face and name,
@@ -1123,12 +1125,12 @@ function AppLayoutContent() {
         <>{phoneBack('/projects')}
           <div className="phead__id">
             <Kreska size={32} hue={activeAgent.colour} />
-            <div className="phead__title"><h1 title={activeAgent.name}>{activeAgent.name}</h1><p className="phead__sub">Your agent · only you talk to it</p></div>
+            <div className="phead__title"><h1 title={activeAgent.name}>{activeAgent.name}</h1><p className="phead__sub">{t('shell.header.yourAgent')}</p></div>
           </div></>
       ) : location.pathname === '/' ? (
         <div className="phead__id">
           <PhoneHomeLead />
-          <div className="phead__title"><h1><span className="ui-vh">Home</span><span className="phead__word" aria-hidden="true">flux</span></h1></div>
+          <div className="phead__title"><h1><span className="ui-vh">{t('shell.header.home')}</span><span className="phead__word" aria-hidden="true">{WORDMARK}</span></h1></div>
         </div>
       ) : (
         // A locked space keeps its header on the phone (F-026 §4, §7): Back, its name and lock, and the views inactive in the row under it. An
@@ -1146,11 +1148,11 @@ function AppLayoutContent() {
         {activeProject && projectId && !backOnly ? <MoreMenu items={phoneMoreItems} className="phead__round" size={24} cue={(id, buttonId) => <LiveCue id={id} buttonId={buttonId} />} /> : null}
         {activeDm ? <MoreMenu items={phoneDmItems} className="phead__round" size={24} /> : null}
         {bulkRead.length && !activeProject && !activeDm ? <MoreMenu items={bulkRead} className="phead__round" size={24} /> : null}
-        {activeAgent ? <MoreMenu items={[...pinnedRow, { label: 'Settings', icon: 'gear', run: () => void navigate(`/settings/agents/${activeAgent.id}`) }]} className="phead__round" size={24} /> : null}
+        {activeAgent ? <MoreMenu items={[...pinnedRow, { label: t('shell.header.settings'), icon: 'gear', run: () => void navigate(`/settings/agents/${activeAgent.id}`) }]} className="phead__round" size={24} /> : null}
         {!backOnly && !activeProject && !activeDm && !activeAgent && !lockedHere && location.pathname !== '/settings' ? <PhoneAvatar id={me.user.id} name={me.user.name} /> : null}
       </div>
-      {spaceHeader && projectViews ? <Tabs className="phead__views" label="Space views" items={projectViews} replace /> : null}
-      {lockedHere ? <Tabs className="phead__views" label="Space views" items={LOCKED_VIEWS} inactive /> : null}
+      {spaceHeader && projectViews ? <Tabs className="phead__views" label={t('shell.header.spaceViews')} items={projectViews} replace /> : null}
+      {lockedHere ? <Tabs className="phead__views" label={t('shell.header.spaceViews')} items={lockedViews(t)} inactive /> : null}
     </header>
   );
 
@@ -1161,14 +1163,14 @@ function AppLayoutContent() {
     <LiveProvider meId={me.user.id}>
     <OwnWorkingAgentsProvider>
     <div className={`app${phone && !detailsOpen && !lockedHere && phoneCreate ? ' app--fab' : ''}`} ref={appRef}>
-      <a className="ui-skip" href="#content">Skip to content</a>
+      <a className="ui-skip" href="#content">{t('shell.header.skip')}</a>
       {phone ? null : navDrawer ? (
         <Drawer open={navOpen && navDrawer} onClose={() => setNavOpen(false)} labelledBy={drawerTitleId} id="nav-drawer" className="nav-drawer">
           <Sidebar {...sidebarProps} onClose={() => setNavOpen(false)} titleId={drawerTitleId} />
         </Drawer>
       ) : (
         // Tablet (Spokój): the sidebar is the 64 px rail (its width is set in CSS); its expand control opens the sidebar as a drawer.
-        <aside className={`app__side${railed || autoRail ? ' app__side--rail' : ''}`} aria-label="Sidebar" ref={sideRef}>
+        <aside className={`app__side${railed || autoRail ? ' app__side--rail' : ''}`} aria-label={t('shell.header.sidebar')} ref={sideRef}>
           {/* Folding to the rail and unfolding take a short size change; the control used keeps focus (#720). */}
           <SizeSwap id={railed || autoRail ? 'rail' : 'full'} host={sideRef} dress="app__side" keep=".side__toggle" widths={SIDE_WIDTHS} still={tablet}>
             <Sidebar {...sidebarProps} collapsed={railed || drawerSide} onToggleCollapsed={drawerSide ? () => setNavOpen(true) : toggleRail} />
@@ -1185,7 +1187,7 @@ function AppLayoutContent() {
         {phone ? phoneHeader : (
         <header className={`top${activeProject || lockedHere ? ' top--project' : ''} top--row${homeRoot && !navDrawer ? ' top--bare' : ''}`}>
           {navDrawer ? (
-            <IconButton icon="menu" label="Open navigation" size={18} aria-expanded={navOpen} aria-controls={navOpen ? 'nav-drawer' : undefined}
+            <IconButton icon="menu" label={t('shell.header.openNavigation')} size={18} aria-expanded={navOpen} aria-controls={navOpen ? 'nav-drawer' : undefined}
               aria-haspopup="dialog" data-tip-align="start" onClick={() => { setDetailsOpen(false); setNavOpen(true); }} className="top__menu" />
           ) : null}
           {routeOrigin ? <RouteOriginBack origin={routeOrigin} className="origin-back--header" /> : null}
@@ -1202,7 +1204,7 @@ function AppLayoutContent() {
             {/* A view can put one quiet action here (a DM's Select, #96). */}
             <span className="top__actions" ref={setActionSlot} />
             {/* The pinned messages (C-74): a fixed slot before the faces, empty while nothing is pinned, so nothing moves. */}
-            {pinPlace ? <span className="top__pins-slot">{pinCount ? <Button variant="quiet" icon="pin" className="top__pins" aria-label={`Pinned messages, ${pinCount}`} data-tip="Pinned messages"
+            {pinPlace ? <span className="top__pins-slot">{pinCount ? <Button variant="quiet" icon="pin" className="top__pins" aria-label={t('shell.header.pinnedMessagesCount', { count: pinCount })} data-tip={t('shell.header.pinnedMessages')}
               aria-expanded={pinsOpen} onClick={() => (pinsOpen ? closePanel() : openPins())}>{pinCount}</Button> : null}</span> : null}
             {project?.people ? <HeaderFaces people={project.people} meId={me.user.id} audience={audience} projectId={projectId} onOpen={openAudience} />
               : lockedHere && lockedPeople ? <HeaderFaces people={lockedPeople} meId={me.user.id} audience={audienceLine(lockedPeople, me.user.id)} onOpen={() => shell.openDetails({ kind: 'people', workspaceId: lockedSpace.id })} /> : null}
@@ -1228,7 +1230,7 @@ function AppLayoutContent() {
               <DeferredCallPreview />
             </ViewFade>
           </main>
-          <SidePanel open={detailsOpen || !!threadOpening} onClose={opening ? cancelThread : closePanel} title={opening ? 'Replies' : ownedShown ? ownedShown.label : heading.title} closeLabel={opening ? 'Cancel opening the thread' : ownedShown ? ownedShown.closeLabel : heading.close} chip={opening ? 'Thread' : objectChip} id="details" backLayer={!opening && !ownedShown && !new URLSearchParams(location.search).has('open') && !addressPending} back={opening ? undefined : back} startFull={opening ? typeof threadSheet === 'boolean' ? threadSheet : sheetStart ?? false : sheetStart ?? ownedShown?.startFull} onHeight={(full) => keepPlace('sheet', full)}
+          <SidePanel open={detailsOpen || !!threadOpening} onClose={opening ? cancelThread : closePanel} title={opening ? t('shell.header.replies') : ownedShown ? ownedShown.label : heading.title} closeLabel={opening ? t('shell.header.cancelThread') : ownedShown ? ownedShown.closeLabel : heading.close} chip={opening ? t('shell.header.thread') : objectChip} id="details" backLayer={!opening && !ownedShown && !new URLSearchParams(location.search).has('open') && !addressPending} back={opening ? undefined : back} startFull={opening ? typeof threadSheet === 'boolean' ? threadSheet : sheetStart ?? false : sheetStart ?? ownedShown?.startFull} onHeight={(full) => keepPlace('sheet', full)}
             contentKey={opening ? `owned:thread:${opening}` : ownedShown ? `owned:${ownedShown.key}` : typeof detailsView === 'object' ? JSON.stringify(detailsView) : detailsView}
             context={opening ? undefined : phone && typeof detailsView === 'object' && detailsView.kind === 'overview' ? <OverviewContext /> : undefined}
             focusBack={() => objectControl(now.current.detailsView)}>
