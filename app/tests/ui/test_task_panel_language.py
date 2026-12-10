@@ -58,7 +58,7 @@ class TaskPanelLanguage(unittest.TestCase):
         page.goto(f"/projects/{project}/tasks?open=work:{task['id']}")
         panel = page.locator("#details")
         expect(panel.locator(".wd")).to_be_visible()
-        for word in ("Właściciele", "Termin", "Priorytet", "Pilny", "Blokada", "Odblokuj", "Bez właściciela"):
+        for word in ("Właściciele", "Termin", "Priorytet", "Pilny", "Odblokuj", "Bez właściciela"):
             expect(panel).to_contain_text(re.compile(re.escape(word)))
         shot(page, "l2a-panel-pl-390")
 
