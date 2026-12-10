@@ -53,13 +53,13 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
         {choices.map((choice) => {
           const on = sameRepeat(choice.rule, repeat) && !custom;
           return (
-            <button key={choice.words} type="button" role="radio" aria-checked={on} className="rpt__opt" data-on={on ? '' : undefined} disabled={disabled}
+            <button key={choice.words} type="button" role="radio" aria-checked={on} className="rpt__opt" data-on={on ? '' : undefined} aria-disabled={disabled || undefined}
               onClick={() => { setCustom(false); choose(choice.rule); }}>
               <span>{choice.words}</span>{on ? <Icon name="check" size={14} /> : null}
             </button>
           );
         })}
-        <button type="button" role="radio" aria-checked={customChosen} className="rpt__opt" data-on={customChosen ? '' : undefined} disabled={disabled}
+        <button type="button" role="radio" aria-checked={customChosen} className="rpt__opt" data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
           aria-expanded={custom} onClick={() => { setDraft(draftOf(repeat, base)); setCustom(!custom); }}>
           <span>{customChosen && !custom && repeat && !ready ? `Custom · ${customWords(repeat)}` : 'Custom…'}</span>{customChosen && !custom ? <Icon name="check" size={14} /> : null}
         </button>
@@ -91,7 +91,7 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
             </label>
           ) : null}
           <div className="rpt__acts">
-            <Button variant="primary" size="sm" disabled={!rule || disabled} onClick={() => { if (rule) void onChoose(rule).then((ok) => { if (ok) setCustom(false); }); }}>Done</Button>
+            <Button variant="primary" size="sm" disabled={!rule} aria-disabled={disabled || undefined} onClick={() => { if (rule && !disabled) void onChoose(rule).then((ok) => { if (ok) setCustom(false); }); }}>Done</Button>
             <Button variant="quiet" size="sm" onClick={() => setCustom(false)}>Cancel</Button>
           </div>
         </div>

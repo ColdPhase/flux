@@ -231,8 +231,9 @@ class TaskRepeatRemind(unittest.TestCase):
         expect(row).to_be_visible()
         shot(page, "1697-inbox-reminder-phone-390-light")
         row.click()
-        page.get_by_role("button", name="Open", exact=True).first.click()
-        expect(page.locator("#details .wd, .wd").first).to_be_visible()
+        card = page.locator("li.nyc", has_text="Print the survey sheets")
+        card.get_by_role("button", name="Open", exact=True).first.click()
+        expect(page.locator(".wd").first).to_be_visible()
         self.assertIn(f"open=work:{self.sheets['id']}", page.url)
 
 
