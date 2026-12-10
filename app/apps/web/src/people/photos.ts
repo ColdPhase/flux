@@ -1,7 +1,6 @@
 import { createContext, useContext } from 'react';
 import { imageTypeOf, ME_PHOTO_PATH, ME_PROBE_HEADER, PEOPLE_PHOTOS_PATH, picturePath, PICTURE_LIMITS, PICTURE_SIZES, type PeoplePhotos, type PhotoSet } from '@flux/contracts';
 import { request } from '../api/client';
-import { currentLanguage, loadArea, t } from '../i18n';
 
 // Profile photos (F-039, #1226). The shell reads, once, the photo id of every person the viewer can see; an avatar with a person's id
 // draws their photo from it. A photo's address is immutable (a new photo has a new id), so the browser asks for it once (#862).
@@ -21,13 +20,10 @@ export async function removeMyPhoto(): Promise<void> {
 }
 
 /** What the picker can say before sending: the same rule the server applies, by the first bytes of the file. */
-export async function photoProblem(file: Blob, limit?: { bytes: number; words: string }): Promise<string | null> {
-  // The account's own page does not use this area's words: they are read before they are asked for.
-  await loadArea(currentLanguage(), 'people');
-  const { bytes, words } = limit ?? { bytes: PICTURE_LIMITS.photoBytes, words: t('people.photo.tooBig') };
-  if (file.size > bytes) return words;
+export async function photoProblem(file: Blob, limit: { bytes: number; words: string } = { bytes: PICTURE_LIMITS.photoBytes, words: 'A photo is at most 5 MB.' }): Promise<string | null> {
+  if (file.size > limit.bytes) return limit.words;
   const type = imageTypeOf(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
-  return type && type !== 'image/gif' ? null : t('people.photo.wrongType');
+  return type && type !== 'image/gif' ? null : 'Choose a PNG, JPEG or WebP picture.';
 }
 
 /** The `srcset` of one photo: the browser takes the smallest rendition that is sharp at the screen's density. */

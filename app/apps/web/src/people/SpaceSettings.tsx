@@ -16,7 +16,7 @@ import { Avatar, Button, Icon, Input, useToast } from '../ui';
 import { useFocusBack } from '../ui/focusBack';
 import { Option, Select } from '../ui/Select';
 import { SwitchRow } from '../ui/SwitchRow';
-import { attemptKeys, firstName, grantPerson, isManagerRole, listGrants, listInvites, keepPlaces, listMembers, peopleOrder, problemText, revokeGrant } from './api';
+import { attemptKeys, firstName, grantPerson, isManagerRole, joinNames, listGrants, listInvites, keepPlaces, listMembers, peopleOrder, problemText, revokeGrant } from './api';
 import { DeleteSpaceDialog } from './DeleteSpace';
 import { PersonLine } from './LastActive';
 import { PeoplePicker } from './PeoplePicker';
@@ -26,18 +26,15 @@ import '../app/settings.css';
 import './space.css';
 import './people.css';
 import { touchFirst, writeNow } from '../ui/focusField';
-import { formatList, useT, type T } from '../i18n';
 
 /**
  * What a person is in a space, in the one word every list of people uses (#1424): a guest of the company is a Guest and its owner the Owner (as
  * Settings › Company and the people picker say), a space's admin or a company admin is an Admin, anyone else a Member.
  */
-const roleWord = (row: Row) => (row.guest ? 'Guest' : row.owner ? 'Owner' : row.company || row.role === 'manager' ? 'Admin' : 'Member'); // i18n-skip: sort rank words of peopleOrder (api.ts), never shown
-/** The same role as the message that is drawn. */
-const roleKey = (row: Row) => (row.guest ? 'people.space.role.guest' : row.owner ? 'people.space.role.owner' : row.company || row.role === 'manager' ? 'people.space.role.admin' : 'people.space.role.member');
+const roleWord = (row: Row) => (row.guest ? 'Guest' : row.owner ? 'Owner' : row.company || row.role === 'manager' ? 'Admin' : 'Member');
 
 /** The last admin of a space cannot leave, step down or be removed: the words the server's refusal gets (C-16). */
-const lastAdmin = (t: T, error: unknown) => (error instanceof ApiError && error.code === 'LAST_SPACE_ADMIN' ? t('people.space.lastAdmin') : null);
+const lastAdmin = (error: unknown) => (error instanceof ApiError && error.code === 'LAST_SPACE_ADMIN' ? 'Add another admin first: a space always keeps one.' : null);
 
 /**
  * A read that failed for a reason that passes (#1272): nothing answered (a connection that died while the tab was idle, a server restarting),
@@ -58,7 +55,6 @@ interface Row { userId: string; name: string; email: string | null; role: 'manag
  * decides every change again. People are read from the server's grants after each change, never guessed.
  */
 export function SpaceSettings() {
-  const t = useT('people');
   const shell = useProjectShell();
   const { me, workspace } = useShellData();
   if (!shell) return null;
@@ -66,13 +62,12 @@ export function SpaceSettings() {
   const inviter = workspace?.id === shell.project.workspaceId && isManagerRole(workspace.role ?? 'guest');
   // A guest has no AI (AG-2): their settings have no AI row to read (#1424).
   const guest = workspace?.id === shell.project.workspaceId && workspace.role === 'guest';
-  return <SpaceSettingsPage project={shell.project} people={shell.people} meId={me.user.id} meName={me.user.name} companyName={workspace?.name ?? t('people.space.theCompany')} inviter={inviter} guest={guest} />;
+  return <SpaceSettingsPage project={shell.project} people={shell.people} meId={me.user.id} meName={me.user.name} companyName={workspace?.name ?? 'the company'} inviter={inviter} guest={guest} />;
 }
 
 function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter, guest }: {
   project: Project; people: ProjectPerson[] | null; meId: string; meName: string; companyName: string; inviter: boolean; guest: boolean;
 }) {
-  const t = useT('people');
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const toast = useToast();
@@ -230,23 +225,23 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
       keys.current.done();
       // At once, with a 10 s Undo that gives the role back, as the company's roles (personas-35). Your own role keeps its line: an admin who
       // made themselves a member can no longer change it back.
-      const given = { name: firstName(row.name), role, space: project.name };
-      if (row.userId === meId) changed(t('people.space.role.nowSelf', given));
+      const words = `${firstName(row.name)} is ${role === 'manager' ? 'an admin' : 'a member'} of ${project.name}`;
+      if (row.userId === meId) changed(`${firstName(row.name)} is now ${role === 'manager' ? 'an admin' : 'a member'} of ${project.name}.`);
       else {
         changed('');
         const was = row.role;
-        toast({ message: t('people.space.role.nowOther', given), tone: 'success', action: { label: t('people.space.undo'), key: 'Z', onClick: () => {
+        toast({ message: `${words} now`, tone: 'success', action: { label: 'Undo', key: 'Z', onClick: () => {
           const back = everyone && was === 'contributor'
             ? listGrants(project.id).then((grants) => { const grant = grants.find((item) => item.principal.kind === 'human' && item.principal.id === row.userId); return grant ? revokeGrant(project.id, grant.id) : undefined; })
             : grantPerson(project.id, row.userId, was, crypto.randomUUID());
-          void back.then(() => changed(''), (error: unknown) => { setProblem(lastAdmin(t, error) ?? problemText(error, { workspace: companyName, who: row.name })); load(); });
+          void back.then(() => changed(''), (error: unknown) => { setProblem(lastAdmin(error) ?? problemText(error, { workspace: companyName, who: row.name })); load(); });
         } } });
       }
       focusOn(`[data-person="${row.userId}"] [role="combobox"]`, true);
     } catch (error) {
       keys.current.done();
       if (error instanceof ApiError && (error.code === 'GRANT_NOT_FOUND' || error.code === 'GRANT_CONFLICT')) load();
-      setProblem(lastAdmin(t, error) ?? problemText(error, { workspace: companyName, who: row.name }));
+      setProblem(lastAdmin(error) ?? problemText(error, { workspace: companyName, who: row.name }));
     } finally { setBusy(null); }
   }
   async function remove(row: Row) {
@@ -255,11 +250,11 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
     try {
       await revokeGrant(project.id, row.grantId);
       setRemoving(null);
-      changed(t('people.space.removed', { name: firstName(row.name), space: project.name }));
+      changed(`${firstName(row.name)} is no longer in ${project.name}.`);
       focusOn('.spset__seclead button, .spset__leave', true);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'GRANT_NOT_FOUND') { setRemoving(null); load(); }
-      setProblem(lastAdmin(t, error) ?? problemText(error, { workspace: companyName, who: row.name }));
+      setProblem(lastAdmin(error) ?? problemText(error, { workspace: companyName, who: row.name }));
     } finally { setBusy(null); }
   }
   async function addChosen() {
@@ -270,15 +265,15 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
       for (const id of chosen) {
         await grantPerson(project.id, id, 'contributor', keys.current.for(`${id}:contributor`));
         keys.current.done();
-        added.push(firstName(memberOf(id)?.name ?? t('people.space.someone')));
+        added.push(firstName(memberOf(id)?.name ?? 'Someone'));
       }
       setChosen([]); setAdding(false);
-      changed(t('people.space.nowIn', { count: added.length, names: formatList(added), space: project.name }));
+      changed(`${joinNames(added)} ${added.length === 1 ? 'is' : 'are'} now in ${project.name}.`);
       // The panel that had focus is gone: Add people takes it back (F-026 §4, round 27).
       requestAnimationFrame(() => focusOn('.spset__seclead button'));
     } catch (error) {
       keys.current.done();
-      if (added.length) changed(t('people.space.wereAdded', { count: added.length, names: formatList(added) }));
+      if (added.length) changed(`${joinNames(added)} ${added.length === 1 ? 'was' : 'were'} added.`);
       setProblem(problemText(error, { workspace: companyName }));
     } finally { setBusy(null); }
   }
@@ -287,11 +282,11 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
     setBusy('leave'); setProblem('');
     try {
       await leaveProject(project.id);
-      toast({ message: t('people.space.left', { space: project.name }) });
+      toast({ message: `You left ${project.name}.` });
       void navigate('/', { replace: true });
       void revalidator.revalidate();
     } catch (error) {
-      setProblem(lastAdmin(t, error) ?? problemText(error, { workspace: companyName }));
+      setProblem(lastAdmin(error) ?? problemText(error, { workspace: companyName }));
       setBusy(null);
     }
   }
@@ -300,73 +295,73 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
     <div className="pane-scroll">
       <div className="pane-in sset-in spset" data-space-settings="">
         <div className="sset-head">
-          <h2 ref={headRef} tabIndex={-1}>{t('people.space.title')}</h2>
-          <p>{encrypted ? t('people.space.lead.encrypted')
-            : everyone ? t('people.space.lead.everyone', { company: companyName })
-              : t('people.space.lead.default')}</p>
+          <h2 ref={headRef} tabIndex={-1}>Space settings</h2>
+          <p>{encrypted ? 'Only the people added here see this space, and only its admins hold the keys. Not even the company’s admins can open it.'
+            : everyone ? `Everyone in ${companyName} is in this space.`
+              : 'Only people added here, and the company’s owners and admins, can open this space.'}</p>
         </div>
 
-        <h3 className="sset-sec">{t('people.space.section.name')}</h3>
-        <NameCard project={project} manager={manager} companyName={companyName} onRenamed={(name) => changed(t('people.space.renamed', { name }))} onIconChanged={changed} />
+        <h3 className="sset-sec">Name</h3>
+        <NameCard project={project} manager={manager} companyName={companyName} onRenamed={(name) => changed(`Renamed to ${name}.`)} onIconChanged={changed} />
 
         <div className="spset__seclead">
-          <h3 className="sset-sec" id="space-people">{t('people.space.section.people')}{!everyone && !listFailed ? <> <span className="spset__count">{rows.length}</span></> : null}</h3>
+          <h3 className="sset-sec" id="space-people">People{!everyone && !listFailed ? <> <span className="spset__count">{rows.length}</span></> : null}</h3>
           {/* The same quiet "+ Add people" as the company's "+ Invite" above its people (round 14: 12 px here, 14 px there). */}
-          {manager && !everyone ? <Button variant="quiet" icon="plus" className="access__invite spset__addbtn" aria-expanded={adding} disabled={!roster} onClick={() => { if (!adding && !window.matchMedia('(hover: none)').matches) awaitField(); setAdding((open) => !open); setChosen([]); }}>{t('people.space.add.people')}</Button> : null}
+          {manager && !everyone ? <Button variant="quiet" icon="plus" className="access__invite spset__addbtn" aria-expanded={adding} disabled={!roster} onClick={() => { if (!adding && !window.matchMedia('(hover: none)').matches) awaitField(); setAdding((open) => !open); setChosen([]); }}>Add people</Button> : null}
         </div>
         {manager && adding && roster ? (
-          <div className="spset__add" role="group" aria-label={t('people.space.add.people')} onKeyDown={onEscape(() => { setAdding(false); setChosen([]); focusOn('.spset__seclead button'); })}>
+          <div className="spset__add" role="group" aria-label="Add people" onKeyDown={onEscape(() => { setAdding(false); setChosen([]); focusOn('.spset__seclead button'); })}>
             {/* With nobody left to add, the list says the true thing: everyone else is already here, or there is nobody else (#1424). */}
             <PeoplePicker listOnly candidates={candidates} value={chosen} onChange={setChosen} disabled={busy === 'add'} companyName={companyName}
-              none={roster.members.some((member) => member.userId !== meId) ? t('people.space.add.everyoneIn', { company: companyName, space: project.name }) : undefined} />
+              none={roster.members.some((member) => member.userId !== meId) ? `Everyone in ${companyName} is already in ${project.name}.` : undefined} />
             {inviter ? <SomeoneNew workspaceId={project.workspaceId} spaceId={project.id} spaceName={project.name} members={roster.members} inSpace={(id) => !!grantOf(id)}
               meId={meId} companyName={companyName} onTick={(id) => setChosen((list) => (list.includes(id) ? list : [...list, id]))} listed
               onMade={(invite) => { setLinks((list) => [invite, ...list.filter((item) => item.id !== invite.id)]); setFreshLink(invite.id); }} /> : null}
             {/* No dead control (#1424, persona B-4): Add and Cancel while someone is ticked, otherwise one Close. */}
             <div className="newspace__foot">
               {chosen.length ? <>
-                <Button variant="primary" busy={busy === 'add'} onClick={() => void addChosen()}>{t('people.space.add.count', { count: chosen.length })}</Button>
-                <Button variant="secondary" onClick={() => { setAdding(false); setChosen([]); focusOn('.spset__seclead button'); }}>{t('people.space.cancel')}</Button>
-              </> : <Button variant="secondary" onClick={() => { setAdding(false); focusOn('.spset__seclead button'); }}>{t('people.space.close')}</Button>}
+                <Button variant="primary" busy={busy === 'add'} onClick={() => void addChosen()}>{`Add ${chosen.length === 1 ? '1 person' : `${chosen.length} people`}`}</Button>
+                <Button variant="secondary" onClick={() => { setAdding(false); setChosen([]); focusOn('.spset__seclead button'); }}>Cancel</Button>
+              </> : <Button variant="secondary" onClick={() => { setAdding(false); focusOn('.spset__seclead button'); }}>Close</Button>}
             </div>
           </div>
         ) : null}
         {listFailed ? (
-          <p className="people__notice" role="alert"><Icon name="alert" size={13} />{t('people.space.loadFailed')}<Button variant="link" size="sm" onClick={() => { setRosterFailed(false); load(); }}>{t('people.space.tryAgain')}</Button></p>
+          <p className="people__notice" role="alert"><Icon name="alert" size={13} />Who is in this space couldn’t be loaded.<Button variant="link" size="sm" onClick={() => { setRosterFailed(false); load(); }}>Try again</Button></p>
         ) : everyone && !manager ? (
-          <ul className="sset-card" aria-label={t('people.space.peopleOfThis')}><li className="sset-row"><span className="sset-row__b"><span className="sset-row__t">{t('people.space.everyoneRow', { company: companyName })}</span>
+          <ul className="sset-card" aria-label="People of this space"><li className="sset-row"><span className="sset-row__b"><span className="sset-row__t">Everyone in {companyName}</span>
             </span></li></ul>
         ) : encrypted ? null : (
           // An encrypted space's people are listed once, with their roles, Remove and Add people, in People and encryption under this heading
           // (round 15, daily P2-2: the panel listed the same people beside this card, in another look).
-          <ul className="sset-card" aria-label={t('people.space.peopleIn', { name: project.name })} aria-busy={manager && !roster ? true : undefined}>
+          <ul className="sset-card" aria-label={`People in ${project.name}`} aria-busy={manager && !roster ? true : undefined}>
             {rows.map((row) => (<Fragment key={row.userId}>
               <li className="sset-row" data-person={row.userId}>
                 <Avatar name={row.name} id={row.userId} size="md" tone={row.userId === meId ? 'me' : 'neutral'} />
-                <span className="spset__who"><b>{row.userId === meId ? meName : row.name}{row.userId === meId ? <span className="spset__you"> {t('people.space.you')}</span> : null}</b><PersonLine email={row.email} lastActiveAt={row.userId === meId ? undefined : row.lastActiveAt} /></span>
+                <span className="spset__who"><b>{row.userId === meId ? meName : row.name}{row.userId === meId ? <span className="spset__you"> (you)</span> : null}</b><PersonLine email={row.email} lastActiveAt={row.userId === meId ? undefined : row.lastActiveAt} /></span>
                 {/* A guest is never a space's admin, so their row has no choice to make: it says Guest, as everywhere (#1424). */}
                 {manager && row.userId !== meId && !row.company && !row.guest ? (
                   <span className="spset__rolecell">
-                    <Select aria-label={t('people.space.roleOf', { name: row.name })} value={row.role} onChange={(next) => void setRole(row, next as 'manager' | 'contributor')}>
-                      <Option value="manager">{t('people.space.role.admin')}</Option>
-                      <Option value="contributor">{t('people.space.role.member')}</Option>
+                    <Select aria-label={`Role of ${row.name}`} value={row.role} onChange={(next) => void setRole(row, next as 'manager' | 'contributor')}>
+                      <Option value="manager">Admin</Option>
+                      <Option value="contributor">Member</Option>
                     </Select>
                   </span>
-                ) : <span className="spset__role">{t(roleKey(row))}</span>}
+                ) : <span className="spset__role">{roleWord(row)}</span>}
                 {/* Remove, or its Remove / Keep, in one column as wide as both, so the role never moves when it asks (visual review 2026-11-17 V8). */}
                 {manager && !everyone ? (row.userId !== meId && row.grantId ? (
                   <span className="spset__acts">
                     {removing === row.userId ? (
-                      <span className="spset__confirm" role="group" aria-label={t('people.space.removeName', { name: row.name })} onKeyDown={onEscape(() => closeRemoving(row.userId))}>
-                        <Button variant="danger" size="sm" busy={busy === row.userId} onClick={() => void remove(row)}>{t('people.space.remove')}</Button>
-                        <Button variant="secondary" size="sm" onClick={() => closeRemoving(row.userId)}>{t('people.space.keep')}</Button>
+                      <span className="spset__confirm" role="group" aria-label={`Remove ${row.name}`} onKeyDown={onEscape(() => closeRemoving(row.userId))}>
+                        <Button variant="danger" size="sm" busy={busy === row.userId} onClick={() => void remove(row)}>Remove</Button>
+                        <Button variant="secondary" size="sm" onClick={() => closeRemoving(row.userId)}>Keep</Button>
                       </span>
-                    ) : <Button variant="quiet" size="sm" className="spset__remove" aria-label={t('people.space.removeFrom', { name: row.name, space: project.name })} onClick={() => { setProblem(''); setRemoving(row.userId); }}>{t('people.space.remove')}</Button>}
+                    ) : <Button variant="quiet" size="sm" className="spset__remove" aria-label={`Remove ${row.name} from ${project.name}`} onClick={() => { setProblem(''); setRemoving(row.userId); }}>Remove</Button>}
                   </span>
                 ) : <span className="spset__acts spset__acts--none" aria-hidden="true" />) : null}
               </li>
               {/* What Remove ends is said under the person's row, as Settings › Company says it (round 14: it stood at the card's foot). */}
-              {manager && removing === row.userId ? <li className="spset__removing" role="status">{t('people.space.stopsSeeing', { name: firstName(row.name), space: project.name })}</li> : null}
+              {manager && removing === row.userId ? <li className="spset__removing" role="status">{firstName(row.name)} stops seeing {project.name} at once, not even its name.</li> : null}
             </Fragment>))}
           </ul>
         )}
@@ -374,8 +369,8 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
           onRevoked={(id) => setLinks((list) => list.filter((invite) => invite.id !== id))} /> : null}
         {encrypted ? (
           <button type="button" className="sset-card spset__keys" data-encrypted-keys="" onClick={() => openDetails({ kind: 'people', workspaceId: project.workspaceId })}>
-            <span className="sset-row"><Icon name="lock" size={16} /><span className="sset-row__b"><span className="sset-row__t">{t('people.space.keys.title')}</span>
-              <span className="sset-row__s">{admin ? t('people.space.keys.admin') : t('people.space.keys.member')}</span></span>
+            <span className="sset-row"><Icon name="lock" size={16} /><span className="sset-row__b"><span className="sset-row__t">People and encryption</span>
+              <span className="sset-row__s">{admin ? 'Add people, change roles, lock it, unlock passwords and the recovery code' : 'Who is in this space, and how it is locked'}</span></span>
             <Icon name="chevron-right" size={16} /></span>
           </button>
         ) : null}
@@ -386,10 +381,10 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
         {admin ? <SpaceLabelsCard projectId={project.id} onChanged={changed} /> : null}
 
         {guest ? null : <>
-        <h3 className="sset-sec">{t('people.space.section.ai')}</h3>
+        <h3 className="sset-sec">AI</h3>
         {encrypted
-          ? <ul className="sset-card" data-encrypted-line=""><li className="sset-row"><Icon name="lock" size={16} /><span className="sset-row__b"><span className="sset-row__t">{t('people.space.ai.encryptedTitle')}</span>
-            <span className="sset-row__s">{t('people.space.ai.encryptedNote')}</span></span></li></ul>
+          ? <ul className="sset-card" data-encrypted-line=""><li className="sset-row"><Icon name="lock" size={16} /><span className="sset-row__b"><span className="sset-row__t">No AI in encrypted spaces</span>
+            <span className="sset-row__s">Only people work here.</span></span></li></ul>
           : <AiCard project={project} manager={manager} onChanged={changed} />}
         </>}
 
@@ -397,18 +392,18 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
 
         <div className="spset__actions">
           {canLeave ? (leaving ? (
-            <div className="details__confirm spset__leaving" role="group" aria-label={t('people.space.leave.named', { space: project.name })} onKeyDown={onEscape(closeLeaving)}>
-              <p className="sset-note">{t('people.space.leave.note', { space: project.name })}</p>
+            <div className="details__confirm spset__leaving" role="group" aria-label={`Leave ${project.name}`} onKeyDown={onEscape(closeLeaving)}>
+              <p className="sset-note">You stop seeing {project.name} at once. An admin has to add you again to come back.</p>
               <div className="details__actions">
-                <Button variant="danger" busy={busy === 'leave'} onClick={() => void leave()}>{t('people.space.leave.named', { space: project.name })}</Button>
-                <Button variant="secondary" onClick={closeLeaving}>{t('people.space.cancel')}</Button>
+                <Button variant="danger" busy={busy === 'leave'} onClick={() => void leave()}>Leave {project.name}</Button>
+                <Button variant="secondary" onClick={closeLeaving}>Cancel</Button>
               </div>
             </div>
-          ) : <Button variant="secondary" className="spset__leave" onClick={() => { setProblem(''); setLeaving(true); }}>{t('people.space.leave.label')}</Button>) : null}
-          {admin && !everyone ? <Button variant="danger" className="spset__delete" onClick={() => setDeleting(true)}>{t('people.space.delete.label')}</Button> : null}
+          ) : <Button variant="secondary" className="spset__leave" onClick={() => { setProblem(''); setLeaving(true); }}>Leave space</Button>) : null}
+          {admin && !everyone ? <Button variant="danger" className="spset__delete" onClick={() => setDeleting(true)}>Delete space…</Button> : null}
         </div>
         <DeleteSpaceDialog space={deleting ? { id: encrypted ? project.workspaceId : project.id, name: project.name, encrypted } : null} onClose={() => setDeleting(false)}
-          onDeleted={(_id, name) => { setDeleting(false); toast({ message: t('people.space.deleted', { name }) }); void navigate('/', { replace: true }); void revalidator.revalidate(); }} />
+          onDeleted={(_id, name) => { setDeleting(false); toast({ message: `${name} was deleted.` }); void navigate('/', { replace: true }); void revalidator.revalidate(); }} />
       </div>
     </div>
   );
@@ -416,7 +411,6 @@ function SpaceSettingsPage({ project, people, meId, meName, companyName, inviter
 
 /** The space's name, with Change for its admins. */
 function NameCard({ project, manager, companyName, onRenamed, onIconChanged }: { project: Project; manager: boolean; companyName: string; onRenamed: (name: string) => void; onIconChanged: (message: string) => void }) {
-  const t = useT('people');
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(project.name);
   const [busy, setBusy] = useState(false);
@@ -428,7 +422,7 @@ function NameCard({ project, manager, companyName, onRenamed, onIconChanged }: {
   async function save(event: FormEvent) {
     event.preventDefault();
     const next = value.trim();
-    if (!next) { setProblem(t('people.space.name.give')); return; }
+    if (!next) { setProblem('Give the space a name.'); return; }
     if (busy) return;
     if (next === project.name) { close(); return; }
     setBusy(true); setProblem('');
@@ -446,16 +440,16 @@ function NameCard({ project, manager, companyName, onRenamed, onIconChanged }: {
       <div className="sset-row spset__name">
         {editing ? (
           <form onSubmit={(event) => void save(event)} noValidate onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
-            <Input label={t('people.space.name.field')} value={value} maxLength={200} autoFocus={writeNow} error={problem || undefined} onChange={(event) => { setValue(event.target.value); setProblem(''); }} />
+            <Input label="Space name" value={value} maxLength={200} autoFocus={writeNow} error={problem || undefined} onChange={(event) => { setValue(event.target.value); setProblem(''); }} />
             {/* Save and Cancel under the field, as the company name's (visual review 2026-11-17 V3): beside it they left a phone ~175 px for the name. */}
             <div className="details__actions">
-              <Button type="submit" variant="primary" busy={busy}>{t('people.space.save')}</Button>
-              <Button variant="secondary" onClick={close}>{t('people.space.cancel')}</Button>
+              <Button type="submit" variant="primary" busy={busy}>Save</Button>
+              <Button variant="secondary" onClick={close}>Cancel</Button>
             </div>
           </form>
         ) : <>
           <b>{project.name}</b>
-          {manager ? <Button ref={changeRef} variant="quiet" size="sm" aria-label={t('people.space.name.changeAria', { name: project.name })} onClick={() => { setValue(project.name); setEditing(true); }}>{t('people.space.change')}</Button> : null}
+          {manager ? <Button ref={changeRef} variant="quiet" size="sm" aria-label={`Change the name of ${project.name}`} onClick={() => { setValue(project.name); setEditing(true); }}>Change</Button> : null}
         </>}
       </div>
       <SpaceIconRow project={project} manager={manager} companyName={companyName} onChanged={onIconChanged} />
@@ -468,16 +462,15 @@ function NameCard({ project, manager, companyName, onRenamed, onIconChanged }: {
  * row at all, not one that says so (`useGithubSetUp`, the same answer every place asks, #1424).
  */
 function GithubRow({ projectId }: { projectId: string }) {
-  const t = useT('people');
   if (!useGithubSetUp(projectId, true)) return null;
   return (
     <>
-      <h3 className="sset-sec">{t('people.space.section.github')}</h3>
+      <h3 className="sset-sec">GitHub</h3>
       <ul className="sset-card" data-github-row="">
         <li>
           <Link to={`/projects/${projectId}/github`} className="sset-row sset-row--link">
             <span className="sset-row__ic" aria-hidden="true"><Icon name="link" size={16} /></span>
-            <span className="sset-row__b"><span className="sset-row__t">{t('people.space.github.title')}</span><span className="sset-row__s">{t('people.space.github.lead')}</span></span>
+            <span className="sset-row__b"><span className="sset-row__t">GitHub repositories</span><span className="sset-row__s">See their pull requests beside your tasks.</span></span>
             <span className="sset-row__go"><Icon name="chevron-right" size={12} /></span>
           </Link>
         </li>
@@ -488,7 +481,6 @@ function GithubRow({ projectId }: { projectId: string }) {
 
 /** The space's AI switch (AG-10): on by default; its admins turn it off, which stops what agents were doing here at once. */
 function AiCard({ project, manager, onChanged }: { project: Project; manager: boolean; onChanged: (message: string) => void }) {
-  const t = useT('people');
   const on = project.ai === 'allowed';
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -500,17 +492,17 @@ function AiCard({ project, manager, onChanged }: { project: Project; manager: bo
       const result = await setSpaceAi(project.id, next ? 'allowed' : 'blocked', keys.current.for(String(next)));
       keys.current.done();
       const stopped = result.stopped ? result.stopped.runs + result.stopped.units : 0;
-      onChanged(next ? t('people.space.ai.on') : stopped ? t('people.space.ai.offStopped', { count: stopped }) : t('people.space.ai.off'));
+      onChanged(next ? 'AI is on in this space.' : `AI is off in this space.${stopped ? ` ${stopped} ${stopped === 1 ? 'run' : 'runs'} stopped.` : ''}`);
     } catch (error) {
       keys.current.done();
-      setProblem(error instanceof ApiError && error.status === 403 ? t('people.space.ai.adminsOnly') : t('people.space.ai.failed'));
+      setProblem(error instanceof ApiError && error.status === 403 ? 'Only admins of this space or of the company can change this.' : 'That didn’t work. Nothing changed; try again.');
     } finally { setBusy(false); }
   }
   return (
     <>
       <div className="sset-card" data-ai-switch={on ? 'on' : 'off'}>
         {/* Under the section's "AI" heading the row says what the switch does, not "AI" a second time (round 14). */}
-        <SwitchRow label={t('people.space.ai.label')} checked={on} disabled={!manager} onChange={(next) => void change(next)} />
+        <SwitchRow label="Let AI agents help in this space" checked={on} disabled={!manager} onChange={(next) => void change(next)} />
       </div>
       {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
     </>

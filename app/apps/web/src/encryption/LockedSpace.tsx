@@ -8,8 +8,6 @@ import { encryptionProblem, unlockWorkspace, type WorkspaceEncryption } from './
 import { isManagerOf, setLockedPlace, useSpace } from './state';
 import './encryption.css';
 import { focusesOnOpen } from '../ui/focusField';
-import { formatList, useT, type T } from '../i18n';
-import { whenOf } from './when';
 
 /**
  * The panel of an encrypted workspace that waits to be unlocked (F-030, #655, S3). It is the page behind the sidebar's
@@ -18,42 +16,50 @@ import { whenOf } from './when';
  * unlock password, or with the recovery code. Unlocking changes the page back without a reload: the shell reads the
  * workspaces again, and every place that failed with `423` loads again.
  */
+const lockTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const lockDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+/** "at 22:10" today, "on 21 Oct at 22:10" on another day. */
+function at(iso: string): string {
+  const time = new Date(iso);
+  if (Number.isNaN(time.getTime())) return '';
+  return time.toDateString() === new Date().toDateString() ? `at ${lockTime.format(time)}` : `on ${lockDay.format(time)} at ${lockTime.format(time)}`;
+}
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** Why the space is locked (UI audit LK-1): "Ada locked Garden club at 22:10." or "The server restarted at 22:15." */
-export function lockedReason(t: T, encryption: WorkspaceEncryption | null, name: string, meId: string): string {
+export function lockedReason(encryption: WorkspaceEncryption | null, name: string, meId: string): string {
   const because = encryption?.lockedBecause;
-  if (!because) return t('encryption.locked.encrypted');
-  // "at 22:10" today, "on 21 Oct at 22:10" on another day, nothing when the time cannot be read: the message's own branches.
-  const when = whenOf(because.at);
-  if (because.reason === 'restart') return t('encryption.locked.restart', when);
-  const kind = because.by ? (because.by.id === meId ? 'me' : 'named') : 'someone';
-  return t('encryption.locked.by', { kind, who: because.by ? firstName(because.by.name) : '', name, ...when });
+  if (!because) return 'Its content is encrypted.';
+  const when = at(because.at);
+  if (because.reason === 'restart') return `The server restarted${when ? ` ${when}` : ''}.`;
+  const who = because.by ? (because.by.id === meId ? 'You' : firstName(because.by.name)) : 'Someone';
+  return `${who} locked ${name}${when ? ` ${when}` : ''}.`;
 }
 
 /** "Ada, Jonas or Ben can unlock it.": the owners and admins with an unlock password, by first name. */
-export function whoCanUnlock(t: T, encryption: WorkspaceEncryption | null, meId: string): string {
+export function whoCanUnlock(encryption: WorkspaceEncryption | null, meId: string): string {
   const names = (encryption?.unlockers ?? []).filter((person) => person.id !== meId).map((person) => firstName(person.name));
-  return t('encryption.locked.canUnlock', { count: names.length, list: formatList(names, 'disjunction') });
+  if (!names.length) return 'An admin of this space needs to unlock it.';
+  const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+  return `${list} can unlock it.`;
 }
 
 /** False while focus is on purpose inside a panel or dialog (an admin who just pressed Lock now in the keys panel keeps their button). */
 const focusIsFree = () => typeof document === 'undefined' || !document.activeElement?.closest('.ui-panel__body, [role="dialog"]');
 
 export function LockedSpace({ workspaceId }: { workspaceId: string | null }) {
-  const t = useT('encryption');
   const space = useSpace(workspaceId);
   const { me } = useShellData();
   const revalidator = useRevalidator();
   const { openDetails } = useShellActions();
-  const name = space?.name ?? t('encryption.locked.thisSpace');
+  const name = space?.name ?? 'This space';
   const encryption = space?.encryption ?? null;
   const manager = isManagerOf(space);
   // `canUnlock` is the server's answer: an owner or admin with an unlock password, or with the recovery code while one exists.
   const unlocker = manager && !!encryption?.canUnlock;
   const hasPassword = !!encryption?.myPassword;
   const codeExists = !!encryption?.recoveryCode;
-  const reason = lockedReason(t, encryption, name, me.user.id);
+  const reason = lockedReason(encryption, name, me.user.id);
 
   // The shell names this space in its header while the panel is on show.
   useLayoutEffect(() => {
@@ -72,21 +78,19 @@ export function LockedSpace({ workspaceId }: { workspaceId: string | null }) {
   // One calm card in the middle of the space's pane (F-026 §7 Spaces): the lock, "<name> is locked", what happened and who can unlock it. A
   // member only waits; a space admin who can unlock it has the field, Unlock and the recovery code in the same card. The header above it
   // is the space's own, so nothing here repeats it.
-  // The sentences of the paragraph, each its own message, in the order they are read.
-  const unlockers = () => whoCanUnlock(t, encryption, me.user.id);
-  const text = (manager
-    ? hasPassword ? [reason, t('encryption.locked.typePassword')]
-      : unlocker ? [reason, t('encryption.locked.noPassword', { name }), unlockers(), ...(codeExists ? [t('encryption.locked.orCode')] : [])]
-        : [reason, t('encryption.locked.noPassword', { name }), unlockers()]
-    : [reason, space?.role === 'guest' ? t('encryption.locked.guestWait') : unlockers()]).join(' ');
+  const text = manager
+    ? hasPassword ? `${reason} Type your unlock password to open it for everyone.`
+      : unlocker ? `${reason} You don’t have an unlock password for ${name} yet. ${whoCanUnlock(encryption, me.user.id)}${codeExists ? ' Or use the recovery code.' : ''}`
+        : `${reason} You don’t have an unlock password for ${name} yet. ${whoCanUnlock(encryption, me.user.id)}`
+    : `${reason} ${space?.role === 'guest' ? 'An admin of this space unlocks it.' : whoCanUnlock(encryption, me.user.id)}`;
   // A locked space has no settings page to reach its keys from: its admins open them here (who has a password, a rotation waiting). Inside the
   // form, above the line a refusal is said in, so that reserved line is at the card's foot instead of a gap above this (review of #1360).
-  const keys = workspaceId ? <Button variant="quiet" data-encrypted-keys="" onClick={() => openDetails({ kind: 'people', workspaceId })}>{t('encryption.locked.keys')}</Button> : null;
+  const keys = workspaceId ? <Button variant="quiet" data-encrypted-keys="" onClick={() => openDetails({ kind: 'people', workspaceId })}>People and encryption</Button> : null;
   return (
     <div className="pane-scroll"><div className="pane-in locked">
       <div className="locked__card" data-locked-space={workspaceId ?? ''}>
         <span className="locked__icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
-        <h2 className="locked__title">{t('encryption.locked.title', { name })}</h2>
+        <h2 className="locked__title">{name} is locked</h2>
         <p className="locked__text" data-locked-reason="">{text}</p>
         {manager && unlocker && workspaceId ? <UnlockForm workspaceId={workspaceId} name={name} encryption={encryption} autoFocus={focusIsFree() && focusesOnOpen()} more={keys} /> : null}
         {manager && !unlocker ? keys : null}
@@ -105,7 +109,6 @@ export function UnlockForm({ workspaceId, name, encryption, autoFocus = false, o
   /** One more quiet action on its own row under the others, above the refusal line (the locked card's "People and encryption"). */
   more?: ReactNode;
 }) {
-  const t = useT('encryption');
   const revalidator = useRevalidator();
   const hasPassword = !!encryption?.myPassword;
   // A key rotation ends the old recovery code until an owner makes a new one (F-030, #655).
@@ -123,7 +126,7 @@ export function UnlockForm({ workspaceId, name, encryption, autoFocus = false, o
     event.preventDefault();
     if (busy || inFlight.current) return;
     if (!secret.trim()) {
-      setProblem(usingRecovery ? t('encryption.unlock.enterCode') : t('encryption.unlock.enterPassword'));
+      setProblem(usingRecovery ? 'Enter the recovery code.' : 'Enter your unlock password.');
       fieldRef.current?.focus();
       return;
     }
@@ -137,26 +140,26 @@ export function UnlockForm({ workspaceId, name, encryption, autoFocus = false, o
     } catch (error) {
       setSecret('');
       setProblem(error instanceof ApiError && error.code === 'UNLOCK_INCORRECT' && usingRecovery
-        ? t('encryption.error.wrongCode', { name }) : encryptionProblem(error, { workspace: name }));
+        ? `That recovery code doesn’t unlock ${name}.` : encryptionProblem(error, { workspace: name }));
       fieldRef.current?.focus();
     } finally { inFlight.current = false; setBusy(false); }
   }
 
   return (
-    <form className="locked__form" onSubmit={(event) => void unlock(event)} noValidate aria-label={t('encryption.unlock.label', { name })}
+    <form className="locked__form" onSubmit={(event) => void unlock(event)} noValidate aria-label={`Unlock ${name}`}
       onKeyDown={onCancel ? (event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel(); } } : undefined}>
       <div className="locked__row">
-        <Input ref={fieldRef} label={usingRecovery ? t('encryption.recovery.label') : t('encryption.unlock.yourPassword')} type={usingRecovery ? 'text' : 'password'}
+        <Input ref={fieldRef} label={usingRecovery ? 'Recovery code' : 'Your unlock password'} type={usingRecovery ? 'text' : 'password'}
           autoComplete={usingRecovery ? 'off' : 'current-password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus={autoFocus}
           value={secret} aria-invalid={problem ? true : undefined} aria-describedby={problem ? statusId : undefined}
           onChange={(event) => { setSecret(event.target.value); if (problem) setProblem(''); }} />
-        <Button type="submit" variant="primary" busy={busy}>{t('encryption.unlock.button')}</Button>
+        <Button type="submit" variant="primary" busy={busy}>Unlock</Button>
       </div>
       {/* Right under the field it is about, as every field's error (visual review 2026-11-17 V9: it was under two links at the card's foot). */}
       <p className="locked__status" id={statusId} role="alert">{problem}</p>
       <div className="locked__actions">
-        {hasPassword && codeExists ? <Button variant="quiet" onClick={() => { setRecovery(!recovery); setSecret(''); setProblem(''); requestAnimationFrame(() => fieldRef.current?.focus()); }}>{recovery ? t('encryption.unlock.usePassword') : t('encryption.unlock.useCode')}</Button> : null}
-        {onCancel ? <Button variant="secondary" onClick={onCancel}>{t('encryption.cancel')}</Button> : null}
+        {hasPassword && codeExists ? <Button variant="quiet" onClick={() => { setRecovery(!recovery); setSecret(''); setProblem(''); requestAnimationFrame(() => fieldRef.current?.focus()); }}>{recovery ? 'Use my unlock password' : 'Use the recovery code'}</Button> : null}
+        {onCancel ? <Button variant="secondary" onClick={onCancel}>Cancel</Button> : null}
       </div>
       {/* Its own row, so a longer "Use my unlock password" never wraps the row above and moves the field. */}
       {more ? <div className="locked__actions">{more}</div> : null}

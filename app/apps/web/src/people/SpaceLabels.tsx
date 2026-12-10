@@ -6,13 +6,14 @@ import { useStreamEvents } from '../api/stream';
 import { useShellData } from '../app/data';
 import { deleteSpaceLabel, listSpaceLabels, updateSpaceLabel } from '../work/api';
 import { colourWord } from '../work/taskMarks';
-import { useT, type T } from '../i18n';
 import '../work/taskFields.css';
 
-const problem = (t: T, cause: unknown) => cause instanceof ApiError && cause.code === 'LABEL_NAME_TAKEN' ? t('people.labels.nameTaken')
-  : cause instanceof ApiError && cause.status === 404 ? t('people.labels.gone')
-  : cause instanceof ApiError && cause.status === 403 ? t('people.labels.adminsOnly')
-  : t('people.labels.saveFailed');
+const tasksWord = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
+
+const problem = (cause: unknown) => cause instanceof ApiError && cause.code === 'LABEL_NAME_TAKEN' ? 'The space has a label with that name already.'
+  : cause instanceof ApiError && cause.status === 404 ? 'That label is gone. The latest labels are shown.'
+  : cause instanceof ApiError && cause.status === 403 ? 'Only the space’s admins can change its labels.'
+  : 'Could not save. Try again.';
 
 /**
  * Space settings › Labels, for the space's admins (#1694, C-89): each label of the space as a row with its colour dot (a button that opens the seven
@@ -21,7 +22,6 @@ const problem = (t: T, cause: unknown) => cause instanceof ApiError && cause.cod
  * task's picker, so there is no "new label" here.
  */
 export function SpaceLabelsCard({ projectId, onChanged }: { projectId: string; onChanged: (message: string) => void }) {
-  const t = useT('people');
   const { me } = useShellData();
   const [labels, setLabels] = useState<SpaceLabel[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -47,7 +47,7 @@ export function SpaceLabelsCard({ projectId, onChanged }: { projectId: string; o
       setLabels((now) => (now ?? []).map((one) => one.id === label.id ? { ...one, name: stored.name, colour: stored.colour } : one));
       onChanged(said);
       return true;
-    } catch (cause) { setError(problem(t, cause)); if (cause instanceof ApiError && cause.status === 404) setTick((value) => value + 1); return false; }
+    } catch (cause) { setError(problem(cause)); if (cause instanceof ApiError && cause.status === 404) setTick((value) => value + 1); return false; }
   }
   async function remove(label: SpaceLabel) {
     setError('');
@@ -55,41 +55,41 @@ export function SpaceLabelsCard({ projectId, onChanged }: { projectId: string; o
       await deleteSpaceLabel(label.id);
       setLabels((now) => (now ?? []).filter((one) => one.id !== label.id));
       setDeleting(null);
-      onChanged(t('people.labels.deleted', { name: label.name }));
-    } catch (cause) { setError(problem(t, cause)); if (cause instanceof ApiError && cause.status === 404) { setDeleting(null); setTick((value) => value + 1); } }
+      onChanged(`Deleted the label ${label.name}.`);
+    } catch (cause) { setError(problem(cause)); if (cause instanceof ApiError && cause.status === 404) { setDeleting(null); setTick((value) => value + 1); } }
   }
 
   return (
     <>
-      <h3 className="sset-sec" id="space-labels">{t('people.labels.title')}{labels?.length ? <> <span className="spset__count">{labels.length}</span></> : null}</h3>
-      {failed ? <p className="people__notice" role="alert">{t('people.labels.loadFailed')} <Button variant="link" onClick={() => setTick((value) => value + 1)}>{t('people.space.tryAgain')}</Button></p> : null}
-      {labels && !labels.length ? <p className="sset-note">{t('people.labels.none')}</p> : null}
+      <h3 className="sset-sec" id="space-labels">Labels{labels?.length ? <> <span className="spset__count">{labels.length}</span></> : null}</h3>
+      {failed ? <p className="people__notice" role="alert">The labels could not be loaded. <Button variant="link" onClick={() => setTick((value) => value + 1)}>Try again</Button></p> : null}
+      {labels && !labels.length ? <p className="sset-note">This space has no labels yet. Anyone in it can make one from a task’s Labels.</p> : null}
       {labels?.length ? (
-        <ul className="sset-card splb" aria-label={t('people.labels.listLabel')}>
+        <ul className="sset-card splb" aria-label="Labels of this space">
           {labels.map((label) => (
             <li key={label.id} className="splb__item">
               <div className="splb__row">
-                <button type="button" className={`splb__dot lbl--${label.colour}`} aria-label={t('people.labels.colourOf', { name: label.name, colour: colourWord(label.colour) })} aria-haspopup="true" aria-expanded={colouring === label.id}
+                <button type="button" className={`splb__dot lbl--${label.colour}`} aria-label={`Colour of ${label.name}: ${colourWord(label.colour)}`} aria-haspopup="true" aria-expanded={colouring === label.id}
                   onClick={() => setColouring(colouring === label.id ? null : label.id)} />
                 {editing === label.id
-                  ? <NameField label={label} onSave={(name) => change(label, { name }, t('people.labels.renamed', { name }))} onClose={() => setEditing(null)} />
-                  : <button type="button" className="splb__name" title={t('people.labels.rename')} onClick={() => { setDeleting(null); setEditing(label.id); }}>{label.name}</button>}
+                  ? <NameField label={label} onSave={(name) => change(label, { name }, `Renamed the label to ${name}.`)} onClose={() => setEditing(null)} />
+                  : <button type="button" className="splb__name" title="Rename the label" onClick={() => { setDeleting(null); setEditing(label.id); }}>{label.name}</button>}
                 {deleting === label.id ? (
-                  <div className="splb__ask" role="group" aria-label={t('people.labels.deleteGroup', { name: label.name })} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setDeleting(null); } }}>
-                    <span>{t('people.labels.deleteAsk', { name: label.name, count: label.tasks })}</span>
-                    <Button variant="danger" size="sm" autoFocus onClick={() => void remove(label)}>{t('people.labels.delete')}</Button>
-                    <Button variant="secondary" size="sm" onClick={() => setDeleting(null)}>{t('people.space.cancel')}</Button>
+                  <div className="splb__ask" role="group" aria-label={`Delete ${label.name}`} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setDeleting(null); } }}>
+                    <span>Delete {label.name}? {label.tasks ? `It comes off ${tasksWord(label.tasks)}.` : 'No task has it.'}</span>
+                    <Button variant="danger" size="sm" autoFocus onClick={() => void remove(label)}>Delete</Button>
+                    <Button variant="secondary" size="sm" onClick={() => setDeleting(null)}>Cancel</Button>
                   </div>
                 ) : <>
-                  <span className="splb__n">{t('people.labels.tasks', { count: label.tasks })}</span>
-                  <Button variant="quiet" size="sm" aria-label={t('people.labels.deleteAria', { name: label.name })} onClick={() => { setEditing(null); setColouring(null); setDeleting(label.id); }}>{t('people.labels.delete')}</Button>
+                  <span className="splb__n">{tasksWord(label.tasks)}</span>
+                  <Button variant="quiet" size="sm" aria-label={`Delete the label ${label.name}`} onClick={() => { setEditing(null); setColouring(null); setDeleting(label.id); }}>Delete</Button>
                 </>}
               </div>
               {colouring === label.id ? (
-                <div className="splb__colours" role="radiogroup" aria-label={t('people.labels.colourGroup', { name: label.name })} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setColouring(null); } }}>
+                <div className="splb__colours" role="radiogroup" aria-label={`Colour of ${label.name}`} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setColouring(null); } }}>
                   {LABEL_COLOURS.map((colour) => (
                     <button key={colour} type="button" role="radio" aria-checked={colour === label.colour} aria-label={colourWord(colour)} title={colourWord(colour)} className={`lblp__sw lbl--${colour}`}
-                      onClick={() => { setColouring(null); if (colour !== label.colour) void change(label, { colour }, t('people.labels.colourChanged', { name: label.name, colour: colourWord(colour) })); }} />
+                      onClick={() => { setColouring(null); if (colour !== label.colour) void change(label, { colour }, `Changed the colour of ${label.name} to ${colourWord(colour)}.`); }} />
                   ))}
                 </div>
               ) : null}
@@ -104,7 +104,6 @@ export function SpaceLabelsCard({ projectId, onChanged }: { projectId: string; o
 
 /** A label's name where it is read: Enter saves, Esc puts the old name back, leaving the field saves. */
 function NameField({ label, onSave, onClose }: { label: SpaceLabel; onSave: (name: string) => Promise<boolean>; onClose: () => void }) {
-  const t = useT('people');
   const [text, setText] = useState(label.name);
   const field = useRef<HTMLInputElement>(null);
   const settled = useRef(false);
@@ -119,7 +118,7 @@ function NameField({ label, onSave, onClose }: { label: SpaceLabel; onSave: (nam
     onClose();
   };
   return (
-    <input ref={field} className="splb__field" type="text" aria-label={t('people.labels.nameOf', { name: label.name })} value={text} maxLength={LABEL_LIMITS.name} enterKeyHint="done" autoComplete="off"
+    <input ref={field} className="splb__field" type="text" aria-label={`Name of the label ${label.name}`} value={text} maxLength={LABEL_LIMITS.name} enterKeyHint="done" autoComplete="off"
       onChange={(event) => setText(event.target.value)} onBlur={() => void finish(true)}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;

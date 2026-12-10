@@ -4,7 +4,6 @@ import { Avatar, Button, Icon, SearchField } from '../ui';
 import './space.css';
 import { awaitField } from '../ui/keys';
 import { focusOnOpen } from '../ui/focusField';
-import { useT } from '../i18n';
 
 /**
  * People chosen from the company (F-037, #874): the chosen ones are one-line chips in a field, and "Add people" opens the company's
@@ -12,12 +11,11 @@ import { useT } from '../i18n';
  * page one "Add people" button already opened it, so `listOnly` shows the list itself, with its search, and nothing else. `children` follow the
  * open list: "Someone new?" for a company owner or admin, the same in both places (#1424).
  */
-export function PeoplePicker({ candidates, value, onChange, disabled = false, companyName, listOnly = false, none, children }: {
+export function PeoplePicker({ candidates, value, onChange, disabled = false, companyName, listOnly = false, none = 'There is nobody else in the company yet.', children }: {
   candidates: WorkspaceMember[]; value: string[]; onChange: (ids: string[]) => void; disabled?: boolean; companyName: string; listOnly?: boolean;
   /** What the list says when nobody can be chosen: by default that the company has nobody else yet. */
   none?: string; children?: ReactNode;
 }) {
-  const t = useT('people');
   const [expanded, setOpen] = useState(false);
   const open = listOnly || expanded;
   const [filter, setFilter] = useState('');
@@ -38,21 +36,21 @@ export function PeoplePicker({ candidates, value, onChange, disabled = false, co
     <div className="pick" data-people-picker="" ref={root}>
       {listOnly ? null : <div className="pick__field">
         {chosen.length ? (
-          <ul className="pick__chips" aria-label={t('people.picker.chosen')}>
+          <ul className="pick__chips" aria-label="Chosen people">
             {chosen.map((member) => (
               <li className="pick__chip" key={member.userId}>
                 <Avatar name={member.name} id={member.userId} size="sm" />
                 <span className="pick__name">{member.name}</span>
-                <button type="button" className="pick__x" aria-label={t('people.space.removeName', { name: member.name })} disabled={disabled} onClick={() => toggle(member.userId, false)}><Icon name="x" size={12} /></button>
+                <button type="button" className="pick__x" aria-label={`Remove ${member.name}`} disabled={disabled} onClick={() => toggle(member.userId, false)}><Icon name="x" size={12} /></button>
               </li>
             ))}
           </ul>
         ) : null}
-        <Button variant="quiet" size="sm" icon="plus" aria-expanded={open} aria-controls={open ? listId : undefined} disabled={disabled} onClick={() => { if (!expanded && !window.matchMedia('(hover: none)').matches) awaitField(); setOpen((on) => !on); }}>{t('people.space.add.people')}</Button>
+        <Button variant="quiet" size="sm" icon="plus" aria-expanded={open} aria-controls={open ? listId : undefined} disabled={disabled} onClick={() => { if (!expanded && !window.matchMedia('(hover: none)').matches) awaitField(); setOpen((on) => !on); }}>Add people</Button>
       </div>}
       {open ? (
-        <div className="pick__list" id={listId} role="group" aria-label={t('people.space.peopleIn', { name: companyName })}>
-          {candidates.length ? <SearchField className="ui-input pick__filter" phoneIcon aria-label={t('people.picker.search')} placeholder={t('people.picker.searchHint')} value={filter} onValue={setFilter}
+        <div className="pick__list" id={listId} role="group" aria-label={`People in ${companyName}`}>
+          {candidates.length ? <SearchField className="ui-input pick__filter" phoneIcon aria-label="Search people" placeholder="Search by name or address" value={filter} onValue={setFilter}
             // Enter picks the one person the search found, as New message's Find people does (persona round 31); it never sends the form.
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -67,13 +65,13 @@ export function PeoplePicker({ candidates, value, onChange, disabled = false, co
                   <label className="pick__row">
                     <input type="checkbox" checked={value.includes(member.userId)} disabled={disabled} onChange={(event) => toggle(member.userId, event.target.checked)} />
                     <Avatar name={member.name} id={member.userId} size="md" />
-                    <span className="pick__who"><b>{member.name}</b><span>{t('people.picker.who', { email: member.email, guest: member.role === 'guest' ? 'yes' : 'no' })}</span></span>
+                    <span className="pick__who"><b>{member.name}</b><span>{member.email}{member.role === 'guest' ? ' · Guest' : ''}</span></span>
                   </label>
                 </li>
               ))}
             </ul>
-          ) : <p className="pick__none">{none ?? t('people.picker.nobody')}</p>}
-          {candidates.length && !shown.length ? <p className="pick__none">{t('people.picker.noMatch')}</p> : null}
+          ) : <p className="pick__none">{none}</p>}
+          {candidates.length && !shown.length ? <p className="pick__none">Nobody matches.</p> : null}
         </div>
       ) : null}
       {open ? children : null}

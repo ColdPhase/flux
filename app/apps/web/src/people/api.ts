@@ -30,10 +30,6 @@ import {
 } from '@flux/contracts';
 import { youLabel } from '../docs/youLabel';
 import { ApiError, NetworkError, request } from '../api/client';
-import { currentLanguage, formatList, loadArea, t } from '../i18n';
-
-// `personLabel` and `problemText` below speak with the global `t` for code in other areas (a New window's list of people): the people messages are asked for as this module loads.
-void loadArea(currentLanguage(), 'people');
 
 // People in the company and its spaces (#188, F-037). Only the existing access routes (#29): add, change and
 // remove members, and set or revoke project grants. Every POST/PATCH carries an Idempotency-Key, so
@@ -98,25 +94,19 @@ export function attemptKeys() {
   };
 }
 
-/** The message keys of a role's word and of what it may do; read with `t(ROLE_LABEL_KEY[role])`. */
-export const ROLE_LABEL_KEY: Record<WorkspaceRole, string> = { owner: 'people.api.role.owner', admin: 'people.api.role.admin', member: 'people.api.role.member', guest: 'people.api.role.guest' };
-export const ROLE_HINT_KEY: Record<WorkspaceRole, string> = {
-  owner: 'people.api.roleHint.owner',
-  admin: 'people.api.roleHint.admin',
-  member: 'people.api.roleHint.member',
-  guest: 'people.api.roleHint.guest',
+export const ROLE_LABEL: Record<WorkspaceRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Member', guest: 'Guest' };
+export const ROLE_HINT: Record<WorkspaceRole, string> = {
+  owner: 'Everything an admin can do, and can add or remove owners.',
+  admin: 'Adds and removes people and can change every space.',
+  member: 'Is in Everyone, starts spaces and sees the ones they’re added to.',
+  guest: 'Sees only the spaces they’re added to, and never has AI.',
 };
-const ROLE_ORDER: WorkspaceRole[] = ['owner', 'admin', 'member', 'guest'];
-/** The words a list is ranked by: never shown, so the same in every language. */
-const RANK_WORDS = ['Owner', 'Admin', 'Member', 'Guest']; // i18n-skip: sort ranks, never shown
-export const rankWord = (role: WorkspaceRole) => RANK_WORDS[ROLE_ORDER.indexOf(role)]!;
 /**
- * The one order of a list of people (audit 3274a05: Company and Space settings listed them differently): you first, then by the rank word the
- * list gives each person (`rankWord`'s: Owner, Admin, Member, Guest), then by name.
+ * The one order of a list of people (audit 3274a05: Company and Space settings listed them differently): you first, then by the word the
+ * list gives each person, Owner, Admin, Member, Guest, then by name.
  */
 export function peopleOrder<T extends { userId: string; name: string }>(meId: string, word: (person: T) => string) {
-  const words = RANK_WORDS;
-  const rank = (person: T) => { const at = words.indexOf(word(person)); return at < 0 ? 4 : at; };
+  const rank = (person: T) => { const at = ['Owner', 'Admin', 'Member', 'Guest'].indexOf(word(person)); return at < 0 ? 4 : at; };
   return (a: T, b: T) => (a.userId === meId ? -1 : b.userId === meId ? 1 : rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
@@ -151,70 +141,67 @@ export const startsConversations = startsSpaces;
  * and "· Guest" for a guest of the company, as every list of people says.
  */
 export const personLabel = (person: { userId: string; name: string; guest?: boolean }, meId: string) =>
-  person.userId === meId ? youLabel(person.name, true) : person.guest ? t('people.api.guestName', { name: person.name }) : person.name;
+  person.userId === meId ? youLabel(person.name, true) : person.guest ? `${person.name} · Guest` : person.name;
 
 export function firstName(name: string) {
   return name.trim().split(/\s+/)[0] || name;
 }
 
-/** Names joined as the language joins them ("Ada and Bo"). */
 export function joinNames(names: string[]) {
-  return formatList(names);
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/**
- * A calm, specific sentence for a failed people or access change; never a raw server message. `who` names the person it is about, `self` says
- * it is about the reader ("You"); with neither it is about people not named ("They").
- */
-export function problemText(error: unknown, context: { workspace: string; email?: string; who?: string; self?: boolean }): string {
-  if (error instanceof NetworkError) return t('people.api.problem.network');
-  if (!(error instanceof ApiError)) return t('people.api.problem.failed');
-  const about = { kind: context.self ? 'you' : context.who ? 'name' : 'they', name: context.who ?? '', workspace: context.workspace };
+/** A calm, specific sentence for a failed people or access change; never a raw server message. */
+export function problemText(error: unknown, context: { workspace: string; email?: string; who?: string }): string {
+  if (error instanceof NetworkError) return 'Flux can’t be reached right now. Nothing changed; try again in a moment.';
+  if (!(error instanceof ApiError)) return 'That didn’t work. Nothing changed; try again.';
+  const who = context.who ?? 'They';
   switch (error.code) {
     case 'ACCOUNT_NOT_FOUND':
-      return t('people.api.problem.noAccount', { has: context.email !== undefined ? 'yes' : 'no', email: context.email ?? '' });
+      return `No one has an account with ${context.email ?? 'that address'} here yet. Create an invite link for them below and send it yourself.`;
     case 'INVITE_LIMIT':
-      return t('people.api.problem.inviteLimit', { workspace: context.workspace });
+      return `${context.workspace} already has 50 invite links waiting. Revoke some you no longer need first.`;
     case 'INVITE_NOT_FOUND':
-      return t('people.api.problem.inviteGone');
-    case 'ALREADY_MEMBER': {
-      const named = context.who ?? context.email;
-      return t('people.api.problem.alreadyMember', { kind: named ? 'name' : 'other', name: named ?? '', workspace: context.workspace });
-    }
+      return 'That invite link was already used, revoked or expired. The list shows it as it is now.';
+    case 'ALREADY_MEMBER':
+      return `${context.who ?? context.email ?? 'This person'} is already in ${context.workspace}.`;
     case 'LAST_OWNER':
-      return t('people.api.problem.lastOwner', { workspace: context.workspace });
+      return `${context.workspace} needs at least one owner. Make someone else an owner first.`;
     case 'LAST_UNLOCK_PASSWORD':
-      return t('people.api.problem.lastUnlock', { workspace: context.workspace });
+      return `${context.workspace} needs at least one unlock password. Ask another owner or admin to set theirs first.`;
     case 'ENCRYPTED_SPACE_LAST_KEYHOLDER': {
       // The company's change was refused whole: they are the only owner (or the only unlock password) of encrypted spaces (C-24).
       const spaces = (error.body as { spaces?: unknown } | null)?.spaces;
       const names = Array.isArray(spaces) ? spaces.filter((name): name is string => typeof name === 'string') : [];
-      return t('people.api.problem.lastKeyholder', { ...about, has: names.length ? 'yes' : 'no', count: Math.max(1, names.length), list: names.map((name) => `“${name}”`).join(', ') });
+      const list = names.length ? names.map((name) => `“${name}”`).join(', ') : 'an encrypted space';
+      return `${who} ${context.who ? 'is' : 'are'} the only owner, or the only unlock password, of ${list}. Ask ${context.who ? 'them' : 'them'} to hand ${names.length > 1 ? 'each' : 'it'} over to another owner, or delete ${names.length > 1 ? 'them' : 'it'} in Settings › Company; then they can go.`;
     }
     case 'ENCRYPTED_SPACE_NO_GUESTS':
-      return t('people.api.problem.noGuests');
+      return 'Guests can’t be in an encrypted space.';
     case 'OWNER_REQUIRED':
-      return t('people.api.problem.ownerRequired');
+      return 'Only an owner can add, change or remove an owner.';
     case 'NO_PASSWORD':
-      return t('people.api.problem.noPassword', about);
+      return `${who} ${context.who ? 'signs' : 'sign'} in without a password, so there is nothing to reset.`;
     case 'PERSON_NOT_FOUND':
+      return `${who} ${context.who ? 'is' : 'are'} no longer in ${context.workspace}.`;
     case 'MEMBER_NOT_FOUND':
-      return t('people.api.problem.gone', about);
+      return `${who} ${context.who ? 'is' : 'are'} no longer in ${context.workspace}.`;
     case 'NOT_A_MEMBER':
     case 'GRANTEE_REMOVED':
-      return t('people.api.problem.notMember', about);
+      return `${who} ${context.who ? 'isn’t' : 'aren’t'} in ${context.workspace} any more, so they can’t be given access.`;
     case 'GRANT_NOT_FOUND':
-      return t('people.api.problem.grantGone');
+      return 'That access was already changed by someone else. The list shows it as it is now.';
     case 'GRANT_CONFLICT':
-      return t('people.api.problem.grantConflict');
+      return 'Someone changed this person’s access at the same moment. Check the list and try again.';
     case 'INVALID_INPUT':
-      return context.email !== undefined ? t('people.api.problem.enterEmail') : t('people.api.problem.impossible');
+      return context.email !== undefined ? 'Enter the email address of their Flux account.' : 'That change isn’t possible.';
     case 'WORKSPACE_NOT_FOUND':
     case 'PROJECT_NOT_FOUND':
-      return t('people.api.problem.noAccess');
+      return 'You no longer have access here.';
     default:
-      if (error.status === 403) return t('people.api.problem.managersOnly', { workspace: context.workspace });
-      if (error.status === 429) return t('people.api.problem.tooMany');
-      return t('people.api.problem.failed');
+      if (error.status === 403) return `Only owners and admins of ${context.workspace} can do this.`;
+      if (error.status === 429) return 'Too many changes at once. Wait a moment and try again.';
+      return 'That didn’t work. Nothing changed; try again.';
   }
 }
