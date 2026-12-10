@@ -15,26 +15,17 @@ const post = (message: FromWorker) => scope.postMessage(message);
 const canvas = new OffscreenCanvas(1, 1);
 let gl: ReturnType<typeof setupGl> | null = null;
 let segmenter: ImageSegmenter | null = null;
-const pictures = new Map<string, Promise<ImageBitmap>>();
+/** The picture behind the person now; it is closed once another scene replaced it. */
+let shown: ImageBitmap | null = null;
 /** The pipe that runs now; a newer start or a stop ends it. */
 let warned = false;
 let pipe: { reader: ReadableStreamDefaultReader<VideoFrame>; writer: WritableStreamDefaultWriter<VideoFrame> } | null = null;
 
-function picture(url: string): Promise<ImageBitmap> {
-  let loading = pictures.get(url);
-  if (!loading) {
-    loading = fetch(url).then((response) => {
-      if (!response.ok) throw new Error(`The picture did not load (${response.status}).`);
-      return response.blob();
-    }).then((blob) => createImageBitmap(blob));
-    loading.catch(() => pictures.delete(url));
-    pictures.set(url, loading);
-  }
-  return loading;
-}
-
 async function scene(next: WorkerScene) {
-  await gl!.setScene('blur' in next ? { blur: next.blur } : { picture: await picture(next.picture) });
+  await gl!.setScene('blur' in next ? { blur: next.blur } : { picture: next.picture });
+  const previous = shown;
+  shown = 'picture' in next ? next.picture : null;
+  if (previous && previous !== shown) previous.close();
 }
 
 /** The segmenter and the drawing, made once for the worker's life; a new camera (a device change) reuses them. */

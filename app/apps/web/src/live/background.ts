@@ -29,7 +29,21 @@ type Streams = {
   MediaStreamTrackGenerator: new (init: { kind: 'video' }) => TrackGenerator;
 };
 
-const toWorker = (scene: Scene): WorkerScene => ('blur' in scene ? { blur: scene.blur } : { picture: new URL(PICTURES[scene.picture], location.href).href });
+const decoded = new Map<keyof typeof PICTURES, Promise<ImageBitmap>>();
+/** A picture is decoded once, by an image element (Flux's own file, no hand-written request), and copied to the worker with each scene. */
+function decode(name: keyof typeof PICTURES): Promise<ImageBitmap> {
+  let loading = decoded.get(name);
+  if (!loading) {
+    const image = new Image();
+    image.src = PICTURES[name];
+    loading = image.decode().then(() => createImageBitmap(image));
+    loading.catch(() => decoded.delete(name));
+    decoded.set(name, loading);
+  }
+  return loading;
+}
+
+const toWorker = async (scene: Scene): Promise<WorkerScene> => ('blur' in scene ? { blur: scene.blur } : { picture: await decode(scene.picture) });
 
 export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
   readonly name = 'flux-background';
@@ -77,7 +91,7 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
     this.retire();
     this.generator = generator;
     this.processedTrack = generator;
-    await this.send({ type: 'start', id: ++this.next, readable: source.readable, writable: generator.writable, scene: toWorker(this.scene),
+    await this.send({ type: 'start', id: ++this.next, readable: source.readable, writable: generator.writable, scene: await toWorker(this.scene),
       assets: { mediapipe: new URL(MEDIAPIPE_DIR, location.href).href, model: new URL(model, location.href).href } },
     [source.readable as unknown as Transferable, generator.writable as unknown as Transferable]);
   }
@@ -90,7 +104,7 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
   /** Changes what is behind the person without a new track; the last frame stays until the new background is ready. */
   async switchTo(scene: Scene): Promise<void> {
     this.scene = scene;
-    await this.send({ type: 'scene', id: ++this.next, scene: toWorker(scene) });
+    await this.send({ type: 'scene', id: ++this.next, scene: await toWorker(scene) });
   }
 
   async destroy(): Promise<void> {
