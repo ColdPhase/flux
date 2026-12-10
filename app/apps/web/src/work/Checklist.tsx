@@ -119,7 +119,7 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
       ) : null}
       {writable ? (adding
         ? <AddItem onAdd={add} onClose={() => { setAdding(false); requestAnimationFrame(() => adder.current?.focus({ preventScroll: true })); }} full={full} />
-        : full ? <p className="wd-muted chk__full">A checklist has at most {CHECKLIST_LIMITS.items} items.</p>
+        : full ? <p className="wd-muted chk__full">{t('taskpanel.checklist.atMost', { count: CHECKLIST_LIMITS.items })}</p>
           : <div className="wd-actions wd-addsub"><Button ref={adder} variant="quiet" icon="plus" onClick={() => setAdding(true)}>{t('taskpanel.checklist.add')}</Button></div>) : null}
     </section>
   );

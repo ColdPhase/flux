@@ -83,7 +83,8 @@ function sourceOf(item: Pick<WorkItem, 'id' | 'planIntent'>, links: ObjectLink[]
 }
 
 const FROM: Record<NonNullable<Source>, string> = {
-  message: 'taskpanel.act.from.message', thought: 'taskpanel.act.from.thought', plan: 'taskpanel.act.from.plan', material: 'taskpanel.act.from.material', doc: 'taskpanel.act.from.doc',
+  message: 'taskpanel.act.from.message', // i18n-skip: a message key
+  thought: 'taskpanel.act.from.thought', plan: 'taskpanel.act.from.plan', material: 'taskpanel.act.from.material', doc: 'taskpanel.act.from.doc',
 };
 
 /** An item's or a task's words in a history line: the first 80 characters, so one line stays one line. */
@@ -393,7 +394,7 @@ export function ActivityTimeline({ state, composer, item, project, me, writable,
   return (<>
     <section className="details__sec wd-activity" aria-labelledby={headingId} ref={section}>
       <div className="wd-sechead">
-        <h4 id={headingId} className="ui-vh">Discussion</h4>
+        <h4 id={headingId} className="ui-vh">{t('taskpanel.discussion.heading')}</h4>
         {thread ? <RefLink className="wd-inline wd-activity__open" to={thread} state={{ keepPanel: true }}>{t('taskpanel.act.open')}</RefLink> : null}
       </div>
       {state.failed === 'all' ? <p className="wd-error" role="alert">{t('taskpanel.act.loadFailed')} <button type="button" className="wd-inline" onClick={state.retry}>{t('taskpanel.act.retry')}</button></p>

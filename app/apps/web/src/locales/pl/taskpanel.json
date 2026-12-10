@@ -90,6 +90,7 @@
   "taskpanel.came.edit": "Co z tego wyszło: {line}. Edytuj",
   "taskpanel.came.placeholder": "Jedna linijka, opcjonalnie",
   "taskpanel.checklist.add": "Dodaj pozycję",
+  "taskpanel.checklist.atMost": "{count, plural, one {Lista kontrolna ma najwyżej # pozycję.} few {Lista kontrolna ma najwyżej # pozycje.} many {Lista kontrolna ma najwyżej # pozycji.} other {Lista kontrolna ma najwyżej # pozycji.}}",
   "taskpanel.checklist.count": "{done} z {total}",
   "taskpanel.checklist.delete": "Usuń pozycję: {text}",
   "taskpanel.checklist.deleted": "Pozycja usunięta",

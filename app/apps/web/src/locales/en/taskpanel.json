@@ -90,6 +90,7 @@
   "taskpanel.came.edit": "What came of it: {line}. Edit",
   "taskpanel.came.placeholder": "One line, optional",
   "taskpanel.checklist.add": "Add an item",
+  "taskpanel.checklist.atMost": "{count, plural, one {A checklist has at most # item.} other {A checklist has at most # items.}}",
   "taskpanel.checklist.count": "{done} of {total}",
   "taskpanel.checklist.delete": "Delete item: {text}",
   "taskpanel.checklist.deleted": "Item deleted",
