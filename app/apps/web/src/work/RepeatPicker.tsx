@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { REPEAT_MAX_EVERY, dayInZone, nextRepeatDay, normalizeRepeat, repeatChoices, repeatWords, sameRepeat, weekdayName, type TaskRepeat } from '@flux/contracts';
 import { Button, Icon } from '../ui';
 import { browserZone } from '../app/timeZone';
@@ -37,6 +37,9 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
   const choices = repeatChoices(base);
   const ready = choices.some((choice) => sameRepeat(choice.rule, repeat));
   const [custom, setCustom] = useState(false);
+  const customButton = useRef<HTMLButtonElement>(null);
+  // The fields close and the focus goes back to "Custom…", never to the page, where Esc no longer closes the picker.
+  const closeCustom = () => { setCustom(false); requestAnimationFrame(() => customButton.current?.focus({ preventScroll: true })); };
   const [draft, setDraft] = useState<Draft>(() => draftOf(repeat, base));
   const rule = ruleOf(draft);
   const customChosen = custom || (!!repeat && !ready);
@@ -59,7 +62,7 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
             </button>
           );
         })}
-        <button type="button" role="radio" aria-checked={customChosen} className="rpt__opt" data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
+        <button ref={customButton} type="button" role="radio" aria-checked={customChosen} className="rpt__opt" data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
           aria-expanded={custom} onClick={() => { setDraft(draftOf(repeat, base)); setCustom(!custom); }}>
           <span>{customChosen && !custom && repeat && !ready ? `Custom · ${customWords(repeat)}` : 'Custom…'}</span>{customChosen && !custom ? <Icon name="check" size={14} /> : null}
         </button>
@@ -91,8 +94,8 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
             </label>
           ) : null}
           <div className="rpt__acts">
-            <Button variant="primary" size="sm" disabled={!rule} aria-disabled={disabled || undefined} onClick={() => { if (rule && !disabled) void onChoose(rule).then((ok) => { if (ok) setCustom(false); }); }}>Done</Button>
-            <Button variant="quiet" size="sm" onClick={() => setCustom(false)}>Cancel</Button>
+            <Button variant="primary" size="sm" disabled={!rule} aria-disabled={disabled || undefined} onClick={() => { if (rule && !disabled) void onChoose(rule).then((ok) => { if (ok) closeCustom(); }); }}>Done</Button>
+            <Button variant="quiet" size="sm" onClick={closeCustom}>Cancel</Button>
           </div>
         </div>
       ) : null}

@@ -141,6 +141,7 @@ class TaskRepeatRemind(unittest.TestCase):
         custom.get_by_role("button", name="Done").click()
         self.settled(lambda: self.stored(self.custom)["repeat"], {"unit": "day", "every": 3})
         self.assertEqual(self.stored(self.custom)["dueOn"], datetime.date.today().isoformat(), "a repeat without a due day sets today")
+        expect(picker.get_by_role("radio", name=re.compile(r"^Custom"))).to_be_focused()
         page.keyboard.press("Escape")
         expect(row).to_contain_text("↻ Every 3 days")
 
@@ -177,7 +178,8 @@ class TaskRepeatRemind(unittest.TestCase):
         expect(menu.get_by_role("menuitemradio", name="Next Monday")).to_be_visible()
         shot(page, "1697-remind-me-menu-computer-1440-light")
         menu.get_by_role("menuitemradio", name="Pick a date and time…").click()
-        soon_day, soon_time = page.evaluate(AHEAD, 100)
+        # The field takes whole minutes: 170 s ahead is 111 to 170 s whatever second it is, past the minute the server asks for.
+        soon_day, soon_time = page.evaluate(AHEAD, 170)
         pick = panel.locator(".wd-remind-pick")
         pick.get_by_label("Reminder day").fill(soon_day)
         page.keyboard.press("Enter")
@@ -227,6 +229,10 @@ class TaskRepeatRemind(unittest.TestCase):
     def test_05_the_reminder_item_on_a_phone_opens_its_task(self):
         page = self.page(phone=True)
         page.goto("/inbox")
+        deadline = time.monotonic() + 240
+        while time.monotonic() < deadline and not page.get_by_role("button", name=re.compile(r"Print the survey sheets")).count():
+            time.sleep(5)
+            page.reload()
         row = page.get_by_role("button", name=re.compile(r"Print the survey sheets")).first
         expect(row).to_be_visible()
         shot(page, "1697-inbox-reminder-phone-390-light")
