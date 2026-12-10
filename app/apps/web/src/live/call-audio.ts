@@ -5,6 +5,7 @@ import {
 } from './audio-prefs.js';
 import { GainProcessor, LevelTap } from './mic-gain.js';
 import { Playback } from './playback.js';
+import { say, type Say } from './say.js';
 
 /**
  * Sound settings of a call (#1244), all local to this browser: which microphone and speakers, how loud the microphone is and how
@@ -42,9 +43,9 @@ export interface AudioSnapshot {
   /** A voice may go above 100 %: false where a boosted voice could not reach the chosen speakers. */
   boost: boolean;
   /** A calm sentence to keep in view while the settings are open. */
-  notice: string | null;
+  notice: Say | null;
   /** The newest one-time message (a toast); its id changes with each. */
-  alert: { id: number; message: string } | null;
+  alert: { id: number; message: Say } | null;
   meter: MeterState;
   testing: boolean;
 }
@@ -100,10 +101,10 @@ function realDevices(list: MediaDeviceInfo[], kind: MediaDeviceKind): DeviceChoi
 }
 
 /** What a select lists: the default first, then each device under its name, or "Microphone 2" while the browser hides names. */
-function listed(real: DeviceChoice[], word: string): DeviceChoice[] {
+function listed(real: DeviceChoice[], numbered: string): DeviceChoice[] {
   let count = 0;
-  const named = real.map((device) => ({ id: device.id, label: device.label || `${word} ${++count}` }));
-  const fallback = named.find((device) => device.id === 'default') ?? { id: 'default', label: 'Default' };
+  const named = real.map((device): DeviceChoice => (device.label ? device : { id: device.id, label: '', say: say(numbered, { n: ++count }) }));
+  const fallback = named.find((device) => device.id === 'default') ?? { id: 'default', label: '', say: say('call.default') };
   return [fallback, ...named.filter((device) => device.id !== 'default')];
 }
 
@@ -113,8 +114,8 @@ export class CallAudio {
   private prefs: AudioPrefs;
   private knownInputs: DeviceChoice[] = [];
   private knownOutputs: DeviceChoice[] = [];
-  private notice: string | null = null;
-  private alert: { id: number; message: string } | null = null;
+  private notice: Say | null = null;
+  private alert: { id: number; message: Say } | null = null;
   private meter: MeterState = 'idle';
   private testing = false;
   private context: SinkContext | null = null;
@@ -198,12 +199,12 @@ export class CallAudio {
     try { return await createLocalAudioTrack(this.captureOptions()); }
     catch (error) {
       if (!this.prefs.micId || !['OverconstrainedError', 'NotFoundError'].includes(errorName(error))) throw error;
-      this.forgetMic('That microphone could not start. Flux uses the default microphone.');
+      this.forgetMic(say('call.audio.micStartFailed'));
       return createLocalAudioTrack(this.captureOptions());
     }
   }
 
-  private forgetMic(message: string) {
+  private forgetMic(message: Say) {
     this.prefs = { ...this.prefs, micId: null, micLabel: null };
     this.save();
     this.say(message);
@@ -241,13 +242,13 @@ export class CallAudio {
     // At 100 % the capture goes out untouched: no processor, nothing between the microphone and the sender.
     if (volume === 100) return;
     const context = await this.runningContext();
-    if (!context) { this.note('The microphone volume could not be applied here, so your microphone is sent as it is.'); return; }
+    if (!context) { this.note(say('call.audio.gainFailed')); return; }
     const processor = new GainProcessor(volume);
     try {
       await track.setAudioContext(context);
       await track.setProcessor(processor);
       this.processor = processor;
-    } catch { this.note('The microphone volume could not be applied here, so your microphone is sent as it is.'); }
+    } catch { this.note(say('call.audio.gainFailed')); }
   }
 
   async setMicDevice(id: string): Promise<void> {
@@ -274,7 +275,7 @@ export class CallAudio {
   /** A capture restarts with what the person chose now; a device that cannot start gives way to the default one. The preview's microphone (#1706) uses it too. */
   async restartCapture(track: LocalAudioTrack): Promise<void> {
     try { await track.restartTrack(this.captureOptions(true)); return; } catch { /* the default device is tried next */ }
-    this.forgetMic('That microphone could not start. Flux uses the default microphone.');
+    this.forgetMic(say('call.audio.micStartFailed'));
     try { await track.restartTrack(this.captureOptions(true)); } catch { /* the track's own ending tells the person */ }
   }
 
@@ -326,7 +327,7 @@ export class CallAudio {
     if (!this.support.chooseOutput) return;
     const target = id ?? 'default';
     try { await this.room.switchActiveDevice('audiooutput', target); }
-    catch { this.note('The speakers could not be changed here. Sound plays through the default output.'); }
+    catch { this.note(say('call.audio.speakerFailed')); }
     // A boosted voice plays from the context's own output.
     await this.context?.setSinkId?.(target === 'default' ? '' : target).catch(() => undefined);
     this.playback.refresh();
@@ -337,7 +338,7 @@ export class CallAudio {
   async testSound(): Promise<void> {
     if (this.testing) return;
     const context = await this.runningContext();
-    if (!context) { this.note('A test sound could not be played in this browser.'); return; }
+    if (!context) { this.note(say('call.audio.testFailed')); return; }
     this.testing = true;
     this.emit();
     const destination = context.createMediaStreamDestination();
@@ -528,24 +529,24 @@ export class CallAudio {
   }
 
   /** A calm sentence, shown while the settings are open and once as a toast. */
-  private say(message: string) {
+  private say(message: Say) {
     this.notice = message;
     this.alert = { id: (this.alert?.id ?? 0) + 1, message };
     this.emit();
   }
 
-  private note(message: string) {
+  private note(message: Say) {
     this.notice = message;
     this.emit();
   }
 
   private build(): AudioSnapshot {
     const { prefs } = this;
-    let inputs = listed(this.knownInputs, 'Microphone');
-    let outputs = listed(this.knownOutputs, 'Speakers');
+    let inputs = listed(this.knownInputs, 'call.audio.micNumbered');
+    let outputs = listed(this.knownOutputs, 'call.audio.speakersNumbered');
     // Before the browser names its devices, a remembered one still shows as chosen.
-    if (prefs.micId && this.knownInputs.length === 0) inputs = [...inputs, { id: prefs.micId, label: prefs.micLabel ?? 'Chosen microphone' }];
-    if (prefs.speakerId && this.knownOutputs.length === 0) outputs = [...outputs, { id: prefs.speakerId, label: prefs.speakerLabel ?? 'Chosen speakers' }];
+    if (prefs.micId && this.knownInputs.length === 0) inputs = [...inputs, { id: prefs.micId, label: prefs.micLabel ?? '', ...(prefs.micLabel ? {} : { say: say('call.audio.chosenMic') }) }];
+    if (prefs.speakerId && this.knownOutputs.length === 0) outputs = [...outputs, { id: prefs.speakerId, label: prefs.speakerLabel ?? '', ...(prefs.speakerLabel ? {} : { say: say('call.audio.chosenSpeakers') }) }];
     return {
       prefs, inputs, outputs,
       inputId: prefs.micId ?? 'default', outputId: prefs.speakerId ?? 'default',

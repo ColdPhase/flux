@@ -110,6 +110,7 @@ class NativeAddonLabels(unittest.TestCase):
     def test_the_worker_sandbox_comes_from_native(self) -> None:
         build = next(body for name, _, body in self.found if name == "build")
         self.assertIn("COPY --from=native /native/worker/sandbox.node apps/worker/native/sandbox.node", build)
+        self.assertIn("COPY --from=native /native/worker/video-run apps/worker/native/video-run", build)
         self.assertFalse(any("sandbox.c" in instruction and instruction.startswith("RUN ") for instruction in build))
 
     def test_an_addon_copied_where_the_context_is_lands_in_a_directory_made_outside_it(self) -> None:

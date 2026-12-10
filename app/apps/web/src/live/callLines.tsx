@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { youLabel } from '../docs/format';
+import { useT, type T } from '../i18n';
 import type { LiveCallLine } from '@flux/contracts';
 import { useStreamEvents } from '../api/stream';
 import { Avatar, Button } from '../ui';
@@ -36,15 +37,14 @@ const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 export const callNameOf = (line: LiveCallLine, nameOf: (userId: string) => string) => (userId: string) => line.removed?.[userId] ?? nameOf(userId);
 
 /** The words of a call's line without its starter's name (F-041): what a task's activity says after "Hubert". */
-export function callWords(line: LiveCallLine, nameOf: (userId: string) => string, now: number): { named: boolean; text: string } {
+export function callWords(t: T, line: LiveCallLine, nameOf: (userId: string) => string, now: number): { named: boolean; text: string } {
   const others = line.joinedBy.filter((userId) => userId !== line.startedBy);
   if (line.endedAt === null) {
-    const count = line.inCall?.length ?? 0;
-    return { named: true, text: `started a call${count ? ` · ${count} ${count === 1 ? 'person' : 'people'}` : ''} · ${minutes(line.startedAt, now)} min` };
+    return { named: true, text: t('call.line.started', { count: line.inCall?.length ?? 0, minutes: minutes(line.startedAt, now) }) };
   }
-  if (!others.length) return { named: true, text: 'called · nobody joined' };
+  if (!others.length) return { named: true, text: t('call.line.nobody') };
   const people = [...new Set([line.startedBy, ...line.joinedBy])].map((userId) => line.removed?.[userId] ?? first(nameOf(userId)));
-  return { named: false, text: `Call · ${minutes(line.startedAt, Date.parse(line.endedAt))} min · ${people.join(', ')}` };
+  return { named: false, text: t('call.line.ended', { minutes: minutes(line.startedAt, Date.parse(line.endedAt)), people: people.join(', ') }) };
 }
 
 /** The time a running call has lasted, read again every half minute (no request). */
@@ -66,6 +66,7 @@ export function useNow(running: boolean) {
 export function CallLineItem({ line, projectId, nameOf: readerNameOf, meId, clock, title }: {
   line: LiveCallLine; projectId: string; nameOf: (userId: string) => string; meId: string; clock: (iso: string) => string; title: (iso: string) => string;
 }) {
+  const t = useT('call');
   const nameOf = callNameOf(line, readerNameOf);
   const live = useLive();
   const join = useJoinCall();
@@ -75,7 +76,7 @@ export function CallLineItem({ line, projectId, nameOf: readerNameOf, meId, cloc
   const mine = line.startedBy === meId;
   const here = live.session?.id === line.id && live.phase !== 'idle' && live.phase !== 'ended';
   const inCall = running ? line.inCall ?? [] : [];
-  const words = callWords(line, nameOf, now);
+  const words = callWords(t, line, nameOf, now);
   return (
     <li className="convo-notice convo-notice--update convo-call" id={`call-${line.id}`} data-call={running ? 'on' : 'over'}>
       <AuthorFace kind="human" id={line.startedBy} name={starter} mine={mine} />
@@ -84,7 +85,7 @@ export function CallLineItem({ line, projectId, nameOf: readerNameOf, meId, cloc
           {words.named ? <strong>{youLabel(starter, mine)}</strong> : null}
           <span className="convo-notice__what">{words.text}</span>
           {inCall.length ? <span className="lv-faces convo-call__faces" aria-hidden="true">{inCall.slice(0, 3).map((userId) => <Avatar key={userId} id={userId} name={nameOf(userId)} size="sm" />)}</span> : null}
-          {running && !here && (line.inCall === null || line.inCall.length > 0) ? <Button variant="secondary" className="convo-call__join" onClick={() => void join({ projectId, sessionId: line.id })}>Join</Button> : null}
+          {running && !here && (line.inCall === null || line.inCall.length > 0) ? <Button variant="secondary" className="convo-call__join" onClick={() => void join({ projectId, sessionId: line.id })}>{t('call.line.join')}</Button> : null}
           <time dateTime={line.startedAt} title={title(line.startedAt)}>{clock(line.startedAt)}</time>
         </p>
       </div>
