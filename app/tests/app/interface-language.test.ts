@@ -69,7 +69,7 @@ describe('the server writes in the recipient\'s language', () => {
   });
 
   test('the push notification: the fixed title a device shows when the source cannot be shown is in the recipient\'s language', () => {
-    const notification: NotificationRecord = { id: randomUUID(), userId: randomUUID(), source: { type: 'project', id: randomUUID() }, title: 'secret', body: 'secret', url: '/x', createdAt: new Date(), readAt: null, reason: 'mention' };
+    const notification: NotificationRecord = { id: randomUUID(), userId: randomUUID(), source: { type: 'project', id: randomUUID(), workspaceId: randomUUID() }, title: 'secret', body: 'secret', url: '/x', createdAt: new Date(), readAt: null, reason: 'mention' };
     const hidden = { visible: false, allowed: false, workspaceId: null };
     assert.equal(buildPushPayload(notification, hidden).title, 'New activity in Flux');
     assert.deepEqual(buildPushPayload(notification, hidden, { language: 'pl' }), { preview: 'generic', notificationId: notification.id, title: 'Nowa aktywność we Flux' });
