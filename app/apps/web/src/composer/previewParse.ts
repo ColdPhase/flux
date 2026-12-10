@@ -16,8 +16,8 @@ export interface TextModel { kind: 'text'; encoding: Encoding; text: string; sta
  * many items it holds (-1 and 0 otherwise).
  */
 export interface JsonModel { kind: 'json'; encoding: Encoding; text: string; starts: Uint32Array; ends: Uint32Array; columns: Uint32Array; depth: Uint16Array; close: Int32Array; items: Uint32Array }
-/** JSON that does not parse: the text as written, with where and why. */
-export interface JsonErrorModel { kind: 'json-error'; encoding: Encoding; message: string; line: number; column: number; lines: TextModel }
+/** JSON that does not parse: the text as written, with where and why. `message` is the parser's own English; `key` and `values` are the message the page shows (this file runs in a worker and in node tests, so the page translates them). */
+export interface JsonErrorModel { kind: 'json-error'; encoding: Encoding; message: string; key: string; values?: Record<string, string>; line: number; column: number; lines: TextModel }
 /**
  * A table: cell c is `text.slice(cellStart[c], cellEnd[c])`, with `""` read as `"` when `quoted[c]`; row r holds cells
  * `rowStart[r]` to `rowStart[r + 1]`. `widths` is a column's width in characters (from the first rows, 4–40) and `numeric` whether
@@ -82,7 +82,7 @@ export function textModel(text: string, encoding: Encoding): TextModel {
   return { kind: 'text', encoding, text, starts: startArray, ends: endArray, columns };
 }
 
-class JsonSyntax extends Error { constructor(message: string, readonly at: number) { super(message); } }
+class JsonSyntax extends Error { constructor(message: string, readonly at: number, readonly key: string, readonly values?: Record<string, string>) { super(message); } }
 
 /** Pretty JSON in two-space indents, values exactly as written (no number or escape is rewritten), or where it stops parsing. */
 export function jsonModel(source: string, encoding: Encoding): JsonModel | JsonErrorModel {
@@ -92,20 +92,20 @@ export function jsonModel(source: string, encoding: Encoding): JsonModel | JsonE
   const counts: number[] = [];
   let i = 0;
   const ws = () => { for (let c = source.charCodeAt(i); c === 32 || c === 10 || c === 13 || c === 9; c = source.charCodeAt(++i)); };
-  const fail = (message: string): never => { throw new JsonSyntax(message, i); };
+  const fail = (message: string, key: string, values?: Record<string, string>): never => { throw new JsonSyntax(message, i, key, values); };
   const string = (): string => {
     const start = i;
     i++;
     for (;;) {
       const c = source.charCodeAt(i);
-      if (Number.isNaN(c)) fail('Unterminated string');
+      if (Number.isNaN(c)) fail('Unterminated string', 'composer.json.unterminated'); // i18n-skip: the parser's own English; the page shows the key beside it
       if (c === 34) { i++; return source.slice(start, i); }
-      if (c < 32) fail('Unescaped control character in a string');
+      if (c < 32) fail('Unescaped control character in a string', 'composer.json.control'); // i18n-skip: the parser's own English; the page shows the key beside it
       if (c === 92) {
         const next = source[i + 1];
-        if (next === 'u') { if (!/^[0-9a-fA-F]{4}$/.test(source.slice(i + 2, i + 6))) { i++; fail('Bad \\u escape'); } i += 6; }
+        if (next === 'u') { if (!/^[0-9a-fA-F]{4}$/.test(source.slice(i + 2, i + 6))) { i++; fail('Bad \\u escape', 'composer.json.badUnicode'); } i += 6; }
         else if (next !== undefined && '"\\/bfnrt'.includes(next)) i += 2;
-        else { i++; fail('Bad escape'); }
+        else { i++; fail('Bad escape', 'composer.json.badEscape'); } // i18n-skip: the parser's own English; the page shows the key beside it
       } else i++;
     }
   };
@@ -116,7 +116,7 @@ export function jsonModel(source: string, encoding: Encoding): JsonModel | JsonE
     if (literal) { i += literal[0].length; return literal[0]; }
     const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(source.slice(i, i + 400));
     if (number && number[0] !== '-') { i += number[0].length; return number[0]; }
-    return c === undefined ? fail('Unexpected end of JSON') : fail(`Unexpected ${JSON.stringify(c)}`);
+    return c === undefined ? fail('Unexpected end of JSON', 'composer.json.end') : fail(`Unexpected ${JSON.stringify(c)}`, 'composer.json.unexpected', { char: JSON.stringify(c) }); // i18n-skip: the parser's own English; the page shows the key beside it
   };
   const line = (depth: number, text: string) => { lines.push(text); depths.push(depth); closes.push(-1); counts.push(0); return lines.length - 1; };
   const value = (depth: number, prefix: string) => {
@@ -134,10 +134,10 @@ export function jsonModel(source: string, encoding: Encoding): JsonModel | JsonE
       ws();
       let key = '';
       if (object) {
-        if (source[i] !== '"') fail('Expected a property name in double quotes');
+        if (source[i] !== '"') fail('Expected a property name in double quotes', 'composer.json.name'); // i18n-skip: the parser's own English; the page shows the key beside it
         key = `${string()}: `;
         ws();
-        if (source[i] !== ':') fail("Expected ':' after a property name");
+        if (source[i] !== ':') fail("Expected ':' after a property name", 'composer.json.colon');
         i++;
       }
       value(depth + 1, key);
@@ -145,7 +145,7 @@ export function jsonModel(source: string, encoding: Encoding): JsonModel | JsonE
       ws();
       if (source[i] === ',') { i++; lines[lines.length - 1] += ','; continue; }
       if (source[i] === end) { i++; break; }
-      fail(`Expected ',' or '${end}'`);
+      fail(`Expected ',' or '${end}'`, 'composer.json.comma', { end }); // i18n-skip: the parser's own English; the page shows the key beside it
     }
     closes[open] = line(depth, end);
     counts[open] = count;
@@ -154,14 +154,16 @@ export function jsonModel(source: string, encoding: Encoding): JsonModel | JsonE
     if (source.charCodeAt(0) === 0xfeff) i = 1;
     value(0, '');
     ws();
-    if (i < source.length) fail('Unexpected text after the JSON value');
+    if (i < source.length) fail('Unexpected text after the JSON value', 'composer.json.after'); // i18n-skip: the parser's own English; the page shows the key beside it
   } catch (error) {
     const at = error instanceof JsonSyntax ? error.at : i;
-    const message = error instanceof JsonSyntax ? error.message : 'Too deeply nested to show as a tree';
+    const message = error instanceof JsonSyntax ? error.message : 'Too deeply nested to show as a tree'; // i18n-skip: the parser's own English; the page shows the key beside it
+    const key = error instanceof JsonSyntax ? error.key : 'composer.json.deep';
+    const values = error instanceof JsonSyntax ? error.values : undefined;
     let lineNumber = 1;
     let lineStart = 0;
     for (let k = 0; k < at && k < source.length; k++) if (source.charCodeAt(k) === 10) { lineNumber++; lineStart = k + 1; }
-    return { kind: 'json-error', encoding, message, line: lineNumber, column: at - lineStart + 1, lines: textModel(source, encoding) };
+    return { kind: 'json-error', encoding, message, key, ...(values ? { values } : {}), line: lineNumber, column: at - lineStart + 1, lines: textModel(source, encoding) };
   }
   const starts = new Uint32Array(lines.length);
   const ends = new Uint32Array(lines.length);
@@ -213,7 +215,7 @@ export function tableModel(text: string, encoding: Encoding, delimiter: ',' | '\
         break;
       }
       // Anything between the closing quote and the delimiter is kept out; such a cell is not valid CSV.
-      while (i < text.length && text.charCodeAt(i) !== split && text.charCodeAt(i) !== 10 && text.charCodeAt(i) !== 13) i++;
+      while (i < text.length && text.charCodeAt(i) !== split && text.charCodeAt(i) !== 10 && text.charCodeAt(i) !== 13) i++; // i18n-skip: code
     } else {
       while (i < text.length && text.charCodeAt(i) !== split && text.charCodeAt(i) !== 10 && text.charCodeAt(i) !== 13) i++;
       end = i;

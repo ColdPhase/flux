@@ -1,4 +1,8 @@
 import { FILE_LIMITS } from '@flux/contracts';
+import { currentLanguage, formatNumber, loadArea, t } from '../i18n';
+
+// Its words are read by other places' file rows (the Wiki's file cards), which have no component of the composer's to load them.
+void loadArea(currentLanguage(), 'composer');
 /**
  * What a file is, from its name alone (#348): the page icon's pictogram and mono label, and the word
  * in "type · size". Only a display hint: a photo is shown as one only after its bytes are checked.
@@ -19,8 +23,8 @@ const BY_EXTENSION: Record<string, FileKind> = {
 };
 
 const WORD: Record<FileKind, string> = {
-  pdf: 'PDF', table: 'Table', sheet: 'Sheet', document: 'Document', markdown: 'Markdown', code: 'Code',
-  archive: 'Archive', audio: 'Audio', video: 'Video', image: 'Image', other: 'File',
+  pdf: 'composer.kind.pdf', table: 'composer.kind.table', sheet: 'composer.kind.sheet', document: 'composer.kind.document', markdown: 'composer.kind.markdown', code: 'composer.kind.code',
+  archive: 'composer.kind.archive', audio: 'composer.kind.audio', video: 'composer.kind.video', image: 'composer.kind.image', other: 'composer.kind.other',
 };
 
 /** Images the viewer may show: their bytes are checked with `drawablePictureType`, never trusted by name. SVG is never one. */
@@ -31,7 +35,7 @@ export const extensionOf = (name: string) => {
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : '';
 };
 export const fileKind = (name: string): FileKind => BY_EXTENSION[extensionOf(name)] ?? 'other';
-export const fileWord = (kind: FileKind) => WORD[kind];
+export const fileWord = (kind: FileKind) => t(WORD[kind]);
 /** The mono label under the fold: the extension for most kinds, FILE when there is none to show. */
 export function fileLabel(name: string): string {
   const ext = extensionOf(name);
@@ -40,7 +44,8 @@ export function fileLabel(name: string): string {
   return ext === 'jpeg' ? 'JPG' : ext.toUpperCase();
 }
 /** A size as file rows and viewers show it, in the units people read: 512 B, 4.1 KB, 2.4 MB. */
-export const fileSize = (size: number) => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / (1024 * 1024)).toFixed(1)} MB`;
+const ONE_DECIMAL = { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false };
+export const fileSize = (size: number) => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${formatNumber(size / 1024, ONE_DECIMAL)} KB` : `${formatNumber(size / (1024 * 1024), ONE_DECIMAL)} MB`;
 
 /**
  * How a file is previewed in the viewer (C-60, #1252), by its name; null for a file that only downloads. HTML and PDF are framed from
@@ -77,9 +82,9 @@ export function playTime(milliseconds: number): string {
 export function detailLine(detail: { pages?: number; rows?: number; durationMs?: number; noText?: true } | undefined): string {
   if (!detail) return '';
   // A PDF Flux found no text in (C-69, #1557): the row says so, so nobody expects search or an agent to read its words.
-  if (detail.pages !== undefined) return `${detail.pages} ${detail.pages === 1 ? 'page' : 'pages'}${detail.noText ? ' · no text' : ''}`;
-  if (detail.noText) return 'no text';
-  if (detail.rows !== undefined) return `${detail.rows} ${detail.rows === 1 ? 'row' : 'rows'}`;
+  if (detail.pages !== undefined) return t('composer.detail.pages', { count: detail.pages, noText: detail.noText ? 'yes' : 'no' });
+  if (detail.noText) return t('composer.detail.noText');
+  if (detail.rows !== undefined) return t('composer.detail.rows', { count: detail.rows });
   if (detail.durationMs !== undefined) return playTime(detail.durationMs);
   return '';
 }

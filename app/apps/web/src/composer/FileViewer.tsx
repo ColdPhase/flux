@@ -4,6 +4,7 @@ import { filePath, filePreviewPath, fileVideoPath, type MessageFile } from '@flu
 import { send } from '../api/client';
 import { readFileBytes } from '../api/files';
 import { PDF_FRAME, PDF_VIEWER_URL, readViewerMessage } from '../pdf-viewer/protocol';
+import { Rich, useT } from '../i18n';
 import { Button, Icon, Spinner, trapTab } from '../ui';
 import { fileKind, fileSize, fileWord, type PreviewFormat } from './fileKind';
 import type { ParsedFormat, PreviewModel } from './previewParse';
@@ -69,7 +70,8 @@ function useParsed(fileId: string, format: ParsedFormat | null): Parsed {
 
 /** The HTML page as its author wrote it, in a sandboxed frame; scripts run only after the person's Run scripts, for this preview. */
 function HtmlPage({ file, scripts }: { file: MessageFile; scripts: boolean }) {
-  return <iframe key={scripts ? 'scripts' : 'still'} className="file-viewer__frame" title={`Preview of ${file.name}`}
+  const t = useT('composer');
+  return <iframe key={scripts ? 'scripts' : 'still'} className="file-viewer__frame" title={t('composer.viewer.previewOf', { name: file.name })}
     src={filePreviewPath(file.id, scripts)} sandbox={scripts ? 'allow-scripts' : ''} allow={NOTHING_ALLOWED} referrerPolicy="no-referrer" />;
 }
 
@@ -106,6 +108,7 @@ function PdfPage({ file, bytes, page, drawn, onDrawn, onFailed, onLink }: {
   /** Stable functions: the effect below must not start over when the viewer re-renders. */
   onDrawn: () => void; onFailed: (reason: 'password' | 'damaged') => void; onLink: (url: string) => void;
 }) {
+  const t = useT('composer');
   const frame = useRef<HTMLIFrameElement>(null);
   const sent = useRef(false);
   // A layout effect, so the listener is in place when the frame is inserted, before its first message can arrive.
@@ -130,8 +133,8 @@ function PdfPage({ file, bytes, page, drawn, onDrawn, onFailed, onLink }: {
     return () => { window.removeEventListener('message', listen); window.clearTimeout(timer); };
   }, [bytes, page, onDrawn, onFailed, onLink]);
   return <>
-    {drawn ? null : <p className="file-viewer__state file-viewer__cover"><Spinner label={`Opening ${file.name}`} />{file.name}</p>}
-    <iframe ref={frame} className="file-viewer__frame file-viewer__frame--pdf" title={`Preview of ${file.name}`} src={PDF_VIEWER_URL}
+    {drawn ? null : <p className="file-viewer__state file-viewer__cover"><Spinner label={t('composer.viewer.opening', { name: file.name })} />{file.name}</p>}
+    <iframe ref={frame} className="file-viewer__frame file-viewer__frame--pdf" title={t('composer.viewer.previewOf', { name: file.name })} src={PDF_VIEWER_URL}
       sandbox="allow-scripts" allow={NOTHING_ALLOWED} referrerPolicy="no-referrer" />
   </>;
 }
@@ -144,6 +147,7 @@ function PdfPage({ file, bytes, page, drawn, onDrawn, onFailed, onLink }: {
  * check answers the person who lost the file.
  */
 function VideoStage({ file, poster }: { file: MessageFile; poster?: string }) {
+  const t = useT('composer');
   const player = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState<'unsupported' | 'denied' | null>(null);
   useEffect(() => {
@@ -157,11 +161,11 @@ function VideoStage({ file, poster }: { file: MessageFile; poster?: string }) {
     send(filePath(file.id), { method: 'HEAD', leavesReads: true, cache: 'no-store' })
       .then((response) => setFailed(response.ok ? 'unsupported' : 'denied')).catch(() => setFailed('unsupported'));
   };
-  if (failed === 'denied') return <p className="file-viewer__state" role="alert">You no longer have access to this file.</p>;
+  if (failed === 'denied') return <p className="file-viewer__state" role="alert">{t('composer.file.lost')}</p>;
   if (failed === 'unsupported') return (
     <div className="file-viewer__state file-viewer__state--column">
-      <p>This browser can't play this video.</p>
-      <a className="ui-btn ui-btn--primary" href={filePath(file.id)} download={file.name}><Icon name="download" />Download</a>
+      <p>{t('composer.viewer.cantPlay')}</p>
+      <a className="ui-btn ui-btn--primary" href={filePath(file.id)} download={file.name}><Icon name="download" />{t('composer.file.download')}</a>
     </div>
   );
   return <video ref={player} className="file-viewer__video" src={fileVideoPath(file.id)} poster={poster}
@@ -172,6 +176,7 @@ const PARSED: Partial<Record<PreviewFormat, ParsedFormat>> = { text: 'text', mar
 
 /** `poster`: for a video, the picture its message row already read, shown until Play. `page`: the page of a PDF to open at, from a search result (C-63); the other formats open from the top. */
 export function FileViewer({ file, format, poster, page = null, onClose }: { file: MessageFile; format: PreviewFormat; poster?: string; page?: number | null; onClose: () => void }) {
+  const t = useT('composer');
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // The preview is open while it is mounted: Back closes it first (#1545).
@@ -211,51 +216,51 @@ export function FileViewer({ file, format, poster, page = null, onClose }: { fil
   const quiet = (label: string, run: () => void) => <Button variant="link" onClick={run}>{label}</Button>;
   const notes: ReactNode[] = [];
   let body: ReactNode = null;
-  if (state === 'denied') body = <p className="file-viewer__state" role="alert">You no longer have access to this file.</p>;
+  if (state === 'denied') body = <p className="file-viewer__state" role="alert">{t('composer.file.lost')}</p>;
   else if (state === 'failed') body = <p className="file-viewer__state" role="alert">
-    {pdfFailed === 'password' ? 'This PDF needs a password. Download it to open it.' : 'This file could not be shown. Download it to open it.'}</p>;
-  else if (state === 'loading') body = <p className="file-viewer__state"><Spinner label={`Opening ${file.name}`} />{file.name}</p>;
+    {pdfFailed === 'password' ? t('composer.viewer.password') : t('composer.viewer.failed')}</p>;
+  else if (state === 'loading') body = <p className="file-viewer__state"><Spinner label={t('composer.viewer.opening', { name: file.name })} />{file.name}</p>;
   else if (format === 'html' && !source) {
     body = <HtmlPage file={file} scripts={scripts} />;
-    notes.push(scripts ? 'Scripts are on for this preview. A script may contact the internet.'
-      : <>External images and scripts are blocked. {quiet('Run scripts', () => setScripts(true))}</>);
+    notes.push(scripts ? t('composer.viewer.scriptsOn')
+      : <Rich area="composer" k="composer.viewer.blocked" components={[<Button variant="link" onClick={() => setScripts(true)} />]} />);
   } else if (format === 'pdf' && pdf.status === 'ready') {
     body = <PdfPage file={file} bytes={pdf.bytes} page={page} drawn={drawn} onDrawn={onDrawn} onFailed={setPdfFailed} onLink={onLink} />;
     // C-69 (#1557): a scan or a picture has no words for search or an agent to read; the person knows before they wonder.
-    if (file.noText) notes.push('No text in this PDF (scan or picture)');
+    if (file.noText) notes.push(t('composer.viewer.noText'));
     // A link in the file only shows where it goes: it opens in a new tab, without this page as its opener, when the person presses Open.
-    if (link) notes.push(<>This PDF links to {link}</>, <a className="ui-btn ui-btn--link" href={link} target="_blank" rel="noopener noreferrer">Open link</a>,
-      quiet('Dismiss', () => setLink(null)));
+    if (link) notes.push(t('composer.viewer.links', { link }), <a className="ui-btn ui-btn--link" href={link} target="_blank" rel="noopener noreferrer">{t('composer.viewer.openLink')}</a>,
+      quiet(t('composer.viewer.dismiss'), () => setLink(null)));
   } else if (format === 'video') {
     body = <VideoStage file={file} poster={poster} />;
   } else if (parsed.status === 'ready') {
     const model = parsed.model;
-    const label = `Contents of ${file.name}`;
+    const label = t('composer.viewer.contents', { name: file.name });
     body = model.kind === 'markdown' ? <MarkdownView model={model} label={label} />
       : model.kind === 'json' ? <JsonView model={model} label={label} />
       : model.kind === 'json-error' ? <JsonErrorView model={model} label={label} />
         : model.kind === 'table' ? <TableView model={model} label={label} />
           : <TextView model={model} numbers={numbers} label={label} />;
-    if (model.kind === 'table') notes.push(`${tableRows(model).toLocaleString('en-GB')} ${tableRows(model) === 1 ? 'row' : 'rows'}`);
+    if (model.kind === 'table') notes.push(t('composer.detail.rows', { count: tableRows(model) }));
     const hidden = model.kind === 'table' ? hiddenColumns(model) : null;
-    if (hidden) notes.push(hidden);
-    if (model.encoding === 'windows-1252') notes.push('Shown as Windows-1252 text.');
-    if (model.kind === 'text') notes.push(quiet(numbers ? 'Hide line numbers' : 'Show line numbers', () => setNumbers((on) => !on)));
+    if (hidden) notes.push(t('composer.viewer.columns', hidden));
+    if (model.encoding === 'windows-1252') notes.push(t('composer.viewer.windows1252'));
+    if (model.kind === 'text') notes.push(quiet(numbers ? t('composer.viewer.hideNumbers') : t('composer.viewer.showNumbers'), () => setNumbers((on) => !on)));
   }
-  if ((format === 'html' || format === 'markdown') && state !== 'denied') notes.push(quiet(source ? 'Preview' : 'View source', () => { setSource((on) => !on); setScripts(false); }));
+  if ((format === 'html' || format === 'markdown') && state !== 'denied') notes.push(quiet(source ? t('composer.viewer.previewTab') : t('composer.viewer.source'), () => { setSource((on) => !on); setScripts(false); }));
   return createPortal(
     <div ref={root} className="photo-viewer file-viewer" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}
       data-theme-fixed="dark" data-preview-format={format}>
       <div className="photo-viewer__top">
-        <button type="button" className="photo-viewer__round photo-viewer__close" onClick={onClose} aria-label="Close preview"><Icon name="x" size={18} /></button>
+        <button type="button" className="photo-viewer__round photo-viewer__close" onClick={onClose} aria-label={t('composer.viewer.closePreview')}><Icon name="x" size={18} /></button>
         <div className="photo-viewer__who"><strong id={titleId}>{file.name}</strong><span>{[fileWord(fileKind(file.name)), fileSize(file.size)].join(' · ')}</span></div>
         <span className="photo-viewer__spacer" aria-hidden="true" />
       </div>
       <div className="photo-viewer__stage"><div className={`file-viewer__sheet file-viewer__sheet--${format}`} data-state={state}>{body}</div></div>
       <div className="photo-viewer__caption"><small className="file-viewer__note" role="status">
         {notes.map((note, index) => <span key={index}>{index ? ' · ' : ''}{note}</span>)}</small></div>
-      <div className="photo-viewer__actions" role="group" aria-label="File actions">
-        <a href={filePath(file.id)} download={file.name}><Icon name="download" size={20} />Download</a>
+      <div className="photo-viewer__actions" role="group" aria-label={t('composer.viewer.fileActions')}>
+        <a href={filePath(file.id)} download={file.name}><Icon name="download" size={20} />{t('composer.file.download')}</a>
       </div>
     </div>, document.body);
 }
