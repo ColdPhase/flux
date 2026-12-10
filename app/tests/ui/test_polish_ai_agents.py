@@ -45,10 +45,10 @@ class PolishAiAndAgents(unittest.TestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         page.goto("/sign-up")
-        page.get_by_label("Name").fill("Ada Kowalska")
-        page.get_by_label("Email").fill(f"ada.ai.{name}+{STAMP}@example.test")
-        page.get_by_label("Password").fill(PASSWORD)
-        page.get_by_role("button", name="Create account").click()
+        page.get_by_label("Imię i nazwisko").fill("Ada Kowalska")
+        page.get_by_label("E-mail").fill(f"ada.ai.{name}+{STAMP}@example.test")
+        page.get_by_label("Hasło").fill(PASSWORD)
+        page.get_by_role("button", name="Załóż konto").click()
         expect(page.get_by_role("heading", level=1, name="Start")).to_be_visible()
         return page
 
