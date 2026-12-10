@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useT } from '../i18n';
 import { Button, Icon, IconButton, MEDIA, duration, initials, play, useMediaQuery } from '../ui';
 import { PersonPhoto } from '../ui/Avatar';
 import { useLive } from './LiveProvider';
@@ -17,6 +18,7 @@ type Zoom = { mode: 'fit' } | { mode: 'scale'; scale: number };
  * work” or Escape returns to exactly where you were.
  */
 export function CallView() {
+  const t = useT('call');
   const live = useLive();
   const media = live.media;
   const everyone = useMemo(() => orderPeople(media?.people ?? []), [media?.people]);
@@ -25,12 +27,11 @@ export function CallView() {
   const open = live.stage.open && (live.phase === 'in' || live.phase === 'rejoining');
   const phone = useMediaQuery(MEDIA.phone);
   const ids = everyone.map((person) => person.userId);
-  const short = (userId: string) => (userId === live.meId ? 'You' : shortName(userId, ids, live.fullName));
-  const long = (userId: string) => (userId === live.meId ? 'You' : live.fullName(userId));
+  const short = (userId: string) => (userId === live.meId ? t('call.you') : shortName(userId, ids, live.fullName));
+  const long = (userId: string) => (userId === live.meId ? t('call.you') : live.fullName(userId));
   const screenName = (screen: VideoRef) => {
     const same = screens.filter((other) => other.userId === screen.userId);
-    const name = `${short(screen.userId)}’s screen`;
-    return same.length > 1 ? `${name} ${same.indexOf(screen) + 1}` : name;
+    return same.length > 1 ? t('call.screenOfN', { name: short(screen.userId), number: same.indexOf(screen) + 1 }) : t('call.screenOf', { name: short(screen.userId) });
   };
 
   const mode = live.callMode;
@@ -110,7 +111,7 @@ export function CallView() {
   const pin = (key: string) => { setRefocus({ key, pinned: true }); live.pin(key); live.setCallMode('speaker'); };
   const unpin = (key: string) => { setRefocus({ key, pinned: false }); live.pin(null); };
   const tile = (person: MediaPerson, extra: { big?: boolean } = {}) => (
-    <PersonTile key={person.userId} person={person} full={long(person.userId)} first={short(person.userId)} big={!!extra.big}
+    <PersonTile key={person.userId} person={person} self={person.userId === live.meId} full={long(person.userId)} first={short(person.userId)} big={!!extra.big}
       pinned={live.pinned === person.userId} onPin={() => pin(person.userId)} onUnpin={() => unpin(person.userId)} />
   );
   const screenTile = (screen: VideoRef) => (
@@ -131,18 +132,18 @@ export function CallView() {
   const stripped = !live.media || everyone.length === 0;
 
   return (
-    <div ref={rootRef} className={`lv-stage lv-stage--${mode}${bigScreen ? ' has-screen' : ''}${fullscreen ? ' is-fullscreen' : ''}`} role="region" aria-label="Call view" onKeyDown={onKeyDown}
+    <div ref={rootRef} className={`lv-stage lv-stage--${mode}${bigScreen ? ' has-screen' : ''}${fullscreen ? ' is-fullscreen' : ''}`} role="region" aria-label={t('call.view.label')} onKeyDown={onKeyDown}
       // Once the person works in a call view that opened by itself, it is theirs: if it reopens (a screen sent again), it takes focus as usual.
       onPointerDownCapture={auto ? () => live.openStage(live.stage.focus) : undefined} onFocusCapture={auto ? () => live.openStage(live.stage.focus) : undefined}>
       <div className="lv-stage__bar">
         <div className="seg lv-stage__mode" role="radiogroup" aria-labelledby={modeId}>
-          <span id={modeId} className="ui-vh">Layout</span>
-          <button type="button" role="radio" className="seg__b" aria-checked={mode === 'grid'} onClick={() => live.setCallMode('grid')}>Grid</button>
-          <button type="button" role="radio" className="seg__b" aria-checked={mode === 'speaker'} onClick={() => live.setCallMode('speaker')}>Speaker</button>
+          <span id={modeId} className="ui-vh">{t('call.view.layout')}</span>
+          <button type="button" role="radio" className="seg__b" aria-checked={mode === 'grid'} onClick={() => live.setCallMode('grid')}>{t('call.view.grid')}</button>
+          <button type="button" role="radio" className="seg__b" aria-checked={mode === 'speaker'} onClick={() => live.setCallMode('speaker')}>{t('call.view.speaker')}</button>
         </div>
         {mode === 'speaker' && screens.length > 1 ? (
           <div className="seg lv-stage__pick" role="radiogroup" aria-labelledby={groupId}>
-            <span id={groupId} className="ui-vh">Screen to focus</span>
+            <span id={groupId} className="ui-vh">{t('call.view.screenToFocus')}</span>
             {screens.map((screen) => (
               <button key={screen.key} type="button" role="radio" className="seg__b" aria-checked={screen.key === bigScreen?.key}
                 onClick={() => { live.openStage(screen.key); if (live.pinned) live.pin(screen.key); }}>{screenName(screen)}</button>
@@ -151,18 +152,18 @@ export function CallView() {
         ) : title ? <p className="lv-stage__title lv-stage__title--bar"><Icon name="screen" size={14} />{title}</p> : null}
         <span className="lv-stage__end">
           {bigScreen && !phone && everyone.length > 1 ? (
-            <IconButton icon="panel" label={showPeople ? 'Hide people' : 'Show people'} aria-pressed={!showPeople} onClick={() => setShowPeople((value) => !value)} />
+            <IconButton icon="panel" label={showPeople ? t('call.view.hidePeople') : t('call.view.showPeople')} aria-pressed={!showPeople} onClick={() => setShowPeople((value) => !value)} />
           ) : null}
-          {canFull ? <IconButton icon={fullscreen ? 'full-exit' : 'full'} label={fullscreen ? 'Exit full screen' : 'Full screen'} aria-keyshortcuts="F" onClick={() => void toggleCallFullscreen()} /> : null}
-          <Button variant="quiet" icon="chevron-left" onClick={live.closeStage} data-autofocus className="lv-stage__back">Back to work</Button>
+          {canFull ? <IconButton icon={fullscreen ? 'full-exit' : 'full'} label={fullscreen ? t('call.view.exitFullScreen') : t('call.view.fullScreen')} aria-keyshortcuts="F" onClick={() => void toggleCallFullscreen()} /> : null}
+          <Button variant="quiet" icon="chevron-left" onClick={live.closeStage} data-autofocus className="lv-stage__back">{t('call.view.back')}</Button>
         </span>
       </div>
       <div className="lv-stage__body">
         {title ? <p className="lv-stage__title lv-stage__title--body"><Icon name="screen" size={14} />{title}</p> : null}
         {stripped ? null : mode === 'grid' ? (
-          <div className="lv-grid" role="group" aria-label="People in the call" data-count={everyone.length} style={{ '--cols': shape.columns, '--rows': shape.rows } as CSSProperties}>
+          <div className="lv-grid" role="group" aria-label={t('call.view.people')} data-count={everyone.length} style={{ '--cols': shape.columns, '--rows': shape.rows } as CSSProperties}>
             {everyone.slice(0, shape.shown).map((person) => tile(person))}
-            {shape.more ? <div className="lv-tile lv-tile--more"><span aria-hidden="true">+{shape.more}</span><span className="ui-vh">{shape.more} more people in the call</span></div> : null}
+            {shape.more ? <div className="lv-tile lv-tile--more"><span aria-hidden="true">+{shape.more}</span><span className="ui-vh">{t('call.view.more', { count: shape.more })}</span></div> : null}
           </div>
         ) : (
           <div className="lv-speaker">
@@ -171,7 +172,7 @@ export function CallView() {
                 <ScreenView video={bigScreen} zoom={zoom} setZoom={setZoom} natural={natural} setNatural={setNatural} name={screenName(bigScreen)} />
               ) : bigPerson ? tile(bigPerson, { big: true }) : null}
             </div>
-            {showPeople && side.length ? <div className="lv-side" role="group" aria-label="People in the call">{side}</div> : null}
+            {showPeople && side.length ? <div className="lv-side" role="group" aria-label={t('call.view.people')}>{side}</div> : null}
           </div>
         )}
       </div>
@@ -180,26 +181,28 @@ export function CallView() {
 }
 
 /** One person: their camera, or their face on white, and their name with what the others should know at a glance. */
-function PersonTile({ person, full, first, big, pinned, onPin, onUnpin }: {
-  person: MediaPerson; full: string; first: string; big: boolean; pinned: boolean; onPin(): void; onUnpin(): void;
+function PersonTile({ person, self, full, first, big, pinned, onPin, onUnpin }: {
+  person: MediaPerson; self: boolean; full: string; first: string; big: boolean; pinned: boolean; onPin(): void; onUnpin(): void;
 }) {
+  const t = useT('call');
   // A weak connection is always the signal bars, and video that is not sent always the person's face, never a word (C-88).
   return (
     <TileFrame k={person.userId} video={person.camera?.paused ? null : person.camera} mirror={person.local} speaking={person.speaking} big={big} face={<Face id={person.userId} name={full} />}
-      full={full} first={first} pinLabel={`Pin ${first === 'You' ? 'yourself' : first}, only for you`} pinned={pinned} onPin={onPin} onUnpin={onUnpin}
+      full={full} first={first} pinLabel={self ? t('call.view.pinSelf') : t('call.view.pin', { name: first })} pinned={pinned} onPin={onPin} onUnpin={onUnpin}
       marks={<>
         {person.screen ? <Icon name="screen" size={11} /> : null}
         {!person.mic ? <Icon name="mic-off" size={11} /> : null}
-        {person.weak ? <SignalBars size={12} label="Weak connection" /> : null}
+        {person.weak ? <SignalBars size={12} label={t('call.view.weak')} /> : null}
       </>} />
   );
 }
 
 /** A shared screen as a small tile, while someone else is the big one (a pinned person); Pin puts it big. */
 function ScreenTile({ video, name, pinned, onPin, onUnpin }: { video: VideoRef; name: string; pinned: boolean; onPin(): void; onUnpin(): void }) {
+  const t = useT('call');
   return (
     <TileFrame k={video.key} video={video} screen mirror={false} speaking={false} big={false} face={null} full={name} first={name}
-      pinLabel={`Pin ${name}, only for you`} pinned={pinned} onPin={onPin} onUnpin={onUnpin} marks={<Icon name="screen" size={11} />} />
+      pinLabel={t('call.view.pin', { name })} pinned={pinned} onPin={onPin} onUnpin={onUnpin} marks={<Icon name="screen" size={11} />} />
   );
 }
 
@@ -207,6 +210,7 @@ function TileFrame({ k, video, screen = false, mirror, speaking, big, face, full
   k: string; video: VideoRef | null; screen?: boolean; mirror: boolean; speaking: boolean; big: boolean; face: ReactNode; full: string; first: string;
   pinLabel: string; pinned: boolean; onPin(): void; onUnpin(): void; marks: ReactNode;
 }) {
+  const t = useT('call');
   // A phone has no hover: a tap on a tile shows its Pin for a few seconds.
   const [tapped, setTapped] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -226,7 +230,7 @@ function TileFrame({ k, video, screen = false, mirror, speaking, big, face, full
         {marks}
       </span>
       {pinned ? (
-        <Button variant="quiet" size="sm" icon="pin" className="lv-tile__unpin" aria-label={`Unpin ${first}`} onClick={onUnpin}>Unpin</Button>
+        <Button variant="quiet" size="sm" icon="pin" className="lv-tile__unpin" aria-label={t('call.view.unpinName', { name: first })} onClick={onUnpin}>{t('call.view.unpin')}</Button>
       ) : (
         <IconButton icon="pin" size={14} label={pinLabel} className="lv-tile__pin" onClick={onPin} />
       )}
@@ -245,6 +249,7 @@ function Face({ id, name }: { id: string; name: string }) {
 function ScreenView({ video, zoom, setZoom, natural: measured, setNatural, name }: {
   video: VideoRef; zoom: Zoom; setZoom(zoom: Zoom): void; natural: { w: number; h: number } | null; setNatural(size: { w: number; h: number }): void; name: string;
 }) {
+  const t = useT('call');
   // The screen's own size, as it is shared: what 1:1 and the zoom steps are of. Not the size of the picture arriving, which is a smaller layer
   // while the link is weak (C-88): 1:1 would then be 1:1 of the smaller layer, and ask the media server for no more than it.
   const natural = video.width && video.height ? { w: video.width, h: video.height } : measured;
@@ -313,18 +318,18 @@ function ScreenView({ video, zoom, setZoom, natural: measured, setNatural, name 
   return (
     <div className={`lv-screen${zoom.mode === 'fit' ? ' is-fit' : ' is-zoomed'}`}>
       <div ref={viewportRef} className="lv-stage__view" tabIndex={0}
-        aria-label={`${name}${natural ? `, ${natural.w} by ${natural.h} pixels` : ''}. Plus and minus zoom, 0 fits, 1 shows actual pixels.`}
+        aria-label={t('call.zoom.view', { name, sized: natural ? 'yes' : 'no', w: natural?.w ?? 0, h: natural?.h ?? 0 })}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <LiveVideo key={video.key} video={video} className="lv-stage__video"
           style={size ? { width: size.width, height: size.height, maxWidth: 'none', maxHeight: 'none' } : undefined}
           onDimensions={(w, h) => setNatural({ w, h })} />
       </div>
-      <div className="lv-zoom" role="group" aria-label="Zoom">
-        <button type="button" className="ui-btn ui-btn--quiet" aria-pressed={zoom.mode === 'fit'} onClick={() => setZoom({ mode: 'fit' })} aria-keyshortcuts="0">Fit</button>
-        <button type="button" className="ui-btn ui-btn--quiet" aria-pressed={scale === 1} onClick={() => setZoom({ mode: 'scale', scale: 1 })} aria-keyshortcuts="1" data-tip="One screen pixel per display pixel">1:1</button>
-        <IconButton icon="zoom-out" label="Zoom out" onClick={() => step(-1)} aria-keyshortcuts="-" />
-        <span className="lv-zoom__pct" aria-live="polite">{scale === null ? <span className="ui-vh">Fitted to the window</span> : `${Math.round(scale * 100)}%`}</span>
-        <IconButton icon="zoom-in" label="Zoom in" onClick={() => step(1)} aria-keyshortcuts="+" />
+      <div className="lv-zoom" role="group" aria-label={t('call.zoom.label')}>
+        <button type="button" className="ui-btn ui-btn--quiet" aria-pressed={zoom.mode === 'fit'} onClick={() => setZoom({ mode: 'fit' })} aria-keyshortcuts="0">{t('call.zoom.fit')}</button>
+        <button type="button" className="ui-btn ui-btn--quiet" aria-pressed={scale === 1} onClick={() => setZoom({ mode: 'scale', scale: 1 })} aria-keyshortcuts="1" data-tip={t('call.zoom.actual')}>1:1</button>
+        <IconButton icon="zoom-out" label={t('call.zoom.out')} onClick={() => step(-1)} aria-keyshortcuts="-" />
+        <span className="lv-zoom__pct" aria-live="polite">{scale === null ? <span className="ui-vh">{t('call.zoom.fitted')}</span> : `${Math.round(scale * 100)}%`}</span>
+        <IconButton icon="zoom-in" label={t('call.zoom.in')} onClick={() => step(1)} aria-keyshortcuts="+" />
       </div>
     </div>
   );

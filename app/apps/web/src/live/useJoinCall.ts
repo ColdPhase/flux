@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { useToast } from '../ui';
+import { useT } from '../i18n';
 import { anchorPath } from './anchors';
 import { getSession } from './api';
 import { useLive } from './LiveProvider';
@@ -13,6 +14,7 @@ export function useJoinCall(): (call: { projectId: string; sessionId: string }) 
   const live = useLive();
   const navigate = useNavigate();
   const toast = useToast();
+  const t = useT('live');
   return useCallback(async (call) => {
     try {
       const session = await getSession(call.sessionId);
@@ -20,7 +22,7 @@ export function useJoinCall(): (call: { projectId: string; sessionId: string }) 
       navigate(anchorPath(session));
       await live.join(session);
     } catch {
-      toast({ message: 'This call has ended. Anything people saved is in the space as usual.' });
+      toast({ message: t('live.join.ended') });
     }
-  }, [live, navigate, toast]);
+  }, [live, navigate, t, toast]);
 }

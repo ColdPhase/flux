@@ -1,0 +1,13 @@
+{
+  "converted": [
+    "live/InvitePanel.tsx",
+    "live/LiveBar.tsx",
+    "live/LiveEntry.tsx",
+    "live/LiveOpen.tsx",
+    "live/LivePanel.tsx",
+    "live/LiveProvider.tsx",
+    "live/anchors.ts",
+    "live/spaces.ts",
+    "live/useJoinCall.ts"
+  ]
+}

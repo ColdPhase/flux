@@ -1,5 +1,6 @@
 import { createLocalVideoTrack, type LocalVideoTrack, type VideoResolution } from 'livekit-client';
 import type { DeviceChoice } from './audio-prefs.js';
+import { say, type Say } from './say.js';
 import {
   backgroundWord, median, missingCameraNote, readCamera, simdSupported, slowPercentile, tooSlow, SLOW_WARMUP, writeCamera,
   type Background, type CameraPrefs,
@@ -42,7 +43,7 @@ export interface CameraSnapshot {
   /** The device cannot keep a background at 15 frames a second. */
   slow: boolean;
   /** A calm sentence to keep in view while the choice is open (a camera that went missing). */
-  notice: string | null;
+  notice: Say | null;
   /** More than one camera: Switch camera on a phone. */
   several: boolean;
 }
@@ -86,13 +87,13 @@ function realCameras(list: MediaDeviceInfo[]): DeviceChoice[] {
 /** What the select lists: the default first, then each camera under its name, or "Camera 2" while the browser hides names. */
 function listed(real: DeviceChoice[]): DeviceChoice[] {
   let count = 0;
-  return [{ id: 'default', label: 'Default' }, ...real.map((device) => ({ id: device.id, label: device.label || `Camera ${++count}` }))];
+  return [{ id: 'default', label: '', say: say('call.default') }, ...real.map((device) => (device.label ? device : { id: device.id, label: '', say: say('call.camera.numbered', { n: ++count }) }))];
 }
 
 export class CameraControl {
   private prefs: CameraPrefs = readCamera(storage());
   private known: DeviceChoice[] = [];
-  private notice: string | null = null;
+  private notice: Say | null = null;
   private processable = browserCanProcess();
   private preparing = 0;
   private slow = false;
@@ -291,7 +292,7 @@ export class CameraControl {
     const { prefs } = this;
     let devices = listed(this.known);
     // Before the browser names its devices, a remembered one still shows as chosen.
-    if (prefs.id && this.known.length === 0) devices = [...devices, { id: prefs.id, label: prefs.label ?? 'Chosen camera' }];
+    if (prefs.id && this.known.length === 0) devices = [...devices, { id: prefs.id, label: prefs.label ?? '', ...(prefs.label ? {} : { say: say('call.camera.chosen') }) }];
     const exposed = this.preparing > 0 && prefs.background !== 'none' && [...this.sending].some((track) => this.tracks.has(track));
     return {
       devices, deviceId: prefs.id ?? 'default', background: prefs.background,

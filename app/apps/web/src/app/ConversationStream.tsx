@@ -1,5 +1,6 @@
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FORMER_MEMBER, youLabel } from '../docs/format';
+import { Rich, useT } from '../i18n';
 import type { Conversation, LiveCallLine, ConversationMessage, ConversationRoot, ConversationRootWindow, NativeWorkRow, ObjectNotice, Page, Project, ReturnSummary, TaskCreationNotice } from '@flux/contracts';
 import { agentWords } from '@flux/contracts';
 import { AgentIdentity, Avatar, Button, EmptyState, Icon, Kreska, Opening, REVEAL_EVENT, useArrivals, useClearOfToast } from '../ui';
@@ -30,6 +31,7 @@ import { foldEntries, foldSummary, firstUnread, noticeSource, rootAuthor, source
 import { NewBelow, UnreadDivider, arrivedBelow, openAtUnread, useNewBelow } from './unreadReading';
 import { LoadEarlier } from './loadEarlier';
 import { useReading } from './useReading';
+import { lastSaid } from './timeFormat';
 import { ObjectNoticeItem } from './ObjectNotices';
 import { objectTarget } from './objectNotices';
 import './conversation-final.css';
@@ -125,7 +127,7 @@ export function useObjectNotices(projectId: string, page: Page<ObjectNotice>, ro
   return useNoticeFeed(listObjectNotices, projectId, page, roots, hasOlderRoots, onDenied);
 }
 
-function useNoticeFeed<T extends { id: string; createdAt: string }>(read: (projectId: string, options: { offset: number; limit: number }) => Promise<Page<T>>,
+function useNoticeFeed<T extends { id: string; createdAt: string }>(read: (projectId: string, options: { offset: number; limit: number }) => Promise<Page<T>>, // i18n-skip: a type parameter list, not text
   projectId: string, page: Page<T>, roots: ConversationRoot[], hasOlderRoots: boolean, onDenied: (cause: unknown) => void) {
   const [notices, setNotices] = useState(() => mergeNotices<T>([], page.items));
   const [total, setTotal] = useState(page.total);
@@ -346,7 +348,9 @@ export interface StreamProps {
 }
 
 /** The project's stream of roots, oldest first, with day dividers, each root's thread size and reply action. */
-export function ConversationStream({ project, meId, meName, roots: stream, notices, objects = [], calls = [], personName = () => 'Someone', author, audience, openId, reveal, arrived, endToken, restore = null, onOpen, onOpenDiscussion, onDenied, end = null }: StreamProps) {
+export function ConversationStream({ project, meId, meName, roots: stream, notices, objects = [], calls = [], personName: namedBy, author, audience, openId, reveal, arrived, endToken, restore = null, onOpen, onOpenDiscussion, onDenied, end = null }: StreamProps) {
+  const t = useT('stream');
+  const personName = namedBy ?? (() => t('stream.someone'));
   const owners = useAgentOwners(project);
   // Roots the person sent from the stream's composer (#264): queued ones at the end, and confirmed ones
   // shown at once in their place until the stream's own read includes them.
@@ -359,7 +363,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
   const entries = streamEntries(roots, notices, stream.hasOlder, objects, calls);
   const { summary: since, settled: sinceSettled } = useUnreadStart(project.id);
   const unread = since?.point.savedAt && since.items.length ? firstUnread(since, roots) : null;
-  const display = foldEntries<Extract<StreamEntry, { kind: 'root' | 'object' | 'call' }>, Extract<StreamEntry, { kind: 'notice' }>>(entries);
+  const display = foldEntries<Extract<StreamEntry, { kind: 'root' | 'object' | 'call' }>, Extract<StreamEntry, { kind: 'notice' }>>(entries); // i18n-skip: type arguments, not text
   const authorOf = useMemo(() => rootAuthor(roots, author), [roots, author]);
   const rootMessageIds = useMemo(() => new Set(roots.map((root) => root.message.id)), [roots]);
   // A task or decision shows once (#1424): its card in the stream, never also a chip under the message it came from.
@@ -442,7 +446,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
   useEffect(() => { if (revealed) nudgeReading(); }, [revealed, nudgeReading]);
   // A place to come back to waits here until its message is on screen; nothing is written over it meanwhile.
   const pendingRestore = useRef<StreamPlace | null>(restore);
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useState(false);
   const makeWork = useCreateWorkFromMessage(project);
   const { openDetails } = useShellActions();
 
@@ -766,9 +770,9 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
 
   // Earlier roots join above the reader, who keeps their place (the layout effect above).
   async function loadOlder() {
-    setFailure('');
+    setFailure(false);
     try { await stream.loadOlder(); }
-    catch (cause) { onDenied(cause); setFailure('Earlier messages could not be loaded.'); }
+    catch (cause) { onDenied(cause); setFailure(true); }
   }
 
   const dayOf = display.map((entry) => day(entry.at));
@@ -789,9 +793,9 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
       data-references-observed-at={referenceWork.observation?.observedAt} data-references-phase={referenceWork.state.phase}>
       <div className="project-convo__lift" aria-hidden="true" ref={liftRef} />
       <div className="project-convo__in" ref={columnRef}>
-        <section aria-label="Messages" className="project-convo__messages">
-          {stream.hasOlder ? <LoadEarlier label="Load earlier messages" busy={stream.olderBusy} auto={revealed && !failure} onLoad={() => void loadOlder()} /> : null}
-          {failure ? <p className="project-convo__error" role="alert">{failure} <Button variant="link" size="sm" onClick={() => void loadOlder()}>Retry</Button></p> : null}
+        <section aria-label={t('stream.messages.list')} className="project-convo__messages">
+          {stream.hasOlder ? <LoadEarlier label={t('stream.messages.loadEarlier')} busy={stream.olderBusy} auto={revealed && !failure} onLoad={() => void loadOlder()} /> : null}
+          {failure ? <p className="project-convo__error" role="alert">{t('stream.messages.loadFailed')} <Button variant="link" size="sm" onClick={() => void loadOlder()}>{t('stream.messages.retry')}</Button></p> : null}
           {entries.length || outbox.pending.length ? (
             <ol className="project-convo__message-list">
               {[...display.flatMap((entry, index) => {
@@ -803,7 +807,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
                 // The fold names people as the cards inside it do (personas-28): the full name, and "(you)" for the reader.
                 // An agent by its one label, "Assistant · Ola's agent", as its card says it (v0.2.1 release gate: two people's agents are told apart).
                 const foldName = (notice: TaskCreationNotice) => {
-                  const name = notice.createdBy.name ?? (notice.createdBy.kind === 'agent' ? 'Agent' : FORMER_MEMBER);
+                  const name = notice.createdBy.name ?? (notice.createdBy.kind === 'agent' ? t('stream.agentName') : FORMER_MEMBER);
                   const owner = notice.createdBy.kind === 'agent' ? agentAuthorOwner(notice.createdBy, owners) : undefined;
                   if (owner) return agentWords(name, owner);
                   return youLabel(name, notice.createdBy.kind === 'human' && notice.createdBy.id === meId);
@@ -817,7 +821,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
                   onOpenDiscussion={onOpenDiscussion} openThread={openId} />];
                 if (entry.kind === 'fold') {
                   const folded = entry.notices.map((item) => item.notice);
-                  return [divider, <NoticeFold key={entry.key} fold={{ key: entry.key, notices: folded }} shown={revealed} summary={foldSummary(folded, authorOf, foldName)}>{folded.map(noticeItem)}</NoticeFold>];
+                  return [divider, <NoticeFold key={entry.key} fold={{ key: entry.key, notices: folded }} shown={revealed} summary={foldSummary(t, folded, authorOf, foldName)}>{folded.map(noticeItem)}</NoticeFold>];
                 }
                 const { root } = entry;
                 const previous = display[index - 1], next = display[index + 1];
@@ -848,7 +852,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
           {/* Only an empty conversation asks where to start: a task or a decision card is already a start (v0.2.1 audit), and so is the person's own
               agent at work or its private answer (founder check, Hubert 2026-11-17: the empty state stood under the answer card and touched it). */}
           {entries.length || stream.hasOlder || outbox.pending.length || end ? null
-            : <EmptyState icon="chat" mascot="hello" title="Where do we start?"><p>Write anything to start. {audience === 'You' && project.visibility !== 'workspace' ? 'The people you add to this space will see it too. ' : ''}Any message can later become a task or a decision.</p></EmptyState>}
+            : <EmptyState icon="chat" mascot="hello" title={t('stream.empty.title')}><p>{t('stream.empty.text', { withOthers: audience === 'You' && project.visibility !== 'workspace' ? 'yes' : 'no' })}</p></EmptyState>}
         </section>
       </div>
     </div>
@@ -869,26 +873,27 @@ function NoticeItem({ notice, meId, owners, row, authorOf, hasMessage, onOpenTas
   authorOf: (messageId: string) => string | null; hasMessage: (messageId: string) => boolean; onOpenTask: (workId: string) => void;
 }) {
   // The task's current title from the visible reference read (#155); the announced title until it answers.
+  const t = useT('stream');
   const current = row?.kind === 'work' && row.id === notice.workId ? row : null;
   const title = current?.title ?? notice.workTitle;
   const creator = notice.createdBy;
-  const name = creator.name ?? (creator.kind === 'agent' ? 'Agent' : FORMER_MEMBER);
+  const name = creator.name ?? (creator.kind === 'agent' ? t('stream.agentName') : FORMER_MEMBER);
   const mine = creator.kind === 'human' && creator.id === meId;
   // One short line when a task becomes blocked or unblocked (#550): "#14 blocked · waiting for Kai".
   if (notice.kind === 'task.blocked' || notice.kind === 'task.unblocked' || notice.kind === 'task.resumed') {
-    const why = notice.kind === 'task.blocked' ? (notice.waitingFor ? `waiting for ${notice.waitingFor.name}` : notice.reason?.trim() ?? '') : '';
+    const why = notice.kind === 'task.blocked' ? (notice.waitingFor ? t('stream.update.waitingFor', { name: notice.waitingFor.name }) : notice.reason?.trim() ?? '') : '';
     // What it waited for is resolved (#868): "#4 can continue: the decision was accepted".
     // A blocked task moved straight to Done says it is done (or dropped), not "unblocked" (personas-26).
     const ended = notice.kind === 'task.unblocked' && (notice.reason === 'done' || notice.reason === 'dropped') ? notice.reason : null;
-    const words = notice.kind === 'task.resumed' ? `#${notice.workNumber} can continue${notice.reason ? `: ${notice.reason}` : ''}`
-      : `#${notice.workNumber} ${notice.kind === 'task.blocked' ? 'blocked' : ended ?? 'unblocked'}${why ? ` · ${why.length > 80 ? `${why.slice(0, 79).trimEnd()}…` : why}` : ''}`;
+    const words = notice.kind === 'task.resumed' ? t('stream.update.resumed', { number: notice.workNumber, hasReason: notice.reason ? 'yes' : 'no', reason: notice.reason ?? '' })
+      : t('stream.update.state', { number: notice.workNumber, state: notice.kind === 'task.blocked' ? 'blocked' : ended ?? 'unblocked', hasWhy: why ? 'yes' : 'no', why: why.length > 80 ? `${why.slice(0, 79).trimEnd()}…` : why });
     return (
       <li className="convo-notice convo-notice--update" id={`notice-${notice.id}`} data-work-id={notice.workId}>
         <AuthorFace kind={creator.kind} id={creator.id} name={name} mine={mine} hue={creator.colour} />
         <div className="convo-notice__body">
           <p className="convo-notice__meta">
             {creator.kind === 'agent' ? <strong><AgentIdentity name={name} owner={agentAuthorOwner(creator, owners)} icon={false} hue={creator.colour} /></strong> : <strong>{youLabel(name, mine)}</strong>}
-            <button type="button" className="convo-notice__src" data-native-ref={`work:${notice.workId}`} onClick={() => onOpenTask(notice.workId)} aria-label={`Open task #${notice.workNumber} ${title}`}>{words}</button>
+            <button type="button" className="convo-notice__src" data-native-ref={`work:${notice.workId}`} onClick={() => onOpenTask(notice.workId)} aria-label={t('stream.task.open', { number: notice.workNumber, title })}>{words}</button>
             <time dateTime={notice.createdAt} title={when(notice.createdAt)}>{clock(notice.createdAt)}</time>
           </p>
         </div>
@@ -912,10 +917,10 @@ function NoticeItem({ notice, meId, owners, row, authorOf, hasMessage, onOpenTas
       <div className="convo-notice__body convo-notice__card">
         <p className="convo-notice__meta">
           {creator.kind === 'agent' ? <strong><AgentIdentity name={name} owner={agentAuthorOwner(creator, owners)} icon={false} hue={creator.colour} /></strong> : <strong>{youLabel(name, mine)}</strong>}
-          <span className="convo-notice__what" data-source={source.kind}>{phrase.lead}{phrase.link ? <> {source.kind === 'message' && hasMessage(source.messageId)
-            ? <button type="button" className="convo-notice__src" onClick={toMessage}>{phrase.link}</button> : <span className="convo-notice__src">{phrase.link}</span>}</> : null}</span>
+          <span className="convo-notice__what" data-source={source.kind}><Rich area="stream" k={phrase.key} values={phrase.values}
+            components={[source.kind === 'message' && hasMessage(source.messageId) ? <button type="button" className="convo-notice__src" onClick={toMessage} /> : <span className="convo-notice__src" />]} /></span>
           {notice.kind === 'task.creation_reverted' || notice.lifecycle?.state === 'creation_reverted'
-            ? <span className="convo-notice__kind">Task undone</span> : null}
+            ? <span className="convo-notice__kind">{t('stream.notice.undone')}</span> : null}
           <time dateTime={notice.createdAt} title={when(notice.createdAt)}>{clock(notice.createdAt)}</time>
         </p>
         {task}
@@ -929,6 +934,7 @@ function NoticeItem({ notice, meId, owners, row, authorOf, hasMessage, onOpenTas
  * themselves. Folded ones stay in the page, hidden, so a link to one can still find and open it.
  */
 function NoticeFold({ fold, summary, shown, children }: { fold: { key: string; notices: TaskCreationNotice[] }; summary: string; shown: boolean; children: ReactNode }) {
+  const t = useT('stream');
   const [open, setOpen] = useState(false);
   // The hidden announcements join the page in a transition once the stream is shown (#1429): a space that announces hundreds of tasks
   // opens as fast as one with a few, and the page still answers while they are drawn.
@@ -940,7 +946,7 @@ function NoticeFold({ fold, summary, shown, children }: { fold: { key: string; n
     <li className="convo-fold" id={fold.key}>
       <button type="button" className="convo-fold__b" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>
         <span className="convo-fold__faces" aria-hidden="true">{faces.map((who) => who.kind === 'agent' ? <Kreska key={who.id} size={20} hue={who.colour} /> : <Avatar key={who.id} name={who.name} id={who.id} size="sm" />)}</span>
-        <span className="convo-fold__t"><b>{fold.notices.length} task updates</b><span className="convo-fold__s"> · {summary}</span></span>
+        <span className="convo-fold__t"><b>{t('stream.fold.title', { count: fold.notices.length })}</b><span className="convo-fold__s"> · {summary}</span></span>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
       </button>
       <ol id={listId} className="convo-fold__list" hidden={!open}>{open || drawn ? children : null}</ol>
@@ -993,6 +999,7 @@ type QueuedRootProps = { continued?: boolean; pending: PendingSend; name: string
 // A row is drawn again only when what it shows changes (#1689): a sheet or a panel opened over the stream re-renders the stream, and 500 rows
 // drawn again took the frames the sheet moved in. Every function a row is given is one that stays the same.
 const RootItem = memo(function RootItem(props: RootItemProps | QueuedRootProps) {
+  const t = useT('stream');
   const projectShell = useProjectShell();
   const people = projectShell?.people ?? null;
   const stored = 'pending' in props ? null : props;
@@ -1019,7 +1026,7 @@ const RootItem = memo(function RootItem(props: RootItemProps | QueuedRootProps) 
   const shown = shownAnswer(message);
   const mine = message.authorId === meId && !shown;
   return (
-    <li {...touch.props} id={`message-${message.id}`} data-message-id={message.id} {...(stored.observed ? { 'data-observe-id': message.id } : {})} {...(shown ? { 'data-shown-answer': '' } : {})} aria-label={shown ? shownLabel(shown, name).spoken : mine ? 'Your message' : `${name}’s message`} tabIndex={-1} data-conversation-id={root.conversationId}
+    <li {...touch.props} id={`message-${message.id}`} data-message-id={message.id} {...(stored.observed ? { 'data-observe-id': message.id } : {})} {...(shown ? { 'data-shown-answer': '' } : {})} aria-label={shown ? shownLabel(shown, name).spoken : mine ? t('stream.message.yours') : t('stream.message.of', { name })} tabIndex={-1} data-conversation-id={root.conversationId}
       className={`project-convo__message${mine ? ' is-mine' : ''}${arrived ? ' is-arrived' : ''}${open ? ' is-open' : ''}${stored.continued ? ' is-continued' : ''} ${touch.props.className}`}>
       <SourceTag messageId={message.id} />
       {!mine && !stored.continued ? <AuthorFace kind={message.authorId === null || shown ? 'agent' : 'human'} id={message.authorId} name={name} mine={mine} hue={messageHue(message)} /> : null}
@@ -1050,14 +1057,15 @@ const RootItem = memo(function RootItem(props: RootItemProps | QueuedRootProps) 
 
 /** Under a root: how many replies its thread has, and the reply action. Both open the thread beside the stream. */
 function Replies({ root, open, onOpen }: { root: ConversationRoot; open: boolean; onOpen: (reply: boolean) => void }) {
+  const t = useT('stream');
   const count = root.replyCount;
   if (!count) return null;
-  const last = root.lastReplyAt ? (day(root.lastReplyAt) === 'Today' ? clock(root.lastReplyAt) : day(root.lastReplyAt)) : null;
+  const last = root.lastReplyAt ? lastSaid(root.lastReplyAt) : null;
   return (
     <div className="convo-replies">
       {count ? (
         <button type="button" className="convo-replies__open" aria-expanded={open} aria-controls={open ? 'thread' : undefined} onClick={() => onOpen(false)}>
-          <Icon name="chat" size={13} />{count} {count === 1 ? 'reply' : 'replies'}{last ? <span className="convo-replies__when">· last {last}</span> : null}
+          <Icon name="chat" size={13} />{t('stream.replies.count', { count })}{last ? <span className="convo-replies__when">{t('stream.replies.last', { when: last })}</span> : null}
         </button>
       ) : null}
 

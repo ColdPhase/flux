@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '../ui';
+import { useT } from '../i18n';
 import { SpaceFace } from '../ui/SpaceFace';
 import { useDmUnread } from '../dm/dmUnread';
 import { usePlaceMutes } from '../notifications/mutes';
@@ -28,12 +29,12 @@ export function useNewMessages(): { rows: Row[]; total: number; ready: boolean }
       ...projects.flatMap((project): Row[] => {
         const latest = news.get(project.id)?.latest;
         if (!latest || muted.has(`project:${project.id}`)) return [];
-        return [{ key: `project:${project.id}`, to: `/projects/${project.id}`, name: project.name, line: latest.line, at: latest.at,
+        return [{ key: `project:${project.id}`, to: `/projects/${project.id}`, name: project.name, line: latest.line, at: latest.at, // i18n-skip: template keys and paths, not text
           face: <span className="home__tile" aria-hidden="true"><SpaceFace name={project.name} icon={project.icon} size={32} /></span> }];
       }),
       ...directMessages.flatMap((dm): Row[] => {
         if (!(unread.get(dm.id) ?? 0) || muted.has(`dm:${dm.id}`)) return [];
-        return [{ key: `dm:${dm.id}`, to: `/dm/${dm.id}`, name: dm.title, line: dm.preview ?? '', at: dm.lastAt ?? '',
+        return [{ key: `dm:${dm.id}`, to: `/dm/${dm.id}`, name: dm.title, line: dm.preview ?? '', at: dm.lastAt ?? '', // i18n-skip: template keys and paths, not text
           face: <Avatar name={dm.kind === 'group' ? dm.title : dm.people[0] ?? dm.title} id={dm.kind === 'pair' ? dm.peopleIds[0] : null} size="lg" /> }];
       }),
     ].sort((a, b) => Date.parse(b.at || '0') - Date.parse(a.at || '0'));
@@ -43,21 +44,22 @@ export function useNewMessages(): { rows: Row[]; total: number; ready: boolean }
 
 /** The part under Waiting for you; nothing at all (no heading, no empty line) while no conversation has something new. */
 export function NewMessages({ read }: { read: ReturnType<typeof useNewMessages> }) {
+  const t = useT('stream');
   const { rows, total } = read;
   if (!rows.length) return null;
   return (
     <section className="home__news" aria-labelledby="home-news" data-new-messages="">
       <div className="home__sech">
-        <h3 id="home-news">New messages<span className="home__n">{total}</span></h3>
-        {total > rows.length ? <Link className="ui-btn ui-btn--quiet ui-btn--sm" to="/projects">Show all</Link> : null}
+        <h3 id="home-news">{t('stream.news.title')}<span className="home__n">{total}</span></h3>
+        {total > rows.length ? <Link className="ui-btn ui-btn--quiet ui-btn--sm" to="/projects">{t('stream.news.showAll')}</Link> : null}
       </div>
-      <ul className="home__rows" aria-label="Conversations with something new">
+      <ul className="home__rows" aria-label={t('stream.news.list')}>
         {rows.map((row) => (
           <li key={row.key}>
             <Link className="home__row home__row--chat" to={row.to} data-new-message={row.key}>
               <span className="nyc__face">{row.face}</span>
               <span className="home__row-b">
-                <span className="home__row-t home__row-one">{row.name}<span className="ui-vh">, new messages</span></span>
+                <span className="home__row-t home__row-one">{row.name}<span className="ui-vh">{t('stream.news.rowNew')}</span></span>
                 {row.line ? <span className="home__row-k home__row-one">{row.line}</span> : null}
               </span>
               <span className="home__row-end">

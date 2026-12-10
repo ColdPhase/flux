@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WorkItem } from '@flux/contracts';
 import { useStreamEvents } from '../api/stream';
+import { formatNumber, useT } from '../i18n';
 import { Button, EmptyState, ErrorState, Icon, MEDIA, PullToRefresh, Spinner, StatusGlyph, useMediaQuery } from '../ui';
 import { listAssignedWork, listGivenWork } from '../work/api';
 import { STATUS_LABEL, blockedLine, dueShort, taskNumber } from '../work/format';
@@ -25,6 +26,7 @@ interface Loaded { userId: string; items: WorkItem[]; total: number; failed: boo
  * visible and on project events, without polling.
  */
 export function HomeTasks() {
+  const t = useT('app');
   const { me, workspace, workspaces, projects } = useShellData();
   const { openNavigation, openCreate } = useShellActions();
   const narrow = useMediaQuery(MEDIA.navDrawer);
@@ -62,10 +64,8 @@ export function HomeTasks() {
       const names = new Map(projects.map((project) => [project.id, project.name]));
       for (const projectId of new Set([...items, ...gave.items].map((item) => item.projectId))) {
         if (names.has(projectId)) continue;
-        try { names.set(projectId, (await getProject(projectId, controller.signal)).name); } catch {
-          if (controller.signal.aborted) return;
-          names.set(projectId, 'Space');
-        }
+        // A space that cannot be read has no name here: the list calls it by the fallback below.
+        try { names.set(projectId, (await getProject(projectId, controller.signal)).name); } catch { if (controller.signal.aborted) return; }
       }
       if (!controller.signal.aborted) { setLoaded({ userId, items, total, failed: failed || gave.failed, given: gave.items, givenTotal: gave.total, names }); readEnded.current?.(); readEnded.current = null; }
     })();
@@ -73,7 +73,7 @@ export function HomeTasks() {
   }, [me.user.id, workspaces, projects, refresh]);
 
   const shown = loaded?.userId === me.user.id ? loaded : null;
-  if (!shown) return <div className="home-tasks__center"><Spinner label="Loading your tasks" /></div>;
+  if (!shown) return <div className="home-tasks__center"><Spinner label={t('app.tasks.loading')} /></div>;
 
   // On a touch screen, pulling the list down from the top reads again (the list also reads when shown again).
   const pulling = (node: ReactNode) => <PullToRefresh onRefresh={() => new Promise<void>((resolve) => { readEnded.current = resolve; setRefresh((n) => n + 1); })}>{node}</PullToRefresh>;
@@ -82,7 +82,7 @@ export function HomeTasks() {
     const groups = new Map<string, WorkItem[]>();
     for (const item of list) groups.set(item.projectId, [...(groups.get(item.projectId) ?? []), item]);
     return [...groups.entries()]
-      .map(([projectId, items]) => ({ projectId, name: shown.names.get(projectId) ?? 'Space',
+      .map(([projectId, items]) => ({ projectId, name: shown.names.get(projectId) ?? t('app.tasks.space'),
         items: items.sort((a, b) => (ORDER[a.status] ?? 3) - (ORDER[b.status] ?? 3) || b.updatedAt.localeCompare(a.updatedAt)) }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.projectId.localeCompare(b.projectId));
   };
@@ -117,17 +117,17 @@ export function HomeTasks() {
   if (!shown.items.length && !shown.given.length) {
     if (shown.failed) {
       return (
-        <ErrorState title="My tasks couldn’t be loaded" actions={<Button variant="secondary" icon="refresh" onClick={again}>Try again</Button>}>
-          <p>Nothing was lost.</p>
+        <ErrorState title={t('app.tasks.errorTitle')} actions={<Button variant="secondary" icon="refresh" onClick={again}>{t('app.tasks.tryAgain')}</Button>}>
+          <p>{t('app.tasks.nothingLost')}</p>
         </ErrorState>
       );
     }
     const action = !projects.length
-      ? startsSpaces(workspace) ? <Button variant="primary" icon="plus" onClick={() => openCreate({ kind: 'space' })}>Create a space</Button> : null
-      : narrow ? <Button onClick={openNavigation}>Open your spaces</Button> : null;
+      ? startsSpaces(workspace) ? <Button variant="primary" icon="plus" onClick={() => openCreate({ kind: 'space' })}>{t('app.tasks.createSpace')}</Button> : null
+      : narrow ? <Button onClick={openNavigation}>{t('app.tasks.openSpaces')}</Button> : null;
     return pulling(
       <div className="view-empty">
-        <EmptyState icon="tasks" title="No tasks of yours are open" action={action}><p>Tasks you own, in every space, show up here.</p></EmptyState>
+        <EmptyState icon="tasks" title={t('app.tasks.emptyTitle')} action={action}><p>{t('app.tasks.emptyBody')}</p></EmptyState>
       </div>,
     );
   }
@@ -135,20 +135,20 @@ export function HomeTasks() {
   return pulling(
     <section className="home-tasks" aria-labelledby="home-tasks-h">
       {/* The page's header already says "My tasks": the list is named the same, for a screen reader only (one name for one place). */}
-      <h2 id="home-tasks-h" className="home-tasks__h ui-vh">My tasks</h2>
+      <h2 id="home-tasks-h" className="home-tasks__h ui-vh">{t('app.tasks.heading')}</h2>
       {shown.failed ? (
-        <p className="home-tasks__note" role="alert">Some of your tasks could not be loaded. <button type="button" className="ui-link" onClick={again}>Try again</button></p>
+        <p className="home-tasks__note" role="alert">{t('app.tasks.partial')} <button type="button" className="ui-link" onClick={again}>{t('app.tasks.tryAgain')}</button></p>
       ) : null}
       {places(ordered, false)}
       {shown.total > shown.items.length ? (
-        <p className="home-tasks__more">Showing {shown.items.length} of {shown.total}. Open a space’s Tasks for the rest.</p>
+        <p className="home-tasks__more">{t('app.tasks.showing', { shown: formatNumber(shown.items.length), total: formatNumber(shown.total) })}</p>
       ) : null}
       {/* The tasks you made for other people and that are not done: who has each, and when it is due (#1519, "tasks I gave others"). */}
       {gave.length ? (
         <section className="home-tasks__given" aria-labelledby="home-given-h">
-          <h2 id="home-given-h" className="home-tasks__section">Tasks you gave others</h2>
+          <h2 id="home-given-h" className="home-tasks__section">{t('app.tasks.gave')}</h2>
           {places(gave, true)}
-          {shown.givenTotal > shown.given.length ? <p className="home-tasks__more">Showing {shown.given.length} of {shown.givenTotal}. Open a space’s Tasks for the rest.</p> : null}
+          {shown.givenTotal > shown.given.length ? <p className="home-tasks__more">{t('app.tasks.showing', { shown: formatNumber(shown.given.length), total: formatNumber(shown.givenTotal) })}</p> : null}
         </section>
       ) : null}
     </section>,
