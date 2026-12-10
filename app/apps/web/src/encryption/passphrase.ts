@@ -1,4 +1,3 @@
-import type { T } from '../i18n/index.js';
 // The unlock password of an encrypted workspace (F-030, #655): a generated six-word passphrase by default, or the
 // person's own (at least 20 characters). Nothing here stores anything; the password lives in the form that asked for it.
 
@@ -98,31 +97,4 @@ const RECOVERY_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** A new recovery code: 160 random bits as 32 characters of the alphabet the server reads, in groups of four (`K7QD-2M9X-…`). */
 export function generateRecoveryCode(below: (max: number) => number = randomBelow): string {
   return groupRecoveryCode(Array.from({ length: 32 }, () => RECOVERY_ALPHABET[below(32)]!).join('')).join('-');
-}
-
-/**
- * The text of the file the person keeps: the code, what it is for and where it belongs. It is made here, in the browser, and goes into
- * the file and to the server once; nothing about it is stored in the browser.
- */
-export function recoveryCodeFile(t: T, spaceName: string, code: string, origin: string, madeOn: Date = new Date()): string {
-  const lines = groupRecoveryCode(code);
-  return [t('encryption.file.title', { name: spaceName }), '', lines.length === 8 ? lines.slice(0, 4).join('-') : lines.join('-'), lines.length === 8 ? lines.slice(4).join('-') : '', '',
-    t('encryption.file.made', { date: madeOn.toISOString().slice(0, 10), origin }), '',
-    t('encryption.file.opens', { name: spaceName }),
-    t('encryption.recovery.gone', { name: spaceName }), ''].join('\n');
-}
-
-/** Offers the file to the browser's download. Returns once the browser has it; the text is not kept. */
-export function downloadRecoveryCode(spaceName: string, code: string): void {
-  // The words come with the interface text, which this file's helpers (tested without it) do not load: they are read when the file is made.
-  void import('../i18n/index.js').then(({ t }) => {
-    const url = URL.createObjectURL(new Blob([recoveryCodeFile(t, spaceName, code, window.location.origin)], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `recovery-code-${spaceName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'space'}.txt`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  });
 }

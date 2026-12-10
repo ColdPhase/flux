@@ -71,7 +71,10 @@ class CompanyPeoplePolish(unittest.TestCase):
         expect(people).to_contain_text("Kai Tanaka")
         expect(people).to_contain_text("Lee Harper")
         expect(people.get_by_text("Gość").first).to_be_visible()
-        expect(ada.get_by_text("Zaproś osoby").first).to_be_visible()
+        invite = ada.get_by_role("button", name="Zaproś", exact=True)
+        expect(invite).to_be_visible()
+        invite.click()
+        expect(ada.get_by_role("region", name="Zaproś osoby")).to_be_visible()
         shot(ada, "people-pl-1440")
 
         ada.set_viewport_size(PHONE)

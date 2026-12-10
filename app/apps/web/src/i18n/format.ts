@@ -46,9 +46,9 @@ const AUTO = { numeric: 'auto' } as const;
 export const formatRelativeDay = (days: number) =>
   formatter('relative', AUTO, (language) => new Intl.RelativeTimeFormat(language, AUTO)).format(days, 'day');
 
-/** "Ada, Bo and Cy" in the language's way of joining names. */
+/** "Ada, Bo and Cy" in the language's way of joining names. English is written as the app always wrote it, without a comma before "and" (`en-GB`'s). */
 export const formatList = (items: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
-  formatter('list', { type }, (language) => new Intl.ListFormat(language, { type, style: 'long' })).format(items);
+  formatter('list', { type }, (language) => new Intl.ListFormat(language === 'en' ? 'en-GB' : language, { type, style: 'long' })).format(items);
 
 /** The formatters for a component that shows dates or numbers: it re-renders when the language changes. */
 export function useFormat() {
