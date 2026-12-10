@@ -263,7 +263,7 @@ type StepRow = { key: FirstStep | 'push' | `joined:${string}`; icon: 'edit' | 'p
  * the person's own Claude Code or Codex. The plans come with the first steps (`FirstSteps.plans`), so Home reads nothing more for them.
  */
 function connectOffer(t: T, offered: AgentRuntimeClient[]): string {
-  const plans = [offered.includes('claude_code') ? 'Claude' : null, offered.includes('codex') ? 'ChatGPT' : null, offered.includes('antigravity') ? 'Google AI' : null].filter((plan): plan is string => !!plan);
+  const plans = [offered.includes('claude_code') ? 'Claude' : null, offered.includes('codex') ? 'ChatGPT' : null, offered.includes('antigravity') ? 'Google AI' : null].filter((plan): plan is string => !!plan); // i18n-skip: the plans' product names
   return plans.length ? t('app.home.offerPlans', { plans: formatList(plans, 'disjunction') }) : t('app.home.offerKey');
 }
 

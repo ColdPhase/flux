@@ -41,7 +41,7 @@
   "app.home.hide": "Ukryj",
   "app.home.invite": "Zaproś osoby",
   "app.home.inviteMeta": "Utwórz link i wyślij go zaproszonym osobom",
-  "app.home.joined": "{count, plural, one {{names} dołączył(a)} other {Nowe osoby: {names}}}",
+  "app.home.joined": "{count, plural, one {{names} dołączył(a)} few {Nowe osoby: {names}} many {Nowe osoby: {names}} other {Nowe osoby: {names}}}",
   "app.home.loadFailed": "Nie udało się tego wczytać.",
   "app.home.looking": "Sprawdzanie, co na Ciebie czeka…",
   "app.home.myTasks": "Moje zadania",

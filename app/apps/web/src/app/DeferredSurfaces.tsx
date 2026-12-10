@@ -29,7 +29,7 @@ function deferred<P extends object>(load: () => Promise<ComponentType<P>>) {
   const download = () => (loading ??= load().then((loaded) => { component = loaded; return loaded; }, (error: unknown) => { loading = null; throw error; }));
   return { download, loaded: () => component };
 }
-type Deferred<P extends object> = ReturnType<typeof deferred<P>>;
+type Deferred<P extends object> = ReturnType<typeof deferred<P>>; // i18n-skip: a type, not text
 const details = deferred<ComponentProps<typeof Details>>(async () => (await import('./Details')).Details);
 const search = deferred<{ onClose: () => void; userId: string }>(async () => (await import('../search/JumpTo')).JumpToBody);
 // The live strip is not part of the first visit's code (#1178): it comes with the other surfaces.
@@ -117,7 +117,7 @@ function SurfaceFailed({ surface }: { surface: SurfaceName }) {
   </ErrorState></div>;
 }
 
-class SurfaceBoundary extends Component<{ surface: SurfaceName; children: ReactNode; wrap?: (content: ReactNode) => ReactNode }, { failed: boolean }> {
+class SurfaceBoundary extends Component<{ surface: SurfaceName; children: ReactNode; wrap?: (content: ReactNode) => ReactNode }, { failed: boolean }> { // i18n-skip: a class declaration, not text
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
