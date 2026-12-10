@@ -76,7 +76,7 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
     const choice = choices[to];
     if (!choice) { if (!custom) openCustom(); return; }
     setCustom(false);
-    if (!(sameRepeat(choice.rule, repeat) && !custom)) choose(choice.rule);
+    if (!sameRepeat(choice.rule, repeat)) choose(choice.rule);
   };
   const field = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }));
   const toggle = (weekday: number) => field({ weekdays: draft.weekdays.includes(weekday) ? draft.weekdays.filter((day) => day !== weekday) : [...draft.weekdays, weekday].sort((a, b) => a - b) });

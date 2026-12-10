@@ -462,14 +462,26 @@ class DateAndTimePickers(unittest.TestCase):
         page.keyboard.press("Shift+Tab")
         expect(choices.first).to_be_focused()
         # The arrow keys move to the next choice and choose it (it saves at once); Custom… is chosen by its fields appearing, and it is announced.
+        def saved(want: dict | None) -> None:
+            """Each arrow saves its choice at once; the next key waits for it, as a day saved on top of it would meet a stale task."""
+            found = self.stored(task)["repeat"]
+            for _ in range(50):
+                if found == want:
+                    return
+                time.sleep(0.2)
+                found = self.stored(task)["repeat"]
+            self.assertEqual(found, want)
+
         page.keyboard.press("ArrowDown")
         expect(choices.nth(1)).to_be_focused()
         expect(choices.nth(1)).to_have_attribute("aria-checked", "true")
         expect(choices.nth(1)).to_have_attribute("tabindex", "0")
         expect(choices.first).to_have_attribute("tabindex", "-1")
+        saved({"unit": "day", "every": 1})
         page.keyboard.press("ArrowUp")
         expect(choices.first).to_be_focused()
         expect(choices.first).to_have_attribute("aria-checked", "true")
+        saved(None)
         page.keyboard.press("ArrowUp")
         expect(choices.last).to_be_focused()
         expect(choices.last).to_have_attribute("aria-checked", "true")
