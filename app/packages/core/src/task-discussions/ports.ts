@@ -90,9 +90,10 @@ export interface TaskDiscussionRepository {
 export interface TaskDiscussionEventIntent {
   readonly principal: Readonly<Principal>;
   readonly workspaceId: string;
-  readonly kind: 'project.conversation_created.v1' | 'project.message_sent.v1';
+  readonly kind: 'project.conversation_created.v1' | 'project.message_sent.v1' | 'project.work_discussed.v1';
   readonly objectId: string;
-  readonly data: Readonly<{ conversationId: string; messageId: string; workId: string; rootMessageId: string }>;
+  /** `project.work_discussed.v1` carries only the task: the board reads that card's message count again (#1801). */
+  readonly data: Readonly<{ conversationId: string; messageId: string; workId: string; rootMessageId: string } | { workId: string }>;
 }
 export interface TaskDiscussionPorts {
   /** Read-only display metadata for actual historical authors; no grant or stored-author mutation. */

@@ -1000,6 +1000,25 @@ class TasksBoardJourney(unittest.TestCase):
         for mark in (".sub-count", ".msg-count", ".rpt-mark"):
             expect(page.locator(".ws-item", has_text=COUNTED_NONE).first.locator(mark)).to_have_count(0)
 
+    def test_18_a_card_count_follows_a_line_written_in_its_discussion_without_a_reload(self) -> None:
+        """#1801: two people have the board open; one writes, replies and deletes in a task's discussion, and the other's card count goes from none to
+        1, 2 and 1 again, with no reload (the first line, a reply and a delete are the three writers of a task's message)."""
+        ada = self.page("ada", viewport={"width": 1440, "height": 900})
+        title = f"Weigh the diffuser {STAMP}"
+        task = self.api(ada, "POST", f"/api/v1/projects/{self.ids['project']}/work", {"title": title, "owners": [{"kind": "human", "id": ADA["id"]}]}, status=201)
+        kai = self.board("kai", viewport={"width": 1440, "height": 900})
+        ada.goto(f"/projects/{self.ids['project']}/tasks")
+        expect(self.card(ada, title)).to_have_count(1)
+        card = self.card(kai, title)
+        expect(card).to_have_count(1)
+        expect(card.locator(".msg-count")).to_have_count(0)
+        first = self.api(ada, "POST", f"/api/v1/work/{task['id']}/discussion", {"body": "Weighed: 41 g", "clientMessageId": str(uuid.uuid4())}, status=201)
+        expect(card.locator(".msg-count")).to_contain_text("1 message in the discussion", timeout=10000)
+        reply = self.api(ada, "POST", f"/api/v1/conversations/{first['conversationId']}/messages", {"body": "Again: 40 g", "clientMessageId": str(uuid.uuid4())}, status=201)
+        expect(card.locator(".msg-count")).to_contain_text("2 messages in the discussion", timeout=10000)
+        self.api(ada, "DELETE", f"/api/v1/conversations/{first['conversationId']}/messages/{reply['id']}", None, status=200)
+        expect(card.locator(".msg-count")).to_contain_text("1 message in the discussion", timeout=10000)
+
 
 if __name__ == "__main__":
     unittest.main()

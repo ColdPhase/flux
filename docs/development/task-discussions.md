@@ -303,7 +303,9 @@ and its real discussion under [P5](../design/final/README.md#5-behaviour):
   anywhere stores the message once. **The discussion is live** (persona round 10, README S23): while the panel is open, a message
   written, edited or deleted there by anyone shows without a reload. The stream carries identifiers only, so the panel reads its
   discussion again on the space's message events (`project.message_sent.v1`, `…_edited`, `…_removed`, `project.conversation_created.v1`),
-  as an open thread does, never reading words from the event. A reader at the end sees the newest arrive; a reader above it is not moved,
+  as an open thread does, never reading words from the event. Each of these writes in a task's discussion (the first line, a reply, an edit, a
+  delete) also records `project.work_discussed.v1` (`{ workId }`, beside the message event, as `project.decision_discussed.v1` does for a decision), so the
+  board and the List read again and a card's message count follows the discussion without a reload (#1801); it reaches the task's readers only. A reader at the end sees the newest arrive; a reader above it is not moved,
   and what arrived is counted in **↓ N new** over the foot of the panel (a click, a tap or End goes to the end).
 
 Still open in #154: unused-AI undo and real #152/#153 clients. The shared composer and stored-file UI slice below

@@ -70,7 +70,7 @@ test('opening a task remains empty; simultaneous genuine authors create one exac
   }), 201) as ConversationMessage;
   assert.equal(third.sequence, 3);
   assert.equal((await f.read()).messages[2]!.id, third.id);
-  assert.deepEqual(await f.counts(), { bindings: 1, messages: 3, conversations: 1, events: before.events + 3 });
+  assert.deepEqual(await f.counts(), { bindings: 1, messages: 3, conversations: 1, events: before.events + 6 });
 });
 
 test('bounded newest/older windows retain the exact first root and never rewrite its identity', async () => {
@@ -181,7 +181,7 @@ test('failure after first root binding rolls back conversation, message, binding
   assert.equal((await f.read()).root, null);
   const sent = await taskDiscussionUseCases(db).contribute(actor, f.task.id, command);
   assert.deepEqual(await taskDiscussionUseCases(db).contribute(actor, f.task.id, command), sent);
-  assert.deepEqual(await f.counts(), { bindings: 1, messages: 1, conversations: 1, events: before.events + 1 });
+  assert.deepEqual(await f.counts(), { bindings: 1, messages: 1, conversations: 1, events: before.events + 2 });
 });
 
 async function agentIn(f: Awaited<ReturnType<typeof scene>>) {
@@ -345,7 +345,7 @@ test('agent first-send rollback is atomic; revoking the agent blocks retries whi
   assert.deepEqual((await pool.query('SELECT * FROM project_messages WHERE id=$1', [root.id])).rows[0], old);
   await assert.rejects(pool.query('DELETE FROM agents WHERE id=$1', [agent.id]), /foreign key constraint/,
     'recorded authors cannot be deleted out of genuine history');
-  assert.deepEqual(await f.counts(), { bindings: 1, messages: 1, conversations: 1, events: before.events + 1 });
+  assert.deepEqual(await f.counts(), { bindings: 1, messages: 1, conversations: 1, events: before.events + 2 });
 });
 
 test('co-work composition rolls back actual agent contribution before and after its final event flush', async () => {
@@ -378,7 +378,7 @@ test('co-work composition rolls back actual agent contribution before and after 
     return contribution;
   });
   assert.deepEqual(await taskDiscussionUseCases(db).contribute(principal, f.task.id, command), sent);
-  assert.deepEqual(await f.counts(), { bindings: 1, messages: 1, conversations: 1, events: before.events + 1 });
+  assert.deepEqual(await f.counts(), { bindings: 1, messages: 1, conversations: 1, events: before.events + 2 });
 });
 
 test('two genuine contributions defer every audience until final state and take the stream lock only during one final flush', async () => {
@@ -443,7 +443,7 @@ test('two genuine contributions defer every audience until final state and take 
     assert.deepEqual(session.eventIntents, []);
     assert.deepEqual(await session.flushEvents(), []);
   });
-  assert.deepEqual(await f.counts(), { bindings: 1, messages: 2, conversations: 1, events: before.events + 2 });
+  assert.deepEqual(await f.counts(), { bindings: 1, messages: 2, conversations: 1, events: before.events + 4 });
 });
 
 test('native work, the finishing line and a genuine agent root share the caller transaction and one final audience batch', async () => {
@@ -462,7 +462,7 @@ test('native work, the finishing line and a genuine agent root share the caller 
     assert.equal((await session.getWork(owner, work.id)).outcome, 'Final state before receipt and events');
     assert.equal((await session.getDiscussion(owner, work.id)).rootMessageId, root.id);
     assert.deepEqual(session.eventIntents.map((item) => item.kind), ['project.work_created.v1',
-      'project.conversation_created.v1', 'project.work_updated.v1', 'project.message_sent.v1']);
+      'project.conversation_created.v1', 'project.work_discussed.v1', 'project.work_updated.v1', 'project.message_sent.v1', 'project.work_discussed.v1']);
     const state = await tx.execute(sql`SELECT EXISTS(SELECT 1 FROM pg_locks
       WHERE locktype='advisory' AND pid=pg_backend_pid()
         AND classid=((hashtext('flux.events.seq')::bigint >> 32) & 4294967295)::oid

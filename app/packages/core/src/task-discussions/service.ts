@@ -117,6 +117,8 @@ async function appendToTask(ports: TaskDiscussionPorts, project: { workspaceId: 
   await ports.events.record(author, project.workspaceId,
     binding ? 'project.message_sent.v1' : 'project.conversation_created.v1', project.projectId,
     { conversationId: conversation.id, messageId: sent.id, workId, rootMessageId: binding?.rootMessageId ?? sent.id });
+  // The task's card counts its discussion's messages: whoever has the board open reads that count again (#1801).
+  await ports.events.record(author, project.workspaceId, 'project.work_discussed.v1', project.projectId, { workId });
   return { message: sent, replayed: false };
 }
 

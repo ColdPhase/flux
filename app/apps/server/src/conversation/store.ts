@@ -25,11 +25,11 @@ type MessageRow = typeof schema.projectMessages.$inferSelect;
 type MaterialRow = typeof schema.projectMaterials.$inferSelect;
 type VersionRow = typeof schema.projectMaterialVersions.$inferSelect;
 type Actor = { kind: 'human' | 'agent'; id: string };
-type MessageEventKind = 'project.conversation_created.v1' | 'project.message_sent.v1' | 'project.message_edited.v1' | 'project.message_removed.v1' | 'project.decision_discussed.v1';
+type MessageEventKind = 'project.conversation_created.v1' | 'project.message_sent.v1' | 'project.message_edited.v1' | 'project.message_removed.v1' | 'project.decision_discussed.v1' | 'project.work_discussed.v1';
 /** Where a committed start or reply records its one event. */
 export interface ConversationEventLog {
   record(principal: Principal, workspaceId: string, kind: MessageEventKind, projectId: string,
-    data: { conversationId: string; messageId: string } | { decisionId: string }): Promise<void>;
+    data: { conversationId: string; messageId: string } | { decisionId: string } | { workId: string }): Promise<void>;
 }
 export interface ConversationStoreOptions {
   storage?: FileStorage;
@@ -295,6 +295,9 @@ export function conversationStore(db: Database, options: ConversationStoreOption
       // In a decision's discussion, its panel reads again too (#1424), as for a new message there.
       const decisionId = op ? await decisionOf(tx, conversation.id) : null;
       if (decisionId) await eventLog(tx).record(principal, conversation.workspaceId, 'project.decision_discussed.v1', conversation.projectId, { decisionId });
+      // In a task's discussion, the board's card counts its messages: it reads that count again (#1801).
+      const workId = op ? await taskDiscussionRows(tx).taskOf(conversation.id) : null;
+      if (workId) await eventLog(tx).record(principal, conversation.workspaceId, 'project.work_discussed.v1', conversation.projectId, { workId });
       return result;
     });
   }
@@ -533,6 +536,9 @@ export function conversationStore(db: Database, options: ConversationStoreOption
         // A reply in a decision's discussion, however it was written, also tells its card and its panel to read again (#1424).
         const decisionId = await decisionOf(tx, row.id);
         if (decisionId) await eventLog(tx).record(principal, row.workspaceId, 'project.decision_discussed.v1', row.projectId, { decisionId });
+        // A reply in a task's discussion changes its card's message count, so the board reads that card again (#1801).
+        const workId = await taskDiscussionRows(tx).taskOf(row.id);
+        if (workId) await eventLog(tx).record(principal, row.workspaceId, 'project.work_discussed.v1', row.projectId, { workId });
         // A person's reply answers what they were asked or mentioned in this conversation: it leaves their Inbox as Done takes it (#1170).
         const answered = author.kind === 'human' ? await needsYouRows(tx as unknown as DbExecutor).answerIn(author.id, row.projectId, row.id) : [];
         return answered.length ? { ...sent.message, answered } : sent.message;
