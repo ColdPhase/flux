@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { agentNamed, ownerInLabel, type AgentColour, type ConversationMessage } from '@flux/contracts';
 import { AgentIdentity, Icon } from '../ui';
+import { t as say, useT } from '../i18n';
 import type { PendingSend } from '../composer/draft';
 import { OutboxStatus, PendingFiles } from '../composer/Outbox';
 import { getMaterialVersion } from '../materials/api';
@@ -91,25 +92,29 @@ export function openOnWholeMessages(feed: HTMLElement, column: HTMLElement, sele
  * explicit public handoff. Ordinary replies show no marker.
  */
 export function ContributionMark({ contribution }: { contribution: NonNullable<ConversationMessage['contribution']> }) {
-  return <span className="project-convo__source project-convo__contribution" data-contribution={contribution.kind}>{contribution.kind === 'blocker' ? 'Saved as why it’s blocked' : contribution.kind === 'came_of_it' ? 'What came of it' : 'Instruction for an agent'}</span>;
+  const t = useT('stream');
+  return <span className="project-convo__source project-convo__contribution" data-contribution={contribution.kind}>{contribution.kind === 'blocker' ? t('stream.contribution.blocker') : contribution.kind === 'came_of_it' ? t('stream.contribution.cameOfIt') : t('stream.contribution.instruction')}</span>;
 }
 
 export function SourceCitation({ materialId, version, onDenied }: { materialId: string; version: number; onDenied: (cause: unknown) => void }) {
-  const [title, setTitle] = useState('Wiki page');
+  const t = useT('stream');
+  // Until the page's title is read, and when it cannot be, the words are the language's own: nothing English is kept in the state.
+  const [read, setRead] = useState<{ title: string } | 'gone' | null>(null);
   const onDeniedRef = useRef(onDenied);
   useEffect(() => { onDeniedRef.current = onDenied; }, [onDenied]);
-  useEffect(() => { const controller = new AbortController(); getMaterialVersion(materialId, version, controller.signal).then((item) => setTitle(item.title)).catch((cause: unknown) => { if (!controller.signal.aborted) { onDeniedRef.current(cause); setTitle('Page unavailable'); } }); return () => controller.abort(); }, [materialId, version]);
+  useEffect(() => { const controller = new AbortController(); getMaterialVersion(materialId, version, controller.signal).then((item) => setRead({ title: item.title })).catch((cause: unknown) => { if (!controller.signal.aborted) { onDeniedRef.current(cause); setRead('gone'); } }); return () => controller.abort(); }, [materialId, version]);
   return <RefLink to={`/materials/${materialId}/versions/${version}`} className="wiki-card" data-ref="wiki">
     <span className="wiki-card__glyph" aria-hidden="true"><Icon name="doc" size={14} /></span>
-    <span className="wiki-card__text"><strong>{title}</strong><small>Wiki page · v{version}</small></span>
+    <span className="wiki-card__text"><strong>{read === 'gone' ? t('stream.source.unavailable') : read?.title ?? t('stream.wikiPage')}</strong><small>{t('stream.source.version', { version })}</small></span>
   </RefLink>;
 }
 
 /** The page a message cited was deleted (#941): the message keeps its text and says so, with nothing to open. */
 export function DeletedSourceCitation() {
+  const t = useT('stream');
   return <span className="wiki-card wiki-card--gone" data-ref="wiki" data-deleted="true">
     <span className="wiki-card__glyph" aria-hidden="true"><Icon name="doc" size={14} /></span>
-    <span className="wiki-card__text"><strong>Page deleted</strong><small>Wiki page</small></span>
+    <span className="wiki-card__text"><strong>{t('stream.source.deleted')}</strong><small>{t('stream.wikiPage')}</small></span>
   </span>;
 }
 
@@ -117,8 +122,9 @@ export { AuthorFace } from '../ui/AuthorFace';
 
 /** An agent author's name line: its name, the "Agent" tag and "for <owner>" when the reader may know it. */
 export function AgentAuthor({ message, owner }: { message: Extract<ConversationMessage, { authorId: null }>; owner?: string | null }) {
+  const t = useT('stream');
   // A message's name line carries the "Agent" tag, as an answer shown to everyone does (#1232): the same name and the same look (round 15 ai P2-5).
-  return <AgentIdentity name={message.author.name ?? 'Agent'} owner={owner} icon={false} hue={message.author.colour} tag />;
+  return <AgentIdentity name={message.author.name ?? t('stream.agentName')} owner={owner} icon={false} hue={message.author.colour} tag />;
 }
 
 /**
@@ -160,12 +166,13 @@ export function sameMessageAuthor(a: { authorId: string | null; createdAt: strin
  * Under a message in the middle of a group (`last` false) there is no time: only the faces of whoever has read up to here, when someone has (#1551).
  */
 export function MessageTime({ at, receipt, edited, last = true }: { at: string; receipt?: Receipt | undefined; edited?: string; last?: boolean }) {
+  const t = useT('stream');
   const faces = receipt && receipt.count > 0 ? <ReceiptFaces receipt={receipt} /> : null;
   if (!last) return faces ? <div className="message-time message-time--seen">{faces}</div> : null;
   return (
     <div className="message-time">
       <span className="message-time__when"><time dateTime={at} title={when(at)}>{clock(at)}</time>
-        {edited ? <span className="message-edited" title={`Edited ${when(edited)}`}> · edited</span> : null}</span>
+        {edited ? <span className="message-edited" title={t('stream.time.editedAt', { when: when(edited) })}> {t('stream.time.edited')}</span> : null}</span>
       {faces}
     </div>
   );
@@ -177,7 +184,8 @@ export function MessageDay({ label, as: Tag = 'li' }: { label: string; as?: 'li'
 
 /** "Ada · via Claude Code" (LC-2, #1091): a person's local client posted for them. They stay the author. An agent's answer is `ShownAnswer`'s (#1232). */
 export function ViaTag({ via }: { via?: string | undefined }) {
-  return via ? <span className="project-convo__via">via {via}</span> : null;
+  const t = useT('stream');
+  return via ? <span className="project-convo__via">{t('stream.via', { via })}</span> : null;
 }
 
 /**
@@ -201,13 +209,15 @@ export function shownLabel(shown: { agent: string }, asker: string): { label: st
   // (removed)'s Assistant" (train 37 rows 32-33).
   const first = ownerInLabel(asker);
   // The agent's own one label (`agentNamed`): the same name its own messages have, so one agent has one name (round 15 ai P2-5).
-  return { label: agentNamed(shown.agent, asker), spoken: `${agentNamed(shown.agent, asker)}, shown by ${first}` };
+  // Read outside a component too (a list item's label), so it reads from the global `t`: the stream's words are loaded wherever a message is drawn.
+  return { label: agentNamed(shown.agent, asker), spoken: say('stream.shown.spoken', { agent: agentNamed(shown.agent, asker), asker: first }) };
 }
 
 /** The name line of a shown answer: its label and the "Agent" tag, with "shown by" for a screen reader. */
 export function ShownAnswerName({ shown, asker }: { shown: { agent: string; colour?: AgentColour }; asker: string }) {
+  const t = useT('stream');
   const { label } = shownLabel(shown, asker);
-  return <><strong><AgentIdentity name={label} icon={false} hue={shown.colour} /></strong><span className="ui-vh">, shown by {ownerInLabel(asker)}</span></>;
+  return <><strong><AgentIdentity name={label} icon={false} hue={shown.colour} /></strong><span className="ui-vh">{t('stream.shown.by', { asker: ownerInLabel(asker) })}</span></>;
 }
 
 /**
@@ -216,8 +226,9 @@ export function ShownAnswerName({ shown, asker }: { shown: { agent: string; colo
  * `removedAuthorName`) is the name alone too.
  */
 export function AuthorName({ workspaceId, authorId, name, removed = false }: { workspaceId: string; authorId: string; name: string; removed?: boolean }) {
+  const t = useT('stream');
   const { workspace } = useShellData();
   // Nor for someone removed from the company, "Stefan Kowal (removed)" (#1424, 2026-11-17): no direct message can start with them.
   if (removed || !startsConversations(workspace)) return <>{name}</>;
-  return <RefLink className="project-convo__person" to={`/dm/new?workspace=${workspaceId}&with=${authorId}`} title={`Message ${name} directly`}>{name}</RefLink>;
+  return <RefLink className="project-convo__person" to={`/dm/new?workspace=${workspaceId}&with=${authorId}`} title={t('stream.person.message', { name })}>{name}</RefLink>;
 }

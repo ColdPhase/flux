@@ -58,7 +58,7 @@ describe('the message files', () => {
     const known = new Set(areas.flatMap((area) => Object.keys(catalogue('en', area))));
     const text = sources.map((source) => withoutComments(source.text)).join('\n');
     const used = new Set<string>();
-    for (const area of areas) for (const match of text.matchAll(new RegExp(`['"\`](${area}(?:\\.[a-zA-Z0-9]+)+)['"\`]`, 'g'))) used.add(match[1]!);
+    for (const area of areas) for (const match of text.matchAll(new RegExp(`['"\`](${area}(?:\\.[a-zA-Z0-9]+)+)['"\`]`, 'g'))) if (!/\.v\d+$/.test(match[1]!)) used.add(match[1]!); // `dm.notice.v1` is an event kind, not a key
     assert.deepEqual([...used].filter((key) => !known.has(key)).sort(), [], 'a key the code asks for that no English file has');
     assert.deepEqual([...known].filter((key) => !used.has(key)).sort(), [], 'a key in English that no code uses (delete it from every language)');
   });

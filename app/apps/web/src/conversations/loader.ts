@@ -23,7 +23,7 @@ export async function projectThreadLoader({ params, request }: LoaderFunctionArg
   // Opened in the app, its sheet or panel starts to move first, with its loading rows, and the read goes out after (#1689).
   await afterMotionStarts();
   const conversation = await getConversation(params.conversationId!, request.signal);
-  if (conversation.projectId !== params.projectId) throw new Response('Not found', { status: 404 });
+  if (conversation.projectId !== params.projectId) throw new Response('Not found', { status: 404 }); // i18n-skip: the body of a 404 response; the error page reads its status
   return conversation;
 }
 export const PROJECT_THREAD_ROUTE = 'project-thread';

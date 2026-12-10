@@ -7,6 +7,7 @@ import type { ComposerDrafts } from './useComposerDrafts';
 import { placeKey } from '../assistant/useConversationAssistant';
 import type { PaneCore } from './paneCore';
 import { useShellActions } from '../app/shellContext';
+import { useT } from '../i18n';
 
 /** A request made offline, held under its own id until it can go out (AST-10.15). */
 interface WaitingAsk { place: string; prompt: string; clientRunId: string }
@@ -21,6 +22,7 @@ interface Options {
  * with the reason, and one made offline waits as "Sends when you're back" and goes out once on reconnect.
  */
 export function useAssistantAsk({ me, place, writable, outside, guest, composerId }: PaneCore, { drafts, assistant, scrollRef, scrollToEnd }: Options) {
+  const t = useT('conversations');
   const { helperComposer, setAsking, captureHelperScope } = drafts;
   const { openConnectAi } = useShellActions();
   const [askFailure, setAskFailure] = useState('');
@@ -134,7 +136,7 @@ export function useAssistantAsk({ me, place, writable, outside, guest, composerI
     const state = askState(assistant.status, outside, guest);
     if (state.kind === 'ready') return false;
     if (state.action === 'connect') openConnectAi();
-    else setAskFailure('Nothing was sent.');
+    else setAskFailure(t('conversations.ask.nothingSent'));
     return true;
   }
   return { askFailure, setAskFailure, askFailureCode, setAskFailureCode, waitingHere, sendToAssistant, askSuggestion, exitAsk };

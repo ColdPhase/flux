@@ -10,7 +10,8 @@ import { useDmUnread } from './dmUnread';
 import { usePlaceMutes } from '../notifications/mutes';
 import { Avatar, Button, EmptyState, Icon, Kreska, MEDIA, SearchField, useMediaQuery } from '../ui';
 import { focusField, stopAwaitingField, waitForField } from '../ui/keys';
-import { GUEST_NO_DMS, audienceOf } from './names';
+import { audienceOfWith } from './names';
+import { useT } from '../i18n';
 import { startsConversations } from '../people/api';
 import '../app/settings.css';
 import './dm.css';
@@ -22,12 +23,13 @@ import { lastSaid } from '../app/timeFormat';
  * time out (#763 NV-5).
  */
 export function DmRows() {
+  const t = useT('dm');
   const { directMessages, agents } = useShellData();
   // Unread is bold, as a space's; a muted conversation is never bold, its unread is the quiet count (#1424 decision 10, #1249).
   const unread = useDmUnread();
   const { muted } = usePlaceMutes();
   return (
-    <ul className="set-card proj-index__dmlist dm-index" aria-label="Conversations">
+    <ul className="set-card proj-index__dmlist dm-index" aria-label={t('dm.index.list')}>
       {/* Your agents come first, Assistant at the top (F-036 AG-4). */}
       {agents.map((agent, index) => <AgentRow key={agent.id} agent={agent} first={index === 0} />)}
       {directMessages.map((dm) => {
@@ -35,9 +37,9 @@ export function DmRows() {
         const fresh = unread.get(dm.id) ?? 0;
         return (
         <li key={dm.id}>
-          <Link to={`/dm/${dm.id}`} className={`set-row dm-index__item${fresh && !quiet ? ' is-unread' : ''}`} aria-label={quiet ? `${dm.title}, muted` : fresh ? `${dm.title}, new messages` : undefined}>
+          <Link to={`/dm/${dm.id}`} className={`set-row dm-index__item${fresh && !quiet ? ' is-unread' : ''}`} aria-label={quiet ? t('dm.index.muted', { title: dm.title }) : fresh ? t('dm.index.newMessages', { title: dm.title }) : undefined}>
             <Avatar name={dm.kind === 'group' ? dm.title : dm.people[0] ?? dm.title} id={dm.kind === 'pair' ? dm.peopleIds[0] : null} size="lg" />
-            <span className="set-row__b dm-index__text"><b className="set-row__t proj-index__one">{dm.title}</b><span className="set-row__s proj-index__one">{dm.preview ?? 'No messages yet'}</span></span>
+            <span className="set-row__b dm-index__text"><b className="set-row__t proj-index__one">{dm.title}</b><span className="set-row__s proj-index__one">{dm.preview ?? t('dm.index.noMessages')}</span></span>
             {quiet ? <Icon name="quiet" size={12} className="proj-index__muted" data-muted-mark="" /> : null}
             {quiet && fresh ? <span className="proj-index__quiet" aria-hidden="true">{fresh}</span> : null}
             {dm.lastAt ? <time className="proj-index__time" dateTime={dm.lastAt}>{lastSaid(dm.lastAt)}</time> : null}
@@ -51,12 +53,13 @@ export function DmRows() {
 
 /** One of your agents in the list; its name is bold while its chat has an answer or a report you have not read (#919, #1424 decision 10). */
 function AgentRow({ agent, first }: { agent: MyAgent; first: boolean }) {
+  const t = useT('dm');
   const unread = useAgentUnread(agent.id);
   return (
     <li>
-      <Link to={`/agents/${agent.id}`} className={`set-row dm-index__item${unread ? ' is-unread' : ''}`} data-agent={agent.id} aria-label={unread ? `${agent.name}, new messages` : undefined}>
+      <Link to={`/agents/${agent.id}`} className={`set-row dm-index__item${unread ? ' is-unread' : ''}`} data-agent={agent.id} aria-label={unread ? t('dm.index.newMessages', { title: agent.name }) : undefined}>
         <Kreska size={36} hue={agent.colour} />
-        <span className="set-row__b dm-index__text"><b className="set-row__t proj-index__one">{agent.name}</b><span className="set-row__s proj-index__one">{first ? 'Your agent · answers /ai' : 'Your agent'}</span></span>
+        <span className="set-row__b dm-index__text"><b className="set-row__t proj-index__one">{agent.name}</b><span className="set-row__s proj-index__one">{t(first ? 'dm.index.agentFirst' : 'dm.index.agent')}</span></span>
       </Link>
     </li>
   );
@@ -64,6 +67,7 @@ function AgentRow({ agent, first }: { agent: MyAgent; first: boolean }) {
 
 /** Direct messages (#107): the list of conversations with people, outside any project. */
 export function DmIndex() {
+  const t = useT('dm');
   const { directMessages, agents, workspace } = useShellData();
   // A guest replies in conversations they are added to and starts none (F-037): nothing here offers them New message (#1424).
   const starts = startsConversations(workspace);
@@ -71,9 +75,8 @@ export function DmIndex() {
     return (
       <div className="pane-scroll"><div className="pane-in">
         <div className="view-empty">
-          <EmptyState icon="chat" title="No messages yet" action={starts ? <Link className="ui-btn ui-btn--primary" to="/dm/new"><Icon name="plus" size={14} />New message</Link> : undefined}>
-            <p>{starts ? 'Talk with someone one to one, or with a few people, outside any space. Only the people in a conversation can see it, not the company’s owners or admins.'
-              : GUEST_NO_DMS}</p>
+          <EmptyState icon="chat" title={t('dm.index.noMessages')} action={starts ? <Link className="ui-btn ui-btn--primary" to="/dm/new"><Icon name="plus" size={14} />{t('dm.index.newMessage')}</Link> : undefined}>
+            <p>{t(starts ? 'dm.index.startLead' : 'dm.index.guestEmpty')}</p>
           </EmptyState>
         </div>
       </div></div>
@@ -84,8 +87,8 @@ export function DmIndex() {
       {/* The Spaces list's layout: the card, then New message under it, as on the phone's Spaces tab (visual review 2026-11-17). */}
       <DmRows />
       <div className="dm-index__foot">
-        {starts ? <Link className="ui-btn ui-btn--secondary" to="/dm/new"><Icon name="plus" size={14} />New message</Link> : null}
-        <p className="proj-index__lead">Only the people in each conversation can read it.</p>
+        {starts ? <Link className="ui-btn ui-btn--secondary" to="/dm/new"><Icon name="plus" size={14} />{t('dm.index.newMessage')}</Link> : null}
+        <p className="proj-index__lead">{t('dm.index.foot')}</p>
       </div>
     </div></div>
   );
@@ -96,6 +99,7 @@ export function DmIndex() {
  * `?workspace=<id>&with=<userId>` opens the 1:1 DM with that person directly, e.g. from a name.
  */
 export function NewDm() {
+  const t = useT('dm');
   const { me, workspace } = useShellData();
   const guest = !startsConversations(workspace);
   const navigate = useNavigate();
@@ -127,7 +131,7 @@ export function NewDm() {
       .then((list) => setLoaded({ workspaceId, list: list.filter((member) => member.userId !== me.user.id), note: '' }))
       .catch(() => {
         if (controller.signal.aborted) return;
-        setLoaded({ workspaceId, list: [], note: 'Could not load people. Try again.' });
+        setLoaded({ workspaceId, list: [], note: 'failed' });
       });
     return () => controller.abort();
   }, [workspaceId, me.user.id, guest]);
@@ -157,8 +161,8 @@ export function NewDm() {
         setNotice(cause.message); setBusy(false); return;
       }
       setError(cause instanceof ApiError && cause.code === 'DM_PARTICIPANT_UNAVAILABLE'
-        ? 'Someone you chose is no longer in the company.'
-        : cause instanceof ApiError && cause.status === 403 ? 'You can’t start conversations here.' : 'Could not open the conversation. Try again.');
+        ? t('dm.new.gone')
+        : t(cause instanceof ApiError && cause.status === 403 ? 'dm.new.forbidden' : 'dm.new.openFailed'));
       setBusy(false);
     }
   }
@@ -219,15 +223,15 @@ export function NewDm() {
       : current.length >= DM_LIMITS.others ? current : [...current, id]);
   };
   const only = selected.length === 1 ? nameOf(selected[0]!) : '';
-  const audience = selected.length ? audienceOf(selected.map(nameOf)) : 'Choose who can read it';
+  const audience = selected.length ? audienceOfWith(t, selected.map(nameOf)) : t('dm.new.chooseAudience');
 
   // Reached by address (nothing in the app leads a guest here): the one rule, and the way back, instead of a form that refuses at its end.
   if (guest) {
     return (
       <div className="pane-scroll"><div className="pane-in dm-gone" role="status">
         <Icon name="lock" size={16} />
-        <div><h2>Guests don’t start conversations</h2><p>You can reply in conversations you’re added to.</p>
-          <Link className="ui-btn ui-btn--secondary" to="/dm">Back to Messages</Link></div>
+        <div><h2>{t('dm.new.guestTitle')}</h2><p>{t('dm.new.guestBody')}</p>
+          <Link className="ui-btn ui-btn--secondary" to="/dm">{t('dm.common.back')}</Link></div>
       </div></div>
     );
   }
@@ -235,23 +239,23 @@ export function NewDm() {
     return (
       <div className="pane-scroll"><div className="pane-in dm-gone" role="status">
         <Icon name="lock" size={16} />
-        <div><h2>No one to message here</h2><p>{notice}</p>
-          <Link className="ui-btn ui-btn--secondary" to="/dm">Back to Messages</Link></div>
+        <div><h2>{t('dm.new.noOne')}</h2><p>{notice}</p>
+          <Link className="ui-btn ui-btn--secondary" to="/dm">{t('dm.common.back')}</Link></div>
       </div></div>
     );
   }
   if (direct && !error) {
-    return <div className="pane-scroll"><div className="pane-in"><p className="dm-new__opening" role="status">Opening your conversation…</p></div></div>;
+    return <div className="pane-scroll"><div className="pane-in"><p className="dm-new__opening" role="status">{t('dm.new.opening')}</p></div></div>;
   }
   return (
     <div className="pane-scroll"><div className="pane-in dm-new">
       {/* The header already names the page, "New message": the page does not say it again. */}
-      <p className="dm-new__lead">Pick one person for a one-to-one conversation, or a few for a small group. It stays outside every space.</p>
-      {!workspaceId ? <p className="dm-new__note">You’re not in a company on this Flux yet. Ask an admin for an invite link.</p> : null}
+      <p className="dm-new__lead">{t('dm.new.lead')}</p>
+      {!workspaceId ? <p className="dm-new__note">{t('dm.new.noCompany')}</p> : null}
       {workspaceId ? (
         <>
-          <label className="ui-vh" htmlFor="dm-people-search">Find people</label>
-          <SearchField id="dm-people-search" className="dm-new__search" phoneIcon placeholder="Find people by name or email" value={query} onValue={setQuery} autoComplete="off"
+          <label className="ui-vh" htmlFor="dm-people-search">{t('dm.new.find')}</label>
+          <SearchField id="dm-people-search" className="dm-new__search" phoneIcon placeholder={t('dm.new.findPlaceholder')} value={query} onValue={setQuery} autoComplete="off"
             // One person found is picked by Enter or the down arrow (persona round 28); Enter again opens the conversation. The down arrow
             // otherwise moves into the list.
             // The keys read the choice as it is now, not as the page last drew it: "Mar", Enter, Enter typed at once opened nothing and left
@@ -265,10 +269,10 @@ export function NewDm() {
               if (one && !now.includes(one.userId)) { event.preventDefault(); chosenNow.current = [...now, one.userId]; toggle(one.userId); return; }
               if (event.key === 'ArrowDown') { event.preventDefault(); event.currentTarget.closest('.dm-new')?.querySelector<HTMLInputElement>('.dm-new__people input')?.focus(); }
             }} />
-          {members === null ? <p className="dm-new__note" role="status">Loading people…</p> : null}
-          {membersNote ? <p className="dm-new__note">{membersNote}</p> : null}
-          {members && !members.length && !membersNote ? <p className="dm-new__note">Nobody else is in the company yet.</p> : null}
-          <ul className="dm-new__people" aria-label="People">
+          {members === null ? <p className="dm-new__note" role="status">{t('dm.new.loading')}</p> : null}
+          {membersNote ? <p className="dm-new__note">{t('dm.new.loadFailed')}</p> : null}
+          {members && !members.length && !membersNote ? <p className="dm-new__note">{t('dm.new.nobody')}</p> : null}
+          <ul className="dm-new__people" aria-label={t('dm.new.people')}>
             {shown.map((member) => {
               const checked = selected.includes(member.userId);
               return (
@@ -276,7 +280,7 @@ export function NewDm() {
                   <label className={`dm-new__person${checked ? ' is-on' : ''}`}>
                     <input type="checkbox" checked={checked} onChange={() => toggle(member.userId)} />
                     <Avatar name={member.name} id={member.userId} size="md" />
-                    <span className="dm-new__name"><b>{member.name}</b><span>{member.email}{member.role === 'guest' ? ' · Guest' : ''}</span></span>
+                    <span className="dm-new__name"><b>{member.name}</b><span>{t('dm.new.contact', { email: member.email, guest: member.role === 'guest' ? 'yes' : 'no' })}</span></span>
                     {checked ? <Icon name="check" size={14} className="dm-new__tick" /> : null}
                   </label>
                 </li>
@@ -284,12 +288,12 @@ export function NewDm() {
             })}
           </ul>
           {selected.length > 1 ? (
-            <label className="dm-new__title">Group name (optional)<input type="text" maxLength={DM_LIMITS.title} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Lamp prototype" /></label>
+            <label className="dm-new__title">{t('dm.new.groupName')}<input type="text" maxLength={DM_LIMITS.title} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t('dm.new.groupPlaceholder')} /></label>
           ) : null}
           <div className="dm-new__bar">
             <p className="dm-new__audience"><Icon name="lock" size={13} />{audience}</p>
             <Button variant="primary" busy={busy} disabled={!selected.length} onClick={() => void start()}>
-              {selected.length > 1 ? 'Start group' : only ? `Message ${only.split(/\s+/)[0]}` : 'Open conversation'}
+              {selected.length > 1 ? t('dm.new.startGroup') : only ? t('dm.new.messageOne', { name: only.split(/\s+/)[0] ?? only }) : t('dm.new.open')}
             </Button>
           </div>
         </>

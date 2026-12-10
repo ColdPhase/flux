@@ -51,6 +51,9 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
   private worker: Worker | null = null;
   private generator: TrackGenerator | null = null;
   private next = 0;
+  /** The camera track this pipe reads, and when the pipe was last handed to the worker (`performance.now()`): the page's no-frame watchdog (C-92). */
+  private source: MediaStreamTrack | null = null;
+  startedAt = 0;
   private readonly waiting = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 
   /** `onFrame` is told the milliseconds of each processed frame (the worker's own measure: segmentation and drawing). */
@@ -83,8 +86,15 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
     });
   }
 
+  /** The camera is delivering frames to the worker, as far as the page can tell: its track is live, not muted by the system and not switched off. */
+  get cameraGivesFrames(): boolean {
+    const source = this.source;
+    return !!source && source.readyState === 'live' && !source.muted && source.enabled;
+  }
+
   /** Starts processing this camera track: resolves when the worker is ready, before its first processed frame. */
   async init(opts: ProcessorOptions<Track.Kind.Video>): Promise<void> {
+    this.source = opts.track;
     const streams = globalThis as unknown as Streams;
     const source = new streams.MediaStreamTrackProcessor({ track: opts.track });
     const generator = new streams.MediaStreamTrackGenerator({ kind: 'video' });
@@ -94,6 +104,7 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
     await this.send({ type: 'start', id: ++this.next, readable: source.readable, writable: generator.writable, scene: await toWorker(this.scene),
       assets: { mediapipe: new URL(MEDIAPIPE_DIR, location.href).href, model: new URL(model, location.href).href } },
     [source.readable as unknown as Transferable, generator.writable as unknown as Transferable]);
+    this.startedAt = performance.now();
   }
 
   /** A new camera track (a device change): the same worker and model go on with it. */
