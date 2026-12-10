@@ -1,8 +1,8 @@
 {
   "work.blocked.noReason": "Nie zapisano powodu.",
-  "work.blocked.onDecision": "decyzję {title}",
-  "work.blocked.waitingFor": "Czeka na {what}",
-  "work.blocked.waitingForReason": "Czeka na {what} · {reason}",
+  "work.blocked.onDecision": "decyzja {title}",
+  "work.blocked.waitingFor": "Czeka na: {what}",
+  "work.blocked.waitingForReason": "Czeka na: {what} · {reason}",
   "work.board.already": "Zadanie „{title}” ma już stan: {state}.",
   "work.board.cancelled": "Anulowano. Zadanie „{title}” zostaje w kolumnie: {column}.",
   "work.board.cardTitle": "Zadanie {number} · {id}",

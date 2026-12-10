@@ -93,7 +93,7 @@ export function blockedLine(item: { blocker: string | null; waitingFor?: { kind?
   if (what) return reason ? t('work.blocked.waitingForReason', { what, reason }) : t('work.blocked.waitingFor', { what });
   if (!reason) return t('work.blocked.noReason');
   // A reason that already says "waiting for …" is not said twice: it starts with the same words, in the language in use.
-  const words = t('work.blocked.waitingFor', { what: '' }).trim();
+  const words = t('work.blocked.waitingFor', { what: '' }).replace(/[:\s]+$/, '');
   if (reason.toLocaleLowerCase().startsWith(words.toLocaleLowerCase()) && !/^[\p{L}\p{N}_]/u.test(reason.slice(words.length))) return reason.charAt(0).toLocaleUpperCase() + reason.slice(1);
   return /^\p{Ll}/u.test(reason) ? t('work.blocked.waitingFor', { what: reason }) : reason;
 }
