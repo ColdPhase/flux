@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouteLoaderData } from 'react-router';
 import { filePath, fileVideoPath, fileVideoStatePath, VIDEO_MEDIA_TYPES, VIDEO_READY_EVENT, type FileVideoState, type MessageFile, type VideoState } from '@flux/contracts';
 import { send } from '../api/client';
+import { useT } from '../i18n';
 import { subscribe } from '../api/stream';
 import { Icon, IconButton } from '../ui';
 import { fileSize, playTime } from './fileKind';
@@ -74,6 +75,7 @@ export function enterFullscreen(video: HTMLVideoElement): void {
 const sourceFor = (file: MessageFile, swapped: boolean) => swapped ? `${fileVideoPath(file.id)}?copy` : fileVideoPath(file.id);
 
 function Player({ file, swapped, poster, focus, onFailed }: { file: MessageFile; swapped: boolean; poster: FramePoster | null; focus: boolean; onFailed: (why: 'unplayable' | 'denied') => void }) {
+  const t = useT('composer');
   const player = useRef<HTMLVideoElement>(null);
   const [full, setFull] = useState(false);
   const wanted = sourceFor(file, swapped);
@@ -113,7 +115,7 @@ function Player({ file, swapped, poster, focus, onFailed }: { file: MessageFile;
     {/* The browser's own full-screen button is hidden while the frame's own is the one (the same everywhere; Download is the ⋯ menu's); in full screen the browser's returns. */}
     <video ref={player} className="video-frame__video" src={src} poster={poster?.url} controls playsInline preload="metadata" aria-label={file.name}
       controlsList={(full ? 'nodownload' : 'nodownload nofullscreen') as 'nodownload'} onPlay={(event) => onPlay(event.currentTarget)} onError={onError} />
-    <IconButton className="video-frame__full" icon="full" size={18} label="Full screen" onClick={() => { if (player.current) enterFullscreen(player.current); }} />
+    <IconButton className="video-frame__full" icon="full" size={18} label={t('composer.video.full')} onClick={() => { if (player.current) enterFullscreen(player.current); }} />
   </>;
 }
 
@@ -123,6 +125,7 @@ function Player({ file, swapped, poster, focus, onFailed }: { file: MessageFile;
  * conversion failed, or the player errors, it says so with Download on the frame. `download`: the place has no ⋯ menu, so the frame carries Download too.
  */
 export function VideoFrame({ file, poster, download = false }: { file: MessageFile; poster: FramePoster | null; download?: boolean }) {
+  const t = useT('composer');
   const status = useVideoStatus(file);
   const [mode, setMode] = useState<'idle' | 'playing' | 'unplayable' | 'denied'>('idle');
   const [byKey, setByKey] = useState(false);
@@ -132,22 +135,22 @@ export function VideoFrame({ file, poster, download = false }: { file: MessageFi
   if (state === 'preparing' && !sawPreparing) setSawPreparing(true);
   const playable = state === undefined || state === 'ready' || (!!file.video && playsOriginal(file.video));
   const kind = mode === 'unplayable' || (!playable && state === 'failed') ? 'failed' : !playable ? 'preparing' : null;
-  if (mode === 'denied') return <p className="video-frame__lost" role="alert">You no longer have access to this file.</p>;
-  const save = <a className="video-frame__save" href={filePath(file.id)} download={file.name} data-tip="Download" aria-label={`Download ${file.name}`}><Icon name="download" size={18} /></a>;
+  if (mode === 'denied') return <p className="video-frame__lost" role="alert">{t('composer.file.lost')}</p>;
+  const save = <a className="video-frame__save" href={filePath(file.id)} download={file.name} data-tip={t('composer.file.download')} aria-label={t('composer.file.downloadNamed', { name: file.name })}><Icon name="download" size={18} /></a>;
   return (
     <div className="video-frame" data-video-state={mode === 'unplayable' ? 'failed' : state ?? 'ready'} data-playing={mode === 'playing' || undefined}
-      style={{ aspectRatio: shapeOf(status, poster) }} role="group" aria-label={`Video ${file.name}`}>
+      style={{ aspectRatio: shapeOf(status, poster) }} role="group" aria-label={t('composer.video.group', { name: file.name })}>
       {kind ? <>
         {poster ? <img className="video-frame__poster" src={poster.url} alt="" draggable={false} /> : <span className="video-frame__name">{file.name}</span>}
         {!poster ? <span className="video-frame__time">{file.durationMs !== undefined ? playTime(file.durationMs) : fileSize(file.size)}</span> : null}
-        <p className="video-frame__note" role="status">{kind === 'preparing' ? 'Preparing the video…' : "This video can't be played here."}</p>
-        {kind === 'failed' ? <a className="video-frame__get" href={filePath(file.id)} download={file.name}><Icon name="download" size={16} />Download</a> : null}
+        <p className="video-frame__note" role="status">{kind === 'preparing' ? t('composer.video.preparing') : t('composer.video.failed')}</p>
+        {kind === 'failed' ? <a className="video-frame__get" href={filePath(file.id)} download={file.name}><Icon name="download" size={16} />{t('composer.file.download')}</a> : null}
       </> : mode === 'playing' ? <>
         <Player file={file} swapped={sawPreparing && state === 'ready'} poster={poster} focus={byKey} onFailed={setMode} />
         {download ? save : null}
       </> : (
         <>
-          <button type="button" className="video-frame__open" onClick={(event) => { setByKey(event.detail === 0); setMode('playing'); }} aria-label={`Play ${file.name}`}>
+          <button type="button" className="video-frame__open" onClick={(event) => { setByKey(event.detail === 0); setMode('playing'); }} aria-label={t('composer.video.play', { name: file.name })}>
             {poster ? <img className="video-frame__poster" src={poster.url} alt="" draggable={false} /> : <span className="video-frame__name">{file.name}</span>}
             <span className="video-frame__play"><Icon name="play" size={22} /></span>
             {file.durationMs !== undefined ? <span className="video-frame__time">{playTime(file.durationMs)}</span> : !poster ? <span className="video-frame__time">{fileSize(file.size)}</span> : null}

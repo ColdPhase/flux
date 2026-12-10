@@ -3,6 +3,7 @@ import { DOC_COMMENT_LIMITS, type DocComment, type DocCommentMessage } from '@fl
 import { Avatar, Button, Icon, MEDIA, PanelActions, PanelGlyph, PanelMeta, sendsOnEnter, useMediaQuery } from '../ui';
 import { focusOnOpen } from '../ui/focusField';
 import { ApiError } from '../api/client';
+import { useT, type T } from '../i18n';
 import { OwnedPanelContent, useOwnedPanel } from '../app/ownedPanel';
 import { ComposerMenu, composerOptions, composerTrigger, type ComposerOption } from '../app/ComposerMenu';
 import { MessageText } from '../app/MessageText';
@@ -40,15 +41,16 @@ const author = (message: Pick<DocCommentMessage, 'author'>) => message.author.na
 const stamp = (iso: string) => { const shown = day(iso); return shown === 'Today' ? clock(iso) : `${shown} ${clock(iso)}`; };
 
 export function CommentPanel({ docId, pageTitle, meId, view, threads, placed, onOpen, onList, onClose, onQuote, onStart, onReply, onResolve }: Props) {
+  const t = useT('comments');
   const key = !view ? null : view.kind === 'list' ? `comments:${docId}` : view.kind === 'draft' ? `comment:new:${docId}` : `comment:${view.thread.id}`;
-  const back = view?.kind === 'thread' && view.fromList ? { label: 'Comments', run: onList } : undefined;
-  const slot = useOwnedPanel(key ? { key, chip: view?.kind === 'list' ? 'Comments' : 'Comment', label: view?.kind === 'list' ? 'Comments' : 'Comment',
-    closeLabel: view?.kind === 'list' ? 'Close comments' : 'Close comment', ...(back ? { back } : {}), onClose } : null);
+  const back = view?.kind === 'thread' && view.fromList ? { label: t('comments.panel.list'), run: onList } : undefined;
+  const slot = useOwnedPanel(key ? { key, chip: view?.kind === 'list' ? t('comments.panel.list') : t('comments.panel.one'), label: view?.kind === 'list' ? t('comments.panel.list') : t('comments.panel.one'),
+    closeLabel: view?.kind === 'list' ? t('comments.panel.closeList') : t('comments.panel.closeOne'), ...(back ? { back } : {}), onClose } : null);
   if (!view || !slot) return null;
   return (
     <OwnedPanelContent slot={slot} className="cthread" id="comment-panel">
       <PanelGlyph><Icon name="comment" size={14} /></PanelGlyph>
-      <PanelMeta><span className="cthread__on">on {pageTitle || 'Untitled'}</span></PanelMeta>
+      <PanelMeta><span className="cthread__on">{t('comments.panel.on', { title: pageTitle || t('comments.panel.untitled') })}</span></PanelMeta>
       {view.kind === 'list' ? <CommentList threads={threads} placed={placed} onOpen={(id) => onOpen(id, true)} />
         : view.kind === 'draft' ? <Draft quote={view.quote} onStart={onStart} />
           : <Thread key={view.thread.id} thread={view.thread} removed={view.removed} meId={meId} onQuote={() => onQuote(view.thread.id)}
@@ -58,11 +60,12 @@ export function CommentPanel({ docId, pageTitle, meId, view, threads, placed, on
 }
 
 function Quote({ quote, removed, onClick }: { quote: string; removed: boolean; onClick?: () => void }) {
+  const t = useT('comments');
   const words = `“${quote.length > 400 ? `${quote.slice(0, 399)}…` : quote}”`;
   return (
     <div className={`cthread__quote${removed ? ' is-removed' : ''}`}>
-      {removed ? <p className="cthread__removed">On removed text</p> : null}
-      {onClick && !removed ? <button type="button" className="cthread__quote-t" onClick={onClick} data-tip="Show in the page">{words}</button> : <p className="cthread__quote-t">{words}</p>}
+      {removed ? <p className="cthread__removed">{t('comments.quote.removed')}</p> : null}
+      {onClick && !removed ? <button type="button" className="cthread__quote-t" onClick={onClick} data-tip={t('comments.quote.show')}>{words}</button> : <p className="cthread__quote-t">{words}</p>}
     </div>
   );
 }
@@ -70,26 +73,27 @@ function Quote({ quote, removed, onClick }: { quote: string; removed: boolean; o
 function Thread({ thread, removed, meId, onQuote, onReply, onResolve }: {
   thread: DocComment; removed: boolean; meId: string; onQuote(): void; onReply(body: string): Promise<void>; onResolve(resolved: boolean): Promise<void>;
 }) {
+  const t = useT('comments');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const people = useProjectShell()?.people ?? null;
   const resolve = async () => {
     setBusy(true); setProblem('');
-    try { await onResolve(!thread.resolved); } catch (cause) { setProblem(failure(cause, 'This comment could not be changed. Try again.')); } finally { setBusy(false); }
+    try { await onResolve(!thread.resolved); } catch (cause) { setProblem(failure(t, cause, t('comments.error.change'))); } finally { setBusy(false); }
   };
   return (
     <>
       {thread.canResolve ? (
         <PanelActions>
           <Button size="sm" variant="secondary" icon={thread.resolved ? 'undo' : 'resolve'} busy={busy} onClick={() => void resolve()}>
-            {thread.resolved ? 'Reopen' : 'Resolve'}
+            {thread.resolved ? t('comments.thread.reopen') : t('comments.thread.resolve')}
           </Button>
         </PanelActions>
       ) : null}
       <div className="cthread__body">
         <Quote quote={thread.quote} removed={removed} onClick={onQuote} />
-        {thread.resolved ? <p className="cthread__state"><Icon name="resolve" size={13} />Resolved{thread.resolved.by ? ` by ${thread.resolved.by.id === meId ? 'you' : thread.resolved.by.name}` : ''} · <time dateTime={thread.resolved.at} title={when(thread.resolved.at)}>{stamp(thread.resolved.at)}</time></p> : null}
-        <ol className="cthread__msgs" aria-label="Messages">
+        {thread.resolved ? <p className="cthread__state"><Icon name="resolve" size={13} />{t('comments.thread.resolved', { by: !thread.resolved.by ? 'none' : thread.resolved.by.id === meId ? 'you' : 'name', name: thread.resolved.by?.name ?? '' })} · <time dateTime={thread.resolved.at} title={when(thread.resolved.at)}>{stamp(thread.resolved.at)}</time></p> : null}
+        <ol className="cthread__msgs" aria-label={t('comments.thread.messages')}>
           {thread.messages.map((message) => (
             <li key={message.id} className="cthread__msg">
               <p className="cthread__who">
@@ -103,36 +107,38 @@ function Thread({ thread, removed, meId, onQuote, onReply, onResolve }: {
         </ol>
         {problem ? <p className="cthread__problem" role="alert">{problem}</p> : null}
       </div>
-      <CommentComposer id="comment-composer" label="Reply to this comment" placeholder={['Write a reply…', 'Reply']} meId={meId} onSend={onReply} />
+      <CommentComposer id="comment-composer" label={t('comments.reply.label')} placeholder={[t('comments.reply.placeholder'), t('comments.reply.short')]} meId={meId} onSend={onReply} />
     </>
   );
 }
 
 function Draft({ quote, onStart }: { quote: string; onStart(body: string): Promise<void> }) {
+  const t = useT('comments');
   return (
     <>
       <div className="cthread__body"><Quote quote={quote} removed={false} /></div>
-      <CommentComposer id="comment-composer" label="Write a comment" placeholder={['Write a comment…', 'Comment']} meId={null} onSend={onStart} focus />
+      <CommentComposer id="comment-composer" label={t('comments.draft.label')} placeholder={[t('comments.draft.placeholder'), t('comments.draft.short')]} meId={null} onSend={onStart} focus />
     </>
   );
 }
 
 function CommentList({ threads, placed, onOpen }: { threads: readonly DocComment[] | null; placed: ReadonlySet<string>; onOpen(id: string): void }) {
-  if (!threads) return <div className="cthread__body"><p className="cthread__empty" aria-busy="true">Reading the comments…</p></div>;
-  if (!threads.length) return <div className="cthread__body"><p className="cthread__empty">No comments yet. Select words in the page and press Comment.</p></div>;
+  const t = useT('comments');
+  if (!threads) return <div className="cthread__body"><p className="cthread__empty" aria-busy="true">{t('comments.list.loading')}</p></div>;
+  if (!threads.length) return <div className="cthread__body"><p className="cthread__empty">{t('comments.list.empty')}</p></div>;
   // Open threads first, then resolved ones; newest first within each.
   const ordered = [...threads.filter((thread) => !thread.resolved), ...threads.filter((thread) => thread.resolved)];
   return (
     <div className="cthread__body">
-      <ul className="ccomments" aria-label="Comments on this page">
+      <ul className="ccomments" aria-label={t('comments.list.label')}>
         {ordered.map((thread) => {
           const last = thread.messages.at(-1);
           return (
             <li key={thread.id}>
               <button type="button" className={`ccomments__row${thread.resolved ? ' is-resolved' : ''}`} onClick={() => onOpen(thread.id)}>
-                <span className="ccomments__quote">{placed.has(thread.id) || thread.resolved ? null : <span className="ccomments__tag">On removed text · </span>}“{thread.quote}”</span>
+                <span className="ccomments__quote">{placed.has(thread.id) || thread.resolved ? null : <span className="ccomments__tag">{t('comments.list.removed')}</span>}“{thread.quote}”</span>
                 {last ? <span className="ccomments__last"><b>{author(last)}</b> {last.body}</span> : null}
-                <span className="ccomments__meta">{thread.messages.length} {thread.messages.length === 1 ? 'message' : 'messages'}{thread.resolved ? ' · Resolved' : ''}</span>
+                <span className="ccomments__meta">{t('comments.list.count', { count: thread.messages.length, resolved: thread.resolved ? 'yes' : 'no' })}</span>
               </button>
             </li>
           );
@@ -142,10 +148,10 @@ function CommentList({ threads, placed, onOpen }: { threads: readonly DocComment
   );
 }
 
-function failure(cause: unknown, otherwise: string) {
-  if (cause instanceof ApiError && cause.code === 'DOC_LIVE_GENERATION_CHANGED') return 'The page’s text was replaced meanwhile. Select the words again and press Comment.';
-  if (cause instanceof ApiError && cause.code === 'COMMENT_RESOLVE_FORBIDDEN') return 'Only who started this comment, or someone who can edit the page, can resolve it.';
-  if (cause instanceof ApiError && (cause.status === 404 || cause.status === 403)) return 'This comment is not there any more.';
+function failure(t: T, cause: unknown, otherwise: string) {
+  if (cause instanceof ApiError && cause.code === 'DOC_LIVE_GENERATION_CHANGED') return t('comments.error.replaced');
+  if (cause instanceof ApiError && cause.code === 'COMMENT_RESOLVE_FORBIDDEN') return t('comments.error.forbidden');
+  if (cause instanceof ApiError && (cause.status === 404 || cause.status === 403)) return t('comments.error.gone');
   return otherwise;
 }
 
@@ -153,6 +159,7 @@ function failure(cause: unknown, otherwise: string) {
 function CommentComposer({ id, label, placeholder, meId, onSend, focus = false }: {
   id: string; label: string; placeholder: readonly string[]; meId: string | null; onSend(body: string): Promise<void>; focus?: boolean;
 }) {
+  const t = useT('comments');
   const touch = useMediaQuery(MEDIA.touch);
   const people = useProjectShell()?.people ?? null;
   const [value, setValue] = useState('');
@@ -180,7 +187,7 @@ function CommentComposer({ id, label, placeholder, meId, onSend, focus = false }
     if (!body || sending) return;
     setSending(true); setProblem('');
     try { await onSend(body); setValue(''); setCaret(0); }
-    catch (cause) { setProblem(failure(cause, 'Your message was not sent. It is still here: try again.')); }
+    catch (cause) { setProblem(failure(t, cause, t('comments.error.send'))); }
     finally { setSending(false); }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -198,7 +205,7 @@ function CommentComposer({ id, label, placeholder, meId, onSend, focus = false }
       <ComposerBox id={id} label={label} fieldRef={field} value={value} placeholder={placeholder} maxLength={DOC_COMMENT_LIMITS.body} disabled={sending}
         onChange={(next, position) => { setValue(next); setCaret(position); setMenuOff(false); setActive(0); setProblem(''); }} onSelect={setCaret} onKeyDown={onKeyDown}
         fieldProps={{ 'aria-controls': open ? menuId : undefined, 'aria-activedescendant': open ? `${menuId}-${options[shown]!.id}` : undefined }}
-        sendLabel="Send" sendDisabled={!value.trim() || sending} onSend={() => void send()}
+        sendLabel={t('comments.send')} sendDisabled={!value.trim() || sending} onSend={() => void send()}
         menu={<ComposerMenu open={open} id={menuId} options={options} active={shown} trigger="@" onPick={pick} onHover={setActive} />} />
     </form>
   );

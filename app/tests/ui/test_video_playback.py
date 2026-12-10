@@ -7,7 +7,7 @@ API FLUX_VIDEO_MAX_MIB=12. The API half (ranges, limits, sniffing, access, poste
 
 What a test browser decodes depends on its build: Playwright's Chromium and its Linux WebKit ship without some proprietary codecs (H.264/AAC
 above all). The tests ask the browser what it plays (`canPlayType`), print it, and assert what Flux must do in each case: play and seek
-where the browser can, and say "This video can't be played here." (Download stays in ⋯) where it cannot. The VP9 WebM fixture is the one a
+where the browser can, and say "This video can’t be played here." (Download stays in ⋯) where it cannot. The VP9 WebM fixture is the one a
 Chromium of the test image plays; a file whose codec nothing plays (the MOV with its codec's name changed) is the deterministic negative.
 """
 
@@ -235,7 +235,7 @@ class VideoPlayback(unittest.TestCase):
         video = frame.locator("video.video-frame__video")
         if not self.plays["webm"]:
             # A browser without VP9 says so on the frame (still a deterministic outcome of the same file).
-            expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
+            expect(frame.get_by_text("This video can’t be played here.")).to_be_visible()
             return
         expect(video).to_have_attribute("src", f"/api/v1/files/{self.ids['webm:file']}/video")
         for attribute in ("controls", "playsinline"):
@@ -353,7 +353,7 @@ class VideoPlayback(unittest.TestCase):
         press = frame.get_by_role("button", name="Play Odd codec.mov")
         if press.count():
             press.click()  # a browser that claims the container finds out when it plays; one that does not already says so
-        expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
+        expect(frame.get_by_text("This video can’t be played here.")).to_be_visible()
         expect(page.get_by_role("dialog")).to_have_count(0)
         expect(frame.get_by_role("alert")).to_have_count(0)
         expect(frame.locator("button")).to_have_count(0)
@@ -393,7 +393,7 @@ class VideoPlayback(unittest.TestCase):
         press = failed.get_by_role("button", name="Play Odd codec.mov")
         if press.count():
             press.click()  # the browser claims the container: the original is served as sent and does not play
-        expect(failed.get_by_text("This video can't be played here.")).to_be_visible()
+        expect(failed.get_by_text("This video can’t be played here.")).to_be_visible()
         expect(failed.get_by_role("link", name="Download")).to_have_attribute("href", f"/api/v1/files/{self.ids['odd:file']}")
         with page.expect_download() as download:
             self.menu(page, "odd").get_by_role("menuitem", name="Download").click()
@@ -492,9 +492,9 @@ class VideoPlayback(unittest.TestCase):
                     if frame.locator("video").count():
                         self.assertEqual(frame.locator("video").evaluate("v => v.error"), None)
                     else:
-                        expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
+                        expect(frame.get_by_text("This video can’t be played here.")).to_be_visible()
                 else:
-                    expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
+                    expect(frame.get_by_text("This video can’t be played here.")).to_be_visible()
 
     def test_the_composer_draws_a_poster_sends_a_video_over_five_mib_and_refuses_one_over_the_cap(self) -> None:
         page = self.page("ada")

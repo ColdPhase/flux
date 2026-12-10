@@ -1202,7 +1202,7 @@ class FilesReferencesPhotos(unittest.TestCase):
         page.context.set_offline(True)
         page.get_by_label("Write a message", exact=True).press("Enter")
         pending = page.locator("[data-client-message-id]").last
-        expect(pending.locator(".photo-grid__tile[data-photo-state=waiting]")).to_contain_text("Sends when you're back")
+        expect(pending.locator(".photo-grid__tile[data-photo-state=waiting]")).to_contain_text("Sends when you’re back")
         self.assert_grid_aligned(pending)
         self.shot(page, "offline-1440", pending)
         page.context.set_offline(False)
@@ -1284,7 +1284,7 @@ class FilesReferencesPhotos(unittest.TestCase):
         page.get_by_label("Write a message", exact=True).press("Enter")
         pending = page.locator("[data-client-message-id]").last
         waiting = pending.locator(".photo-grid__tile[data-photo-state=waiting]")
-        expect(waiting).to_contain_text("Sends when you're back")
+        expect(waiting).to_contain_text("Sends when you’re back")
         image = waiting.locator("img")
         expect(image).to_have_count(1)
         decode = """async (img) => {
