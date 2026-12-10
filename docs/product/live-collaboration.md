@@ -298,6 +298,8 @@ the server. The screens are drawn in the [design](../design/final/README.md#came
   WebAssembly; the same sentence says it when the processor cannot start. That is Chrome and Edge 94+ on computers and Android. Safari
   and Firefox have no `MediaStreamTrackGenerator` on the page, so they say the sentence (Safari 18 has the standard's worker-only
   `MediaStreamTrackProcessor` and `VideoTrackGenerator`; a path for it is a later change, C-92).
+- **A background that stops says so (C-92, #1751).** After the first processed frame the page watches for the next: when none has come for 3 s while the
+  camera still gives frames, the background takes the one path of a failed start (the processor is removed, the plain camera goes on, the same sentence, no retry).
 - **A device too slow for it says so.** The processor times each frame; while a background is on, when the slowest 5 % (p95) of the last 60 frames
   take more than 66 ms (under 15 frames a second), after the first 15 frames of warm-up and at least 30 timed frames, the Camera choice says "This device is too slow for a background: your video may
   stutter." Flux changes nothing itself: turning the background off would send what the person chose to hide.
