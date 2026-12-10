@@ -7,8 +7,10 @@ import {
   AGENT_RUNTIME_CONSOLE_INPUT_CHARS, AGENT_RUNTIME_CONSOLE_SIZE,
   type AgentRuntimeConsoleClientMessage, type AgentRuntimeConsoleError, type AgentRuntimeConsoleServerMessage, type AgentRuntimeStatus,
 } from '@flux/contracts';
+import { useT, type T } from '../i18n';
 import { Button, Icon, Spinner } from '../ui';
 import { consoleSocketUrl } from './api';
+import { CLAUDE_CODE } from './copy';
 
 // The sign-in console's terminal (F-022 T4 #279, T6 #281): xterm.js over the session-bound WebSocket to the
 // PTY in the owner's runtime, which runs exactly the chosen `claude auth login` or `codex login` command.
@@ -27,12 +29,13 @@ export interface ConsoleOutcome {
 }
 
 type Phase = 'connecting' | 'starting' | 'running' | 'checking';
-const phaseText = (phase: Phase, name: string) => ({
-  connecting: 'Connecting to your runtime…',
-  starting: `Starting ${name}’s sign-in…`,
-  running: `${name} is waiting for you to sign in.`,
-  checking: `Asking ${name} whether you are signed in…`,
-})[phase];
+const PHASE_TEXT: Record<Phase, string> = {
+  connecting: 'agentruntime.phase.connecting',
+  starting: 'agentruntime.phase.starting',
+  running: 'agentruntime.phase.running',
+  checking: 'agentruntime.phase.checking',
+};
+const phaseText = (t: T, phase: Phase, name: string) => t(PHASE_TEXT[phase], { name });
 /**
  * How the owner's input reaches the CLI: `code`, a pasted sign-in code for its prompt; `terminal`, typed
  * straight into the terminal (Codex reads an API key or access token to the end of its input, so Flux has
@@ -54,11 +57,12 @@ const safeLink = (value: string) => {
   try { const url = new URL(value); return url.protocol === 'https:' ? url : null; } catch { return null; }
 };
 
-export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = 'Claude Code', input = 'code', openLabel = 'Open claude.ai', company = 'Claude', site = 'claude.ai' }: {
+export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = CLAUDE_CODE, input = 'code', openLabel, company = 'Claude', site = 'claude.ai' }: {
   ticket: string; methodTitle: string; onEnd: (outcome: ConsoleOutcome) => void; cliName?: string; input?: ConsoleInput; openLabel?: string;
   /** Who the code card signs in to, and the page that gives the code: Claude and claude.ai, or Google (Antigravity, C-82). */
   company?: string; site?: string;
 }) {
+  const t = useT('agentruntime');
   const host = useRef<HTMLDivElement>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const [phase, setPhase] = useState<Phase>('connecting');
@@ -175,7 +179,7 @@ export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = 'C
     window.open(device.url.href, '_blank', 'noopener,noreferrer');
     try { await navigator.clipboard.writeText(device.code); setCopied(true); } catch { setCopied(false); }
   }
-  const terminal = <div className="rt-term" ref={host} aria-label={`${cliName} sign-in terminal`} />;
+  const terminal = <div className="rt-term" ref={host} aria-label={t('agentruntime.console.terminal', { cli: cliName })} />;
   const deviceSignIn = input === 'none';
   const claudeCard = input === 'code';
 
@@ -186,49 +190,47 @@ export default function SignInConsole({ ticket, methodTitle, onEnd, cliName = 'C
         <div className="rt-device" aria-live="polite">
           {device ? (
             <>
-              <p className="rt-device__lead">Enter this code on {device.url.host}:</p>
-              <p className="rt-device__code" aria-label={`Code ${device.code.split('').join(' ')}`}>{device.code}</p>
-              <Button variant="primary" onClick={() => void copyAndOpen()}><Icon name="link" size={14} />Copy and open ChatGPT</Button>
-              <p className="nset__note" role="status">{copied ? 'Code copied. ' : ''}Flux notices when you’re done. There is nothing to paste back.</p>
+              <p className="rt-device__lead">{t('agentruntime.console.enterCode', { host: device.url.host })}</p>
+              <p className="rt-device__code" aria-label={t('agentruntime.console.code', { code: device.code.split('').join(' ') })}>{device.code}</p>
+              <Button variant="primary" onClick={() => void copyAndOpen()}><Icon name="link" size={14} />{t('agentruntime.console.copyOpen')}</Button>
+              <p className="nset__note" role="status">{t('agentruntime.console.deviceNote', { copied: copied ? 'yes' : 'no' })}</p>
             </>
-          ) : <p className="rt-phase" role="status"><Spinner />{phase === 'running' ? 'Getting a code from ChatGPT…' : phaseText(phase, cliName)}</p>}
-          <details className="rt-more"><summary>Show details</summary>{terminal}</details>
+          ) : <p className="rt-phase" role="status"><Spinner />{phase === 'running' ? t('agentruntime.console.gettingCode') : phaseText(t, phase, cliName)}</p>}
+          <details className="rt-more"><summary>{t('agentruntime.console.details')}</summary>{terminal}</details>
         </div>
       ) : claudeCard ? (
         <div className="rt-device" aria-live="polite">
-          <p className="rt-device__lead">Sign in to {company}:</p>
-          <ol className="rt-steps"><li>Open {site} and approve.</li><li>Paste the code here.</li></ol>
+          <p className="rt-device__lead">{t('agentruntime.console.signInTo', { company })}</p>
+          <ol className="rt-steps"><li>{t('agentruntime.console.stepOpen', { site })}</li><li>{t('agentruntime.console.stepPaste')}</li></ol>
           {link ? (
             <div className="aset__actions">
-              <a className="ui-btn ui-btn--primary rt-open" href={link.href} target="_blank" rel="noopener noreferrer"><Icon name="link" size={14} />{openLabel}</a>
-              <Button variant="secondary" disabled={phase !== 'running'} onClick={() => void pasteFromClipboard()}>Paste</Button>
+              <a className="ui-btn ui-btn--primary rt-open" href={link.href} target="_blank" rel="noopener noreferrer"><Icon name="link" size={14} />{openLabel ?? t('agentruntime.console.openClaude')}</a>
+              <Button variant="secondary" disabled={phase !== 'running'} onClick={() => void pasteFromClipboard()}>{t('agentruntime.console.paste')}</Button>
             </div>
-          ) : <p className="rt-phase" role="status"><Spinner />{phase === 'running' ? `Getting the sign-in page from ${company}…` : phaseText(phase, cliName)}</p>}
+          ) : <p className="rt-phase" role="status"><Spinner />{phase === 'running' ? t('agentruntime.console.gettingPage', { company }) : phaseText(t, phase, cliName)}</p>}
           <p className="nset__note" role="status">
-            {pasted === 'sent' ? `Code sent. Flux notices when ${cliName} accepts it. ` : pasted === 'unreadable' ? 'Flux can’t read your clipboard here. Paste the code in the box under Show details. '
-              : pasted === 'empty' ? 'Your clipboard is empty. Copy the code on the sign-in page first. ' : ''}
-            It goes to {cliName}’s prompt and is not kept.
+            {t('agentruntime.console.pasteNote', { state: pasted ?? 'none', cli: cliName })}
           </p>
-          <details className="rt-more" open={details} onToggle={(event) => setDetails(event.currentTarget.open)}><summary>Show details</summary>
+          <details className="rt-more" open={details} onToggle={(event) => setDetails(event.currentTarget.open)}><summary>{t('agentruntime.console.details')}</summary>
             {terminal}
             <form className="rt-code" onSubmit={paste}>
-              <label htmlFor="rt-code">Paste the code from the sign-in page</label>
+              <label htmlFor="rt-code">{t('agentruntime.console.pasteLabel')}</label>
               <div className="rt-code__row">
                 <input id="rt-code" className="ui-input" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" maxLength={2048} />
-                <Button type="submit" variant="secondary" disabled={!code.trim() || phase !== 'running'}>Send</Button>
+                <Button type="submit" variant="secondary" disabled={!code.trim() || phase !== 'running'}>{t('agentruntime.console.send')}</Button>
               </div>
             </form>
           </details>
         </div>
-      ) : <p className="rt-phase" role="status">{phase === 'running' ? null : <Spinner />}{phaseText(phase, cliName)}</p>}
+      ) : <p className="rt-phase" role="status">{phase === 'running' ? null : <Spinner />}{phaseText(t, phase, cliName)}</p>}
       {!deviceSignIn && !claudeCard ? terminal : null}
       {input === 'terminal' ? (
         <div className="rt-code">
-          <p className="nset__note">Paste or type it in the terminal above; it goes straight to {cliName}, which keeps it in your own space on this server. Flux doesn’t keep it.</p>
-          <div className="aset__actions"><Button variant="secondary" disabled={phase !== 'running'} onClick={endInput}>Done, finish sign-in</Button></div>
+          <p className="nset__note">{t('agentruntime.console.terminalNote', { cli: cliName })}</p>
+          <div className="aset__actions"><Button variant="secondary" disabled={phase !== 'running'} onClick={endInput}>{t('agentruntime.console.finish')}</Button></div>
         </div>
       ) : null}
-      <div className="aset__actions"><Button variant="quiet" onClick={cancel}>Cancel sign-in</Button></div>
+      <div className="aset__actions"><Button variant="quiet" onClick={cancel}>{t('agentruntime.console.cancel')}</Button></div>
     </section>
   );
 }
