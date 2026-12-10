@@ -5,15 +5,18 @@ Not part of the default suite (the name does not match test_*.py). It needs the 
 the Chromium module measures Chromium, and ``call_background_cost_webkit`` measures WebKit at an iPhone's viewport.
 
 One person (Nia) joins a call with her camera on and another (Jonas) receives it, so the sender really encodes. Chromium's fake camera is
-the source. For each CPU slowdown (1x, 4x, 6x: ``Emulation.setCPUThrottlingRate``), each capture size (640x360, 1280x720, set on the
-camera's own track before the processor starts) and each choice (None, Blur, a picture), the harness waits for the first processed frame
-and three seconds of warm-up, then watches ten seconds and records
+the source. For each CPU slowdown (1x, 4x, 6x: ``Emulation.setCPUThrottlingRate``, which slows the page's main thread only; the
+background's worker, #1742, is slowed by the same factor by a shim in ``LONG_TASKS``), each capture size (640x360, 1280x720, 1920x1080, set
+on the camera's own track before the processor starts) and each choice (None, Blur, a picture), the harness waits for the first processed
+frame and three seconds of warm-up, then watches ten seconds, pressing a key once a second, and records
 
 * the time a frame takes, median and slowest 5 % (p95): the numbers of Flux's own diagnostics row "Background: ..." (the last 60 frames);
 * the frames a second the camera is sent at (the sender's own statistics, the diagnostics row "Sending camera");
-* main-thread long tasks (> 50 ms, ``PerformanceObserver``): how many, and the longest;
+* main-thread long tasks (> 50 ms, ``PerformanceObserver``): how many, and the longest; long animation frames (Chromium) likewise;
+* INP of the window's key presses (Event Timing; p75 and the longest);
 * the renderer processes' CPU time over the window (CDP ``SystemInfo.getProcessInfo``), as a share of one core;
-* whether the page has a GPU (the WebGL renderer string; SwiftShader and llvmpipe are software).
+* whether the page has a GPU (the WebGL renderer string; SwiftShader and llvmpipe are software). ``FLUX_LIVE_UI_GPU=1`` (local runs only)
+  gives the browser this host's GPU (``docker/compose.live.gpu.test.yaml``).
 
 The budget is on a phone-class CPU: Blur at 4x and 640x360 must send at least 15 frames a second, with p95 at most 50 ms a frame and no
 long task. A missed budget is recorded with a proposed fix; this file asserts nothing about it, it writes ``background-cost.json`` and a table
@@ -57,6 +60,28 @@ LONG_TASKS = """
   // Long animation frames (> 50 ms, Chromium): what a long task cost the page's frames, with the script time in them.
   window.__loaf = [];
   try { new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__loaf.push({ d: e.duration, block: e.blockingDuration || 0 }); }).observe({ type: 'long-animation-frame', buffered: false }); } catch (e) { window.__loaf = null; }
+  // CDP's CPU slowdown slows the page's main thread only, not a worker (the fixed loop below shows it). Since #1742 a background is made in its
+  // own worker, so the harness slows that worker by the same factor: a shim loaded before the worker's script busy-waits, before each
+  // processed frame is written, (slowdown - 1) times what that frame took, which is what a thread slowed by that factor would spend. The
+  // worker reports the frame's time after the write, so the frame times, the frames sent and the budget all include it.
+  window.__workerSlowdown = 1;
+  const NativeWorker = window.Worker;
+  window.Worker = class extends NativeWorker {
+    constructor(url, options) {
+      const href = new URL(String(url), location.href).href;
+      if (!href.includes('/assets/background-worker-')) { super(url, options); return; }
+      const shim = `const SLOW = ${Number(window.__workerSlowdown) || 1}; let lastRead = 0;
+        const read = ReadableStreamDefaultReader.prototype.read;
+        ReadableStreamDefaultReader.prototype.read = function () { return read.call(this).then((r) => { lastRead = performance.now(); return r; }); };
+        const write = WritableStreamDefaultWriter.prototype.write;
+        WritableStreamDefaultWriter.prototype.write = function (chunk) {
+          if (SLOW > 1 && lastRead) { const until = performance.now() + (performance.now() - lastRead) * (SLOW - 1); while (performance.now() < until) {} }
+          return write.call(this, chunk);
+        };
+        importScripts(${JSON.stringify(href)});`;
+      super(URL.createObjectURL(new Blob([shim], { type: 'text/javascript' })), options);
+    }
+  };
   // Interactions (Event Timing, >= 16 ms): the longest entry of each interactionId is that interaction's latency.
   window.__events = [];
   try { new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.interactionId) window.__events.push({ id: e.interactionId, d: e.duration }); }).observe({ type: 'event', durationThreshold: 16, buffered: false }); } catch (e) { window.__events = null; }
@@ -295,6 +320,7 @@ class BackgroundCost(LiveBase):
         for rate in RATES:
             if page_cdp:
                 page_cdp.send("Emulation.setCPUThrottlingRate", {"rate": rate})
+                nia.evaluate(f"window.__workerSlowdown = {rate}")  # the background worker started next is slowed the same way
             slowdown = self.slowdown(nia) if ENGINE == "chromium" else None
             print(f"cost: engine {ENGINE}, CPU slowdown {rate}x: a fixed loop takes {json.dumps(slowdown)}", flush=True)
             for size, (width, height) in (SIZES if ENGINE == "chromium" else {"mock": (0, 0)}).items():
