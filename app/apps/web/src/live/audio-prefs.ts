@@ -2,6 +2,7 @@
  * What a person chose for sound in a call (#1244), kept on this device only. Pure: no browser objects, so the rules are
  * tested without a browser. Nothing here is sent to anyone.
  */
+import { say, type Say } from './say.js';
 
 export const AUDIO_KEY = 'flux.live.audio';
 /** Microphone and a person's volume go to 200 %; everything you hear only lowers (0 to 100 %). */
@@ -120,7 +121,8 @@ export function screenLevel(prefs: AudioPrefs, userId: string, limit = 2): numbe
   return Math.min(limit, (prefs.masterVolume / 100) * (personSound(prefs, screenSoundKey(userId)).volume / 100));
 }
 
-export interface DeviceChoice { id: string; label: string }
+/** A device in a list: its own name, or (when the browser hides names) the words Flux made for it, said where the list is shown. */
+export interface DeviceChoice { id: string; label: string; say?: Say }
 
 /**
  * The device a remembered choice stands for in the current list. `null` asks for the browser's default; a remembered device that
@@ -135,9 +137,9 @@ export function resolveDevice(list: readonly DeviceChoice[], wanted: string | nu
 }
 
 /** One calm sentence when a remembered device is gone, with the device's own name when it is known. */
-export function missingDeviceNote(kind: 'microphone' | 'speakers', label: string | null): string {
-  if (kind === 'microphone') return `${label ? `“${label}”` : 'The microphone'} was disconnected. Flux uses the default microphone.`;
-  return `${label ? `“${label}”` : 'The speakers or headphones'} ${label ? 'was' : 'were'} disconnected. Sound plays through the default output.`;
+export function missingDeviceNote(kind: 'microphone' | 'speakers', label: string | null): Say {
+  if (kind === 'microphone') return label ? say('call.audio.micGoneNamed', { label }) : say('call.audio.micGone');
+  return label ? say('call.audio.speakersGoneNamed', { label }) : say('call.audio.speakersGone');
 }
 
 /** What a level reading shows: the capture's RMS (0 to 1) times the chosen volume, on a scale of -60 to -6 dB. */

@@ -55,6 +55,9 @@ RUN cc -std=c11 -O2 -Wall -Wextra -Werror -static /native/sandbox.c -o /native/f
 RUN apk add --no-cache linux-headers
 COPY apps/worker/native/sandbox.c /native/worker/sandbox.c
 RUN cc -std=gnu11 -Wall -Wextra -Werror -fPIC -shared -I/usr/local/include/node /native/worker/sandbox.c -o /native/worker/sandbox.node
+# The video converter's runner (C-96, #1761), from the same file: static and single-threaded, so the memory bound it sets before it becomes ffmpeg
+# catches no other thread (a Node launcher's V8 threads aborted under it), and Landlock lets the run execute only ffmpeg and its loader.
+RUN cc -std=gnu11 -O2 -Wall -Wextra -Werror -static -DFLUX_VIDEO_RUN /native/worker/sandbox.c -o /native/worker/video-run
 
 # The OCR language packs in the image (C-84, #1586): Tesseract's "fast" models of tesseract-ocr/tessdata_fast (Apache-2.0) at one commit, for
 # the ten languages most companies write in. Each is fetched by its one address and checked against its sha256: the manifest in
@@ -108,6 +111,7 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile
 # The file reader's sandbox, built in `native` (never here, beneath the build context: see there). COPY keeps its label.
 COPY --from=native /native/worker/sandbox.node apps/worker/native/sandbox.node
+COPY --from=native /native/worker/video-run apps/worker/native/video-run
 # OCR's language packs (C-84), where the worker reads them: built in `ocr-packs`, not from the checkout.
 COPY --from=ocr-packs /ocr-languages apps/worker/ocr-languages
 RUN pnpm build
@@ -354,6 +358,7 @@ COPY --from=build /app/apps/keyring/dist ./apps/keyring/dist
 COPY --from=build /app/apps/server/dist ./apps/server/dist
 COPY --from=build /app/apps/worker/dist ./apps/worker/dist
 COPY --from=build /app/apps/worker/native/sandbox.node ./apps/worker/native/sandbox.node
+COPY --from=build /app/apps/worker/native/video-run ./apps/worker/native/video-run
 COPY --from=ocr-packs /ocr-languages ./apps/worker/ocr-languages
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 COPY --from=build /app/packages/contracts/dist ./packages/contracts/dist

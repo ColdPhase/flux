@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useT, type T } from '../i18n';
 import '../app/settings.css';
 import { Button, Icon } from '../ui';
 import { Slider } from '../ui/Slider';
@@ -18,6 +19,7 @@ import './audio-settings.css';
  * 2026-12-08); Mute for me silences both.
  */
 function PersonSoundBody({ audio, userId, name, screen }: { audio: CallAudio; userId: string; name: string | null; screen: string | null }) {
+  const t = useT('call');
   const snap = useAudioSnapshot(audio);
   if (!snap) return null;
   const sound = personSound(snap.prefs, userId);
@@ -27,22 +29,22 @@ function PersonSoundBody({ audio, userId, name, screen }: { audio: CallAudio; us
     <div className="lv-person-sound">
       {name ? <p className="lv-person-sound__name">{name}</p> : null}
       {snap.support.outputVolume ? (
-        <Slider label="Volume" labelWidth={labelWidth} max={max} value={Math.min(sound.volume, max)}
+        <Slider label={t('call.sound.volume')} labelWidth={labelWidth} max={max} value={Math.min(sound.volume, max)}
           onChange={(value) => audio.setPerson(userId, { volume: value })} />
       ) : null}
       {snap.support.outputVolume && screen ? (
         <Slider label={screen} labelWidth={labelWidth} max={max} value={Math.min(personSound(snap.prefs, screenSoundKey(userId)).volume, max)}
           onChange={(value) => audio.setPerson(screenSoundKey(userId), { volume: value })} />
       ) : null}
-      <SwitchRow label="Mute for me" checked={sound.muted} onChange={(on) => audio.setPerson(userId, { muted: on })} />
-      <p className="lv-person-sound__note">Only you hear this change.</p>
+      <SwitchRow label={t('call.sound.mute')} checked={sound.muted} onChange={(on) => audio.setPerson(userId, { muted: on })} />
+      <p className="lv-person-sound__note">{t('call.sound.note')}</p>
     </div>
   );
 }
 
 /** The screen sound's slider, named as the stage names the screen ("Jonas’s screen"); none while they share no sound. */
-function screenLabel(live: LiveValue, person: MediaPerson): string | null {
-  return person.screenSound ? `${live.nameOf(person.userId).split(' ')[0]}’s screen` : null;
+function screenLabel(t: T, live: LiveValue, person: MediaPerson): string | null {
+  return person.screenSound ? t('call.screenOf', { name: live.nameOf(person.userId).split(' ')[0]! }) : null;
 }
 
 /**
@@ -50,6 +52,7 @@ function screenLabel(live: LiveValue, person: MediaPerson): string | null {
  * are shown as they were. A person muted for you shows the quiet mark in place of the microphone's.
  */
 export function FaceSound({ live, person, children }: { live: LiveValue; person: MediaPerson; children: ReactNode }) {
+  const t = useT('call');
   const audio = live.audio;
   const snap = useAudioSnapshot(audio);
   const [open, setOpen] = useState(false);
@@ -60,12 +63,12 @@ export function FaceSound({ live, person, children }: { live: LiveValue; person:
   return (
     <span className="lv-facesound">
       <button ref={button} type="button" className="lv-facesound__btn" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`Sound from ${name}${muted ? ', muted for you' : ''}`} data-tip={open ? undefined : `Sound from ${name}`} onClick={() => setOpen((value) => !value)}>
+        aria-label={t('call.sound.from', { name, muted: muted ? 'yes' : 'no' })} data-tip={open ? undefined : t('call.sound.fromShort', { name })} onClick={() => setOpen((value) => !value)}>
         {children}
         {muted ? <span className="lv-face__muted lv-face__quiet" aria-hidden="true"><Icon name="quiet" size={9} /></span> : null}
       </button>
-      <Popover open={open} onClose={() => setOpen(false)} anchorRef={button} align="start" label={`Sound from ${name}`} className="lv-pop--person">
-        <PersonSoundBody audio={audio} userId={person.userId} name={name} screen={screenLabel(live, person)} />
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={button} align="start" label={t('call.sound.fromShort', { name })} className="lv-pop--person">
+        <PersonSoundBody audio={audio} userId={person.userId} name={name} screen={screenLabel(t, live, person)} />
       </Popover>
     </span>
   );
@@ -73,6 +76,7 @@ export function FaceSound({ live, person, children }: { live: LiveValue; person:
 
 /** The same two rows under a person in ⋯ › Here now, behind a quiet Volume button, so every device reaches them. */
 export function PersonSound({ live, person }: { live: LiveValue; person: MediaPerson }) {
+  const t = useT('call');
   const audio = live.audio;
   const snap = useAudioSnapshot(audio);
   const [open, setOpen] = useState(false);
@@ -81,9 +85,9 @@ export function PersonSound({ live, person }: { live: LiveValue; person: MediaPe
   const name = live.fullName(person.userId);
   return (
     <>
-      <Button variant="quiet" icon={muted ? 'quiet' : 'hearing'} aria-expanded={open} aria-label={`Sound from ${name}${muted ? ', muted for you' : ''}`}
-        onClick={() => setOpen((value) => !value)}>{muted ? 'Muted' : 'Volume'}</Button>
-      {open ? <div className="lv-person__sound"><PersonSoundBody audio={audio} userId={person.userId} name={null} screen={screenLabel(live, person)} /></div> : null}
+      <Button variant="quiet" icon={muted ? 'quiet' : 'hearing'} aria-expanded={open} aria-label={t('call.sound.from', { name, muted: muted ? 'yes' : 'no' })}
+        onClick={() => setOpen((value) => !value)}>{muted ? t('call.sound.muted') : t('call.sound.volume')}</Button>
+      {open ? <div className="lv-person__sound"><PersonSoundBody audio={audio} userId={person.userId} name={null} screen={screenLabel(t, live, person)} /></div> : null}
     </>
   );
 }
