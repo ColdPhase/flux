@@ -1,4 +1,4 @@
-import { CHECKLIST_LIMITS, isLabelColour, isTaskPriority, LABEL_COLOURS, LABEL_LIMITS, TASK_PRIORITIES, WORK_LIMITS, WORK_STATUSES, type LabelColour, type ObjectRef, type PageQuery, type PrincipalRef, type TaskPlanIntent, type TaskPriority, type WorkObjectType, type WorkStatus } from '@flux/contracts';
+import { normalizeRepeat, type TaskRepeat, CHECKLIST_LIMITS, isLabelColour, isTaskPriority, LABEL_COLOURS, LABEL_LIMITS, TASK_PRIORITIES, WORK_LIMITS, WORK_STATUSES, type LabelColour, type ObjectRef, type PageQuery, type PrincipalRef, type TaskPlanIntent, type TaskPriority, type WorkObjectType, type WorkStatus } from '@flux/contracts';
 import { InvalidInputError, PreconditionRequiredError } from '../access/errors.js';
 import type { PageWindow } from './ports.js';
 
@@ -141,6 +141,14 @@ export function checklistText(value: unknown, label = 'text'): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text || text.length > CHECKLIST_LIMITS.text) throw new InvalidInputError(`${label} must be 1–${CHECKLIST_LIMITS.text} characters`);
   return text;
+}
+
+/** How a task repeats (#1698, C-94): `null` for never, else a rule of a day, week (with its weekdays) or month (with its day of the month) count of 1 to 99. */
+export function repeat(value: unknown): TaskRepeat | null {
+  if (value === null) return null;
+  const rule = normalizeRepeat(value);
+  if (!rule) throw new InvalidInputError('repeat must be null or { unit: "day" | "week" | "month", every: 1-99, weekdays: [1-7] for a week, monthDay: 1-31 for a month }', 'INVALID_REPEAT');
+  return rule;
 }
 
 /** A task's priority (#1693, C-89). */

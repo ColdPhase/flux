@@ -13,7 +13,7 @@ export const needsYouItemPath = (key: string) => `${NEEDS_YOU_PATH}/${encodeURIC
  * What kind of need an item is. `question` is a notification asking the person to respond, and an agent's open question with ready-made answers
  * (`question:<id>`, F-026 S14): it is read from the question itself, so it leaves the queue once it is answered anywhere.
  */
-export const NEEDS_YOU_KINDS = ['decision', 'question', 'blocked', 'mention', 'task'] as const;
+export const NEEDS_YOU_KINDS = ['decision', 'question', 'blocked', 'mention', 'task', 'reminder'] as const;
 export type NeedsYouKind = typeof NEEDS_YOU_KINDS[number];
 
 /** A task a "when it is done" snooze can wait for. */
@@ -151,6 +151,12 @@ export interface NeedsYouItem {
   tasks?: { workId: string; projectId: string; number: number; title: string }[] | null;
   /** Set for a call started in your space or an invitation to one (F-041): the call to Join. Listed only while someone is in it. */
   call?: { projectId: string; sessionId: string } | null;
+  /**
+   * Set for a `reminder` item (#1697, C-94): the person's own reminder on a task, "Reminder · Doing · overdue since Fri 4 Dec". Its key is the `note:<id>` of
+   * the notification the worker made when it came due. The task is read as it is now, so it says Done when it was finished meanwhile. Done puts the item
+   * away and never changes the task; **Remind me later** sets the reminder again three hours ahead.
+   */
+  reminder?: { workId: string; number: number; status: 'open' | 'in_progress' | 'blocked' | 'done'; dueOn: string | null } | null;
   /** The task "Not now: when #N is done" waits for; null when the item has none. */
   snoozeTask: NeedsYouTaskRef | null;
   /**
@@ -223,6 +229,8 @@ export interface NeedsYouAsideResponse {
 export type ResolveNeedsYouCommand =
   | { action: 'done' }
   | { action: 'decline' }
+  /** On a `reminder` item only (#1697): the reminder comes again {@link REMINDER_LATER_HOURS} hours ahead, and this item is put away. */
+  | { action: 'remind_later' }
   | { action: 'snooze'; until: string }
   | { action: 'snooze'; untilWorkId: string };
 

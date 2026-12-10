@@ -1,5 +1,5 @@
 import { redactedError } from '../encryption/redact.js';
-import { agentWords, decisionAppPath, DOC_COMMENT_EVENTS, docCommentAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName, WAITING_TASKS_URL } from '@flux/contracts';
+import { agentWords, TASK_REMINDER_DUE_EVENT, decisionAppPath, DOC_COMMENT_EVENTS, docCommentAppPath, GIVEN_TASKS_URL, messagePreview, removedName, viaName, WAITING_TASKS_URL } from '@flux/contracts';
 import { randomUUID } from 'node:crypto';
 import type { NotificationReason } from '@flux/contracts';
 import type { JobRetryPolicy } from '../push/config.js';
@@ -96,7 +96,7 @@ export const waitingTasksTitle = (giver: string, count: number) => `${giver} is 
 export const SEALED_NOTIFICATION_PHRASES: Readonly<Record<Exclude<NotificationReason, 'security'>, string>> = {
   mention: 'mentioned you', question: 'asked you', reply: 'replied', dm: 'sent you a message', assigned: 'assigned you a task',
   review: 'asked for your review', invitation: 'invited you to a call', approval: 'is waiting for your OK', call: 'started a call',
-  message: 'wrote',
+  message: 'wrote', reminder: 'set a reminder',
 };
 export function sealedNotificationTitle(reason: NotificationReason, who: string, workspaceName: string): string {
   return hiddenNotificationTitle(reason, who, workspaceName);
@@ -110,6 +110,9 @@ export function hiddenNotificationTitle(reason: NotificationReason, who: string,
   const phrase = SEALED_NOTIFICATION_PHRASES[reason as Exclude<NotificationReason, 'security'>];
   return `${who} ${phrase}${where ? ` in ${where}` : ''}`;
 }
+
+/** What a task's state is called in a reminder's push: the board's own words. */
+const REMINDER_STATUS_WORDS: Readonly<Record<string, string>> = { open: 'To do', in_progress: 'Doing', blocked: 'Blocked', done: 'Done' };
 
 /** The event a run's (or a local client's) first change that waits for its owner records, to the owner alone (#1186). */
 export const WAITING_CHANGE_EVENT = 'project.change_waiting.v1';
@@ -368,6 +371,22 @@ export async function candidatesFor(event: GeneratorEvent, facts: NotificationFa
         // An agent produced the item, whoever the event's actor is on its behalf.
         aiOrigin: item.by.kind === 'agent', who: by, where: item.projectName,
       }));
+    }
+    case TASK_REMINDER_DUE_EVENT: {
+      // A person's own reminder on a task came due (#1697, C-94): to that person alone, recorded by the worker with them as the actor and the only
+      // recipient, only while they still read the task. It is never grouped with anyone else's notices. The Inbox says the task's state as it is when
+      // it is read; the push says it as it was now.
+      const userId = humanId(event.actorId);
+      const workId = id(event.data.workId);
+      if (!userId || !workId || !audience.has(userId)) return [];
+      const work = await facts.work(workId);
+      if (!work || work.projectId !== event.objectId) return [];
+      const me = (await facts.names([userId])).get(userId) ?? 'Someone';
+      return [{
+        userId, reason: 'reminder', source: { type: 'project', id: work.projectId },
+        title: excerpt(`Reminder · #${work.number} ${work.title}`, 200), body: `${REMINDER_STATUS_WORDS[work.status] ?? 'To do'} · ${work.projectName}`,
+        url: `/projects/${work.projectId}/tasks?open=work:${work.id}`, who: me, where: work.projectName,
+      }];
     }
     case WAITING_CHANGE_EVENT: {
       // An agent waiting for its owner's OK (F-036 item 10, #1186): once per run or local client that starts waiting, to the owner alone,

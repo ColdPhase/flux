@@ -7,7 +7,10 @@ import { referencedTaskIds } from './task-targets.js';
 import { taskUseRows } from './task-use.js';
 import { taskGraphRows } from './task-graph.js';
 import { taskLabelRows } from './task-labels.js';
+import { taskReminderRows } from './task-reminders.js';
 import { readChecklist, type StoredChecklistItem } from '../checklist.js';
+import { readRepeat } from '../repeat.js';
+import { dayInZone, nextRepeatDay, sameRepeat, type TaskRepeat } from '@flux/contracts';
 import { agentTaskRows } from './agent-tasks.js';
 import { openField, openRows, openRow, sealFor, sealOf, sealRow, sealsOf, type FieldSeal } from '../sealing.js';
 
@@ -60,7 +63,7 @@ export function toWorkRecord(row: WorkRow) {
     waitingOn: row.waitingForDecisionId ? { kind: 'decision' as const, id: row.waitingForDecisionId }
       : row.waitingForWorkId ? { kind: 'task' as const, id: row.waitingForWorkId } : null,
     dropped: row.dropped, cameOfIt: row.cameOfIt,
-    dueOn: row.dueOn,
+    dueOn: row.dueOn, repeat: readRepeat(row.repeat), repeatsFrom: row.repeatsFrom,
     creationOrigin: row.creationOrigin, creationBaselineVersion: row.creationBaselineVersion, firstPersistedUseAt: row.firstPersistedUseAt,
     creationRevertedAt: row.creationRevertedAt, creationReversionNoticeId: row.creationReversionNoticeId,
     creationRevertedBy: row.creationRevertedByKind && row.creationRevertedById ? { kind: row.creationRevertedByKind, id: row.creationRevertedById } : null,
@@ -158,6 +161,7 @@ async function recordTaskActivity(db: DbExecutor, before: ReturnType<typeof toWo
   // That it changed, never the text: a description is long, and an encrypted space stores nothing more than before (C-81).
   if (before.outcome !== after.outcome) entries.push({ kind: 'description', detail: {} });
   if (before.priority !== after.priority) entries.push({ kind: 'priority', detail: { from: before.priority, to: after.priority } });
+  if (!sameRepeat(before.repeat, after.repeat)) entries.push({ kind: 'repeat', detail: { from: before.repeat, to: after.repeat } });
   entries.push(...checklistEntries(before.checklist, after.checklist));
   await writeActivity(db, after, entries, by, via, undoes);
 }
@@ -242,6 +246,7 @@ function toActivityRecord(row: ActivityRow, position: string) {
     case 'title': return { ...common, kind: 'title' as const, from: detail.from as string, to: detail.to as string };
     case 'description': return { ...common, kind: 'description' as const };
     case 'priority': return { ...common, kind: 'priority' as const, from: detail.from as WorkRow['priority'], to: detail.to as WorkRow['priority'] };
+    case 'repeat': return { ...common, kind: 'repeat' as const, from: readRepeat(detail.from), to: readRepeat(detail.to) };
     case 'labels': { const labels = row.detail as { added?: LabelEntry[]; removed?: LabelEntry[] };
       return { ...common, kind: 'labels' as const, added: labels.added ?? [], removed: labels.removed ?? [] }; }
     case 'checklist': { const item = row.detail as { change: 'added' | 'ticked' | 'unticked' | 'changed' | 'removed'; itemId: string; text: string; from?: string };
@@ -353,6 +358,9 @@ export function workRows(db: DbExecutor) {
   return {
     ...taskGraphRows(db),
     ...taskLabelRows(db),
+    reminderAt: (userId: string, workId: string) => taskReminderRows(db).find(userId, workId),
+    putReminder: (scope: { workspaceId: string; projectId: string }, userId: string, workId: string, at: Date) => taskReminderRows(db).put(scope, userId, workId, at),
+    removeReminder: (userId: string, workId: string) => taskReminderRows(db).remove(userId, workId),
     taskUseTargets: (refs: readonly { type: string; id: string }[]) => referencedTaskIds(db, refs),
     prepareTaskUse: taskUseRows(db).prepare,
     lockPreparedTaskUse: taskUseRows(db).lockPrepared,
@@ -516,16 +524,18 @@ export function workRows(db: DbExecutor) {
       const rows = await openedWorks(db, await db.select(workColumns).from(w).where(inArray(w.id, unique)));
       return new Map(rows.map((row) => [row.id, toWorkRecord(row)]));
     },
-    async insertWork(work: { id: string; workspaceId: string; projectId: string; title: string; outcome: string; status: WorkRow['status']; blocker: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dueOn?: string | null; owners: readonly Actor[]; createdBy: Actor; checklist?: StoredChecklistItem[]; priority?: WorkRow['priority']; clientCommandId?: string; requestFingerprint?: string }) {
+    async insertWork(work: { id: string; workspaceId: string; projectId: string; title: string; outcome: string; status: WorkRow['status']; blocker: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dueOn?: string | null; owners: readonly Actor[]; createdBy: Actor; checklist?: StoredChecklistItem[]; priority?: WorkRow['priority']; repeat?: TaskRepeat | null; repeatsFrom?: string | null; clientCommandId?: string; requestFingerprint?: string },
+      options: { startAgents?: boolean } = {}) {
       const [row] = await db.insert(w).values(await sealFor(db, 'project_work_items', work.workspaceId, {
         id: work.id, workspaceId: work.workspaceId, projectId: work.projectId, title: work.title, outcome: work.outcome,
         status: work.status, blocker: work.blocker, waitingForUserId: work.waitingFor?.id ?? null,
         waitingForDecisionId: work.waitingOn?.kind === 'decision' ? work.waitingOn.id : null, waitingForWorkId: work.waitingOn?.kind === 'task' ? work.waitingOn.id : null, dueOn: work.dueOn ?? null, createdByKind: work.createdBy.kind, createdById: work.createdBy.id,
-        criteria: work.checklist ?? [], priority: work.priority ?? 'normal', clientCommandId: work.clientCommandId ?? null, requestFingerprint: work.requestFingerprint ?? null,
+        criteria: work.checklist ?? [], priority: work.priority ?? 'normal', repeat: work.repeat ?? null, repeatsFrom: work.repeatsFrom ?? null, clientCommandId: work.clientCommandId ?? null, requestFingerprint: work.requestFingerprint ?? null,
       })).returning();
       await writeOwners(db, work, [], work.owners);
       // A task made for an agent is the server's to act on (#856): each agent among its owners takes it (#1669).
-      for (const owner of work.owners) await agentTaskRows(db).noteAssigned(work.id, owner, work.createdBy);
+      // The next task of a repeating one does not start its agent owners at once, whatever its due day (C-94).
+      if (options.startAgents !== false) for (const owner of work.owners) await agentTaskRows(db).noteAssigned(work.id, owner, work.createdBy);
       return toWorkRecord(await openedWork(db, { ...row!, owners: [...work.owners] }));
     },
     /** The durable native-command lock, then the earlier receipt of this exact actor, project, operation and command. */
@@ -725,7 +735,7 @@ export function workRows(db: DbExecutor) {
         .where(and(eq(m.projectId, projectId), inArray(m.id, [...messageIds]), eq(m.authorId, userId), isNull(m.authorAgentId), isNull(m.removedAt))).limit(1);
       return found.length > 0;
     },
-    async updateWork(id: string, changes: { title?: string; outcome?: string; status?: WorkRow['status']; blocker?: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dropped?: boolean; cameOfIt?: string | null; dueOn?: string | null; owners?: readonly Actor[]; checklist?: StoredChecklistItem[]; priority?: WorkRow['priority'] },
+    async updateWork(id: string, changes: { title?: string; outcome?: string; status?: WorkRow['status']; blocker?: string | null; waitingFor?: Actor | null; waitingOn?: { kind: 'decision' | 'task'; id: string } | null; dropped?: boolean; cameOfIt?: string | null; dueOn?: string | null; repeat?: TaskRepeat | null; owners?: readonly Actor[]; checklist?: StoredChecklistItem[]; priority?: WorkRow['priority'] },
       by: Actor, via?: ActivityVia, options: { undoes?: boolean } = {}) {
       // Every path that changes a task ends here, so this is the one place its activity (#488) is kept: the row as it was,
       // then the change, then one entry per field that really differs, all in the caller's transaction. The caller holds the row.
@@ -754,6 +764,7 @@ export function workRows(db: DbExecutor) {
         ...(changes.status !== undefined && changes.status !== 'done' ? { dropped: false, cameOfIt: null } : changes.dropped !== undefined ? { dropped: changes.dropped } : {}),
         ...(changes.dueOn !== undefined ? { dueOn: changes.dueOn } : {}),
         ...(changes.priority !== undefined ? { priority: changes.priority } : {}),
+        ...(changes.repeat !== undefined ? { repeat: changes.repeat } : {}),
         version: sql`${w.version} + 1`, updatedAt: new Date(),
       }).where(eq(w.id, id)).returning();
       // The owners are written with the task's version above, so a change of them alone is a versioned change of the task (#1669).
@@ -773,6 +784,57 @@ export function workRows(db: DbExecutor) {
       if (previous && previous.status === 'blocked' && (via === 'wait_resolved' || (by.kind === 'human' && next.status === 'in_progress')))
         for (const owner of owners) if (owner.kind === 'agent' && !added.some((one) => actorKey(one) === actorKey(owner))) await agentTaskRows(db).noteAssigned(id, owner, by);
       return next;
+    },
+    /**
+     * The day it is for the one who acts (#1698): on the clocks of their time zone (a person's own, an agent's its owner's), UTC until one is known.
+     * The next occurrence of a repeating task is never before it.
+     */
+    async actorDay(by: Actor, now: Date): Promise<string> {
+      const [row] = by.kind === 'human'
+        ? await db.select({ zone: schema.authUsers.timeZone }).from(schema.authUsers).where(eq(schema.authUsers.id, by.id))
+        : await db.select({ zone: schema.authUsers.timeZone }).from(schema.agents).innerJoin(schema.authUsers, eq(schema.authUsers.id, schema.agents.ownerUserId)).where(eq(schema.agents.id, by.id));
+      try { return dayInZone(now, row?.zone ?? 'UTC'); } catch { return dayInZone(now, 'UTC'); }
+    },
+    /**
+     * Done made the next task of a repeating one (#1698, C-94), in the caller's transaction while it holds the finished task: the same title, description,
+     * owners, labels, priority and rule, the checklist unticked, due on the rule's next day after both its due day and `today`, in To do, and nothing
+     * else (no subtasks, links, parent or prerequisites). One next task for each task: a task that has one makes no other. Returns its id, or null.
+     */
+    async repeatNext(done: ReturnType<typeof toWorkRecord>, today: string): Promise<string | null> {
+      if (!done.repeat || !done.dueOn) return null;
+      const [taken] = await db.select({ id: w.id }).from(w).where(eq(w.repeatsFrom, done.id));
+      if (taken) return null;
+      const self = workRows(db);
+      const next = await self.insertWork({ id: randomUUID(), workspaceId: done.workspaceId, projectId: done.projectId, title: done.title, outcome: done.outcome, status: 'open',
+        blocker: null, dueOn: nextRepeatDay(done.repeat, done.dueOn, today), owners: done.owners, createdBy: done.createdBy, priority: done.priority, repeat: done.repeat, repeatsFrom: done.id,
+        checklist: done.checklist.map((item) => ({ id: randomUUID(), text: item.text, done: false, doneBy: null, doneAt: null })) }, { startAgents: false });
+      const labels = await db.select({ id: schema.projectWorkLabels.labelId }).from(schema.projectWorkLabels).where(eq(schema.projectWorkLabels.workId, done.id)).orderBy(asc(schema.projectWorkLabels.position));
+      if (labels.length) await self.attachTaskLabels({ workspaceId: done.workspaceId, projectId: done.projectId }, next.id, labels.map((label) => label.id));
+      await self.recordCreationBaseline(next);
+      return next.id;
+    },
+    /** The next task a finished repeating task made, if it has one. */
+    async repeatSuccessor(doneId: string): Promise<string | null> {
+      const [row] = await db.select({ id: w.id }).from(w).where(eq(w.repeatsFrom, doneId));
+      return row?.id ?? null;
+    },
+    /**
+     * A finished repeating task that is opened again (an Undo of its Done, or a person moving it back) takes back the next task it made, so the
+     * two are not both open: while nobody has touched that one (still in To do, never changed, no message, nothing refers to it). A touched one stays,
+     * and the task finished again makes no second one. Returns whether it was removed.
+     */
+    async repeatRetire(doneId: string): Promise<boolean> {
+      const removed = await db.execute(sql`DELETE FROM project_work_items n WHERE n.repeats_from = ${doneId} AND n.status = 'open' AND n.updated_at = n.created_at
+        AND n.creation_reverted_at IS NULL AND n.first_persisted_use_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM project_task_discussions d WHERE d.work_id = n.id)
+        AND NOT EXISTS (SELECT 1 FROM project_object_links l WHERE l.from_id = n.id OR l.to_id = n.id)
+        AND NOT EXISTS (SELECT 1 FROM live_sessions s WHERE s.work_id = n.id)
+        AND NOT EXISTS (SELECT 1 FROM assistant_proposals p WHERE p.finishes_work_id = n.id)
+        AND NOT EXISTS (SELECT 1 FROM proactive_comparison_proposals c WHERE c.used_work_id = n.id)
+        AND NOT EXISTS (SELECT 1 FROM project_task_plan_intents i WHERE i.task_id = n.id)
+        AND NOT EXISTS (SELECT 1 FROM task_creation_undo_receipts r WHERE r.work_id = n.id)
+        RETURNING n.id`);
+      return removed.rows.length > 0;
     },
     /** A task's activity (#488), newest first, by (time, id) so a page boundary never repeats or skips an entry. */
     async listTaskActivity(workId: string, window: { limit: number; before: { position: string; id: string } | null }) {

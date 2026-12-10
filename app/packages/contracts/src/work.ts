@@ -2,6 +2,7 @@ import type { PrincipalRef, VersionPrecondition } from './access.js';
 import type { AgentProjectOwner, SendMessageCommand } from './conversation.js';
 import type { GithubTaskRule } from './github.js';
 import type { ChecklistItem, TaskLabel, TaskPriority } from './task-fields.js';
+import type { TaskRepeat } from './task-repeat.js';
 
 /**
  * Work items and decisions of a project (issue #101, foundation 8.5/8.6).
@@ -285,6 +286,8 @@ export interface WorkItem extends ProjectObject {
    * null for none. Years 1970-9999.
    */
   dueOn: string | null;
+  /** How the task repeats (#1698, C-94); null for a task that does not. A repeating task has a due day. Done makes the next one. */
+  repeat: TaskRepeat | null;
   /**
    * Everyone who is to do it (#1669, C-76): people of the space and their own agents, in the order they were added; empty for "No owner".
    * Every owner has the same rights and gets the same things: the task is in each one's My tasks, each gets its notices, and each can
@@ -339,6 +342,8 @@ export interface CreateWorkCommand {
   waitingOn?: { kind: 'decision' | 'task'; id: string } | null;
   /** The calendar day it is due (#488), `YYYY-MM-DD`; omitted or null for none. */
   dueOn?: string | null;
+  /** How it repeats (#1698); omitted or null: never. A repeat without a due day makes today (the maker's) the due day. */
+  repeat?: TaskRepeat | null;
   /** Messages or material versions the work comes from. They are linked, never moved or copied. */
   sources?: LinkableRef[];
   /** Other objects of the project to connect (decisions, messages). */
@@ -449,6 +454,11 @@ export interface UpdateWorkCommand extends VersionPrecondition {
   /** The calendar day it is due (#488), `YYYY-MM-DD`; `null` clears it. Changing only the due date is an ordinary versioned change. */
   dueOn?: string | null;
   /**
+   * How the task repeats (#1698, C-94); `null` makes it never repeat. A repeat on a task without a due day gives it today's (the one who changes it, in their
+   * time zone); clearing the due day clears the repeat. An ordinary versioned change, in the history as `repeat`.
+   */
+  repeat?: TaskRepeat | null;
+  /**
    * The task of this space this one is part of (C-81); `null` makes it a task of its own. A task is never part of itself, of its own
    * subtask, of another space's task or of a task that is itself a subtask (one level), and a task with subtasks cannot become a subtask.
    */
@@ -476,7 +486,7 @@ export interface UpdateWorkCommand extends VersionPrecondition {
  * What a task's activity keeps (#488): one entry per changed field; a change of owners is one `owner` entry naming each person added and
  * removed (#1669). Creation is not an entry; readers derive it from `createdBy`/`createdAt`.
  */
-export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title' | 'description' | 'priority' | 'labels' | 'checklist' | 'parent' | 'subtask';
+export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title' | 'description' | 'priority' | 'repeat' | 'labels' | 'checklist' | 'parent' | 'subtask';
 
 /** A task a history line names (C-89 (6)): its id, with the number and title it has now. */
 export interface TaskActivityTask { id: string; number: number; title: string }
@@ -510,6 +520,8 @@ export interface TaskActivityEntry {
   /** `kind: 'description'` carries no text: it says that the description changed and by whom (C-81). */
   /** `kind: 'priority'` (#1693). */
   priority?: { from: TaskPriority; to: TaskPriority };
+  /** `kind: 'repeat'` (#1698): the rule before and after; null for never. */
+  repeat?: { from: TaskRepeat | null; to: TaskRepeat | null };
   /** `kind: 'labels'` (#1694): which labels one change added and which it took off, as they were named then. */
   labels?: { added: TaskLabel[]; removed: TaskLabel[] };
   /**
