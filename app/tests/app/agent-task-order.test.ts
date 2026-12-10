@@ -122,16 +122,18 @@ describe('an agent puts a task in its column and lists tasks like the toolbar (C
     assert.deepEqual(await column(), ['W one', 'W two'], 'the owner\'s Approve puts it, as a drag does');
     assert.equal(await version(two.id), two.version, 'and it is still the same version');
 
-    // Another space of the same company is not this agent's place: its task is "not found", its order and its list stay unread.
-    const elsewhere = await createProject(ada, ws.id, 'Agent order elsewhere', 'restricted');
-    const away = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${elsewhere.id}/work`, { body: { title: 'E away' } }), 201) as WorkItem;
+    // A space of someone else, one Ada is not in, is nothing of her agent's: its task is "not found", it is no place, and its list (filtered or not) is refused.
+    const hidden = await createProject(kai, (await workspace(kai, 'Agent order apart')).id, 'Agent order apart project', 'restricted');
+    const away = expectStatus(await kai.browser.request('POST', `/api/v1/projects/${hidden.id}/work`, { body: { title: 'E away' } }), 201) as WorkItem;
     assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: away.id, edge: 'top' })).code, 'OBJECT_NOT_FOUND');
     const own = await make(ada, 'W mine');
     assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: own.id, before: away.id })).code, 'TASK_ORDER_TARGET_MOVED', 'a task of another space is no place');
-    for (const args of [{ projectId: elsewhere.id }, { projectId: elsewhere.id, owners: [kai.id] }, { projectId: elsewhere.id, labels: ['Hardware'], mine: true }]) {
+    const refusedPlace = await adas.tool('flux_place_task', { projectId: hidden.id, clientCommandId: randomUUID(), workId: away.id, edge: 'top' });
+    assert.equal((refusedPlace?.result as { isError?: boolean } | undefined)?.isError ?? !!refusedPlace?.error, true, 'nor can it be named through its own space');
+    for (const args of [{ projectId: hidden.id }, { projectId: hidden.id, owners: [kai.id] }, { projectId: hidden.id, labels: ['Hardware'], mine: true, due: ['week'] }]) {
       const refused = await adas.tool('flux_list_work', args);
-      assert.equal((refused?.result as { isError?: boolean } | undefined)?.isError ?? !!refused?.error, true, `${JSON.stringify(args)} reads nothing of a space the connection is not bound to`);
-      assert.ok(!JSON.stringify(refused).includes('E away'));
+      assert.equal((refused?.result as { isError?: boolean } | undefined)?.isError ?? !!refused?.error, true, `${JSON.stringify(args)} reads nothing of a space its owner is not in`);
+      assert.ok(!JSON.stringify(refused).includes('E away') && !JSON.stringify(refused).includes(kai.id));
     }
   });
 
