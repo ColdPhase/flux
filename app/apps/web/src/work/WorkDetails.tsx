@@ -539,7 +539,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
                 {waitedOnMe ? <Button variant="secondary" size="sm" className="wd-blocker__resolve" disabled={busy} onClick={() => void waitingDone()}>{t('taskpanel.action.done')}</Button>
                   : <Button variant="quiet" size="sm" className="wd-blocker__resolve" disabled={busy} onClick={() => {
                     // The button goes with the blocker: focus goes to Status, which says what changed and where Z puts it back (F-026 §4).
-                    void setState('in_progress').then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('#details .wd-state[aria-label="Status"]')?.focus({ preventScroll: true })));
+                    void setState('in_progress').then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('#details [data-field="status"] .wd-state')?.focus({ preventScroll: true })));
                   }}>{t('taskpanel.action.unblock')}</Button>}
               </div> : null}
             </div>
@@ -561,7 +561,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
         <dl className="wd-rows">
           <div className="wd-row">
             <dt>{t(TASK_ROWS.status)}</dt>
-            <dd>{writable ? <StatusControl status={item.status} dropped={item.dropped} disabled={busy} onChoose={(status) => void setState(status)} /> : <span className="wd-value"><StatusGlyph status={item.status} size={16} /><span>{reverted ? t('taskpanel.status.undoneHistory') : statusPhrase(item)}</span></span>}</dd>
+            <dd data-field="status">{writable ? <StatusControl status={item.status} dropped={item.dropped} disabled={busy} onChoose={(status) => void setState(status)} /> : <span className="wd-value"><StatusGlyph status={item.status} size={16} /><span>{reverted ? t('taskpanel.status.undoneHistory') : statusPhrase(item)}</span></span>}</dd>
           </div>
           <div className="wd-row">
             <dt id={`${item.id}-owners`}>{t(TASK_ROWS.owners)}</dt>
