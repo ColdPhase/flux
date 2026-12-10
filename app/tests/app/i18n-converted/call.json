@@ -1,17 +1,17 @@
 {
   "converted": [
-    "live/CallView.tsx",
-    "live/CallPreview.tsx",
-    "live/CameraPanel.tsx",
     "live/AudioSettings.tsx",
-    "live/call-audio.ts",
+    "live/CallPreview.tsx",
+    "live/CallView.tsx",
+    "live/CameraPanel.tsx",
     "live/DeviceButton.tsx",
-    "live/camera.ts",
     "live/ParticipantVolume.tsx",
-    "live/callLines.tsx",
-    "live/background.ts",
     "live/audio-prefs.ts",
+    "live/background.ts",
+    "live/call-audio.ts",
+    "live/callLines.tsx",
     "live/camera-prefs.ts",
+    "live/camera.ts",
     "live/say.ts"
   ]
 }
