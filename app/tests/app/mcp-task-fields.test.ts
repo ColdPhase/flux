@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { projectWorkDetailPath, projectWorkViewPath, taskActivityPath, type TaskActivityPage, type WorkItem } from '@flux/contracts';
+import { projectLabelsPath, projectWorkDetailPath, projectWorkViewPath, taskActivityPath, type SpaceLabels, type TaskActivityPage, type WorkItem } from '@flux/contracts';
 import { pool } from './support/db.js';
 import { expect, toolValue } from './support/mcp.js';
-import { actionScene, toolFailure } from './support/mcp-actions.js';
+import { actionScene, approveWaiting, toolFailure, waits } from './support/mcp-actions.js';
 
 // Agents read, add and tick the items of a task's checklist, set its priority and its labels, and make labels (C-89, #1692, #1693, #1694,
 // F-036): the tick names the agent as the one who ticked it, with its owner as everyone reads an agent, and writes no message in the
@@ -100,4 +100,28 @@ test('an agent makes a task with a checklist, a priority and labels by name; flu
   // The labels and the priority filter the space's tasks, as a person's filter does.
   const rows = expect(await f.owner.request('GET', `${projectWorkViewPath(f.projectId)}?purpose=tasks&kinds=work&labelId=${made.labelId}&priority=low`), 200) as unknown as { items: { id: string }[] };
   assert.deepEqual(rows.items.map((item) => item.id), [task.id]);
+});
+
+test('under Ask me first an agent\'s tick, new item and new label wait for its owner\'s OK; Approve makes each as the agent', async () => {
+  const f = await actionScene(pool);
+  await pool.query(`UPDATE agent_connections SET may_do = 'ask' WHERE id = $1`, [f.connectionId]);
+  const task = await make(f, { title: 'Wait for the owner', checklist: ['Rinse the probes'] });
+  const item = task.checklist[0]!;
+  const labels = async () => (expect(await f.owner.request('GET', projectLabelsPath(f.projectId)), 200) as unknown as SpaceLabels).labels;
+
+  assert.ok(waits(await f.tool('flux_tick_checklist_item', { ...envelope(f), workId: task.id, itemId: item.id })), 'the tick waits');
+  assert.equal((await get(f, task.id)).checklist[0]!.done, false, 'nothing is ticked while it waits');
+  await approveWaiting(pool, f.owner, f.connectionId, 'work.checklist.tick');
+  const ticked = (await get(f, task.id)).checklist[0]!;
+  assert.deepEqual([ticked.done, ticked.doneBy?.kind], [true, 'agent'], 'Approve ticks it as the agent');
+
+  assert.ok(waits(await f.tool('flux_add_checklist_item', { ...envelope(f), workId: task.id, text: 'Store the probes dry' })), 'the new item waits');
+  assert.equal((await get(f, task.id)).checklist.length, 1);
+  await approveWaiting(pool, f.owner, f.connectionId, 'work.checklist.add');
+  assert.deepEqual((await get(f, task.id)).checklist.map((entry) => [entry.text, entry.done]), [['Rinse the probes', true], ['Store the probes dry', false]]);
+
+  assert.ok(waits(await f.tool('flux_create_label', { ...envelope(f), name: 'Hardware', colour: 'teal' })), 'the new label waits');
+  assert.equal((await labels()).length, 0, 'no label while it waits');
+  await approveWaiting(pool, f.owner, f.connectionId, 'label.create');
+  assert.deepEqual((await labels()).map((label) => [label.name, label.colour]), [['Hardware', 'teal']]);
 });
