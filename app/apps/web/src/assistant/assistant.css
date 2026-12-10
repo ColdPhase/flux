@@ -131,6 +131,10 @@
 .assistant-ask { position: relative; }
 
 /* The answer to `/ai` (#842, mockup AiPrivate): a card only its asker sees, in the place they asked, with Dismiss and Show everyone. */
+/* Its list is styled here, where it is drawn: `.project-convo__message-list` comes with the space conversation's lazy chunk, and in a
+   direct-message thread its arrival took the list's default 40px indent away under a pointer on Show everyone (the card widened, its text
+   rewrapped and the button rose 21px). */
+.assistant-private-list { list-style: none; padding: 0; margin: 0; }
 .assistant-private, .assistant-writing { list-style: none; margin: 14px 0 0; padding: 14px 16px; border-radius: var(--r-lg); background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); max-width: min(640px, 100%); overflow-wrap: anywhere; }
 .assistant-private:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .assistant-private__who { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-md); }

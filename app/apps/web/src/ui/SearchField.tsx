@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { forwardRef, useRef, type InputHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { IconButton } from './Button';
 import { Icon } from './Icon';
@@ -39,6 +40,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     event.preventDefault();
     own.current?.focus();
   };
+  const t = useT('ui');
   // The clear goes with the text, so a keyboard or screen-reader activation (where the × itself holds the focus) hands the focus to the field
   // instead of dropping it to the page. A tap never gives it a focus (mousedown is cancelled below), so a keyboard that was down stays down.
   const clear = (event: MouseEvent<HTMLButtonElement>) => {
@@ -51,7 +53,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
       <input enterKeyHint="search" {...input} ref={setRefs} className={inputClassName} type="search" value={value} onChange={(event) => onValue(event.target.value)} />
       {children}
       {/* Not drawn on the computer or the tablet (their fields keep the browser's cross). mousedown never takes the focus off the field. */}
-      {value ? <IconButton icon="x" label="Clear search" size={16} className="ui-search__clear" data-tip={undefined} onMouseDown={(event) => event.preventDefault()} onClick={clear} /> : null}
+      {value ? <IconButton icon="x" label={t('ui.search.clear')} size={16} className="ui-search__clear" data-tip={undefined} onMouseDown={(event) => event.preventDefault()} onClick={clear} /> : null}
     </div>
   );
 });

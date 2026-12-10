@@ -8,6 +8,7 @@ import { MEDIA, useMediaQuery } from './motion';
 import { Overlay } from './Overlay';
 import { usePop } from './pop';
 import './select.css';
+import { useT } from '../i18n';
 import { useBackLayer } from './backLayer';
 
 // The one select of the application (#695, Prostota "menus"): a button that shows the chosen option and opens its
@@ -99,6 +100,7 @@ export interface SelectProps extends Omit<ComponentProps<'button'>, 'onChange' |
 const NAVIGATION = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']);
 
 export function Select({ value, onChange, children, placeholder, name, required, disabled, className, ref, ...rest }: SelectProps) {
+  const t = useT('ui');
   const choices = collect(children, null, []);
   const current = String(value);
   const selected = choices.findIndex((choice) => choice.value === current);
@@ -357,7 +359,7 @@ export function Select({ value, onChange, children, placeholder, name, required,
           onChange={() => undefined} onInvalid={() => button.current?.focus()} />
       ) : null}
       {sheet ? (
-        <Overlay open={open} onClose={() => close()} placement="bottom" label={title || 'Choose'} className="ui-select-sheet" initialFocus={list}>
+        <Overlay open={open} onClose={() => close()} placement="bottom" label={title || t('ui.select.choose')} className="ui-select-sheet" initialFocus={list}>
           <div className="ui-select-sheet__body" {...contain}>
             <span className="ui-select-sheet__grab" aria-hidden="true" />
             {title ? <h2 className="ui-select-sheet__title" aria-hidden="true">{title}</h2> : null}

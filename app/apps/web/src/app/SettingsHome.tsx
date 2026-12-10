@@ -29,14 +29,14 @@ import { SwitchRow } from '../ui/SwitchRow';
 // A tablet lists Shortcuts too: a keyboard can be attached to it (README §7 Settings). The phone has no keyboard to attach.
 
 /** Each section's label is a message key (docs/development/i18n.md): the list is module-level, so it is translated where it is drawn. */
-const SECTIONS: { to: string; label: string; match: RegExp }[] = [
-  { to: '/settings/account', label: 'shell.settings.account', match: /^\/settings\/account$/ },
-  { to: '/settings', label: 'shell.settings.appearance', match: /^\/settings(\/appearance)?$/ },
-  { to: '/settings/notifications', label: 'shell.settings.notifications', match: /^\/settings\/notifications/ },
-  { to: '/settings/agents', label: 'shell.settings.ai', match: /^\/settings\/(agents|assistant|background-compute|ai-connections)/ },
+const SECTIONS: { to: string; words: string; match: RegExp }[] = [
+  { to: '/settings/account', words: 'shell.settings.account', match: /^\/settings\/account$/ },
+  { to: '/settings', words: 'shell.settings.appearance', match: /^\/settings(\/appearance)?$/ },
+  { to: '/settings/notifications', words: 'shell.settings.notifications', match: /^\/settings\/notifications/ },
+  { to: '/settings/agents', words: 'shell.settings.ai', match: /^\/settings\/(agents|assistant|background-compute|ai-connections)/ },
   // The company's name and people have one stable place (F-037, #763 PE-1): read-only for members and guests.
-  { to: '/settings/company', label: 'shell.settings.company', match: /^\/settings\/company/ },
-  { to: '/settings/shortcuts', label: 'shell.settings.shortcuts', match: /^\/settings\/shortcuts$/ },
+  { to: '/settings/company', words: 'shell.settings.company', match: /^\/settings\/company/ },
+  { to: '/settings/shortcuts', words: 'shell.settings.shortcuts', match: /^\/settings\/shortcuts$/ },
 ];
 
 /** A guest has no agents and no AI (F-036 AG-2), so Settings shows them no AI section. */
@@ -65,7 +65,7 @@ export function SettingsLayout() {
         <nav className="sset__nav" aria-label={t('shell.settings.sections')}>
           {offered.map((section) => (
             <Link key={section.to} to={section.to} className="sset__link" aria-current={section.match.test(pathname) ? 'page' : undefined}>
-              {t(section.label)}
+              {t(section.words)}
             </Link>
           ))}
         </nav>
@@ -101,14 +101,15 @@ function PageHead({ title, lead }: { title: string; lead?: string }) {
 }
 
 /** One word for each, on every device: the computer's "Match system" is the phone's too (#1424). */
-const THEMES: { id: ThemeChoice; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'Match system' },
+const THEMES: { id: ThemeChoice; words: string }[] = [
+  { id: 'light', words: 'settings.theme.light' },
+  { id: 'dark', words: 'settings.theme.dark' },
+  { id: 'system', words: 'settings.theme.system' },
 ];
 
 /** Light, Dark or Match system as three drawn previews in one radio group, with arrow keys. */
 function ThemeChoices() {
+  const t = useT('settings');
   const theme = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -121,12 +122,12 @@ function ThemeChoices() {
     requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-theme-option="${next.id}"]`)?.focus());
   };
   return (
-    <div ref={ref} className="sset-themes" role="radiogroup" aria-label="Theme" onKeyDown={move}>
+    <div ref={ref} className="sset-themes" role="radiogroup" aria-label={t('settings.theme.label')} onKeyDown={move}>
       {THEMES.map((item) => (
         <button key={item.id} type="button" role="radio" className="sset-theme" data-theme-option={item.id} aria-checked={theme === item.id}
           tabIndex={theme === item.id ? 0 : -1} onClick={() => setTheme(item.id)}>
           <span className={`sset-theme__art sset-theme__art--${item.id}`} aria-hidden="true"><i /><i /><i /></span>
-          <span className="sset-theme__label"><span className="sset-radio" aria-hidden="true" />{item.label}</span>
+          <span className="sset-theme__label"><span className="sset-radio" aria-hidden="true" />{t(item.words)}</span>
         </button>
       ))}
     </div>
@@ -135,21 +136,23 @@ function ThemeChoices() {
 
 /** Kreska's small moments in plain words, the same on every device: it is a face, not a name to know (#1424). */
 function KreskaSwitch() {
+  const t = useT('settings');
   const on = useSmallMoments();
   const phone = useMediaQuery(MEDIA.phone);
   return (
-    <SwitchRow icon={<Kreska size={phone ? 26 : 22} />} label="Show the face on loading and empty screens"
-      detail={phone ? undefined : 'Also when an agent is thinking, the Inbox is empty or you are offline.'} checked={on} onChange={setSmallMoments} />
+    <SwitchRow icon={<Kreska size={phone ? 26 : 22} />} label={t('settings.face.label')}
+      detail={phone ? undefined : t('settings.face.detail')} checked={on} onChange={setSmallMoments} />
   );
 }
 
-const THEME_LABEL: Record<ThemeChoice, string> = { light: 'Light', dark: 'Dark', system: 'Match system' };
+const THEME_LABEL: Record<ThemeChoice, string> = { light: 'settings.theme.light', dark: 'settings.theme.dark', system: 'settings.theme.system' };
 
 /**
  * AI, on its own page (Settings → AI, and the phone's section): Connect AI with every connection (#854), your agents (#857),
  * and the person's own agent apps.
  */
 function AgentsAndAi() {
+  const t = useT('settings');
   useT('assistant'); // loads the words this file reads from the assistant's messages
   const { me } = useShellData();
   const [connections, setConnections] = useState<AgentConnection[] | null>(null);
@@ -185,12 +188,12 @@ function AgentsAndAi() {
       <div data-ai-settings="server-off">
         <ul className="sset-card" aria-busy={connections === null || undefined}>
           {clientRows}
-          <LinkRow to="/settings/agents/connect" icon={<Icon name="terminal" size={16} />} title="Claude Code or Codex on your computer"
-            detail="For code on your computer. Same rules as your agents." action={mine.length ? 'Connect another' : 'Connect'} />
+          <LinkRow to="/settings/agents/connect" icon={<Icon name="terminal" size={16} />} title={t('settings.ai.codeTitle')}
+            detail={t('settings.ai.codeDetail')} action={mine.length ? t('settings.ai.connectAnother') : t('settings.ai.connect')} />
         </ul>
-        {connections === null ? <p className="sset-note"><Spinner label="Loading your agents" /></p> : null}
-        {failed ? <p className="sset-note" role="note">Your connected apps couldn’t be loaded. <button type="button" className="ui-link" onClick={() => loadConnections()}>Try again</button></p> : null}
-        <p className="sset-note">{serverAiOffLine()}. Your agents start when it is turned on.</p>
+        {connections === null ? <p className="sset-note"><Spinner label={t('settings.ai.loading')} /></p> : null}
+        {failed ? <p className="sset-note" role="note"><Rich area="settings" k="settings.ai.appsFailed" components={[<button type="button" className="ui-link" onClick={() => loadConnections()} />]} /></p> : null}
+        <p className="sset-note">{t('settings.ai.serverOff', { line: serverAiOffLine() })}</p>
       </div>
     );
   }
@@ -199,7 +202,7 @@ function AgentsAndAi() {
       {/* #854, #857 (mockup Main): Connect AI first, with every connection and its usage line, and the person's own Claude Code or Codex as rows of
           the same card (#1363); then the person's agents, each using one of them. */}
       <ConnectAi apiKeys={assistant ? assistant.setup.provider === 'on' : true} keys={keys} keysFailed={keysFailed} onRetryKeys={() => loadKeys()} onListed={setListed} clients={clientRows} />
-      {failed ? <p className="sset-note" role="note">Your connected apps couldn’t be loaded. <button type="button" className="ui-link" onClick={() => loadConnections()}>Try again</button></p> : null}
+      {failed ? <p className="sset-note" role="note"><Rich area="settings" k="settings.ai.appsFailed" components={[<button type="button" className="ui-link" onClick={() => loadConnections()} />]} /></p> : null}
       <AgentsList listed={listed} />
     </>
   );
@@ -208,6 +211,7 @@ function AgentsAndAi() {
 /** Settings → Appearance: the theme and the face switch (text size and reduced motion follow the system, #1419 item 17); on the phone also This phone. */
 export function SettingsAppearance() {
   const t = useT('shell');
+  const tSettings = useT('settings');
   const phone = useMediaQuery(MEDIA.phone);
   return (
     <div className="pane-scroll">
@@ -215,7 +219,7 @@ export function SettingsAppearance() {
         {/* The same title row as Account, Company, Notifications and AI on every device (#1568). */}
         <PageHead title={t('shell.settings.appearance')} />
         <ThemeChoices />
-        {phone ? <h2 className="sset-sec">This phone</h2> : null}
+        {phone ? <h2 className="sset-sec">{tSettings('settings.thisPhone')}</h2> : null}
         {/* Notifications and installing Flux on this device live under Notifications → This device (#763 SG-8). */}
         <div className="sset-card">
           <KreskaSwitch />
@@ -230,6 +234,8 @@ export function SettingsAppearance() {
  * only with a keyboard, so not here). Sign out is in Account alone, where the design draws it (README §4, §7).
  */
 function PhoneSettings() {
+  const t = useT('shell');
+  const tSettings = useT('settings');
   const shell = useShellData();
   const { me, workspace, agents } = shell;
   const gone = goneFrom(shell);
@@ -251,11 +257,11 @@ function PhoneSettings() {
           <Icon name="chevron-right" size={14} className="sset-row__go" />
         </Link>
         <ul className="sset-card sset-gap">
-          <LinkRow to="/settings/appearance" icon={<Icon name="sun" size={16} />} title="Appearance" detail={THEME_LABEL[theme]} />
-          {gone ? null : <LinkRow to="/settings/notifications" icon={<Icon name="bell" size={16} />} title="Notifications" detail={heard ?? '\u00a0'} />}
-          {isGuest(workspace) || gone ? null : <LinkRow to="/settings/agents" icon={<Icon name="spark" size={16} />} title="AI" detail={agents.length ? `${agents.length} ${agents.length === 1 ? 'agent' : 'agents'}` : undefined} />}
-          <LinkRow to="/settings/company" icon={<Icon name="people" size={16} />} title="Company"
-            detail={workspace ? `${workspace.name} · its people and their roles` : gone ? `No longer in ${gone}` : 'Its people and their roles'} />
+          <LinkRow to="/settings/appearance" icon={<Icon name="sun" size={16} />} title={t('shell.settings.appearance')} detail={tSettings(THEME_LABEL[theme])} />
+          {gone ? null : <LinkRow to="/settings/notifications" icon={<Icon name="bell" size={16} />} title={t('shell.settings.notifications')} detail={heard ?? '\u00a0'} />}
+          {isGuest(workspace) || gone ? null : <LinkRow to="/settings/agents" icon={<Icon name="spark" size={16} />} title={t('shell.settings.ai')} detail={agents.length ? tSettings('settings.ai.agents', { count: agents.length }) : undefined} />}
+          <LinkRow to="/settings/company" icon={<Icon name="people" size={16} />} title={t('shell.settings.company')}
+            detail={workspace ? tSettings('settings.company.peopleNamed', { name: workspace.name }) : gone ? tSettings('settings.company.noLongerIn', { company: gone }) : tSettings('settings.company.people')} />
         </ul>
       </div>
     </div>
@@ -301,6 +307,7 @@ export function SettingsAgents() {
  */
 export function SettingsCompany() {
   const t = useT('shell');
+  const tSettings = useT('settings');
   const shell = useShellData();
   const { workspace } = shell;
   const gone = goneFrom(shell);
@@ -310,21 +317,22 @@ export function SettingsCompany() {
         <PageHead title={t('shell.settings.company')} />
         {/* Someone removed (or who left) reads what Home says, not that they were never in one (round 14). */}
         {workspace ? <WorkspacePeople key={workspace.id} workspaceId={workspace.id} page onBack={() => undefined} />
-          : <p className="sset-note" data-no-longer-in={gone ? '' : undefined}>{gone ? `You’re no longer in ${gone}. Ask an owner or admin of the company for an invite link to come back.`
-            : 'You’re not in a company on this Flux yet. Ask an admin for an invite link.'}</p>}
+          : <p className="sset-note" data-no-longer-in={gone ? '' : undefined}>{gone ? tSettings('settings.company.removed', { company: gone })
+            : tSettings('settings.company.none')}</p>}
       </div>
     </div>
   );
 }
 
 const LINK_NOTES: Record<string, string> = {
-  linked: 'Single sign-on is linked to this account. Its address and data stay as they are.',
-  identity_held: 'That provider account already belongs to another Flux account, so nothing was linked.',
-  already_linked: 'This account is already linked to a different provider account, so nothing was linked.',
+  linked: 'settings.sso.note.linked',
+  identity_held: 'settings.sso.note.identityHeld',
+  already_linked: 'settings.sso.note.alreadyLinked',
 };
 
 /** Prepare mode (#315): the owner links the provider to this password account before cutover. */
 function SingleSignOnLink() {
+  const t = useT('settings');
   const [params] = useSearchParams();
   const [capabilities, setCapabilities] = useState<IdentityCapabilities | null>(null);
   const [linked, setLinked] = useState<boolean | null>(null);
@@ -344,7 +352,7 @@ function SingleSignOnLink() {
   }, [providerId]);
   if (!capabilities?.linkable || !capabilities.sso) return null;
   const outcome = params.get('link');
-  const note = outcome ? (LINK_NOTES[outcome] ?? 'The link did not complete. Start again.') : '';
+  const note = outcome ? t(LINK_NOTES[outcome] ?? 'settings.sso.note.failed') : '';
   const start = async () => {
     setBusy(true); setFailed('');
     try {
@@ -353,23 +361,23 @@ function SingleSignOnLink() {
       window.location.assign(url);
     } catch {
       setBusy(false);
-      setFailed('Linking did not start. Check your connection and try again.');
+      setFailed(t('settings.sso.startFailed'));
     }
   };
   return (
     <section className="sset-card sset-gap" aria-labelledby="set-sso">
       <div className="sset-row">
         <div className="sset-row__b">
-        <h2 className="sset-row__t" id="set-sso">Single sign-on</h2>
+        <h2 className="sset-row__t" id="set-sso">{t('settings.sso.title')}</h2>
         {linked ? (
-          <p className="sset-row__s">{capabilities.sso.label} is linked to this account. Your Flux account, data and memberships stay the same.</p>
+          <p className="sset-row__s">{t('settings.sso.isLinked', { label: capabilities.sso.label })}</p>
         ) : (
-          <p className="sset-row__s">Link {capabilities.sso.label} to this account before Flux moves to single sign-on. Your Flux account, data and memberships stay the same.</p>
+          <p className="sset-row__s">{t('settings.sso.toLink', { label: capabilities.sso.label })}</p>
         )}
         {note ? <p role="status">{note}</p> : null}
         {failed ? <p role="alert">{failed}</p> : null}
         </div>
-        {linked ? null : <Button variant="secondary" busy={busy} onClick={() => void start()}>{`Link ${capabilities.sso.label}`}</Button>}
+        {linked ? null : <Button variant="secondary" busy={busy} onClick={() => void start()}>{t('settings.sso.linkButton', { label: capabilities.sso.label })}</Button>}
       </div>
     </section>
   );
@@ -414,39 +422,40 @@ export function SettingsAccount() {
 /** ⌘ on a Mac, Ctrl elsewhere: the key the sidebar's Search names in its title ("Search (Ctrl K)"). */
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** The keyboard shortcuts of guide §4, as one list, in the guide's words ("Search"). */
+/** The keyboard shortcuts of guide §4, as one list; `action` is a message key, read where the list is drawn. */
 export const SHORTCUTS: { keys: string[]; action: string }[] = [
-  { keys: ['C'], action: 'New (task by default)' },
-  { keys: [mac ? '⌘' : 'Ctrl', 'K'], action: 'Search' },
-  { keys: ['G', 'I'], action: 'Go to Inbox' },
-  { keys: ['J', '/', 'K'], action: 'Move in a list' },
-  { keys: ['E'], action: 'Done' },
-  { keys: ['S'], action: 'Not now' },
-  { keys: ['A'], action: 'Accept' },
-  { keys: ['Z'], action: 'Undo' },
-  { keys: ['R'], action: 'Reply, or write about an Inbox item' },
-  { keys: ['T'], action: 'Create a task from a message' },
-  { keys: ['1', '–', '4'], action: 'Task state' },
-  { keys: ['['], action: 'Collapse the sidebar' },
-  { keys: [']'], action: "Fold the Wiki's page tree" },
-  { keys: ['Esc'], action: 'Close a panel or menu' },
+  { keys: ['C'], action: 'settings.keys.new' },
+  { keys: [mac ? '⌘' : 'Ctrl', 'K'], action: 'settings.keys.search' },
+  { keys: ['G', 'I'], action: 'settings.keys.inbox' },
+  { keys: ['J', '/', 'K'], action: 'settings.keys.move' },
+  { keys: ['E'], action: 'settings.keys.done' },
+  { keys: ['S'], action: 'settings.keys.notNow' },
+  { keys: ['A'], action: 'settings.keys.accept' },
+  { keys: ['Z'], action: 'settings.keys.undo' },
+  { keys: ['R'], action: 'settings.keys.reply' },
+  { keys: ['T'], action: 'settings.keys.task' },
+  { keys: ['1', '–', '4'], action: 'settings.keys.state' },
+  { keys: ['['], action: 'settings.keys.collapse' },
+  { keys: [']'], action: 'settings.keys.fold' },
+  { keys: ['Esc'], action: 'settings.keys.close' },
 ];
 
 export function KeyboardShortcuts() {
+  const t = useT('settings');
   return (
     <div className="pane-scroll">
       <div className="pane-in sset-in">
-        <PageHead title="Shortcuts" lead="On a computer, or a tablet with a keyboard. The keys also show next to their actions in menus. J, K, E, S, A and R work in the Inbox." />
+        <PageHead title={t('settings.keys.title')} lead={t('settings.keys.lead')} />
         <table className="sset-card sset-keys">
-          <caption className="ui-vh">Shortcuts</caption>
-          <thead className="ui-vh"><tr><th scope="col">Keys</th><th scope="col">Action</th></tr></thead>
+          <caption className="ui-vh">{t('settings.keys.title')}</caption>
+          <thead className="ui-vh"><tr><th scope="col">{t('settings.keys.keys')}</th><th scope="col">{t('settings.keys.action')}</th></tr></thead>
           <tbody>
             {SHORTCUTS.map((shortcut) => (
               <tr key={shortcut.action}>
                 <td>{shortcut.keys.map((key, index) => (key === '/' || key === '–'
-                  ? <span key={index} className="sset-keys__or">{key === '/' ? 'or' : 'to'}</span>
+                  ? <span key={index} className="sset-keys__or">{key === '/' ? t('settings.keys.or') : t('settings.keys.to')}</span>
                   : <kbd key={index}>{key}</kbd>))}</td>
-                <th scope="row">{shortcut.action}</th>
+                <th scope="row">{t(shortcut.action)}</th>
               </tr>
             ))}
           </tbody>
