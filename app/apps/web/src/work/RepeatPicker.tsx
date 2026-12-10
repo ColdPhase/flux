@@ -79,7 +79,7 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
           {draft.unit === 'week' ? (
             <div role="group" aria-label="On which days" className="rpt__days">
               {WEEK.map((weekday) => (
-                <button key={weekday} type="button" aria-pressed={draft.weekdays.includes(weekday)} aria-label={weekdayName(weekday)} className="rpt__day"
+                <button key={weekday} type="button" role="checkbox" aria-checked={draft.weekdays.includes(weekday)} aria-label={weekdayName(weekday)} className="rpt__day"
                   data-on={draft.weekdays.includes(weekday) ? '' : undefined} onClick={() => toggle(weekday)}>{weekdayName(weekday).slice(0, 2)}</button>
               ))}
             </div>

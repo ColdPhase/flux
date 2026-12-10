@@ -182,6 +182,7 @@ class TaskRepeatRemind(unittest.TestCase):
         pick.get_by_label("Reminder day").fill(soon_day)
         page.keyboard.press("Enter")
         pick.get_by_label("Reminder time").fill(soon_time)
+        page.keyboard.press("Enter")
         pick.get_by_role("button", name="Set").click()
         expect(row).to_contain_text("only you")
         self.assertIsNotNone(self.reminder(self.trays))

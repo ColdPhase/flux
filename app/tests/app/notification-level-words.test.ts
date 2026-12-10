@@ -29,5 +29,5 @@ test('the lines say it in words, every reason once', () => {
   for (const words of ['blocked', 'Decisions,']) assert.ok(!line('needsYou').includes(words), `the line does not promise "${words}"`);
   // F-036 item 10 (#1186): an agent waiting for your OK is one of the reasons Only what needs me sends, and its words say so.
   assert.ok(LEVEL_REASONS.needsYou.includes('approval'));
-  assert.ok(line('needsYou').endsWith('and agents waiting for you'));
+  assert.ok(line('needsYou').endsWith('agents waiting for you and reminders you set'));
 });

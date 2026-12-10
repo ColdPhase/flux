@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { dayInZone, dayNumber, dayOf, instantInZone, reminderChoices, type TaskReminder } from '@flux/contracts';
 import { Button, useToast } from '../ui';
 import { DateField } from '../ui/DateField';
+import { TimeField } from '../ui/TimeField';
 import { browserZone } from '../app/timeZone';
 import { clearTaskReminder, getTaskReminder, setTaskReminder } from './api';
 import { dayWords } from './format';
@@ -82,7 +83,7 @@ function PickMoment({ zone, onSet, onCancel }: { zone: string; onSet: (at: strin
   return (
     <span className="wd-remind-pick" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
       <DateField aria-label="Reminder day" value={day} onChange={(next) => { if (next) { setDay(next); setLate(false); } }} />
-      <input type="time" className="wd-remind-time" aria-label="Reminder time" value={time} step={300} onChange={(event) => { setTime(event.target.value); setLate(false); }} />
+      <TimeField aria-label="Reminder time" value={time} onChange={(next) => { setTime(next); setLate(false); }} />
       <Button variant="primary" size="sm" busy={busy} disabled={!at} onClick={() => {
         // A moment at least a minute ahead, on the person's own clock; the server holds the same rule.
         if (!at || at.getTime() < Date.now() + 60_000) { setLate(true); return; }

@@ -180,6 +180,4 @@ button.chk__text { cursor: text; }
 
 /* The Remind me row's own date and time (#1697). */
 .wd-remind-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: -8px; }
-.wd-remind-time { min-height: 32px; padding: 0 8px; border: 1px solid var(--line2); border-radius: var(--r-sm); background: var(--bg); color: var(--t1); font: inherit; }
 .wd-remind-note { flex-basis: 100%; }
-@media (pointer: coarse) { .wd-remind-time { min-height: 44px; } }
