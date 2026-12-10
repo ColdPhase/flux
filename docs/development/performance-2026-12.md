@@ -122,6 +122,34 @@ Unmet, and kept open in #1690 (nothing was lowered):
    budgets): `home__need` grows from 141 to 311 px when its cards arrive and `home__rows` moves down by 132 and then 170 px. **Observed** locally, with and without
    the font preload. Reserve the cards' height from the first frame.
 
+## Round 2 (2026-12-10): what draws again behind a sheet
+
+**Observed** (reading the code; no profiler trace): a task or thread sheet changes the address, and `OneConversation` (`useLocation`) and the Tasks view
+(`useSearchParams`) draw again for it, so the conversation's stream built every row's element again and the board's cards were drawn again, in the tasks
+after the tap. `ConversationStream` and `TaskBoard` are now `memo`s with props that keep their identity across such a change (the roots object, the
+`reveal` object, the filter compared by value, the board's handlers). An Overlay that opens in the commit where another closes (`onClose(); item.run()`)
+now takes the closing one's opener, so its close gives the focus back there (the #1753 review's P3, by reading; no UI test covers it yet).
+
+Chromium on GitHub Actions, `phone_performance`, one run each: main at `79dbbd868` (run 48654466930) and this branch at `3ffd7f3dc` (run 48655484912).
+Runner noise is 10 to 30 %, so only the long-task counts of the conversation card are a likely change.
+
+| Sheet | tap to motion p75 | long tasks | dropped frames |
+| --- | ---: | ---: | ---: |
+| Task from a conversation card, open | 72 → 67 ms | 16 → 8 | 0.0 → n/a |
+| Task from a conversation card, close | 85 → 67 ms | 18 → 4 | 7.1 → 4.7 % |
+| Thread from Replies, open / close | 88 → 74 / 87 → 89 ms | 1 → 3 / 22 → 20 | 11.3 → 8.7 / 13.3 → 10.3 % |
+| Task from a Board card, open / close | 74 → 74 / 55 → 56 ms | 17 → 18 / 2 → 2 | 0.8 → 0.4 / 7.0 → 3.9 % |
+| Create (+) | 75 → 74 ms | 4 → 4 | 9.4 → 9.1 % |
+| Task from a List row, open / close | 89 → 75 / 71 → 70 ms | 20 → 20 / 7 → 4 | 0.8 → 0.0 / 8.4 → 1.0 % |
+
+Still unmet, nothing lowered: the open of a Board card, a List row and a conversation card keeps its one long task (the sheet's own mount), and the
+thread's close keeps 20 of 22. **Not done: windowed or staged row mounting.** No recorded rule forbids it (`content-visibility` is named in #1689), but
+the stream turns `overflow-anchor` off and keeps the reader's place by its own anchors (`anchorRef`, the unread divider, `restore`, `reveal`), so rows
+of an estimated height (`content-visibility: auto`) would shift the reader as they are drawn, and mounting only the newest rows first needs those
+anchors to reach rows that are not there yet; it is a change to the conversation's place-keeping, not a CSS line.
+`interactions_performance` failed on main (the Board/List switch moved into View in #1755: `.seg__b[data-mode='list']` is not in the toolbar); this
+branch fixes the module, and its numbers are **unverified**: it has not run since the fix.
+
 ## How to measure it again
 
 ```sh
