@@ -3,10 +3,10 @@ import { AI_PROVIDERS, API_KEY_DAILY_BUDGET_CENTS, isAiProviderKind, type AiProv
   type ConnectBackgroundComputeCommand } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { t, useT } from '../i18n';
-import { formatNumber } from '../i18n/format';
 import { Button, Input } from '../ui';
 import { connectBackgroundCompute } from './api';
 import { ConnectionFields } from './ConnectionFields';
+import { usd } from './usd';
 import './background.css';
 
 // The form that adds one API key with its one daily budget (F-020 PROV-1, #854): Provider and API key, then the Model once the key's models
@@ -15,7 +15,7 @@ import './background.css';
 
 /** The daily budget a new key starts with, as the field shows it ("5.00"). */
 const DEFAULT_BUDGET = (API_KEY_DAILY_BUDGET_CENTS.default / 100).toFixed(2);
-export const money = (cents: number) => formatNumber(cents / 100, { style: 'currency', currency: 'USD' });
+export const money = (cents: number) => usd(cents / 100);
 export const budgetProblem = () => t('ai.key.budgetProblem', { min: money(API_KEY_DAILY_BUDGET_CENTS.min), max: money(API_KEY_DAILY_BUDGET_CENTS.max) });
 /** A daily budget typed in US dollars, in whole cents; null when it is not one Flux accepts. */
 export function budgetCents(value: FormDataEntryValue | null): number | null {
