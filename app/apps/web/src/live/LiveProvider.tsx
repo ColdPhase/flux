@@ -4,6 +4,7 @@ import type { LivePresentation, LivePresentationRef, LiveSession, ProjectPerson 
 import { ApiError, NetworkError } from '../api/client';
 import { streamLive, useStreamEvents } from '../api/stream';
 import { MEDIA, useMediaQuery, useToast } from '../ui';
+import { useT, type T } from '../i18n';
 import { announceInboxChange } from '../notifications/api';
 import { listProjectPeople } from '../project/data';
 import { anchorLabel, anchorPath, sameContext, resolveFragment, type LiveAnchor, type Presentable, type ResolvedFragment } from './anchors';
@@ -194,18 +195,18 @@ function placeOf(pathname: string) {
   return pathname.replace(/\/versions\/\d+$/, '').replace(/(.)\/+$/, '$1');
 }
 
-function readable(error: unknown): string {
-  if (error instanceof NetworkError) return 'Flux could not be reached. Your work is safe; try again in a moment.';
+function readable(t: T, error: unknown): string {
+  if (error instanceof NetworkError) return t('live.error.network');
   if (error instanceof ApiError) {
-    if (error.status === 404) return 'This call is no longer available to you.';
-    if (error.status === 429) return 'Too many attempts. Wait a few seconds, then try again.';
+    if (error.status === 404) return t('live.error.gone');
+    if (error.status === 429) return t('live.error.tooMany');
     if (error.code === 'LIVE_SESSION_LIMIT')
-      return 'This space already has as many calls as it allows. Join one that is running.';
-    if (error.status === 503) return 'Calls are not working right now. Everything else is unaffected.';
-    if (error.code === 'LIVE_SESSION_ENDED' || error.code === 'LIVE_SESSION_UNAVAILABLE') return 'This call has ended.';
+      return t('live.error.limit');
+    if (error.status === 503) return t('live.error.down');
+    if (error.code === 'LIVE_SESSION_ENDED' || error.code === 'LIVE_SESSION_UNAVAILABLE') return t('live.error.ended');
     return error.message;
   }
-  return 'The live connection failed. Your work is safe; try again.';
+  return t('live.error.failed');
 }
 
 const REJOIN_DELAYS = [800, 2500, 6000];
@@ -222,6 +223,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
+  const t = useT('live');
   const [capability, setCapability] = useState<LiveCapability | 'loading'>('loading');
   const [phase, setPhase] = useState<Phase>('idle');
   const [session, setSession] = useState<LiveSession | null>(null);
@@ -356,8 +358,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
   useEffect(() => () => { connection?.dispose(); }, [connection]);
 
   const names = useMemo(() => new Map(people.map((person) => [person.id, person.name])), [people]);
-  const nameOf = useCallback((userId: string) => (userId === meId ? 'You' : names.get(userId) ?? 'Someone'), [names, meId]);
-  const fullName = useCallback((userId: string) => names.get(userId) ?? (userId === meId ? 'You' : 'Someone'), [names, meId]);
+  const nameOf = useCallback((userId: string) => (userId === meId ? t('live.names.you') : names.get(userId) ?? t('live.names.someone')), [names, meId, t]);
+  const fullName = useCallback((userId: string) => names.get(userId) ?? (userId === meId ? t('live.names.you') : t('live.names.someone')), [names, meId, t]);
 
   const loadPeople = useCallback((projectId: string) => {
     void listProjectPeople(projectId).then(setPeople, () => undefined);
@@ -390,7 +392,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       setShown(null);
       shownRef.current = null;
       if (followingRef.current && followingRef.current === before.presentation.createdBy) {
-        toast({ message: `${names.get(before.presentation.createdBy) ?? 'They'} stopped showing. You stay where you are.` });
+        toast({ message: t('live.toast.stoppedShowing', { known: names.has(before.presentation.createdBy) ? 'yes' : 'no', who: names.get(before.presentation.createdBy) ?? '' }) });
         setFollowing(null);
       }
       return;
@@ -408,7 +410,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       const target = fragment.path.split('#')[0]!;
       navigate(fragment.path, { replace: placeOf(target) === placeOf(pathRef.current), state: { liveFollow: true } });
     }
-  }, [meId, navigate, names, toast]);
+  }, [meId, navigate, names, t, toast]);
 
   /** The media SDK is loaded only when someone previews or joins a session; the connection is made once and kept. */
   const ensureConnection = useCallback(async () => {
@@ -473,9 +475,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       setSession(null);
       setAnchor(null);
       await connectionRef.current?.disconnect().catch(() => undefined);
-      toast({ message: readable(error), tone: 'danger' });
+      toast({ message: readable(t, error), tone: 'danger' });
     }
-  }, [catchUp, connect, loadPeople, toast]);
+  }, [catchUp, connect, loadPeople, t, toast]);
 
   const startNow = useCallback(async (target: LiveAnchor) => {
     if (phaseRef.current !== 'idle' && phaseRef.current !== 'ended') return;
@@ -493,9 +495,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       connectionRef.current?.preview.release();
       setPhase('idle');
       setAnchor(null);
-      toast({ message: readable(error), tone: 'danger' });
+      toast({ message: readable(t, error), tone: 'danger' });
     }
-  }, [joinNow, toast]);
+  }, [joinNow, t, toast]);
 
   // ---- The preview before a call (#1706) ----
 
@@ -562,8 +564,8 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     setPinned(null);
     await connectionRef.current?.disconnect().catch(() => undefined);
     if (current) await leaveSession(current.id).catch(() => undefined);
-    toast({ message: alone ? 'You left. Nobody else was here, so the call closes shortly. Your work is saved.' : 'You left the call. Everything you saved stays where it is.' });
-  }, [media, meId, toast]);
+    toast({ message: alone ? t('live.toast.leftAlone') : t('live.toast.left') });
+  }, [media, meId, t, toast]);
 
   // The connection dropped without you leaving: rejoin through Flux (current access is
   // checked again, and a replaced room is joined fresh). Devices stay off afterwards.
@@ -574,9 +576,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     if (!current || endReason === 'left') return;
     if (endReason === 'elsewhere' || endReason === 'removed') {
       setPhase('ended'); setSession(null); setShown(null); setFollowing(null);
-      setNotice(endReason === 'elsewhere'
-        ? 'You joined this call from another window, so this one stopped. Nothing was lost.'
-        : 'You were disconnected from the call, for example by leaving in another window or signing out.');
+      setNotice(endReason === 'elsewhere' ? t('live.notice.elsewhere') : t('live.notice.removed'));
       return;
     }
     rejoining.current = true;
@@ -591,7 +591,7 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
           if (!rejoining.current) return;
           await connect(fresh, anchorRef.current, 'rejoining');
           rejoining.current = false;
-          toast({ message: 'Reconnected. Your microphone, camera and screen stay off until you turn them on.' });
+          toast({ message: t('live.toast.reconnected') });
           return;
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) break;
@@ -605,10 +605,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       setShown(null);
       setFollowing(null);
       // A call nobody else joined ends after 10 minutes alone (F-041 point 6); its starter is told so.
-      setNotice(current.createdBy === meId && !othersJoinedRef.current ? 'Nobody joined, so the call ended. Your work is saved.'
-        : 'The call ended or can no longer be reached. Nothing you saved was lost.');
+      setNotice(current.createdBy === meId && !othersJoinedRef.current ? t('live.notice.nobodyJoined') : t('live.notice.unreachable'));
     })();
-  }, [connect, meId, toast]);
+  }, [connect, meId, t, toast]);
   useEffect(() => {
     if (!connection) return;
     return connection.subscribe(() => {
@@ -655,9 +654,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       lastPath.current = location.pathname;
       if (!followingRef.current || place === followedAt.current) return;
     }
-    toast({ message: `Stopped following ${names.get(followingRef.current) ?? 'them'}: you moved on your own.` });
+    toast({ message: t('live.toast.followMoved', { known: names.has(followingRef.current) ? 'yes' : 'no', who: names.get(followingRef.current) ?? '' }) });
     setFollowing(null);
-  }, [location.pathname, location.search, location.state, navigationType, names, toast]);
+  }, [location.pathname, location.search, location.state, navigationType, names, t, toast]);
 
   // Deliberate work also ends following: typing, clicking, scrolling, dragging or panning in the view or in the Details panel beside it
   // (a task's discussion is outside the view). Flux's own scroll to the shown heading is none of these; Tab, Shift and Escape are not work.
@@ -669,12 +668,12 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       if (event instanceof KeyboardEvent && ['Tab', 'Shift', 'Escape'].includes(event.key)) return;
       over = true;
       setFollowing(null);
-      toast({ message: `Stopped following ${names.get(following) ?? 'them'}.` });
+      toast({ message: t('live.toast.followStopped', { known: names.has(following) ? 'yes' : 'no', who: names.get(following) ?? '' }) });
     };
     const events = ['pointerdown', 'keydown', 'wheel'] as const;
     for (const name of events) document.addEventListener(name, stop, { capture: true, passive: true });
     return () => { for (const name of events) document.removeEventListener(name, stop, { capture: true }); };
-  }, [following, names, toast]);
+  }, [following, names, t, toast]);
 
   // An invitation link lands on the anchor with a quiet card: join, later or reply in text.
   // It is taken from the navigation once, because the anchor view may tidy its own URL.
@@ -695,30 +694,30 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
         invitationId: invited.invitationId, sessionId: target.id, projectId: target.projectId,
         inviterId: row?.inviterId ?? target.createdBy, anchor: { projectId: target.projectId, context: target.context, label },
       });
-    })().catch(() => { if (!cancelled) toast({ message: 'This invitation is no longer open. The session may have ended.' }); });
+    })().catch(() => { if (!cancelled) toast({ message: t('live.toast.invitationClosed') }); });
     return () => { cancelled = true; };
-  }, [invited, loadPeople, toast]);
+  }, [invited, loadPeople, t, toast]);
 
   const answerInvitation = useCallback(async (choice: 'join' | 'later' | 'text') => {
     const current = invitation;
     if (!current) return;
     if (choice === 'join') {
       try { await join(await getSession(current.sessionId), current.anchor); }
-      catch (error) { toast({ message: readable(error), tone: 'danger' }); }
+      catch (error) { toast({ message: readable(t, error), tone: 'danger' }); }
       return;
     }
     try {
       const answer = await replyToInvitation(current.invitationId, choice);
       setInvitation(null);
-      if (choice === 'later') { toast({ message: 'Saved for later. It stays in your inbox; nobody was told.' }); return; }
+      if (choice === 'later') { toast({ message: t('live.toast.later') }); return; }
       const where = answer.next.kind === 'open_project_conversation' && answer.next.context.type === 'conversation'
         ? `/projects/${current.projectId}/conversations/${answer.next.context.id}` : anchorPath(current.anchor);
       navigate(where, { state: { focusComposer: true } });
-      toast({ message: 'Write your reply in the conversation. Nothing was sent for you.' });
+      toast({ message: t('live.toast.writeReply') });
     } catch (error) {
-      toast({ message: readable(error), tone: 'danger' });
+      toast({ message: readable(t, error), tone: 'danger' });
     }
-  }, [invitation, join, navigate, toast]);
+  }, [invitation, join, navigate, t, toast]);
 
   // A Show being sent: Stop showing waits for it, so a Show that moved a moment before the stop does not come back after it.
   const sending = useRef<Promise<unknown>>(Promise.resolve());
@@ -737,10 +736,10 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
       return true;
     } catch (error) {
       // The Show moving with you is quiet: it stays where it was, and the next move tries again.
-      if (!quietly) toast({ message: error instanceof ApiError && error.status === 404 ? 'This can’t be shown here: it is not part of this session’s space or changed meanwhile.' : readable(error), tone: 'danger' });
+      if (!quietly) toast({ message: error instanceof ApiError && error.status === 404 ? t('live.toast.cannotShow') : readable(t, error), tone: 'danger' });
       return false;
     }
-  }, [catchUp, meId, toast]);
+  }, [catchUp, meId, t, toast]);
   // The line says what happened (C-79): no toast besides it.
   const present = useCallback((item: Presentable) => send(item, false), [send]);
 
@@ -752,9 +751,9 @@ export function LiveProvider({ meId, children }: { meId: string; children: React
     shownRef.current = null;
     await sending.current;
     try { await stopShowingInSession(current.id); }
-    catch (error) { toast({ message: readable(error), tone: 'danger' }); }
+    catch (error) { toast({ message: readable(t, error), tone: 'danger' }); }
     await catchUp(current.id, current.projectId, false).catch(() => undefined);
-  }, [catchUp, meId, toast]);
+  }, [catchUp, meId, t, toast]);
 
   const view = useCallback((item: ShownFragment) => {
     if (!item.fragment.path) return;
