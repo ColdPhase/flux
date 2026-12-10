@@ -1,5 +1,6 @@
 import type { WorkStatus } from '@flux/contracts';
 import { useMorph } from './motion';
+import { t } from '../i18n';
 
 /**
  * A task's state as a shape, from the final design (F-026, guide §2 "Status glyphs"): To do is an
@@ -27,6 +28,10 @@ export function StatusGlyph({ status, size = 16, className, changeKey }: { statu
   }
 }
 
+/** The four states' words, in the language in use, read where they are drawn (getters; the `work` messages are loaded at the app's root, `WorkReadProvider`). */
 export const TASK_STATE_WORD: Record<WorkStatus, string> = {
-  open: 'To do', in_progress: 'Doing', blocked: 'Blocked', done: 'Done',
+  get open() { return t('work.state.open'); },
+  get in_progress() { return t('work.state.doing'); },
+  get blocked() { return t('work.state.blocked'); },
+  get done() { return t('work.state.done'); },
 };

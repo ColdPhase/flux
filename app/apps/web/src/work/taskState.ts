@@ -3,6 +3,7 @@ import { ME_PATH, type WorkItem, type WorkRowProjection, type WorkStatus } from 
 import { ApiError, NetworkError, request } from '../api/client';
 import { useShellData } from '../app/data';
 import { noteChange, useToast, useToastScope } from '../ui';
+import { t } from '../i18n';
 import type { MeResponse } from '../api/auth';
 import { undoTaskCreation, updateWork } from './api';
 import { STATUS_LABEL, taskNumber } from './format';
@@ -17,30 +18,30 @@ export const STATE_KEYS: Record<string, WorkStatus> = { '1': 'open', '2': 'in_pr
 export const nextStatus = (status: WorkStatus): WorkStatus =>
   status === 'open' ? 'in_progress' : status === 'in_progress' ? 'done' : status === 'blocked' ? 'in_progress' : 'open';
 
-export type StateTarget = Pick<WorkRowProjection, 'id' | 'number' | 'title' | 'status' | 'blocker' | 'version'> & Partial<Pick<WorkRowProjection, 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt'>>;
+export type StateTarget = Pick<WorkRowProjection, 'id' | 'number' | 'title' | 'status' | 'blocker' | 'version'> & Partial<Pick<WorkRowProjection, 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt'>>; // i18n-skip: a type or a handler, not text
 
 /** A state named in a sentence, as its column is: "moved to Doing", "back to To do" (#868). */
 const word = (status: WorkStatus) => STATUS_LABEL[status];
 
 /** A calm sentence for a refused or failed change; the view then shows the stored state. */
 export function changeError(error: unknown, item: Pick<StateTarget, 'number' | 'title'>) {
-  const name = `${taskNumber(item)} “${item.title}”`;
-  if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') return `${name} was changed by someone else a moment ago, so it was not changed.`;
-  if (error instanceof ApiError && error.code === 'TASK_PREREQUISITES_UNMET') return `${name} can start or finish only when every task it waits for is done.`;
-  if (error instanceof ApiError && error.status === 404) return `${name} is no longer available to you.`;
-  if (error instanceof ApiError && error.status === 403) return 'You can read this space but not change it.';
-  if (error instanceof NetworkError) return `Flux could not be reached, so ${name} was not changed. Try again when you are online.`;
-  return `${name} could not be changed. Its current state is shown; try again.`;
+  const name = { number: taskNumber(item), title: item.title };
+  if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') return t('work.change.conflict', name);
+  if (error instanceof ApiError && error.code === 'TASK_PREREQUISITES_UNMET') return t('work.change.prerequisites', name);
+  if (error instanceof ApiError && error.status === 404) return t('work.change.gone', name);
+  if (error instanceof ApiError && error.status === 403) return t('work.change.readOnly');
+  if (error instanceof NetworkError) return t('work.change.offline', name);
+  return t('work.change.failed', name);
 }
 
 /**
  * The one phrasing of a state change, on the board, the list and the panel (#763 C2), the same for every state (personas-27): "#4 moved to
  * Blocked", "#7 moved to Done".
  */
-export const stateWords = (item: Pick<StateTarget, 'number'>, status: WorkStatus) => `${taskNumber(item)} moved to ${word(status)}`;
+export const stateWords = (item: Pick<StateTarget, 'number'>, status: WorkStatus) => t('work.change.moved', { number: taskNumber(item), state: word(status) });
 
 /** What Undo sends to put a task back as it was before a state change: a put-back blocker and person are not said again. */
-export function restoreOf(item: Pick<StateTarget, 'status' | 'blocker'> & Partial<Pick<StateTarget, 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt'>>) {
+export function restoreOf(item: Pick<StateTarget, 'status' | 'blocker'> & Partial<Pick<StateTarget, 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt'>>) { // i18n-skip: a type or a handler, not text
   // Every Undo is a restore: what it puts back is not said again, and the conversation line of the move it undoes goes (personas-26).
   // Leaving Done clears "dropped" and its line, so they go back with the state (#868).
   return { status: item.status, ...(item.status === 'blocked' && item.blocker ? { blocker: item.blocker } : {}),
@@ -79,7 +80,7 @@ export function useStateChanges(saved: (item: WorkItem) => void, done: () => voi
     toast({
       message: stateWords(item, status), tone: 'neutral', mascot: status === 'done' ? 'wink' as const : undefined,
       action: {
-        label: 'Undo', key: 'Z',
+        label: t('work.undo'), key: 'Z',
         onClick: () => {
           const back = restoreOf(item);
           void (async () => {
@@ -89,7 +90,7 @@ export function useStateChanges(saved: (item: WorkItem) => void, done: () => voi
               if (!(await sameSession())) return;
               noteChange(restored.id);
               saved(restored);
-              toast({ message: `${taskNumber(item)} back to ${word(item.status)}` });
+              toast({ message: t('work.change.back', { number: taskNumber(item), state: word(item.status) }) });
             } catch (cause) {
               if (await sameSession()) toast({ message: changeError(cause, item), tone: 'danger' });
             } finally {
@@ -139,14 +140,14 @@ export function useCreatedToast(done?: () => void) {
   const toast = useToast();
   const currentScope = useToastScope();
   return useCallback((item: WorkItem, another?: () => void) => {
-    const message = `Task ${taskNumber(item)} created`;
-    const next = another ? { label: 'Another task', onClick: another } : undefined;
+    const message = t('work.created.toast', { number: taskNumber(item) });
+    const next = another ? { label: t('work.created.another'), onClick: another } : undefined;
     if (!item.creationUndo?.eligible) { toast({ message, tone: 'success', timeout: next ? 8000 : 4000, ...(next ? { action: next } : {}) }); return; }
     const commandId = crypto.randomUUID();
     toast({
       message, tone: 'neutral', ...(next ? { also: next } : {}),
       action: {
-        label: 'Undo', key: 'Z',
+        label: t('work.undo'), key: 'Z',
         onClick: () => {
           void (async () => {
             try {
@@ -154,11 +155,11 @@ export function useCreatedToast(done?: () => void) {
               // An undone creation closes the task's panel when it shows that task (audit 3274a05 P3 4): a panel that only said "Creation
               // undone" three times was left. The shell closes it; focus goes where closing gives it back (F-026 §4).
               window.dispatchEvent(new CustomEvent(WORK_CREATION_UNDONE_EVENT, { detail: { workId: item.id } }));
-              if (currentScope()) toast({ message: `Task ${taskNumber(item)} undone` });
+              if (currentScope()) toast({ message: t('work.created.undone', { number: taskNumber(item) }) });
             } catch (cause) {
               if (!currentScope()) return;
               toast({ tone: 'danger', message: cause instanceof ApiError && cause.status === 409
-                ? `${taskNumber(item)} has already changed or been used, so it stays.` : changeError(cause, item) });
+                ? t('work.created.stays', { number: taskNumber(item) }) : changeError(cause, item) });
             } finally { done?.(); }
           })();
         },

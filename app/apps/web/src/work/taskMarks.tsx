@@ -1,9 +1,14 @@
-import { LABEL_COLOUR_WORDS, LABEL_COLOURS, PRIORITY_WORDS, checklistCounts, repeatWords, type LabelColour, type TaskLabel, type TaskPriority, type TaskRepeat } from '@flux/contracts';
+import { LABEL_COLOURS, checklistCounts, repeatWords, type LabelColour, type TaskLabel, type TaskPriority, type TaskRepeat } from '@flux/contracts';
 import { Icon } from '../ui';
+import { t as say, useT } from '../i18n';
 import './taskFields.css';
 
 // What a task shows of its priority, labels and checklist, the same on a card, a List row and the panel (C-89; #1692, #1693, #1694; design README
 // "Priority", "Labels", "Checklist"). Colour is never alone: a mark has its name for a screen reader, a pill carries its words.
+
+const PRIORITY_KEYS: Record<TaskPriority, string> = { urgent: 'work.priority.urgent', high: 'work.priority.high', normal: 'work.priority.normal', low: 'work.priority.low' };
+/** A priority's word ("Urgent", "Pilny"), in the language in use: read where it is drawn, by any area. */
+export const priorityWord = (priority: TaskPriority) => say(PRIORITY_KEYS[priority]);
 
 /**
  * A priority's mark, 14 px (#1693). Urgent is a filled `--inv` rounded square with a bold "!" in `--oninv`; High is three `--t1` bars of rising
@@ -11,7 +16,8 @@ import './taskFields.css';
  * a dash in the panel (`dash`).
  */
 export function PriorityMark({ priority, dash = false, className }: { priority: TaskPriority; dash?: boolean; className?: string }) {
-  const name = `Priority: ${PRIORITY_WORDS[priority]}`;
+  const t = useT('work');
+  const name = t('work.mark.priority', { priority: priorityWord(priority) });
   const classes = ['pri', `pri--${priority}`, className].filter(Boolean).join(' ');
   if (priority === 'urgent') {
     return (
@@ -38,8 +44,9 @@ export function LabelPill({ label, className, size }: { label: Pick<TaskLabel, '
 
 /** A task's labels as pills in a row that wraps; nothing when it has none. Spans, so it can stand in a row that is one button (a List row). */
 export function LabelPills({ labels, className, size }: { labels: readonly TaskLabel[]; className?: string; size?: 'panel' }) {
+  const t = useT('work');
   if (!labels.length) return null;
-  return <span className={['lbls', className].filter(Boolean).join(' ')} role="list" aria-label="Labels">{labels.map((label) => <span key={label.id} role="listitem"><LabelPill label={label} size={size} /></span>)}</span>;
+  return <span className={['lbls', className].filter(Boolean).join(' ')} role="list" aria-label={t('work.mark.labels')}>{labels.map((label) => <span key={label.id} role="listitem"><LabelPill label={label} size={size} /></span>)}</span>;
 }
 
 /** The colour's dot, as a picker's row and the colour row show it. */
@@ -47,26 +54,30 @@ export function ColourDot({ colour, size = 8, className }: { colour: LabelColour
   return <span className={['lbl-dot', `lbl--${colour}`, className].filter(Boolean).join(' ')} style={{ width: size, height: size }} aria-hidden="true" />;
 }
 
-export const colourWord = (colour: LabelColour) => LABEL_COLOUR_WORDS[colour];
+const COLOUR_KEYS: Record<LabelColour, string> = { teal: 'work.colour.teal', indigo: 'work.colour.indigo', ochre: 'work.colour.ochre', clay: 'work.colour.clay', sage: 'work.colour.sage', plum: 'work.colour.plum', grey: 'work.colour.grey' };
+/** A label colour's name, in the language in use (read where it is drawn, by any area). */
+export const colourWord = (colour: LabelColour) => say(COLOUR_KEYS[colour]);
 export { LABEL_COLOURS };
 
 /** `☑ 2/5` on a card and a List row (#1692): the check-in-a-box icon and the ticked of all; nothing when the task has no items. */
 export function ChecklistCount({ checklist, counts, className }: { checklist?: readonly { done: boolean }[]; counts?: { done: number; total: number }; className?: string }) {
+  const t = useT('work');
   const { done, total } = counts ?? checklistCounts(checklist ?? []);
   if (!total) return null;
   return (
-    <span className={['chk-count', className].filter(Boolean).join(' ')} title={`Checklist: ${done} of ${total} done`}>
-      <Icon name="check-box" size={13} /><span className="ui-vh">Checklist </span><span>{done}/{total}</span><span className="ui-vh"> done</span>
+    <span className={['chk-count', className].filter(Boolean).join(' ')} title={t('work.mark.checklist', { done, total })}>
+      <Icon name="check-box" size={13} /><span className="ui-vh">{t('work.mark.checklist', { done, total })}</span><span aria-hidden="true">{done}/{total}</span>
     </span>
   );
 }
 
 /** `↻` after the due day on a card and a List row (#1698, C-94): the task repeats. Its name is "Repeats, every 2 weeks on Friday" for a screen reader. */
 export function RepeatMark({ repeat, className }: { repeat: TaskRepeat | null; className?: string }) {
+  const t = useT('work');
   if (!repeat) return null;
   return (
     <span className={['rpt-mark', className].filter(Boolean).join(' ')} title={repeatWords(repeat)}>
-      <Icon name="refresh" size={13} /><span className="ui-vh">Repeats, {repeatWords(repeat).toLowerCase()}</span>
+      <Icon name="refresh" size={13} /><span className="ui-vh">{t('work.mark.repeats', { words: repeatWords(repeat).toLowerCase() })}</span>
     </span>
   );
 }

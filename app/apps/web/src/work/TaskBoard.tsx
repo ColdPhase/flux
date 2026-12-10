@@ -9,7 +9,8 @@ import { useRowMotion } from '../ui/rowMotion';
 import { placeWork, updateWork } from './api';
 import { useReorder } from '../ui/reorder';
 import { filterQuery, isFiltered, type TaskFilter } from './taskFilter';
-import { DROPPED, STATUS_LABEL, blockedLine, dueShort, taskNumber } from './format';
+import { STATUS_LABEL, blockedLine, dueShort, noOwnerWord, taskNumber } from './format';
+import { Rich, useT, type T } from '../i18n';
 import { STATE_KEYS, useStateChanges } from './taskState';
 import { getProjectWorkView, workViewReadUrl } from './read-api';
 import type { ReadState } from './read-state';
@@ -17,7 +18,7 @@ import { useWorkRead } from './useWorkRead';
 import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
 import { useShellPanel } from '../app/shellContext';
-import { NO_OWNER, OwnerFaces, ownedBy } from './owners';
+import { OwnerFaces, ownedBy } from './owners';
 import { ChecklistCount, LabelPills, PriorityMark, RepeatMark } from './taskMarks';
 import './board.css';
 
@@ -40,12 +41,13 @@ interface Column { id: ColumnId; label: string; status: WorkStatus; group: WorkG
 
 /** The four columns are the four states (#868): To do, Doing, Blocked and Done. */
 export const COLUMNS: Column[] = [
-  { id: 'open', label: STATUS_LABEL.open, status: 'open', group: 'open' },
-  { id: 'in_progress', label: STATUS_LABEL.in_progress, status: 'in_progress', group: 'in_progress' },
-  { id: 'blocked', label: STATUS_LABEL.blocked, status: 'blocked', group: 'blocked' },
-  { id: 'done', label: STATUS_LABEL.done, status: 'done', group: 'finished' },
+  // Getters: a column's name is read where it is drawn, in the language in use (never fixed when this file loads).
+  { id: 'open', get label() { return STATUS_LABEL.open; }, status: 'open', group: 'open' },
+  { id: 'in_progress', get label() { return STATUS_LABEL.in_progress; }, status: 'in_progress', group: 'in_progress' },
+  { id: 'blocked', get label() { return STATUS_LABEL.blocked; }, status: 'blocked', group: 'blocked' },
+  { id: 'done', get label() { return STATUS_LABEL.done; }, status: 'done', group: 'finished' },
 ];
-const LABEL: Record<ColumnId, string> = { open: STATUS_LABEL.open, in_progress: STATUS_LABEL.in_progress, blocked: STATUS_LABEL.blocked, done: STATUS_LABEL.done };
+const LABEL: Record<ColumnId, string> = STATUS_LABEL;
 
 /** A dropped task is Done with a "dropped" note, in the Done column. */
 export const columnOf = (status: WorkStatus): ColumnId =>
@@ -58,7 +60,7 @@ export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperC
 type BoardTask = WorkRowProjection;
 
 /** The board's search over its loaded cards: the title, its owners, what it waits for, its labels, its number ("#12") or its id. */
-export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'owners' | 'blocker'> & Partial<Pick<BoardTask, 'labels'>>, query: string) {
+export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'owners' | 'blocker'> & Partial<Pick<BoardTask, 'labels'>>, query: string) { // i18n-skip: a type or a handler, not text
   if (!query) return true;
   const q = query.toLowerCase().trim();
   if (/^#\d+$/.test(q)) return taskNumber(item) === q;
@@ -66,19 +68,19 @@ export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'o
 }
 
 /** A calm sentence for a refused or failed move; the board then shows the stored state. */
-function moveError(error: unknown, title: string) {
-  if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') return `“${title}” was changed by someone else a moment ago, so it was not moved. The board shows its current state.`;
-  if (error instanceof ApiError && error.code === 'TASK_PREREQUISITES_UNMET') return `“${title}” was not moved: it can start or finish only when every task it waits for is done.`;
-  if (error instanceof ApiError && error.status === 404) return `“${title}” is no longer available to you.`;
-  if (error instanceof ApiError && error.status === 403) return 'You can read this space but not change it.';
-  if (error instanceof NetworkError) return `Flux could not be reached, so “${title}” was not moved. Try again when you are online.`;
-  return `“${title}” could not be moved. Its current state is shown; try again.`;
+function moveError(t: T, error: unknown, title: string) {
+  if (error instanceof ApiError && error.code === 'VERSION_CONFLICT') return t('work.board.conflict', { title });
+  if (error instanceof ApiError && error.code === 'TASK_PREREQUISITES_UNMET') return t('work.board.prerequisites', { title });
+  if (error instanceof ApiError && error.status === 404) return t('work.board.gone', { title });
+  if (error instanceof ApiError && error.status === 403) return t('work.change.readOnly');
+  if (error instanceof NetworkError) return t('work.board.offline', { title });
+  return t('work.board.failed', { title });
 }
 
 /** A keyboard or menu move keeps focus on its card for this long while the card is redrawn. */
 const focusDeadline = () => performance.now() + 5000;
 
-const without = <T,>(record: Record<string, T>, key: string) => {
+const without = <T,>(record: Record<string, T>, key: string) => { // i18n-skip: a type or a handler, not text
   const next = { ...record };
   delete next[key];
   return next;
@@ -113,6 +115,7 @@ interface CardProps {
  * mouse or pen drags it, and the keyboard moves it (Space, arrows, Space) or sets its state (1–4).
  */
 function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifted, slot, onPointerDown, onClickCapture, onKeyDown, onKeyUp, onBlur, onOpen }: CardProps) {
+  const t = useT('work');
   const hue = useAgentHue();
   // The task the one panel shows: its card is the open one (#763 IN-3), a soft fill (board.css). Each card reads it for itself, so a panel
   // opened or closed draws only the card it marks, not the whole board in the press that moves the sheet (#1689).
@@ -120,7 +123,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
   const blocked = item.status === 'blocked';
   const owner = item.owners.length === 1 ? item.owners[0]! : null;
   const dropped = item.status === 'done' && item.dropped;
-  const note = saving ? 'Saving…' : dropped ? DROPPED : null;
+  const note = saving ? t('work.board.saving') : dropped ? t('work.state.droppedNote') : null;
   const classes = ['tb-card', blocked && 'tb-card--blocked', dropped && 'tb-card--set-aside',
     dragged && 'is-dragging', lifted && 'is-lifted', saving && 'is-saving', slot === 'before' && 'is-slot-before', slot === 'after' && 'is-slot-after'].filter(Boolean).join(' ');
   return (
@@ -134,7 +137,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
       <LabelPills labels={item.labels} className="tb-card__labels" />
       <div className="tb-card__foot">
         <PriorityMark priority={item.priority} />
-        <span className="tb-card__id" title={`Task ${taskNumber(item)} · ${item.id}`}><span className="ui-vh">Task </span><span className="ui-task-number">{taskNumber(item)}</span></span>
+        <span className="tb-card__id" title={t('work.board.cardTitle', { number: taskNumber(item), id: item.id })}><span className="ui-vh">{t('work.board.taskWord')}</span><span className="ui-task-number">{taskNumber(item)}</span></span>
         {item.dueOn ? <span className="tb-card__due">{dueShort(item.dueOn)}<RepeatMark repeat={item.repeat} /></span> : null}
         <ChecklistCount counts={item.checklistCounts} />
         {note ? <span className="tb-card__state">{note}</span> : null}
@@ -147,7 +150,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
               {/* "(you)" stays whole where the column is narrow (beside the open panel), and the name gives way (round 14 daily P2-3). */}
               <PersonName className="tb-card__name" name={owner.name} mark={owner.id === meId ? 'you' : null} />
             </span>
-        ) : <span className="tb-card__owner tb-card__owner--none">{NO_OWNER}</span>}
+        ) : <span className="tb-card__owner tb-card__owner--none">{noOwnerWord()}</span>}
       </div>
     </li>
   );
@@ -204,6 +207,7 @@ function ReorderColumn({ list, enabled, onMove }: { list: RefObject<HTMLOListEle
 }
 
 export function TaskBoard({ project, openRead, meId, mine, filter, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
+  const t = useT('work');
   const owners = useAgentOwners(project);
   const hintId = useId();
   const boardRef = useRef<HTMLDivElement>(null);
@@ -361,12 +365,12 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
     try {
       await placeWork(item.id, placement);
       placeStored(item.id);
-      say(`“${item.title}” moved in ${LABEL[column]}.`);
+      say(t('work.board.movedIn', { title: item.title, column: LABEL[column] }));
       return true;
     } catch (cause) {
       setPlaced((now) => without(now, item.id));
-      setRefusal(cause instanceof ApiError && cause.code === 'TASK_ORDER_TARGET_MOVED' ? `The card “${item.title}” was dropped on moved to another column a moment ago, so “${item.title}” was not moved. The board shows its current order.`
-        : cause instanceof NetworkError ? `Flux could not be reached, so “${item.title}” was not moved. Try again when you are online.` : `“${item.title}” could not be moved. Its current place is shown; try again.`);
+      setRefusal(cause instanceof ApiError && cause.code === 'TASK_ORDER_TARGET_MOVED' ? t('work.board.targetMoved', { title: item.title })
+        : cause instanceof NetworkError ? t('work.board.offline', { title: item.title }) : t('work.board.failedPlace', { title: item.title }));
       return false;
     } finally {
       setPending((now) => without(now, item.id));
@@ -404,7 +408,7 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       // A refusal is final for this version; a lost response keeps its id so a retry cannot apply twice.
       if (cause instanceof ApiError) attempts.current.delete(key);
       // A refusal says why where it happened, until dismissed (the card is back where it was).
-      setRefusal(moveError(cause, item.title));
+      setRefusal(moveError(t, cause, item.title));
     } finally {
       setPending((now) => without(now, item.id));
       refresh();
@@ -475,7 +479,7 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       state.over = null;
       state.slot = null;
       clear();
-      say(`Cancelled. “${state.title}” stays in ${LABEL[state.from]}.`);
+      say(t('work.board.cancelled', { title: state.title, column: LABEL[state.from] }));
     };
     const onMove = (pointer: PointerEvent) => {
       if (pointer.pointerId !== state.pointerId || state.cancelled) return;
@@ -531,7 +535,7 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       // Dropped outside a column, or where it already is: nothing changes.
       if (landing && now && landing.column !== state.from) void move(now, landing.column, false, landing.beforeId, true);
       else if (landing && now && changesPlace(state.id, landing)) void reorder(now, landing.column, landing.beforeId, false);
-      else say(`“${state.title}” stays in ${LABEL[state.from]}.`);
+      else say(t('work.board.stays', { title: state.title, column: LABEL[state.from] }));
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -560,28 +564,28 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
         if (up ? at <= 0 : at >= column.length - 1) {
           // The last card loaded is not the last of the column while the List holds more of it.
           const more = up || query ? 0 : hidden[from];
-          say(more ? `“${item.title}” is the last card loaded in ${LABEL[from]}; ${more} more ${more === 1 ? 'is' : 'are'} in the List.` : `“${item.title}” is already ${up ? 'first' : 'last'} in ${LABEL[from]}.`);
+          say(more ? t('work.board.lastLoaded', { title: item.title, column: LABEL[from], more }) : t('work.board.edge', { title: item.title, where: up ? 'first' : 'last', column: LABEL[from] }));
           return;
         }
         // The new place is spoken only when it was stored; a refusal says so (and the board shows why).
         void reorder(item, from, up ? column[at - 1]!.id : column[at + 2]?.id ?? null, true).then((placed) =>
-          say(placed ? `“${item.title}” is now ${up ? at : at + 2} of ${column.length} in ${LABEL[from]}.` : `“${item.title}” was not moved in ${LABEL[from]}.`));
+          say(placed ? t('work.board.position', { title: item.title, at: up ? at : at + 2, total: column.length, column: LABEL[from] }) : t('work.board.notMovedIn', { title: item.title, column: LABEL[from] })));
         return;
       }
       // 1-4 set the state at once (F-026 S9); the toast offers Undo.
       const status = STATE_KEYS[event.key];
       if (status && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && !(item.id in pending)) {
         event.preventDefault();
-        if (status === item.status) { say(`“${item.title}” is already ${STATUS_LABEL[status]}.`); return; }
+        if (status === item.status) { say(t('work.board.already', { title: item.title, state: STATUS_LABEL[status] })); return; }
         focusCard.current = { id: item.id, until: focusDeadline() };
-        void changeState(item, status).then((stored) => { if (stored) say(`${taskNumber(item)} is now ${STATUS_LABEL[status]}.`); });
+        void changeState(item, status).then((stored) => { if (stored) say(t('work.board.isNow', { number: taskNumber(item), state: STATUS_LABEL[status] })); });
         return;
       }
       if (event.key !== ' ' || event.repeat || item.id in pending) return;
       event.preventDefault();
       spaceLift.current = true;
       setLifted({ id: item.id, from, to: from });
-      say(`Picked up “${item.title}” in ${LABEL[from]}. Left and Right arrows choose a column, Space moves it there, Escape cancels.`);
+      say(t('work.board.pickedUp', { title: item.title, column: LABEL[from] }));
       return;
     }
     const index = COLUMNS.findIndex((column) => column.id === lifted.to);
@@ -589,18 +593,18 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       event.preventDefault();
       const next = COLUMNS[Math.min(COLUMNS.length - 1, Math.max(0, index + (event.key === 'ArrowRight' ? 1 : -1)))]!.id;
       setLifted({ ...lifted, to: next });
-      say(next === lifted.from ? `${LABEL[next]}, where it is now.` : `${LABEL[next]}.`);
+      say(t('work.board.column', { here: next === lifted.from ? 'yes' : 'no', column: LABEL[next] }));
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
       if (event.key === ' ') spaceLift.current = true;
       setLifted(null);
-      if (lifted.to === lifted.from) say(`“${item.title}” stays in ${LABEL[lifted.from]}.`);
+      if (lifted.to === lifted.from) say(t('work.board.stays', { title: item.title, column: LABEL[lifted.from] }));
       else void move(item, lifted.to, true);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       setLifted(null);
-      say(`Cancelled. “${item.title}” stays in ${LABEL[lifted.from]}.`);
+      say(t('work.board.cancelled', { title: item.title, column: LABEL[lifted.from] }));
     } else if (event.key === 'Tab') {
       setLifted(null);
     }
@@ -669,43 +673,43 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
 
   return (
     <div className="tb-wrap">
-      <p id={hintId} className="ui-vh">Space picks the task up to move it between columns. Alt with Up or Down moves it up or down its column. The keys 1 to 4 set its state: To do, Doing, Blocked, Done. Z undoes the last change.</p>
+      <p id={hintId} className="ui-vh">{t('work.board.hint', { open: STATUS_LABEL.open, doing: STATUS_LABEL.in_progress, blocked: STATUS_LABEL.blocked, done: STATUS_LABEL.done })}</p>
       <p className="ui-vh" aria-live="polite">{spoken}</p>
       {/* While a card is picked up by keyboard, say where it goes and how, on screen too (the live
           region above already speaks it, so this copy is hidden from assistive technology). */}
       {lifted ? (
         <p className="tb-note tb-note--moving" aria-hidden="true">
           <Icon name="tasks" size={14} />
-          <span>Moving “{items.find((item) => item.id === lifted.id)?.title ?? 'task'}” to <b>{LABEL[lifted.to]}</b>. ← → choose a column · Enter or Space drops it · Esc cancels.</span>
+          <span><Rich area="work" k="work.board.moving" values={{ title: items.find((item) => item.id === lifted.id)?.title ?? t('work.board.taskFallback'), column: LABEL[lifted.to] }} components={[<b />]} /></span>
         </p>
       ) : null}
       {refusal ? (
         <div className="tb-note tb-note--error" role="alert">
           <Icon name="alert" size={14} /><span>{refusal}</span>
-          <button type="button" className="tb-note__x" onClick={() => setRefusal(null)}>Dismiss</button>
+          <button type="button" className="tb-note__x" onClick={() => setRefusal(null)}>{t('work.board.dismiss')}</button>
         </div>
       ) : null}
       {unavailable ? (
         <div className="tb-note tb-note--error" role="alert">
-          <Icon name="alert" size={14} /><span>{allFailed ? 'The board could not be loaded.' : 'Some columns could not be loaded. The others are current.'}</span>
-          <button type="button" className="tb-note__x" onClick={refresh}>Refresh</button>
+          <Icon name="alert" size={14} /><span>{allFailed ? t('work.board.loadFailed') : t('work.board.someFailed')}</span>
+          <button type="button" className="tb-note__x" onClick={refresh}>{t('work.pages.refresh')}</button>
         </div>
       ) : null}
       {query && truncated ? (
-        <p className="tb-note" role="note"><Icon name="search" size={14} /><span>The search looks through the tasks loaded on the board, the newest 50 of each status. The List shows every task, page by page.</span></p>
+        <p className="tb-note" role="note"><Icon name="search" size={14} /><span>{t('work.board.truncated')}</span></p>
       ) : null}
       {filtered && !shown.length && !Object.values(waitingFor).some(Boolean) ? (
         <p className="tb-none" role="status">
-          {query ? `No task${mine ? ' of yours' : ''} matches “${query}”.` : 'Nothing of yours on the board.'}{' '}
-          <Button variant="link" size="sm" onClick={clearFilters}>Show every task</Button>
+          {query ? t('work.board.noMatch', { mine: mine ? 'yes' : 'no', query }) : t('work.board.noneMine')}{' '}
+          <Button variant="link" size="sm" onClick={clearFilters}>{t('work.board.showEvery')}</Button>
         </p>
       ) : null}
       {phone ? (
         // The four statuses, each with its glyph and count, always in view (it sticks under the control row while the column scrolls).
-        <Tabs variant="segmented" className="tb-status" label="Task status" panelIdPrefix={columnIds} value={shownColumn} onChange={(id) => showColumn(id as ColumnId)}
+        <Tabs variant="segmented" className="tb-status" label={t('work.board.status')} panelIdPrefix={columnIds} value={shownColumn} onChange={(id) => showColumn(id as ColumnId)}
           items={COLUMNS.map((column) => ({
             id: column.id, label: column.label, glyph: <StatusGlyph status={column.status} size={14} />,
-            ...(failedRead[column.id] ? {} : { count: totals[column.id], countLabel: `, ${totals[column.id]} ${totals[column.id] === 1 ? 'task' : 'tasks'}` }),
+            ...(failedRead[column.id] ? {} : { count: totals[column.id], countLabel: t('work.board.countLabel', { count: totals[column.id] }) }),
           }))} />
       ) : null}
       {COLUMNS.map((column) => (
@@ -722,7 +726,7 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
               <div className="tb-col__head">
                 <StatusGlyph status={column.status} className="tb-col__g" />
                 <h2 className="tb-col__h" id={headingId}>{column.label}</h2>
-                {failedRead[column.id] ? null : <span className="tb-col__n">{totals[column.id]}<span className="ui-vh"> {totals[column.id] === 1 ? 'task' : 'tasks'}</span></span>}
+                {failedRead[column.id] ? null : <span className="tb-col__n">{totals[column.id]}<span className="ui-vh"> {t('work.toolbar.total', { all: totals[column.id] })}</span></span>}
               </div>
               <div className={`tb-col__cards${highlight === column.id ? ' is-over' : ''}`}>
                 {list.length ? (
@@ -733,18 +737,18 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
                         onPointerDown={(event) => startDrag(event, item, column.id)}
                         onClickCapture={(event) => { if (suppressClick.current) { event.preventDefault(); event.stopPropagation(); } }}
                         onKeyDown={(event) => onCardKey(event, item, column.id)} onKeyUp={onCardKeyUp}
-                        onBlur={() => { if (lifted?.id === item.id) { setLifted(null); say(`Cancelled. “${item.title}” stays in ${LABEL[lifted.from]}.`); } }}
+                        onBlur={() => { if (lifted?.id === item.id) { setLifted(null); say(t('work.board.cancelled', { title: item.title, column: LABEL[lifted.from] })); } }}
                         onOpen={() => { if (lifted?.id !== item.id) openWork(item.id, item.title); }}
  />
                     ))}
                   </ol>
-                ) : dragging ? <p className="tb-col__empty tb-col__empty--drop">Drop here</p>
+                ) : dragging ? <p className="tb-col__empty tb-col__empty--drop">{t('work.board.drop')}</p>
                   : waitingFor[column.id] || !(filtered && !shown.length)
                   // One empty message for a search that matches nothing: the line above the board says it, not each column (#763 C7).
-                  ? <p className="tb-col__empty">{failedRead[column.id] ? 'Not loaded.' : waitingFor[column.id] ? `Loading ${column.label} tasks…` : filtered ? 'Nothing here matches.' : 'Nothing here yet.'}</p> : null}
+                  ? <p className="tb-col__empty">{failedRead[column.id] ? t('work.board.notLoaded') : waitingFor[column.id] ? t('work.board.loadingColumn', { column: column.label }) : filtered ? t('work.board.noneMatch') : t('work.board.noneYet')}</p> : null}
                 {hidden[column.id] ? (
                   <button type="button" className="ws-none__b tb-col__more" onClick={() => showInList(column.group)}>
-                    {hidden[column.id]} more in the List
+                    {t('work.board.more', { count: hidden[column.id] })}
                   </button>
                 ) : null}
               </div>

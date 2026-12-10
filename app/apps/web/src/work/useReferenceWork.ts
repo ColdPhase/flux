@@ -89,7 +89,7 @@ const keptFor = (owner: string | null): Kept => ({ owner, generation: -1, rows: 
 
 /** The kept rows after one answer: what it returned replaces what was kept for those cards. Only references still in the view are kept
  * (at most the view's references, never a project collection). */
-function answered(kept: Kept, answer: Extract<ReadState<WorkReferenceRows>, { phase: 'ready' | 'unavailable' }>, allowed: ReadonlySet<string>): Kept {
+function answered(kept: Kept, answer: Extract<ReadState<WorkReferenceRows>, { phase: 'ready' | 'unavailable' }>, allowed: ReadonlySet<string>): Kept { // i18n-skip: a type or a handler, not text
   if (answer.phase === 'unavailable') return { owner: kept.owner, generation: answer.generation, rows: new Map(), unavailable: new Set() };
   const rows = new Map([...kept.rows].filter(([ref]) => allowed.has(ref)));
   const unavailable = new Set([...kept.unavailable].filter((ref) => allowed.has(ref)));

@@ -15,7 +15,7 @@ import uuid
 
 from playwright.sync_api import Page, expect, sync_playwright
 
-from test_app_shell import DESKTOP, ORIGIN, UI_BROWSER, UPSTREAM, start_forwarder
+from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder
 
 PASSWORD = "one way to do each thing"
 STAMP = int(time.time() * 1000)
@@ -114,6 +114,35 @@ class InterfaceLanguage(unittest.TestCase):
         expect(page.get_by_role("heading", name="Przypięte · 1")).to_be_visible()
         expect(panel).to_contain_text("przypięte przez: Ada Kowalska (Ty)")
         expect(panel).to_contain_text("Wszyscy w tej przestrzeni to widzą. Najnowsze przypięcie jest pierwsze.")
+
+        # The Tasks board and its toolbar (L2b): the four states, the controls and a card's due day read in Polish; the List's counts are Polish plurals.
+        label = self.api(page, "POST", f"/api/v1/projects/{project}/labels", {"name": "Hardware", "colour": "teal"}, 201)
+        for title, more in (("Sweep the dock", {"priority": "urgent", "labelIds": [label["id"]], "dueOn": "2031-03-14"}), ("Check the pump", {"status": "in_progress"}), ("Order seals", {"status": "blocked", "blocker": "Waiting for the supplier"}), ("Sand the hull", {})):
+            self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": title, **more}, 201)
+        page.goto(f"/projects/{project}/tasks")
+        for column in ("Do zrobienia", "W toku", "Zablokowane", "Zrobione"):
+            expect(page.get_by_role("heading", name=column, exact=True)).to_be_visible()
+        toolbar = page.locator(".tb-bar")
+        expect(toolbar.get_by_role("button", name="Nowe zadanie", exact=True)).to_be_visible()
+        expect(toolbar.get_by_label("Szukaj zadań")).to_be_visible()
+        expect(toolbar.get_by_role("button", name="Moje", exact=True)).to_be_visible()
+        expect(toolbar.get_by_role("button", name=re.compile(r"^Widok: Tablica"))).to_be_visible()
+        expect(page.locator(".tb-card", has_text="Sweep the dock")).to_contain_text("Termin: 14 mar 2031")
+        shot(page, "l2b-tasks-pl-1440")
+        toolbar.get_by_role("button", name="Filtr", exact=True).click()
+        expect(page.get_by_role("dialog", name="Filtr")).to_contain_text("Po terminie")
+        page.keyboard.press("Escape")
+        toolbar.get_by_role("button", name=re.compile(r"^Widok: Tablica")).click()
+        page.get_by_role("radio", name="Lista", exact=True).click()
+        expect(page.get_by_text("Brak zadań")).to_have_count(0)
+        expect(page.locator(".ws-group__h", has_text="Do zrobienia")).to_be_visible()
+        phone = self.browser.new_context(base_url=ORIGIN, locale="pl-PL", service_workers="block", viewport=PHONE, device_scale_factor=2, is_mobile=True, has_touch=True, storage_state=context.storage_state())
+        self.addCleanup(phone.close)
+        small = phone.new_page()
+        small.goto(f"/projects/{project}/tasks?view=board")
+        expect(small.get_by_role("tab", name=re.compile(r"^Do zrobienia")).first).to_be_visible()
+        expect(small.locator(".tb-card", has_text="Sweep the dock")).to_contain_text("Termin: 14 mar 2031")
+        shot(small, "l2b-tasks-pl-390")
 
 
 if __name__ == "__main__":

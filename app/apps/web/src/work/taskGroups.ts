@@ -1,5 +1,7 @@
-import { PRIORITY_WORDS, TASK_PRIORITIES, type WorkRowProjection } from '@flux/contracts';
-import { NO_OWNER } from './owners';
+import { TASK_PRIORITIES, type WorkRowProjection } from '@flux/contracts';
+import { t } from '../i18n';
+import { noOwnerWord } from './format';
+import { priorityWord } from './taskMarks';
 import type { GroupBy } from './taskFilter';
 
 /**
@@ -25,18 +27,18 @@ export function groupTasks(by: Exclude<GroupBy, 'status'>, items: readonly WorkR
   };
   const week = endOfWeek(today);
   for (const item of items) {
-    if (by === 'priority') add(item.priority, PRIORITY_WORDS[item.priority], item);
+    if (by === 'priority') add(item.priority, priorityWord(item.priority), item);
     else if (by === 'due') {
       const due = item.dueOn;
-      if (!due) add('9none', 'No date', item);
-      else if (due < today) { if (item.status === 'done') add('1earlier', 'Earlier', item); else add('0overdue', 'Overdue', item); }
-      else if (due === today) add('2today', 'Today', item);
-      else if (due <= week) add('3week', 'This week', item);
-      else add('4later', 'Later', item);
+      if (!due) add('9none', t('work.group.noDate'), item);
+      else if (due < today) { if (item.status === 'done') add('1earlier', t('work.group.earlier'), item); else add('0overdue', t('work.group.overdue'), item); }
+      else if (due === today) add('2today', t('work.group.today'), item);
+      else if (due <= week) add('3week', t('work.group.thisWeek'), item);
+      else add('4later', t('work.group.later'), item);
     } else if (by === 'person') {
-      if (!item.owners.length) add('~none', NO_OWNER, item);
-      for (const owner of item.owners) add(`${owner.kind}:${owner.id}`, owner.kind === 'human' && owner.id === meId ? `${owner.name} (you)` : owner.name, item);
-    } else if (!item.labels.length) add('~none', 'No label', item);
+      if (!item.owners.length) add('~none', noOwnerWord(), item);
+      for (const owner of item.owners) add(`${owner.kind}:${owner.id}`, owner.kind === 'human' && owner.id === meId ? t('work.group.you', { name: owner.name }) : owner.name, item);
+    } else if (!item.labels.length) add('~none', t('work.group.noLabel'), item);
     else for (const label of item.labels) add(label.id, label.name, item);
   }
   const order = by === 'priority' ? (id: string) => TASK_PRIORITIES.indexOf(id as typeof TASK_PRIORITIES[number]).toString().padStart(2, '0')
