@@ -103,11 +103,12 @@ export function usePresence(open: boolean) {
 /** Tab stays inside `root`; returns true when it handled the key. */
 export function trapTab(event: KeyboardEvent<HTMLElement>, root: HTMLElement | null): boolean {
   if (event.key !== 'Tab' || !root) return false;
-  const items = focusableIn(root);
+  const active = document.activeElement;
+  // The Tab stops: a choice of a radio group that is not its stop (tabindex -1) is no end of the trap, unless focus is on it now.
+  const items = focusableIn(root).filter((el) => el.tabIndex >= 0 || el === active);
   if (!items.length) { event.preventDefault(); root.focus(); return true; }
   const first = items[0]!;
   const last = items[items.length - 1]!;
-  const active = document.activeElement;
   if (event.shiftKey && (active === first || active === root)) { event.preventDefault(); last.focus(); return true; }
   if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); return true; }
   return false;
