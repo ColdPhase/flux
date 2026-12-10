@@ -190,24 +190,10 @@ describe('a released database\'s videos are converted once (C-96, #1761, migrati
         assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_files WHERE video_state IS NOT NULL AND (video_container IS NULL OR workspace_sealed(workspace_id))`)).rows[0].n, 0,
           'no other file and no encrypted space\'s file is touched');
         console.log(`v0.2.1 after 0127: ${videos.length} video(s) preparing and queued`);
-        const rows = videoRows(db);
-        const job = await rows.claim(60_000, 3);
-        assert.equal(job?.fileId, videos[0]!.id, 'the most recently sent video first');
-        const copy = { id: randomUUID(), size: 1234, sha256: 'a'.repeat(64) };
-        assert.equal(await rows.finish(job!.fileId, 'ready', copy), true);
-        assert.deepEqual((await pool.query('SELECT video_state, video_copy::text, video_copy_size FROM project_files WHERE id = $1', [job!.fileId])).rows,
-          [{ video_state: 'ready', video_copy: copy.id, video_copy_size: 1234 }]);
-        assert.equal((await pool.query('SELECT count(*)::int AS n FROM video_jobs WHERE file_id = $1', [job!.fileId])).rows[0].n, 0, 'converted once: its job is gone');
-        // A finished video's outcome is final: a late second run cannot overwrite it, and its copy goes to the cleanup.
-        const late = { id: randomUUID(), size: 1, sha256: 'b'.repeat(64) };
-        assert.equal(await rows.finish(job!.fileId, 'failed', late), false);
-        await pool.query('DELETE FROM project_files WHERE id = $1', [job!.fileId]);
-        const garbage = (await pool.query('SELECT id::text FROM file_garbage WHERE id = ANY($1::uuid[]) ORDER BY id', [[copy.id, late.id]])).rows.map((row) => row.id as string);
-        assert.deepEqual(garbage, [copy.id, late.id].sort(), 'the copy leaves with its video');
-
         // The worker reads each video's picture (migration 0128) and, when it is done, tells the pages that show it: one `<place>.video_ready.v1` for each, to the
         // people who may read the place. The sandbox is the test's own (a portrait 360 x 640 VP9 copy); the stored objects are sparse files of their recorded sizes.
         const left = (await pool.query(`SELECT id::text, size FROM project_files WHERE video_state = 'preparing'`)).rows as { id: string; size: number }[];
+        assert.ok(left.length >= 1, 'the dump holds a video for the worker');
         const files = await mkdtemp(join(tmpdir(), 'flux-video-ready-'));
         const sandbox: VideoSandbox = {
           unavailable: null,
@@ -237,6 +223,25 @@ describe('a released database\'s videos are converted once (C-96, #1761, migrati
           assert.ok(events.every((event) => /^(project|dm|assistant_run)\.video_ready\.v1$/.test(event.kind) && event.audience >= 1), JSON.stringify(events));
           console.log(`v0.2.1 worker: ${left.length} video(s) read (360 x 640) and announced as ${[...new Set(events.map((event) => event.kind))].join(', ')}`);
         } finally { await rm(files, { recursive: true, force: true }); }
+        // Back to what the migration left, for the claim below: preparing, queued as of their sending, with the picture's size kept.
+        await pool.query(`UPDATE project_files SET video_state = 'preparing', video_copy = NULL, video_copy_size = NULL, video_copy_sha256 = NULL WHERE id = ANY($1::uuid[])`, [left.map((file) => file.id)]);
+        await pool.query(`INSERT INTO video_jobs (file_id, queued_at) SELECT id, published_at FROM project_files WHERE id = ANY($1::uuid[]) ON CONFLICT DO NOTHING`, [left.map((file) => file.id)]);
+
+        const rows = videoRows(db);
+        const job = await rows.claim(60_000, 3);
+        assert.equal(job?.fileId, videos[0]!.id, 'the most recently sent video first');
+        const copy = { id: randomUUID(), size: 1234, sha256: 'a'.repeat(64) };
+        assert.equal(await rows.finish(job!.fileId, 'ready', copy), true);
+        assert.deepEqual((await pool.query('SELECT video_state, video_copy::text, video_copy_size FROM project_files WHERE id = $1', [job!.fileId])).rows,
+          [{ video_state: 'ready', video_copy: copy.id, video_copy_size: 1234 }]);
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM video_jobs WHERE file_id = $1', [job!.fileId])).rows[0].n, 0, 'converted once: its job is gone');
+        // A finished video's outcome is final: a late second run cannot overwrite it, and its copy goes to the cleanup.
+        const late = { id: randomUUID(), size: 1, sha256: 'b'.repeat(64) };
+        assert.equal(await rows.finish(job!.fileId, 'failed', late), false);
+        await pool.query('DELETE FROM project_files WHERE id = $1', [job!.fileId]);
+        const garbage = (await pool.query('SELECT id::text FROM file_garbage WHERE id = ANY($1::uuid[]) ORDER BY id', [[copy.id, late.id]])).rows.map((row) => row.id as string);
+        assert.deepEqual(garbage, [copy.id, late.id].sort(), 'the copy leaves with its video');
+
       } finally { await pool.end(); }
     });
   });
