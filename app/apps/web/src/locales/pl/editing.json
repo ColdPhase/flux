@@ -1,4 +1,8 @@
 {
+  "editing.ago.days": "{count, plural, one {# dzień temu} few {# dni temu} many {# dni temu} other {# dni temu}}",
+  "editing.ago.hours": "{count} godz. temu",
+  "editing.ago.minutes": "{count} min temu",
+  "editing.ago.now": "przed chwilą",
   "editing.callout.note": "Notatka",
   "editing.callout.warning": "Ostrzeżenie",
   "editing.check.done": "Wykonane",

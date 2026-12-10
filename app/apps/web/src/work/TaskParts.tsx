@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { TASK_PRIORITIES, repeatWords, type TaskPriority, type TaskRepeat, type WorkStatus } from '@flux/contracts';
+import { TASK_PRIORITIES, type TaskPriority, type TaskRepeat, type WorkStatus } from '@flux/contracts';
 import { StatusGlyph } from '../ui';
 import { Morph } from '../ui/Morph';
 import { DateField } from '../ui/DateField';
@@ -8,6 +8,7 @@ import { PropertyMenu } from './PropertyMenu';
 import { PriorityMark, priorityWord } from './taskMarks';
 import { useT } from '../i18n';
 import { RepeatPicker } from './RepeatPicker';
+import { repeatText } from './repeatText';
 import { isTyping } from '../ui/keys';
 import { useAutoGrow } from '../ui/useAutoGrow';
 
@@ -101,11 +102,11 @@ export function DueField({ value, editable, finished, disabled, onSave, repeat =
   }, [editing]);
   const late = !!value && !finished && value < todayKey();
   const text = value ? dueLabel(value) : t('work.due.add');
-  const again = repeat ? <span className="wd-muted"> · ↻ {repeatWords(repeat)}</span> : null;
+  const again = repeat ? <span className="wd-muted"> · ↻ {repeatText(repeat)}</span> : null;
   if (!editable) return <span className="wd-value">{value ? <>{text}{late ? <span className="wd-muted">{t('work.due.late')}</span> : null}{again}</> : <span className="wd-muted">{t('work.due.none')}</span>}</span>;
   if (!editing) {
     return (
-      <button ref={opener} type="button" className="wd-state wd-due" aria-label={value ? t('work.due.aria', { text, repeat: repeat ? 'yes' : 'no', words: repeat ? repeatWords(repeat).toLowerCase() : '' }) : t('work.due.addAria')} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) setEditing(true); }}>
+      <button ref={opener} type="button" className="wd-state wd-due" aria-label={value ? t('work.due.aria', { text, repeat: repeat ? 'yes' : 'no', words: repeat ? repeatText(repeat).toLowerCase() : '' }) : t('work.due.addAria')} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) setEditing(true); }}>
         <span className={value ? undefined : 'wd-muted'}>{text}</span>{late ? <span className="wd-muted">{t('work.due.late')}</span> : null}{again}
       </button>
     );

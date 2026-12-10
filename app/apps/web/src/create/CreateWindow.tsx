@@ -2,7 +2,7 @@ import { Suspense, useEffect, useId, useImperativeHandle, useMemo, useRef, useSt
 import { youLabel } from '../docs/format';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useLocation, useNavigate, useRevalidator } from 'react-router';
-import { CHECKLIST_LIMITS, LABEL_LIMITS, PRIORITY_WORDS, TASK_PRIORITIES, WORK_LIMITS, type CreateWorkCommand, type LinkableRef, type Project, type ProjectPerson, type TaskLabel, type TaskPriority } from '@flux/contracts';
+import { CHECKLIST_LIMITS, LABEL_LIMITS, TASK_PRIORITIES, WORK_LIMITS, type CreateWorkCommand, type LinkableRef, type Project, type ProjectPerson, type TaskLabel, type TaskPriority } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
 import { getProject } from '../project/api';
@@ -29,7 +29,7 @@ import { holdProposal } from '../work/heldProposals';
 import { useWorkChoices } from '../work/useDetailReads';
 import { PropertyMenu } from '../work/PropertyMenu';
 import { LabelPicker } from '../work/LabelPicker';
-import { LabelPill, PriorityMark } from '../work/taskMarks';
+import { LabelPill, PriorityMark, priorityWord } from '../work/taskMarks';
 import { WorkPagination } from '../work/WorkPagination';
 import { useCreatedToast, WORK_CREATION_UNDONE_EVENT } from '../work/taskState';
 import { SpaceFace } from '../ui/SpaceFace';
@@ -556,8 +556,8 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
         <div className="create__prop">
           <span className="create__lab" aria-hidden="true">{t('create.priority.label')}</span>
           <PropertyMenu label={t('create.priority.label')} value={priority} disabled={busy} checks triggerClass="create__chip create__chip--priority" onChoose={(value) => setPriority(value as TaskPriority)}
-            options={TASK_PRIORITIES.map((value, index) => ({ value, label: PRIORITY_WORDS[value], key: String(index + 1), icon: <PriorityMark priority={value} dash />, hint: value === 'normal' ? t('create.priority.normalHint') : undefined }))}>
-            {priority === 'normal' ? <span>{t('create.priority.label')}</span> : <><PriorityMark priority={priority} /><span>{PRIORITY_WORDS[priority]}</span></>}
+            options={TASK_PRIORITIES.map((value, index) => ({ value, label: priorityWord(value), key: String(index + 1), icon: <PriorityMark priority={value} dash />, hint: value === 'normal' ? t('create.priority.normalHint') : undefined }))}>
+            {priority === 'normal' ? <span>{t('create.priority.label')}</span> : <><PriorityMark priority={priority} /><span>{priorityWord(priority)}</span></>}
           </PropertyMenu>
         </div>
         <div className="create__prop">

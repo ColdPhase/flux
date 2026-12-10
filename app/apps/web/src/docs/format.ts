@@ -1,39 +1,36 @@
 import { removedName, type NamedPrincipal } from '@flux/contracts';
-import { formatDate, type T } from '../i18n';
+import { formatDate, t, type T } from '../i18n';
 import { named, youLabel } from './youLabel';
 
-// Dates are written by the language in use (`formatDate`, #1586). The words of `ago`, `youLabel`, `FORMER_MEMBER`, `AGENT_SUFFIX` and `agentDisplayName`
-// are read by many areas (each converts them in its own batch), so they stay as they were.
+// Dates are written by the language in use (`formatDate`, #1586); so are the words of `ago`, `agentDisplayName`, `agentAuthorLabel` and `formerMember`
+// (the `editing` and `shell` catalogues: `shell` is always loaded, so every area can name a person).
 const DAY = { month: 'short', day: 'numeric' } as const;
 const STAMP = { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' } as const;
 export const shortDate = (iso: string) => formatDate(iso, DAY);
 export const longDate = (iso: string) => formatDate(iso, STAMP);
-/** "just now", "5 min ago", "2 h ago", "3 d ago", then the date: how recently a page changed. */
-export function ago(iso: string, now = Date.now()) {
+/** "just now", "5 min ago", "2 h ago", "3 d ago", then the date: how recently a page changed (the `editing` words; `t` is theirs). */
+export function ago(t: T, iso: string, now = Date.now()) {
   const minutes = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
-  if (minutes < 10080) return `${Math.floor(minutes / 1440)} d ago`;
+  if (minutes < 1) return t('editing.ago.now');
+  if (minutes < 60) return t('editing.ago.minutes', { count: minutes });
+  if (minutes < 1440) return t('editing.ago.hours', { count: Math.floor(minutes / 60) });
+  if (minutes < 10080) return t('editing.ago.days', { count: Math.floor(minutes / 1440) });
   return shortDate(iso);
 }
 
-/**
- * One source of truth for naming an agent author (#200): the marker after its name, exactly as
- * rendered everywhere an agent writes under its owner's standing grant (#152); shared by the
- * combined label below and by views that style the name and the marker separately.
- */
-export const AGENT_SUFFIX = ' · agent';
 /** An agent's display name, or "Agent" once its connection has none yet. */
-export const agentDisplayName = (agent: { name?: string }) => agent.name ?? 'Agent';
-/** How a reader names an agent: "<name> · agent", as in the conversation. A missing name shows "Agent". */
-export const agentAuthorLabel = (agent: { name?: string }) => `${agentDisplayName(agent)}${AGENT_SUFFIX}`;
+export const agentDisplayName = (agent: { name?: string }) => agent.name ?? t('shell.person.agent');
+/**
+ * One source of truth for naming an agent author (#200): how a reader names an agent, "<name> · agent", exactly as rendered everywhere an agent
+ * writes under its owner's standing grant (#152), as in the conversation. A missing name shows "Agent".
+ */
+export const agentAuthorLabel = (agent: { name?: string }) => t('shell.person.agentAuthor', { name: agentDisplayName(agent) });
 /**
  * Someone who wrote here and is no longer someone the reader's lists name, and who was not removed from the company (#763 XC-2): named the same
  * way everywhere, never the bare role "Member". A person who left the company or was removed is "Stefan Kowal (removed)" instead (founder
  * decision, Hubert, 2026-11-17, #1424; `removedName`).
  */
-export const FORMER_MEMBER = 'Former member'; // i18n-skip: a shared word, read by many areas, converted with each
+export const formerMember = () => t('shell.person.former');
 /**
  * The one name of a person who wrote in a space, for every reader and every surface: the stream, a thread, a task's discussion and its
  * call lines (persona round 6 P2 4). The reader themself; then the company's members (a member's read of them); then the space's people,
@@ -44,7 +41,7 @@ export function personName(userId: string, me: { id: string; name: string }, mem
   people: readonly { kind: string; id: string; name: string }[] | null, removed?: string): string {
   if (userId === me.id) return me.name;
   return members.find((member) => member.userId === userId)?.name
-    ?? people?.find((person) => person.kind === 'human' && person.id === userId)?.name ?? (removed ? removedName(removed) : FORMER_MEMBER);
+    ?? people?.find((person) => person.kind === 'human' && person.id === userId)?.name ?? (removed ? removedName(removed) : formerMember());
 }
 /** The reader is "Ada Kowalska (you)" (design §5 "Naming people"): one rule, kept in `./youLabel`. */
 export { named, youLabel };

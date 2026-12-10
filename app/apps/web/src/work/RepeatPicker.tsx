@@ -1,15 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { REPEAT_MAX_EVERY, dayInZone, nextRepeatDay, normalizeRepeat, repeatChoices, repeatWords, sameRepeat, weekdayName, type TaskRepeat } from '@flux/contracts';
+import { REPEAT_MAX_EVERY, dayInZone, nextRepeatDay, normalizeRepeat, sameRepeat, type TaskRepeat } from '@flux/contracts';
 import { Button, Icon } from '../ui';
 import { browserZone } from '../app/timeZone';
+import { useT } from '../i18n';
 import { dayWords, taskNumber } from './format';
+import { repeatChoiceTexts, repeatTextInline, weekdayShort, weekdayWord } from './repeatText';
 
 // The Repeat section of the due day's picker (#1698, C-94; design task-fields.md "Repeat"): Never, Every day, Every weekday, Every week on the day,
 // Every 2 weeks on the day, Every month on its number, and Custom…, with a note under it of when the next one appears. A choice saves at once.
 // The choices are one radio group (the ARIA pattern): one Tab stop, the chosen one (the first when none is), and the arrow keys move to the next
 // choice and choose it (the Unit choices in Custom… too). Custom… reveals its fields; the press, Enter or Space on it moves focus into the first of them.
 
-const UNITS = [{ unit: 'day', words: 'days' }, { unit: 'week', words: 'weeks' }, { unit: 'month', words: 'months' }] as const;
+const UNITS = [{ unit: 'day', key: 'work.repeat.unit.day' }, { unit: 'week', key: 'work.repeat.unit.week' }, { unit: 'month', key: 'work.repeat.unit.month' }] as const;
 const WEEK = [1, 2, 3, 4, 5, 6, 7] as const;
 /** The step of an arrow key in a radio group (1 next, -1 previous), 0 for any other key or one with a modifier. */
 const arrowStep = (event: KeyboardEvent) => {
@@ -38,10 +40,11 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
   disabled?: boolean;
   onChoose: (rule: TaskRepeat | null) => Promise<boolean>;
 }) {
+  const t = useT('work');
   const heading = useId();
   const today = dayInZone(new Date(), browserZone());
   const base = dueOn ?? today;
-  const choices = repeatChoices(base);
+  const choices = repeatChoiceTexts(base);
   const ready = choices.some((choice) => sameRepeat(choice.rule, repeat));
   const [custom, setCustom] = useState(false);
   const customButton = useRef<HTMLButtonElement>(null);
@@ -99,7 +102,7 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
 
   return (
     <section className="rpt" aria-labelledby={heading}>
-      <h3 id={heading} className="rpt__h">Repeat</h3>
+      <h3 id={heading} className="rpt__h">{t('work.repeat.heading')}</h3>
       <div ref={group} role="radiogroup" aria-labelledby={heading} className="rpt__opts" onKeyDown={onArrow}>
         {choices.map((choice, index) => {
           const on = sameRepeat(choice.rule, repeat) && !custom;
@@ -113,46 +116,43 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
         <button ref={customButton} type="button" role="radio" aria-checked={customChosen} aria-controls={custom ? rowsId : undefined} tabIndex={stop === choices.length ? 0 : -1} className="rpt__opt"
           data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
           onClick={() => { if (custom) setCustom(false); else { reveal.current = true; openCustom(); } }}>
-          <span>{customChosen && !custom && repeat && !ready ? `Custom · ${customWords(repeat)}` : 'Custom…'}</span>{customChosen && !custom ? <Icon name="check" size={14} /> : null}
+          <span>{customChosen && !custom && repeat && !ready ? t('work.repeat.customRow', { words: repeatTextInline(repeat) }) : t('work.repeat.custom')}</span>{customChosen && !custom ? <Icon name="check" size={14} /> : null}
         </button>
       </div>
       {custom ? (
-        <div id={rowsId} className="rpt__custom" role="group" aria-label="Custom repeat">
-          <label className="rpt__every"><span>Every</span>
-            <input ref={everyField} type="number" inputMode="numeric" min={1} max={REPEAT_MAX_EVERY} value={draft.every} aria-label="Every how many" className="rpt__num"
+        <div id={rowsId} className="rpt__custom" role="group" aria-label={t('work.repeat.customAria')}>
+          <label className="rpt__every"><span>{t('work.repeat.every')}</span>
+            <input ref={everyField} type="number" inputMode="numeric" min={1} max={REPEAT_MAX_EVERY} value={draft.every} aria-label={t('work.repeat.everyAria')} className="rpt__num"
               onChange={(event) => field({ every: event.target.value })} />
           </label>
-          <div role="radiogroup" aria-label="Unit" className="rpt__units" onKeyDown={onUnitArrow}>
-            {UNITS.map(({ unit, words }) => (
+          <div role="radiogroup" aria-label={t('work.repeat.unitAria')} className="rpt__units" onKeyDown={onUnitArrow}>
+            {UNITS.map(({ unit, key }) => (
               <button key={unit} type="button" role="radio" aria-checked={draft.unit === unit} tabIndex={draft.unit === unit ? 0 : -1} className="rpt__unit" data-on={draft.unit === unit ? '' : undefined}
-                onClick={() => field({ unit })}>{Number(draft.every) === 1 ? words.slice(0, -1) : words}</button>
+                onClick={() => field({ unit })}>{t(key, { count: Number(draft.every) })}</button>
             ))}
           </div>
           {draft.unit === 'week' ? (
-            <div role="group" aria-label="On which days" className="rpt__days">
+            <div role="group" aria-label={t('work.repeat.daysAria')} className="rpt__days">
               {WEEK.map((weekday) => (
-                <button key={weekday} type="button" role="checkbox" aria-checked={draft.weekdays.includes(weekday)} aria-label={weekdayName(weekday)} className="rpt__day"
-                  data-on={draft.weekdays.includes(weekday) ? '' : undefined} onClick={() => toggle(weekday)}>{weekdayName(weekday).slice(0, 2)}</button>
+                <button key={weekday} type="button" role="checkbox" aria-checked={draft.weekdays.includes(weekday)} aria-label={weekdayWord(weekday)} className="rpt__day"
+                  data-on={draft.weekdays.includes(weekday) ? '' : undefined} onClick={() => toggle(weekday)}>{weekdayShort(weekday)}</button>
               ))}
             </div>
           ) : null}
           {draft.unit === 'month' ? (
-            <label className="rpt__every"><span>On day</span>
-              <input type="number" inputMode="numeric" min={1} max={31} value={draft.monthDay} aria-label="Day of the month" className="rpt__num" onChange={(event) => field({ monthDay: event.target.value })} />
-              <small className="rpt__hint">the last day of a shorter month</small>
+            <label className="rpt__every"><span>{t('work.repeat.onDay')}</span>
+              <input type="number" inputMode="numeric" min={1} max={31} value={draft.monthDay} aria-label={t('work.repeat.monthDayAria')} className="rpt__num" onChange={(event) => field({ monthDay: event.target.value })} />
+              <small className="rpt__hint">{t('work.repeat.lastDay')}</small>
             </label>
           ) : null}
           <div className="rpt__acts">
-            <Button variant="primary" size="sm" disabled={!rule} aria-disabled={disabled || undefined} onClick={() => { if (rule && !disabled) void onChoose(rule).then((ok) => { if (ok) closeCustom(); }); }}>Done</Button>
-            <Button variant="quiet" size="sm" onClick={closeCustom}>Cancel</Button>
+            <Button variant="primary" size="sm" disabled={!rule} aria-disabled={disabled || undefined} onClick={() => { if (rule && !disabled) void onChoose(rule).then((ok) => { if (ok) closeCustom(); }); }}>{t('work.repeat.done')}</Button>
+            <Button variant="quiet" size="sm" onClick={closeCustom}>{t('work.repeat.cancel')}</Button>
           </div>
         </div>
       ) : null}
-      {repeat && next ? <p className="rpt__note">When {taskNumber({ number })} is done, the next one appears in To do for {dayWords(next)}, with the same owners, labels and an unticked checklist.</p> : null}
-      {repeat ? <p className="rpt__note">Clearing the day stops the repeat.</p> : null}
+      {repeat && next ? <p className="rpt__note">{t('work.repeat.next', { number: taskNumber({ number }), day: dayWords(next) })}</p> : null}
+      {repeat ? <p className="rpt__note">{t('work.repeat.stops')}</p> : null}
     </section>
   );
 }
-
-/** "every 3 days" for the Custom row once a custom rule is set. */
-const customWords = (repeat: TaskRepeat) => repeatWords(repeat).replace(/^Every/, 'every');

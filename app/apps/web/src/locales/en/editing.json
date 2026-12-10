@@ -1,4 +1,8 @@
 {
+  "editing.ago.days": "{count, plural, one {# d ago} other {# d ago}}",
+  "editing.ago.hours": "{count} h ago",
+  "editing.ago.minutes": "{count} min ago",
+  "editing.ago.now": "just now",
   "editing.callout.note": "Note",
   "editing.callout.warning": "Warning",
   "editing.check.done": "Done",

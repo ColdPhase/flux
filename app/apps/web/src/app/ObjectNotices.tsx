@@ -1,5 +1,5 @@
 import type { ObjectNotice } from '@flux/contracts';
-import { FORMER_MEMBER, youLabel } from '../docs/format';
+import { formerMember, youLabel } from '../docs/format';
 import { AgentIdentity, Icon } from '../ui';
 import { agentAuthorOwner, type AgentOwners } from '../agents/owners';
 import { Rich, useT } from '../i18n';
@@ -29,7 +29,7 @@ export function ObjectNoticeItem({ notice, meId, owners, authorOf, inThread = fa
 }) {
   const t = useT('stream');
   const by = notice.by;
-  const name = by.name ?? (by.kind === 'agent' ? t('stream.agentName') : FORMER_MEMBER);
+  const name = by.name ?? (by.kind === 'agent' ? t('stream.agentName') : formerMember());
   const mine = by.kind === 'human' && by.id === meId;
   const phrase = objectPhrase(notice, authorOf, inThread, { name, mine });
   const state = objectState(t, notice);
@@ -58,7 +58,7 @@ export function ObjectNoticeItem({ notice, meId, owners, authorOf, inThread = fa
   const current = useShellPanel((shown) => shown.shownObject?.kind === 'decision' && shown.shownObject.id === target.id);
   // Who accepted it and when, on the card itself (#1424 D): only while it is the accepted decision; a replaced one says Replaced.
   const decided = notice.status === 'accepted' && notice.decided ? notice.decided : null;
-  const decider = decided ? decided.by.name ?? FORMER_MEMBER : '';
+  const decider = decided ? decided.by.name ?? formerMember() : '';
   return (
     <li className="convo-object" id={`object-${notice.id}`} data-object-kind={notice.kind} data-object-id={target.id} data-object-state={state.state}>
       <AuthorFace kind={by.kind} id={by.id} name={name} mine={mine} hue={by.colour} />

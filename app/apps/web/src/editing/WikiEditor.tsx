@@ -902,7 +902,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
 
   const people = shared ? [...new Map([...shared.peers.values()].filter((peer) => peer.actor.id !== userId).map((peer) => [peer.actor.id, { id: peer.actor.id, name: peer.actor.name }])).values()] : [];
   const docTime = Date.parse(doc.createdAt);
-  const at = (time: number | null) => ago(new Date(time ?? docTime).toISOString(), now);
+  const at = (time: number | null) => ago(t, new Date(time ?? docTime).toISOString(), now);
   // The row above the title stays calm while the person writes (founder check, Hubert 2026-11-17): what is typed is kept in this
   // tab from the first key, so a save that is quick never shows; "Saving…" is said only once text has waited a second with no
   // save finished. Text typed on a new page before its source could take it waits too (#1171). A problem shows at once.

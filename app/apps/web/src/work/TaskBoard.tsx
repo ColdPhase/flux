@@ -5,6 +5,7 @@ import type { PlaceTaskCommand, Project, ProjectWorkView, WorkGroup, WorkItem, W
 import { ApiError, NetworkError } from '../api/client';
 import { AgentIdentity, Button, Icon, MEDIA, StatusGlyph, Tabs, initials, useMediaQuery } from '../ui';
 import { PersonName } from '../ui/PersonName';
+import { youMark } from '../docs/youLabel';
 import { useRowMotion } from '../ui/rowMotion';
 import { placeWork, updateWork } from './api';
 import { useReorder } from '../ui/reorder';
@@ -151,7 +152,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
             : <span className="tb-card__owner">
               <span className="tb-av" aria-hidden="true">{initials(owner.name)}</span>
               {/* "(you)" stays whole where the column is narrow (beside the open panel), and the name gives way (round 14 daily P2-3). */}
-              <PersonName className="tb-card__name" name={owner.name} mark={owner.id === meId ? 'you' : null} />
+              <PersonName className="tb-card__name" name={owner.name} mark={owner.id === meId ? youMark() : null} />
             </span>
         ) : <span className="tb-card__owner tb-card__owner--none">{noOwnerWord()}</span>}
       </div>
