@@ -128,7 +128,7 @@ test('actual production pending diagnostic read cannot resurrect removed or disc
     }, { room: { localParticipant: { identity: '', trackPublications: new Map() },
       remoteParticipants: peers, disconnect: async () => { pubs.clear(); peers.clear(); } },
     snapshot: { people: [] }, connection: 'connected', trackDiagnostics: history,
-    generation: { mic: 0, camera: 0, screen: 0 }, stopPending: () => {},
+    camera: { diagnostics: () => null }, generation: { mic: 0, camera: 0, screen: 0 }, stopPending: () => {},
     audio: { detachMic: () => {} }, emit: () => {} });
     const pending = media.diagnostics(() => 'Peer');
     if (disconnect) await media.disconnect();
