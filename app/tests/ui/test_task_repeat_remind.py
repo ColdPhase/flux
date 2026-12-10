@@ -16,6 +16,7 @@ import json
 import re
 import time
 import unittest
+import urllib.parse
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
@@ -240,7 +241,7 @@ class TaskRepeatRemind(unittest.TestCase):
         card = page.locator("li.nyc", has_text="Print the survey sheets")
         card.get_by_role("button", name="Open", exact=True).first.click()
         expect(page.locator(".wd").first).to_be_visible()
-        self.assertIn(f"open=work:{self.sheets['id']}", page.url)
+        self.assertIn(f"open=work:{self.sheets['id']}", urllib.parse.unquote(page.url))
 
 
 def ordinal(number: int) -> str:
