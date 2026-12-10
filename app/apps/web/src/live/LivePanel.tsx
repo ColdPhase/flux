@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Button, Icon, IconButton } from '../ui';
 import { Rich, useT, type T } from '../i18n';
+import { said } from '../i18n/say';
 import { AudioSettingsRow } from './AudioSettings';
 import { CameraSettingsRow } from './CameraPanel';
 import type { Presentable } from './anchors';
@@ -107,7 +108,7 @@ function DeviceRow({ live, kind, label }: { live: LiveValue; kind: 'mic' | 'came
   return (
     <div className="lv-device">
       <DeviceButton kind={kind} live={live} compact />
-      <span className="lv-device__b"><b>{label}</b><span>{status?.note ?? (status?.state === 'on' ? t('live.panel.deviceOn') : status?.state === 'starting' ? t('live.panel.deviceStarting') : t('live.panel.deviceOff'))}</span></span>
+      <span className="lv-device__b"><b>{label}</b><span>{status?.note ? said(t, status.note) : (status?.state === 'on' ? t('live.panel.deviceOn') : status?.state === 'starting' ? t('live.panel.deviceStarting') : t('live.panel.deviceOff'))}</span></span>
     </div>
   );
 }

@@ -17,6 +17,8 @@ const locales = join(web, 'locales');
 const catalogue = (language: string, area: string) => JSON.parse(readFileSync(join(locales, language, `${area}.json`), 'utf8')) as Record<string, string>;
 const areas = readdirSync(join(locales, 'en')).filter((name) => name.endsWith('.json')).map((name) => name.replace(/\.json$/, '')).sort();
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = join(dir, name); return statSync(path).isDirectory() ? (name === 'locales' ? [] : walk(path)) : /\.tsx?$/.test(path) ? [path] : []; });
+/** Stream event kinds that look like a message key because an area has the name of their namespace. */
+const EVENT_KINDS = new Set(['dm.notice.v1', 'dm.observed.v1']);
 const sources = walk(web).map((path) => ({ path, name: relative(web, path), text: readFileSync(path, 'utf8') }));
 
 /** The names of the arguments of a compiled ICU message: a part is text, `[name]`, or `[name, type, { branch: parts }]`, branches included. */
@@ -58,7 +60,10 @@ describe('the message files', () => {
     const known = new Set(areas.flatMap((area) => Object.keys(catalogue('en', area))));
     const text = sources.map((source) => withoutComments(source.text)).join('\n');
     const used = new Set<string>();
-    for (const area of areas) for (const match of text.matchAll(new RegExp(`['"\`](${area}(?:\\.[a-zA-Z0-9]+)+)['"\`]`, 'g'))) if (!/\.v\d+$/.test(match[1]!)) used.add(match[1]!); // `dm.notice.v1` is an event kind, not a key
+    // A key may end in `.v1` like any other. Only the stream's event kinds do (`dm.notice.v1`: the area `dm` and an event namespace share a name), so those are listed by name
+    // and every other string of the shape is checked as a key against English (and so, by the test above, against every language).
+    for (const area of areas) for (const match of text.matchAll(new RegExp(`['"\`](${area}(?:\\.[a-zA-Z0-9]+)+)['"\`]`, 'g'))) if (!EVENT_KINDS.has(match[1]!)) used.add(match[1]!);
+    for (const kind of EVENT_KINDS) assert.ok(text.includes(kind), `${kind} is still an event kind in the code (delete it from EVENT_KINDS)`);
     assert.deepEqual([...used].filter((key) => !known.has(key)).sort(), [], 'a key the code asks for that no English file has');
     assert.deepEqual([...known].filter((key) => !used.has(key)).sort(), [], 'a key in English that no code uses (delete it from every language)');
   });

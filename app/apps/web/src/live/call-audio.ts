@@ -5,7 +5,7 @@ import {
 } from './audio-prefs.js';
 import { GainProcessor, LevelTap } from './mic-gain.js';
 import { Playback } from './playback.js';
-import { say, type Say } from './say.js';
+import { say, type Say } from '../i18n/say.js';
 
 /**
  * Sound settings of a call (#1244), all local to this browser: which microphone and speakers, how loud the microphone is and how
