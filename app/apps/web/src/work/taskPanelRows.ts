@@ -13,4 +13,4 @@ export const TASK_ROWS = {
   due: 'Due',
 } as const;
 
-export const TASK_ROW_NAMES: readonly string[] = Object.values(TASK_ROWS);
+export const TASK_ROW_KEYS = Object.keys(TASK_ROWS) as (keyof typeof TASK_ROWS)[];

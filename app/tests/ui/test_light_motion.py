@@ -601,7 +601,8 @@ class LightMotionJourney(unittest.TestCase):
         const frame = { skeleton: !!document.querySelector('#details .wd-skeleton'),
           title: top('#details .wd-skeleton__name, #details h3.wd-title'), titleHeight: title ? Math.round(title.getBoundingClientRect().height * 10) / 10 : null,
           rows: top('#details .wd-skeleton__rows, #details dl.wd-rows'), actions: top('#details .wd-skeleton__actions, #details .wd-acts'),
-          section: top('#details .wd-skeleton__sec, #details section.details__sec') };
+          section: top('#details .wd-skeleton__sec, #details section.details__sec'),
+          rowHeights: Array.from(document.querySelectorAll('#details .wd-skeleton__rows > *, #details .wd-rows:not(.wd-rows--after) > .wd-row')).map((row) => Math.round(row.getBoundingClientRect().height * 10) / 10) };
         return base.getBoundingClientRect().top === at ? frame : null;
       };
       const start = performance.now();
@@ -665,7 +666,7 @@ class LightMotionJourney(unittest.TestCase):
             for part in ("title", "rows", "actions", "section"):
                 if frame[part] is None:
                     continue
-                self.assertLessEqual(abs(frame[part] - settled_at[part]), 2, f"{label}: the {part} is at {frame[part]} at {frame['t']} ms and ends at {settled_at[part]}: {frame}")
+                self.assertLessEqual(abs(frame[part] - settled_at[part]), 2, f"{label}: the {part} is at {frame[part]} at {frame['t']} ms and ends at {settled_at[part]} (rows {frame['rowHeights']} then {settled_at['rowHeights']}): {frame}")
             if frame["titleHeight"] is not None:
                 self.assertLessEqual(abs(frame["titleHeight"] - settled_at["titleHeight"]), 1.5, f"{label}: the title takes the lines it will have: {frame}")
 
