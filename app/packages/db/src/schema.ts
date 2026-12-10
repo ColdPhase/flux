@@ -920,6 +920,14 @@ export const projectFiles = pgTable('project_files', {
   videoContainer: text('video_container', { enum: ['mp4', 'webm', 'mov'] }),
   /** C-61 (0071): the staged video this file is the poster of (no foreign key, like a thought's image: a poster never outlives its video's message). */
   posterOf: uuid('poster_of'),
+  /**
+   * C-96 (0127, #1761): a sent video of a plain place, from `preparing` to `ready` or `failed`; null for every other file. `videoCopy` is the object of its
+   * converted copy (VP9 and Opus in WebM), with its size and SHA-256: what `GET /api/v1/files/:id/video` serves once it is there.
+   */
+  videoState: text('video_state', { enum: ['preparing', 'ready', 'failed'] }),
+  videoCopy: uuid('video_copy'),
+  videoCopySize: integer('video_copy_size'),
+  videoCopySha256: text('video_copy_sha256'),
   /** C-69 (0103): a PDF the worker read and found no text in (a scan or a picture); its pages' pictures are `file_page_pictures`. */
   noText: boolean('no_text').notNull().default(false),
   /**
@@ -935,6 +943,7 @@ export const projectFiles = pgTable('project_files', {
   uniqueIndex('project_files_agent_upload_idx').on(table.projectId, table.uploaderAgentId, table.uploadId).where(sql`${table.uploaderAgentId} IS NOT NULL`),
   index('project_files_expiry_idx').on(table.expiresAt).where(sql`${table.publishedAt} IS NULL`),
   index('project_files_poster_idx').on(table.posterOf).where(sql`${table.posterOf} IS NOT NULL`),
+  uniqueIndex('project_files_video_copy_idx').on(table.videoCopy).where(sql`${table.videoCopy} IS NOT NULL`),
   foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),
   foreignKey({ columns: [table.workspaceId, table.dmId], foreignColumns: [dms.workspaceId, dms.id] }).onDelete('cascade'),
   uniqueIndex('project_files_dm_upload_idx').on(table.dmId, table.uploaderId, table.uploadId).where(sql`${table.dmId} IS NOT NULL AND ${table.uploaderId} IS NOT NULL`),

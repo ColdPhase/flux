@@ -126,12 +126,11 @@ env_value() {
 }
 env_file_has() { [ -f "$ENV_FILE" ] && grep -q "^$1=." "$ENV_FILE"; }
 embeddings_on() { [ "$(env_value FLUX_EMBEDDINGS)" = on ]; }
-# OCR (C-70) reads each picture in a child of the worker that may hold 384 MiB (FILE_TEXT_LIMITS.ocr in packages/core), besides the
-# worker's own memory (measured peak 111 MB): with FLUX_FILE_OCR=on the worker has at least 1 GiB, and a smaller FLUX_WORKER_MEMORY
-# (the settings file's 512m) is raised to 1g. A size Compose reads otherwise (a fraction, bytes) is left to it. OCR_WORKER_MEMORY_FROM keeps
+# OCR (C-70) reads each picture in a child of the worker that may hold 384 MiB (FILE_TEXT_LIMITS.ocr in packages/core), and the video
+# converter (C-96) runs ffmpeg in a child of up to 320 MiB beside the file reader's, besides the worker's own memory (measured peak 111 MB):
+# the worker has at least 1 GiB, and a smaller FLUX_WORKER_MEMORY (the settings file's 512m) is raised to 1g. A size Compose reads otherwise (a fraction, bytes) is left to it. OCR_WORKER_MEMORY_FROM keeps
 # the operator's value for the one line `up` and `upgrade` print about it (say_ocr_worker_memory).
 ocr_worker_memory() {
-  [ "$(env_value FLUX_FILE_OCR)" = on ] || return 0
   size=$(env_value FLUX_WORKER_MEMORY | tr 'A-Z' 'a-z'); size=${size%b}
   case "$size" in
     '') mib=512 ;;
@@ -147,7 +146,7 @@ ocr_worker_memory() {
 say_ocr_worker_memory() {
   ocr_worker_memory
   [ -n "${OCR_WORKER_MEMORY_FROM+x}" ] || return 0
-  say "OCR is on: the worker gets 1g of memory instead of FLUX_WORKER_MEMORY=${OCR_WORKER_MEMORY_FROM:-512m} (its reader may hold 384 MiB)."
+  say "The worker gets 1g of memory instead of FLUX_WORKER_MEMORY=${OCR_WORKER_MEMORY_FROM:-512m} (its file reader and video converter may hold 384 and 320 MiB)."
 }
 
 # --- The origin's parts (#1471). FLUX_PUBLIC_ORIGIN is scheme://host[:port], without a path; an IPv6 host is in brackets.

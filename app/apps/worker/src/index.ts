@@ -17,6 +17,7 @@ import { registerApiKeyModelLists } from './ai-keys/model-lists.js';
 import { registerPriceList } from './ai-keys/price-list.js';
 import { startSearchVectors } from './search-vectors/index.js';
 import { startFileText } from './file-text/index.js';
+import { startVideoConversion } from './video/index.js';
 import { startCompanyLanguages } from './languages/index.js';
 import { startWorkspaceEncryption } from './workspace-encryption/index.js';
 import { drainBacklogs } from './drain-backlogs.js';
@@ -76,6 +77,8 @@ const searchVectors = await startSearchVectors({ db, connectionString });
 // What is inside the files people send (C-63, #1382): read in a sandboxed child process, woken by NOTIFY, no polling. With the owner's chosen key (C-91, #1580)
 // it also sends the pictures OCR could not read to that key's model, through the same provider adapters and key resolver as personal runs.
 const fileText = await startFileText({ db, connectionString, handwriting: { compute: personalRuns.compute, connections: personalRuns.connections } });
+// C-96 (#1761): sent videos are converted into one copy every supported browser plays, one at a time, at the lowest priority.
+const videos = await startVideoConversion({ db, connectionString });
 // C-84 (#1586): the search index and OCR's packs follow the company's languages.
 const companyLanguages = await startCompanyLanguages({ db, connectionString });
 // Encrypted workspaces (F-030): the keyring heartbeat and the resume job sent with every unlock.
@@ -83,6 +86,6 @@ const encryption = await startWorkspaceEncryption(boss, db, process.env, email.a
 // The `runtime` transport (F-022 T3): reconciles slot bindings at start and periodically; off by default.
 const agentRuntime = startAgentRuntimeReconciler({ config: agentRuntimeConfig, db, pool, env: process.env, startNext: personalRunRecovery.startNextRequests });
 console.log('Flux worker ready');
-const stop = async () => { await reading.stop(); await modelGateway.stop(); await searchVectors.stop(); await fileText.stop(); await companyLanguages.stop(); encryption.stop(); await agentRuntime.stop(); await personalRunRecovery.stop(); await generator.stop(); await boss.stop(); email.close(); await pool.end(); process.exit(0); };
+const stop = async () => { await reading.stop(); await modelGateway.stop(); await searchVectors.stop(); await fileText.stop(); await videos.stop(); await companyLanguages.stop(); encryption.stop(); await agentRuntime.stop(); await personalRunRecovery.stop(); await generator.stop(); await boss.stop(); email.close(); await pool.end(); process.exit(0); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

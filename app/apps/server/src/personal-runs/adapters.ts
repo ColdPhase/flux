@@ -1,6 +1,6 @@
 import { withTaskUseErrors } from '../work/task-use-errors.js';
 import { fromDrizzle, type PgBoss } from 'pg-boss';
-import { fileRows, personalRunRows, withIdpStanding, sql, type DbExecutor, accessReader, type Database } from '@flux/db';
+import { fileRows, sentVideo, personalRunRows, withIdpStanding, sql, type DbExecutor, accessReader, type Database } from '@flux/db';
 import {
   createPersonalRunUseCases,
   lockAttachments,
@@ -49,7 +49,7 @@ function chatFiles(tx: DbExecutor, storage: FileStorage): PersonalRunChatFiles {
       const locked = (await lockAttachments(fileRows(tx), storage, agentId.toLowerCase(), { kind: 'human', id: ownerUserId }, fileIds, () => new Date()))
         .map((row) => ({ id: row.id, name: row.name, size: row.size!, ...storedDetail(row) }));
       const posters = await fileRows(tx).publishToRun(agentId.toLowerCase(), runId, locked, at);
-      return locked.map((file) => posters.has(file.id) ? { ...file, poster: posters.get(file.id)! } : file);
+      return locked.map((file) => sentVideo(posters.has(file.id) ? { ...file, poster: posters.get(file.id)! } : file));
     },
   };
 }

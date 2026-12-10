@@ -222,6 +222,8 @@ export async function buildApp(config: ServerConfig, migrationsDir = 'packages/d
     // as plaintext (#707 review).
     if (!row) {
       if (await isPersonPhotoObject(executor, objectId) || await isSpaceIconObject(executor, objectId) || await isRunPictureObject(executor, objectId)) return null;
+      // C-96 (#1761): a video's converted copy is made only for a plain place, never sealed; its row is the video's.
+      if ((await executor.execute(dbSql`SELECT 1 FROM project_files WHERE video_copy = ${objectId}::uuid`)).rows.length) return null;
       throw new Error('A stored file needs its row before its bytes');
     }
     return fileCipherOf(executor, row.workspace_id, objectId, { write: false });

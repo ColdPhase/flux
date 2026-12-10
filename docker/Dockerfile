@@ -120,6 +120,8 @@ FROM build AS verify
 RUN pnpm typecheck && pnpm lint
 
 FROM verify AS test
+# The worker's video converter (C-96, #1761): the same pinned ffmpeg as the application image, for the conversion tests and their generated samples.
+RUN apk add --no-cache ffmpeg=8.1.4-r0
 # The pinned pi (#1441), where the runtime has it: the runtime tests run the real pi against fake model providers.
 COPY --from=pi /opt/flux-runtime/pi /opt/flux-runtime/pi
 # Fixtures share the private files volume with the runtime API. Use its identity so
@@ -326,6 +328,10 @@ CMD ["node", "--disable-sigusr1", "apps/runtime/dist/supervisor/main.js"]
 FROM node-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+# The worker converts a sent video into one copy every supported browser plays (C-96, #1761): ffmpeg from Alpine 3.24, pinned to its exact version
+# (apk checks it against the signed index), run only inside the worker's kernel sandbox (apps/worker/src/video). A version Alpine drops makes the build
+# fail: bump it with the test stage's pin and the toolbox's pins together (docs/operations/agent-runtime.md "The toolbox").
+RUN apk add --no-cache ffmpeg=8.1.4-r0
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=production-dependencies /app/apps/server/node_modules ./apps/server/node_modules
 COPY --from=production-dependencies /app/apps/worker/node_modules ./apps/worker/node_modules

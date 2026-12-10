@@ -22,6 +22,9 @@ export const filePath = (fileId: string) => `/api/v1/files/${fileId}`;
  * attachment under `nosniff` and `sandbox`; access is checked on every request. `POST filePosterPath(projectId, id)` with the raw bytes
  * of a picture (at most `FILE_LIMITS.posterBytes`) gives a staged video its poster, which the server decodes and re-encodes.
  * `GET FILE_LIMITS_PATH` says what this instance accepts, as set by its operator.
+ * C-96 (#1761): once the server has converted a sent video into its copy that every supported browser plays (VP9 and Opus in WebM), the same
+ * `fileVideoPath` serves that copy (`video/webm`, with Range), access checked as for the original; until then, and when the conversion failed or
+ * was not needed, it serves the original. `filePath` always downloads the original. A message's video says where it is in `videoState`.
  */
 export const fileVideoPath = (fileId: string) => `/api/v1/files/${fileId}/video`;
 export const filePosterPath = (projectId: string, fileId: string) => `/api/v1/projects/${projectId}/files/${fileId}/poster`;
@@ -103,7 +106,16 @@ export interface FileDetail {
   video?: VideoContainer;
   /** C-69 (#1557): a PDF Flux read and found no text in (a scan or a picture); absent until it is read, and for every other file. */
   noText?: true;
+  /**
+   * C-96 (#1761): a sent video of a plain place: `preparing` while the server converts it, `ready` when `fileVideoPath` serves what every supported
+   * browser plays, `failed` when it could not be converted (the original is served as it is). Absent for every other file, a staged video and an
+   * encrypted space's video.
+   */
+  videoState?: VideoState;
 }
+
+/** Where the server's conversion of a sent video is (C-96). */
+export type VideoState = 'preparing' | 'ready' | 'failed';
 
 /** A file staged by the signed-in person, ready to attach. */
 export interface StagedFile extends FileDetail {
