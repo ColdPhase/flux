@@ -1305,48 +1305,9 @@ These functional rules from UI116-4 remain required:
     `=`, `+`, `-` or `@` shown as written text; the line under the sheet says how many rows. A table
     wider than 200 columns shows the first 200 and says "Showing the first 200 of N columns. Download to see
     them all."
-- **A video** (founder decision 2026-11-13, [#1352](https://github.com/ColdPhase/flux/issues/1352),
-  [C-61](../../product/decisions.md)). MP4, WebM and MOV that the browser plays natively play inside
-  Flux; the drawing adds no new surface, only the row's picture and the viewer's stage.
-  - **The row** is the file row, unchanged in size (56 px, radius `--r`, `--sub`): in place of the
-    page icon a 72 × 40 poster (the first frame the sender's browser drew), radius `--r-sm`, cropped
-    to fill, with the play glyph (the voice note's icon) centred on it over the same dark scrim as a
-    photo grid's "+N", no other colour. The
-    name, "Video · 0:42 · 14.2 MB" (the playing time only when the file says it) and the download
-    button follow as in any file row. Pressing the poster or the name opens the viewer; the download
-    button downloads. A video without a poster (the sender's browser could not draw one, or an
-    encrypted space) keeps the page icon with its video pictogram and the same row. The phone draws
-    the same row; under 480 px the poster is 56 × 32 so that the name and "Video · 0:42 · 14.2 MB"
-    keep their room.
-  - **The viewer** is the file preview's frame (always dark, Close at the top left, the name with
-    "Video · size" in the middle, Download in the bottom bar, Esc closes and focus returns to the
-    row). The stage holds the player, `object-fit: contain` on black, up to the stage's size, with
-    the browser's own controls (`controls`, `playsinline`) and the poster shown until the first frame. The
-    row's ▶ is Play: the viewer opens **playing** (one click, founder review 2026-11-13,
-    [#1424](https://github.com/ColdPhase/flux/issues/1424)); a browser that refuses sound before a press on the
-    player itself leaves it paused with its controls. It
-    starts at once and seeks without loading the file: the bytes come in ranges. On the phone the
-    stage is the whole screen between the bars, and the browser's controls and full-screen button do
-    the rest. Closing stops the video and its download.
-  - **A video this browser cannot play** (its codec is not one the browser has) shows on the stage
-    "This browser can't play this video." with Download as the one button, as a PDF does. A person
-    who lost access sees "You no longer have access to this file." and nothing else.
-  - **The limits line** ("Only you see these files until you send · 25 MB each, pictures 5 MB, videos 200 MB · 10 files / 100 MB per message", the operator's numbers; "pictures 5 MB" is said when the operator's file cap is above it, since a picture is written again whole by the server, #1549; atlas v0.2.2) is not under
-    the composer the whole time files are attached ([#1424](https://github.com/ColdPhase/flux/issues/1424)): each row already
-    says **"Ready to send"**, and the paperclip's tip "Attach files · only you see them until you send" (personas-33: "Ready, private"
-    and "private until sent" were read as "this file stays private"; the words say what happens). It shows below the files only when a file or the draft was refused, or when the draft is
-    within two files of the count or at four fifths of the message's bytes (the videos together against their own cap).
-    After the picker the focus is back in the message field on a computer (on a phone the field is tapped, so no keyboard
-    rises over the files), and no single-key shortcut (`C`, `G` `I`, `[`, the Inbox's and a task's keys, `End`) fires anywhere
-    inside a composer, its paperclip, Send and a file's × included.
-  - **In the composer** a video is a thumbnail like a photo's (its poster once drawn, else the page
-    icon), with its name, "Video · size · Uploading 42%" and ×; Retry upload as for any file. Over the
-    limit it says "A video can be at most 200 MB." (the operator's number); in an encrypted space a
-    video is an ordinary file ("A file in an encrypted space is at most 5 MB.") and downloads. Any other file over the operator's
-    cap says "Files can be up to 25 MB on this server." (the operator's number; #1549), and a picture "A picture can be at most 5 MB."
-    A refused file's row says the same thing as the line under the draft (atlas v0.2.2: a 14.9 MB picture's row said "Can't be read" while the line
-    said "A picture can be at most 5 MB."): **"Can't be sent"** for every refusal of a file's size, name or kind, and **"Can't be read"** only for a
-    picture whose bytes the server could not read (damaged), whose line says "This picture cannot be read: …".
+- **A video** (founder decisions 2026-11-13, [#1352](https://github.com/ColdPhase/flux/issues/1352), and 2026-12-10, [#1761](https://github.com/ColdPhase/flux/issues/1761),
+  [C-61](../../product/decisions.md)): in a message it is **a large frame in the bubble** (360 px at most, the bubble's width on a phone, the video's own shape) that plays in place,
+  with the browser's controls and a full-screen button; Download is in the message's ⋯ menu. The full drawing, its states and the composer's rules are in [video.md](video.md).
 
 | | |
 | --- | --- |
