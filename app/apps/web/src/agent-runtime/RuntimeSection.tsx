@@ -6,7 +6,6 @@ import { Button, Icon, Spinner } from '../ui';
 import { checkRuntime, dismissNotice, getRuntime, removeRuntime, signOutRuntime } from './api';
 import { accountLabel, CLAUDE_CODE, dateTime, PAYER } from './copy';
 import { PLAN_LINES, planUsageLine } from '../ai/connections';
-import { useT } from '../i18n';
 
 /** The words of each plan's page (C-82 adds Google's Antigravity). */
 const CLIENT_WORDS: Record<AgentRuntimeClient, { company: 'Claude' | 'ChatGPT' | 'Google'; cli: string; vendor: string }> = {
