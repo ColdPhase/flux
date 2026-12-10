@@ -35,7 +35,7 @@ export interface PendingProposal {
 }
 
 /** Shows a proposal being sent as its card in its space's conversation (and in the thread it came from). */
-export function holdProposal(proposal: { projectId: string; workspaceId: string; title: string; by: NamedPrincipal; sources: ObjectRef[]; conversationId: string | null },
+export function holdProposal(proposal: { projectId: string; workspaceId: string; title: string; by: NamedPrincipal; sources: ObjectRef[]; conversationId: string | null }, // i18n-skip: generic type arguments, not text
   made: Promise<string | null>): PendingProposal {
   const id = `${PENDING}${crypto.randomUUID()}`;
   const entry: Pending = { notice: { ...proposal, id, kind: 'decision.proposed', decisionId: id, status: 'proposed', decided: null, discussion: null, createdAt: new Date().toISOString() }, made };
