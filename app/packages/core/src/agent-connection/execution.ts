@@ -86,6 +86,8 @@ const POSTCONDITIONS: Record<AgentExecutionCommand['operation'], readonly AgentP
   'label.create': [],
   // A reminder is the owner's own and moves no version of the task: the change line alone names it.
   'work.reminder.set': [],
+  // A task's place moves no version of it: the change line alone names it.
+  'work.place': [],
   'doc.create': ['doc'], 'doc.update': ['doc'], 'doc.delete': ['doc_removed'], 'doc.move': ['doc'], 'conversation.create': ['message'], 'conversation.reply': ['message'], 'doc.comment.reply': ['comment_message'],
   'cowork.claim': ['cowork.claim_state'], 'cowork.renew': ['cowork.claim_state'], 'cowork.release': ['cowork.claim_state'],
   'cowork.unit.create': ['cowork.unit_state'],

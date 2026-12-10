@@ -55,6 +55,8 @@ export const AGENT_TOOLS: readonly AgentToolEntry[] = [
   read('flux_acknowledge_playbook'),
   effect('flux_create_task', 'work.create'),
   effect('flux_update_task', 'work.update'),
+  // C-93 (#1756): a task's place in its column, which carries no version, like a drag.
+  effect('flux_place_task', 'work.place'),
   effect('flux_link_pull_request', 'work.update'),
   effect('flux_undo_task_creation', 'work.creation.revert'),
   // C-89: the items of a task's checklist and the labels of its space.

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import type { ObjectRef } from '@flux/contracts';
+import type { ObjectRef, PrincipalRef, TaskListFilters } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 import { referencedTaskIds } from './task-targets.js';
@@ -8,6 +8,7 @@ import { taskUseRows } from './task-use.js';
 import { taskGraphRows } from './task-graph.js';
 import { taskLabelRows } from './task-labels.js';
 import { taskOrderRows } from './task-order.js';
+import { ownedByActor, taskFilters, workRank } from './work-read-keys.js';
 import { taskReminderRows } from './task-reminders.js';
 import { readChecklist, type StoredChecklistItem } from '../checklist.js';
 import { readRepeat } from '../repeat.js';
@@ -304,10 +305,11 @@ function baselineMatches(row: WorkRow): boolean {
 
 const TABLE_NAMES = new Map<unknown, string>([[w, 'project_work_items'], [d, 'project_decisions']]);
 
-async function paged<Row, T>(db: DbExecutor, table: typeof w | typeof d, where: SQL, window: Window, map: (row: Row) => T) {
+async function paged<Row, T>(db: DbExecutor, table: typeof w | typeof d, where: SQL, window: Window, map: (row: Row) => T, inColumnOrder = false) {
   const [counted] = await db.select({ total: sql<number>`count(*)::int` }).from(table).where(where);
   const found: { workspaceId: string }[] = table === w
-    ? await db.select(workColumns).from(w).where(where).orderBy(desc(w.createdAt), desc(w.id)).limit(window.limit).offset(window.offset)
+    ? await db.select(workColumns).from(w).where(where).orderBy(...(inColumnOrder ? [workRank, sql`${w.orderKey} COLLATE "C"`, w.id] : [desc(w.createdAt), desc(w.id)]))
+      .limit(window.limit).offset(window.offset)
     : await db.select().from(d).where(where).orderBy(desc(d.createdAt), desc(d.id)).limit(window.limit).offset(window.offset);
   const rows = await openRows(db, TABLE_NAMES.get(table)!, found);
   return { items: (rows as Row[]).map(map), total: counted?.total ?? 0 };
@@ -442,6 +444,12 @@ export function workRows(db: DbExecutor) {
     },
 
     listWork: (projectId: string, window: Window) => paged(db, w, and(eq(w.projectId, projectId), isNull(w.creationRevertedAt))!, window, toWorkRecord),
+    /** The tasks of a space the toolbar's filters keep, in the order of its columns (C-93, #1756): the same predicates the Tasks tab reads with. */
+    listTasks: (projectId: string, window: Window, read: { actor: PrincipalRef; filters: TaskListFilters }) => {
+      const { mine, priorities, labelIds, people, due, today } = read.filters;
+      const selection = { purpose: 'tasks' as const, group: 'all' as const, mine: !!mine, workOnly: true, priorities, labelIds, people, due, today };
+      return paged(db, w, and(eq(w.projectId, projectId), isNull(w.creationRevertedAt), sql`(${ownedByActor(read.actor, selection.mine)})`, sql`(${taskFilters(selection)})`)!, window, toWorkRecord, true);
+    },
     listDecisions: (projectId: string, window: Window) => paged(db, d, eq(d.projectId, projectId), window, toDecisionRecord),
 
     /** Blocked work that concerns `userId` (#550): theirs, waiting for them, or held by an agent they own. */

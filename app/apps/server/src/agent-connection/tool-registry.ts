@@ -25,6 +25,7 @@ const RUN_EFFECT_DESCRIPTIONS: Record<string, string> = {
     + 'A task made from a message names it (sourceMessageId). To split a task, make each step a subtask of it (parentTaskId).',
   flux_update_task: 'Change one task at the version you last read (title, outcome, status, blocker, what it waits for, its due day, how it repeats, what came of it, priority, labels, what it is part of (parentTaskId), prerequisites, '
     + 'the people who own it). A person you add is told at once.',
+  flux_place_task: 'Put one task above or below another task of its column (before or after, a task of the same status), or at the top or the bottom (edge). The order is shared by everyone in the space; the task does not change.',
   flux_set_reminder: 'Remind your owner of a task at a moment (at, with its offset, such as 2026-12-11T09:00:00+01:00; null clears it). It is your owner\'s own: it comes to their Inbox, and nobody else is told.',
   flux_add_checklist_item: 'Add one item at the end of a task\'s checklist (at most 20 items).',
   flux_tick_checklist_item: 'Tick one item of a task\'s checklist as you, or untick it (done false). Ticking writes no message in the task\'s discussion.',

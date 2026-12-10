@@ -5,6 +5,8 @@ export const AGENT_OPERATIONS = ['work.create', 'work.update', 'work.creation.re
   'work.checklist.add', 'work.checklist.tick', 'label.create',
   // C-94 (#1697): a reminder on a task for the agent's own owner.
   'work.reminder.set',
+  // C-93 (#1756): a task put above or below another in its column, like a person's drag.
+  'work.place',
   'doc.create', 'doc.update', 'doc.delete', 'doc.move', 'conversation.create', 'conversation.reply',
   // C-85 (#1648): an answer in a comment thread on a page, posted as its owner by a local client (LC-2).
   'doc.comment.reply',
@@ -25,7 +27,7 @@ export type AgentPeerRequestClass = typeof AGENT_PEER_REQUEST_CLASSES[number];
 export const AGENT_OPERATION_CLASSES: Record<AgentOperation, readonly AgentPeerRequestClass[]> = {
   'work.create': ['execute', 'plan'], 'work.update': ['execute', 'plan'], 'work.creation.revert': ['execute', 'plan'],
   'decision.propose': ['execute', 'plan'],
-  'work.checklist.add': ['execute', 'plan'], 'work.checklist.tick': ['execute', 'plan'], 'label.create': ['execute', 'plan'], 'work.reminder.set': ['execute', 'plan'],
+  'work.checklist.add': ['execute', 'plan'], 'work.checklist.tick': ['execute', 'plan'], 'label.create': ['execute', 'plan'], 'work.reminder.set': ['execute', 'plan'], 'work.place': ['execute', 'plan'],
   'doc.create': ['execute', 'plan'], 'doc.update': ['execute', 'plan'], 'doc.delete': ['execute', 'plan'], 'doc.move': ['execute', 'plan'],
   'conversation.create': ['execute', 'plan'], 'conversation.reply': ['execute', 'plan'], 'doc.comment.reply': ['execute', 'plan'],
   'cowork.claim': ['execute', 'review', 'plan'], 'cowork.renew': ['execute', 'review', 'plan'], 'cowork.release': ['execute', 'review', 'plan'],
