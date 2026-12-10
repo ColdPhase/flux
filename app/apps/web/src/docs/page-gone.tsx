@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
+import { useT } from '../i18n';
 import { getProject } from '../project/api';
 import { Button, useToast } from '../ui';
 import { getDoc } from './api';
@@ -46,27 +47,28 @@ export function usePageGone(projectId: string, docId: string, userId: string, su
  * typed during the visit is theirs to take, since the page and its versions are gone for everyone.
  */
 export function PageGone({ projectName, projectId, title, mine }: { projectName: string; projectId: string; title: string; mine: string | null }) {
+  const t = useT('docs');
   const toast = useToast();
   const area = useRef<HTMLTextAreaElement>(null);
   async function copy() {
-    try { await navigator.clipboard.writeText(mine ?? ''); toast({ message: 'Your text is copied.', tone: 'success' }); }
-    catch { area.current?.select(); toast({ message: 'Select the text and copy it.' }); }
+    try { await navigator.clipboard.writeText(mine ?? ''); toast({ message: t('docs.gone.copied'), tone: 'success' }); }
+    catch { area.current?.select(); toast({ message: t('docs.gone.selectIt') }); }
   }
   return (
     <div className="wiki-page wiki-empty" data-page-gone="">
       <div role="alert">
-        <h2 className="wiki-empty__t">This page was deleted</h2>
-        <p className="doc-muted">Someone deleted “{title}” from {projectName}. It is gone for everyone, with its earlier versions.</p>
+        <h2 className="wiki-empty__t">{t('docs.gone.title')}</h2>
+        <p className="doc-muted">{t('docs.gone.body', { title, space: projectName })}</p>
       </div>
       {mine ? (
-        <section className="wiki-gone__mine" aria-label="Your text from this page">
-          <p>You were writing here. Your text is kept in this tab until you close it.</p>
-          <textarea ref={area} aria-label="Your text from the deleted page" readOnly value={mine} rows={8} />
-          <Button variant="secondary" onClick={() => void copy()}>Copy my text</Button>
+        <section className="wiki-gone__mine" aria-label={t('docs.gone.mine')}>
+          <p>{t('docs.gone.kept')}</p>
+          <textarea ref={area} aria-label={t('docs.gone.textLabel')} readOnly value={mine} rows={8} />
+          <Button variant="secondary" onClick={() => void copy()}>{t('docs.gone.copy')}</Button>
         </section>
       ) : null}
       <div className="wiki-empty__acts">
-        <Link className="ui-btn ui-btn--primary" to={`/projects/${projectId}/docs`}>Back to the Wiki</Link>
+        <Link className="ui-btn ui-btn--primary" to={`/projects/${projectId}/docs`}>{t('docs.gone.back')}</Link>
       </div>
     </div>
   );

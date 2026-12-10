@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import type { TableControls } from '../editing/livePreview';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
+import { currentLanguage, loadArea, t as say, useT, type T } from '../i18n';
 import { Button, EmptyState, Icon, prefersReducedMotion, usePop, useToast, type IconName } from '../ui';
 import { useShellActions } from '../app/shellContext';
 import { createDoc, docUrl, fetchProjectExport } from './api';
@@ -25,6 +26,9 @@ import { useBackLayer } from '../ui/backLayer';
 // button starts it. The title is only the title: a click edits it in place. The page's text is edited where it is read.
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform);
+const COPY_KEYS = isMac ? '⌘ C' : 'Ctrl C'; // i18n-skip: the keys' own names
+// `hereToo` is read by the editor outside a component, so the area is fetched as soon as this file is loaded (see agent-runtime/copy.ts).
+void loadArea(currentLanguage(), 'docs');
 
 /** Closes a surface on a press outside it (and its button). */
 function useAway(open: boolean, close: () => void, ...inside: React.RefObject<HTMLElement | null>[]) {
@@ -99,6 +103,7 @@ export interface PageFrameProps {
 
 /** The page as drawn: the row above the title, the title, then the page itself. */
 export function PageFrame({ docId, title, meta, metaData, faces, headings, onHeading, shown, rename, notices, onBodyClick, onComments, children }: PageFrameProps) {
+  const t = useT('docs');
   const { project, docs, importError, importErrorId, treeMode, openPages, openMove } = useWiki();
   // Renaming, and what started it: a click on the title or ⋯ › Rename page.
   const [renaming, setRenaming] = useState<'title' | 'menu' | false>(false);
@@ -123,7 +128,7 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
       <div className="wiki-head">
         {/* The phone has no room for the tree's column: its button starts this row, in the same place on every page (C-83). */}
         {treeMode === 'sheet' ? (
-          <button type="button" className="ui-icon-btn wiki-head__btn wiki-head__pages" aria-label="Pages" aria-haspopup="dialog" onClick={openPages}><PagesIcon /></button>
+          <button type="button" className="ui-icon-btn wiki-head__btn wiki-head__pages" aria-label={t('docs.tree.pages')} aria-haspopup="dialog" onClick={openPages}><PagesIcon /></button>
         ) : null}
         {/* Not a live region: "Saving…" and "Saved" are not announced at every pause (#950). The editor announces who joins. */}
         <p className="wiki-head__meta" {...metaData}>{meta}</p>
@@ -143,7 +148,7 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
                 {/* One way to switch pages is the tree (C-83): a click on the title edits it in place, as ⋯ › Rename page does. */}
                 {rename ? <button ref={titleButton} type="button" className="wiki-title__edit" aria-describedby={`${titleId}-hint`} onClick={() => setRenaming('title')}>{title}</button> : title}
               </h2>
-              {rename ? <span id={`${titleId}-hint`} className="ui-vh">Rename page</span> : null}
+              {rename ? <span id={`${titleId}-hint`} className="ui-vh">{t('docs.page.rename')}</span> : null}
             </>
           )}
       </div>
@@ -151,12 +156,12 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
       {shown.current ? <ClientChanges key={docId} projectId={project.id} kind="doc" id={docId} refreshKey={shown.version} /> : null}
       {copyFailed ? <CopyFallback path={linkPath} close={() => { setCopyFailed(false); menuButton.current?.focus(); }} /> : null}
       <DeletePageDialog page={deleting} onClose={() => setDeleting(null)}
-        onDeleted={(gone) => { setDeleting(null); toast({ message: `Deleted “${gone.title}”.`, tone: 'success' }); navigate(`/projects/${project.id}/docs`); }} />
+        onDeleted={(gone) => { setDeleting(null); toast({ message: t('docs.page.deleted', { title: gone.title }), tone: 'success' }); navigate(`/projects/${project.id}/docs`); }} />
       {importError ? <p className="doc-notice" id={importErrorId} role="alert"><Icon name="alert" size={14} />{importError}</p> : null}
       {notices}
       {/* The cards and chips in the page are links: a click opens what they refer to. */}
       {/* A former saved source's link (#1508), under the title and above the text: a short text leaves the editor's room below it. */}
-      {shown.url ? <p className="wiki-source"><a className="ui-link" href={shown.url} target="_blank" rel="noreferrer">Open source link</a></p> : null}
+      {shown.url ? <p className="wiki-source"><a className="ui-link" href={shown.url} target="_blank" rel="noreferrer">{t('docs.page.source')}</a></p> : null}
       <div className="wiki-body" onClick={onBodyClick}>{children}</div>
       <UnshownFileLink docId={docId} body={shown.body()} />
     </article>
@@ -168,9 +173,10 @@ export function PageFrame({ docId, title, meta, metaData, faces, headings, onHea
  * empty Wiki's one primary Button (#1233, #1234). With `parentId` the page is made under that page (C-83), and `start` names it at once (the
  * tree's "+" on a row), where Esc lets it go (`onCancel`).
  */
-export function NewPage({ done, primary, parentId, start = false, onCancel, label = 'Name of the new page' }: {
+export function NewPage({ done, primary, parentId, start = false, onCancel, label }: {
   done?: () => void; primary?: boolean; parentId?: string; start?: boolean; onCancel?: () => void; label?: string;
 }) {
+  const t = useT('docs');
   const { project } = useWiki();
   const [naming, setNaming] = useState(start);
   const [title, setTitle] = useState('');
@@ -195,26 +201,26 @@ export function NewPage({ done, primary, parentId, start = false, onCancel, labe
       navigate(docUrl(project.id, doc.id), { state: { writeAt: 'start' } });
     } catch (cause) {
       release();
-      setError(cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add pages to it.'
-        : cause instanceof ApiError && cause.code === 'PARENT_NOT_FOUND' ? 'The page to put it under was deleted just now. Nothing was created.'
-          : 'The page was not created. Check the connection and try again.');
+      setError(cause instanceof ApiError && cause.status === 403 ? t('docs.page.addReadOnly')
+        : cause instanceof ApiError && cause.code === 'PARENT_NOT_FOUND' ? t('docs.newPage.parentGone')
+          : t('docs.newPage.failed'));
     } finally { setBusy(false); }
   }
   const stop = () => { setNaming(false); onCancel?.(); };
   if (!naming) {
-    if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>;
+    if (primary) return <Button variant="primary" icon="plus" onClick={() => { setTitle(''); setNaming(true); }}>{t('docs.newPage.button')}</Button>;
     return (
-      <Button variant="quiet" icon="plus" className="wiki-tree__new" onClick={() => { setTitle(''); setNaming(true); }}>New page</Button>
+      <Button variant="quiet" icon="plus" className="wiki-tree__new" onClick={() => { setTitle(''); setNaming(true); }}>{t('docs.newPage.button')}</Button>
     );
   }
   return (
     <form className={`wiki-newpage${primary ? '' : ' wiki-newpage--tree'}`} onSubmit={(event) => void create(event)}>
-      <label className="ui-vh" htmlFor={fieldId}>{label}</label>
-      <input id={fieldId} className="wiki-newpage__field" value={title} placeholder="Name of the new page" maxLength={200} autoFocus={writeNow || start} autoComplete="off"
+      <label className="ui-vh" htmlFor={fieldId}>{label ?? t('docs.newPage.name')}</label>
+      <input id={fieldId} className="wiki-newpage__field" value={title} placeholder={t('docs.newPage.name')} maxLength={200} autoFocus={writeNow || start} autoComplete="off"
         onChange={(event) => setTitle(event.target.value)}
         onBlur={(event) => { if (start && !title.trim() && !event.currentTarget.form?.contains(event.relatedTarget as Node | null)) stop(); }}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stop(); } }} />
-      <Button type="submit" variant={primary ? 'primary' : 'soft'} disabled={!title.trim()} busy={busy}>Create</Button>
+      <Button type="submit" variant={primary ? 'primary' : 'soft'} disabled={!title.trim()} busy={busy}>{t('docs.newPage.create')}</Button>
       {error ? <p className="wiki-menu__error" role="alert">{error}</p> : null}
     </form>
   );
@@ -222,6 +228,7 @@ export function NewPage({ done, primary, parentId, start = false, onCancel, labe
 
 /** The title as a field, in the title's place: Enter keeps the new name, Escape the old one. */
 function RenameField({ title, rename, done }: { title: string; rename: (title: string) => Promise<void>; done: (byKey: boolean) => void }) {
+  const t = useT('docs');
   const [value, setValue] = useState(title);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -233,12 +240,12 @@ function RenameField({ title, rename, done }: { title: string; rename: (title: s
     if (!clean || clean === title) { done(byKey); return; }
     setBusy(true); setError('');
     try { await rename(clean); done(byKey); }
-    catch (cause) { setError(cause instanceof Error && cause.message ? `The page was not renamed: ${cause.message.replace(/\.$/, '')}.` : 'The page was not renamed. Try again.'); }
+    catch (cause) { setError(cause instanceof Error && cause.message ? t('docs.rename.refused', { reason: cause.message.replace(/\.$/, '') }) : t('docs.rename.failed')); } // the reason is the server's own words
     finally { setBusy(false); }
   }
   return (
     <span className="wiki-rename">
-      <input ref={ref} className="wiki-rename__field" aria-label="Page title" value={value} maxLength={200} disabled={busy}
+      <input ref={ref} className="wiki-rename__field" aria-label={t('docs.rename.label')} value={value} maxLength={200} disabled={busy}
         onChange={(event) => setValue(event.target.value)} onBlur={() => void keep(false)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') { event.preventDefault(); void keep(true); }
@@ -251,6 +258,7 @@ function RenameField({ title, rename, done }: { title: string; rename: (title: s
 
 /** Contents (≡): the page's headings; choosing one scrolls to it. Always in the same place; "No headings yet" without any. */
 function Contents({ headings, onHeading }: { headings: ContentsHeading[]; onHeading(id: string): void }) {
+  const t = useT('docs');
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -265,18 +273,18 @@ function Contents({ headings, onHeading }: { headings: ContentsHeading[]; onHead
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => menuKeys(event, surface.current, close);
   return (
     <span className="wiki-pop-anchor">
-      <button ref={button} type="button" className="ui-icon-btn wiki-head__btn" aria-label="Contents" data-tip={open ? undefined : 'Contents'}
+      <button ref={button} type="button" className="ui-icon-btn wiki-head__btn" aria-label={t('docs.contents.title')} data-tip={open ? undefined : t('docs.contents.title')}
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))}>
         <ContentsIcon />
       </button>
       {pop.mounted ? (
-        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end wiki-contents" role="menu" aria-label="Contents" tabIndex={-1} onKeyDown={onKeyDown}>
+        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end wiki-contents" role="menu" aria-label={t('docs.contents.title')} tabIndex={-1} onKeyDown={onKeyDown}>
           {headings.length ? headings.map((heading) => (
             <button key={heading.id} type="button" role="menuitem" className="wiki-menu__row" data-level={heading.level - base}
               onClick={() => { close(); onHeading(heading.id); }}>
               <span className="wiki-menu__t">{heading.text}</span>
             </button>
-          )) : <p className="wiki-menu__empty">No headings yet</p>}
+          )) : <p className="wiki-menu__empty">{t('docs.contents.none')}</p>}
         </div>
       ) : null}
     </span>
@@ -288,6 +296,7 @@ function Contents({ headings, onHeading }: { headings: ContentsHeading[]; onHead
  * leaves the table. It is the one control a table has; its cells are written where they are.
  */
 export function TableMenu({ controls }: { controls: TableControls }) {
+  const t = useT('docs');
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -301,16 +310,16 @@ export function TableMenu({ controls }: { controls: TableControls }) {
   const run = (action: () => void) => () => { close(false); action(); };
   return (
     <span className="wiki-pop-anchor">
-      <button ref={button} type="button" className="ui-icon-btn cm-md-table__more" aria-label="Table actions" data-tip={open ? undefined : 'Table actions'}
+      <button ref={button} type="button" className="ui-icon-btn cm-md-table__more" aria-label={t('docs.table.actions')} data-tip={open ? undefined : t('docs.table.actions')}
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))}>
         <Icon name="more" size={16} />
       </button>
       {pop.mounted ? (
-        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end" role="menu" aria-label="Table actions"
+        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end" role="menu" aria-label={t('docs.table.actions')}
           onKeyDown={(event) => menuKeys(event, surface.current, close)}>
-          <MenuRow icon="plus" label="Add row" run={run(controls.addRow)} />
-          <MenuRow icon="plus" label="Add column" run={run(controls.addColumn)} />
-          <MenuRow icon="edit" label="Edit as Markdown" run={run(controls.writeAsMarkdown)} />
+          <MenuRow icon="plus" label={t('docs.table.addRow')} run={run(controls.addRow)} />
+          <MenuRow icon="plus" label={t('docs.table.addColumn')} run={run(controls.addColumn)} />
+          <MenuRow icon="edit" label={t('docs.table.edit')} run={run(controls.writeAsMarkdown)} />
         </div>
       ) : null}
     </span>
@@ -335,6 +344,7 @@ function menuKeys(event: KeyboardEvent<HTMLElement>, surface: HTMLElement | null
 function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onComments, onRename, onMove, onDelete, onCopyFailed }: {
   buttonRef: React.RefObject<HTMLButtonElement | null>; docId: string; historyTo: string; shown: ShownPage; linkPath: string; onComments?: () => void; onRename?: () => void; onMove?: () => void; onDelete?: () => void; onCopyFailed(): void;
 }) {
+  const t = useT('docs');
   const { project, importing, importErrorId, importError, startImport } = useWiki();
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -359,14 +369,14 @@ function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onComments, on
       const file = await exportPage(docId, { title: shown.title, body: shown.body(), url: shown.url ?? null, ...(shown.current ? {} : { version: shown.version }) });
       saveBlob(file.blob, file.fileName);
       close();
-      toast({ message: `Downloaded ${file.fileName}.`, tone: 'success' });
+      toast({ message: t('docs.export.downloaded', { name: file.fileName }), tone: 'success' });
     } catch {
       close();
-      toast({ message: 'The page and its files could not be downloaded. Check the connection and try again.' });
+      toast({ message: t('docs.export.pageFailed') });
     } finally { setSaving(false); }
   };
-  const pageLabel = shown.current ? (withFiles ? 'This page and its files as .zip' : 'This page as Markdown')
-    : (withFiles ? `Version ${shown.version} and its files as .zip` : `Version ${shown.version} as Markdown`);
+  const pageLabel = shown.current ? (withFiles ? t('docs.export.pageZip') : t('docs.export.pageMd'))
+    : (withFiles ? t('docs.export.versionZip', { version: shown.version }) : t('docs.export.versionMd', { version: shown.version }));
   async function wholeSpace() {
     if (busy) return;
     setBusy(true);
@@ -374,44 +384,44 @@ function PageMenu({ buttonRef, docId, historyTo, shown, linkPath, onComments, on
       const file = await fetchProjectExport(project.id);
       saveBlob(file.blob, file.fileName);
       close();
-      toast({ message: `Exported ${project.name} as ${file.fileName}.`, tone: 'success' });
+      toast({ message: t('docs.export.exported', { space: project.name, name: file.fileName }), tone: 'success' });
     } catch (cause) {
       close();
-      toast({ message: cause instanceof ApiError && cause.status === 403 ? 'Only people who manage this space can export the whole space.' : 'The export could not be made. Check the connection and try again.' });
+      toast({ message: cause instanceof ApiError && cause.status === 403 ? t('docs.export.managersOnly') : t('docs.export.spaceFailed') });
     } finally { setBusy(false); }
   }
   async function copy() {
     close();
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${linkPath}`);
-      toast({ message: 'Link copied.', tone: 'success' });
+      toast({ message: t('docs.menu.copied'), tone: 'success' });
     } catch { onCopyFailed(); }
   }
   return (
     <span className="wiki-pop-anchor">
-      <button ref={buttonRef} type="button" className="ui-icon-btn wiki-head__btn" aria-label="Page actions" data-tip={open ? undefined : 'Page actions'}
+      <button ref={buttonRef} type="button" className="ui-icon-btn wiki-head__btn" aria-label={t('docs.menu.actions')} data-tip={open ? undefined : t('docs.menu.actions')}
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => (open ? close() : setOpen(true))}>
         <Icon name="more" size={16} />
       </button>
       {pop.mounted ? (
-        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end wiki-actions" role="menu" aria-label="Page actions"
+        <div {...pop.props} ref={surface} id={id} className="wiki-menu wiki-menu--end wiki-actions" role="menu" aria-label={t('docs.menu.actions')}
           onKeyDown={(event) => menuKeys(event, surface.current, close)}>
           {exporting ? <>
-            <MenuRow label={saving ? 'Downloading the page…' : pageLabel} run={() => void page()} busy={saving} />
-            <MenuRow label={busy ? 'Exporting the whole space…' : 'The whole space as .tar.gz'} run={() => void wholeSpace()} busy={busy} />
+            <MenuRow label={saving ? t('docs.export.downloading') : pageLabel} run={() => void page()} busy={saving} />
+            <MenuRow label={busy ? t('docs.export.exporting') : t('docs.export.space')} run={() => void wholeSpace()} busy={busy} />
           </> : <>
-            <MenuRow icon="clock" label="History" run={() => { close(false); navigate(historyTo); }} />
-            {onComments ? <MenuRow icon="comment" label="Comments" run={() => { close(false); onComments(); }} /> : null}
-            <MenuRow icon="link" label="Copy link" run={() => void copy()} />
+            <MenuRow icon="clock" label={t('docs.menu.history')} run={() => { close(false); navigate(historyTo); }} />
+            {onComments ? <MenuRow icon="comment" label={t('docs.menu.comments')} run={() => { close(false); onComments(); }} /> : null}
+            <MenuRow icon="link" label={t('docs.menu.copyLink')} run={() => void copy()} />
             {/* People who manage the space can also take the whole space; everyone else gets this page at once. */}
-            <MenuRow icon="download" label="Export" run={() => (project.access === 'manager' ? setExporting(true) : void page())} more={project.access === 'manager'} busy={saving} />
-            <MenuRow icon="doc" label={importing ? 'Importing…' : 'Import a Markdown file'} run={() => { close(); startImport(); }} busy={importing}
+            <MenuRow icon="download" label={t('docs.menu.export')} run={() => (project.access === 'manager' ? setExporting(true) : void page())} more={project.access === 'manager'} busy={saving} />
+            <MenuRow icon="doc" label={importing ? t('docs.menu.importing') : t('docs.menu.import')} run={() => { close(); startImport(); }} busy={importing}
               describedBy={importError ? importErrorId : undefined} />
-            {onRename ? <MenuRow icon="edit" label="Rename page" run={() => { close(false); onRename(); }} /> : null}
+            {onRename ? <MenuRow icon="edit" label={t('docs.page.rename')} run={() => { close(false); onRename(); }} /> : null}
             {/* The tree's other way to move a page, on the phone too (C-83). */}
-            {onMove ? <MenuRow icon="list" label="Move to…" run={() => { close(); onMove(); }} /> : null}
+            {onMove ? <MenuRow icon="list" label={t('docs.menu.moveTo')} run={() => { close(); onMove(); }} /> : null}
             {/* The menu closes onto its button first, so the dialog gives focus back to it. A line sets the destructive row apart, as every menu does. */}
-            {onDelete ? <><div className="wiki-menu__sep" role="separator" /><MenuRow icon="trash" label="Delete page" run={() => { close(); onDelete(); }} /></> : null}
+            {onDelete ? <><div className="wiki-menu__sep" role="separator" /><MenuRow icon="trash" label={t('docs.delete.title')} run={() => { close(); onDelete(); }} /></> : null}
           </>}
         </div>
       ) : null}
@@ -429,26 +439,28 @@ function MenuRow({ label, run, busy, more, describedBy, icon }: { label: string;
 
 /** The browser refused the clipboard: the exact link, selected, to copy by hand. */
 function CopyFallback({ path, close }: { path: string; close(): void }) {
+  const t = useT('docs');
   const ref = useRef<HTMLInputElement>(null);
   const fieldId = useId();
   useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
   return (
-    <div className="doc-notice wiki-copy" role="group" aria-label="Link to this page">
-      <label className="ui-vh" htmlFor={fieldId}>Link to this page</label>
+    <div className="doc-notice wiki-copy" role="group" aria-label={t('docs.copy.label')}>
+      <label className="ui-vh" htmlFor={fieldId}>{t('docs.copy.label')}</label>
       <input id={fieldId} ref={ref} className="ui-input wiki-copy__field" readOnly value={`${window.location.origin}${path}`}
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } }} />
-      <span role="status">The browser did not allow copying. The link is selected: press {isMac ? '⌘ C' : 'Ctrl C'}.</span>
-      <button type="button" className="ui-btn ui-btn--quiet" onClick={close}>Done</button>
+      <span role="status">{t('docs.copy.blocked', { keys: COPY_KEYS })}</span>
+      <button type="button" className="ui-btn ui-btn--quiet" onClick={close}>{t('docs.copy.done')}</button>
     </div>
   );
 }
 
 /** The people writing on the page with you, as faces (the shape that marks their caret, then initials). */
 export function Faces({ people }: { people: { id: string; name: string }[] }) {
+  const t = useT('docs');
   if (!people.length) return null;
   return (
-    <span className="wiki-head__faces" aria-label={`Writing here: ${people.map((person) => person.name).join(', ')}`} role="img">
+    <span className="wiki-head__faces" aria-label={t('docs.faces.writing', { names: people.map((person) => person.name).join(', ') })} role="img">
       {people.slice(0, 3).map((person) => <span key={person.id} className="wiki-face" aria-hidden="true">{initialsOf(person.name)}</span>)}
     </span>
   );
@@ -459,24 +471,25 @@ function initialsOf(name: string) {
 }
 
 /** "Jonas is here too", "Jonas and Maja are here too", "Jonas and 2 others are here too". */
-export function hereToo(people: { name: string }[]): string {
+export function hereToo(people: { name: string }[], t: T = say): string {
   const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
   if (!people.length) return '';
-  if (people.length === 1) return `${first(people[0]!.name)} is here too`;
-  if (people.length === 2) return `${first(people[0]!.name)} and ${first(people[1]!.name)} are here too`;
-  return `${first(people[0]!.name)} and ${people.length - 1} others are here too`;
+  if (people.length === 1) return t('docs.here.one', { first: first(people[0]!.name) });
+  if (people.length === 2) return t('docs.here.two', { first: first(people[0]!.name), second: first(people[1]!.name) });
+  return t('docs.here.many', { first: first(people[0]!.name), count: people.length - 1 });
 }
 
 /** The wiki of a space with no pages yet: start one, or import a Markdown file. */
 export function NoPages() {
+  const t = useT('docs');
   const { project, importing, importError, importErrorId, startImport } = useWiki();
   return (
     <div className="wiki-page wiki-empty">
       {/* The one empty state of the app (founder direction 2026-11-17 visual review): its icon, title, line and the two actions. */}
-      <EmptyState icon="book" title="No pages yet" action={<div className="wiki-empty__acts">
+      <EmptyState icon="book" title={t('docs.empty.title')} action={<div className="wiki-empty__acts">
         <NewPage primary />
-        <Button variant="outline" onClick={startImport} busy={importing} aria-describedby={importError ? importErrorId : undefined}>Import a Markdown file</Button>
-      </div>}>Write down how things work in {project.name} and what you learned. Every change keeps the earlier version.</EmptyState>
+        <Button variant="outline" onClick={startImport} busy={importing} aria-describedby={importError ? importErrorId : undefined}>{t('docs.menu.import')}</Button>
+      </div>}>{t('docs.empty.body', { space: project.name })}</EmptyState>
       {importError ? <p className="doc-notice" id={importErrorId} role="alert"><Icon name="alert" size={14} />{importError}</p> : null}
     </div>
   );

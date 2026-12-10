@@ -35,7 +35,7 @@ function align<T>(before: T[], after: T[], key: (item: T) => string): { kind: 's
     else if (lengths[i + 1]![j]! >= lengths[i]![j + 1]!) ops.push({ kind: 'removed', a: before[i++] });
     else ops.push({ kind: 'added', b: after[j++] });
   }
-  while (i < n) ops.push({ kind: 'removed', a: before[i++] });
+  while (i < n) ops.push({ kind: 'removed', a: before[i++] }); // i18n-skip: code, not words
   while (j < m) ops.push({ kind: 'added', b: after[j++] });
   return ops;
 }

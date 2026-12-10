@@ -91,7 +91,7 @@ class Reader {
   slice(from: number, to: number) { return this.text.slice(from, to); }
 
   /** One level further in; at MD_MAX_DEPTH the callers take the rest as text. */
-  nested<T>(read: () => T): T {
+  nested<T>(read: () => T): T { // i18n-skip: a method name
     this.depth += 1;
     try { return read(); } finally { this.depth -= 1; }
   }

@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { DocSummary } from '@flux/contracts';
+import { useT } from '../i18n';
 import { Button, Icon, IconButton, MEDIA, Overlay, SearchField, useMediaQuery } from '../ui';
 import { useBackLayer } from '../ui/backLayer';
 import { docUrl } from './api';
@@ -41,6 +42,7 @@ interface PageTreeProps {
  * names a new page under it in place; on the computer a row is dragged onto another (under it) or between two (beside them).
  */
 function PageTree({ touch = false, query, active, onChosen, onCreated, label }: PageTreeProps) {
+  const t = useT('docs');
   const { project, docs, docId, open, setOpen, move } = useWiki();
   const all = useMemo(() => treeRows(docs), [docs]);
   const finding = query.trim() !== '';
@@ -205,21 +207,21 @@ function PageTree({ touch = false, query, active, onChosen, onCreated, label }: 
                 onChosen(page.id);
               }}>{page.title}</Link>
             {addable ? (
-              <IconButton icon="plus" size={14} label={`New page under ${page.title}`} className="wiki-tree__add" tabIndex={-1} data-tip={touch ? undefined : `New page under ${page.title}`}
+              <IconButton icon="plus" size={14} label={t('docs.tree.newUnder', { title: page.title })} className="wiki-tree__add" tabIndex={-1} data-tip={touch ? undefined : t('docs.tree.newUnder', { title: page.title })}
                 onClick={() => { toggle(page.id, true); setAdding(page.id); }} />
             ) : null}
           </li>
           {namingAfter?.id === page.id && adding ? (
             // The new page is named in place, after its parent's pages (C-83); Esc lets it go.
             <li role="none" className="wiki-tree__naming" style={{ '--depth': namingAfter.depth } as React.CSSProperties}>
-              <NewPage parentId={adding} label={`Name of the new page under ${namingAfter.title}`} start
+              <NewPage parentId={adding} label={t('docs.tree.nameUnder', { title: namingAfter.title })} start
                 onCancel={() => { const parent = adding; setAdding(null); focusRow(parent); }} done={() => { setAdding(null); onCreated?.(); }} />
             </li>
           ) : null}
           </Fragment>
         );
       })}
-      {finding && !rows.length ? <li role="none" className="wiki-tree__empty">No page matches “{query.trim()}”.</li> : null}
+      {finding && !rows.length ? <li role="none" className="wiki-tree__empty">{t('docs.tree.noMatch', { query: query.trim() })}</li> : null}
     </ul>
   );
 }
@@ -247,6 +249,7 @@ function useFind(onChosen: (docId: string) => void) {
 
 /** The column's own content: the tree button and Find a page, the tree, and "+ New page" pinned at the bottom. */
 function TreeBody({ onChosen, onCreated, toggle, toggleLabel, expanded }: { onChosen(docId: string): void; onCreated?(): void; toggle(): void; toggleLabel: string; expanded: boolean }) {
+  const t = useT('docs');
   const { project } = useWiki();
   const find = useFind(onChosen);
   const body = useRef<HTMLDivElement>(null);
@@ -254,11 +257,11 @@ function TreeBody({ onChosen, onCreated, toggle, toggleLabel, expanded }: { onCh
     <>
       <div className="wiki-tree__top">
         <TreeButton onClick={toggle} label={toggleLabel} expanded={expanded} />
-        <SearchField className="wiki-find wiki-tree__find" iconSize={14} placeholder="Find a page" aria-label="Find a page" autoComplete="off"
+        <SearchField className="wiki-find wiki-tree__find" iconSize={14} placeholder={t('docs.tree.find')} aria-label={t('docs.tree.find')} autoComplete="off"
           value={find.query} onValue={find.setQuery} onKeyDown={(event) => find.onKeyDown(event, body.current)} />
       </div>
       <div className="wiki-tree__scroll" ref={body}>
-        <PageTree query={find.query} active={find.active} onChosen={(id) => { find.setQuery(''); onChosen(id); }} onCreated={onCreated} label={`Pages in ${project.name}`} />
+        <PageTree query={find.query} active={find.active} onChosen={(id) => { find.setQuery(''); onChosen(id); }} onCreated={onCreated} label={t('docs.tree.pagesIn', { space: project.name })} />
       </div>
       <div className="wiki-tree__foot"><NewPage done={onCreated} /></div>
     </>
@@ -284,6 +287,7 @@ export type TreeMode = 'column' | 'rail' | 'sheet';
 export function TreeColumn({ mode, ruled, floating, setFloating, setFolded }: {
   mode: Exclude<TreeMode, 'sheet'>; ruled: boolean; floating: boolean; setFloating(open: boolean): void; setFolded(folded: boolean): void;
 }) {
+  const t = useT('docs');
   const { project } = useWiki();
   const navigate = useNavigate();
   const float = useRef<HTMLElement>(null);
@@ -309,23 +313,23 @@ export function TreeColumn({ mode, ruled, floating, setFloating, setFolded }: {
   }, [floating, setFloating]);
   if (mode === 'column') {
     return (
-      <nav className="wiki-tree" aria-label="Pages">
-        <TreeBody onChosen={choose} toggle={() => setFolded(true)} toggleLabel="Fold pages" expanded />
+      <nav className="wiki-tree" aria-label={t('docs.tree.pages')}>
+        <TreeBody onChosen={choose} toggle={() => setFolded(true)} toggleLabel={t('docs.tree.fold')} expanded />
       </nav>
     );
   }
   return (
     <>
-      <nav className="wiki-tree wiki-tree--rail" aria-label="Pages">
+      <nav className="wiki-tree wiki-tree--rail" aria-label={t('docs.tree.pages')}>
         <div ref={railButton}>
-          <TreeButton label={floating ? 'Close pages' : 'Show pages'} expanded={floating} controls={floating ? floatId : undefined}
+          <TreeButton label={floating ? t('docs.tree.close') : t('docs.tree.show')} expanded={floating} controls={floating ? floatId : undefined}
             onClick={() => (ruled ? setFloating(!floating) : setFolded(false))} />
         </div>
       </nav>
       {floating ? (
         // A non-modal dialog over the page: it takes Esc before the panel beside it does.
-        <aside ref={float} id={floatId} className="wiki-tree wiki-tree--float" role="dialog" aria-label="Pages">
-          <TreeBody onChosen={choose} onCreated={() => setFloating(false)} toggle={() => { setFloating(false); railButton.current?.querySelector('button')?.focus(); }} toggleLabel="Close pages" expanded />
+        <aside ref={float} id={floatId} className="wiki-tree wiki-tree--float" role="dialog" aria-label={t('docs.tree.pages')}>
+          <TreeBody onChosen={choose} onCreated={() => setFloating(false)} toggle={() => { setFloating(false); railButton.current?.querySelector('button')?.focus(); }} toggleLabel={t('docs.tree.close')} expanded />
         </aside>
       ) : null}
     </>
@@ -334,6 +338,7 @@ export function TreeColumn({ mode, ruled, floating, setFloating, setFolded }: {
 
 /** The phone's "Pages" sheet: a grabber, "Pages" and ×, Find a page, the tree in 44 px rows, and New page at the bottom. Back closes it first. */
 export function PagesSheet({ open, onClose }: { open: boolean; onClose(): void }) {
+  const t = useT('docs');
   const { project } = useWiki();
   const navigate = useNavigate();
   const titleId = useId();
@@ -344,13 +349,13 @@ export function PagesSheet({ open, onClose }: { open: boolean; onClose(): void }
     <Overlay open={open} onClose={onClose} placement="bottom" labelledBy={titleId} className="ui-list-sheet wiki-pages-sheet">
       <div className="ui-grabber" aria-hidden="true"><span /></div>
       <div className="wiki-pages-sheet__head">
-        <h2 id={titleId}>Pages</h2>
-        <IconButton icon="x" label="Close pages" size={18} onClick={onClose} />
+        <h2 id={titleId}>{t('docs.tree.pages')}</h2>
+        <IconButton icon="x" label={t('docs.tree.close')} size={18} onClick={onClose} />
       </div>
-      <SearchField className="wiki-find wiki-tree__find" placeholder="Find a page" aria-label="Find a page" autoComplete="off"
+      <SearchField className="wiki-find wiki-tree__find" placeholder={t('docs.tree.find')} aria-label={t('docs.tree.find')} autoComplete="off"
         value={find.query} onValue={find.setQuery} onKeyDown={(event) => find.onKeyDown(event, body.current)} />
       <div className="wiki-pages-sheet__tree" ref={body}>
-        <PageTree touch query={find.query} active={find.active} onChosen={(id) => { find.setQuery(''); choose(id); }} onCreated={onClose} label={`Pages in ${project.name}`} />
+        <PageTree touch query={find.query} active={find.active} onChosen={(id) => { find.setQuery(''); choose(id); }} onCreated={onClose} label={t('docs.tree.pagesIn', { space: project.name })} />
       </div>
       <div className="wiki-pages-sheet__foot"><NewPage done={onClose} /></div>
     </Overlay>
@@ -362,15 +367,17 @@ export function PagesSheet({ open, onClose }: { open: boolean; onClose(): void }
  * now is marked. Choosing a place moves it there, after the pages already under it.
  */
 export function MovePageDialog({ page, onClose }: { page: { id: string; title: string } | null; onClose(): void }) {
+  const t = useT('docs');
   const phone = useMediaQuery(MEDIA.phone);
   return (
-    <Overlay open={page !== null} onClose={onClose} placement={phone ? 'bottom' : 'center'} label="Move page" className="delspace-win wiki-move-win">
+    <Overlay open={page !== null} onClose={onClose} placement={phone ? 'bottom' : 'center'} label={t('docs.movePicker.title')} className="delspace-win wiki-move-win">
       {page ? <MovePicker key={page.id} page={page} onClose={onClose} /> : null}
     </Overlay>
   );
 }
 
 function MovePicker({ page, onClose }: { page: { id: string; title: string }; onClose(): void }) {
+  const t = useT('docs');
   const { docs, move } = useWiki();
   const rows = useMemo(() => treeRows(docs), [docs]);
   const own = useMemo(() => ownPages(docs, page.id), [docs, page.id]);
@@ -388,7 +395,7 @@ function MovePicker({ page, onClose }: { page: { id: string; title: string }; on
   };
   const option = (id: string | null, label: ReactNode, depth: number, disabled: boolean, name: string) => (
     <button key={id ?? 'top'} type="button" className="wiki-menu__row wiki-move__row" style={{ '--depth': depth } as React.CSSProperties}
-      disabled={disabled} aria-current={id === parentNow ? 'true' : undefined} aria-label={id === parentNow ? `${name} (where it is now)` : name}
+      disabled={disabled} aria-current={id === parentNow ? 'true' : undefined} aria-label={id === parentNow ? t('docs.movePicker.here', { name }) : name}
       onClick={() => choose(id)}>
       <span className="wiki-menu__t">{label}</span>
       {id === parentNow ? <Icon name="check" size={15} /> : null}
@@ -396,12 +403,12 @@ function MovePicker({ page, onClose }: { page: { id: string; title: string }; on
   );
   return (
     <div className="delspace wiki-move" role="dialog" aria-labelledby={titleId}>
-      <h2 id={titleId}>Move “{page.title}” to…</h2>
-      <div ref={list} className="wiki-move__list" role="group" aria-label="Places in the tree" onKeyDown={onKeyDown}>
-        {option(null, 'Top level', 0, false, 'Top level')}
-        {rows.map((row) => option(row.page.id, row.page.title, row.depth + 1, own.has(row.page.id), `Under ${row.page.title}`))}
+      <h2 id={titleId}>{t('docs.movePicker.heading', { title: page.title })}</h2>
+      <div ref={list} className="wiki-move__list" role="group" aria-label={t('docs.movePicker.places')} onKeyDown={onKeyDown}>
+        {option(null, t('docs.movePicker.top'), 0, false, t('docs.movePicker.top'))}
+        {rows.map((row) => option(row.page.id, row.page.title, row.depth + 1, own.has(row.page.id), t('docs.movePicker.under', { title: row.page.title })))}
       </div>
-      <div className="newspace__foot"><Button variant="secondary" onClick={onClose}>Cancel</Button></div>
+      <div className="newspace__foot"><Button variant="secondary" onClick={onClose}>{t('docs.common.cancel')}</Button></div>
     </div>
   );
 }

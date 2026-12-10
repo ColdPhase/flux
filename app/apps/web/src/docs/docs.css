@@ -226,6 +226,8 @@
 .doc-decision__from { grid-column: 2 / -1; margin-top: -6px; white-space: normal; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .doc-ref--missing { color: var(--t3); text-decoration: none; }
 .doc-ref--missing::after { content: " (not available)"; font-size: var(--fs-xs); }
+/* The words come from the message when the chip is drawn here; the editor's own chips (editing/livePreview.ts) carry none and keep the line above. */
+.doc-ref--missing[data-missing]::after { content: " " attr(data-missing); }
 
 
 /* ---------- History and diff ---------- */
