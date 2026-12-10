@@ -265,6 +265,12 @@ static napi_value run(napi_env env, napi_callback_info info) {
     if (status >= 0 && fcntl(fd, F_SETFL, status & ~O_NONBLOCK) != 0) return fail(env, "run: cannot keep a descriptor");
   }
 
+  /* Landlock reads its paths through V8, so it goes on before the memory bound: Node already holds more than the program may (sandbox.c's top). From
+   * the memory bound on, only system calls run here until execve. */
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0) return fail(env, "PR_SET_NO_NEW_PRIVS failed");
+  int bound = landlock(env, argv[3], argv[4]);
+  if (bound < 1) return fail(env, "Landlock is required to convert a video and this kernel has none (or refused it)");
+
   struct rlimit limit;
   limit.rlim_cur = limit.rlim_max = (rlim_t)memory;
   if (setrlimit(RLIMIT_DATA, &limit) != 0) return fail(env, "setrlimit(RLIMIT_DATA) failed");
@@ -295,9 +301,6 @@ static napi_value run(napi_env env, napi_callback_info info) {
   struct sock_filter tail[] = { DENY(SYS_execveat), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW) };
   struct sock_filter program[sizeof(head) / sizeof(head[0]) + SHARED_COUNT + sizeof(tail) / sizeof(tail[0])];
   struct sock_fprog fprog = { .len = assemble(program, head, sizeof(head) / sizeof(head[0]), tail, sizeof(tail) / sizeof(tail[0])), .filter = program };
-  if (prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0) return fail(env, "PR_SET_NO_NEW_PRIVS failed");
-  int bound = landlock(env, argv[3], argv[4]);
-  if (bound < 1) return fail(env, "Landlock is required to convert a video and this kernel has none (or refused it)");
   if (syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &fprog) != 0) return fail(env, "seccomp filter refused");
   static char *environment[] = { NULL };
   execve(path, args, environment);
