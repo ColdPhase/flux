@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from './Button';
 import { Icon } from './Icon';
@@ -31,6 +31,8 @@ export interface DateFieldProps extends Omit<ComponentProps<'input'>, 'value' | 
   /** The earliest and the latest day that can be chosen (`YYYY-MM-DD`). */
   min?: string;
   max?: string;
+  /** More under the calendar's footer, inside the same popover or sheet (the task's Repeat, #1698). */
+  extra?: ReactNode;
   /** Opens the picker as the field appears (a value edited in place), with the caret in the field on a computer. */
   defaultOpen?: boolean;
   /**
@@ -46,7 +48,7 @@ export interface DateFieldProps extends Omit<ComponentProps<'input'>, 'value' | 
 
 const clamp = (day: string, min: string, max: string) => (day < min ? min : day > max ? max : day);
 
-export function DateField({ value, onChange, clearable, min = '1970-01-01', max = '9999-12-31', defaultOpen, onDismiss, className, disabled, ref, onKeyDown, onBlur, ...rest }: DateFieldProps) {
+export function DateField({ value, onChange, clearable, min = '1970-01-01', max = '9999-12-31', defaultOpen, onDismiss, extra, className, disabled, ref, onKeyDown, onBlur, ...rest }: DateFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [open, setOpen] = useState(!!defaultOpen && !disabled);
@@ -278,6 +280,7 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
         <Button variant="secondary" size="sm" disabled={!inRange(tomorrow)} onClick={() => choose(tomorrow)}>Tomorrow</Button>
         {clearable ? <Button variant="secondary" size="sm" className="ui-cal__clear" disabled={!value} onClick={() => choose('')}>Clear</Button> : null}
       </div>
+      {extra}
     </div>
   );
 

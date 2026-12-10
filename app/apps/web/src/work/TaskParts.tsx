@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { PRIORITY_WORDS, TASK_PRIORITIES, type TaskPriority, type WorkStatus } from '@flux/contracts';
+import { PRIORITY_WORDS, TASK_PRIORITIES, repeatWords, type TaskPriority, type TaskRepeat, type WorkStatus } from '@flux/contracts';
 import { StatusGlyph } from '../ui';
 import { Morph } from '../ui/Morph';
 import { DateField } from '../ui/DateField';
 import { STATUS_LABEL, TASK_STATES, dueLabel, statusPhrase } from './format';
 import { PropertyMenu } from './PropertyMenu';
 import { PriorityMark } from './taskMarks';
+import { RepeatPicker } from './RepeatPicker';
 import { isTyping } from '../ui/keys';
 import { useAutoGrow } from '../ui/useAutoGrow';
 
@@ -68,7 +69,11 @@ const todayKey = () => { const now = new Date(); return `${now.getFullYear()}-${
  * computer, the sheet on a phone), where a day, Today, Tomorrow or Clear saves at once and a typed "14 Nov" saves with Enter.
  * Esc or a press outside leaves it unchanged. Past its day and not finished, the word says so.
  */
-export function DueField({ value, editable, finished, disabled, onSave }: { value: string | null; editable: boolean; finished: boolean; disabled?: boolean; onSave: (day: string | null) => Promise<boolean> }) {
+export function DueField({ value, editable, finished, disabled, onSave, repeat = null, number, onRepeat }: {
+  value: string | null; editable: boolean; finished: boolean; disabled?: boolean; onSave: (day: string | null) => Promise<boolean>;
+  /** How the task repeats (#1698): "↻ Every 2 weeks on Friday" after the day, and the picker's Repeat section when `onRepeat` is given. */
+  repeat?: TaskRepeat | null; number?: number; onRepeat?: (rule: TaskRepeat | null) => Promise<boolean>;
+}) {
   const [editing, setEditing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   // The editor is left. Focus goes back to the "Due" button only when it was inside the editor or its calendar (a key closed it, or a
@@ -92,17 +97,19 @@ export function DueField({ value, editable, finished, disabled, onSave }: { valu
   }, [editing]);
   const late = !!value && !finished && value < todayKey();
   const text = value ? dueLabel(value) : 'Add a date';
-  if (!editable) return <span className="wd-value">{value ? <>{text}{late ? <span className="wd-muted"> · overdue</span> : null}</> : <span className="wd-muted">No date</span>}</span>;
+  const again = repeat ? <span className="wd-muted"> · ↻ {repeatWords(repeat)}</span> : null;
+  if (!editable) return <span className="wd-value">{value ? <>{text}{late ? <span className="wd-muted"> · overdue</span> : null}{again}</> : <span className="wd-muted">No date</span>}</span>;
   if (!editing) {
     return (
-      <button ref={opener} type="button" className="wd-state wd-due" aria-label={value ? `Due ${text}` : 'Due, add a date'} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) setEditing(true); }}>
-        <span className={value ? undefined : 'wd-muted'}>{text}</span>{late ? <span className="wd-muted"> · overdue</span> : null}
+      <button ref={opener} type="button" className="wd-state wd-due" aria-label={value ? `Due ${text}${repeat ? `, repeats: ${repeatWords(repeat).toLowerCase()}` : ''}` : 'Due, add a date'} aria-disabled={disabled || undefined} onClick={() => { if (!disabled) setEditing(true); }}>
+        <span className={value ? undefined : 'wd-muted'}>{text}</span>{late ? <span className="wd-muted"> · overdue</span> : null}{again}
       </button>
     );
   }
   return (
     <span className="wd-due-edit" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); leave(); } }}>
       <DateField aria-label="Due date" value={value ?? ''} clearable defaultOpen onDismiss={(how) => leave(how)}
+        extra={onRepeat && number !== undefined ? <RepeatPicker number={number} dueOn={value} repeat={repeat} disabled={disabled} onChoose={onRepeat} /> : undefined}
         onChange={(next) => void onSave(next || null).then((ok) => { if (ok) leave(); })} />
     </span>
   );

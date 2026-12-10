@@ -820,19 +820,13 @@ export function workRows(db: DbExecutor) {
     },
     /**
      * A finished repeating task that is opened again (an Undo of its Done, or a person moving it back) takes back the next task it made, so the
-     * two are not both open: while nobody has touched that one (still in To do, never changed, no message, nothing refers to it). A touched one stays,
+     * two are not both open: while nobody has touched that one (still in To do, never changed, and `first_persisted_use_at` unset: no message, link, call or
+     * anything else has used it, the one rule that Undo of a task's creation uses). A touched one stays,
      * and the task finished again makes no second one. Returns whether it was removed.
      */
     async repeatRetire(doneId: string): Promise<boolean> {
       const removed = await db.execute(sql`DELETE FROM project_work_items n WHERE n.repeats_from = ${doneId} AND n.status = 'open' AND n.updated_at = n.created_at
         AND n.creation_reverted_at IS NULL AND n.first_persisted_use_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM project_task_discussions d WHERE d.work_id = n.id)
-        AND NOT EXISTS (SELECT 1 FROM project_object_links l WHERE l.from_id = n.id OR l.to_id = n.id)
-        AND NOT EXISTS (SELECT 1 FROM live_sessions s WHERE s.work_id = n.id)
-        AND NOT EXISTS (SELECT 1 FROM assistant_proposals p WHERE p.finishes_work_id = n.id)
-        AND NOT EXISTS (SELECT 1 FROM proactive_comparison_proposals c WHERE c.used_work_id = n.id)
-        AND NOT EXISTS (SELECT 1 FROM project_task_plan_intents i WHERE i.task_id = n.id)
-        AND NOT EXISTS (SELECT 1 FROM task_creation_undo_receipts r WHERE r.work_id = n.id)
         RETURNING n.id`);
       return removed.rows.length > 0;
     },

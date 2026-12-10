@@ -12,7 +12,7 @@ test('a standing work.create grant creates one planned native task through MCP; 
   assert.deepEqual(capabilities.filter((item) => item.operation !== null && /^(work|decision)\./.test(item.operation)).map(({ name, operation, available }) => ({ name, operation, available })),
     [{ name: 'flux_create_task', operation: 'work.create', available: true }, { name: 'flux_update_task', operation: 'work.update', available: true },
       { name: 'flux_add_checklist_item', operation: 'work.checklist.add', available: true }, { name: 'flux_tick_checklist_item', operation: 'work.checklist.tick', available: true },
-      { name: 'flux_undo_task_creation', operation: 'work.creation.revert', available: true },
+      { name: 'flux_set_reminder', operation: 'work.reminder.set', available: true }, { name: 'flux_undo_task_creation', operation: 'work.creation.revert', available: true },
       { name: 'flux_propose_decision', operation: 'decision.propose', available: true },
       { name: 'flux_link_pull_request', operation: 'work.update', available: true }]);
   const command = (clientCommandId: string, title = 'Compare against the baseline') => ({ projectId: f.projectId,
