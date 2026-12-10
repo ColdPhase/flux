@@ -1,6 +1,7 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { searchTargetPath } from '@flux/contracts';
+import { useT } from '../i18n';
 import { useFollow } from '../place/origin';
 import { useToast } from '../ui';
 import { useShellActions } from './shellContext';
@@ -33,12 +34,13 @@ async function find(kind: 'task' | 'wiki', value: string, projectId: string | un
 
 /** A task or Wiki page chip that opens what it names. */
 export function RefChipOpen({ kind, value, className, children }: { kind: 'task' | 'wiki'; value: string; className: string; children: ReactNode }) {
+  const t = useT('app');
   const { projectId } = useParams();
   const follow = useFollow();
   const { openDetails } = useShellActions();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const label = kind === 'task' ? `Open task #${value}` : `Open the Wiki page ${value}`;
+  const label = kind === 'task' ? t('app.ref.openTask', { value }) : t('app.ref.openWiki', { value });
   const open = async (event: MouseEvent<HTMLButtonElement>) => {
     // The chip is its own control: the message around it does not take the press.
     event.stopPropagation();
@@ -48,9 +50,9 @@ export function RefChipOpen({ kind, value, className, children }: { kind: 'task'
       const to = await find(kind, value, projectId);
       if (to && typeof to === 'object') openDetails({ kind: 'work', id: to.taskId });
       else if (to) void follow(to);
-      else toast({ message: kind === 'task' ? `#${value} isn’t there, or you can’t open it.` : `The page ${value} isn’t there, or you can’t open it.` });
+      else toast({ message: kind === 'task' ? t('app.ref.noTask', { value }) : t('app.ref.noPage', { value }) });
     } catch {
-      toast({ message: 'Couldn’t open it. Try again.', tone: 'danger' });
+      toast({ message: t('app.ref.failed'), tone: 'danger' });
     } finally { setBusy(false); }
   };
   // Enter and Space are the chip's own too: the message row's keys (Enter opens its thread) do not get them.

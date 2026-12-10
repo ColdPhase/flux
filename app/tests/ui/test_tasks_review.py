@@ -19,6 +19,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 from account import sign_out
 
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, start_forwarder, view_tab
+from task_view import choose_view
 
 PASSWORD = "a review keeps the work honest"
 STAMP = int(time.time() * 1000)
@@ -182,7 +183,7 @@ class TasksReviewJourney(unittest.TestCase):
                 self.api(page, "PATCH", f"/api/v1/work/{self.ids['private']}", {"status": "open", "clientCommandId": str(uuid.uuid4())},
                          headers={"if-match": f'"{self.task(page, "private")["version"]}"'})
                 page.goto(f"/projects/{self.ids['project']}/tasks")
-                page.get_by_role("radio", name="List", exact=True).click()
+                choose_view(page, "List")
                 self.row(page, PRIVATE).locator(".ws-item").focus()
                 page.keyboard.press("4")
                 toast = page.locator(".ui-toast")
@@ -206,7 +207,7 @@ class TasksReviewJourney(unittest.TestCase):
         self.api(page, "PATCH", f"/api/v1/work/{self.ids['private']}", {"status": "open", "clientCommandId": str(uuid.uuid4())},
                  headers={"if-match": f'"{self.task(page, "private")["version"]}"'})
         page.goto(f"/projects/{self.ids['project']}/tasks")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         held: list = []
         def hold(route):
             if route.request.method == "PATCH":
@@ -257,7 +258,7 @@ class TasksReviewJourney(unittest.TestCase):
     def test_06_agent_rows_keep_the_agent_tag_the_name_and_the_owner(self) -> None:
         desktop = self.page("ada")
         desktop.goto(f"/projects/{self.ids['project']}/tasks")
-        desktop.get_by_role("radio", name="List", exact=True).click()
+        choose_view(desktop, "List")
         self.check_identity(desktop, "desktop")
         phone = self.page("ada", phone=True)
         phone.goto(f"/projects/{self.ids['project']}/tasks?view=list")
@@ -270,7 +271,7 @@ class TasksReviewJourney(unittest.TestCase):
         # A full-document reload can abandon genuine reads and produces a WebKit transport error.
         reassigned = self.page('ada')
         reassigned.goto(f"/projects/{self.ids['project']}/tasks")
-        reassigned.get_by_role("radio", name="List", exact=True).click()
+        choose_view(reassigned, "List")
         expect(self.row(reassigned, "Agent stuck job").locator(".agent-tag")).to_have_count(0)
         expect(self.row(reassigned, "Agent stuck job").locator(".ws-item__s")).to_contain_text("Alex")
 
@@ -279,7 +280,7 @@ class TasksReviewJourney(unittest.TestCase):
         self.api(page, "PATCH", f"/api/v1/work/{self.ids['private']}", {"status": "open", "clientCommandId": str(uuid.uuid4())},
                  status=200, headers={"if-match": f'"{before["version"]}"'})
         page.goto(f"/projects/{self.ids['project']}/tasks")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         expect(self.row(page, PRIVATE)).to_be_visible()
         return self.task(page, "private")
 

@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useT } from '../i18n';
 import { EmptyState } from '../ui';
 
 /**
@@ -21,12 +22,14 @@ function useShownMark(on: boolean) {
   }, [on]);
 }
 
-export function NotAvailable({ title, back = { to: '/', label: 'Go to Home' }, bare = false, children }: { title: string; back?: { to: string; label: string }; bare?: boolean;
+export function NotAvailable({ title, back, bare = false, children }: { title: string; back?: { to: string; label: string }; bare?: boolean;
   /** What the person still holds of the place on this device: shown under the sentence, never lost with the place. */
   children?: ReactNode }) {
+  const t = useT('app');
   useShownMark(!bare);
+  const way = back ?? { to: '/', label: t('app.gone.home') };
   // Not a magnifier: nothing is being searched (round 14, look-a B7).
-  const state = <EmptyState icon="alert" title={title} action={<Link className="ui-btn ui-btn--secondary" to={back.to}>{back.label}</Link>} />;
+  const state = <EmptyState icon="alert" title={title} action={<Link className="ui-btn ui-btn--secondary" to={way.to}>{way.label}</Link>} />;
   // Without a shell (the first read of the app was refused) it is the whole page.
   if (bare) return <main className="page-center" data-not-available="">{state}{children}</main>;
   return (
@@ -43,10 +46,11 @@ export function NotAvailable({ title, back = { to: '/', label: 'Go to Home' }, b
  * keep their own pages.
  */
 export function NoLongerIn({ company }: { company: string }) {
+  const t = useT('app');
   return (
     <div className="pane-scroll"><div className="pane-in" data-no-longer-in="">
-      <EmptyState icon="people" title={`You’re no longer in ${company}`} action={<Link className="ui-btn ui-btn--secondary" to="/">Go to Home</Link>}>
-        <p>Ask an owner or admin of the company for an invite link to come back.</p>
+      <EmptyState icon="people" title={t('app.gone.noLongerIn', { company })} action={<Link className="ui-btn ui-btn--secondary" to="/">{t('app.gone.home')}</Link>}>
+        <p>{t('app.gone.invite')}</p>
       </EmptyState>
     </div></div>
   );

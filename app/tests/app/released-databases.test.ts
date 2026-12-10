@@ -386,6 +386,32 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
       });
     });
 
+    test(`${tag}: every task keeps its place in its column: the order the server showed until now, newest first (C-93, #1695, migration 0126)`, async () => {
+      await withReleasedDatabase(release, async (url) => {
+        const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
+        try {
+          const shown = async () => (await pool.query(`SELECT project_id, status, array_agg(id::text ORDER BY created_at DESC, id DESC) AS ids FROM project_work_items GROUP BY project_id, status ORDER BY project_id, status`)).rows as { project_id: string; status: string; ids: string[] }[];
+          const before = await shown();
+          const total = before.reduce((sum, column) => sum + column.ids.length, 0);
+          assert.ok(total >= 3, `the dump of ${tag} holds tasks`);
+          const result = await migrator(url);
+          assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
+          for (const column of before) {
+            const now = (await pool.query(`SELECT array_agg(id::text ORDER BY order_key COLLATE "C", id) AS ids FROM project_work_items WHERE project_id = $1 AND status = $2`, [column.project_id, column.status])).rows[0] as { ids: string[] };
+            assert.deepEqual(now.ids, column.ids, `the ${column.status} column of ${column.project_id} reads in the order it did`);
+          }
+          assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE order_key IS NULL OR order_key = '' OR order_key ~ '0$'`)).rows[0].n, 0, 'every task has a key that can be put before');
+          assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_work_items')).rows[0].n, total, 'no task is lost');
+          // A task made after the upgrade is on top of its column, and one put between two others writes one key.
+          const [made] = (await pool.query(`INSERT INTO project_work_items (id, workspace_id, project_id, title, status, created_by_kind, created_by_id)
+            SELECT gen_random_uuid(), workspace_id, project_id, 'Made after the upgrade', 'open', created_by_kind, created_by_id FROM project_work_items WHERE status = 'open' AND NOT public.workspace_sealed(workspace_id) LIMIT 1 RETURNING id, project_id`)).rows as { id: string; project_id: string }[];
+          const top = (await pool.query(`SELECT id::text FROM project_work_items WHERE project_id = $1 AND status = 'open' ORDER BY order_key COLLATE "C", id LIMIT 1`, [made!.project_id])).rows[0] as { id: string };
+          assert.equal(top.id, made!.id, 'a new task is on top');
+          console.log(`${tag} → 0126: ${before.length} columns, ${total} tasks keep their order; a new task goes on top`);
+        } finally { await pool.end(); }
+      });
+    });
+
     test(`${tag}: an agent or local app left on "Only read" is Ask me first after the upgrade, and "Only read" can no longer be stored (#1419)`, async (t) => {
       await withReleasedDatabase(release, async (url) => {
         const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });

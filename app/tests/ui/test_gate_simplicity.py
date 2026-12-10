@@ -10,6 +10,7 @@ import uuid
 from playwright.sync_api import expect, sync_playwright
 
 from test_app_shell import ORIGIN, PHONE, UPSTREAM, shot, start_forwarder
+from task_view import choose_view
 
 DESKTOP = {"width": 1440, "height": 900}
 TASKS = ("Buy two level sensors", "Mesh in front of the diverter", "Paint the rain barrel")
@@ -61,7 +62,7 @@ class GateSimplicity(unittest.TestCase):
     def test_06_search_tasks_filters_the_list_and_is_never_greyed(self):
         page = self.page()
         page.goto(f"/projects/{self.space}/tasks")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         search = page.get_by_role("searchbox", name="Search tasks")
         expect(page.locator(".ws-task")).to_have_count(len(TASKS))
         expect(search).to_be_enabled()
@@ -82,7 +83,7 @@ class GateSimplicity(unittest.TestCase):
         expect(page.locator(".ws-task")).to_have_count(len(TASKS))
         # The same search follows the person to the Board and filters its cards.
         search.fill("paint")
-        page.get_by_role("radio", name="Board", exact=True).click()
+        choose_view(page, "Board")
         expect(search).to_have_value("paint")
         expect(page.locator(".tb-card")).to_have_count(1)
         expect(page.locator(".tb-card")).to_contain_text("Paint the rain barrel")
@@ -90,7 +91,7 @@ class GateSimplicity(unittest.TestCase):
     def test_07_the_phone_list_search_filters_too(self):
         page = self.page(phone=True)
         page.goto(f"/projects/{self.space}/tasks")
-        page.get_by_role("radio", name="List", exact=True).tap()
+        choose_view(page, "List", tap=True)
         expect(page.locator(".ws-task")).to_have_count(len(TASKS))
         search = page.get_by_role("searchbox", name="Search tasks")
         expect(search).to_be_enabled()

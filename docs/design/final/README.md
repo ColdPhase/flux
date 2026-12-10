@@ -437,7 +437,7 @@ underline tabs, #1239.) A selected state never rests on a 1.1:1 difference
   and no text is smaller**: a control never shrinks its labels to fit, and it never scrolls its row. The track's inset is 3 px, and the options are
   the same height inside it on every screen: 26 px with a mouse (a 32 px track, the toolbar's height) and 44 px on touch (a 50 px track), at `--fs-sm`.
   An option has 14 px of room each side (18 px on touch), so the pill is a pill and never a circle; a space-tight place may set `--seg-pad`
-  (the Create sheet 3 px, a 320 px phone's Board | List 9 px with options at least 56 px wide), and no screen styles a segmented control otherwise. The controls drawn as radio groups
+  (the Create sheet 3 px, the Tasks status tabs 4 px), and no screen styles a segmented control otherwise. The controls drawn as radio groups
   (`.seg`) and the ones drawn as tabs (`.ui-tabs--seg`) share **one set of rules** in `ui/ui.css`, so they cannot drift apart.
   `tests/ui/test_switches_visible.py` measures every segmented control on the computer (1440) and on the phone with touch (390, 320): equal widths
   (±1 px) wherever the labels fit at equal widths, no option narrower than its label, the same pill size whichever option is selected, the pill
@@ -823,8 +823,8 @@ This board dates from 2026-10-07. Its moments stand, apart from what this guide 
     its own: **Search**. Search has **no title** above its field on the phone: the field is the sheet's header row (the dialog is still
     named "Search"), and Recent or the results start under it. It opens with no keyboard on a touch screen (#1546); a tap in the field
     brings it.
-  - **The Tasks toolbar's Search takes its own line** under Board | List and Mine, as wide as the toolbar: a pill with a clear does not fit in
-    the 78–108 px the row leaves it at 360–390 px. **The computer and the tablet (wider than 640 px) keep their own fields**, as drawn.
+  - **The Tasks toolbar's Search is Row 1 of the phone** (`tasks-order-toolbar.md`): a pill with the 44 px Filter and View beside it, the chips (Mine, This week,
+    Urgent) on Row 2; Board | List is in View. **The computer and the tablet (wider than 640 px) keep their own fields**, as drawn.
 - **Targets and text.** Touch targets are at least 44 px. Meta text is at least 12.5 px. Body
   text is 15–16 px.
 - **Back closes what sits on top, then leaves the place** (founder direction, Hubert, 2026-11-19, #1545, #1547; the history rules are in
@@ -1305,48 +1305,9 @@ These functional rules from UI116-4 remain required:
     `=`, `+`, `-` or `@` shown as written text; the line under the sheet says how many rows. A table
     wider than 200 columns shows the first 200 and says "Showing the first 200 of N columns. Download to see
     them all."
-- **A video** (founder decision 2026-11-13, [#1352](https://github.com/ColdPhase/flux/issues/1352),
-  [C-61](../../product/decisions.md)). MP4, WebM and MOV that the browser plays natively play inside
-  Flux; the drawing adds no new surface, only the row's picture and the viewer's stage.
-  - **The row** is the file row, unchanged in size (56 px, radius `--r`, `--sub`): in place of the
-    page icon a 72 × 40 poster (the first frame the sender's browser drew), radius `--r-sm`, cropped
-    to fill, with the play glyph (the voice note's icon) centred on it over the same dark scrim as a
-    photo grid's "+N", no other colour. The
-    name, "Video · 0:42 · 14.2 MB" (the playing time only when the file says it) and the download
-    button follow as in any file row. Pressing the poster or the name opens the viewer; the download
-    button downloads. A video without a poster (the sender's browser could not draw one, or an
-    encrypted space) keeps the page icon with its video pictogram and the same row. The phone draws
-    the same row; under 480 px the poster is 56 × 32 so that the name and "Video · 0:42 · 14.2 MB"
-    keep their room.
-  - **The viewer** is the file preview's frame (always dark, Close at the top left, the name with
-    "Video · size" in the middle, Download in the bottom bar, Esc closes and focus returns to the
-    row). The stage holds the player, `object-fit: contain` on black, up to the stage's size, with
-    the browser's own controls (`controls`, `playsinline`) and the poster shown until the first frame. The
-    row's ▶ is Play: the viewer opens **playing** (one click, founder review 2026-11-13,
-    [#1424](https://github.com/ColdPhase/flux/issues/1424)); a browser that refuses sound before a press on the
-    player itself leaves it paused with its controls. It
-    starts at once and seeks without loading the file: the bytes come in ranges. On the phone the
-    stage is the whole screen between the bars, and the browser's controls and full-screen button do
-    the rest. Closing stops the video and its download.
-  - **A video this browser cannot play** (its codec is not one the browser has) shows on the stage
-    "This browser can't play this video." with Download as the one button, as a PDF does. A person
-    who lost access sees "You no longer have access to this file." and nothing else.
-  - **The limits line** ("Only you see these files until you send · 25 MB each, pictures 5 MB, videos 200 MB · 10 files / 100 MB per message", the operator's numbers; "pictures 5 MB" is said when the operator's file cap is above it, since a picture is written again whole by the server, #1549; atlas v0.2.2) is not under
-    the composer the whole time files are attached ([#1424](https://github.com/ColdPhase/flux/issues/1424)): each row already
-    says **"Ready to send"**, and the paperclip's tip "Attach files · only you see them until you send" (personas-33: "Ready, private"
-    and "private until sent" were read as "this file stays private"; the words say what happens). It shows below the files only when a file or the draft was refused, or when the draft is
-    within two files of the count or at four fifths of the message's bytes (the videos together against their own cap).
-    After the picker the focus is back in the message field on a computer (on a phone the field is tapped, so no keyboard
-    rises over the files), and no single-key shortcut (`C`, `G` `I`, `[`, the Inbox's and a task's keys, `End`) fires anywhere
-    inside a composer, its paperclip, Send and a file's × included.
-  - **In the composer** a video is a thumbnail like a photo's (its poster once drawn, else the page
-    icon), with its name, "Video · size · Uploading 42%" and ×; Retry upload as for any file. Over the
-    limit it says "A video can be at most 200 MB." (the operator's number); in an encrypted space a
-    video is an ordinary file ("A file in an encrypted space is at most 5 MB.") and downloads. Any other file over the operator's
-    cap says "Files can be up to 25 MB on this server." (the operator's number; #1549), and a picture "A picture can be at most 5 MB."
-    A refused file's row says the same thing as the line under the draft (atlas v0.2.2: a 14.9 MB picture's row said "Can't be read" while the line
-    said "A picture can be at most 5 MB."): **"Can't be sent"** for every refusal of a file's size, name or kind, and **"Can't be read"** only for a
-    picture whose bytes the server could not read (damaged), whose line says "This picture cannot be read: …".
+- **A video** (founder decisions 2026-11-13, [#1352](https://github.com/ColdPhase/flux/issues/1352), and 2026-12-10, [#1761](https://github.com/ColdPhase/flux/issues/1761),
+  [C-61](../../product/decisions.md)): in a message it is **a large frame in the bubble** (360 px at most, the bubble's width on a phone, the video's own shape) that plays in place,
+  with the browser's controls and a full-screen button; Download is in the message's ⋯ menu. The full drawing, its states and the composer's rules are in [video.md](video.md).
 
 | | |
 | --- | --- |
@@ -2444,11 +2405,11 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 | --- | --- |
 | ![Tasks board](screens/desktop-tasks.webp) | ![Task panel with agents](screens/desktop-task-agents.webp) |
 
-- **One control row** for Board and List: the Board / List switch, Mine, Search tasks and, on the
-  right, "+ Task". **Search tasks filters both views and is never greyed** (#1424): on the Board it looks through the loaded
+- **One control row** (C-93, [#1696](https://github.com/ColdPhase/flux/issues/1696); the full drawing is [tasks-order-toolbar.md](tasks-order-toolbar.md)): on a computer
+  `[Search tasks] [Mine] [This week] [Urgent] [active choices ×] … [Filter (n)] [View ▾] [+ Task]`; on the phone the search pill with a 44 px Filter and a 44 px View, then the
+  chips in one row that scrolls sideways, then the status row. **Search tasks filters both views and is never greyed** (#1424): on the Board it looks through the loaded
   cards, in the List through the page of rows on screen (the List's groups then count what matches, its line says "2 matches · 9 tasks",
-  and when there are more pages one note says that the search looks through this page, with Previous and Next for the others). Mine is every task you or one of your agents is among the owners of (C-76). Mine is the system's outline `Button` with the person icon, pressed
-  with the `--t1` edge; it is a 32 px control (44 on touch), never a circle. **On the phone the search is the flat pill of [Phone › Search fields](#phone) on its own line under Board | List and Mine** (2026-11-20). "+ Task" is the right end of this row on
+  and when there are more pages one note says that the search looks through this page, with Previous and Next for the others). Mine is every task you or one of your agents is among the owners of (C-76); it is a toggle chip like This week and Urgent, pressed in ink (`--inv`), never a circle. Board | List moved into **View**, which also groups the List by Status, Person, Due, Label or Priority; **Filter** takes People, Labels, Due and Priority, and the choices live in the address. **A card has a place in its column, shared by the space** (C-93, #1695): a drag puts it above or below another, with a 2 px ink line where it will land. "+ Task" is the right end of this row on
   every computer and tablet, in both views and in either orientation, and the space's header holds
   only its own slots (#1366). Over the List, a centred column on a wide window (from 2000 px), the row is
   that same 838 px column, so "+ Task" ends where the list ends; over the Board it stays that column, so

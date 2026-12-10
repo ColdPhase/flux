@@ -2,9 +2,11 @@ import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, 
 import { AI_PROVIDERS, API_KEY_DAILY_BUDGET_CENTS, isAiProviderKind, type AiProviderKind, type BackgroundComputeConnection,
   type ConnectBackgroundComputeCommand } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { t, useT } from '../i18n';
 import { Button, Input } from '../ui';
 import { connectBackgroundCompute } from './api';
 import { ConnectionFields } from './ConnectionFields';
+import { usd } from './usd';
 import './background.css';
 
 // The form that adds one API key with its one daily budget (F-020 PROV-1, #854): Provider and API key, then the Model once the key's models
@@ -13,17 +15,15 @@ import './background.css';
 
 /** The daily budget a new key starts with, as the field shows it ("5.00"). */
 const DEFAULT_BUDGET = (API_KEY_DAILY_BUDGET_CENTS.default / 100).toFixed(2);
-export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
-export const BUDGET_PROBLEM = `Enter a daily budget from ${money(API_KEY_DAILY_BUDGET_CENTS.min)} to ${money(API_KEY_DAILY_BUDGET_CENTS.max)}.`;
+export const money = (cents: number) => usd(cents / 100);
+export const budgetProblem = () => t('ai.key.budgetProblem', { min: money(API_KEY_DAILY_BUDGET_CENTS.min), max: money(API_KEY_DAILY_BUDGET_CENTS.max) });
 /** A daily budget typed in US dollars, in whole cents; null when it is not one Flux accepts. */
 export function budgetCents(value: FormDataEntryValue | null): number | null {
   const cents = Math.round(Number(String(value ?? '').trim()) * 100);
   return Number.isInteger(cents) && cents >= API_KEY_DAILY_BUDGET_CENTS.min && cents <= API_KEY_DAILY_BUDGET_CENTS.max ? cents : null;
 }
-const MODEL_PROBLEM = (provider: AiProviderKind) => (AI_PROVIDERS[provider].keylessModelList
-  ? 'Name the model this key uses.' : 'Choose a model first. Flux lists the models of your key once you have entered it and left the field.');
-const PRICE_PROBLEM = 'Enter this model’s price to use it with a daily budget: from your provider’s pricing, or 0 for a self-hosted server you pay for otherwise.';
-const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+const modelProblem = (provider: AiProviderKind) => t(AI_PROVIDERS[provider].keylessModelList ? 'ai.key.modelProblemKeyless' : 'ai.key.modelProblemChoose');
+const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } }; // i18n-skip: reads the browser's time zone, shows nothing
 /** USD per 1M tokens typed by the owner, in micro-dollars; null when left empty. */
 function ownerPrice(value: FormDataEntryValue | null): number | null {
   const text = String(value ?? '').trim();
@@ -34,20 +34,20 @@ function ownerPrice(value: FormDataEntryValue | null): number | null {
 
 export function keyFailure(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.code === 'BACKGROUND_KEY_CUSTODY_UNAVAILABLE') return 'This server cannot store background credentials yet. Contact its operator.';
+    if (error.code === 'BACKGROUND_KEY_CUSTODY_UNAVAILABLE') return t('ai.key.failure.custody');
     // The model is refused, not the key (RT-1 rule 2, #1441): the key stays in its field for another model, so only the reason is said.
     if (error.code === 'AI_TOOLS_REQUIRED') return error.message;
     // A key its provider refused to the check (#1594: an endpoint's or OpenRouter's, which no list read first): it stays to be corrected.
-    if (error.code === 'AI_KEY_REFUSED') return `${error.message.replace(/\.$/, '')}. Check it and try again.`;
+    if (error.code === 'AI_KEY_REFUSED') return t('ai.key.failure.refused', { reason: error.message.replace(/\.$/, '') });
     // So is a daily budget below one request (v0.2.1 release gate, J31): the key stays in its field and only the budget changes.
-    if (error.code?.startsWith('AI_BUDGET')) return `${error.message.replace(/\.$/, '')}.`;
+    if (error.code?.startsWith('AI_BUDGET')) return t('ai.key.failure.budget', { reason: error.message.replace(/\.$/, '') });
     // Provider, model, endpoint and price refusals carry a safe, specific reason.
-    if ((error.status === 400 || error.status === 422) && error.code?.startsWith('AI_')) return `${error.message.replace(/\.$/, '')}. The key was cleared; enter it again.`;
-    if (error.status === 401) return 'Your session ended. Sign in again before changing the connection.';
-    if (error.status === 404) return 'This connection is no longer available. Reload to see your current connection.';
-    if (error.status === 400) return 'Flux could not accept these values. The key was cleared; enter it again, then check the provider, model and daily budget.';
+    if ((error.status === 400 || error.status === 422) && error.code?.startsWith('AI_')) return t('ai.key.failure.cleared', { reason: error.message.replace(/\.$/, '') });
+    if (error.status === 401) return t('ai.key.failure.session');
+    if (error.status === 404) return t('ai.key.failure.gone');
+    if (error.status === 400) return t('ai.key.failure.values');
   }
-  return 'The connection could not be changed. Check your connection to Flux and try again.';
+  return t('ai.key.failure.generic');
 }
 
 /** The form as its page sees it: it can be cleared when the person backs out. */
@@ -57,6 +57,7 @@ export const AddKeyForm = forwardRef<AddKeyFormHandle, {
   onAdded: (added: BackgroundComputeConnection) => void;
   onCancel?: () => void;
 }>(function AddKeyForm({ onAdded, onCancel }, ref) {
+  const t = useT('ai');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // No provider chosen yet, or the key in the field refused (#1218, #1424): Connect waits until there is something to connect.
@@ -89,22 +90,22 @@ export const AddKeyForm = forwardRef<AddKeyFormHandle, {
     const form = event.currentTarget;
     const data = new FormData(form);
     const chosen = String(data.get('provider') ?? '');
-    if (!isAiProviderKind(chosen)) { setError('Choose a provider before saving.'); return; }
+    if (!isAiProviderKind(chosen)) { setError(t('ai.key.chooseProvider')); return; }
     const input = ownerPrice(data.get('inputPrice'));
     const output = ownerPrice(data.get('outputPrice'));
     if (Number.isNaN(input) || Number.isNaN(output) || (input === null) !== (output === null)) {
-      setError('Enter both prices as numbers of US dollars for a million tokens.'); return;
+      setError(t('ai.key.pricesNumbers')); return;
     }
     const budget = budgetCents(data.get('dailyBudget'));
-    if (budget === null) { setMore(true); setError(BUDGET_PROBLEM); return; }
+    if (budget === null) { setMore(true); setError(budgetProblem()); return; }
     const name = String(data.get('connectionName') ?? '').trim();
     const model = String(data.get('model') ?? '').trim();
     // Never saved on a model nobody chose: Enter in the key field, or Connect while the models are still being read, stops here.
-    if (!model) { setError(MODEL_PROBLEM(chosen)); return; }
+    if (!model) { setError(modelProblem(chosen)); return; }
     // Never saved on a model that can't be used: the daily budget prices every request, so a model no price list knows needs the
     // owner's price here, in the same step (PROV-3, #1424, #1465); 0 is a price (a server you pay for otherwise). The form asks for the
     // price (its price fields are there) exactly when the list it read does not price the model.
-    if (form.elements.namedItem('inputPrice') && input === null) { setError(PRICE_PROBLEM); focusError.current = true; return; }
+    if (form.elements.namedItem('inputPrice') && input === null) { setError(t('ai.key.priceProblem')); focusError.current = true; return; }
     const command: ConnectBackgroundComputeCommand = {
       ...(name ? { name } : {}),
       provider: chosen, model,
@@ -139,23 +140,23 @@ export const AddKeyForm = forwardRef<AddKeyFormHandle, {
       <fieldset disabled={busy} className="background-settings__fields">
         <ConnectionFields disabled={busy} onBlocked={onBlocked} keyHelpId="background-key-help" />
         <div className="background-settings__more-row">
-          <Button variant="quiet" size="sm" icon={more ? 'chevron-down' : 'chevron-right'} aria-label="More settings" aria-expanded={more} aria-controls="background-more"
-            onClick={() => setMore(!more)}>More</Button>
-          {more ? null : <span className="background-settings__help" data-testid="budget-line">Daily budget ${budgetText.trim() || '?'}</span>}
+          <Button variant="quiet" size="sm" icon={more ? 'chevron-down' : 'chevron-right'} aria-label={t('ai.key.moreLabel')} aria-expanded={more} aria-controls="background-more"
+            onClick={() => setMore(!more)}>{t('ai.key.more')}</Button>
+          {more ? null : <span className="background-settings__help" data-testid="budget-line">{t('ai.key.budgetLine', { amount: budgetText.trim() || '?' })}</span>}
         </div>
         {/* The budget and the name side by side on the computer, so the window keeps Connect in view with More open (#1424). */}
         <div id="background-more" className="background-settings__more" hidden={!more}>
           <div className="background-settings__budget-field">
-            <Input label="Daily budget (USD)" name="dailyBudget" inputMode="decimal" autoComplete="off" defaultValue={DEFAULT_BUDGET}
+            <Input label={t('ai.key.budgetLabel')} name="dailyBudget" inputMode="decimal" autoComplete="off" defaultValue={DEFAULT_BUDGET}
               onChange={(event) => setBudgetText(event.target.value)} aria-describedby="background-budget-help" />
-            <p id="background-budget-help" className="background-settings__help">Your agents stop for the day when this is used up.</p>
+            <p id="background-budget-help" className="background-settings__help">{t('ai.key.budgetHelp')}</p>
           </div>
-          <Input label="Name (optional)" name="connectionName" autoComplete="off" maxLength={80} placeholder="For example: Work OpenRouter" />
+          <Input label={t('ai.key.nameLabel')} name="connectionName" autoComplete="off" maxLength={80} placeholder={t('ai.key.namePlaceholder')} />
         </div>
         {/* Cancel, then the one primary, on the right: the choose step's Cancel and Continue keep their side here (#1424). */}
         <div className="background-settings__actions background-settings__actions--end">
-          {onCancel ? <Button onClick={onCancel}>Cancel</Button> : null}
-          <Button type="submit" variant="primary" busy={busy} disabled={blocked || !keyEntered}>Connect</Button>
+          {onCancel ? <Button onClick={onCancel}>{t('ai.common.cancel')}</Button> : null}
+          <Button type="submit" variant="primary" busy={busy} disabled={blocked || !keyEntered}>{t('ai.key.connect')}</Button>
         </div>
       </fieldset>
     </form>

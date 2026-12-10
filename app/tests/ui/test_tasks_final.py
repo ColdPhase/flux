@@ -20,6 +20,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect, sync_playwright
+from task_view import choose_view, open_view
 
 from create_window import dialog, open_from_tasks
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, come_back, shot, start_forwarder
@@ -220,7 +221,7 @@ class TasksFinalJourney(unittest.TestCase):
 
     def test_03_the_computer_list_shows_glyph_word_number_and_owner(self) -> None:
         page = self.tasks()
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         for key, title, status in (("enclosure", ENCLOSURE, "blocked"), ("supplier", SUPPLIER, "open"), ("calibrate", CALIBRATE, "in_progress"), ("lora", LORA, "done")):
             row = self.row(page, title)
             expect(row.locator(".ws-task__glyph .ui-glyph--" + status)).to_have_count(1)
@@ -256,7 +257,7 @@ class TasksFinalJourney(unittest.TestCase):
         for dark in (False, True):
             with self.subTest(dark=dark):
                 page = self.tasks(dark=dark)
-                page.get_by_role("radio", name="List", exact=True).click()
+                choose_view(page, "List")
                 self.set_status(page, "supplier", "open")
                 row = self.row(page, SUPPLIER)
                 before = self.task(page, "supplier")
@@ -295,7 +296,7 @@ class TasksFinalJourney(unittest.TestCase):
             page.keyboard.press(key)
             self.wait_status(page, "supplier", status)
         # List: the same keys on the focused row; Z in a text field does not undo.
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         row = self.row(page, SUPPLIER)
         row.locator(".ws-item").focus()
         page.keyboard.press("2")
@@ -321,6 +322,8 @@ class TasksFinalJourney(unittest.TestCase):
         def groups(route):
             response=route.fetch();body=response.json();url=route.request.url
             group=re.search(r'[?&]group=([^&]+)',url).group(1)
+            if group not in ('open','in_progress','blocked','finished'):
+                route.continue_();return  # the toolbar's "N of M tasks" read is not one of the board's four columns
             row=next((item for item in body['items'] if item['id']==supplier),None)
             seen.append({'group':group,'task':None if row is None else {'status':row['status'],'version':row['version']},'undo':phase['undo']})
             if phase['undo'] and group in ('open','finished'):
@@ -364,6 +367,8 @@ class TasksFinalJourney(unittest.TestCase):
         def groups(route):
             response=route.fetch();body=response.json();url=route.request.url
             group=re.search(r'[?&]group=([^&]+)',url).group(1)
+            if group not in ('open','in_progress','blocked','finished'):
+                route.continue_();return  # the toolbar's "N of M tasks" read is not one of the board's four columns
             row=next((item for item in body['items'] if item['id']==supplier),None)
             seen.append({'group':group,'task':None if row is None else {'status':row['status'],'version':row['version']},'undo':phase['undo']})
             if phase['undo'] and (phase['all'] or group in ('open','finished')):
@@ -428,7 +433,7 @@ class TasksFinalJourney(unittest.TestCase):
 
     def test_05b_undo_of_a_blocked_task_restores_status_blocker_and_two_versions(self) -> None:
         page = self.tasks()
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         self.set_status(page, "enclosure", "blocked")
         before = self.task(page, "enclosure")
         self.assertEqual(before["blocker"], BLOCKER)
@@ -458,7 +463,7 @@ class TasksFinalJourney(unittest.TestCase):
         page = self.tasks()
         self.set_status(page, "school", "open")
         page.reload()
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         expect(self.row(page, SCHOOL)).to_be_visible()
         jonas = self.page("jonas")
         self.set_status(jonas, "school", "in_progress")
@@ -482,7 +487,7 @@ class TasksFinalJourney(unittest.TestCase):
                 expect(page.locator("header").get_by_role("button", name="More", exact=True)).to_have_count(1)
                 # The computer's one control row (#868): Board | List, Mine and Search, and no "+ Task" (the floating Create).
                 expect(page.locator(".tb-bar")).to_be_visible()
-                expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
+                expect(open_view(page)).to_be_visible()
                 expect(page.get_by_label("Search tasks")).to_be_visible()
                 expect(page.get_by_role("button", name="New Task", exact=True)).to_have_count(0)
                 expect(page.get_by_role("group", name="Whose tasks")).to_have_count(0)
@@ -684,7 +689,7 @@ class TasksFinalJourney(unittest.TestCase):
                     self.set_status(setup, 'supplier', 'open')
                     page = self.tasks(dark=dark)
                     page.set_viewport_size({'width': 1440, 'height': height})
-                    page.get_by_role('radio', name='List', exact=True).click()
+                    choose_view(page, 'List')
                     pane = page.locator('.tb-root > .pane-scroll')
                     last = self.row(page, LORA).locator('.ws-item__t')
                     last.scroll_into_view_if_needed()
@@ -723,10 +728,11 @@ class TasksFinalJourney(unittest.TestCase):
         for dark in (False, True):
             with self.subTest(dark=dark):
                 self.set_status(setup, 'supplier', 'open')
+                self.api(setup, 'POST', f"/api/v1/work/{self.ids['supplier']}/place", {'edge': 'bottom'}, status=200)  # a task whose state changes lands on top: back under the notes it came from
                 # The held change below is already stored, so its own event would read the list again over the live stream (#1101)
                 # at a moment of its own, possibly between the two measurements. Without the stream the reorder comes with the answer.
                 page = self.tasks(dark=dark, quiet_stream=True)
-                page.get_by_role('radio', name='List', exact=True).click()
+                choose_view(page, 'List')
                 pane = page.locator('.tb-root > .pane-scroll')
                 held = []
                 address = re.compile(r'/api/v1/work/' + self.ids['supplier'] + r'$')
@@ -761,10 +767,10 @@ class TasksFinalJourney(unittest.TestCase):
                 expect(middle).to_be_focused()
                 self.desktop_feedback_geometry(page, pane, middle.locator('.ws-item__t'), 'middle-resized', dark, 600)
                 page.set_viewport_size({'width': 1440, 'height': 900})
-                page.get_by_role('radio', name='Board', exact=True).click()
+                choose_view(page, 'Board')
                 expect(toast).to_be_visible()
                 page.wait_for_function("() => {const pane=document.querySelector('.tb-root > .pane-scroll').getBoundingClientRect(), root=document.querySelector('.tb-root').getBoundingClientRect();return Math.abs(pane.bottom-root.bottom)<=1;}", timeout=8000)
-                page.get_by_role('radio', name='List', exact=True).click()
+                choose_view(page, 'List')
                 page.set_viewport_size({'width': 390, 'height': 844})
                 expect(page.locator('.tb-bar').get_by_role('button', name='Mine', exact=True)).to_be_visible()
                 page.wait_for_function("() => {const pane=document.querySelector('.tb-root > .pane-scroll').getBoundingClientRect(), root=document.querySelector('.tb-root').getBoundingClientRect();return Math.abs(pane.bottom-root.bottom)<=1;}", timeout=8000)

@@ -56,7 +56,7 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
     remove: async () => announceMessageChanged(await removeDmMessage(dmId, message.id)),
   } : null);
   const actions: DmActionOptions | null = !message ? null : {
-    kind: 'dm', dmId, messageId: message.id, threadRootId: message.threadRootId, body: message.body, writable,
+    kind: 'dm', dmId, messageId: message.id, threadRootId: message.threadRootId, body: message.body, files: message.files, writable,
     onCreateWork: () => onCreateTask(message, selectedIn(message.id, message.body)),
     onReply,
     onEdit: own.onEdit, onDelete: own.onDelete, removed: !!message.removedAt,
@@ -111,7 +111,7 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
           {mine && message.via ? <p className="dm-msg__meta"><span className="dm-msg__via">via {message.via}</span></p> : null}
           {/* A message may be only files (#1438 point 10): no empty bubble of words above them. */}
           <PinnedLine messageId={message.id} />
-          <MessageContent body={own.slot ?? (message.body ? <div className={`dm-msg__body${message.removedAt ? ' message-body--removed' : ''}`}><MessageText body={message.body} /></div> : null)}
+          <MessageContent framed body={own.slot ?? (message.body ? <div className={`dm-msg__body${message.removedAt ? ' message-body--removed' : ''}`}><MessageText body={message.body} /></div> : null)}
             files={message.files} references={message.references}
             context={{ author: name, at: message.createdAt, caption: message.body, onReply: writable ? onReply : undefined, onCreateTask: writable ? () => onCreateTask(message, undefined) : undefined }} />
           <MessageTime at={message.createdAt} receipt={receipt} edited={message.editedAt} last={!!groupLast} />

@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { plainMessageText, type Conversation } from '@flux/contracts';
 import { ApiError } from '../api/client';
-import { GUEST_AI_LINE } from '../assistant/format';
+import { guestAiLine } from '../assistant/format';
 import { useShellActions } from '../app/shellContext';
 import { getProject } from '../project/api';
 import type { useTyping } from '../typing/useTyping';
@@ -13,6 +13,7 @@ import type { ComposerDrafts } from './useComposerDrafts';
 import type { ComposerMenuState } from './useComposerMenu';
 import type { ThreadReplies } from './useThreadReplies';
 import type { PaneCore } from './paneCore';
+import { useT } from '../i18n';
 
 interface Options {
   drafts: ComposerDrafts; menu: ComposerMenuState; ask: AssistantAsk; thread: ThreadReplies; typing: ReturnType<typeof useTyping>;
@@ -26,6 +27,7 @@ const COMMAND_EXAMPLE = { task: 'Order the probes', decide: 'Use the second supp
 
 /** What Send does in a pane (#264): a message joins the end at once and the field empties; a command opens its window. */
 export function useComposerSend({ project, conversation, writable, aiOff, guest, composerId }: PaneCore, options: Options) {
+  useT('assistant'); // loads the words this file reads from the assistant's messages
   const { drafts, menu, ask, thread, typing, touch, rootMessageId, newestRootAt, scrollToEnd, hideIfDenied, onPosted, onSending } = options;
   const { asking, publicComposer, draft, captureScope } = drafts;
   const { openCreate } = useShellActions();
@@ -51,7 +53,7 @@ export function useComposerSend({ project, conversation, writable, aiOff, guest,
     typing.stop();
     if (asking) { await ask.sendToAssistant(); return; }
     // AG-10: `/ai` in a space whose AI is off is not a message for the people here: the words stay in the field.
-    if (aiOff && writable && /^\/ai(\s|$)/.test(draft.trim())) { menu.setCommandHint(`${guest ? GUEST_AI_LINE : 'AI is off in this space.'} Remove the command to send these words as a message.`); return; }
+    if (aiOff && writable && /^\/ai(\s|$)/.test(draft.trim())) { menu.setCommandHint(`${guest ? guestAiLine() : 'AI is off in this space.'} Remove the command to send these words as a message.`); return; }
     const command = writable ? /^\/(task|decide)(?:\s+([\s\S]*))?$/.exec(draft.trim()) : null;
     if (command) { await runCommand(command[1] as keyof typeof COMMAND_EXAMPLE, (command[2] ?? '').trim()); return; }
     // A private helper prompt is never published as a root (UI116-3); it stays in the private draft.

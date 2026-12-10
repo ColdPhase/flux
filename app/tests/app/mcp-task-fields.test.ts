@@ -98,7 +98,7 @@ test('an agent makes a task with a checklist, a priority and labels by name; flu
   }
   assert.equal((await get(f, task.id)).version, Number(named.version), 'the refusals changed nothing');
   // The labels and the priority filter the space's tasks, as a person's filter does.
-  const rows = expect(await f.owner.request('GET', `${projectWorkViewPath(f.projectId)}?purpose=tasks&kinds=work&labelId=${made.labelId}&priority=low`), 200) as unknown as { items: { id: string }[] };
+  const rows = expect(await f.owner.request('GET', `${projectWorkViewPath(f.projectId)}?purpose=tasks&kinds=work&labelIds=${made.labelId}&priority=low`), 200) as unknown as { items: { id: string }[] };
   assert.deepEqual(rows.items.map((item) => item.id), [task.id]);
 });
 

@@ -8,8 +8,9 @@ import { DEFAULT_INTERFACE_LANGUAGE, isInterfaceLanguage, pickInterfaceLanguage,
 
 const KEY = 'flux.language';
 const files = import.meta.glob<{ default: Record<string, unknown> }>('../locales/*/*.json');
-// The shell is the first screen: its English messages are in the first download, not a request after it. Every other file waits for its use.
-const inFirstScreen = import.meta.glob<{ default: Record<string, unknown> }>('../locales/en/shell.json', { eager: true });
+// The shell is the first screen: its English messages are in the first download, not a request after it. So are the shared controls' (`ui`),
+// which `ToastProvider` reads at the root of every page. Every other file waits for its use.
+const inFirstScreen = import.meta.glob<{ default: Record<string, unknown> }>('../locales/en/{shell,ui}.json', { eager: true });
 
 export const i18n = setupI18n({ locale: DEFAULT_INTERFACE_LANGUAGE, messages: { [DEFAULT_INTERFACE_LANGUAGE]: {} } });
 const listeners = new Set<() => void>();

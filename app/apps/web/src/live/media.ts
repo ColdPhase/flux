@@ -384,7 +384,11 @@ export class LiveMediaConnection {
       .on(RoomEvent.ConnectionQualityChanged, update)
       .on(RoomEvent.TrackStreamStateChanged, update)
       .on(RoomEvent.AudioPlaybackStatusChanged, update)
-      .on(RoomEvent.LocalTrackPublished, update)
+      // A full reconnect publishes the screen again with the browser's default layers: the lowest one is made whole again (#1759).
+      .on(RoomEvent.LocalTrackPublished, (publication: LocalTrackPublication) => {
+        if (publication.source === Track.Source.ScreenShare && publication.track instanceof LocalVideoTrack) void this.flattenLowestScreenLayer(publication.track);
+        update();
+      })
       .on(RoomEvent.LocalTrackUnpublished, (publication: LocalTrackPublication) => this.onLocalUnpublished(publication))
       .on(RoomEvent.MediaDevicesChanged, () => { void this.checkDevicesStillThere(); void this.audio.refreshDevices(); });
 
@@ -521,8 +525,9 @@ export class LiveMediaConnection {
       const parameters = sender.getParameters();
       let changed = false;
       for (const encoding of parameters.encodings ?? []) {
-        if (encoding.rid !== 'q') continue;
-        (encoding as RTCRtpEncodingParameters & { scalabilityMode?: string }).scalabilityMode = 'L1T1';
+        const layer = encoding as RTCRtpEncodingParameters & { scalabilityMode?: string };
+        if (encoding.rid !== 'q' || layer.scalabilityMode === 'L1T1') continue;
+        layer.scalabilityMode = 'L1T1';
         changed = true;
       }
       if (changed) await sender.setParameters(parameters);
