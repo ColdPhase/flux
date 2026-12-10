@@ -1,5 +1,6 @@
 import type { MessageReferenceCard, MessageReferenceKind } from '@flux/contracts';
 import { Icon } from '../ui';
+import { useT } from '../i18n';
 
 // A message's old references to map thoughts (#469, F-026 §6). The map was removed (C-75, #1688) and nothing new is cited, but a stored
 // message keeps what it cited: the server makes each card for the reader who asks, so a thought the reader may not read arrives as an
