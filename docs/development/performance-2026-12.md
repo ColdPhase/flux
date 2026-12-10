@@ -135,7 +135,7 @@ Runner noise is 10 to 30 %, so only the long-task counts of the conversation car
 
 | Sheet | tap to motion p75 | long tasks | dropped frames |
 | --- | ---: | ---: | ---: |
-| Task from a conversation card, open | 72 → 67 ms | 16 → 8 | 0.0 → n/a |
+| Task from a conversation card, open | 72 → 67 ms | 16 → 8 | 0.0 → not read |
 | Task from a conversation card, close | 85 → 67 ms | 18 → 4 | 7.1 → 4.7 % |
 | Thread from Replies, open / close | 88 → 74 / 87 → 89 ms | 1 → 3 / 22 → 20 | 11.3 → 8.7 / 13.3 → 10.3 % |
 | Task from a Board card, open / close | 74 → 74 / 55 → 56 ms | 17 → 18 / 2 → 2 | 0.8 → 0.4 / 7.0 → 3.9 % |
