@@ -33,7 +33,7 @@ const returning = new Map<string, Promise<Decision>>();
  * a decision it replaced current again, the tasks it let continue waiting again. Once something rests on it, it stays, and the toast says so.
  */
 export function useAcceptDecision(userId: string) {
-  const t = useT('task');
+  const t = useT('taskpanel');
   const toast = useToast();
   /** `say`: how the place shows the "Accepted · Undo" toast; the Inbox joins it with the Undo of the action before it (personas-34). */
   return useCallback((decision: Pick<Decision, 'id' | 'version'>, steps: AcceptSteps = {}, say: (options: ToastOptions) => void = toast) => {
@@ -53,11 +53,11 @@ export function useAcceptDecision(userId: string) {
       release();
       const conflict = conflicting(error);
       steps.failed?.(conflict);
-      toast(conflict ? { message: t('task.accept.changed'), tone: 'danger' }
-        : { message: t('task.accept.failed'), tone: 'danger' });
+      toast(conflict ? { message: t('taskpanel.accept.changed'), tone: 'danger' }
+        : { message: t('taskpanel.accept.failed'), tone: 'danger' });
     });
     let undone = false;
-    say({ message: t('task.accept.accepted'), tone: 'success', action: { label: t('task.action.undo'), key: 'Z', onClick: () => {
+    say({ message: t('taskpanel.accept.accepted'), tone: 'success', action: { label: t('taskpanel.action.undo'), key: 'Z', onClick: () => {
       if (undone || refused) return;
       undone = true;
       // Pressed before the accept was answered, it is taken back as soon as it is accepted.
@@ -67,7 +67,7 @@ export function useAcceptDecision(userId: string) {
       back.then(() => { announceReturnedInboxItem(userId, key); announceInboxChange(); }, (error: unknown) => {
         if (refused) return;
         announceInboxChange();
-        toast(conflicting(error) ? { message: t('task.accept.inUse') } : { message: t('task.accept.notBack'), tone: 'danger' });
+        toast(conflicting(error) ? { message: t('taskpanel.accept.inUse') } : { message: t('taskpanel.accept.notBack'), tone: 'danger' });
       });
     } } });
     return sent;

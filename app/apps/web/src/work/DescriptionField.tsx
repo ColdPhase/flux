@@ -21,7 +21,7 @@ export function DescriptionField({ value: stored, editable, people, addSlot, onE
   onEdit?: () => void; onDraftChange?: () => void; onSave: (text: string) => Promise<boolean>;
 }) {
   // What was just saved shows at once; the stored value takes over when the panel has read it back.
-  const t = useT('task');
+  const t = useT('taskpanel');
   const [saved, setSaved] = useState<{ from: string; text: string } | null>(null);
   const value = saved && saved.from === stored ? saved.text : stored;
   const [editing, setEditing] = useState(false);
@@ -92,26 +92,26 @@ export function DescriptionField({ value: stored, editable, people, addSlot, onE
     return (
       <div className="wd-desc wd-desc--editing" ref={frame}
         onBlur={(event) => { if (!(event.relatedTarget instanceof Node && frame.current?.contains(event.relatedTarget))) void save(true); }}>
-        <span className="ui-vh" id={labelId}>{t('task.desc.srLabel')}</span>
+        <span className="ui-vh" id={labelId}>{t('taskpanel.desc.srLabel')}</span>
         <GrowingTextarea ref={field} aria-labelledby={labelId} className="wd-desc__field" rows={3} maxLength={WORK_LIMITS.outcome} value={draft} aria-busy={saving}
-          placeholder={t('task.desc.placeholder')}
+          placeholder={t('taskpanel.desc.placeholder')}
           onChange={(event) => { edits.current++; onDraftChange?.(); setDraft(event.target.value); }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void save(false); }
             else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
           }} />
-        {value !== original ? <p className="wd-muted">{t('task.desc.changed')}</p> : null}
+        {value !== original ? <p className="wd-muted">{t('taskpanel.desc.changed')}</p> : null}
         <div className="wd-desc__acts">
-          <Button variant="secondary" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={cancel}>{t('task.action.cancel')}</Button>
-          <Button variant="primary" size="sm" busy={saving} onMouseDown={(event) => event.preventDefault()} onClick={() => void save(false)}>{t('task.action.save')}</Button>
-          <span className="wd-desc__hint">{phone ? '' : t('task.desc.hint')}</span>
+          <Button variant="secondary" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={cancel}>{t('taskpanel.action.cancel')}</Button>
+          <Button variant="primary" size="sm" busy={saving} onMouseDown={(event) => event.preventDefault()} onClick={() => void save(false)}>{t('taskpanel.action.save')}</Button>
+          <span className="wd-desc__hint">{phone ? '' : t('taskpanel.desc.hint')}</span>
         </div>
       </div>
     );
   }
   if (!value) {
-    return editable && addSlot ? createPortal(<div className="wd-actions wd-adddesc"><Button ref={opener} variant="quiet" icon="plus" onClick={open}>{t('task.desc.add')}</Button></div>, addSlot) : null;
+    return editable && addSlot ? createPortal(<div className="wd-actions wd-adddesc"><Button ref={opener} variant="quiet" icon="plus" onClick={open}>{t('taskpanel.desc.add')}</Button></div>, addSlot) : null;
   }
   return (
     <div className="wd-desc" data-clamped={clamped && overflows ? '' : undefined}>
@@ -121,8 +121,8 @@ export function DescriptionField({ value: stored, editable, people, addSlot, onE
       </div>
       {(phone && (overflows || expanded)) || editable ? (
         <div className="wd-desc__acts">
-          {phone && (overflows || expanded) ? <Button variant="quiet" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? t('task.desc.less') : t('task.desc.more')}</Button> : null}
-          {editable ? <Button ref={opener} variant="quiet" size="sm" className="wd-desc__edit" onClick={open}>{t('task.desc.edit')}</Button> : null}
+          {phone && (overflows || expanded) ? <Button variant="quiet" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? t('taskpanel.desc.less') : t('taskpanel.desc.more')}</Button> : null}
+          {editable ? <Button ref={opener} variant="quiet" size="sm" className="wd-desc__edit" onClick={open}>{t('taskpanel.desc.edit')}</Button> : null}
         </div>
       ) : null}
     </div>

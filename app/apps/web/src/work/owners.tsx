@@ -63,10 +63,10 @@ export const withoutOwner = (owners: readonly NamedPrincipal[], removed: Princip
 export function OwnerFaces({ owners, meId, hue, className, decorative = false }: {
   owners: readonly NamedPrincipal[]; meId: string; hue: (agent: ColouredAgent) => AgentHue | undefined; className?: string; decorative?: boolean;
 }) {
-  const t = useT('task');
+  const t = useT('taskpanel');
   const shown = owners.slice(0, OWNER_FACES);
   const more = owners.length - shown.length;
-  const said = decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': t('task.owners.faces', { names: owners.map((owner) => named(owner, meId)).join(', ') }) };
+  const said = decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': t('taskpanel.owners.faces', { names: owners.map((owner) => named(owner, meId)).join(', ') }) };
   return (
     <span className={['ws-faces', className].filter(Boolean).join(' ')} {...said}>
       {shown.map((owner) => owner.kind === 'agent'
