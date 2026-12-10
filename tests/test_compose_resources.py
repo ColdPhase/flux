@@ -206,16 +206,13 @@ class OcrWorkerMemoryTest(unittest.TestCase):
         script = f"set -eu\n{functions}\nocr_worker_memory\nprintf '%s' \"${{FLUX_WORKER_MEMORY-}}\"\n"
         return subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
 
-    def test_ocr_on_raises_a_smaller_worker_to_1g_and_keeps_a_larger_one(self) -> None:
-        for memory, expected in ((None, "1g"), ("", "1g"), ("512m", "1g"), ("768MB", "1g"), ("1023m", "1g"), ("1024m", "1024m"), ("1g", "1g"),
-                                 ("2G", "2G"), ("1536m", "1536m"), ("1.5g", "1.5g")):
-            with self.subTest(memory=memory):
-                self.assertEqual(self.worker_memory("on", memory), expected)
-
-    def test_ocr_off_leaves_the_worker_as_set(self) -> None:
-        for memory, expected in ((None, ""), ("512m", "512m")):
-            with self.subTest(memory=memory):
-                self.assertEqual(self.worker_memory("off", memory), expected)
+    def test_a_smaller_worker_is_raised_to_1g_and_a_larger_one_kept_with_ocr_on_or_off(self) -> None:
+        # C-96 (#1761): the video converter runs beside the file reader whether OCR is on or not.
+        for ocr in ("on", "off"):
+            for memory, expected in ((None, "1g"), ("", "1g"), ("512m", "1g"), ("768MB", "1g"), ("1023m", "1g"), ("1024m", "1024m"), ("1g", "1g"),
+                                     ("2G", "2G"), ("1536m", "1536m"), ("1.5g", "1.5g")):
+                with self.subTest(ocr=ocr, memory=memory):
+                    self.assertEqual(self.worker_memory(ocr, memory), expected)
 
     def notice(self, ocr: str, memory: str | None) -> str:
         functions = "\n".join(launcher_function(name) for name in ("say", "env_file_value", "env_value", "ocr_worker_memory", "say_ocr_worker_memory"))
@@ -227,10 +224,10 @@ class OcrWorkerMemoryTest(unittest.TestCase):
         return subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
 
     def test_up_and_upgrade_say_in_one_line_when_they_raise_it(self) -> None:
-        self.assertEqual(self.notice("on", "512m"),
-                         "OCR is on: the worker gets 1g of memory instead of FLUX_WORKER_MEMORY=512m (its reader may hold 384 MiB).\n")
+        self.assertEqual(self.notice("off", "512m"), "The worker gets 1g of memory instead of FLUX_WORKER_MEMORY=512m "
+                         "(its file reader and video converter may hold 384 and 320 MiB).\n")
         self.assertIn("FLUX_WORKER_MEMORY=512m", self.notice("on", None))
-        for ocr, memory in (("on", "2g"), ("off", "512m")):
+        for ocr, memory in (("on", "2g"), ("off", "1g")):
             with self.subTest(ocr=ocr, memory=memory):
                 self.assertEqual(self.notice(ocr, memory), "")
         text = (ROOT / "flux").read_text(encoding="utf-8")

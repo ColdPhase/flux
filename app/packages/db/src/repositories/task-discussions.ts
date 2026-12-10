@@ -5,7 +5,7 @@ import { openRows, sealFor } from '../sealing.js';
 import type { AgentColour, MessageFile } from '@flux/contracts';
 import { taskUseRows, type TaskUseFence } from './task-use.js';
 import { artifactUseRows } from './artifact-use.js';
-import { fileRows } from './files.js';
+import { fileRows, sentVideo } from './files.js';
 import type { DbExecutor } from './push.js';
 
 type ConversationRow = typeof schema.projectConversations.$inferSelect;
@@ -128,7 +128,7 @@ export function taskDiscussionRows(db: DbExecutor) {
       }
       // C-61: a video's poster goes to the message with it, and the message answers with it.
       const posters = await fileRows(db).publishPosters((input.files ?? []).filter((file) => file.video).map((file) => file.id), row!.id, row!.createdAt);
-      const files = input.files?.map((file) => posters.has(file.id) ? { ...file, poster: posters.get(file.id)! } : file);
+      const files = input.files?.map((file) => sentVideo(posters.has(file.id) ? { ...file, poster: posters.get(file.id)! } : file));
       if (workId) await db.update(schema.projectWorkItems).set({ firstPersistedUseAt: sql`COALESCE(${schema.projectWorkItems.firstPersistedUseAt}, clock_timestamp())` }).where(eq(schema.projectWorkItems.id, workId));
       return message(row!, files);
     },

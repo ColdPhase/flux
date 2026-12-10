@@ -1,5 +1,5 @@
 import { ASSISTANT_RUN_CHANGED_EVENT } from '@flux/contracts';
-import { accessPorts, dmAiRows, dmRows, fileRows, messageChangeRows, needsYouRows, schema, toDmMessageRecord, type DbExecutor, visibleFilter, accessReader, type Database, type Transaction } from '@flux/db';
+import { accessPorts, dmAiRows, dmRows, fileRows, sentVideo, messageChangeRows, needsYouRows, schema, toDmMessageRecord, type DbExecutor, visibleFilter, accessReader, type Database, type Transaction } from '@flux/db';
 import { eq, and, isNotNull, or } from 'drizzle-orm';
 import {
   createDmUseCases,
@@ -106,7 +106,7 @@ function dmFiles(tx: Transaction, storage: FileStorage): DmFiles {
     },
     async publish(dmId, messageId, files, at) {
       const posters = await fileRows(tx).publishToDmMessage(dmId, messageId, files, at);
-      return files.map((file) => posters.has(file.id) ? { ...file, poster: posters.get(file.id)! } : file);
+      return files.map((file) => sentVideo(posters.has(file.id) ? { ...file, poster: posters.get(file.id)! } : file));
     },
   };
 }

@@ -363,7 +363,7 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
       if (!file) {
         const picture = await ports.runPictures?.find(fileId);
         if (!picture || principal.kind !== 'human' || principal.id !== picture.ownerUserId) throw unavailable();
-        return { id: picture.id, name: picture.name, size: picture.size, sha256: picture.sha256, video: null as VideoContainer | null };
+        return { id: picture.id, name: picture.name, size: picture.size, sha256: picture.sha256, video: null as VideoContainer | null, copy: null };
       }
       if (file.state !== 'ready' || file.size === null) throw unavailable();
       try {
@@ -381,7 +381,9 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
         const mine = principal.kind === 'human' && file.uploader.kind === 'human' && file.uploader.id === principal.id;
         if (!mine || !file.expiresAt || file.expiresAt <= clock()) throw unavailable();
       }
-      return { id: file.id, name: file.name, size: file.size, sha256: file.sha256, video: file.videoContainer ?? null };
+      // C-96 (#1761): the converted copy of a video, an object of its own that only the video's route serves, under the video's access.
+      const copy = file.videoCopy && file.videoCopySize && file.videoCopySha256 ? { id: file.videoCopy, size: file.videoCopySize, sha256: file.videoCopySha256 } : null;
+      return { id: file.id, name: file.name, size: file.size, sha256: file.sha256, video: file.videoContainer ?? null, copy };
     });
   }
 
@@ -636,8 +638,10 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
      * play (else it is not found); a range past the end gives status 416.
      */
     async open(principal: Principal, fileIdInput: string, request: { range?: string; video?: boolean; head?: boolean } = {}): Promise<OpenedFile> {
-      const row = await readable(principal, id(fileIdInput, 'fileId').toLowerCase());
-      if (request.video && !row.video) throw new NotFoundError('Video', 'FILE_NO_VIDEO');
+      const found = await readable(principal, id(fileIdInput, 'fileId').toLowerCase());
+      if (request.video && !found.video) throw new NotFoundError('Video', 'FILE_NO_VIDEO');
+      // C-96 (#1761): a video's route serves its converted copy (VP9 and Opus in WebM) once there is one; the download is always the original.
+      const row = request.video && found.copy ? { ...found, ...found.copy, video: 'webm' as const } : found;
       const range = parseRange(request.range, row.size);
       const base = { name: row.name, size: row.size, video: row.video };
       if (range.kind === 'unsatisfiable') return { ...base, status: 416, start: 0, end: 0, body: null };

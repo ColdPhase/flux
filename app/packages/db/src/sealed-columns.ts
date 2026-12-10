@@ -54,6 +54,8 @@ const system = [
   'search_vectors', 'search_vector_queue', 'search_vector_state',
   // C-63 (#1382): the files waiting for their text to be read; plain spaces only (an encrypted space's files get no job).
   'file_text_jobs',
+  // C-96 (#1761): the videos waiting to be converted; plain places only (an encrypted space's videos get no job).
+  'video_jobs',
   // #1465: the model price lists, public prices; nothing of any person or space.
   'ai_price_lists',
   // C-84 (#1586): the company's languages (language codes, who last changed them, the state of the index and the OCR packs): one row for the whole Flux
@@ -217,7 +219,11 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
     ocr_state: 'an enum (text or none, C-70): set only by the worker, which never reads a file of an encrypted space',
     handwriting_state: 'an enum (text or none, C-91): set only by the worker, which never sends a file of an encrypted space to a model',
     handwriting_model: 'the name of the model that wrote a picture\'s text down (C-91): set with handwriting_state, never for an encrypted space',
-    ocr_languages: 'language codes (C-84) OCR read the file with: set only by the worker, which never reads a file of an encrypted space' },
+    ocr_languages: 'language codes (C-84) OCR read the file with: set only by the worker, which never reads a file of an encrypted space',
+    video_state: 'an enum (preparing, ready or failed, C-96): set only for a video of a plain place, like video_container',
+    video_copy: 'the object id of a video\'s converted copy (C-96): made only by the worker, which never reads a file of an encrypted space',
+    video_copy_size: 'the byte size of that copy (C-96), never set in an encrypted space',
+    video_copy_sha256: 'the SHA-256 of that copy (C-96), never set in an encrypted space' },
   doc_live_presence: { actor_id: 'a principal id', session_id: 'a session id', cursor: 'Yjs relative positions in a 5–30 s lease, no text' },
   doc_live_replicas: { owner_kind: 'an enum', actor_id: 'a principal id' },
   doc_live_updates: { actor_id: 'a principal id' },

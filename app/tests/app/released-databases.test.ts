@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
-import { createDatabase, FLUX_SCHEMA_VERSION, legacyChecklistItemId, readAppliedMigrationVersions, readMigrationManifest } from '@flux/db';
+import { createDatabase, FLUX_SCHEMA_VERSION, legacyChecklistItemId, readAppliedMigrationVersions, readMigrationManifest, videoRows } from '@flux/db';
 import { assistantCallFingerprint } from '../../apps/server/src/agent-connection/assistant-changes.js';
 import { connectionString } from './support/db.js';
 
@@ -162,6 +162,42 @@ describe('a v0.2.2 database moves to the company\'s languages and to handwriting
         assert.deepEqual(handwriting, { touched: 0, read: before.read }, 'no file is marked, and what OCR read stays read');
         assert.equal((await pool.query('SELECT count(*)::int AS n FROM handwriting_reads')).rows[0].n, 0);
         console.log(`v0.2.2-shaped after 0123: handwriting off, ${handwriting.read} files read by OCR keep their state, ${handwriting.touched} marked`);
+      } finally { await pool.end(); }
+    });
+  });
+});
+
+describe('a released database\'s videos are converted once (C-96, #1761, migration 0127)', () => {
+  test('v0.2.1 (and so v0.2.2): every sent video of a plain place is preparing and queued once; a finished one keeps its copy until its row goes', async () => {
+    await withReleasedDatabase('v0.2.1.sql.gz', async (url) => {
+      const { db, pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 2 });
+      try {
+        const result = await migrator(url);
+        assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
+        assert.match(result.stdout, /Applied migration 0127_video_copies\.sql/);
+        const videos = (await pool.query(`SELECT id::text, video_state FROM project_files WHERE video_container IS NOT NULL AND published_at IS NOT NULL
+          AND poster_of IS NULL AND NOT workspace_sealed(workspace_id) ORDER BY id`)).rows as { id: string; video_state: string }[];
+        assert.ok(videos.length >= 1, 'the dump holds a sent video of a plain space');
+        assert.ok(videos.every((video) => video.video_state === 'preparing'));
+        const jobs = (await pool.query('SELECT file_id::text AS id FROM video_jobs ORDER BY file_id')).rows.map((row) => row.id as string);
+        assert.deepEqual(jobs, videos.map((video) => video.id), 'each is queued once');
+        assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_files WHERE video_state IS NOT NULL AND (video_container IS NULL OR workspace_sealed(workspace_id))`)).rows[0].n, 0,
+          'no other file and no encrypted space\'s file is touched');
+        console.log(`v0.2.1 after 0127: ${videos.length} video(s) preparing and queued`);
+        const rows = videoRows(db);
+        const job = await rows.claim(60_000, 3);
+        assert.equal(job?.fileId, videos[0]!.id);
+        const copy = { id: randomUUID(), size: 1234, sha256: 'a'.repeat(64) };
+        assert.equal(await rows.finish(job!.fileId, 'ready', copy), true);
+        assert.deepEqual((await pool.query('SELECT video_state, video_copy::text, video_copy_size FROM project_files WHERE id = $1', [job!.fileId])).rows,
+          [{ video_state: 'ready', video_copy: copy.id, video_copy_size: 1234 }]);
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM video_jobs WHERE file_id = $1', [job!.fileId])).rows[0].n, 0, 'converted once: its job is gone');
+        // A finished video's outcome is final: a late second run cannot overwrite it, and its copy goes to the cleanup.
+        const late = { id: randomUUID(), size: 1, sha256: 'b'.repeat(64) };
+        assert.equal(await rows.finish(job!.fileId, 'failed', late), false);
+        await pool.query('DELETE FROM project_files WHERE id = $1', [job!.fileId]);
+        const garbage = (await pool.query('SELECT id::text FROM file_garbage WHERE id = ANY($1::uuid[]) ORDER BY id', [[copy.id, late.id]])).rows.map((row) => row.id as string);
+        assert.deepEqual(garbage, [copy.id, late.id].sort(), 'the copy leaves with its video');
       } finally { await pool.end(); }
     });
   });

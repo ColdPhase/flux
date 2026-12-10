@@ -36,6 +36,10 @@ export interface StoredFileRow {
   durationMs?: number | null;
   /** C-61: the container a video's bytes were recognised as (set when the reservation is made as a video, confirmed when it is ready); null for any other file. */
   videoContainer?: VideoContainer | null;
+  /** C-96 (#1761): the object of a sent video's converted copy, with its size and SHA-256; null until the worker made one, and for every other file. */
+  videoCopy?: string | null;
+  videoCopySize?: number | null;
+  videoCopySha256?: string | null;
   /** C-61: the staged video this file is the poster of; such a file is no attachment of its own and follows its video to the message. */
   posterOf?: string | null;
   /** C-69: a PDF the worker read and found no text in. */

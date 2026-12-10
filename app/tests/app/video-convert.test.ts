@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { constants } from 'node:fs';
+import { mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { promisify } from 'node:util';
+import { createVideoSandbox, playsEverywhere, refusal } from '../../apps/worker/src/video/sandbox.js';
+
+// C-96 (#1761): the worker's converter on generated samples (never a real person's video): an HEVC phone-like MP4, an H.264 MP4 and a VP9 WebM, made here
+// with the image's ffmpeg. Each run is the real sandboxed ffmpeg/ffprobe (apps/worker/native/sandbox.c `run`, Landlock required).
+const run = promisify(execFile);
+const sandbox = createVideoSandbox();
+let dir = '';
+
+async function sample(name: string, video: string[], seconds = 2) {
+  const path = join(dir, name);
+  await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', String(seconds), ...video, path]);
+  return path;
+}
+
+async function convert(input: string) {
+  const out = join(dir, `${input.split('/').pop()}.copy.webm`);
+  const handle = await open(out, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+  try { return { result: await sandbox.convert(input, handle.fd), out }; } finally { await handle.close(); }
+}
+
+describe('a sent video is converted into VP9 and Opus in WebM in its sandbox (C-96)', () => {
+  before(async () => { dir = await mkdtemp(join(tmpdir(), 'flux-video-')); });
+  after(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  test('the sandbox and ffmpeg are in the image', () => { assert.equal(sandbox.unavailable, null); });
+
+  for (const [name, codec, video] of [
+    ['hevc.mp4', 'hevc', ['-c:v', 'libx265', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-c:a', 'aac']],
+    ['h264.mov', 'h264', ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac']],
+  ] as const) {
+    test(`a ${codec} video gets a copy every supported browser plays, and the original is unchanged`, async () => {
+      const input = await sample(name, [...video]);
+      const before = (await stat(input)).size;
+      const probed = await sandbox.probe(input);
+      assert.ok(probed.ok, JSON.stringify(probed));
+      assert.equal(probed.probe.video?.codec, codec);
+      assert.deepEqual(probed.probe.audio, ['aac']);
+      assert.equal(playsEverywhere(name.endsWith('.mov') ? 'mov' : 'mp4', probed.probe), false);
+      assert.equal(refusal(probed.probe), null);
+      const { result, out } = await convert(input);
+      assert.deepEqual(result, { ok: true });
+      const copy = await sandbox.probe(out);
+      assert.ok(copy.ok);
+      assert.deepEqual([copy.probe.video?.codec, copy.probe.video?.width, copy.probe.video?.height, copy.probe.audio], ['vp9', 640, 360, ['opus']]);
+      assert.ok(copy.probe.durationSeconds! > 1.5 && copy.probe.durationSeconds! < 2.5);
+      assert.equal(playsEverywhere('webm', copy.probe), true, 'the copy needs no copy of its own');
+      assert.equal((await stat(input)).size, before);
+    });
+  }
+
+  test('a VP9 and Opus WebM already plays everywhere: no copy', async () => {
+    const input = await sample('vp9.webm', ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus'], 1);
+    const probed = await sandbox.probe(input);
+    assert.ok(probed.ok);
+    assert.equal(playsEverywhere('webm', probed.probe), true);
+  });
+
+  test('bytes that are no video are refused, not converted', async () => {
+    const input = join(dir, 'noise.mp4');
+    await writeFile(input, Buffer.concat([Buffer.from('\0\0\0\x18ftypmp42\0\0\0\0mp42isom'), Buffer.alloc(4096, 0x5a)]));
+    const probed = await sandbox.probe(input);
+    assert.ok(!probed.ok || refusal(probed.probe) !== null, JSON.stringify(probed));
+  });
+
+  test('a video over the bounds is not converted: too long, too large, or of unknown length', () => {
+    const video = { codec: 'hevc', width: 1920, height: 1080 };
+    assert.equal(refusal({ durationSeconds: 31 * 60, video, audio: [] }), 'longer than 30 minutes');
+    assert.equal(refusal({ durationSeconds: 10, video: { ...video, width: 7680, height: 4320 }, audio: [] }), 'larger than 3840 × 2160');
+    assert.equal(refusal({ durationSeconds: null, video, audio: [] }), 'its length is not known');
+  });
+
+  test('the copy cannot grow past its bound: the kernel stops the run', async () => {
+    const small = createVideoSandbox({ outputBytes: 4096 });
+    const input = await sample('long.mp4', ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac'], 4);
+    const out = join(dir, 'bounded.webm');
+    const handle = await open(out, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    try {
+      const result = await small.convert(input, handle.fd);
+      assert.equal(result.ok, false);
+      assert.ok(!result.ok && ['output', 'crashed'].includes(result.reason), JSON.stringify(result));
+    } finally { await handle.close(); }
+    assert.ok((await stat(out)).size <= 4096);
+  });
+});
