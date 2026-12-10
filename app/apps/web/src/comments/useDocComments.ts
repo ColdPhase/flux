@@ -22,7 +22,15 @@ export function useDocComments(projectId: string, docId: string, userId: string,
     if (!enabled) return undefined;
     read();
     return () => reading.current?.abort();
-  }, [enabled, read, generation]);
+  }, [enabled, read]);
+  // A new generation carried the passages into it, so they are read again. The room starting (no generation, then its first) did not: the read
+  // made as the page opened already has what the server holds, and a second one made the page ask for its comments twice (#1690).
+  const lastGeneration = useRef({ docId, generation });
+  useEffect(() => {
+    const before = lastGeneration.current;
+    lastGeneration.current = { docId, generation };
+    if (enabled && before.docId === docId && before.generation !== null && before.generation !== generation) read();
+  }, [docId, generation, enabled, read]);
   useStreamEvents(userId, (event) => {
     if (event.objectId === projectId && (event.kind === DOC_COMMENT_EVENTS.posted || event.kind === DOC_COMMENT_EVENTS.resolved)) read();
   }, read);

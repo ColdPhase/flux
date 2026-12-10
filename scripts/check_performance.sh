@@ -11,11 +11,14 @@
 #   FLUX_PERF_COLD       cold passes, each after restarting PostgreSQL and the API (default 20)
 #   FLUX_PERF_IMAGE_TAG  reuse an already built flux-foundation:<tag> image instead of building
 #   FLUX_PERF_KEEP=1     leave the stack and its volumes running afterwards (remove them yourself)
-#   FLUX_PERF_PHASES     which phases to run (default: phone count warm concurrent limited bundle plans cold profile; `restart` alone
+#   FLUX_PERF_PHASES     which phases to run (default: phone interactions count warm concurrent limited bundle plans cold profile; `restart` alone
 #                        times the API's restarts). `phone` (#1689) measures the phone's sheets in Chromium against their budgets
 #                        (app/tests/ui/phone_performance.py: tap to motion, no request before it, no long task, dropped frames, INP) on
 #                        a stack of its own, before the API's; it fails the run over budget. `phone` alone starts no API stack here.
-#   FLUX_PERF_PHONE_PORT the phone phase's app port (default 18299; its mail catcher takes the next one)
+#                        `interactions` (#1690) measures how fast the whole app feels, in the browser, on a computer and on a phone profile (INP,
+#                        moves between views, cold start, scrolling a long conversation; app/tests/ui/interactions_performance.py); it also runs on a
+#                        stack of its own, fails the run over budget, and starts no API stack when it is alone (or with `phone`).
+#   FLUX_PERF_PHONE_PORT the phone phase's app port (default 18299; its mail catcher takes the next one; the interactions phase takes 18301 and 18302)
 #   FLUX_PERF_CPUS       the CPU-limited phase's cap for the API and the database each (default 1.0, so the pair stands for a
 #                        2 vCPU host; #850 AC-3, #862). The phase repeats the warm and concurrent runs under it, and the report holds
 #                        them to the targets (p95 at most 50 ms).
@@ -32,7 +35,7 @@ out="${FLUX_PERF_OUT:-$root/perf-results/$(date -u +%Y%m%dT%H%M%SZ)}"
 case "$out" in /*) ;; *) echo "FLUX_PERF_OUT must be absolute" >&2; exit 1 ;; esac
 runs="${FLUX_PERF_RUNS:-20}"
 cold="${FLUX_PERF_COLD:-20}"
-phases=" ${FLUX_PERF_PHASES:-phone count warm concurrent limited bundle plans cold profile} "
+phases=" ${FLUX_PERF_PHASES:-phone interactions count warm concurrent limited bundle plans cold profile} "
 phase() { case "$phases" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 mkdir -p "$out"
 
@@ -46,7 +49,23 @@ if phase phone; then
     ./scripts/check_ui.sh phone_performance > "$out/phone.log" 2>&1 || phone_status=$?
   grep -E '^phone |^(OK|FAILED)|Error' "$out/phone.log" | tee "$out/phone.txt" || true
   if [ "$phone_status" != 0 ]; then echo "The phone's sheets missed a #1689 budget, or the measurement failed (see $out/phone.log)" >&2; fi
-  if [ "$(echo $phases)" = phone ]; then echo "Results: $out"; exit "$phone_status"; fi
+fi
+
+# How the whole app feels (#1690): the same kind of stack, Chromium as a computer (1440x900) and as a phone (390x844, 4x CPU, Fast 4G), a busy space of 1,000 messages,
+# 300 tasks and a Wiki tree of 300 pages. Over budget it fails the run, after the other phases have been measured.
+interactions_status=0
+if phase interactions; then
+  echo "Interactions (Chromium, computer and phone profiles)..."
+  interactions_port=$(( ${FLUX_PERF_PHONE_PORT:-18299} + 2 ))
+  FLUX_UI_BROWSER=chromium FLUX_UI_PORT="$interactions_port" FLUX_UI_MAILPIT_PORT=$((interactions_port + 1)) FLUX_UI_SCREENSHOT_DIR="$out/interactions" \
+    ./scripts/check_ui.sh interactions_performance > "$out/interactions.log" 2>&1 || interactions_status=$?
+  grep -E '^(computer|phone) |^(OK|FAILED)|Error' "$out/interactions.log" | tee "$out/interactions.txt" || true
+  if [ "$interactions_status" != 0 ]; then echo "The app missed a #1690 budget, or the measurement failed (see $out/interactions.log)" >&2; fi
+fi
+if [ -z "$(echo $phases | tr ' ' '\n' | grep -vxE 'phone|interactions')" ]; then
+  echo "Results: $out"
+  if [ "$phone_status" != 0 ]; then exit "$phone_status"; fi
+  exit "$interactions_status"
 fi
 
 export POSTGRES_USER=flux POSTGRES_DB=flux
@@ -261,7 +280,7 @@ if [ -s "$out/measure.jsonl" ]; then
   python3 scripts/perf_report.py "$out/measure.jsonl" "$out/api.log" --json "$out/report.json" --targets $enforce > "$out/report.md" || report_status=$?
   cat "$out/report.md"
 else : > "$out/report.md"; fi
-for extra in phone.txt idle.txt bundle.txt restart.txt; do
+for extra in phone.txt interactions.txt idle.txt bundle.txt restart.txt; do
   if [ -f "$out/$extra" ]; then printf '\n' >> "$out/report.md"; cat "$out/$extra" >> "$out/report.md"; fi
 done
 if [ -f "$out/pool-samples.txt" ]; then
@@ -270,3 +289,4 @@ fi
 echo "Results: $out"
 if [ "$report_status" != 0 ]; then echo "A CPU-limited phase missed the p95 target of 50 ms (FLUX_PERF_ENFORCE=1)" >&2; exit "$report_status"; fi
 if [ "$phone_status" != 0 ]; then echo "The phone's sheets missed a #1689 budget (see $out/phone.txt)" >&2; exit "$phone_status"; fi
+if [ "$interactions_status" != 0 ]; then echo "The app missed a #1690 budget (see $out/interactions.txt)" >&2; exit "$interactions_status"; fi

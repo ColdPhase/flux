@@ -1,0 +1,4 @@
+- Closing a task on a phone that you opened from a Board card or a List row starts its motion a third sooner (56 and 69 ms instead of 88 and 103 ms): the page's style was worked out three times in the press that closed a sheet and is now worked out once, and focus goes back to where you were a moment after the press instead of inside it ([#1690](https://github.com/ColdPhase/flux/issues/1690), [#1689](https://github.com/ColdPhase/flux/issues/1689)).
+- Tasks reads its tasks again when you come back to the window only if the last read is over a minute old, as the rest of the app does; it was four requests and a flicker of the owners' names on every return.
+- A Wiki page asks for its comments once when it opens, not twice.
+- The page-number line of long lists (Create's pickers, the link picker, GitHub settings), the grey "removed" message and a thread's loading rows are styled from the first frame, not when a later part of the app has loaded.

@@ -134,6 +134,18 @@ def close_modal_thread(page: Page, tap: bool = False) -> None:
     expect(thread).to_have_count(0)
 
 
+def come_back(page: Page) -> None:
+    """The person comes back to the window after more than a minute (#1690): Tasks reads again on coming back at most once a minute, so the focus is
+    dispatched with the page's clock a minute and a second on, for the length of that one synchronous event. Each return is a minute further on
+    than the last, as the read it follows took the clock it was made with."""
+    page.evaluate("""() => {
+        const real = Date.now;
+        window.__cameBackMs = (window.__cameBackMs || 0) + 61000;
+        Date.now = () => real() + window.__cameBackMs;
+        try { window.dispatchEvent(new Event('focus')); } finally { Date.now = real; }
+    }""")
+
+
 def view_tab(page: Page, name: str, tap: bool = False) -> None:
     """A project view by its name: the underline tabs, the same at every width (#873, #1239); on a phone it is the row under the title."""
     close_modal_thread(page, tap)

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from create_window import open_from_tasks
-from test_app_shell import UI_BROWSER, ORIGIN, UPSTREAM, open_details, shot, start_forwarder
+from test_app_shell import UI_BROWSER, ORIGIN, UPSTREAM, come_back, open_details, shot, start_forwarder
 
 
 def api(context, method, path, body=None, status=200):
@@ -153,7 +153,7 @@ class WorkPaginationJourney(unittest.TestCase):
         row = page.locator("[data-work-id]").first.locator(".ws-item")  # the open button; the status glyph is a second button (#346)
         row.focus()
         original = self.rows(page)
-        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        come_back(page)
         expect(page.get_by_role("navigation", name="Work pages")).to_have_attribute("aria-busy", "true")
         page.wait_for_function("window.__workReadHeld === 1")
         self.assertEqual(len(held), 1)
@@ -164,7 +164,7 @@ class WorkPaginationJourney(unittest.TestCase):
         field = open_from_tasks(page)
         field.fill("Check the spare boards before ordering")
         field.evaluate("el => { el.focus(); el.setSelectionRange(6, 18); }")
-        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        come_back(page)
         expect(page.get_by_role("navigation", name="Work pages")).to_have_attribute("aria-busy", "true")
         page.wait_for_function("window.__workReadHeld === 2")
         self.assertEqual(field.evaluate("el => [document.activeElement === el, el.selectionStart, el.selectionEnd]"), [True, 6, 18])
@@ -185,7 +185,7 @@ class WorkPaginationJourney(unittest.TestCase):
                 page.evaluate("window.__workReadHeld = true")
             else: route.continue_()
         page.route("**/work-view**", hold_all)
-        page.evaluate("window.dispatchEvent(new Event('focus'))")  # the List reads again on focus; it has no Refresh (#1419)
+        come_back(page)  # the List reads again on focus; it has no Refresh (#1419)
         expect(page.get_by_role("navigation", name="Work pages")).to_have_attribute("aria-busy", "true")
         page.wait_for_function("window.__workReadHeld === true")
         page.locator(".ws-only").get_by_role("button", name="Show all tasks").click()
@@ -197,7 +197,7 @@ class WorkPaginationJourney(unittest.TestCase):
         field = open_from_tasks(page); field.fill("Private text survives a failed read")
         page.keyboard.press("Escape")
         page.route("**/work-view**", lambda route: route.fulfill(status=503, json={"code": "WORK_READ_UNAVAILABLE", "error": "Fixture required read unavailable"}))
-        page.evaluate("window.dispatchEvent(new Event('focus'))")  # the List reads again on focus; it has no Refresh (#1419)
+        come_back(page)  # the List reads again on focus; it has no Refresh (#1419)
         expect(page.get_by_role("heading", name="Tasks couldn’t be loaded")).to_be_visible()
         expect(page.get_by_role("heading", name="No tasks yet")).to_have_count(0)
         expect(open_from_tasks(page)).to_have_value("Private text survives a failed read")
@@ -220,11 +220,11 @@ class WorkPaginationJourney(unittest.TestCase):
                 page.evaluate("window.__workReadHeld = true")
             else: route.continue_()
         page.route("**/work-view**", hold_once)
-        page.evaluate("window.dispatchEvent(new Event('focus'))")  # the List reads again on focus; it has no Refresh (#1419)
+        come_back(page)  # the List reads again on focus; it has no Refresh (#1419)
         expect(page.get_by_role("navigation", name="Work pages")).to_have_attribute("aria-busy", "true")
         page.wait_for_function("window.__workReadHeld === true")
         page.context.clear_cookies(); page.context.add_cookies(self.states[1]["cookies"])
-        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        come_back(page)
         self.ready(page)
         expect(page.get_by_role("navigation", name="Work pages")).to_contain_text("1–50 of 61")
         field = open_from_tasks(page)

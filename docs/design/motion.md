@@ -35,8 +35,9 @@ motion audit and the coordinator's reading, not from Hubert's decision on #863. 
    - The motion is a fade plus a short travel from their edge or anchor: 16 px for a panel (`--shift-panel`), 4 px
      for a menu or popover (`--shift-pop`), 8 px for a dialog and from the screen edge for a sheet or drawer.
    - There is no scale and no overshoot.
-   - Leaving never delays focus or the next action. Closing while a surface opens, or the reverse, continues from
-     where it is.
+   - Leaving never delays focus or the next action: focus goes back to the opener in the task after the press that
+     closed the surface, never after the exit (in the press itself it would ask for the whole page's style, #1689).
+     Closing while a surface opens, or the reverse, continues from where it is.
    - A phone sheet starts to move on the frame after the press with what it can show at once (its head and loading
      rows); what it holds is drawn, and what it reads is asked for, once it moves. Opening or closing a sheet, a panel
      or a thread reads only what that surface shows, never the view under it again (#1689).
