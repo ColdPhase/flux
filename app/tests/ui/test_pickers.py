@@ -445,7 +445,7 @@ class DateAndTimePickers(unittest.TestCase):
         expect(dialog.get_by_role("heading", name="December 2027")).to_be_visible()
         expect(grid).to_be_visible()
         # Tab stays in the dialog: the month's days are one stop, then Today, Tomorrow, Clear, then the Repeat choices of a task's Due picker
-        # (C-94, #1749: Never to Custom…, one stop each), then round to the month arrows.
+        # (C-94, #1749, #1777: one radio group, so one Tab stop, the chosen choice or the first), then round to the month arrows.
         page.keyboard.press("Tab")
         expect(dialog.get_by_role("button", name="Today", exact=True)).to_be_focused()
         page.keyboard.press("Tab")
@@ -455,15 +455,30 @@ class DateAndTimePickers(unittest.TestCase):
         choices = dialog.get_by_role("radiogroup", name="Repeat").get_by_role("radio")
         page.keyboard.press("Tab")
         expect(choices.first).to_be_focused()
-        for _ in range(choices.count() - 1):
-            page.keyboard.press("Tab")
-        expect(choices.last).to_be_focused()
+        expect(choices.first).to_have_attribute("aria-checked", "true")
+        expect(dialog.get_by_role("radiogroup", name="Repeat").locator("[role=radio][tabindex='0']")).to_have_count(1)
         page.keyboard.press("Tab")
         expect(dialog.get_by_role("button", name="Previous month")).to_be_focused()
         page.keyboard.press("Shift+Tab")
+        expect(choices.first).to_be_focused()
+        # The arrow keys move to the next choice and choose it (it saves at once); Custom… is chosen by its fields appearing, and it is announced.
+        page.keyboard.press("ArrowDown")
+        expect(choices.nth(1)).to_be_focused()
+        expect(choices.nth(1)).to_have_attribute("aria-checked", "true")
+        expect(choices.nth(1)).to_have_attribute("tabindex", "0")
+        expect(choices.first).to_have_attribute("tabindex", "-1")
+        page.keyboard.press("ArrowUp")
+        expect(choices.first).to_be_focused()
+        expect(choices.first).to_have_attribute("aria-checked", "true")
+        page.keyboard.press("ArrowUp")
         expect(choices.last).to_be_focused()
-        for _ in range(choices.count()):
-            page.keyboard.press("Shift+Tab")
+        expect(choices.last).to_have_attribute("aria-checked", "true")
+        expect(choices.last).to_have_attribute("aria-controls", re.compile(r".+"))
+        expect(dialog.get_by_role("group", name="Custom repeat")).to_be_visible()
+        page.keyboard.press("ArrowDown")
+        expect(choices.first).to_be_focused()
+        expect(dialog.get_by_role("group", name="Custom repeat")).to_have_count(0)
+        page.keyboard.press("Shift+Tab")
         expect(dialog.get_by_role("button", name="Clear", exact=True)).to_be_focused()
         # Enter on a day chooses it and saves at once.
         page.keyboard.press("Shift+Tab")
@@ -574,9 +589,7 @@ class DateAndTimePickers(unittest.TestCase):
         # A key still gives focus back to the button.
         panel.get_by_role("button", name=re.compile(r"^Due ")).click()
         expect(dialog).to_be_visible()
-        # The key is pressed with the caret in the field, as a person does: the field takes it a frame after it opens (test_07), and an Esc
-        # sent before that reaches the page's back layer, which closes the picker without giving focus back (DateField's useBackLayer).
-        expect(panel.get_by_label("Due date", exact=True)).to_be_focused()
+        # An Esc in the first frame after it opens, before the field has the caret, closes the picker and gives focus back like a later one (#1777).
         page.keyboard.press("Escape")
         expect(panel.get_by_role("button", name=re.compile(r"^Due "))).to_be_focused()
 

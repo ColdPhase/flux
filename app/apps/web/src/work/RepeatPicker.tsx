@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { REPEAT_MAX_EVERY, dayInZone, nextRepeatDay, normalizeRepeat, repeatChoices, repeatWords, sameRepeat, weekdayName, type TaskRepeat } from '@flux/contracts';
 import { Button, Icon } from '../ui';
 import { browserZone } from '../app/timeZone';
@@ -6,6 +6,8 @@ import { dayWords, taskNumber } from './format';
 
 // The Repeat section of the due day's picker (#1698, C-94; design task-fields.md "Repeat"): Never, Every day, Every weekday, Every week on the day,
 // Every 2 weeks on the day, Every month on its number, and Custom…, with a note under it of when the next one appears. A choice saves at once.
+// The choices are one radio group (the ARIA pattern): one Tab stop, the chosen one (the first when none is), and the arrow keys move to the next
+// choice and choose it. Custom… reveals its fields; the press, Enter or Space on it moves focus into the first of them.
 
 const UNITS = [{ unit: 'day', words: 'days' }, { unit: 'week', words: 'weeks' }, { unit: 'month', words: 'months' }] as const;
 const WEEK = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -38,39 +40,70 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
   const ready = choices.some((choice) => sameRepeat(choice.rule, repeat));
   const [custom, setCustom] = useState(false);
   const customButton = useRef<HTMLButtonElement>(null);
+  const group = useRef<HTMLDivElement>(null);
+  const everyField = useRef<HTMLInputElement>(null);
+  const reveal = useRef(false);
+  const rowsId = useId();
   // The fields close and the focus goes back to "Custom…", never to the page, where Esc no longer closes the picker.
   const closeCustom = () => { setCustom(false); requestAnimationFrame(() => customButton.current?.focus({ preventScroll: true })); };
   const [draft, setDraft] = useState<Draft>(() => draftOf(repeat, base));
   const rule = ruleOf(draft);
   const customChosen = custom || (!!repeat && !ready);
   const next = repeat ? nextRepeatDay(repeat, base, today) : null;
+  // The one Tab stop of the group: the chosen choice, else Custom… while its fields are open or a rule of its own is set, else the first.
+  const chosen = choices.findIndex((choice) => sameRepeat(choice.rule, repeat) && !custom);
+  const stop = chosen >= 0 ? chosen : customChosen ? choices.length : 0;
+  // A press on Custom… moves focus into the first field it reveals, so a screen reader reads where it went.
+  useLayoutEffect(() => {
+    if (!custom || !reveal.current) return;
+    reveal.current = false;
+    everyField.current?.focus({ preventScroll: true });
+  }, [custom]);
 
   const choose = (value: TaskRepeat | null) => { if (!disabled) void onChoose(value); };
+  const openCustom = () => { setDraft(draftOf(repeat, base)); setCustom(true); };
+  /** An arrow moves to the next (or previous) choice and chooses it, wrapping round; Custom… is chosen by revealing its fields, which keep focus off. */
+  const onArrow = (event: KeyboardEvent<HTMLDivElement>) => {
+    const delta = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
+    if (!delta || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const radios = [...(group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])];
+    const at = radios.findIndex((radio) => radio === document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const to = (at + delta + radios.length) % radios.length;
+    radios[to]?.focus({ preventScroll: true });
+    const choice = choices[to];
+    if (!choice) { if (!custom) openCustom(); return; }
+    setCustom(false);
+    if (!(sameRepeat(choice.rule, repeat) && !custom)) choose(choice.rule);
+  };
   const field = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }));
   const toggle = (weekday: number) => field({ weekdays: draft.weekdays.includes(weekday) ? draft.weekdays.filter((day) => day !== weekday) : [...draft.weekdays, weekday].sort((a, b) => a - b) });
 
   return (
     <section className="rpt" aria-labelledby={heading}>
       <h3 id={heading} className="rpt__h">Repeat</h3>
-      <div role="radiogroup" aria-labelledby={heading} className="rpt__opts">
-        {choices.map((choice) => {
+      <div ref={group} role="radiogroup" aria-labelledby={heading} className="rpt__opts" onKeyDown={onArrow}>
+        {choices.map((choice, index) => {
           const on = sameRepeat(choice.rule, repeat) && !custom;
           return (
-            <button key={choice.words} type="button" role="radio" aria-checked={on} className="rpt__opt" data-on={on ? '' : undefined} aria-disabled={disabled || undefined}
+            <button key={choice.words} type="button" role="radio" aria-checked={on} tabIndex={index === stop ? 0 : -1} className="rpt__opt" data-on={on ? '' : undefined} aria-disabled={disabled || undefined}
               onClick={() => { setCustom(false); choose(choice.rule); }}>
               <span>{choice.words}</span>{on ? <Icon name="check" size={14} /> : null}
             </button>
           );
         })}
-        <button ref={customButton} type="button" role="radio" aria-checked={customChosen} className="rpt__opt" data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
-          onClick={() => { setDraft(draftOf(repeat, base)); setCustom(!custom); }}>
+        <button ref={customButton} type="button" role="radio" aria-checked={customChosen} aria-controls={custom ? rowsId : undefined} tabIndex={stop === choices.length ? 0 : -1} className="rpt__opt"
+          data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
+          onClick={() => { if (custom) setCustom(false); else { reveal.current = true; openCustom(); } }}>
           <span>{customChosen && !custom && repeat && !ready ? `Custom · ${customWords(repeat)}` : 'Custom…'}</span>{customChosen && !custom ? <Icon name="check" size={14} /> : null}
         </button>
       </div>
       {custom ? (
-        <div className="rpt__custom" role="group" aria-label="Custom repeat">
+        <div id={rowsId} className="rpt__custom" role="group" aria-label="Custom repeat">
           <label className="rpt__every"><span>Every</span>
-            <input type="number" inputMode="numeric" min={1} max={REPEAT_MAX_EVERY} value={draft.every} aria-label="Every how many" className="rpt__num"
+            <input ref={everyField} type="number" inputMode="numeric" min={1} max={REPEAT_MAX_EVERY} value={draft.every} aria-label="Every how many" className="rpt__num"
               onChange={(event) => field({ every: event.target.value })} />
           </label>
           <div role="radiogroup" aria-label="Unit" className="rpt__units">
