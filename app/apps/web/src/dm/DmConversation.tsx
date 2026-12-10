@@ -27,7 +27,7 @@ import { ComposerMenu } from '../app/ComposerMenu';
 import { useStreamEvents } from '../api/stream';
 import { useShellData } from '../app/data';
 import { Avatar, Icon, MEDIA, sendsOnEnter, useArrivals, useClearOfToast, useMediaQuery, useToast } from '../ui';
-import { aiOffNames, dmTitleWith, othersIn } from './names';
+import { aiOffNames, dmTitle, othersIn } from './names';
 import { useT } from '../i18n';
 import { pageBackTo } from '../app/seekMessage';
 import { OwnedPanelContent, useOwnedPanel } from '../app/ownedPanel';
@@ -163,7 +163,7 @@ function DmContent({ initial }: { initial: Dm }) {
   // #537: the task copy being previewed. Nothing is written until it is confirmed there.
   const [copy, setCopy] = useState<{ message: DmMessage; excerpt: string | undefined } | null>(null);
 
-  const title = dmTitleWith(t, dm, me.user.id);
+  const title = dmTitle(dm, me.user.id);
   const others = othersIn(dm, me.user.id);
   // An author is named by their full name, the reader "Ada Kowalska (you)", never "You" alone (design §5 "Naming people"); someone who left the
   // company or was removed is "Stefan Kowal (removed)", as the server names them in `people` (#1424, 2026-11-17).
@@ -344,7 +344,7 @@ function DmContent({ initial }: { initial: Dm }) {
     const prompt = draft.replace(/^\/ai\s*/, '').trim();
     const state = askState(assistant.status, false, workspace?.role === 'guest');
     // C-73 (#1591): while anyone here keeps AI off, no agent reads this conversation; the words stay in the field.
-    if (dm.aiOff?.length) { setAskFailure(t('dm.ask.aiOff', { names: aiOffNames(t, dm.aiOff, me.user.id) })); return; }
+    if (dm.aiOff?.length) { setAskFailure(t('dm.ask.aiOff', { names: aiOffNames(dm.aiOff, me.user.id) })); return; }
     if (!prompt) { setAskFailure(t('dm.ask.sayWhatConversation')); return; }
     if (state.kind !== 'ready') { setAskFailure(state.note); if (state.action === 'connect') openConnectAi(); return; }
     const active = captureScope();

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useT, type T } from '../i18n';
+import { said } from '../i18n/say';
 import { Avatar, Button, Icon, IconButton, MEDIA, Sheet, Spinner, useMediaQuery } from '../ui';
 import { Option, Select } from '../ui/Select';
 import { AudioPanel, useLevelWord } from './AudioSettings';
@@ -14,7 +15,7 @@ import { useLive, type LiveValue, type PreviewRequest } from './LiveProvider';
 import { Popover } from './Popover';
 import type { PreviewSession, PreviewSnapshot } from './preview';
 import { usePreviewSnapshot } from './preview-state';
-import { deviceName } from './say';
+import { deviceName } from '../i18n/say';
 import { LiveVideo } from './Video';
 import './audio-settings.css';
 import './call-preview.css';
@@ -69,13 +70,14 @@ function PreviewMeter({ session, state }: { session: PreviewSession; state: Prev
 /** The strip's own device button in the preview: never "on" unless the capture really runs. */
 function PreviewDevice({ kind, preview, session }: { kind: 'mic' | 'camera'; preview: PreviewSnapshot | null; session: PreviewSession | null }) {
   const t = useT('call');
+  const tLive = useT('live'); // the notes about a device are `live`'s words
   const status = preview?.[kind] ?? { state: 'off' as const, note: null };
   const on = status.state === 'on';
   const problem = ['denied', 'missing', 'busy', 'failed', 'unsupported'].includes(status.state);
   const label = deviceLabel(t, kind, status, on);
   return (
     <button type="button" className={`lv-dev lv-dev--${kind}${on ? ' is-on' : ''}${problem ? ' is-problem' : ''}`} aria-pressed={on} aria-label={label}
-      data-tip={status.note ?? label} aria-disabled={!session || status.state === 'starting' || undefined}
+      data-tip={status.note ? said(tLive, status.note) : label} aria-disabled={!session || status.state === 'starting' || undefined}
       onClick={() => { if (session && status.state !== 'starting') void session.setDevice(kind, !on); }}>
       {status.state === 'starting' ? <Spinner /> : <Icon name={on ? DEVICE[kind].on : DEVICE[kind].off} size={16} />}
       {problem ? <span className="lv-dev__badge" aria-hidden="true">!</span> : null}
@@ -85,8 +87,9 @@ function PreviewDevice({ kind, preview, session }: { kind: 'mic' | 'camera'; pre
 
 /** What the browser said about a device that would not start, in the quiet line the strip uses: the one line of the preview that can be a fifth. */
 function Problem({ preview }: { preview: PreviewSnapshot | null }) {
+  const t = useT('live');
   const note = [preview?.mic, preview?.camera].find((status) => status && status.state !== 'on' && status.state !== 'starting' && status.note)?.note;
-  return note ? <p className="lv-prev__problem" role="status"><Icon name="alert" size={14} />{note}</p> : null;
+  return note ? <p className="lv-prev__problem" role="status"><Icon name="alert" size={14} />{said(t, note)}</p> : null;
 }
 
 /**

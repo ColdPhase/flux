@@ -1,4 +1,5 @@
 import { useT, type T } from '../i18n';
+import { said } from '../i18n/say';
 import { Icon, Spinner, type IconName } from '../ui';
 import type { LiveValue } from './LiveProvider';
 import type { DeviceKind, DeviceStatus } from './media';
@@ -24,6 +25,7 @@ export function deviceLabel(t: T, kind: DeviceKind, status: DeviceStatus, sendin
 
 export function DeviceButton({ kind, live, compact = false }: { kind: DeviceKind; live: LiveValue; compact?: boolean }) {
   const t = useT('call');
+  const tLive = useT('live'); // the notes about a device are `live`'s words
   const status = live.media?.devices[kind] ?? { state: 'off', note: null };
   const me = live.media?.people.find((person) => person.local);
   // A screen switching mode is published again; it stays "on" (captured) meanwhile, so the button does not flicker.
@@ -33,7 +35,7 @@ export function DeviceButton({ kind, live, compact = false }: { kind: DeviceKind
   const connected = live.media?.connection === 'connected';
   return (
     <button type="button" className={`lv-dev lv-dev--${kind}${sending ? ' is-on' : ''}${problem ? ' is-problem' : ''}${compact ? ' lv-dev--compact' : ''}`}
-      aria-pressed={sending} aria-label={label} data-tip={status.note ?? label} aria-disabled={!connected || status.state === 'starting' || undefined}
+      aria-pressed={sending} aria-label={label} data-tip={status.note ? said(tLive, status.note) : label} aria-disabled={!connected || status.state === 'starting' || undefined}
       onClick={() => { if (connected && status.state !== 'starting') void live.setDevice(kind, !sending); }}>
       {status.state === 'starting' ? <Spinner /> : <Icon name={sending ? DEVICE[kind].on : DEVICE[kind].off} size={16} />}
       {problem ? <span className="lv-dev__badge" aria-hidden="true">!</span> : null}

@@ -2,7 +2,7 @@
  * What a person chose for the camera in a call (#1708, C-86): the device and the background, kept on this browser only. Pure: no browser
  * objects (but for the one WebAssembly question), so the rules are tested without a browser. Nothing here is sent to anyone.
  */
-import { say, type Say } from './say.js';
+import { say, type Say } from '../i18n/say.js';
 
 export const CAMERA_KEY = 'flux.live.camera';
 

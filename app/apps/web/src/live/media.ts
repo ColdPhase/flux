@@ -4,6 +4,7 @@ import {
 } from 'livekit-client';
 import { LIVE_FOLLOWING_ATTRIBUTE, LIVE_LINK_ATTRIBUTE, LIVE_LINK_WEAK } from '@flux/contracts';
 import { canPublishScreen } from './capture.js';
+import { say, type Say } from '../i18n/say.js';
 import { installIceServerNormalizer } from './ice-servers.js';
 import { CallAudio } from './call-audio.js';
 import { CAMERA_CAPTURE, CameraControl } from './camera.js';
@@ -77,7 +78,7 @@ export type DeviceState = 'off' | 'starting' | 'on' | 'denied' | 'missing' | 'bu
 export interface DeviceStatus {
   state: DeviceState;
   /** One calm sentence about the last change, e.g. why it stopped. */
-  note: string | null;
+  note: Say | null;
 }
 
 export type ConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
@@ -216,8 +217,8 @@ function onMac(): boolean {
  * system" when macOS's Screen & System Audio Recording has no switch for it. It is told by the error's own words, not guessed; a cancelled
  * picker says "Permission denied" (or the user agent's own words) and stays a calm "nothing is shared".
  */
-export const SCREEN_DENIED_BY_MAC = 'macOS does not let this browser record the screen. Turn the browser on in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen it.';
-export const SCREEN_DENIED_BY_SYSTEM = 'The system does not let this browser record the screen. Allow screen recording for it in the system’s privacy settings, then reopen it.';
+export const SCREEN_DENIED_BY_MAC = say('live.note.screenDeniedMac');
+export const SCREEN_DENIED_BY_SYSTEM = say('live.note.screenDeniedSystem');
 
 /** The exact capture Flux asks the browser for, per mode: also what the macOS check (`.github/workflows/macos-screen-check.yml`) drives. */
 export function screenCapture(mode: ScreenMode): ScreenShareCaptureOptions {
@@ -249,20 +250,19 @@ export async function captureScreen(mode: ScreenMode): Promise<LocalTrack[]> {
 
 export function failure(kind: DeviceKind, error: unknown): DeviceStatus {
   const name = error instanceof DOMException || error instanceof Error ? error.name : '';
-  const device = kind === 'mic' ? 'microphone' : kind === 'camera' ? 'camera' : 'screen';
   if (name === 'NotAllowedError' || name === 'SecurityError') {
-    if (kind !== 'screen') return { state: 'denied', note: `The browser blocked the ${device}. Allow it in the site settings, then try again.` };
+    if (kind !== 'screen') return { state: 'denied', note: say('live.note.blocked', { device: kind }) };
     const message = error instanceof Error ? error.message : '';
     if (/denied by (the )?system/i.test(message)) return { state: 'denied', note: onMac() ? SCREEN_DENIED_BY_MAC : SCREEN_DENIED_BY_SYSTEM };
-    return { state: 'off', note: 'Screen sharing was cancelled or blocked by the browser. Nothing is shared.' };
+    return { state: 'off', note: say('live.note.screenCancelled') };
   }
   if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError')
-    return { state: 'missing', note: `No ${device} was found on this device.` };
+    return { state: 'missing', note: say('live.note.missing', { device: kind }) };
   if (name === 'NotReadableError' || name === 'AbortError' || name === 'TrackStartError')
-    return { state: 'busy', note: `The ${device} is in use by another app or could not start.` };
+    return { state: 'busy', note: say('live.note.busy', { device: kind }) };
   if (name === 'TypeError' || name === 'NotSupportedError')
-    return { state: 'unsupported', note: `This browser cannot share a ${device} here.` };
-  return { state: 'failed', note: `The ${device} could not start. Nothing is being sent.` };
+    return { state: 'unsupported', note: say('live.note.unsupported', { device: kind }) };
+  return { state: 'failed', note: say('live.note.failed', { device: kind }) };
 }
 
 async function hasInput(kind: 'audioinput' | 'videoinput'): Promise<boolean | null> {
@@ -397,7 +397,7 @@ export class LiveMediaConnection {
     for (const [name, kind] of [['microphone', 'mic'], ['camera', 'camera']] as const) {
       void navigator.permissions?.query({ name: name as PermissionName }).then((status) => {
         const onChange = () => {
-          if (status.state === 'denied' && this.devices[kind].state === 'on') void this.stopDevice(kind, { state: 'denied', note: `Permission for the ${name} was withdrawn. It is off.` });
+          if (status.state === 'denied' && this.devices[kind].state === 'on') void this.stopDevice(kind, { state: 'denied', note: say('live.note.withdrawn', { device: kind }) });
         };
         status.addEventListener('change', onChange);
         watchers.push(() => status.removeEventListener('change', onChange));
@@ -436,15 +436,14 @@ export class LiveMediaConnection {
   async setDevice(kind: DeviceKind, on: boolean): Promise<DeviceStatus> {
     if (!on) return this.stopDevice(kind, { state: 'off', note: null });
     const request = ++this.generation[kind];
-    const device = kind === 'mic' ? 'microphone' : kind === 'camera' ? 'camera' : 'screen';
     /** Why this request may no longer send: a newer request (Quiet, off, leave) or a lost connection. */
     const stale = () => request !== this.generation[kind] ? 'superseded' : this.leaving || this.connection !== 'connected' ? 'offline' : null;
     const drop = (reason: 'superseded' | 'offline') => reason === 'superseded' || this.leaving ? this.devices[kind]
-      : this.set(kind, { state: 'off', note: `The connection dropped before the ${device} started, so nothing was sent. It is off.` });
+      : this.set(kind, { state: 'off', note: say('live.note.dropped', { device: kind }) });
     if (this.connection !== 'connected') return this.devices[kind];
-    if (kind === 'screen' && !canPublishScreen()) return this.set(kind, { state: 'unsupported', note: 'This browser cannot share a screen. You can still see screens others share.' });
+    if (kind === 'screen' && !canPublishScreen()) return this.set(kind, { state: 'unsupported', note: say('live.note.noScreenShare') });
     if (kind !== 'screen' && (await hasInput(kind === 'mic' ? 'audioinput' : 'videoinput')) === false)
-      return stale() ? drop(stale()!) : this.set(kind, { state: 'missing', note: `No ${device} was found on this device.` });
+      return stale() ? drop(stale()!) : this.set(kind, { state: 'missing', note: say('live.note.missing', { device: kind }) });
     if (stale()) return drop(stale()!);
     this.set(kind, { state: 'starting', note: null });
     let captured: LocalTrack[] = [];
@@ -464,7 +463,7 @@ export class LiveMediaConnection {
       const sound = kind === 'screen' ? captured.find((item) => item.kind === Track.Kind.Audio) ?? null : null;
       if (!track) {
         captured.forEach((item) => { item.stop(); this.pending[kind].delete(item); });
-        return this.set(kind, { state: 'off', note: kind === 'screen' ? 'Nothing was chosen, so nothing is shared.' : null });
+        return this.set(kind, { state: 'off', note: kind === 'screen' ? say('live.note.nothingChosen') : null });
       }
       const sentAs = this.screenMode;
       const result = await this.inOrder(async () => {
@@ -479,9 +478,9 @@ export class LiveMediaConnection {
         if (stale()) { await this.unpublishNow(track); if (sound) await this.unpublishNow(sound); return drop(stale()!); }
         this.pending[kind].clear();
         const publication = local.getTrackPublication(kind === 'mic' ? Track.Source.Microphone : kind === 'camera' ? Track.Source.Camera : Track.Source.ScreenShare);
-        if (!publication?.track) return this.set(kind, { state: 'off', note: kind === 'screen' ? 'Nothing was chosen, so nothing is shared.' : null });
+        if (!publication?.track) return this.set(kind, { state: 'off', note: kind === 'screen' ? say('live.note.nothingChosen') : null });
         const onEnded = () => {
-          const note = kind === 'screen' ? 'Screen sharing stopped from the browser.' : `The ${kind === 'mic' ? 'microphone' : 'camera'} stopped (unplugged or taken by another app).`;
+          const note = say('live.note.stopped', { device: kind });
           void this.stopDevice(kind, { state: 'off', note });
         };
         if (kind === 'mic') {
@@ -570,7 +569,7 @@ export class LiveMediaConnection {
       if (request !== this.generation.screen || this.connection !== 'connected') {
         track.stop();
         // The connection dropped mid-switch (not a stop): the screen no longer goes out, and the button says so.
-        if (request === this.generation.screen) this.set('screen', { state: 'off', note: 'The screen could not switch and stopped. Nothing is shared.' });
+        if (request === this.generation.screen) this.set('screen', { state: 'off', note: say('live.note.switchFailed') });
         return;
       }
       await local.publishTrack(track, { ...settings.publish });
@@ -580,7 +579,7 @@ export class LiveMediaConnection {
       track.stop();
       await this.unpublishNow(track).catch(() => undefined);
       // Stopped meanwhile (Stop sharing, Quiet, leave): that stop already says what happened.
-      if (request === this.generation.screen) this.set('screen', { state: 'off', note: 'The screen could not switch and stopped. Nothing is shared.' });
+      if (request === this.generation.screen) this.set('screen', { state: 'off', note: say('live.note.switchFailed') });
     }
   }
 
@@ -843,8 +842,7 @@ export class LiveMediaConnection {
       this.stopPending(kind);
       if (this.devices[kind].state !== 'starting') continue;
       this.generation[kind]++;
-      const device = kind === 'mic' ? 'microphone' : kind === 'camera' ? 'camera' : 'screen';
-      this.devices = { ...this.devices, [kind]: { state: 'off', note: `The connection dropped before the ${device} started, so nothing was sent. It is off.` } };
+      this.devices = { ...this.devices, [kind]: { state: 'off', note: say('live.note.dropped', { device: kind }) } };
     }
   }
 
@@ -863,7 +861,7 @@ export class LiveMediaConnection {
   private async checkDevicesStillThere() {
     for (const [kind, input] of [['mic', 'audioinput'], ['camera', 'videoinput']] as const) {
       if (this.devices[kind].state === 'on' && (await hasInput(input)) === false)
-        await this.stopDevice(kind, { state: 'missing', note: `The ${kind === 'mic' ? 'microphone' : 'camera'} was disconnected. It is off.` });
+        await this.stopDevice(kind, { state: 'missing', note: say('live.note.disconnected', { device: kind }) });
     }
     this.emit();
   }
@@ -875,7 +873,7 @@ export class LiveMediaConnection {
     if (kind === 'mic') this.audio.detachMic();
     if (kind === 'camera') this.cameraHeld = false;
     if (kind && this.devices[kind].state === 'on' && !(kind === 'screen' && this.republishing > 0))
-      this.devices = { ...this.devices, [kind]: { state: 'off', note: kind === 'screen' ? 'Screen sharing stopped.' : null } };
+      this.devices = { ...this.devices, [kind]: { state: 'off', note: kind === 'screen' ? say('live.note.screenStopped') : null } };
     this.emit();
   }
 

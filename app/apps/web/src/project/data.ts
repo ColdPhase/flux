@@ -7,6 +7,7 @@ import { KEEP_MS, request } from '../api/client';
 import './project.css';
 import { getProject } from './api';
 import { listProjectDocs } from '../docs/api';
+import { formatList, t } from '../i18n';
 
 /**
  * What every view of one project shares: the project, its audience, and the
@@ -72,20 +73,17 @@ function firstName(name: string) {
   return name.trim().split(/\s+/)[0] || name;
 }
 
-function join(names: string[]) {
-  return names.length <= 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
 /**
  * The people a space was added to, in words: "You", "Kai and you", "Ari, Nia and you", "Ari, Nia, you and 4 others". Agents are not members
  * and are not counted (#1424). It says no "only": the company's owners and admins can open every space too, and the space's details say so
  * once (#1110). "you" is there only when the person is one of them: a company owner or admin who was not added reads the names alone.
  */
 export function audienceLine(people: ProjectPerson[] | null, meId: string): string {
-  if (!people) return 'People with space access'; // i18n-skip: callers in app/ and conversations/ (other batches) read it without `t`; it moves with them
+  if (!people) return t('shell.header.spaceAccess');
   const meIn = people.some((person) => person.kind === 'human' && person.id === meId);
   const others = people.filter((person) => person.kind === 'human' && person.id !== meId).map((person) => firstName(person.name));
-  const named = others.length <= 3 ? join(meIn ? [...others, 'you'] : others)
-    : `${others.slice(0, 2).join(', ')}${meIn ? ', you' : ''} and ${others.length - 2} others`;
-  return !named ? 'Nobody yet' : named === 'you' ? 'You' : named; // i18n-skip: as above
+  if (!others.length) return meIn ? t('shell.preview.you') : t('shell.audience.nobody');
+  const you = meIn ? [t('shell.dm.names.you')] : [];
+  return others.length <= 3 ? formatList([...others, ...you])
+    : t('shell.dm.names.andOthers', { names: [...others.slice(0, 2), ...you].join(', '), count: others.length - 2 });
 }

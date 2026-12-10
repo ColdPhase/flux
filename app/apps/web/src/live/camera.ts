@@ -1,6 +1,6 @@
 import { createLocalVideoTrack, type LocalVideoTrack, type VideoResolution } from 'livekit-client';
 import type { DeviceChoice } from './audio-prefs.js';
-import { say, type Say } from './say.js';
+import { say, type Say } from '../i18n/say.js';
 import {
   backgroundWord, median, missingCameraNote, readCamera, simdSupported, slowPercentile, tooSlow, SLOW_WARMUP, writeCamera,
   type Background, type CameraPrefs,

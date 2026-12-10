@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { decisionAppPath, searchTargetPath, type SearchKind, type SearchResult } from '@flux/contracts';
 import { groupResults } from '../../apps/web/src/search/groups.js';
 import { SEARCH_HINT } from '../../apps/web/src/search/hint.js';
+import { inEnglish } from './support/say-words.js';
 
 const hit = (id: string, kind: SearchKind): SearchResult => ({
   id, kind, label: kind, title: [{ text: id, match: true }], snippet: null, place: { type: 'project', id: 'p-1', name: 'Lamp' }, author: null, at: '2026-11-13T10:00:00.000Z',
@@ -26,7 +27,7 @@ test('a decision is listed under Decisions, opens over its conversation, and the
   // One address for a decision everywhere: Search, the Inbox, notifications, Wiki references and Discuss share `decisionAppPath`.
   assert.equal(decisionAppPath('p-1', 'd-1'), searchTargetPath({ type: 'decision', projectId: 'p-1', id: 'd-1' }));
   assert.equal(searchTargetPath({ type: 'work', projectId: 'p-1', id: 'w-1' }), '/projects/p-1/tasks?open=work:w-1');
-  assert.match(SEARCH_HINT, /\bdecisions\b/);
+  assert.match(inEnglish(SEARCH_HINT), /\bdecisions\b/);
 });
 
 test('a task that ranks first keeps its group first, and nothing is listed twice', () => {
