@@ -8,6 +8,7 @@ import { OwnedPanelContent, useOwnedPanel } from '../app/ownedPanel';
 import { ComposerMenu, composerOptions, composerTrigger, type ComposerOption } from '../app/ComposerMenu';
 import { MessageText } from '../app/MessageText';
 import { ViaTag, clock, day, when } from '../app/messageParts';
+import { isToday } from '../app/timeFormat';
 import { ComposerBox } from '../composer/ComposerBox';
 import { useProjectShell } from '../project/data';
 import './comments.css';
@@ -38,7 +39,7 @@ interface Props {
 }
 
 const author = (message: Pick<DocCommentMessage, 'author'>) => message.author.name;
-const stamp = (iso: string) => { const shown = day(iso); return shown === 'Today' ? clock(iso) : `${shown} ${clock(iso)}`; };
+const stamp = (iso: string) => isToday(iso) ? clock(iso) : `${day(iso)} ${clock(iso)}`;
 
 export function CommentPanel({ docId, pageTitle, meId, view, threads, placed, onOpen, onList, onClose, onQuote, onStart, onReply, onResolve }: Props) {
   const t = useT('comments');

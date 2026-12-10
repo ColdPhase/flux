@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { FILE_LIMITS, isVideoName, type Conversation, type ConversationMessage, type SendMessageCommand, type StagedFile } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
-import { currentLanguage, formatNumber, loadArea, t } from '../i18n';
+import { currentLanguage, formatNumber, loadArea, t, useT } from '../i18n';
 import { reply, startConversation } from '../conversations/api';
 import { announceAnswered } from '../notifications/api';
 import { sendDmMessage, sendDmReply } from '../api/direct-messages';
@@ -391,6 +391,7 @@ async function upload(key: string, projectId: string, uploadId: string, file: Fi
 
 /** A scope-captured store: late A completions can never write to B, even after A → B → A. */
 export function useComposerDraft(accountId: string, projectId: string, context: string) {
+  useT('composer'); // `load` below words an interrupted upload with `t` while it renders, and its callbacks word errors: the area must be read first, or the stored text would be the key.
   const key = composerKey(accountId, projectId, context);
   const generation = sessionNumber();
   const active = () => alive(key, generation);
