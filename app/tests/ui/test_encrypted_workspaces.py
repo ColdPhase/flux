@@ -61,8 +61,8 @@ CODE = re.compile(r"^[A-Z0-9]{4}(-[A-Z0-9]{4}){7}$")
 # On screen the code is two lines of four groups in reading order (UI audit RC-3).
 CODE_LINE = re.compile(r"^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$")
 CODE_SHOWN = re.compile(r"^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$")
-AT = r"(at \d\d:\d\d|on \w{3} \d{1,2} at \d\d:\d\d)"
-LINE = re.compile(r"^Encrypted · only people, no AI\. Unlocked by Ada Kowalska (at \d\d:\d\d|on \w{3} \d{1,2} at \d\d:\d\d)\.$")
+AT = r"(at \d\d:\d\d|on \d{1,2} \w{3} at \d\d:\d\d)"
+LINE = re.compile(r"^Encrypted · only people, no AI\. Unlocked by Ada Kowalska (at \d\d:\d\d|on \d{1,2} \w{3} at \d\d:\d\d)\.$")
 ROTATION = ("Garden club gets a new key, and everything in it is encrypted again in the background. When that finishes, Ben’s unlock password opens nothing "
             "made from then on. The recovery code stops working, and an owner makes a new one. A copy Ben may already have, such as an old backup, still opens "
             "with their old password.")
@@ -1084,7 +1084,7 @@ class KeyRotation(Base):
                 self.open_people(page)
                 section = self.section(page)
                 expect(section.locator("[data-key-rotation]")).to_have_count(0)
-                expect(section.locator("[data-key-changed]")).to_have_text(re.compile(r"^New key since \w{3} \d{1,2}\.$"))
+                expect(section.locator("[data-key-changed]")).to_have_text(re.compile(r"^New key since \d{1,2} \w{3}\.$"))
                 section.scroll_into_view_if_needed()
                 shot(page, f"after-rotation-{'phone' if phone else 'computer'}")
 
@@ -1196,7 +1196,7 @@ class KeyRotation(Base):
         expect(section.locator("[data-key-changed]")).to_have_count(0)
         self.call(world, "ada", "DELETE", f"/api/v1/workspaces/{world.a}/members/{eli['id']}", None, None)
         # Why the key changed outlives the rotation (S3, `keyChangeReason`).
-        expect(section.locator("[data-key-changed]")).to_have_text(re.compile(r"^New key since \w{3} \d{1,2}, after Eli left\.$"), timeout=60000)
+        expect(section.locator("[data-key-changed]")).to_have_text(re.compile(r"^New key since \d{1,2} \w{3}, after Eli left\.$"), timeout=60000)
         expect(section.locator("[data-key-rotation]")).to_have_count(0)
         expect(section.locator("[data-no-recovery-code]")).to_have_text(f"{A_NAME} has no recovery code. Make a new one and keep it safe.")
         final = self.encryption(world)
