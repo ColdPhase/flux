@@ -1,8 +1,10 @@
 import { Icon } from '../ui';
-import { SEARCH_HINT } from '../search/hint';
+import { useT } from '../i18n';
 import { TASK_ROW_KEYS } from '../work/taskPanelRows';
 import '../search/search.css';
 import './surface-skeletons.css';
+
+const ESC = 'Esc'; // i18n-skip: the key's name on the keycap
 
 /**
  * What a deferred surface shows while its code or its reads arrive (#863 rule 6): its own layout in quiet bars, at the heights the
@@ -20,11 +22,12 @@ import './surface-skeletons.css';
  * known, so no rows or sections are drawn at guessed places.
  */
 export function DetailsSkeleton({ title }: { title?: string }) {
+  const t = useT('shell');
   if (title) {
     return (
       <div className="details wd wd--task wd-skeleton wd-skeleton--task" aria-busy="true">
         <div className="wd__scroll">
-          <span className="ui-vh" role="status">Loading…</span>
+          <span className="ui-vh" role="status">{t('shell.skeleton.loading')}</span>
           {/* The "#4 · Rain barrel monitor" line above the title (#1364), one line of the same text size, so the title does not move. */}
           <p className="wd-skeleton__ref" aria-hidden="true"><i />&nbsp;</p>
           <h3 className="details__title wd-skeleton__name"><span>{title}</span></h3>
@@ -38,7 +41,7 @@ export function DetailsSkeleton({ title }: { title?: string }) {
   }
   return (
     <div className="details wd wd-skeleton" aria-busy="true">
-      <span className="ui-vh" role="status">Loading…</span>
+      <span className="ui-vh" role="status">{t('shell.skeleton.loading')}</span>
       <div className="wd-skeleton__bar"><i /></div>
       <div className="wd-skeleton__sec"><i /><i /><i /><i /></div>
     </div>
@@ -52,27 +55,29 @@ export function DetailsSkeleton({ title }: { title?: string }) {
  * field row, as the real one does.
  */
 export function JumpSkeleton({ places, phone, onClose }: { places: number; phone: boolean; onClose: () => void }) {
+  const t = useT('shell');
+  const hint = t('shell.skeleton.hint');
   const bars = (count: number, offset: number) => Array.from({ length: count }, (_, index) => (
     <li key={index} className="jump__opt jump-skeleton__opt"><i /><b style={{ width: `${[46, 58, 38, 52, 44, 60, 40][(index + offset) % 7]}%` }} /></li>
   ));
   return (
     <div className="jump__in jump-skeleton" aria-busy="true">
-      <span className="ui-vh" role="status">Opening search…</span>
+      <span className="ui-vh" role="status">{t('shell.skeleton.openingSearch')}</span>
       <div className="jump__field">
         <div className="ui-search jump__search"><Icon name="search" size={16} className="ui-search__icon" /><span className="jump-skeleton__input"><b /></span></div>
-        <button type="button" className="jump__close" onClick={onClose} aria-keyshortcuts={phone ? undefined : 'Escape'}>{phone ? 'Cancel' : <>Close<kbd aria-hidden="true">Esc</kbd></>}</button>
+        <button type="button" className="jump__close" onClick={onClose} aria-keyshortcuts={phone ? undefined : 'Escape'}>{phone ? t('shell.route.cancel') : <>{t('shell.panel.close')}<kbd aria-hidden="true">{ESC}</kbd></>}</button>
       </div>
       <div className="jump__body" aria-hidden="true">
-        {phone && !places ? <p className="jump__hint">{SEARCH_HINT}</p> : null}
+        {phone && !places ? <p className="jump__hint">{hint}</p> : null}
         <ul className="jump__list">
-          {places ? <><li className="jump__sh">Recent</li>{bars(places, 0)}</> : null}
-          <li className="jump__sh">Actions</li>{bars(1, 1)}
+          {places ? <><li className="jump__sh">{t('shell.skeleton.recent')}</li>{bars(places, 0)}</> : null}
+          <li className="jump__sh">{t('shell.skeleton.actions')}</li>{bars(1, 1)}
         </ul>
       </div>
       {phone ? null : (
         <p className="jump__foot" aria-hidden="true">
-          <span className="jump__hint-line">{SEARCH_HINT}</span>
-          <span className="jump__keyhint"><kbd>↑</kbd><kbd>↓</kbd> move</span><span className="jump__keyhint"><kbd>↵</kbd> open</span>
+          <span className="jump__hint-line">{hint}</span>
+          <span className="jump__keyhint"><kbd>↑</kbd><kbd>↓</kbd> {t('shell.skeleton.move')}</span><span className="jump__keyhint"><kbd>↵</kbd> {t('shell.skeleton.open')}</span>
         </p>
       )}
     </div>

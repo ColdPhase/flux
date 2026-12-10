@@ -36,26 +36,24 @@ function LockedPanel({ workspaceId }: { workspaceId: string | null }) {
   return panel ? <panel.LockedSpace workspaceId={workspaceId} /> : null;
 }
 
-/**
- * What a failed read is called in "<place> couldn’t be loaded" (#1369): the person's word for where they were, from the address.
- * One word for one place: Messages, the Wiki, the Inbox.
- */
-export function placeTitle(pathname: string): string {
-  if (/^\/settings\/ai-connections/.test(pathname)) return 'Your API keys';
-  if (pathname.startsWith('/settings/notifications')) return 'Notification settings';
-  if (pathname.startsWith('/settings')) return 'Settings';
-  if (pathname === '/projects') return 'Spaces';
-  if (pathname === '/tasks') return 'My tasks';
-  if (/(?:\/docs|\/materials)(\/|$)/.test(pathname)) return 'The Wiki';
-  if (/\/tasks(\/|$)/.test(pathname)) return 'Tasks';
-  if (/\/github(\/|$)/.test(pathname)) return 'GitHub settings';
-  if (/\/live(\/|$)/.test(pathname)) return 'The call';
-  if (/^\/projects\/[^/]+\/settings/.test(pathname)) return 'The space’s settings';
-  if (pathname.startsWith('/inbox')) return 'The Inbox';
-  if (pathname === '/dm') return 'Messages';
-  if (pathname.startsWith('/dm') || pathname.startsWith('/agents')) return 'The conversation';
-  if (pathname.startsWith('/projects/')) return 'The conversation';
-  return 'This page';
+/** The place a failed read is about, as the key of its words in `shell.error.placeFailed` (#1369): the person's word for where they were, from the address. */
+export type PlaceWord = 'apiKeys' | 'notificationSettings' | 'settings' | 'spaces' | 'myTasks' | 'wiki' | 'tasks' | 'github' | 'call' | 'spaceSettings' | 'inbox' | 'messages' | 'conversation' | 'page';
+export function placeTitle(pathname: string): PlaceWord {
+  if (/^\/settings\/ai-connections/.test(pathname)) return 'apiKeys';
+  if (pathname.startsWith('/settings/notifications')) return 'notificationSettings';
+  if (pathname.startsWith('/settings')) return 'settings';
+  if (pathname === '/projects') return 'spaces';
+  if (pathname === '/tasks') return 'myTasks';
+  if (/(?:\/docs|\/materials)(\/|$)/.test(pathname)) return 'wiki';
+  if (/\/tasks(\/|$)/.test(pathname)) return 'tasks';
+  if (/\/github(\/|$)/.test(pathname)) return 'github';
+  if (/\/live(\/|$)/.test(pathname)) return 'call';
+  if (/^\/projects\/[^/]+\/settings/.test(pathname)) return 'spaceSettings';
+  if (pathname.startsWith('/inbox')) return 'inbox';
+  if (pathname === '/dm') return 'messages';
+  if (pathname.startsWith('/dm') || pathname.startsWith('/agents')) return 'conversation';
+  if (pathname.startsWith('/projects/')) return 'conversation';
+  return 'page';
 }
 
 /**
@@ -69,7 +67,7 @@ function ErrorPage({ shell }: { shell: boolean }) {
   const revalidator = useRevalidator();
   const retrying = revalidator.state === 'loading';
   const pathname = useLocation().pathname;
-  const noun = placeTitle(pathname);
+  const place = placeTitle(pathname);
   const codeUnavailable = error instanceof RouteCodeLoadError;
   const unreachable = error instanceof NetworkError;
   // Back, Forward or the way back to a project place that is gone or no longer allowed: not an error page (#592).
@@ -100,33 +98,33 @@ function ErrorPage({ shell }: { shell: boolean }) {
   // F-030 (#655): a place whose workspace is an encrypted one that waits to be unlocked shows the locked panel, not an error.
   if (isWorkspaceLocked(error)) return <LockedPanel workspaceId={lockedWorkspaceId(error)} />;
   if (revoked) {
-    const title = isRouteErrorResponse(error) && error.status === 404 ? 'This page doesn’t exist' : 'This place isn’t available';
+    const title = isRouteErrorResponse(error) && error.status === 404 ? t('shell.error.noPage') : t('shell.error.notAvailable');
     return <NotAvailable title={title} bare={!shell} />;
   }
 
-  const tryAgain = <Button variant={shell ? 'secondary' : 'primary'} size={shell ? 'md' : 'lg'} icon={retrying ? undefined : 'refresh'} busy={retrying} onClick={() => { tried.current = true; revalidator.revalidate(); }}>Try again</Button>;
-  const home = <Link className="ui-btn ui-btn--quiet ui-btn--lg" to="/">Go to Home</Link>;
+  const tryAgain = <Button variant={shell ? 'secondary' : 'primary'} size={shell ? 'md' : 'lg'} icon={retrying ? undefined : 'refresh'} busy={retrying} onClick={() => { tried.current = true; revalidator.revalidate(); }}>{t('shell.error.tryAgain')}</Button>;
+  const home = <Link className="ui-btn ui-btn--quiet ui-btn--lg" to="/">{t('shell.error.goHome')}</Link>;
   let title: string;
   let body: string;
   let actions: ReactNode = tryAgain;
   if (codeUnavailable) {
-    title = 'This page couldn’t be loaded';
+    title = t('shell.error.placeFailed', { place: 'page' });
     body = t('shell.error.couldntOpen', { place: routePlace(pathname) });
     actions = <><ReloadRecovery />{home}</>;
   } else if (unreachable) {
-    title = shell ? `${noun} couldn’t be loaded` : 'Flux can’t be reached';
-    body = 'Your device couldn’t connect to the Flux server. Check your connection; this will load again once the server answers.';
+    title = shell ? t('shell.error.placeFailed', { place }) : t('shell.error.unreachable');
+    body = t('shell.error.unreachableBody');
   } else if (error instanceof ApiError && error.status === 429) {
     // The floor of rate limits (#838): reads already waited and asked again; this is what is left after that. Calm, no raw detail.
-    title = shell ? `${noun} couldn’t be loaded` : 'Flux is busy right now';
-    body = 'Too many requests came from this connection in a short time. Wait a moment and try again; nothing you wrote is lost.';
+    title = shell ? t('shell.error.placeFailed', { place }) : t('shell.error.busy');
+    body = t('shell.error.busyBody');
   } else if (error instanceof ApiError) {
     // A temporary answer of the server is not an unexpected problem (#1369).
-    title = shell ? `${noun} couldn’t be loaded` : 'Flux isn’t answering';
-    body = 'Flux didn’t answer just now. Nothing was lost; try again in a moment.';
+    title = shell ? t('shell.error.placeFailed', { place }) : t('shell.error.notAnswering');
+    body = t('shell.error.notAnsweringBody');
   } else {
-    title = 'Something went wrong';
-    body = 'Flux hit an unexpected problem while opening this page. You can return to Home and try again.';
+    title = t('shell.error.wrong');
+    body = t('shell.error.wrongBody');
     actions = <>{tryAgain}{shell ? null : home}</>;
   }
   const state = (
@@ -155,29 +153,31 @@ export function PlaceError() {
  * message goes to the list of conversations.
  */
 function NearestAccessible({ pathname }: { pathname: string }) {
-  if (/^\/materials\//.test(pathname)) return <NavigateWithNote to="/projects" note="That page is no longer available to you." />;
-  if (/^\/dm\//.test(pathname)) return <NavigateWithNote to="/dm" note="That conversation is no longer available to you." />;
+  const t = useT('shell');
+  if (/^\/materials\//.test(pathname)) return <NavigateWithNote to="/projects" note={t('shell.error.pageGone')} />;
+  if (/^\/dm\//.test(pathname)) return <NavigateWithNote to="/dm" note={t('shell.error.conversationGone')} />;
   return <NearestProject pathname={pathname} />;
 }
 
 function NearestProject({ pathname }: { pathname: string }) {
+  const t = useT('shell');
   const project = /^\/projects\/([0-9a-f-]{36})/i.exec(pathname)![1]!;
   const inside = !new RegExp(`^/projects/${project}/?$`, 'i').test(pathname);
-  const lost = { to: '/projects', note: 'That space is no longer available to you.' };
+  const lost = { to: '/projects', note: 'shell.error.spaceGone' };
   const [checked, setChecked] = useState<{ to: string; note: string } | null>(null);
   useEffect(() => {
     if (!inside) return;
     const controller = new AbortController();
     getProject(project, controller.signal).then(
-      () => { if (!controller.signal.aborted) setChecked({ to: `/projects/${project}`, note: 'That place is no longer available to you. Here is the conversation.' }); },
+      () => { if (!controller.signal.aborted) setChecked({ to: `/projects/${project}`, note: 'shell.error.placeGone' }); },
       () => { if (!controller.signal.aborted) setChecked(lost); });
     return () => controller.abort();
     // `lost` is a constant of this component.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project, inside]);
   const target = inside ? checked : lost;
-  return target ? <NavigateWithNote to={target.to} note={target.note} />
-    : <main className="page-center booting" aria-busy="true"><p className="booting__msg" role="status"><Spinner /> Opening the nearest place you can open…</p></main>;
+  return target ? <NavigateWithNote to={target.to} note={t(target.note)} />
+    : <main className="page-center booting" aria-busy="true"><p className="booting__msg" role="status"><Spinner /> {t('shell.error.openingNearest')}</p></main>;
 }
 
 /** Initial navigation waits for the actual session and matched route; no authenticated shell is invented. */

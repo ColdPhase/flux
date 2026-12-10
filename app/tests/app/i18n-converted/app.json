@@ -1,9 +1,12 @@
 {
   "converted": [
     "app/CodeBlock.tsx",
+    "app/Details.tsx",
+    "app/Home.tsx",
     "app/HomeTasks.tsx",
     "app/NotAvailable.tsx",
     "app/PendingView.tsx",
+    "app/ProjectsIndex.tsx",
     "app/ReloadRecovery.tsx",
     "app/WebSources.tsx",
     "app/projectNews.ts",

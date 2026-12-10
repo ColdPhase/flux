@@ -12,6 +12,7 @@ import type { StreamEvent } from '@flux/contracts';
 import { ReloadRecovery } from './ReloadRecovery';
 import { useShellActions } from './shellContext';
 import { useShellData } from './data';
+import { useT } from '../i18n';
 import { placeIdentity, placeOfPath, useRecentPlaces } from '../search/recent';
 import { DetailsSkeleton, JumpSkeleton } from './SurfaceSkeletons';
 import { loadLockedPanel } from './errors';
@@ -107,22 +108,29 @@ function useSurfacePreload(inProject: boolean) {
 }
 
 /** An optional surface failing to download must not unmount the surrounding work or live session. */
-class SurfaceBoundary extends Component<{ label: string; children: ReactNode; wrap?: (content: ReactNode) => ReactNode }, { failed: boolean }> {
+/** The deferred surfaces, by the key of their name in `shell.surface.failed`. */
+type SurfaceName = 'details' | 'search' | 'call' | 'create' | 'notices' | 'liveView' | 'callPreview';
+function SurfaceFailed({ surface }: { surface: SurfaceName }) {
+  const t = useT('shell');
+  return <div className="deferred-surface"><ErrorState title={t('shell.surface.failed', { surface })} actions={<ReloadRecovery />}>
+    <p>{t('shell.surface.failedHint')}</p>
+  </ErrorState></div>;
+}
+
+class SurfaceBoundary extends Component<{ surface: SurfaceName; children: ReactNode; wrap?: (content: ReactNode) => ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     if (!this.state.failed) return this.props.children;
-    const content = <div className="deferred-surface"><ErrorState title={`${this.props.label} couldn’t be loaded`}
-      actions={<ReloadRecovery />}>
-      <p>Check your connection. Close this view to return to your work.</p>
-    </ErrorState></div>;
+    const content = <SurfaceFailed surface={this.props.surface} />;
     return this.props.wrap ? this.props.wrap(content) : content;
   }
 }
 
 /** The live stage's code is the one deferred surface with no fixed layout to stand in for: a quiet line in its place. */
-function Opening({ label }: { label: string }) {
-  return <div className="deferred-surface"><p role="status"><Spinner />Opening {label.toLowerCase()}…</p></div>;
+function Opening() {
+  const t = useT('shell');
+  return <div className="deferred-surface"><p role="status"><Spinner />{t('shell.surface.openingLive')}</p></div>;
 }
 
 /**
@@ -140,12 +148,13 @@ function WhenPageLive({ children, fallback }: { children: ReactNode; fallback: R
 export function DeferredDetails(props: ComponentProps<typeof Details>) {
   // The panel's own layout where it is known, quiet bars where it is not (app/SurfaceSkeletons.tsx): a task opened from its row knows its title.
   const opening = <DetailsSkeleton title={typeof props.view === 'object' && 'kind' in props.view && props.view.kind === 'work' && 'title' in props.view ? props.view.title : undefined} />;
-  return <SurfaceBoundary label="Details"><WhenPageLive fallback={opening}><Surface of={details} props={props} fallback={opening} /></WhenPageLive></SurfaceBoundary>;
+  return <SurfaceBoundary surface="details"><WhenPageLive fallback={opening}><Surface of={details} props={props} fallback={opening} /></WhenPageLive></SurfaceBoundary>;
 }
 
 export interface JumpToProps { open: boolean; onClose: () => void; userId: string }
 
 export function DeferredJumpTo({ open, onClose, userId }: JumpToProps) {
+  const t = useT('shell');
   const projectId = useParams().projectId;
   const inProject = !!projectId;
   useSurfacePreload(inProject);
@@ -163,16 +172,16 @@ export function DeferredJumpTo({ open, onClose, userId }: JumpToProps) {
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) { setWasOpen(open); if (open) setOpens(opens + 1); }
   if (!requested) return null;
-  const closer = <Button variant="quiet" onClick={onClose}>Close search</Button>;
+  const closer = <Button variant="quiet" onClick={onClose}>{t('shell.surface.closeSearch')}</Button>;
   // The recent places the dialog will list (up to four, not the one in view, only those that still exist): what sizes its first list.
   const places = recent.filter((place) => placeIdentity(place.key) !== here && (!place.key.startsWith('project:') || projects.some((project) => project.id === place.key.split(':')[1]))
     && (!place.key.startsWith('dm:') || directMessages.some((dm) => dm.id === place.key.split(':')[1]))).slice(0, 4).length;
   // One dialog, once: the code of Search loads inside it, so ⌘K never dims, undims and dims again. Once requested it stays
   // mounted, so its own exit animation and focus restoration stay intact.
-  const wrap = (content: ReactNode) => <Overlay open={open} onClose={onClose} placement={phone ? 'bottom' : 'center'} label="Search" className="jump">{content}{closer}</Overlay>;
+  const wrap = (content: ReactNode) => <Overlay open={open} onClose={onClose} placement={phone ? 'bottom' : 'center'} label={t('shell.nav.search')} className="jump">{content}{closer}</Overlay>;
   return (
-    <SurfaceBoundary label="Search" wrap={wrap}>
-      <Overlay open={open} onClose={onClose} placement={phone ? 'bottom' : 'center'} label="Search" className="jump">
+    <SurfaceBoundary surface="search" wrap={wrap}>
+      <Overlay open={open} onClose={onClose} placement={phone ? 'bottom' : 'center'} label={t('shell.nav.search')} className="jump">
         <Surface key={opens} of={search} props={{ onClose, userId }} fallback={<JumpSkeleton places={places} phone={phone} onClose={onClose} />} />
       </Overlay>
     </SurfaceBoundary>
@@ -186,7 +195,7 @@ export function DeferredLiveBar() {
   const [requested, setRequested] = useState(() => shown || liveBar.loaded() !== null);
   if (shown && !requested) setRequested(true);
   if (!requested) return null;
-  return <SurfaceBoundary label="Call"><Surface of={liveBar} props={{}} fallback={null} /></SurfaceBoundary>;
+  return <SurfaceBoundary surface="call"><Surface of={liveBar} props={{}} fallback={null} /></SurfaceBoundary>;
 }
 
 /**
@@ -195,13 +204,14 @@ export function DeferredLiveBar() {
  * moment later and never in a size it then changes; the code is fetched on the first press and when the browser is idle.
  */
 export function DeferredCreateHost(props: ComponentProps<typeof CreateHost>) {
+  const t = useT('shell');
   const { request, onClose } = props;
   const phone = useMediaQuery(MEDIA.phone);
   const [requested, setRequested] = useState(request !== null);
   if (request !== null && !requested) setRequested(true);
   if (!requested) return null;
-  const wrap = (content: ReactNode) => <Overlay open={request !== null} onClose={onClose} placement={phone ? 'bottom' : 'center'} label="New">{content}<Button variant="quiet" onClick={onClose}>Close</Button></Overlay>;
-  return <SurfaceBoundary label="Create" wrap={wrap}><Surface of={createWindow} props={props} fallback={null} /></SurfaceBoundary>;
+  const wrap = (content: ReactNode) => <Overlay open={request !== null} onClose={onClose} placement={phone ? 'bottom' : 'center'} label={t('shell.nav.new')}>{content}<Button variant="quiet" onClick={onClose}>{t('shell.panel.close')}</Button></Overlay>;
+  return <SurfaceBoundary surface="create" wrap={wrap}><Surface of={createWindow} props={props} fallback={null} /></SurfaceBoundary>;
 }
 
 /**
@@ -217,7 +227,7 @@ export function DeferredNotices(props: Omit<ComponentProps<typeof Notices>, 'fir
     if (here) return undefined;
     return whenIdle(() => { notices.download().then(() => setHere(true), () => undefined); });
   }, [here]);
-  if (here) return <SurfaceBoundary label="Notices"><Surface of={notices} props={{ ...props, first: heard }} fallback={null} /></SurfaceBoundary>;
+  if (here) return <SurfaceBoundary surface="notices"><Surface of={notices} props={{ ...props, first: heard }} fallback={null} /></SurfaceBoundary>;
   return <NoticeListener identity={props.identity} onNotice={(event) => {
     setHeard((events) => [...events, event]);
     notices.download().then(() => setHere(true), () => undefined);
@@ -258,22 +268,23 @@ export function DeferredLiveStage() {
   if (!requested) return null;
   // A call view that opened by itself because someone started sharing (F-041) takes no focus, also while its code loads.
   const wrap = (content: ReactNode) => open ? <StagePlaceholder onClose={live.closeStage} focus={!live.stage.auto}>{content}</StagePlaceholder> : null;
-  return <SurfaceBoundary label="Live view" wrap={wrap}><Suspense fallback={wrap(<Opening label="Live view" />)}><StageContent /></Suspense></SurfaceBoundary>;
+  return <SurfaceBoundary surface="liveView" wrap={wrap}><Suspense fallback={wrap(<Opening />)}><StageContent /></Suspense></SurfaceBoundary>;
 }
 
 /** The preview before a call (#1706): in the pane on a computer, a sheet on a phone; there only while one is open. */
 export function DeferredCallPreview() {
   const live = useLive();
   if (!live.preview) return null;
-  return <SurfaceBoundary label="Call preview"><Surface of={callPreview} props={{}} fallback={null} /></SurfaceBoundary>;
+  return <SurfaceBoundary surface="callPreview"><Surface of={callPreview} props={{}} fallback={null} /></SurfaceBoundary>;
 }
 
 function StagePlaceholder({ children, onClose, focus }: { children: ReactNode; onClose: () => void; focus: boolean }) {
+  const t = useT('shell');
   const close = useRef<HTMLButtonElement>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { if (focus) close.current?.focus({ preventScroll: true }); }, []);
-  return <div className="deferred-surface--stage" role="region" aria-label="Call view"
+  return <div className="deferred-surface--stage" role="region" aria-label={t('shell.surface.callView')}
     onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-    {children}<Button ref={close} onClick={onClose}>Close call view</Button>
+    {children}<Button ref={close} onClick={onClose}>{t('shell.surface.closeCallView')}</Button>
   </div>;
 }

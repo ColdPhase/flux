@@ -12,7 +12,7 @@ import { withOwner } from '../work/owners';
 export interface StopTarget { id: string; number: number; status: string }
 
 /** What a person is told when Stop did not happen; nothing changed in any of these. */
-function stopMessage(t: T, cause: unknown): string {
+export function stopMessage(t: T, cause: unknown): string {
   if (cause instanceof NetworkError) return t('agents.stop.offline');
   if (cause instanceof ApiError) {
     if (cause.code === 'AGENT_NOT_WORKING') return t('agents.stop.notWorking');
@@ -20,17 +20,6 @@ function stopMessage(t: T, cause: unknown): string {
     if (cause.status === 403 || cause.status === 404) return t('agents.stop.cannotHere');
   }
   return t('agents.stop.failed');
-}
-
-// The same words for `app/WorkingAgent.tsx` (another batch), which reads this without `t`: they move with it, then this goes.
-export function stopFailure(cause: unknown): string {
-  if (cause instanceof NetworkError) return 'Flux can’t be reached right now. Nothing changed; try again in a moment.'; // i18n-skip: as above
-  if (cause instanceof ApiError) {
-    if (cause.code === 'AGENT_NOT_WORKING') return 'That agent was not working on this task any more.'; // i18n-skip: as above
-    if (cause.code === 'STOP_NOT_ALLOWED') return 'Only a project manager, the agent’s owner or the task’s creator can stop it.'; // i18n-skip: as above
-    if (cause.status === 403 || cause.status === 404) return 'You can’t stop this agent here.'; // i18n-skip: as above
-  }
-  return 'That didn’t work. Nothing changed; try again.'; // i18n-skip: as above
 }
 
 /** What a person is told when Hand back did not happen; nothing changed in any of these. */
