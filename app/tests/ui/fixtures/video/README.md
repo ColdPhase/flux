@@ -12,3 +12,4 @@ mov:  -c:v libx264 -profile:v baseline -pix_fmt yuv420p -preset veryslow -crf 30
 ```
 
 The browsers of the test images decode what their build has: record what each one plays in the PR that runs the UI tests.
+- `portrait.webm`: a generated 2-second, 90 x 160 portrait test pattern (VP9 and Opus; ffmpeg 8.1 `testsrc2` and `sine`), for the frame that keeps a portrait video's shape (#1761).

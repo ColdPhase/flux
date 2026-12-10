@@ -34,7 +34,7 @@ PASSWORD = "videos need a place"
 STAMP = int(time.time() * 1000)
 PEOPLE = {"ada": ("Ada Nowak", f"ada.video+{STAMP}@example.test"), "jonas": ("Jonas Berg", f"jonas.video+{STAMP}@example.test")}
 FIXTURES = Path(__file__).parent / "fixtures" / "video"
-MP4, WEBM, MOV = ((FIXTURES / name).read_bytes() for name in ("clip.mp4", "clip.webm", "clip.mov"))
+MP4, WEBM, MOV, PORTRAIT = ((FIXTURES / name).read_bytes() for name in ("clip.mp4", "clip.webm", "clip.mov", "portrait.webm"))
 # A MOV whose video codec has a name no browser knows: a container that sniffs as a video and plays nowhere.
 ODD_CODEC = MOV.replace(b"avc1", b"zzz1")
 MIB = 1024 * 1024
@@ -104,6 +104,35 @@ class VideoPlayback(unittest.TestCase):
         send("mp4", "Greenhouse tour.mp4", MP4)
         send("mov", "Compost heap.mov", MOV)
         send("odd", "Odd codec.mov", ODD_CODEC)
+        send("portrait", "Portrait walk.webm", PORTRAIT, poster=png(90, 160, bands))
+        # A video in a task's comment (no ⋯ menu there): the same frame, with its own Download icon.
+        task = post(f"/api/v1/projects/{pid}/work", {"title": "Cut the garden film"})
+        cls.ids["task"] = task["id"]
+        staged = contexts["ada"].request.post(f"/api/v1/projects/{pid}/files?uploadId={uuid.uuid4()}&name=Task cut.webm", data=WEBM,
+                                              headers={"origin": ORIGIN, "content-type": "application/octet-stream"})
+        assert staged.status == 201, staged.text()
+        cls.ids["task:file"] = staged.json()["id"]
+        cls.ids["task:comment"] = post(f"/api/v1/work/{task['id']}/discussion", {"body": "First cut", "attachmentIds": [staged.json()["id"]],
+                                                                                 "clientMessageId": str(uuid.uuid4()), "kind": "text"})["id"]
+        # The worker reads the picture's size when it picks the video up (C-96, migration 0128): the contract carries it from then on.
+        for _ in range(120):
+            read = contexts["ada"].request.get(f"/api/v1/files/{cls.ids['portrait:file']}/video-state")
+            assert read.status == 200, read.text()
+            if read.json().get("width"):
+                break
+            time.sleep(0.5)
+        assert read.json()["width"] == 90 and read.json()["height"] == 160, read.json()
+        # The worker is done with every video before the tests start: a phone's MP4 or MOV gets its copy (or `failed`, where the sandbox is not there), so what a
+        # test sees is settled. The newest video goes first, so these are the last.
+        cls.real: dict[str, str] = {}
+        for key in ("webm", "webm2", "mp4", "mov", "odd", "portrait", "task"):
+            for _ in range(240):
+                state = contexts["ada"].request.get(f"/api/v1/files/{cls.ids[f'{key}:file']}/video-state").json().get("videoState")
+                if state != "preparing":
+                    break
+                time.sleep(0.5)
+            cls.real[key] = state
+        print(f"{UI_BROWSER} videoState after the worker: {cls.real}")
         for context in contexts.values():
             context.close()
 
@@ -112,7 +141,7 @@ class VideoPlayback(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
 
-    def page(self, who: str = "jonas", phone: bool = False, states: dict[str, str] | None = None, dark: bool = False) -> Page:
+    def page(self, who: str = "jonas", phone: bool = False, states: dict[str, str] | None = None, dark: bool = False, streams: list | None = None, before=None) -> Page:
         options: dict = {"base_url": ORIGIN, "locale": "en-GB", "timezone_id": "Europe/Warsaw", "storage_state": self.states[who]}
         if phone:
             options.update(viewport=PHONE, device_scale_factor=3, is_mobile=True, has_touch=True)
@@ -122,23 +151,30 @@ class VideoPlayback(unittest.TestCase):
             options["color_scheme"] = "dark"
         context = self.browser.new_context(service_workers="block", **options)
         self.addCleanup(context.close)
-        if states:
-            # The server's `videoState` (VIDTX, #1761) is put on the files the page reads, so the frame's three states are seen without a conversion:
-            # every JSON answer that names one of these files gets its state.
+        if streams is not None:
+            # The live stream is answered here, so a test sends the event the worker records when a video is done (`<place>.video_ready.v1`).
+            context.route_web_socket(re.compile(r".*/api/v1/stream.*"), lambda route: streams.append(route))
+        if states is not None:
+            # The server's `videoState` (C-96, #1761) is put on the files the page reads, and answered for the frame's own question (`/video-state`), so the frame's
+            # states are seen without a conversion: every JSON answer that names one of these files gets its state. `window.__states` can change while the page lives.
             context.add_init_script("""(states => {
+                window.__states = states;
                 const real = window.fetch.bind(window);
                 const walk = node => {
                     if (Array.isArray(node)) node.forEach(walk);
                     else if (node && typeof node === 'object') {
-                        if (states[node.id] && node.video) node.videoState = states[node.id];
+                        if (window.__states[node.id] && node.video) node.videoState = window.__states[node.id];
                         Object.values(node).forEach(walk);
                     }
                 };
                 window.fetch = async (...args) => {
+                    const url = typeof args[0] === 'string' ? args[0] : (args[0].url || String(args[0]));
+                    const asked = url.match(new RegExp('/api/v1/files/([0-9a-f-]{36})/video-state'));
+                    if (asked && window.__states[asked[1]]) return new Response(JSON.stringify({ videoState: window.__states[asked[1]] }), { status: 200, headers: { 'content-type': 'application/json' } });
                     const response = await real(...args);
                     if (!(response.headers.get('content-type') || '').includes('json')) return response;
                     const text = await response.clone().text();
-                    if (!Object.keys(states).some(id => text.includes(id))) return response;
+                    if (!Object.keys(window.__states).some(id => text.includes(id))) return response;
                     const data = JSON.parse(text);
                     walk(data);
                     return new Response(JSON.stringify(data), { status: response.status, statusText: response.statusText, headers: response.headers });
@@ -148,6 +184,8 @@ class VideoPlayback(unittest.TestCase):
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         self.addCleanup(lambda: self.assertEqual(errors, [], "no uncaught page errors"))
+        if before:
+            before(page)
         page.goto(f"/projects/{self.ids['project']}")
         expect(page.locator(f"#message-{self.ids['odd']}")).to_be_visible()
         return page
@@ -305,51 +343,149 @@ class VideoPlayback(unittest.TestCase):
         self.assertEqual(download.value.suggested_filename.replace("_", " "), "Garden walk.webm")  # WebKit writes spaces as underscores
         self.assertEqual(Path(download.value.path()).read_bytes(), WEBM)
 
-    def test_a_video_the_browser_cannot_play_says_so_on_its_frame_and_keeps_download_in_the_menu(self) -> None:
+    def can_play(self, page: Page, mime: str) -> bool:
+        return page.evaluate("mime => document.createElement('video').canPlayType(mime) !== ''", mime)
+
+    def test_a_video_the_browser_cannot_play_says_so_on_its_frame_and_has_download_on_it_and_in_the_menu(self) -> None:
         page = self.page()
         # No browser has a decoder for this codec's name; the container itself is a MOV by its bytes (the server accepted it as one).
         frame = self.frame(page, "odd")
-        frame.get_by_role("button", name="Play Odd codec.mov").click()
+        press = frame.get_by_role("button", name="Play Odd codec.mov")
+        if press.count():
+            press.click()  # a browser that claims the container finds out when it plays; one that does not already says so
         expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
         expect(page.get_by_role("dialog")).to_have_count(0)
         expect(frame.get_by_role("alert")).to_have_count(0)
-        expect(frame.locator("a, button")).to_have_count(0)
+        expect(frame.locator("button")).to_have_count(0)
+        save = frame.get_by_role("link", name="Download")
+        expect(save).to_have_attribute("href", f"/api/v1/files/{self.ids['odd:file']}")
         self.shot(page, "video-unplayable-1440")
+        # The download itself is the whole file, as sent: from the frame, and from the message's menu.
+        with page.expect_download() as download:
+            save.click()
+        self.assertEqual(Path(download.value.path()).read_bytes(), ODD_CODEC)
         menu = self.menu(page, "odd")
-        # The download itself is the whole file, as sent.
         with page.expect_download() as download:
             menu.get_by_role("menuitem", name="Download").click()
         self.assertEqual(download.value.suggested_filename.replace("_", " "), "Odd codec.mov")  # WebKit writes spaces as underscores
         self.assertEqual(Path(download.value.path()).read_bytes(), ODD_CODEC)
 
-    def test_a_video_being_prepared_or_failed_says_so_and_does_not_play(self) -> None:
-        page = self.page(states={self.ids["webm:file"]: "preparing", self.ids["mov:file"]: "failed", self.ids["mp4:file"]: "ready"})
+    def test_a_video_being_prepared_plays_its_original_where_the_browser_can_and_says_so_where_it_cannot(self) -> None:
+        page = self.page(states={self.ids["webm:file"]: "preparing", self.ids["mp4:file"]: "ready"})
         preparing = self.frame(page, "webm")
         expect(preparing).to_have_attribute("data-video-state", "preparing")
-        expect(preparing.get_by_text("Preparing the video…")).to_be_visible()
-        expect(preparing.locator("button, video")).to_have_count(0)  # no play while it is being prepared
-        expect(preparing.locator("img.video-frame__poster")).to_be_visible()  # the sender's poster stays
-        failed = self.frame(page, "mov")
-        expect(failed).to_have_attribute("data-video-state", "failed")
-        expect(failed.get_by_text("This video can't be played here.")).to_be_visible()
-        expect(failed.locator("button, video, a")).to_have_count(0)
-        ready = self.frame(page, "mp4")
-        expect(ready.get_by_role("button", name="Play Greenhouse tour.mp4")).to_be_visible()
+        if self.can_play(page, "video/webm"):
+            # The server serves the original while it prepares the copy: Play works, from the original's own address.
+            preparing.get_by_role("button", name="Play Garden walk.webm").click()
+            expect(preparing.locator("video")).to_have_attribute("src", f"/api/v1/files/{self.ids['webm:file']}/video")
+            page.wait_for_function("(id) => { const v = document.querySelector(`#message-${id} video`); return v && v.currentTime > 0; }", arg=self.ids["webm"])
+        else:
+            expect(preparing.get_by_text("Preparing the video…")).to_be_visible()
+            expect(preparing.locator("button, video")).to_have_count(0)
+            expect(preparing.locator("img.video-frame__poster")).to_be_visible()  # the sender's poster stays
+        expect(self.frame(page, "mp4").get_by_role("button", name="Play Greenhouse tour.mp4")).to_be_visible()
         self.shot(page, "video-states-1440")
-        # A failed video still downloads: from the message's ⋯ menu.
-        with page.expect_download() as download:
-            self.menu(page, "mov").get_by_role("menuitem", name="Download").click()
-        self.assertEqual(download.value.suggested_filename.replace("_", " "), "Compost heap.mov")  # WebKit writes spaces as underscores
 
-    def test_an_mp4_and_a_mov_play_where_the_browser_has_the_codec_and_say_so_where_it_does_not(self) -> None:
+    def test_a_failed_video_says_so_with_download_on_the_frame_and_in_the_menu(self) -> None:
+        page = self.page(states={self.ids["odd:file"]: "failed"})
+        failed = self.frame(page, "odd")
+        expect(failed).to_have_attribute("data-video-state", "failed")
+        press = failed.get_by_role("button", name="Play Odd codec.mov")
+        if press.count():
+            press.click()  # the browser claims the container: the original is served as sent and does not play
+        expect(failed.get_by_text("This video can't be played here.")).to_be_visible()
+        expect(failed.get_by_role("link", name="Download")).to_have_attribute("href", f"/api/v1/files/{self.ids['odd:file']}")
+        with page.expect_download() as download:
+            self.menu(page, "odd").get_by_role("menuitem", name="Download").click()
+        self.assertEqual(download.value.suggested_filename.replace("_", " "), "Odd codec.mov")
+
+    def test_a_portrait_video_keeps_its_box_from_the_first_paint(self) -> None:
+        held: list = []
+        # The poster is held back, so the frame is measured before its picture is there and again after.
+        page = self.page(states={}, before=lambda page: page.route(
+            re.compile(r".*/api/v1/files/[0-9a-f-]{36}$"), lambda route: held.append(route) if route.request.method == "GET" else route.continue_()))
+        frame = self.frame(page, "portrait")
+        expect(frame).to_be_visible()
+        before = frame.bounding_box()
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        self.assertTrue(held, "the poster was asked for")
+        for route in held:
+            route.continue_()
+        expect(frame.locator("img.video-frame__poster")).to_be_visible()
+        page.wait_for_timeout(300)
+        after = frame.bounding_box()
+        self.assertGreater(before["height"], before["width"] * 1.3, f"a portrait video's frame is taller than wide before its picture is there: {before}")
+        self.assertAlmostEqual(before["height"], after["height"], delta=1)
+        self.assertAlmostEqual(before["width"], after["width"], delta=1)
+        self.shot(page, "video-portrait-1440")
+
+    def test_a_video_in_a_tasks_comment_is_the_same_frame_with_its_own_download(self) -> None:
+        page = self.page(states={})
+        page.goto(f"/projects/{self.ids['project']}/tasks?open=work:{self.ids['task']}")
+        frame = page.locator(".video-frame").first
+        expect(frame).to_be_visible()
+        self.assertEqual(frame.locator("button.video-frame__open").count(), 1)
+        save = frame.get_by_role("link", name="Download Task cut.webm")
+        expect(save).to_have_attribute("href", f"/api/v1/files/{self.ids['task:file']}")
+        expect(page.locator(".file-row--preview")).to_have_count(0)  # no row and no dark viewer for a video any more
+        if self.can_play(page, "video/webm"):
+            frame.get_by_role("button", name="Play Task cut.webm").click()
+            expect(frame.locator("video")).to_have_attribute("src", f"/api/v1/files/{self.ids['task:file']}/video")
+            expect(page.get_by_role("dialog")).to_have_count(0)  # it plays in place
+        with page.expect_download() as download:
+            save.click()
+        self.assertEqual(Path(download.value.path()).read_bytes(), WEBM)
+        self.shot(page, "video-task-comment-1440")
+
+    def test_the_ready_event_moves_the_frame_on_without_a_reload(self) -> None:
+        streams: list = []
+        page = self.page(states={self.ids["webm2:file"]: "preparing"}, streams=streams)
+        page.evaluate("window.__marker = 'same page'")
+        frame = self.frame(page, "webm2")
+        expect(frame).to_have_attribute("data-video-state", "preparing")
+        plays = self.can_play(page, "video/webm")
+        if plays:
+            frame.get_by_role("button", name="Play Second walk.webm").click()
+            video = frame.locator("video")
+            expect(video).to_have_attribute("src", f"/api/v1/files/{self.ids['webm2:file']}/video")
+            video.evaluate("v => v.pause()")  # a play in progress is never restarted by the swap
+        else:
+            expect(frame.get_by_text("Preparing the video…")).to_be_visible()
+        for _ in range(100):
+            if streams:
+                break
+            page.wait_for_timeout(100)
+        self.assertTrue(streams, "the page opened its live stream")
+        # The worker is done: the server's answer is now `ready`, and the stream says a video of this space is.
+        page.evaluate("id => { window.__states[id] = 'ready'; }", self.ids["webm2:file"])
+        streams[-1].send(json.dumps({"type": "event", "cursor": "c1", "id": str(uuid.uuid4()), "kind": "project.video_ready.v1", "workspaceId": "00000000-0000-0000-0000-000000000000",
+                                     "objectType": "project", "objectId": self.ids["project"], "createdAt": "2026-12-10T09:00:00.000Z"}))
+        expect(frame).to_have_attribute("data-video-state", "ready")
+        if plays:
+            expect(frame.locator("video")).to_have_attribute("src", f"/api/v1/files/{self.ids['webm2:file']}/video?copy")
+        else:
+            expect(frame.get_by_role("button", name="Play Second walk.webm")).to_be_visible()
+        self.assertEqual(page.evaluate("window.__marker"), "same page", "the page was not reloaded")
+
+    def test_an_mp4_and_a_mov_play_from_their_copy_wherever_the_browser_plays_webm(self) -> None:
+        """The server made the copy (C-96): the phone's MP4 and MOV play in a browser with no H.264, and where nothing was converted they say so with Download."""
         page = self.page()
         for key, name in (("mp4", "Greenhouse tour.mp4"), ("mov", "Compost heap.mov")):
             with self.subTest(file=name):
                 frame = self.frame(page, key)
-                frame.get_by_role("button", name=f"Play {name}").click()
-                if self.plays["mp4"]:
+                expect(frame).to_have_attribute("data-video-state", self.real[key] or "ready")
+                press = frame.get_by_role("button", name=f"Play {name}")
+                if self.real[key] == "ready" and self.plays["webm"]:
+                    press.click()
                     page.wait_for_function("(id) => { const v = document.querySelector(`#message-${id} video`); return v && (v.readyState >= 1 || v.error); }", arg=self.ids[key])
                     self.assertAlmostEqual(frame.locator("video").evaluate("v => v.duration"), 2.0, delta=0.3)
+                    self.assertEqual(frame.locator("video").evaluate("v => v.error"), None)
+                elif press.count():
+                    press.click()
+                    expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
                 else:
                     expect(frame.get_by_text("This video can't be played here.")).to_be_visible()
 

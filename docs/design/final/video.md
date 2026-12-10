@@ -9,7 +9,7 @@ playable (#1761), play inside Flux; the drawing adds no new surface: the frame i
 
 - **The frame** (a space's message, a direct message, an agent's chat; the same component in all three). It stands in the bubble where the file row stood, **360 px
   wide at most on a computer and the bubble's width on a phone**, radius `--r`, in the **video's own shape**: its poster's width over its height, held between
-  3:4 (a phone video held upright) and 2:1 (a panorama), the poster cropped to fill (`object-fit: cover`) where the shape is held; 16:9 when there is no poster.
+  3:4 (a phone video held upright) and 2:1 (a panorama), the poster cropped to fill (`object-fit: cover`) where the shape is held; the shape is the video's own (see below), else the poster's, else 16:9.
   The poster is the first frame the sender's browser drew. Over it, **one play glyph** (the voice note's icon, 22 px, in a 52 px round scrim `rgba(0, 0, 0, .55)`,
   white) in the centre, and the **duration** ("0:42", Geist Mono `--fs-xs`, white on the same scrim, radius `--r-sm`) at the bottom left. No file name, no size and no
   download button on it. A video without a poster (the sender's browser could not draw one) is the frame on `--sub` with the file name at the top left in `--t2`
@@ -26,14 +26,21 @@ playable (#1761), play inside Flux; the drawing adds no new surface: the frame i
 - **Download is in the message's ⋯ menu only**, the same on the computer's menu and the phone's sheet: after Copy link and Copy text, before Pin, **Download**
   (with the file's name when a message holds several videos). The frame has no download button and the browser's own download item is turned off. In an encrypted space a
   video is an ordinary file row with its Download (the server cannot read it).
-- **Preparing** (the server is making a copy every supported browser plays, #1761): the poster, dimmed, with one calm line on it, **"Preparing the video…"**, and
-  no play glyph, no button. It becomes the playable frame by itself when the copy is ready. **Failed**, or a browser that cannot play the source (the player errors):
-  the same frame with one line, **"This video can't be played here."** Download is in ⋯. A person who lost access sees "You no longer have access to this file." and
-  nothing else.
-- **Elsewhere**: a place that has no message menu (a task's comments, a decision's discussion, a Wiki page's file card) keeps the earlier **file row** for a video:
-  56 px, a 72 × 40 poster (56 × 32 under 480 px) with the play glyph in place of the page icon, the name with "Video · 0:42 · 14.2 MB", a download button, and pressing the
-  poster or the name opens the dark viewer (Close at the top left, the name in the middle, Download in the bottom bar, Esc closes and focus returns to the row; the stage
-  holds the player, `object-fit: contain` on black; "This browser can't play this video." with Download when it cannot).
+- **Preparing and failed** (the server makes the copy every supported browser plays, C-96 / #1761). The server serves the **original** while it prepares the copy and when
+  the conversion failed, so the frame decides by what the browser says it can play (`canPlayType` of the original's type): **where it can, the frame is the ordinary
+  playable frame** (Play works, from the original) whatever the state; **where it cannot and the video is preparing**, the poster, dimmed, with one calm line,
+  **"Preparing the video…"**, no play glyph, no button; **where it cannot and the conversion failed**, or the player errors, the same frame with one line,
+  **"This video can't be played here."** and **Download** (a pill at the bottom right, the file as sent). A video without a poster is never an empty box: the file's name at the
+  top and its duration (its size where the file has no duration) at the bottom left, on `--sub`. A person who lost access sees "You no longer have access to this file." and nothing else.
+- **The shape is known from the first paint.** The frame's aspect ratio is the video's own width over its height from the file's contract (`width`, `height`, read by the
+  worker's probe as a person sees the picture: a phone video turned by a flag is upright), within 3:4 and 2:1; before the server has read it, the poster's, else 16:9.
+  A portrait video does not jump when its poster arrives.
+- **It moves on by itself.** A frame drawn while the video was preparing asks the server where it is (`GET /api/v1/files/:id/video-state`) when it appears, when the
+  stream says a video of its place is done (`project.`, `dm.` or `assistant_run.video_ready.v1`; it names the place, not the file) and when the stream resyncs. "Preparing the
+  video…" becomes Play without a reload; a frame that is open on the original keeps playing it (a play is never restarted) and takes the copy at its next press or pause.
+- **The same frame in every place.** A task's comments, a decision's discussion, a Wiki page's file card and the thread's first message (the places that have no ⋯ menu)
+  draw the same frame, and it carries its own **Download** icon (a 32 px round scrim top left, 44 px on a phone, always shown; the full-screen button stays top right). Where the message has the ⋯
+  menu, Download is in it only. There is no 56 px video row and no separate dark viewer for a video any more.
 - **The limits line** ("Only you see these files until you send · 25 MB each, pictures 5 MB, videos 200 MB · 10 files / 100 MB per message", the operator's numbers; "pictures 5 MB" is said when the operator's file cap is above it, since a picture is written again whole by the server, #1549; atlas v0.2.2) is not under
   the composer the whole time files are attached ([#1424](https://github.com/ColdPhase/flux/issues/1424)): each row already
   says **"Ready to send"**, and the paperclip's tip "Attach files · only you see them until you send" (personas-33: "Ready, private"
