@@ -126,7 +126,7 @@ async function readShell({ request }: LoaderFunctionArgs): Promise<ShellData> {
     throw redirect(signInPath(`${url.pathname}${url.search}`));
   }
   keepTimeZone(me);
-  keepLanguage(me);
+  await keepLanguage(me);
   const all = read ?? await apiRead<EncryptedWorkspace[]>(WORKSPACES_PATH, { signal: request.signal });
   const [{ workspaces, lockedWorkspaces, projects: reachableSpaces }, dms, agents, spaceOrder] = await Promise.all([
     listAccessibleProjects(request.signal, all),

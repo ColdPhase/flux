@@ -41,13 +41,13 @@ export interface SessionStore {
   deleteOthers(userId: string, keepSessionId: string): Promise<number>;
 }
 
-/** A person's own time zone, their browser's (#1168, C-57). `@flux/db`'s `personTimeZones` implements it; `set` writes only a different zone. */
 /** A person's own interface language (#1586, C-95). `@flux/db`'s `personLanguages` implements it; `set` writes only a change. */
 export interface PersonLanguages {
   get(userId: string): Promise<{ language: InterfaceLanguage; auto: boolean }>;
   set(userId: string, language: InterfaceLanguage, auto: boolean): Promise<void>;
 }
 
+/** A person's own time zone, their browser's (#1168, C-57). `@flux/db`'s `personTimeZones` implements it; `set` writes only a different zone. */
 export interface PersonTimeZones {
   get(userId: string): Promise<string>;
   set(userId: string, timeZone: string): Promise<void>;

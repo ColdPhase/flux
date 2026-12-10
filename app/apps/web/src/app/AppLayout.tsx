@@ -994,7 +994,7 @@ function AppLayoutContent() {
       : { crumb: location.pathname === '/' ? workspace?.name ?? null : null, title: t('shell.header.home'), noDetails: true };
   // A place without its own Details (Inbox, the DM list) never keeps the generic panel open.
   if ('noDetails' in place && detailsOpen && detailsView === 'place') setDetailsOpen(false);
-  const placeCount = 'count' in place && place.count ? <span className="top__n">{place.count}<span className="ui-vh">{t('shell.header.needYou')}</span></span> : null;
+  const placeCount = 'count' in place && place.count ? <span className="top__n">{place.count}<span className="ui-vh">{t('shell.header.needYou', { count: place.count })}</span></span> : null;
 
   // The computer's header is one row (F-026 §4): the name, the place's views as underline tabs,
   // then what needs you, the people and agents, and More.
@@ -1117,7 +1117,7 @@ function AppLayoutContent() {
         <>{phoneBack('/projects')}
           <div className="phead__id"><div className="phead__title">
             <h1 title={activeDm.title}>{activeDm.title}</h1>
-            <p className="phead__sub">{activeDm.aiOff.length ? aiOffLine(activeDm.aiOff, me.user.id) : activeDm.kind === 'group' ? `Messages · ${activeDm.audience}` : 'Messages'}</p>
+            <p className="phead__sub">{activeDm.aiOff.length ? aiOffLine(activeDm.aiOff, me.user.id) : activeDm.kind === 'group' ? t('shell.header.messagesWith', { audience: activeDm.audience }) : t('shell.header.messages')}</p>
           </div></div></>
       ) : activeAgent ? (
         // An agent's chat is a normal conversation (F-026 §7 Agents and AI, drawn in phone-assistant, #1356): Back, its face and name,

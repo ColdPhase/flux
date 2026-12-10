@@ -227,7 +227,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
         <div className="side__rail-middle" ref={railMiddle}>
         <nav className="side__rail-places" aria-label={t('shell.nav.places')}>
           <Link to="/" className="side__ib" aria-label={t('shell.nav.home')} data-tip={t('shell.nav.home')} data-tip-side="end" aria-current={home ? 'page' : undefined}><Icon name="home" size={18} /></Link>
-          <Link to="/inbox" className="side__ib" aria-label={inboxUnread ? t('shell.nav.inboxNew', { count: inboxUnread }) : t('shell.nav.inbox')} data-tip="Inbox" data-tip-side="end" aria-current={inbox ? 'page' : undefined}>
+          <Link to="/inbox" className="side__ib" aria-label={inboxUnread ? t('shell.nav.inboxNew', { count: inboxUnread }) : t('shell.nav.inbox')} data-tip={t('shell.nav.inbox')} data-tip-side="end" aria-current={inbox ? 'page' : undefined}>
             <Icon name="inbox" size={18} />{inboxUnread ? <span className="side__count side__count--rail" aria-hidden="true">{inboxUnread}</span> : null}
           </Link>
           <Link to="/tasks" className="side__ib" aria-label={t('shell.nav.myTasks')} data-tip={t('shell.nav.myTasks')} data-tip-side="end" aria-current={myTasks ? 'page' : undefined}><Icon name="tasks" size={18} /></Link>
@@ -299,7 +299,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
           <Link to="/" className="side__item" aria-current={home ? 'page' : undefined} onClick={navigate}>
             <Icon name="home" className="side__ic" /><span className="side__label">{t('shell.nav.home')}</span>
           </Link>
-          <Link to="/inbox" className="side__item" aria-label={inboxUnread ? `Inbox, ${inboxUnread} new` : 'Inbox'} aria-current={inbox ? 'page' : undefined} onClick={navigate}>
+          <Link to="/inbox" className="side__item" aria-label={inboxUnread ? t('shell.nav.inboxNew', { count: inboxUnread }) : t('shell.nav.inbox')} aria-current={inbox ? 'page' : undefined} onClick={navigate}>
             <Icon name="inbox" className="side__ic" /><span className="side__label">{t('shell.nav.inbox')}</span>
             {inboxUnread ? <span className="side__count" aria-hidden="true">{inboxUnread}</span> : null}
           </Link>

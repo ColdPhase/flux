@@ -7,17 +7,22 @@ import { browserLanguage, setLanguage } from './locale';
 
 let saving: string | null = null;
 
-/** The language the account asks for, applied: the person's choice, or this browser's while they follow it, and saved when the account holds another. */
-export function keepLanguage(me: MeResponse) {
+/**
+ * The language the account asks for, applied: the person's choice, or this browser's while they follow it, and saved when the account holds
+ * another. It resolves once the language is in use (the shell's loader waits for it, so a new device whose account says Polish does not paint
+ * English first); a message file that cannot be fetched leaves the language as it was.
+ */
+export function keepLanguage(me: MeResponse): Promise<void> {
   const browser = browserLanguage();
   const wanted = me.user.languageAuto ? browser : me.user.language;
-  void setLanguage(wanted);
+  const applied = setLanguage(wanted).catch(() => undefined);
   const key = `${me.user.id} ${me.user.languageAuto} ${browser}`;
-  if ((!me.user.languageAuto || me.user.language === browser) || saving === key) return;
+  if ((!me.user.languageAuto || me.user.language === browser) || saving === key) return applied;
   saving = key;
   // Saving it changes nothing another read shows: kept reads stay.
   void request<null>(ME_LANGUAGE_PATH, { method: 'PUT', body: { language: 'auto', browser } satisfies SetLanguage, leavesReads: true })
     .catch(() => { if (saving === key) saving = null; });
+  return applied;
 }
 
 /** Settings › Account › Language: a shipped language, or 'auto' for this browser's. Switches the interface at once and saves it on the account. */

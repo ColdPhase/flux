@@ -3,7 +3,7 @@
   "pins.author": "{name}{mine, select, yes { (Ty)} other {}}",
   "pins.empty": "Nic tu jeszcze nie jest przypięte. Przypnij wiadomość z jej menu ⋯.",
   "pins.footer": "{place, select, project {Wszyscy w tej przestrzeni to widzą.} dm {Wszyscy w tej rozmowie to widzą.} other {Tylko Ty to widzisz.}} Najnowsze przypięcie jest pierwsze.",
-  "pins.former": "były członek zespołu",
+  "pins.former": "były członek",
   "pins.line": "Przypięte przez: {by}",
   "pins.list": "Przypięte wiadomości",
   "pins.loading": "Wczytywanie…",

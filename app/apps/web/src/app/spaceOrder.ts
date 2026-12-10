@@ -3,7 +3,7 @@ import { SPACE_ORDER_PATH, orderSpaces, type SetSpaceOrderCommand, type SpaceOrd
 import { request } from '../api/client';
 import { everyoneIn, useShellData, type ProjectSummary } from './data';
 import { useToast } from '../ui';
-import type { T } from '../i18n';
+import { useT, type T } from '../i18n';
 
 /**
  * The person's own order of their spaces (#1250). The server keeps it per person, so it is the same on every device and in every tab; the
@@ -45,6 +45,7 @@ export function useOrderedProjects(): ProjectSummary[] {
 export function useSpaceMoves(projects: readonly ProjectSummary[]) {
   const shell = useShellData();
   const toast = useToast();
+  const t = useT('shell');
   const [status, setStatus] = useState('');
   const now = useRef({ projects, shell });
   useEffect(() => { now.current = { projects, shell }; });
@@ -63,15 +64,15 @@ export function useSpaceMoves(projects: readonly ProjectSummary[]) {
     const order = ids.filter((one) => !list.some((project) => project.id === one && same(project)));
     setLocal({ owner: data.me.user.id, order });
     const name = list[from]!.name;
-    setStatus(`${name}, moved to position ${place + 1} of ${ids.length}`);
+    setStatus(t('shell.nav.moved', { name, position: place + 1, total: ids.length }));
     writing += 1;
     saveSpaceOrder(order).then(() => undefined, () => {
       // Not saved: the list is the server's again.
-      toast({ message: 'Couldn’t save the order. It is back as it was.', tone: 'danger' });
+      toast({ message: t('shell.nav.orderFailed'), tone: 'danger' });
       setLocal(null);
     }).finally(() => { writing -= 1; });
     return true;
-  }, [toast]);
+  }, [toast, t]);
 
   return { moveTo, status, fixed };
 }

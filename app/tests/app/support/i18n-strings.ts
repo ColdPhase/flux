@@ -6,7 +6,7 @@
 
 export interface Finding { line: number; text: string }
 
-const ATTRIBUTES = ['aria-label', 'aria-description', 'aria-roledescription', 'title', 'placeholder', 'alt', 'label', 'hint', 'helper', 'description', 'emptyText', 'ariaLabel'];
+const ATTRIBUTES = ['aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext', 'title', 'placeholder', 'alt', 'label', 'hint', 'helper', 'description', 'emptyText', 'ariaLabel', 'data-tip'];
 const PROPERTIES = ['label', 'title', 'hint', 'text', 'message', 'description', 'placeholder', 'tooltip', 'summary', 'heading', 'caption'];
 
 const words = (text: string) => /[\p{L}]{2,}/u.test(text);
@@ -23,7 +23,7 @@ export function hardCodedText(source: string): Finding[] {
   const clean = withoutComments(source).split('\n');
   const found: Finding[] = [];
   const add = (index: number, text: string) => {
-    if (!words(text)) return;
+    if (!words(text.replace(/\$\{[^}]*\}/g, ' '))) return; // the words of a template, not the names inside its values
     if (/i18n-skip/.test(lines[index] ?? '')) return;
     found.push({ line: index + 1, text: text.trim().slice(0, 60) });
   };
@@ -41,7 +41,7 @@ export function hardCodedText(source: string): Finding[] {
     add(lineOf(match.index + (text.length - text.trimStart().length)), text);
   }
   for (const attribute of ATTRIBUTES) {
-    for (const match of code.matchAll(new RegExp(`[\\s{]${attribute}=(?:"([^"]*)"|\\{\\s*'([^']*)'\\s*\\}|\\{\`([^\`$]*)\`\\})`, 'g'))) add(lineOf(match.index), match[1] ?? match[2] ?? match[3] ?? '');
+    for (const match of code.matchAll(new RegExp(`[\\s{]${attribute}=(?:"([^"]*)"|\\{\\s*'([^']*)'\\s*\\}|\\{\`([^\`]*)\`\\})`, 'g'))) add(lineOf(match.index), match[1] ?? match[2] ?? match[3] ?? '');
   }
   for (const property of PROPERTIES) {
     for (const match of code.matchAll(new RegExp(`[\\s{,]${property}: ?(?:'((?:[^'\\\\]|\\\\.)*)'|"([^"]*)"|\`([^\`]*)\`)`, 'g'))) {
@@ -52,6 +52,33 @@ export function hardCodedText(source: string): Finding[] {
   }
   // A sentence written as a string anywhere (a ternary's branch, an argument, a template): a capital, then more words ("Nothing is pinned yet.").
   for (const match of code.matchAll(/(['"`])([A-Z][a-z]+[.,!?:…]?(?: [\w’'.,…·–()?!-]+)+)\1/g)) add(lineOf(match.index), match[2]!);
+  // A template with words and a value in it ("Inbox, ${count} new"): the words are one message and the value is its argument.
+  for (const match of code.matchAll(/`([A-Z][a-z]+[^`\n]*\$\{[^`\n]*)`/g)) {
+    const shown = match[1]!.replace(/\$\{[^}]*\}/g, 'x');
+    if (/^[A-Z][a-z]+[.,!?:…]?(?: [\w’'.,…·–()?!-]+)+/.test(shown)) add(lineOf(match.index), shown);
+  }
+  // Words with a value joined on: 'Due ' + date. A single word may be a label, so only a capital then a space and a plus.
+  for (const match of code.matchAll(/(['"])([A-Z][^'"\n]*\s)\1\s*\+/g)) add(lineOf(match.index), match[2]!);
   // A single capitalised word as a label's value in a ternary or default (`compact ? 'New' : …`) is read as the property rule above.
   return [...new Map(found.map((item) => [`${item.line}:${item.text}`, item])).values()].sort((a, b) => a.line - b.line);
+}
+
+/**
+ * What a converted file may not do with its messages and its dates (#1586, C-95): join a message to other text (`t('a.b') + x`, `${t('a.b')} …`:
+ * the order of words is the language's, so a sentence is one message with arguments) and make its own `Intl` formatter or call
+ * `toLocaleDateString()` (the language in use is the person's choice, not the browser's: `i18n/format.ts`). A line that is right says `// i18n-skip: why`.
+ */
+export function misuse(source: string): Finding[] {
+  const lines = source.split('\n');
+  const code = withoutComments(source);
+  const found: Finding[] = [];
+  const look = (pattern: RegExp, rule: string) => {
+    for (const match of code.matchAll(pattern)) {
+      const line = code.slice(0, match.index).split('\n').length - 1;
+      if (!/i18n-skip/.test(lines[line] ?? '')) found.push({ line: line + 1, text: `${rule}: ${match[0].trim().slice(0, 40)}` });
+    }
+  };
+  look(/\bt\(\s*'[\w.]+'[^)\n]*\)\s*\+|\+\s*t\(\s*'[\w.]+'|\$\{\s*t\(/g, 'a message joined to other text (make it one message with arguments)');
+  look(/\bIntl\.(?:DateTimeFormat|NumberFormat|RelativeTimeFormat|ListFormat)\b|\.toLocale(?:Date|Time)?String\(/g, 'a date or number written outside i18n/format.ts');
+  return found.sort((a, b) => a.line - b.line);
 }
