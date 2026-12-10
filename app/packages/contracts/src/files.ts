@@ -27,6 +27,14 @@ export const filePath = (fileId: string) => `/api/v1/files/${fileId}`;
  * was not needed, it serves the original. `filePath` always downloads the original. A message's video says where it is in `videoState`.
  */
 export const fileVideoPath = (fileId: string) => `/api/v1/files/${fileId}/video`;
+/**
+ * C-96 (#1761): `GET fileVideoStatePath(id)` says where a video of a message is now (`videoState`, `width`, `height`), under the video's access. A frame that
+ * was drawn while the video was `preparing` reads it on the event that tells it the conversion is done: `<place>.video_ready.v1` (`project.`, `dm.` or
+ * `assistant_run.`, whose object is the space, the conversation or the run), which names no file; the frame asks for its own.
+ */
+export const fileVideoStatePath = (fileId: string) => `/api/v1/files/${fileId}/video-state`;
+export const VIDEO_READY_EVENT = /^(project|dm|assistant_run)\.video_ready\.v1$/;
+export type FileVideoState = Pick<FileDetail, 'videoState' | 'width' | 'height'>;
 export const filePosterPath = (projectId: string, fileId: string) => `/api/v1/projects/${projectId}/files/${fileId}/poster`;
 export const dmFilePosterPath = (dmId: string, fileId: string) => `/api/v1/dms/${dmId}/files/${fileId}/poster`;
 /**
@@ -112,6 +120,12 @@ export interface FileDetail {
    * encrypted space's video.
    */
   videoState?: VideoState;
+  /**
+   * C-96 (#1761): the video's picture in pixels as a person sees it (a phone's turned video upright), read by the server's probe. A message reserves its
+   * frame's shape from them in the first paint. Absent until the server has read the video, and for every other file.
+   */
+  width?: number;
+  height?: number;
 }
 
 /** Where the server's conversion of a sent video is (C-96). */

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { schema } from '@flux/db';
-import { dmFilePosterPath, dmFilesPath, FILE_LIMITS, fileVideoPath, type Dm, type DmMessage, type StagedFile } from '@flux/contracts';
+import { dmFilePosterPath, dmFilesPath, FILE_LIMITS, fileVideoPath, fileVideoStatePath, type Dm, type DmMessage, type StagedFile } from '@flux/contracts';
 import { db, pool } from './support/db.js';
 import { addMember, expectStatus, person, removeMember, workspace, type Person } from './support/people.js';
 import { png } from './support/pictures.js';
@@ -121,6 +121,8 @@ test('a video plays by range in a direct message, with its poster, for the conve
   assert.equal(played.headers.get('content-type'), 'video/mp4');
   assert.equal((await get(f.ben, `/api/v1/files/${sent.files![0]!.poster}`)).status, 200);
   assert.equal((await get(f.cyra, fileVideoPath(video.body.id))).status, 404);
+  assert.equal((await get(f.ben, fileVideoStatePath(video.body.id))).status, 200, 'the conversation\'s people read where the video is');
+  assert.equal((await get(f.cyra, fileVideoStatePath(video.body.id))).status, 404, 'an outsider is told the file is not there');
   assert.equal((await get(f.cyra, `/api/v1/files/${sent.files![0]!.poster}`)).status, 404);
 });
 

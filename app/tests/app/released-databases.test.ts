@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { createDatabase, FLUX_SCHEMA_VERSION, legacyChecklistItemId, readAppliedMigrationVersions, readMigrationManifest, videoRows } from '@flux/db';
+import { startVideoConversion } from '../../apps/worker/src/video/index.js';
+import type { VideoSandbox } from '../../apps/worker/src/video/sandbox.js';
 import { assistantCallFingerprint } from '../../apps/server/src/agent-connection/assistant-changes.js';
 import { connectionString } from './support/db.js';
 
@@ -186,6 +190,43 @@ describe('a released database\'s videos are converted once (C-96, #1761, migrati
         assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_files WHERE video_state IS NOT NULL AND (video_container IS NULL OR workspace_sealed(workspace_id))`)).rows[0].n, 0,
           'no other file and no encrypted space\'s file is touched');
         console.log(`v0.2.1 after 0127: ${videos.length} video(s) preparing and queued`);
+        // The worker reads each video's picture (migration 0128) and, when it is done, tells the pages that show it: one `<place>.video_ready.v1` for each, to the
+        // people who may read the place. The sandbox is the test's own (a portrait 360 x 640 VP9 copy); the stored objects are sparse files of their recorded sizes.
+        const left = (await pool.query(`SELECT id::text, size FROM project_files WHERE video_state = 'preparing'`)).rows as { id: string; size: number }[];
+        assert.ok(left.length >= 1, 'the dump holds a video for the worker');
+        const files = await mkdtemp(join(tmpdir(), 'flux-video-ready-'));
+        const sandbox: VideoSandbox = {
+          unavailable: null,
+          // What was sent needs a copy (HEVC); the copy it is checked as (in the worker's own directory) is VP9.
+          probe: async (path) => ({ ok: true, probe: { durationSeconds: 2, video: { codec: path.includes('video-work') ? 'vp9' : 'hevc', width: 360, height: 640 }, audio: ['aac'] } }),
+          convert: async (_input, fd) => { writeSync(fd, Buffer.alloc(2048, 7)); return { ok: true }; },
+        };
+        try {
+          for (const file of left) {
+            await mkdir(join(files, 'attachments', 'objects', file.id.slice(0, 2)), { recursive: true });
+            const object = await open(join(files, 'attachments', 'objects', file.id.slice(0, 2), file.id), 'w');
+            await object.truncate(file.size); await object.close();
+          }
+          const worker = await startVideoConversion({ db, connectionString: url, env: { FLUX_FILES_DIR: files }, sandbox, log: () => undefined });
+          try {
+            for (let waited = 0; waited < 60; waited++) {
+              if ((await pool.query(`SELECT count(*)::int AS n FROM project_files WHERE video_state = 'preparing'`)).rows[0].n === 0) break;
+              await new Promise((resolve) => setTimeout(resolve, 500));
+            }
+          } finally { await worker.stop(); }
+          const done = (await pool.query(`SELECT video_state, video_width, video_height, video_copy IS NOT NULL AS copy FROM project_files WHERE id = ANY($1::uuid[])`, [left.map((file) => file.id)])).rows;
+          assert.equal(done.length, left.length);
+          assert.ok(done.every((row) => row.video_state === 'ready' && row.video_width === 360 && row.video_height === 640 && row.copy), JSON.stringify(done));
+          const events = (await pool.query(`SELECT e.kind, e.data->>'fileId' AS file, (SELECT count(*)::int FROM event_audience a WHERE a.event_id = e.id) AS audience
+            FROM events e WHERE e.kind LIKE '%.video_ready.v1'`)).rows as { kind: string; file: string; audience: number }[];
+          assert.deepEqual(events.map((event) => event.file).sort(), left.map((file) => file.id).sort(), 'one event for each video that was done');
+          assert.ok(events.every((event) => /^(project|dm|assistant_run)\.video_ready\.v1$/.test(event.kind) && event.audience >= 1), JSON.stringify(events));
+          console.log(`v0.2.1 worker: ${left.length} video(s) read (360 x 640) and announced as ${[...new Set(events.map((event) => event.kind))].join(', ')}`);
+        } finally { await rm(files, { recursive: true, force: true }); }
+        // Back to what the migration left, for the claim below: preparing, queued as of their sending, with the picture's size kept.
+        await pool.query(`UPDATE project_files SET video_state = 'preparing', video_copy = NULL, video_copy_size = NULL, video_copy_sha256 = NULL WHERE id = ANY($1::uuid[])`, [left.map((file) => file.id)]);
+        await pool.query(`INSERT INTO video_jobs (file_id, queued_at) SELECT id, published_at FROM project_files WHERE id = ANY($1::uuid[]) ON CONFLICT DO NOTHING`, [left.map((file) => file.id)]);
+
         const rows = videoRows(db);
         const job = await rows.claim(60_000, 3);
         assert.equal(job?.fileId, videos[0]!.id, 'the most recently sent video first');
@@ -200,6 +241,7 @@ describe('a released database\'s videos are converted once (C-96, #1761, migrati
         await pool.query('DELETE FROM project_files WHERE id = $1', [job!.fileId]);
         const garbage = (await pool.query('SELECT id::text FROM file_garbage WHERE id = ANY($1::uuid[]) ORDER BY id', [[copy.id, late.id]])).rows.map((row) => row.id as string);
         assert.deepEqual(garbage, [copy.id, late.id].sort(), 'the copy leaves with its video');
+
       } finally { await pool.end(); }
     });
   });

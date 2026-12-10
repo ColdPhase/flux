@@ -345,4 +345,13 @@ a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 
 .video-frame[data-video-state="preparing"] .video-frame__poster, .video-frame[data-video-state="failed"] .video-frame__poster { filter: brightness(.55); }
 .video-frame__note { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font-size: var(--fs-sm); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .video-frame:not(:has(.video-frame__poster)) .video-frame__note { top: 50%; bottom: auto; transform: translateY(-50%); color: var(--t2); text-align: center; text-shadow: none; }
+.video-frame__save { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; z-index: 1; }
+@media (pointer: coarse) { .video-frame__save { width: 44px; height: 44px; top: 4px; left: 4px; } }
+@media (hover: hover) { .video-frame__save:hover { background: rgba(0, 0, 0, .72); } }
+.video-frame__save:focus-visible, .video-frame__get:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.video-frame__get { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--r-sm); background: rgba(0, 0, 0, .55); color: #fff; font-size: var(--fs-sm); text-decoration: none; }
+@media (pointer: coarse) { .video-frame__get { min-height: 44px; } }
+@media (hover: hover) { .video-frame__get:hover { background: rgba(0, 0, 0, .72); } }
+.video-frame:has(.video-frame__get) .video-frame__note { bottom: 52px; }
+.video-frame:not(:has(.video-frame__poster)):has(.video-frame__get) .video-frame__note { bottom: auto; }
 .video-frame__lost { margin: 0; color: var(--t2); font-size: var(--fs-sm); }

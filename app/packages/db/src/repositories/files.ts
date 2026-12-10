@@ -212,10 +212,11 @@ const MESSAGE_ID_BATCH = 10_000;
 export const sentVideo = <T extends { video?: unknown }>(file: T): T & { videoState?: 'preparing' } => file.video ? { ...file, videoState: 'preparing' as const } : file;
 
 /** What the bytes said at upload (#469, and a video's container, C-61); a key only where there is a value, so every earlier file's JSON is unchanged. */
-export function fileDetail(row: Pick<typeof f.$inferSelect, 'pageCount' | 'rowCount' | 'durationMs' | 'videoContainer' | 'noText' | 'videoState'>): FileDetail {
+export function fileDetail(row: Pick<typeof f.$inferSelect, 'pageCount' | 'rowCount' | 'durationMs' | 'videoContainer' | 'noText' | 'videoState' | 'videoWidth' | 'videoHeight'>): FileDetail {
   return { ...(row.pageCount !== null ? { pages: row.pageCount } : {}), ...(row.rowCount !== null ? { rows: row.rowCount } : {}),
     ...(row.durationMs !== null ? { durationMs: row.durationMs } : {}), ...(row.videoContainer !== null ? { video: row.videoContainer } : {}),
-    ...(row.noText ? { noText: true as const } : {}), ...(row.videoState !== null ? { videoState: row.videoState } : {}) };
+    ...(row.noText ? { noText: true as const } : {}), ...(row.videoState !== null ? { videoState: row.videoState } : {}),
+    ...(row.videoWidth !== null && row.videoHeight !== null ? { width: row.videoWidth, height: row.videoHeight } : {}) };
 }
 
 /**

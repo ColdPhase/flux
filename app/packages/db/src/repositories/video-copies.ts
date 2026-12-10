@@ -60,6 +60,28 @@ export function videoRows(db: Database) {
       });
     },
 
+    /** The video's picture as a person sees it, from the probe (migration 0128): set while it is still `preparing`, so its frame has its shape from the start. */
+    async measured(fileId: string, width: number, height: number): Promise<void> {
+      await db.execute(sql`UPDATE project_files SET video_width = ${width}, video_height = ${height}
+        WHERE id = ${fileId}::uuid AND video_state IS NOT NULL AND ${width} BETWEEN 1 AND 65536 AND ${height} BETWEEN 1 AND 65536`);
+    },
+
+    /**
+     * Where a video of a message sits, as the object of the stream event that says its conversion is done: its space (a space's message, a task's comment,
+     * a decision's discussion, a Wiki page's file), its direct message, or the run of its owner's agent chat; null when the event has no place (a file whose
+     * chat run is gone). The actor is its uploader.
+     */
+    async place(fileId: string): Promise<{ workspaceId: string; kind: 'project' | 'dm' | 'assistant_run'; objectId: string; actor: { kind: 'human' | 'agent'; id: string } } | null> {
+      const row = (await db.execute(sql`SELECT workspace_id::text AS workspace_id, project_id::text AS project_id, dm_id::text AS dm_id, agent_id::text AS agent_id, run_id::text AS run_id,
+          uploader_id, uploader_agent_id::text AS uploader_agent_id FROM project_files WHERE id = ${fileId}::uuid`)).rows[0] as
+        { workspace_id: string; project_id: string | null; dm_id: string | null; agent_id: string | null; run_id: string | null; uploader_id: string | null; uploader_agent_id: string | null } | undefined;
+      if (!row) return null;
+      const actor = row.uploader_agent_id ? { kind: 'agent' as const, id: row.uploader_agent_id } : { kind: 'human' as const, id: row.uploader_id ?? row.workspace_id };
+      if (row.dm_id) return { workspaceId: row.workspace_id, kind: 'dm', objectId: row.dm_id, actor };
+      if (row.agent_id) return row.run_id ? { workspaceId: row.workspace_id, kind: 'assistant_run', objectId: row.run_id, actor } : null;
+      return row.project_id ? { workspaceId: row.workspace_id, kind: 'project', objectId: row.project_id, actor } : null;
+    },
+
     /** When the next leased job's lease is over (the worker wakes then), or null when no job is leased. */
     async nextLeaseEnd(leaseMs: number): Promise<Date | null> {
       const row = (await db.execute(sql`SELECT min(claimed_at) + make_interval(secs => ${leaseMs / 1000}) AS at FROM video_jobs WHERE claimed_at IS NOT NULL`))

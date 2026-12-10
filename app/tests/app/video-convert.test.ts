@@ -56,6 +56,23 @@ describe('a sent video is converted into VP9 and Opus in WebM in its sandbox (C-
     });
   }
 
+  test('the probe says the picture as a person sees it: a phone video that is only turned by a flag is upright (#1761)', async () => {
+    const flat = await sample('flat.mp4', ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac'], 1);
+    const upright = join(dir, 'turned.mp4');
+    // The same bytes with a display matrix of a quarter turn: stored 640 x 360, shown 360 x 640.
+    await run('ffmpeg', ['-v', 'error', '-display_rotation:v', '90', '-i', flat, '-c', 'copy', upright]);
+    const plain = await sandbox.probe(flat);
+    const turned = await sandbox.probe(upright);
+    assert.ok(plain.ok && turned.ok);
+    assert.deepEqual([plain.probe.video?.width, plain.probe.video?.height], [640, 360]);
+    assert.deepEqual([turned.probe.video?.width, turned.probe.video?.height], [360, 640]);
+    const { result, out } = await convert(upright);
+    assert.deepEqual(result, { ok: true });
+    const copy = await sandbox.probe(out);
+    assert.ok(copy.ok);
+    assert.deepEqual([copy.probe.video?.width, copy.probe.video?.height], [360, 640], 'the copy is made upright, so it reads the same');
+  });
+
   test('a VP9 and Opus WebM already plays everywhere: no copy', async () => {
     const input = await sample('vp9.webm', ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus'], 1);
     const probed = await sandbox.probe(input);
