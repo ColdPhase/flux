@@ -26,7 +26,7 @@ export function DiscussedTask({ task, row }: { task: { workId: string; title: st
   const { me } = useShellData();
   const item = row?.kind === 'work' && row.id === task.workId ? row : null;
   // The root carries the immutable number, so the chip does not grow when the reference row arrives (#367).
-  return <ObjectChip icon="tasks" number={item?.number ?? task.number} state={item ? workPieces(item, me.user.id) : [{ text: t('task.chip.task') }]} title={item?.title ?? task.title} label={(item?.number ?? task.number) ? t('task.chip.discussionOf', { number: item?.number ?? task.number }) : t('task.chip.discussion')}
+  return <ObjectChip icon="tasks" number={item?.number ?? task.number} state={item ? workPieces(item, me.user.id) : [{ text: t('task.chip.task') }]} title={item?.title ?? task.title} label={(item?.number ?? task.number) ? t('task.chip.discussionOf', { number: (item?.number ?? task.number)! }) : t('task.chip.discussion')}
     objectKind="work" objectId={task.workId} nativeRef={`work:${task.workId}`} onOpen={() => openDetails({ kind: 'work', id: task.workId })} />;
 }
 

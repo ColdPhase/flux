@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react
 import { createPortal } from 'react-dom';
 import { WORK_LIMITS } from '@flux/contracts';
 import { Button, MEDIA, useMediaQuery } from '../ui';
+import { useT } from '../i18n';
 import { MarkdownDocument } from '../docs/MarkdownDocument';
 import { glue, useReferenceChips, type NamedPerson } from '../app/MessageText';
 import { GrowingTextarea } from '../ui/GrowingTextarea';

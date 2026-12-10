@@ -742,7 +742,6 @@ function UndoCreation({ item, userId, reload, isCurrent }: { item: OwnWork; user
 
 /** Where the task came from, as one value: its sources, or the plan revision that made it. */
 function CameFrom({ item, links, project, empty }: { item: OwnWork; links: ObjectLink[]; project: Project; empty: string }) {
-  const t = useT('task');
   const has = links.some((link) => link.from.id === item.id && link.role === 'source');
   return (
     <>
