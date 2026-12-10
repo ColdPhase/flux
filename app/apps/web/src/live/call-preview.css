@@ -21,9 +21,11 @@
 /* The microphone's select is the button that opens Audio settings: it looks like the other selects and shows the chosen device's name. */
 .lv-prev__mic { cursor: pointer; }
 .lv-prev__mic[aria-expanded="true"] .ui-select__chev { transform: rotate(180deg); }
-/* The background's row: its icon where the device buttons are, and "Background:" before the choice (spoken by the select's name instead). */
+/* The background's row: its icon where the device buttons are, and the word for "Background:" before the choice (the select's name speaks it instead).
+   The word is the language's: CallPreview puts it in --lv-bg-prefix as a quoted string. */
 .lv-prev__icon { display: inline-grid; place-items: center; width: var(--ctl); height: var(--ctl); flex: none; color: var(--t3); }
-.lv-prev__bg .ui-select__value::before { content: "Background: "; content: "Background: " / ""; color: var(--t3); }
+.lv-prev__bg .ui-select__value::before { content: var(--lv-bg-prefix); color: var(--t3); }
+@supports (content: "a" / "b") { .lv-prev__bg .ui-select__value::before { content: var(--lv-bg-prefix) / ""; } }
 .lv-prev__plain { flex: 1; min-width: 0; font-size: var(--fs-md); color: var(--t3); }
 .lv-prev__meter { padding-left: calc(var(--ctl) + var(--s-2)); }
 .lv-prev__acts { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); }

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { Say } from '../../apps/web/src/live/say.js';
 import { test } from 'node:test';
 import {
   BACKGROUNDS, CAMERA_KEY, DEFAULT_CAMERA, SLOW_FRAME_MS, backgroundWord, median, missingCameraNote, normalizeCamera, readCamera, simdSupported, slowPercentile, tooSlow, writeCamera,
   type CameraStorage,
 } from '../../apps/web/src/live/camera-prefs.js';
+
+// The notes are messages (key and arguments); their English is the catalogue's.
+const english = JSON.parse(readFileSync('apps/web/src/locales/en/call.json', 'utf8')) as Record<string, string>;
+const words = (what: Say) => english[what.key]!.replace(/\{(\w+)\}/g, (_match, name: string) => String(what.values?.[name]));
 import { OFF, START_KEY, normalizeStart, readStart, startsOn, writeStart, type StartStorage } from '../../apps/web/src/live/start-state.js';
 
 function store(initial?: string): (CameraStorage & StartStorage) & { value: string | null; key: string | null } {
@@ -45,8 +51,8 @@ test('the four backgrounds are None, Blur and two pictures, in the order they ar
 });
 
 test('a camera that went missing is named once, calmly', () => {
-  assert.equal(missingCameraNote('USB camera'), '“USB camera” was disconnected. Flux uses the default camera.');
-  assert.equal(missingCameraNote(null), 'That camera was disconnected. Flux uses the default camera.');
+  assert.equal(words(missingCameraNote('USB camera')), '“USB camera” was disconnected. Flux uses the default camera.');
+  assert.equal(words(missingCameraNote(null)), 'That camera was disconnected. Flux uses the default camera.');
 });
 
 test('a device is too slow for a background when its 95th percentile frame takes more than 66 ms', () => {
