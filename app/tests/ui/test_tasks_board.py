@@ -1016,7 +1016,8 @@ class TasksBoardJourney(unittest.TestCase):
         expect(card.locator(".msg-count")).to_contain_text("1 message in the discussion", timeout=10000)
         reply = self.api(ada, "POST", f"/api/v1/conversations/{first['conversationId']}/messages", {"body": "Again: 40 g", "clientMessageId": str(uuid.uuid4())}, status=201)
         expect(card.locator(".msg-count")).to_contain_text("2 messages in the discussion", timeout=10000)
-        self.api(ada, "DELETE", f"/api/v1/conversations/{first['conversationId']}/messages/{reply['id']}", None, status=200)
+        removed = ada.request.delete(f"{ORIGIN}/api/v1/conversations/{first['conversationId']}/messages/{reply['id']}", headers={"origin": ORIGIN})
+        self.assertEqual(removed.status, 200, removed.text())
         expect(card.locator(".msg-count")).to_contain_text("1 message in the discussion", timeout=10000)
 
 
