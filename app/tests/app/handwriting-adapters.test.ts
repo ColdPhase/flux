@@ -14,7 +14,8 @@ import { png } from './support/pictures.js';
 const MOCK = process.env.FLUX_PROVIDER_MOCK_URL ?? 'http://providermock:8095';
 const KEY = `sk-ant-api03-${'h'.repeat(40)}`;
 const compute = providerPersonalCompute({ enabled: true, resolveKey: async () => KEY, policy: parsePrivateTargets(new URL(MOCK).hostname), timeoutMs: 5_000,
-  baseUrls: { anthropic: `${MOCK}/anthropic`, openai: `${MOCK}/openai/v1`, openrouter: `${MOCK}/openai/v1`, gemini: `${MOCK}/gemini/v1beta/openai` } });
+  // Gemini's compatible Chat Completions endpoint is a Chat Completions server like any other: the mock serves that wire at its /openai/v1.
+  baseUrls: { anthropic: `${MOCK}/anthropic`, openai: `${MOCK}/openai/v1`, openrouter: `${MOCK}/openai/v1`, gemini: `${MOCK}/openai/v1` } });
 const control = async (path: string, body?: unknown) => {
   const response = await fetch(`${MOCK}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return response.json() as Promise<{ requests?: { path: string; key: string | null; body: Record<string, unknown> }[] }>;
@@ -38,7 +39,7 @@ function connection(provider: PersonalConnection['provider'], model: string, dai
 describe('a picture sent to the owner’s key through the real adapters (C-91, #1580)', () => {
   beforeEach(async () => { await control('/__reset', {}); });
 
-  for (const [wire, provider, model] of [['anthropic', 'anthropic', 'claude-sonnet-5'], ['openai', 'openai', 'gpt-6.1-sol'], ['gemini', 'gemini', 'gemini-3.8-flash']] as const) {
+  for (const [wire, provider, model] of [['anthropic', 'anthropic', 'claude-sonnet-5'], ['openai', 'openai', 'gpt-6.1-sol'], ['openai', 'gemini', 'gemini-3.8-flash']] as const) {
     test(`${provider}: one request, one picture in the wire format, Flux's words and no tool; held for the bound and charged what was reported`, async () => {
       const key = connection(provider, model);
       await control('/__script', { wire, mode: 'success', text: 'Order more sensors\nfor the north beds', usage: { input: 1_800, output: 40 } });

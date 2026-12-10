@@ -203,6 +203,8 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   sketch_links: { created_by_user_id: 'a user id' },
   project_files: { uploader_id: 'a user id', state: 'an enum', video_container: 'an enum (mp4, webm or mov): recorded only for a plain space, like the numbers read from the bytes',
     ocr_state: 'an enum (text or none, C-70): set only by the worker, which never reads a file of an encrypted space',
+    handwriting_state: 'an enum (text or none, C-91): set only by the worker, which never sends a file of an encrypted space to a model',
+    handwriting_model: 'the name of the model that wrote a picture\'s text down (C-91): set with handwriting_state, never for an encrypted space',
     ocr_languages: 'language codes (C-84) OCR read the file with: set only by the worker, which never reads a file of an encrypted space' },
   doc_live_presence: { actor_id: 'a principal id', session_id: 'a session id', cursor: 'Yjs relative positions in a 5–30 s lease, no text' },
   doc_live_replicas: { owner_kind: 'an enum', actor_id: 'a principal id' },

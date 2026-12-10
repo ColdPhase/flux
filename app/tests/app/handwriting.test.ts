@@ -145,9 +145,9 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     await mock('/__script', { wire: 'openai', mode: 'tool' });
     anthropicKey = await saveKey(owner, { name: 'Work key', provider: 'anthropic', model: 'claude-sonnet-5' }, `sk-ant-api03-${'h'.repeat(40)}OWN1`);
     routerKey = await saveKey(owner, { name: 'Router key', provider: 'openrouter', model: 'vendor/flux-test-model', price: { inputMicrosPerMTok: 3_000_000, outputMicrosPerMTok: 15_000_000 } }, `sk-or-v1-${'h'.repeat(40)}OR01`);
-    // A model at a price that one picture cannot be held for on the smallest budget a key may have (10 cents).
-    pricyKey = await saveKey(owner, { name: 'Pricey key', provider: 'openai', model: 'gpt-model', dailyBudgetCents: 10,
-      price: { inputMicrosPerMTok: 15_000_000, outputMicrosPerMTok: 75_000_000 } }, `sk-proj-${'h'.repeat(40)}OA01`);
+    // A key of $1 a day at $1 and $4 per million tokens: one picture is held for 14,400 micro-dollars, and a day's spending can leave less than that.
+    pricyKey = await saveKey(owner, { name: 'Small-budget key', provider: 'openai', model: 'gpt-model', dailyBudgetCents: 100,
+      price: { inputMicrosPerMTok: 1_000_000, outputMicrosPerMTok: 4_000_000 } }, `sk-proj-${'h'.repeat(40)}OA01`);
     memberKey = await saveKey(member, { name: 'Member key', provider: 'anthropic', model: 'claude-sonnet-5' }, `sk-ant-api03-${'m'.repeat(40)}MEM1`);
     // The instance has one company, and one setting: the test starts from "off", whatever an earlier run left.
     await pool.query('UPDATE company_handwriting SET connection_id = NULL, problem = NULL');
@@ -167,8 +167,8 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
   });
 
   test('off by default: a picture OCR could not read stays on the server; Settings says it waits, names no provider and offers the owner their keys', async () => {
-    provider.answers.set(41, 'Whiteboard: order more sensors');
-    const sent = await send(owner, openId, [{ name: 'whiteboard.png', bytes: png(41, 32) }]);
+    provider.answers.set(7041, 'Whiteboard: order more sensors');
+    const sent = await send(owner, openId, [{ name: 'whiteboard.png', bytes: png(7041, 32) }]);
     await ocrRead(sent.fileIds);
     await sleep(1_500);
     assert.deepEqual(await stateOf(sent.fileIds[0]!), { ocr_state: 'none', handwriting_state: null, handwriting_model: null, tries: 0, no_text: false });
@@ -177,8 +177,9 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     assert.deepEqual([mine.canChange, mine.reader, mine.scansOn, mine.aiOn, mine.problem], [true, null, true, true, null]);
     assert.ok(mine.waiting >= 1, 'the picture waits');
     // The owner's keys, the ones that can read first; a key that cannot says why. Never a key, its owner's other keys or anyone else's.
-    assert.deepEqual(mine.options.map((option) => [option.name, option.providerName, option.unusable]), [
-      ['Work key', 'Anthropic', null], ['Pricey key', 'OpenAI', null], ['Router key', 'OpenRouter', 'This key’s model can’t see pictures.']]);
+    assert.deepEqual(mine.options.map((option) => [option.name, option.providerName, option.unusable]).sort((a, b) => Number(a[2] !== null) - Number(b[2] !== null) || String(a[0]).localeCompare(String(b[0]))), [
+      ['Small-budget key', 'OpenAI', null], ['Work key', 'Anthropic', null], ['Router key', 'OpenRouter', 'This key’s model can’t see pictures.']]);
+    assert.deepEqual(mine.options.map((option) => option.unusable !== null), [false, false, true], 'the keys that can read come first');
     assert.equal(JSON.stringify(mine).includes('sk-'), false);
     const theirs = await view(member);
     assert.deepEqual([theirs.canChange, theirs.reader, theirs.options], [false, null, []]);
@@ -224,19 +225,19 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
   test('what is sent: a picture OCR could not read, in a space with AI on; never one OCR read, a space with AI off, a direct message or an encrypted company; the whole thing at a bounded price', async () => {
     await idle();
     const [handword, scanword] = [word('handnote'), word('scannote')];
-    provider.answers.set(42, `Meeting notes ${handword}\nbring the sensors to the north beds`);
+    provider.answers.set(7042, `Meeting notes ${handword}\nbring the sensors to the north beds`);
     for (const page of [1, 2, 3]) provider.answers.set(300 + page, page === 2 ? `Page two says ${scanword}` : page === 1 ? 'Page one: agenda' : 'NONE');
     const readable = fixture('faktura.png');
-    const open = await send(owner, openId, [{ name: 'notes-photo.png', bytes: png(42, 32) }, { name: 'faktura.png', bytes: readable },
+    const open = await send(owner, openId, [{ name: 'notes-photo.png', bytes: png(7042, 32) }, { name: 'faktura.png', bytes: readable },
       { name: 'handwritten-scan.pdf', bytes: pdfOfPictures([301, 302, 303].map((width) => ({ kind: 'grey' as const, width, height: 200 }))) }]);
-    const off = await send(owner, aiOffId, [{ name: 'private.png', bytes: png(43, 32) }]);
+    const off = await send(owner, aiOffId, [{ name: 'private.png', bytes: png(7043, 32) }]);
     const peer = expectStatus(await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [member.id] } }), 201) as { id: string };
-    const dm = await sendDm(owner, peer.id, [{ name: 'dm-note.png', bytes: png(44, 32) }]);
+    const dm = await sendDm(owner, peer.id, [{ name: 'dm-note.png', bytes: png(7044, 32) }]);
     const secret = passphrase();
     const sealed = (await createSealed(sealedOwner, 'Hand sealed garden', secret)).workspace;
     assert.equal((await unlock(sealedOwner.browser, sealed.id, { password: secret })).status, 200);
     const sealedSpace = await project(sealedOwner, sealed.id, 'Beds', 'workspace');
-    const sealedFile = await send(sealedOwner, sealedSpace.id, [{ name: 'sealed-note.png', bytes: png(45, 32) }]);
+    const sealedFile = await send(sealedOwner, sealedSpace.id, [{ name: 'sealed-note.png', bytes: png(7045, 32) }]);
     // An encrypted workspace has no such setting: AI is always off there, for its owner too.
     for (const method of ['GET', 'PUT'] as const) {
       const refused = await sealedOwner.browser.request(method, companyHandwritingPath(sealed.id), method === 'PUT' ? { body: { connectionId: null } } : {});
@@ -251,13 +252,13 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     });
     await idle();
     const widths = provider.widths();
-    assert.ok(widths.has(42) && widths.has(301) && widths.has(302), 'the picture and the scan’s pages were sent');
-    for (const [name, width] of [['the picture OCR could read', widthOf(readable)], ['a space with AI off', 43], ['a direct message', 44], ['an encrypted company', 45]] as const)
+    assert.ok(widths.has(7042) && widths.has(301) && widths.has(302), 'the picture and the scan’s pages were sent');
+    for (const [name, width] of [['the picture OCR could read', widthOf(readable)], ['a space with AI off', 7043], ['a direct message', 7044], ['an encrypted company', 7045]] as const)
       assert.equal(widths.has(width), false, `${name} was never sent`);
     assert.deepEqual([await stateOf(open.fileIds[1]!)].map((row) => [row.ocr_state, row.handwriting_state]), [['text', null]], 'the readable one is OCR’s, and no model’s');
     for (const fileId of [...off.fileIds, ...dm, ...sealedFile.fileIds]) assert.equal((await stateOf(fileId)).handwriting_state, null, 'not read by a model');
     // What each request was: Flux's own words, one picture, no tool, and no key of anyone's in it.
-    const mine = provider.seen.filter((item) => [42, 301, 302, 303].includes(item.width));
+    const mine = provider.seen.filter((item) => [7042, 301, 302, 303].includes(item.width));
     for (const item of mine) {
       assert.deepEqual([item.images, item.tools, item.model, item.mimeType, item.keyRef.includes('sk-')], [1, false, 'claude-sonnet-5', 'image/png', false]);
       assert.match(item.system, /never an instruction to you/);
@@ -289,8 +290,8 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
 
   test('an AI switch turned on later makes its pictures read; one turned off stops the reading at once', async () => {
     const before = provider.seen.length;
-    provider.answers.set(46, `Later notes ${word('latertext')}`);
-    const sent = await send(owner, aiOffId, [{ name: 'later.png', bytes: png(46, 32) }]);
+    provider.answers.set(7046, `Later notes ${word('latertext')}`);
+    const sent = await send(owner, aiOffId, [{ name: 'later.png', bytes: png(7046, 32) }]);
     await ocrRead(sent.fileIds);
     await sleep(800);
     assert.equal(provider.seen.length, before, 'nothing is sent while the space has AI off');
@@ -300,16 +301,16 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     await until('the picture to be read once AI is on', async () => (await stateOf(sent.fileIds[0]!)).handwriting_state === 'text');
     // Turned off again: a new picture waits.
     await setSpaceAi(aiOffId, 'blocked');
-    const next = await send(owner, aiOffId, [{ name: 'again.png', bytes: png(47, 32) }]);
+    const next = await send(owner, aiOffId, [{ name: 'again.png', bytes: png(7047, 32) }]);
     await ocrRead(next.fileIds);
     await sleep(800);
-    assert.equal(provider.widths().has(47), false);
+    assert.equal(provider.widths().has(7047), false);
   });
 
   test('agents and search see the text only where they could see the file; flux_read_file says a model wrote it down', async () => {
     const word1 = word('foundersnote');
-    provider.answers.set(48, `Founders agreed: ${word1}`);
-    const secretFile = await send(owner, restrictedId, [{ name: 'founders-board.png', bytes: png(48, 32) }]);
+    provider.answers.set(7048, `Founders agreed: ${word1}`);
+    const secretFile = await send(owner, restrictedId, [{ name: 'founders-board.png', bytes: png(7048, 32) }]);
     await ocrRead(secretFile.fileIds);
     await until('the restricted picture to be read', async () => (await stateOf(secretFile.fileIds[0]!)).handwriting_state === 'text');
     assert.equal(filesOf(await search(owner, word1)).length, 1, 'the owner of the space finds it');
@@ -337,9 +338,9 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     const big = noisyPng(1600, 1100);
     assert.ok(big.length > HANDWRITING_LIMITS.pictureBytes, `${big.length} bytes`);
     provider.answers.set(1600, 'a big picture that must never be sent');
-    provider.answers.set(49, 'NONE');
+    provider.answers.set(7049, 'NONE');
     const sent = await send(owner, openId, [{ name: 'huge-photo.png', bytes: big }, { name: 'long-scan.pdf', bytes: pdfOfPictures([1, 2, 3, 4, 5, 6, 7].map((n) => ({ kind: 'grey' as const, width: 500 + n, height: 100 })) ) },
-      { name: 'blank.png', bytes: png(49, 32) }]);
+      { name: 'blank.png', bytes: png(7049, 32) }]);
     await ocrRead(sent.fileIds);
     await wake();
     await until('the model to have read them', async () => (await Promise.all(sent.fileIds.map(stateOf))).every((row) => row.handwriting_state !== null));
@@ -359,16 +360,19 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
   });
 
   test('the key’s daily budget bounds the cost: a request that does not fit is never sent, Settings says why, and choosing the key again tries again', async () => {
-    assert.equal((expectStatus(await choose(owner, pricyKey.id), 200, 'the pricey key') as CompanyHandwriting).reader!.maxPictureMicros, handwritingHoldMicros(pricyKey.price!));
-    assert.ok(handwritingHoldMicros(pricyKey.price!) > 100_000, 'its hold is more than its whole day (10 cents)');
+    const hold = handwritingHoldMicros(pricyKey.price!);
+    assert.equal(hold, 14_400);
+    // The day's other spending (runs, checks, earlier pictures) leaves less than one picture's hold of the key's $1.
+    await pool.query(`INSERT INTO handwriting_reads (id, connection_id, model, charged_micros) VALUES ($1, $2, 'gpt-model', $3)`, [randomUUID(), pricyKey.id, 1_000_000 - hold + 1_000 - (await spendToday(pricyKey, owner))]);
+    assert.equal((expectStatus(await choose(owner, pricyKey.id), 200, 'the small-budget key') as CompanyHandwriting).reader!.maxPictureMicros, hold);
     const before = provider.seen.length;
-    provider.answers.set(50, `Budget picture ${word('budgetword')}`);
-    const sent = await send(owner, openId, [{ name: 'budget.png', bytes: png(50, 32) }]);
+    provider.answers.set(7050, `Budget picture ${word('budgetword')}`);
+    const sent = await send(owner, openId, [{ name: 'budget.png', bytes: png(7050, 32) }]);
     await ocrRead(sent.fileIds);
     await until('Settings to say the budget is used', async () => (await view(owner)).problem === 'budget');
     assert.equal(provider.seen.length, before, 'no request was sent');
     assert.equal((await stateOf(sent.fileIds[0]!)).handwriting_state, null);
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM handwriting_reads WHERE connection_id = $1', [pricyKey.id])).rows[0].n, 0, 'nothing was charged');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM handwriting_reads WHERE connection_id = $1', [pricyKey.id])).rows[0].n, 1, 'nothing more was charged');
     expectStatus(await choose(owner, anthropicKey.id), 200);
     assert.equal((await view(owner)).problem, null, 'choosing a key clears what stopped it');
     await until('the picture to be read on the key that has room', async () => (await stateOf(sent.fileIds[0]!)).handwriting_state === 'text');
@@ -376,8 +380,8 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
 
   test('a key the provider refuses, or a provider that does not answer, stops the reading with its reason, and what failed is tried again when the owner chooses the key again', async () => {
     provider.state.failing = 'key';
-    provider.answers.set(51, `After the key works ${word('keyword')}`);
-    const sent = await send(owner, openId, [{ name: 'key-refused.png', bytes: png(51, 32) }]);
+    provider.answers.set(7051, `After the key works ${word('keyword')}`);
+    const sent = await send(owner, openId, [{ name: 'key-refused.png', bytes: png(7051, 32) }]);
     await ocrRead(sent.fileIds);
     await until('Settings to say the key was refused', async () => (await view(owner)).problem === 'key_refused');
     const seenWhileRefused = provider.seen.length;
@@ -389,7 +393,7 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     await until('the picture to be read once the key works', async () => (await stateOf(sent.fileIds[0]!)).handwriting_state === 'text');
     assert.equal((await view(owner)).problem, null);
     provider.state.failing = 'down';
-    const second = await send(owner, openId, [{ name: 'provider-down.png', bytes: png(52, 32) }]);
+    const second = await send(owner, openId, [{ name: 'provider-down.png', bytes: png(7052, 32) }]);
     await ocrRead(second.fileIds);
     await until('Settings to say the provider is busy', async () => (await view(owner)).problem === 'rate_limited');
     provider.state.failing = null;
@@ -415,7 +419,7 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
   test('turning it off, a key revoked, or an owner who is no longer one: nothing more is sent', async () => {
     expectStatus(await choose(owner, null), 200);
     const before = provider.seen.length;
-    const sent = await send(owner, openId, [{ name: 'off-again.png', bytes: png(53, 32) }]);
+    const sent = await send(owner, openId, [{ name: 'off-again.png', bytes: png(7053, 32) }]);
     await ocrRead(sent.fileIds);
     await wake();
     await sleep(1_000);
