@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { after, before, describe, test } from 'node:test';
+import { after, before, beforeEach, describe, test } from 'node:test';
 import {
   companyHandwritingPath, dmFilesPath, workspaceMemberPath, type BackgroundComputeConnection, type CompanyHandwriting, type Conversation, type SearchResponse, type SearchResult, type StagedFile,
 } from '@flux/contracts';
@@ -155,6 +155,9 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     // The worker is the real file reader with the fake in place of the provider adapters; it records what this server can do (OCR on, AI on keys).
     worker = await startFileText({ db, connectionString, pauseMs: 0, env: { ...process.env, FLUX_FILE_OCR: 'on' }, handwriting: { compute: provider.compute, connections: personalConnectionLookup(db) } });
   });
+  // A test that fails must not leave the provider failing for the ones after it. (The stack's own worker reads pictures with OCR too and may win a file
+  // from this worker; the worker with the key is woken by what OCR stores, so which of the two reads a picture does not matter.)
+  beforeEach(() => { provider.state.failing = null; });
   after(async () => {
     await pool.query('UPDATE company_handwriting SET connection_id = NULL, problem = NULL');
     await worker.stop();
@@ -422,7 +425,17 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     const rows = fileTextRows(db);
     const kept = (await textRows(fileId)).length;
     assert.ok(kept > 0);
-    await rows.store(fileId, [], { pictures: [], noText: false, ocr: 'none', ocrLanguages: ['pol', 'eng'] });
+    // The reader with the owner's key may be another process than the one OCR ran in: what OCR gives up on wakes every file reader once the store commits.
+    const listener = await pool.connect();
+    let wakes = 0;
+    listener.on('notification', (note) => { if (note.channel === FILE_TEXT_CHANNEL) wakes++; });
+    await listener.query(`LISTEN ${FILE_TEXT_CHANNEL}`);
+    try {
+      await sleep(500);
+      wakes = 0;
+      await rows.store(fileId, [], { pictures: [], noText: false, ocr: 'none', ocrLanguages: ['pol', 'eng'] });
+      await until('the file readers to be woken by what OCR gave up on', async () => wakes > 0, 5_000);
+    } finally { await listener.query('UNLISTEN *'); listener.release(); }
     assert.equal((await textRows(fileId)).length, kept, 'OCR found nothing again: the model’s text stays');
     assert.equal((await stateOf(fileId)).handwriting_state, 'text');
     const own = word('ocrown');

@@ -184,6 +184,9 @@ export function fileTextRows(db: Database) {
         if (read.ocr) await tx.execute(sql`UPDATE project_files SET ocr_state = ${read.ocr},
             ocr_languages = ${from > 1 ? sql`ocr_languages` : sql`CASE WHEN (SELECT c.ocr_languages FROM company_languages c) <@ ${used} THEN ${used} END`}
           WHERE id = ${fileId}::uuid`);
+        // A picture OCR could not read may now be read by the owner's key (C-91): the file reader that has the key may be another process than the one
+        // that read the picture, and it waits only for this wake (or its slow recheck), so it is told when the transaction commits.
+        if (read.ocr === 'none') await tx.execute(sql`SELECT pg_notify(${FILE_TEXT_CHANNEL}, '')`);
         if (read.pages) await tx.execute(sql`UPDATE project_files SET page_count = ${read.pages} WHERE id = ${fileId}::uuid AND page_count IS NULL`);
         await tx.execute(sql`DELETE FROM file_page_pictures WHERE file_id = ${fileId}::uuid AND page >= ${from}`);
         for (const picture of read.pictures) await tx.execute(sql`INSERT INTO file_page_pictures (file_id, page, width, height, png)
