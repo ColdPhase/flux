@@ -562,12 +562,7 @@ apart first, so a person's first agents differ at the size of a sidebar row (#13
 task's owner and discussion, Home, the Inbox and Settings › AI. It is the same for every reader: the owner's teammates see the agent in the colour its owner sees, because every read that names an agent carries it (#1528). It replaces "agent colours only in
 the Agents section" of the first Prostota canvas. The v0.2 screens draw Assistant in ink (`--inv`)
 and Planner, Reviewer and Jonas's Fieldbot in Teal, Indigo and Ochre. Kreska's lines take the
-colour, and the face fill is the same colour at 12%. Everything else is monochrome, with one more exception: **a task's labels** (C-89,
-[#1694](https://github.com/ColdPhase/flux/issues/1694), founder direction, Hubert, 2026-12-08) take a colour each from this same muted palette,
-seven of it: Teal, Indigo, Ochre, Clay, Sage and Plum from the table below, and **Grey** (`--t3`: light `#636363`, dark `#A1A1A1`); Rose is for
-agents only. A label is a pill with a 6 px dot in its colour and its name in `--t2` on the colour at 10 % (`color-mix` over the surface), 20 px high on a card
-and a List row, 22 px in the panel; the name carries the meaning, so the colour is never alone (principle 4), and `scripts/check_contrast.py` holds the
-name on every pill to the same APCA bound as `--t2` in both themes.
+colour, and the face fill is the same colour at 12%. Everything else is monochrome, with one more exception: **a task's labels** (C-89, #1694), drawn from this palette in [task-fields.md](task-fields.md#label-colours).
 
 | Name | Light | Dark |
 | --- | --- | --- |
@@ -2536,34 +2531,9 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   never drops the focus. A screen reader hears each chip as its name and the × as its action, and the change is said once ("Removed Kai Tanaka", "Added Jonas Berg").
   One owner reads the same as before: one chip. A line of the task's history names who each change added and removed ("Ada added Jonas as an
   owner", "Jonas left the task", "Ada's Planner handed it back to Ada").
-- **Checklist** (C-89, [#1692](https://github.com/ColdPhase/flux/issues/1692); founder direction, Hubert, 2026-12-08, mockup boards 2 and 6): it replaces "Done when", which
-  Flux never checked off. The panel's **Checklist** section sits between the rows and the subtasks. Its heading reads "Checklist" with "3 of 5" in `--t3` and a
-  thin progress bar (4 px, at most 120 px, `--hov` track, `--t1` fill) after it; with no items the section is one quiet line, **+ Add an item**. Each item is a row of
-  28 px (44 px on the phone, a finger's width) with a 16 px checkbox (20 px on the phone, 6 px radius, a `--t3` edge, which is the 3:1 a control's edge needs against the page, where `--line2` is not; ticked, a `--inv` fill with a check) and its text: **a tap or
-  Space on the box ticks it**, and a ticked item reads in `--t2` with **who ticked it** at the right in `--t3` ("Jonas", "Ada's Planner"; the phone shows it in the
-  box's name for a screen reader, not in the row). The text is edited where it is read: a click (a tap) on it opens a one-line field with its
-  words, Enter saves, Esc cancels, leaving the field saves; with the field open a **×** at the right ("Delete item") removes the item, and on the computer the same × shows
-  while the row is hovered or has the focus. **+ Add an item** opens a one-line field, Enter adds the item and the field stays open for the next, Esc closes it, as
-  **+ Add a subtask** does. At most 20 items of 1 to 1,000 characters. Ticking writes no line in the task's discussion: the history says it ("Jonas ticked
-  “Dry one probe at 105 °C”", "Ada's Planner unticked …", "Ada added …", "Ada changed …", "Ada deleted …"). Every item change is made on the item as it is now, with no
-  version to match, so two people ticking at once both land; the card's `☑ 2/5` and the panel update live for everyone. A task whose creation was undone is read only.
-  A person's tick is theirs and an agent's is its own, named as its owners are ("Ada's Planner"). **Create's Task takes items** too: under Details, **+ Add an item** (one-line
-  field, Enter adds, the field stays open); each shows unticked with a × and is a checklist item of the new task. **A card and a List row show `☑ 2/5`**
-  (the check-in-a-box icon in `--t3`, done of all) when the task has items, after the due day, and nothing when it has none.
-- **Priority** (C-89, [#1693](https://github.com/ColdPhase/flux/issues/1693)): one field, `priority`: Urgent, High, **Normal** (the default) or Low. The panel's **Priority** row (between Owners and
-  Labels) shows the mark and the word and opens a menu of the four, each with its mark and its key **1 to 4** (a key cap on `--sub` at the right; Urgent 1, High 2, Normal 3, Low 4), the
-  chosen one with a check, and Normal says "· no mark on the card". The marks, 14 px, on a card, a List row and in the panel: **Urgent** a filled `--inv` rounded square (4 px) with a bold "!" in
-  `--oninv`; **High** three `--t1` bars of rising height; **Low** the same three bars with only the first in `--t3` and the other two in `--line2`; **Normal** nothing (the panel shows "Normal"
-  with a dash). Each mark has the name "Priority: Urgent" for a screen reader. **Priority is a mark and a filter; it never sorts a column** (the order in a column is the person's own, #1695).
-  Create's Task has a **Priority** chip beside Owners, Due and Link: "Priority" while Normal, the mark and its word once chosen, opening the same menu (a sheet on the phone, a row in its properties card).
-- **Labels** (C-89, [#1694](https://github.com/ColdPhase/flux/issues/1694)): labels belong to a space: a name of 1 to 40 characters, unique in the space whatever its case, and a colour. A task has 0 to 10. They are
-  pills (see [Agent colours](#agent-colours)) under the title on a card, in a List row's line and in the panel's **Labels** row, which ends with a 24 px **+**. The **+** (and Create's **Labels** chip) opens the
-  picker, a popover of 280 px (a sheet on the phone): a search field, the space's labels each with a checkbox, its colour dot and the number of tasks that have it (`--t3`), a tick adds it to the
-  task and unticking takes it off at once; when the search matches no label, one row, **+ Create label “Irrigation”**, opens a row of the seven colours (20 px dots, the chosen one ringed in `--t1`; Teal
-  first) and makes the label, which the task has at once. A line under it says "Labels belong to the space. Anyone in it can add one; rename or delete in Space settings." **A guest cannot create a label**
-  (they use the labels there are). **Space settings has a Labels section** for the space's admins, under People: each label as a row with its dot (a button that opens the seven colours), its name edited where it is read
-  (Enter saves, Esc cancels) and a **Delete** asked once in place ("Delete Hardware? It comes off 6 tasks."); deleting takes the label off every task and nothing else. A rename or a colour changes every pill at once.
-  The history says "Ada added the label Hardware" and "Ada took off the label Hardware".
+- **Checklist, Priority and Labels** (C-89, #1692 to #1694; the full drawing is [task-fields.md](task-fields.md)): the panel's **Checklist** (a ticked list that replaces "Done when", at most 20 items, "3 of 5" and
+  a thin bar, each item a 28 px row (44 px on the phone) with a checkbox, who ticked it, edited where it is read), **Priority** (Urgent, High, Normal by default, Low: a mark and a filter, never a sort) and **Labels**
+  (space labels in seven colours, 0 to 10 a task, made in the picker, renamed and deleted in Space settings; a guest cannot create one). A card and a List row show the labels, the mark and `☑ 2/5`.
 
 - **The link button stays** (founder decision, Hubert, 2026-11-13, [#1438](https://github.com/ColdPhase/flux/issues/1438) point 13, amended by
   C-75 on 2026-12-08): Create's **+ From a message** is the only way to link a task to a message, so it is not removed or merged into another
