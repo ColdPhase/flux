@@ -236,7 +236,7 @@ class TaskRepeatRemind(unittest.TestCase):
         row = page.get_by_role("button", name=re.compile(r"Print the survey sheets")).first
         expect(row).to_be_visible()
         shot(page, "1697-inbox-reminder-phone-390-light")
-        row.click()
+        # On a phone a card is one row with its one action: Open takes the person to the task.
         card = page.locator("li.nyc", has_text="Print the survey sheets")
         card.get_by_role("button", name="Open", exact=True).first.click()
         expect(page.locator(".wd").first).to_be_visible()
