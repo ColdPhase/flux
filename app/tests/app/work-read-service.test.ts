@@ -18,7 +18,7 @@ const actor = { kind: 'human' as const, id: 'native-user' };
 const fingerprint = 'a'.repeat(64);
 const relations = { edges: 0, sourceMessages: 0, sourceMaterials: 0, decisions: 0 };
 const row = (rowId = id): WorkRowProjection => ({ kind: 'work', id: rowId, number: 1, projectId, workspaceId, audience: { kind: 'project', projectId }, title: 'Native work', createdAt: at,
-  priority: 'normal', repeat: null, labels: [], checklistCounts: { done: 0, total: 0 }, relations, prerequisiteCounts: { total: 0, unmet: 0 }, status: 'open', owners: [], blocker: null, waitingFor: null, waitingOn: null, dropped: false, cameOfIt: null, dueOn: null, rule: null, version: 1, updatedAt: at });
+  priority: 'normal', repeat: null, labels: [], checklistCounts: { done: 0, total: 0 }, subtaskCounts: { done: 0, total: 0 }, messageCount: 0, relations, prerequisiteCounts: { total: 0, unmet: 0 }, status: 'open', owners: [], blocker: null, waitingFor: null, waitingOn: null, dropped: false, cameOfIt: null, dueOn: null, rule: null, version: 1, updatedAt: at });
 const slice = <T>(items: T[], total = items.length, before = 0): WorkReadSlice<T> => ({ items: items.map((value, i) => ({ value, key: { rank: 0, createdAt: at, id: i ? otherId : id } })), total, before, hasBefore: before > 0, hasAfter: before + items.length < total });
 const summary = (): WorkSummaryObservation => ({ projectId, observedAt: at,
   all: { needs: 0, in_progress: 0, blocked: 0, open: 2, finished: 0, rules: 0 },

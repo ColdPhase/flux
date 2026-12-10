@@ -8,7 +8,7 @@ import { DeviceButton } from './DeviceButton';
 import type { LiveValue } from './LiveProvider';
 import { Popover } from './Popover';
 import { usePreviewSnapshot } from './preview-state';
-import { deviceName, said } from './say';
+import { deviceName, said } from '../i18n/say';
 import { LiveVideo } from './Video';
 import tileNone from '../../background/background-tile-none.webp?no-inline';
 import tileBlur from '../../background/background-tile-blur.webp?no-inline';

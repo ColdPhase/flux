@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useRevalidator } from 'react-router';
 import type { PlaceTaskCommand, Project, ProjectWorkView, WorkGroup, WorkItem, WorkRowProjection, WorkStatus } from '@flux/contracts';
@@ -20,7 +20,7 @@ import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
 import { useShellPanel } from '../app/shellContext';
 import { OwnerFaces, ownedBy } from './owners';
-import { ChecklistCount, LabelPills, PriorityMark, RepeatMark } from './taskMarks';
+import { ChecklistCount, LabelPills, MessageCount, PriorityMark, RepeatMark, SubtaskCount } from './taskMarks';
 import './board.css';
 
 // The Tasks board (#136, UI116-4, #868): four columns, the four states. A card has a place in its column, shared by the space (C-93, #1695): a drag with a mouse
@@ -110,7 +110,8 @@ interface CardProps {
 
 /**
  * One card as drawn (#868): its title, its labels as pills (#1694), then one line: its priority's mark when it is not Normal (#1693), its number, a due
- * day when it has one, `☑ 2/5` when it has a checklist (#1692), and its owner's face, an agent tag or "No owner"; several
+ * day when it has one and ↻ when it repeats (#1698), `☑ 2/5` when it has a checklist (#1692), `↳ 1/3` when it has subtasks and a bubble with the number
+ * of messages in its discussion (#1696), each only when it is not zero, and its owner's face, an agent tag or "No owner"; several
  * owners are their faces, up to three, then "+2" (#1669).
  * A blocked card says what it waits for in one line. There is no ⋯: a card opens its task, whose panel holds the actions; a
  * mouse or pen drags it, and the keyboard moves it (Space, arrows, Space) or sets its state (1–4).
@@ -141,6 +142,8 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
         <span className="tb-card__id" title={t('work.board.cardTitle', { number: taskNumber(item), id: item.id })}><span className="ui-vh">{t('work.board.taskWord')}</span><span className="ui-task-number">{taskNumber(item)}</span></span>
         {item.dueOn ? <span className="tb-card__due">{dueShort(item.dueOn)}<RepeatMark repeat={item.repeat} /></span> : null}
         <ChecklistCount counts={item.checklistCounts} />
+        <SubtaskCount counts={item.subtaskCounts} />
+        <MessageCount count={item.messageCount} />
         {note ? <span className="tb-card__state">{note}</span> : null}
         {item.owners.length > 1 ? <span className="tb-card__owner"><OwnerFaces owners={item.owners} meId={meId} hue={hue} /></span> : owner ? (
           // A person is a face and a name; an agent is Kreska and its one label, "Planner · Ada's agent", on one line (#1364).
@@ -207,7 +210,8 @@ function ReorderColumn({ list, enabled, onMove }: { list: RefObject<HTMLOListEle
   return null;
 }
 
-export function TaskBoard({ project, openRead, meId, mine, filter, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
+/** A `memo`: a sheet that opens over the board changes the address, not what the board shows, and its cards are not drawn again for it (#1689). */
+export const TaskBoard = memo(function TaskBoard({ project, openRead, meId, mine, filter, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
   const t = useT('work');
   const owners = useAgentOwners(project);
   const hintId = useId();
@@ -766,4 +770,4 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       ) : null}
     </div>
   );
-}
+});

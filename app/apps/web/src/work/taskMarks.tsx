@@ -72,6 +72,28 @@ export function ChecklistCount({ checklist, counts, className }: { checklist?: r
   );
 }
 
+/** `↳ 1/3` on a card and a List row (#1696): the corner arrow and the subtasks that are Done of all; nothing when the task has none. */
+export function SubtaskCount({ counts, className }: { counts: { done: number; total: number }; className?: string }) {
+  const t = useT('work');
+  if (!counts.total) return null;
+  return (
+    <span className={['chk-count', 'sub-count', className].filter(Boolean).join(' ')} title={t('work.mark.subtasks', counts)}>
+      <Icon name="subtask" size={13} /><span className="ui-vh">{t('work.mark.subtasks', counts)}</span><span aria-hidden="true">{counts.done}/{counts.total}</span>
+    </span>
+  );
+}
+
+/** The speech bubble and the number of messages in the task's discussion on a card and a List row (#1696); nothing when there are none. */
+export function MessageCount({ count, className }: { count: number; className?: string }) {
+  const t = useT('work');
+  if (!count) return null;
+  return (
+    <span className={['chk-count', 'msg-count', className].filter(Boolean).join(' ')} title={t('work.mark.messages', { count })}>
+      <Icon name="comment" size={13} /><span className="ui-vh">{t('work.mark.messages', { count })}</span><span aria-hidden="true">{count}</span>
+    </span>
+  );
+}
+
 /** `↻` after the due day on a card and a List row (#1698, C-94): the task repeats. Its name is "Repeats, every 2 weeks on Friday" for a screen reader. */
 export function RepeatMark({ repeat, className }: { repeat: TaskRepeat | null; className?: string }) {
   const t = useT('work');

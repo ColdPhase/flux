@@ -7,6 +7,8 @@
     "live/LivePanel.tsx",
     "live/LiveProvider.tsx",
     "live/anchors.ts",
+    "live/callview-model.ts",
+    "live/preview.ts",
     "live/spaces.ts",
     "live/useJoinCall.ts"
   ]

@@ -406,11 +406,15 @@ class InteractionsPerformance(unittest.TestCase):
                 page.evaluate("([ready, on]) => window.__interactionProbe.arm(ready, on)", ["() => true", "up"])
                 page.mouse.up()
             self.series(profile, "7 Drag a card", page, drag, None, "up", count=5)
+        self.press(page, profile, page.get_by_role("button", name=re.compile(r"^View, ")))
         self.press(page, profile, page.locator(".seg__b[data-mode='list']"))
+        page.get_by_role("radiogroup", name="Show tasks as").wait_for(state="detached")
         page.wait_for_selector(".ws-item")
         glyph = lambda page: page.locator(".ws-task__glyph").first
         self.series(profile, "6 Change a task's status", page, lambda page: self.press(page, profile, glyph(page)), None, count=6)
+        self.press(page, profile, page.get_by_role("button", name=re.compile(r"^View, ")))
         self.press(page, profile, page.locator(".seg__b[data-mode='board']"))
+        page.get_by_role("radiogroup", name="Show tasks as").wait_for(state="detached")
         # 9. Wiki: open a page and type in it.
         tab(page, "Wiki").click() if not phone else tab(page, "Wiki").tap()
         page.wait_for_selector(".wiki-page")

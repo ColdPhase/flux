@@ -24,7 +24,7 @@ import { useNewestOnWrite, usePanelOpening } from './panelOpening';
 import { DecisionComposer, DecisionMessages, useDecisionDiscussion } from './DecisionDiscussion';
 import { createWork, undoTaskCreation, updateWork } from './api';
 import { useAcceptDecision } from './acceptDecision';
-import { STATUS_LABEL, blockedLine, decisionState, isFinished, linked, shortDate, statusPhrase, taskNumber, waitingPhrase } from './format';
+import { STATUS_LABEL, blockedLine, decisionState, isFinished, linked, noOwnerWord, shortDate, statusPhrase, taskNumber, waitingPhrase } from './format';
 import { docsLinking } from '../docs/AddToDoc';
 import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
@@ -35,7 +35,7 @@ import { useNativeOwn, useWorkChoices, useDetailRelations, type DetailRelations 
 import { WorkPagination } from './WorkPagination';
 import { ActivityTimeline, TaskComposer, useTaskActivity } from './TaskActivity';
 import { PropertyMenu } from './PropertyMenu';
-import { noOwnerWord, ownerNames, ownerShortName, personOwns, withOwner, withoutOwner } from './owners';
+import { ownerNames, ownerShortName, personOwns, withOwner, withoutOwner } from './owners';
 import { WaitingField } from './WaitingField';
 import { useComposerDraft } from '../composer/draft';
 import { RefLink } from '../place/origin';

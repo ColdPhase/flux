@@ -28,3 +28,14 @@ Part of the final design "Prostota" ([README](README.md)), kept in its own file 
   Grouped by Person a task with several owners is under each owner and No owner is its own group; by Label it is under each of its labels. A group holds the rows of the page loaded.
 - **The address holds the filters:** `?people=human:<id>,none&labels=<id>&due=week&priority=urgent&group=person&q=text` next to `view`, `status` and `show=mine`; a change is a history
   entry, so Back and Forward restore it and a shared link opens the same view. The Board's columns and the List read them on the server, so paging stays right.
+
+## What a card and a List row count (#1696)
+
+- **The meta row** holds, in this order: the priority mark when it is not Normal, the number, the due day, **↻** when the task repeats (it always has a due day, C-94), `☑ 2/5` for the checklist
+  (C-89), **`↳ 1/3` for its subtasks that are Done of all**, **a speech bubble and the number of messages in its discussion**, then the owner. **Each of the last three shows only when it is not
+  zero or set**: no `0/0` and no `0` beside a bubble. A screen reader reads each in words ("Subtasks: 1 of 3 done", "6 messages in the discussion", "Repeats, every 2 weeks on Friday"); the
+  Polish words follow the plural rules (1 wiadomość, 2 wiadomości, 5 wiadomości).
+- **The row wraps whole items**: a line breaks between the due day with its ↻, a count with its icon and the next, never inside one. The Board's meta row is a wrapping flex row of such items with
+  the owner at the right end; the List row's line is the same items in text, and on the phone it stays one line, so an item that does not fit is left out of sight whole, never cut in half.
+- **Subtasks** are the tasks that are part of this one (C-81) whose creation was not undone, counted Done as the panel counts them ("1 of 2 done"). **Messages** are the discussion's messages,
+  not the ones the assistant's Undo took back. Both come with the row in the work read (`subtaskCounts`, `messageCount`), in one grouped read for the whole page, never one read per task.

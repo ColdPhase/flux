@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { Say } from '../../apps/web/src/live/say.js';
+import type { Say } from '../../apps/web/src/i18n/say.js';
 import { test } from 'node:test';
 import {
   AUDIO_KEY, DEFAULT_PREFS, clampVolume, meterLevel, meterWord, missingDeviceNote, normalizePrefs, personSound, readPrefs, resolveDevice,

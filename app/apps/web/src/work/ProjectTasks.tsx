@@ -95,7 +95,12 @@ export function ProjectTasks() {
   const location = useLocation();
   const routeKey = `${me.user.id}:${project.id}:${location.key}`;
   // The filters and the List's grouping live in the address (C-93, #1696): Back, Forward and a shared link restore them. A change is a history entry.
-  const filter = useMemo(() => readFilter(search), [search]);
+  // The same object for as long as the filter says the same: the address also carries `?open=` and the view's own keys, and a new object for each of
+  // them would draw the board again behind a sheet that opens over it (#1689).
+  const nowFilter = readFilter(search);
+  const [kept, setKept] = useState(nowFilter);
+  const filter = JSON.stringify(kept) === JSON.stringify(nowFilter) ? kept : nowFilter;
+  if (filter !== kept) setKept(filter);
   const group = readGroup(search);
   const filterFields = useMemo(() => filterQuery(filter), [filter]);
   const filterSig = isFiltered(filter) || group !== 'status' ? JSON.stringify([filter, group]) : '';
@@ -302,6 +307,12 @@ export function ProjectTasks() {
   // One empty state for both views (#1560): a space with no tasks says so in the same block on the Board and in the List.
   const emptySpace = <div className="view-empty"><EmptyState icon="tasks" title={t('work.list.emptyTitle')}><p>{t('work.list.emptyBody')}</p></EmptyState></div>;
 
+  // The board is a `memo`: its handlers keep one identity and call the latest of what they use, so the board draws again only when what it shows changes.
+  const latest = useRef({ saveReading, openDetails, setView, setBoardSearch, setFilter });
+  useLayoutEffect(() => { latest.current = { saveReading, openDetails, setView, setBoardSearch, setFilter }; });
+  const openWork = useCallback((id: string, title: string) => { latest.current.saveReading(); latest.current.openDetails({ kind: 'work', id, title }); }, []);
+  const showInList = useCallback((group: string) => { if (isGroup(group)) latest.current.setView({ mode: 'list', status: group }); }, []);
+  const clearFilters = useCallback(() => { latest.current.setBoardSearch(''); latest.current.setView({ mine: false }); latest.current.setFilter(NO_FILTER); }, []);
   // A task that changes state moves to another group, a new one grows in, a finished list collapses its rows (#593 AC-4).
   useRowMotion(scroller, '.ws-task[data-work-id]', (el) => el.dataset.workId, [mode, status ?? 'all', mine, cursor ?? '', needle, phone, read.phase === 'ready' || read.phase === 'refreshing' ? 'ready' : 'loading'].join('|'));
   return (
@@ -315,9 +326,7 @@ export function ProjectTasks() {
         <div className="tb" data-work-observed-at={data?.summary.observedAt}>
           <TaskBoard project={project} openRead={read} meId={me.user.id} mine={mine} filter={filter} query={boardSearch.trim().toLowerCase()} writable
             revision={boardRevision}
-            openWork={(id, title) => { saveReading(); openDetails({ kind: 'work', id, title }); }} refresh={refreshBoard}
-            showInList={(group) => { if (isGroup(group)) setView({ mode: 'list', status: group }); }}
-            clearFilters={() => { setBoardSearch(''); setView({ mine: false }); setFilter(NO_FILTER); }} />
+            openWork={openWork} refresh={refreshBoard} showInList={showInList} clearFilters={clearFilters} />
         </div>
       ) : (
       <div className="pane-in ws-tasks" data-work-observed-at={data?.summary.observedAt}>

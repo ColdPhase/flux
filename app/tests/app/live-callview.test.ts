@@ -4,6 +4,7 @@ import {
   SPEAKER_HOLD_MS, bigOf, followersLine, gridShape, newSpeakerClock, orderPeople, shortName, speakerOf, zoomStep,
   type TilePerson,
 } from '../../apps/web/src/live/callview-model.js';
+import { inEnglish } from './support/say-words.js';
 
 const person = (userId: string, extra: Partial<TilePerson> = {}): TilePerson => ({ userId, local: false, speaking: false, following: null, ...extra });
 const names: Record<string, string> = { a: 'Ada Kowalska', j: 'Jonas Berg', m: 'Maria Nowak', p: 'Piotr Zieliński', j2: 'Jonas Lis', s: 'Stefan Kowal', k: 'Kasia Rudnik', l: 'Leon Wrona' };
@@ -64,7 +65,7 @@ test('a tile names a person by first name, in full when another has the same fir
 });
 
 test('the followers line: one, two, then two names and "+N"; first names, full for a shared first name', () => {
-  const line = (ids: string[]) => followersLine(ids, { fullName });
+  const line = (ids: string[]) => { const found = followersLine(ids, { fullName }); return found && inEnglish(found); };
   assert.equal(line([]), null);
   assert.equal(line(['j']), 'Jonas is following');
   assert.equal(line(['j', 'm']), 'Jonas and Maria are following');

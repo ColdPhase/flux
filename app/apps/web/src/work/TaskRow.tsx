@@ -10,7 +10,7 @@ import { STATUS_LABEL, blockedLine, dueShort, isFinished, noOwnerWord, statusPhr
 import { STATE_KEYS, nextStatus, type StateTarget } from './taskState';
 import { useShellPanel } from '../app/shellContext';
 import { OwnerFaces, ownerNames } from './owners';
-import { ChecklistCount, LabelPills, PriorityMark, RepeatMark } from './taskMarks';
+import { ChecklistCount, LabelPills, MessageCount, PriorityMark, RepeatMark, SubtaskCount } from './taskMarks';
 import { useT, type T } from '../i18n';
 
 // A task row as drawn (F-026 S-P-Tasks): the state glyph (one tap changes the state), the title, "#number" and
@@ -41,14 +41,16 @@ function meta(item: WorkRowProjection, meId: string, owners: AgentOwners, hue: (
   // The word for the state is part of the line, so the glyph is never alone (guide: a word always accompanies it).
   return (
     <>
-      {/* The priority's mark before the number, `☑ 2/5` after the due day and the labels last, in the row's one line (#1692 to #1694). */}
+      {/* The priority's mark before the number, `☑ 2/5`, `↳ 1/3` and the discussion's message count after the due day (each only when it is not zero, whole: the line wraps between them, never inside one, #1696) and the labels last, in the row's one line (#1692 to #1694). */}
       <PriorityMark priority={item.priority} />{item.priority === 'normal' ? null : ' '}
       <span className="ui-task-number">{taskNumber(item)}</span>
       {' · '}{who}
       <Morph value={item.status} changeKey={item.id} className="ws-task__word">{` · ${statusPhrase(item)}`}</Morph>
-      {item.dueOn ? <>{' · '}{dueShort(item.dueOn)}<RepeatMark repeat={item.repeat} /></> : null}
+      {item.dueOn ? <>{' · '}<span className="ws-item__part">{dueShort(item.dueOn)}<RepeatMark repeat={item.repeat} /></span></> : null}
       {rest.map((part) => ` · ${part}`).join('')}
       {item.checklistCounts.total ? <>{' · '}<ChecklistCount counts={item.checklistCounts} /></> : null}
+      {item.subtaskCounts.total ? <>{' · '}<SubtaskCount counts={item.subtaskCounts} /></> : null}
+      {item.messageCount ? <>{' · '}<MessageCount count={item.messageCount} /></> : null}
       {item.labels.length ? <>{' '}<LabelPills labels={item.labels} className="ws-item__lbls" /></> : null}
     </>
   );

@@ -1,7 +1,12 @@
 {
   "converted": [
+    "work/Checklist.tsx",
+    "work/DecisionDiscussion.tsx",
     "work/DescriptionField.tsx",
+    "work/LabelPicker.tsx",
     "work/PropertyMenu.tsx",
+    "work/ReminderField.tsx",
+    "work/TaskActivity.tsx",
     "work/WaitingField.tsx",
     "work/WorkDetails.tsx",
     "work/acceptDecision.ts",

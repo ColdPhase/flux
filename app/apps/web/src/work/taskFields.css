@@ -31,7 +31,7 @@ span.pri--normal { display: inline-grid; place-items: center; width: 14px; heigh
 .lbls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 
 /* `☑ 2/5` on a card and a List row: the check-in-a-box icon in --t3 and the count. */
-.chk-count { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--t3); font-variant-numeric: tabular-nums; }
+.chk-count { display: inline-flex; align-items: center; gap: 3px; flex: none; white-space: nowrap; color: var(--t3); font-variant-numeric: tabular-nums; }
 
 /* ---------- The panel's Priority and Labels rows ---------- */
 .wd-row dd.wd-labels { flex-wrap: wrap; gap: 6px; padding: 4px 0; }
@@ -148,6 +148,8 @@ button.chk__text { cursor: text; }
 .tb-card__foot > .pri, .tb-card__foot > .chk-count { flex: none; }
 .ws-item__s .pri { vertical-align: -2px; margin-right: 6px; }
 .ws-item__s .chk-count { vertical-align: top; margin-left: 2px; }
+/* The meta line wraps between its items, never inside one: a due day with its ↻, a count with its icon (#1696). */
+.ws-item__part { white-space: nowrap; }
 .ws-item__lbls { display: inline-flex; vertical-align: middle; margin-left: 2px; }
 .ws-item__lbls .lbl { height: 20px; }
 

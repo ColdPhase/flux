@@ -11,7 +11,6 @@
     "live/call-audio.ts",
     "live/callLines.tsx",
     "live/camera-prefs.ts",
-    "live/camera.ts",
-    "live/say.ts"
+    "live/camera.ts"
   ]
 }

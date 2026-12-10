@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation, useNavigate, useNavigationType, useRevalidator } from 'react-router';
 import { useT } from '../i18n';
 import type { Conversation, ConversationMessage, ConversationRoot, NativeWorkRow, ObjectNotice } from '@flux/contracts';
@@ -116,7 +116,10 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   const [linkAt, setLinkAt] = useState({ at: sameLink, key: location.key });
   const objectStep = navigationKind === 'POP' || !!state?.openPushed || !!state?.opened || new URLSearchParams(location.search).has('open');
   if (linkAt.key !== location.key && (linkAt.at !== sameLink || !objectStep)) setLinkAt({ at: sameLink, key: location.key });
-  const reveal = conversation && !conversation.task && !conversation.decision && !state?.fromStream && !restore ? { conversationId: conversation.id, key: `${conversation.id}:${linkAt.key}` } : null;
+  const revealing = !!conversation && !conversation.task && !conversation.decision && !state?.fromStream && !restore;
+  // The same object while it names the same thread: the stream is a `memo` and a new one each render would draw its rows again (#1689).
+  const revealId = revealing && conversation ? conversation.id : null;
+  const reveal = useMemo(() => revealId ? { conversationId: revealId, key: `${revealId}:${linkAt.key}` } : null, [revealId, linkAt.key]);
   const roots = useConversationRoots(project.id, data.roots, reveal?.conversationId ?? restore?.conv ?? null, onDenied);
   const notices = useTaskNotices(project.id, data.notices, roots.roots, roots.hasOlder, onDenied);
   // A decision this person just proposed is among them at once, as its card "Proposed", while it waits out its Undo (#1424).

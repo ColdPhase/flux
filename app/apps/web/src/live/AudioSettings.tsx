@@ -11,7 +11,7 @@ import type { CallAudio, MeterState } from './call-audio';
 import { DeviceButton } from './DeviceButton';
 import type { LiveValue } from './LiveProvider';
 import { Popover } from './Popover';
-import { deviceName, said } from './say';
+import { deviceName, said } from '../i18n/say';
 import './audio-settings.css';
 
 /** Words (message keys) for a meter that is not running; "Speaking" and "Quiet" come from the level itself. */

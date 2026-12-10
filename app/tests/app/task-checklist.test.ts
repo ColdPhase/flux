@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
-import { CHECKLIST_LIMITS, projectWorkViewPath, SEARCH_PATH, taskActivityPath, taskChecklistItemPath, taskChecklistPath, taskDiscussionPath, type Project, type SearchResponse,
+import { CHECKLIST_LIMITS, projectWorkViewPath, SEARCH_PATH, taskActivityPath, taskChecklistItemPath, taskChecklistPath, taskCreationUndoPath, taskDiscussionPath, type Project, type SearchResponse,
   type TaskActivityPage, type TaskDiscussion, type Workspace, type WorkItem, type WorkRowProjection } from '@flux/contracts';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
 
@@ -189,6 +189,25 @@ describe('a task has a checklist you tick', () => {
     assert.deepEqual(row.checklistCounts, { done: 2, total: 5 });
     assert.equal(Object.hasOwn(row, 'checklist'), false, 'the row carries the counts only');
     assert.deepEqual(view.items.find((item) => item.id === none.id)!.checklistCounts, { done: 0, total: 0 });
+  });
+
+  test('the card and the List row also count subtasks Done of all and the discussion\'s messages, for the whole page in one read (#1696)', async () => {
+    const parent = await create({ title: 'Counted parent' });
+    await create({ title: 'Counted sub one', parentId: parent.id });
+    await create({ title: 'Counted sub two', parentId: parent.id, status: 'done' });
+    const undone = await create({ title: 'Counted sub three', parentId: parent.id });
+    const lone = await create({ title: 'Counts nothing more' });
+    const talk = async (task: Pick<WorkItem, 'id'>, body: string) => expectStatus(await ada.browser.request('POST', taskDiscussionPath(task.id), { body: { body, clientMessageId: randomUUID() } }), 201);
+    await talk(parent, 'First line'); await talk(parent, 'Second line');
+    const rows = async () => (expectStatus(await ada.browser.request('GET', `${projectWorkViewPath(place.id)}?purpose=tasks&kinds=work&group=all&limit=100`), 200) as { items: WorkRowProjection[] }).items;
+    const of = (list: WorkRowProjection[], task: Pick<WorkItem, 'id'>) => list.find((item) => item.id === task.id)!;
+    const list = await rows();
+    assert.deepEqual([of(list, parent).subtaskCounts, of(list, parent).messageCount], [{ done: 1, total: 3 }, 2]);
+    assert.deepEqual([of(list, lone).subtaskCounts, of(list, lone).messageCount], [{ done: 0, total: 0 }, 0], 'a task with neither shows neither');
+    assert.deepEqual([of(list, undone).subtaskCounts, of(list, undone).messageCount], [{ done: 0, total: 0 }, 0], 'a subtask has none of its own');
+    // A subtask whose creation was undone is no longer one of the parent's.
+    expectStatus(await ada.browser.request('POST', taskCreationUndoPath(undone.id), { body: { clientCommandId: randomUUID(), expectedVersion: undone.version } }), 200);
+    assert.deepEqual(of(await rows(), parent).subtaskCounts, { done: 1, total: 2 });
   });
 
   test('a checklist\'s words are searched with the task', async () => {
