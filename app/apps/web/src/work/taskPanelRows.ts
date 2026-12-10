@@ -11,6 +11,7 @@ export const TASK_ROWS = {
   labels: 'Labels',
   from: 'From',
   due: 'Due',
+  remind: 'Remind me',
 } as const;
 
 export const TASK_ROW_KEYS = Object.keys(TASK_ROWS) as (keyof typeof TASK_ROWS)[];

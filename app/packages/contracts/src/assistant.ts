@@ -14,6 +14,8 @@ export const ASSISTANT_RUN_EFFECT_TOOLS = [
   'flux_create_doc', 'flux_update_doc', 'flux_delete_doc', 'flux_move_doc',
   // C-89: the items of a task's checklist and the labels of its space.
   'flux_add_checklist_item', 'flux_tick_checklist_item', 'flux_create_label',
+  // C-94: a reminder for the owner.
+  'flux_set_reminder',
   'flux_attach_image',
   // #1437: a file the run made or wrote, attached to its answer like its asker's own upload.
   'flux_attach_file',
@@ -159,6 +161,7 @@ const PHRASES: Record<string, { phrase: string; verb: string; noun: string }> = 
   'work.checklist.add': { phrase: 'add an item to', verb: 'Add an item', noun: 'task' },
   'work.checklist.tick': { phrase: 'tick an item of', verb: 'Tick an item', noun: 'task' },
   'label.create': { phrase: 'add', verb: 'Add', noun: 'label' },
+  'work.reminder.set': { phrase: 'set a reminder on', verb: 'Remind you', noun: 'task' },
   'doc.create': { phrase: 'add', verb: 'Add', noun: 'page' },
   'doc.update': { phrase: 'edit', verb: 'Edit', noun: 'page' },
   'doc.delete': { phrase: 'delete', verb: 'Delete', noun: 'page' },
@@ -197,6 +200,7 @@ const WORK_FIELD_PHRASES: Record<string, { phrase: string; verb: string }> = {
   waitingFor: { phrase: 'set waiting-for of', verb: 'Set waiting-for' },
   waitingOn: { phrase: 'set waiting-for of', verb: 'Set waiting-for' },
   dueOn: { phrase: 'set due date of', verb: 'Set due date' },
+  repeat: { phrase: 'set repeat of', verb: 'Set repeat' },
 };
 
 /** The object's own verb (UX review P2-5): a finished task is "close", a renamed one "rename". */

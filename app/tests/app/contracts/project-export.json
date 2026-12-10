@@ -958,6 +958,102 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "dueOn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeatsFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "every",
+                      "unit"
+                    ],
+                    "properties": {
+                      "unit": {
+                        "const": "day"
+                      },
+                      "every": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "every",
+                      "unit",
+                      "weekdays"
+                    ],
+                    "properties": {
+                      "unit": {
+                        "const": "week"
+                      },
+                      "every": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "weekdays": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "every",
+                      "monthDay",
+                      "unit"
+                    ],
+                    "properties": {
+                      "unit": {
+                        "const": "month"
+                      },
+                      "every": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "monthDay": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -968,6 +1064,7 @@
           "createdBy",
           "creationHistory",
           "dropped",
+          "dueOn",
           "id",
           "labelIds",
           "lifecycle",
@@ -975,6 +1072,8 @@
           "outcome",
           "owners",
           "priority",
+          "repeat",
+          "repeatsFrom",
           "status",
           "title",
           "updatedAt",

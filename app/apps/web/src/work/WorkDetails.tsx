@@ -39,6 +39,7 @@ import { WaitingField } from './WaitingField';
 import { useComposerDraft } from '../composer/draft';
 import { RefLink } from '../place/origin';
 import { ReadyToClose, TaskPullRequests } from '../github/TaskPullRequests';
+import { ReminderField } from './ReminderField';
 import { DueField, PriorityControl, StatusControl, TitleField, useStateKeys } from './TaskParts';
 import { Checklist } from './Checklist';
 import { LabelPicker } from './LabelPicker';
@@ -595,7 +596,12 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
           </div> : null}
           {writable || item.dueOn ? <div className="wd-row">
             <dt>{TASK_ROWS.due}</dt>
-            <dd><DueField value={item.dueOn} editable={writable} finished={finished} disabled={busy} onSave={(day) => change({ dueOn: day })} /></dd>
+            <dd><DueField value={item.dueOn} editable={writable} finished={finished} disabled={busy} onSave={(day) => change({ dueOn: day })}
+              repeat={item.repeat} number={item.number} onRepeat={(rule) => change({ repeat: rule })} /></dd>
+          </div> : null}
+          {!reverted ? <div className="wd-row">
+            <dt>{TASK_ROWS.remind}</dt>
+            <dd><ReminderField key={item.id} workId={item.id} dueOn={item.dueOn} disabled={busy} onFail={(cause) => setError(readable(cause))} /></dd>
           </div> : null}
           <TaskPeople workId={item.id} revision={`${detail.observedAt}:${activity.lines.length}`} />
         </dl>

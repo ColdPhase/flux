@@ -10,8 +10,9 @@
  * first, or one about other people's things, sent once for each run (or local client) that starts waiting. `call` is someone starting a
  * call in one of your spaces (F-041): push only at "Everything", never an Inbox item, never email. `message` is a new message in a space you are in
  * (C-65, #1550) that is neither addressed to you nor in a thread you follow: the same, push and notice only, at "Everything".
+ * `reminder` is the person's own reminder on a task coming due (C-94, #1697): it needs them, so it is an Inbox item and a push at "Only what needs me".
  */
-export const NOTIFICATION_REASONS = ['mention', 'question', 'reply', 'dm', 'assigned', 'review', 'invitation', 'approval', 'call', 'message'] as const;
+export const NOTIFICATION_REASONS = ['mention', 'question', 'reply', 'dm', 'assigned', 'review', 'invitation', 'approval', 'call', 'message', 'reminder'] as const;
 export type NotificationReason = typeof NOTIFICATION_REASONS[number];
 
 /**
@@ -19,7 +20,7 @@ export type NotificationReason = typeof NOTIFICATION_REASONS[number];
  * mentions, direct messages, work assigned to you, invitations and your agents waiting for you.
  * Replies in conversations you joined are the rest of "Everything".
  */
-export const NEEDS_YOU_REASONS = ['mention', 'question', 'dm', 'assigned', 'review', 'invitation', 'approval'] as const satisfies readonly NotificationReason[];
+export const NEEDS_YOU_REASONS = ['mention', 'question', 'dm', 'assigned', 'review', 'invitation', 'approval', 'reminder'] as const satisfies readonly NotificationReason[];
 
 /**
  * What may interrupt you with push and email (F-026 S22). The inbox keeps every reason in each

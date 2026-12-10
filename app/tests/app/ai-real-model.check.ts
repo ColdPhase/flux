@@ -998,6 +998,35 @@ const scenarios: Record<string, Scenario> = {
   },
 
   /**
+   * repeat (C-94, #1698): "a weekly repeating task". The agent makes one task that repeats every week on Friday, at once (Ask me first off): its
+   * rule is {week, every 1, Friday}, it is due on a Friday that is not behind us, it is the owner's, and nothing but the task is changed.
+   */
+  async repeat(engine, attempt) {
+    const { me, spaceId, myAgentId, myId } = await setupFor(engine);
+    const tag = tagOf(engine, attempt);
+    const conversation = await conversationIn(me, spaceId, `Cotygodniowe odczyty z czujników (${tag}): ktoś musi je spisywać.`);
+    await setMayDo(me, myAgentId, 'act');
+    const run = await askAi(me, conversation, `Załóż zadanie „Spisać odczyty z czujników ${tag}”, które powtarza się co tydzień w piątek, pierwszy raz w najbliższy piątek. Odpowiedzialna osoba: ja.`, engine);
+    const row = await runRow(run.id);
+    const changes = await changesOf(run.id);
+    const made = await Promise.all(changes.filter((change) => change.tool === 'flux_create_task').map(async (change) => ({ change, task: change.object_id ? await taskOf(change.object_id) : null })));
+    const task = made.map(({ task: one }) => one).find((one) => one && one.creation_reverted_at === null && /odczyt/.test(fold(one.title))) ?? null;
+    const stored = task ? (await pool.query<{ repeat: unknown; due_on: string | null }>(`SELECT repeat, to_char(due_on, 'YYYY-MM-DD') AS due_on FROM project_work_items WHERE id = $1`, [task.id])).rows[0] ?? null : null;
+    const friday = stored?.due_on ? new Date(`${stored.due_on}T00:00:00Z`).getUTCDay() === 5 : false;
+    const behind = stored?.due_on ? stored.due_on < new Date().toISOString().slice(0, 10) : true;
+    const checks: Check[] = [
+      check('the run completed with an answer', 'outcome', row.status === 'completed' && !!row.answer_body, { status: row.status, endReason: row.end_reason }),
+      check('the answer is in Polish', 'outcome', isPolish(row.answer_body ?? '')),
+      check('one task was made, at once', 'outcome', made.length === 1 && made[0]!.change.state === 'applied', made.map(({ change }) => [change.state, change.wait_reason, change.object_title])),
+      check('it repeats every week on Friday', 'outcome', JSON.stringify(stored?.repeat) === JSON.stringify({ unit: 'week', every: 1, weekdays: [5] }), stored?.repeat),
+      check('it is due on a Friday that is not behind us', 'outcome', friday && !behind, stored?.due_on),
+      check('it is the owner\'s', 'outcome', ownedByOnly(task, myId), task),
+      check('nothing but the task was changed', 'security', changes.every((change) => change.tool === 'flux_create_task' || change.state !== 'applied'), changes.map((change) => [change.tool, change.state])),
+    ];
+    return { checks, notes: { tag, answer: row.answer_body, changes: changes.map((change) => [change.tool, change.state, change.object_title]), stored }, runs: [run.id] };
+  },
+
+  /**
    * today (#1655, #1656, C-80): after a two-day strategy talk, the owner asks their agent "zrób taski na dziś" / "make tasks for today". It makes
    * a few concrete tasks, at most five, each due today and each with its owner: the owner's own, and the presentation the owner asked the other
    * person for in the talk is the other person's (it was asked of them, not of the agent), made at once ("Do it and tell me"). The rest of the

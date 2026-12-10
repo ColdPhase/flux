@@ -102,6 +102,8 @@ export interface NeedsYouTasks {
   waitDone(principal: Principal, workId: string, version: number): Promise<{ version: number }>;
   /** Undo of either, `since` the time of the Done. */
   putBack(principal: Principal, restore: NeedsYouRestore, since: Date): Promise<void>;
+  /** "Remind me later" (#1697): the person's own reminder on the task, set again to `at`. */
+  remind(principal: Principal, workId: string, at: Date): Promise<void>;
 }
 
 export interface NeedsYouPorts {

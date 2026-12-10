@@ -89,8 +89,8 @@ class DetailPanelFinal(unittest.TestCase):
                 self.assertNotIn("  ", panel.locator(".wd__ref").text_content())
                 # Rows of label and value; the blocker is a card; the one discussion and its composer follow. Empty Results are not shown.
                 rows = panel.locator(".wd-rows .wd-row")
-                expect(rows).to_have_count(6)  # since C-89 the Priority and Labels rows sit between Owners and From
-                for label in ("Status", "Owners", "Priority", "Labels", "From", "Due"):
+                expect(rows).to_have_count(7)  # since C-89 the Priority and Labels rows sit between Owners and From; "Remind me" (C-94) is the last
+                for label in ("Status", "Owners", "Priority", "Labels", "From", "Due", "Remind me"):
                     expect(panel.locator(".wd-row dt", has_text=label)).to_be_visible()
                 card = panel.get_by_role("region", name="Blocker")
                 expect(card).to_be_visible()

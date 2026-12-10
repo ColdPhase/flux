@@ -1,4 +1,4 @@
-import { LABEL_COLOUR_WORDS, LABEL_COLOURS, PRIORITY_WORDS, checklistCounts, type LabelColour, type TaskLabel, type TaskPriority } from '@flux/contracts';
+import { LABEL_COLOUR_WORDS, LABEL_COLOURS, PRIORITY_WORDS, checklistCounts, repeatWords, type LabelColour, type TaskLabel, type TaskPriority, type TaskRepeat } from '@flux/contracts';
 import { Icon } from '../ui';
 import './taskFields.css';
 
@@ -57,6 +57,16 @@ export function ChecklistCount({ checklist, counts, className }: { checklist?: r
   return (
     <span className={['chk-count', className].filter(Boolean).join(' ')} title={`Checklist: ${done} of ${total} done`}>
       <Icon name="check-box" size={13} /><span className="ui-vh">Checklist </span><span>{done}/{total}</span><span className="ui-vh"> done</span>
+    </span>
+  );
+}
+
+/** `↻` after the due day on a card and a List row (#1698, C-94): the task repeats. Its name is "Repeats, every 2 weeks on Friday" for a screen reader. */
+export function RepeatMark({ repeat, className }: { repeat: TaskRepeat | null; className?: string }) {
+  if (!repeat) return null;
+  return (
+    <span className={['rpt-mark', className].filter(Boolean).join(' ')} title={repeatWords(repeat)}>
+      <Icon name="refresh" size={13} /><span className="ui-vh">Repeats, {repeatWords(repeat).toLowerCase()}</span>
     </span>
   );
 }

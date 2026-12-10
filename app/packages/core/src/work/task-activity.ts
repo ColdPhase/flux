@@ -68,6 +68,7 @@ export async function readTaskActivity(ports: WorkPorts, task: { id: string; pro
       case 'title': return { ...base, title: { from: record.from, to: record.to } };
       case 'description': return base;
       case 'priority': return { ...base, priority: { from: record.from, to: record.to } };
+      case 'repeat': return { ...base, repeat: { from: record.from, to: record.to } };
       case 'labels': return { ...base, labels: { added: record.added, removed: record.removed } };
       case 'checklist': return { ...base, checklist: { change: record.change, itemId: record.itemId, text: record.text, ...(record.from !== undefined ? { from: record.from } : {}) } };
       case 'parent': return { ...base, parent: { from: line(record.from), to: line(record.to) } };

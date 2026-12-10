@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { aiPriceListRepository, assertExactMigrationLedger, assertKnownMigrationVersions, assertMigrationSqlLedgerChange, assertMigrationStepLedger, assertNotV01Database, createDatabase, FLUX_SCHEMA_VERSION, readAppliedMigrationVersions, readMigrationManifest, V01DatabaseError } from '@flux/db';
 import { PgBoss } from 'pg-boss';
 import { AI_PRICE_LIST_JOB, API_KEY_MODEL_LIST_JOB, SEARCH_CHANGES_CLEANUP_JOB, SPACE_AI_SWEEP_JOB, WORKSPACE_ENCRYPTION_RESUME_JOB } from '@flux/contracts';
-import { ASSISTANT_TICK_JOB, ASSISTANT_TICK_QUEUE, ASSISTANT_TICK_RETRY, NOTIFICATION_EMAIL_JOB, NOTIFICATION_EMAIL_QUEUE, PERSONAL_RUN_JOB, PERSONAL_RUN_QUEUE, PUSH_SEND_JOB, PUSH_SEND_QUEUE, shippedPriceList } from '@flux/core';
+import { ASSISTANT_TICK_JOB, ASSISTANT_TICK_QUEUE, ASSISTANT_TICK_RETRY, TASK_REMINDER_TICK_JOB, TASK_REMINDER_TICK_QUEUE, TASK_REMINDER_TICK_RETRY, NOTIFICATION_EMAIL_JOB, NOTIFICATION_EMAIL_QUEUE, PERSONAL_RUN_JOB, PERSONAL_RUN_QUEUE, PUSH_SEND_JOB, PUSH_SEND_QUEUE, shippedPriceList } from '@flux/core';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL is required');
@@ -71,6 +71,9 @@ try {
   // "On a schedule" (F-027 A8): the per-minute tick is one active job at a time across workers.
   await boss.createQueue(ASSISTANT_TICK_JOB, { ...ASSISTANT_TICK_QUEUE, ...wake });
   await boss.updateQueue(ASSISTANT_TICK_JOB, { ...ASSISTANT_TICK_RETRY, ...wake });
+  // #1697: people's own reminders; the per-minute tick is one active job at a time across workers.
+  await boss.createQueue(TASK_REMINDER_TICK_JOB, { ...TASK_REMINDER_TICK_QUEUE, ...wake });
+  await boss.updateQueue(TASK_REMINDER_TICK_JOB, { ...TASK_REMINDER_TICK_RETRY, ...wake });
   // AG-10: the turn-off sweep, retried so a lost job cannot leave queued AI work behind (the sweep is idempotent).
   await boss.createQueue(SPACE_AI_SWEEP_JOB, { retryLimit: 5, retryDelay: 5, ...wake });
   await boss.updateQueue(SPACE_AI_SWEEP_JOB, { retryLimit: 5, retryDelay: 5, ...wake });

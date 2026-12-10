@@ -2,6 +2,7 @@ import type { MessageFile } from './files.js';
 import type { ProjectAccess, ProjectGrantRole, ProjectVisibility, WorkspaceRole } from './access.js';
 import type { MessageContribution } from './conversation.js';
 import type { LabelColour, TaskPriority } from './task-fields.js';
+import type { TaskRepeat } from './task-repeat.js';
 import type { DecisionStatus, LinkOwnerType, LinkRole, ObjectRef, WorkStatus } from './work.js';
 
 /**
@@ -167,6 +168,12 @@ export interface ProjectExportWork {
   owners: ExportActor[];
   /** Urgent, High, Normal or Low (#1693). */
   priority: TaskPriority;
+  /** The calendar day it is due, `YYYY-MM-DD`; null for none. */
+  dueOn: string | null;
+  /** How it repeats (#1698, C-94); null for a task that does not. A reminder is a person's own and is not part of a space's export. */
+  repeat: TaskRepeat | null;
+  /** The task whose Done made this one the next of a repeating task (#1698); null for any other task. */
+  repeatsFrom: string | null;
   /** The checklist (#1692, C-89), in its order; it replaces the "Done when" list v0.2.2 exported only inside the creation baseline. */
   checklist: { id: string; text: string; done: boolean; doneBy: ExportActor | null; doneAt: string | null }[];
   /** The ids of the space's labels this task has (#1694), in the order they were added; the labels are `labels` of the export. */

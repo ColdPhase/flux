@@ -15,7 +15,7 @@ interface Options { db: Database; sessions: SessionResolver; github?: GithubProv
 
 // One flat shape: core checks which fields an action needs (Ajv's removeAdditional would mutate `oneOf` branches).
 const command = { type: 'object', required: ['action'], additionalProperties: false, properties: {
-  action: { type: 'string', enum: ['done', 'decline', 'snooze'] }, until: { type: 'string', maxLength: 40 }, untilWorkId: { type: 'string', maxLength: 40 },
+  action: { type: 'string', enum: ['done', 'decline', 'remind_later', 'snooze'] }, until: { type: 'string', maxLength: 40 }, untilWorkId: { type: 'string', maxLength: 40 },
 } } as const;
 
 /**

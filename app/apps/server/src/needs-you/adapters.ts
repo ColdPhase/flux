@@ -57,6 +57,7 @@ export function needsYouTasks(db: Database): NeedsYouTasks {
   return {
     finish: (principal, workId, version) => work.updateWork(principal, workId, { status: 'done' }, version),
     waitDone: (principal, workId, version) => work.resolveWaiting(principal, workId, version),
+    async remind(principal, workId, at) { await work.setReminder(principal, workId, { at: at.toISOString() }); },
     async putBack(principal, restore, since) {
       try {
         if (restore.wait) { await work.undoWaitingDone(principal, restore.workId, restore.version, since); return; }
