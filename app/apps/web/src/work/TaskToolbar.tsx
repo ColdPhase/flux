@@ -98,12 +98,20 @@ function FilterBody({ projectId, filter: current, onFilter, shown, all }: { proj
     void listSpaceLabels(projectId, controller.signal).then((read) => setLabels(read.labels), () => setLabels([]));
     return () => controller.abort();
   }, [projectId]);
-  // A box ticks at once, in every browser: the filter shown is the click's until the address (the filter's home) lands and says what it is.
+  // A box ticks at once, in every browser: the filter shown is what the person chose last until the address (the filter's home) lands it. Each choice
+  // builds on the one before it, not on an earlier address that lands late; an address that none of the choices made (Back, a link) is followed at once.
   // (useOptimistic gave the old value back as soon as its own transition ended, before the router's navigation had landed.)
-  const [filter, setFilter] = useState(current);
+  const [chosen, setChosen] = useState<{ filter: TaskFilter; sent: string[] } | null>(null);
   const [landed, setLanded] = useState(current);
-  if (current !== landed) { setLanded(current); setFilter(current); }
-  const apply = (next: TaskFilter) => { setFilter(next); onFilter(next); };
+  if (current !== landed) {
+    setLanded(current);
+    if (chosen) {
+      const at = chosen.sent.indexOf(JSON.stringify(current));
+      setChosen(at >= 0 && at < chosen.sent.length - 1 ? { filter: chosen.filter, sent: chosen.sent.slice(at + 1) } : null);
+    }
+  }
+  const filter = chosen?.filter ?? current;
+  const apply = (next: TaskFilter) => { setChosen((now) => ({ filter: next, sent: [...(now?.sent ?? []), JSON.stringify(next)] })); onFilter(next); };
   const set = (change: Partial<TaskFilter>) => apply({ ...filter, ...change });
   const personKey = (person: Pick<ProjectPerson, 'kind' | 'id'>) => `${person.kind}:${person.id}`;
   return (
