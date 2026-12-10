@@ -51,10 +51,10 @@ export async function startVideoConversion(options: VideoConversionOptions) {
   const { db, connectionString, env = process.env, log = (message, details) => console.warn(message, details ?? {}) } = options;
   const sandbox = options.sandbox ?? createVideoSandbox();
   /** Why this worker converts nothing (its sandbox cannot be had), or null. Set once, logged once; every video is then `failed`, never run unconfined. */
-  let refused: string | null = null;
+  let sandboxless: string | null = null;
   const refuse = (reason: string) => {
-    if (refused) return;
-    refused = reason;
+    if (sandboxless) return;
+    sandboxless = reason;
     log('Videos are not converted: nothing is converted without its sandbox; each plays as it was sent', { reason });
   };
   if (sandbox.unavailable) refuse(sandbox.unavailable);
@@ -88,7 +88,7 @@ export async function startVideoConversion(options: VideoConversionOptions) {
       console.log(JSON.stringify({ job: 'video.convert', file: job.fileId, ms: Date.now() - started, outcome, ...(copy ? { bytes: copy.size } : {}) }));
     };
     // The kernel would not confine a run (exit 70 of the launcher, sandbox.ts): this and every later video plays as sent.
-    if (refused) return finish('failed', 'unconfined');
+    if (sandboxless) return finish('failed', 'unconfined');
     const input = await original(job);
     const probed = await sandbox.probe(input);
     if (!probed.ok && probed.reason === 'unconfined') refuse(probed.detail || 'the run could not confine itself');
