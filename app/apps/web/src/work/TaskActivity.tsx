@@ -425,7 +425,7 @@ export function ActivityTimeline({ state, composer, item, project, me, writable,
                 <Face actor={{ kind: agent || shown ? 'agent' : 'human', id: message.authorId, name }} mine={mine} {...(faceHue ? { hue: faceHue } : {})} />
                 <div className="wd-act__body">
                   <p className="wd-act__who">
-                    {shown ? <><AgentIdentity name={shownLabel(shown, name).label} icon={false} hue={shown.colour} /><span className="ui-vh">, shown by {name}</span></>
+                    {shown ? <><AgentIdentity name={shownLabel(shown, name).label} icon={false} hue={shown.colour} /><span className="ui-vh">, {t('taskpanel.act.shownBy', { name })}</span></>
                       : agent ? <AgentIdentity name={name} owner={message.author.kind === 'agent' ? agentAuthorOwner(message.author, owners) : undefined} icon={false} hue={faceHue} tag /> : <b>{youLabel(name, mine)}</b>}
                     {message.via && !shown ? <span className="project-convo__via">{t('taskpanel.act.via', { name: message.via })}</span> : null}
                     <time dateTime={message.createdAt} title={when(message.createdAt)}>{stamp(message.createdAt)}</time>

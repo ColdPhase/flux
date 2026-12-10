@@ -62,6 +62,7 @@
   "taskpanel.act.ruled": "{text}{rule, select, github { (reguła pull requesta)} agent { (jego agent skończył)} unable { (jego agent nie mógł go przyjąć)} wait { (to, na co czekało, zostało rozwiązane)} other {}}",
   "taskpanel.act.sendLabel": "Wyślij do zadania",
   "taskpanel.act.sendingLabel": "Wiadomości, które wysyłasz",
+  "taskpanel.act.shownBy": "pokazane przez: {name}",
   "taskpanel.act.someFailed": "Nie udało się wczytać części historii.",
   "taskpanel.act.status.blocked": "oznaczył(a) jako zablokowane{has, select, yes {: {reason}} other {}}",
   "taskpanel.act.status.dropped": "oznaczył(a) jako zrobione (odrzucone)",
