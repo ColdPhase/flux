@@ -40,6 +40,10 @@ export interface StoredFileRow {
   videoCopy?: string | null;
   videoCopySize?: number | null;
   videoCopySha256?: string | null;
+  /** C-96 (#1761): where the conversion of a sent video is, and the picture's size as a person sees it (migration 0128); null (or absent) for any other file. */
+  videoState?: 'preparing' | 'ready' | 'failed' | null;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
   /** C-61: the staged video this file is the poster of; such a file is no attachment of its own and follows its video to the message. */
   posterOf?: string | null;
   /** C-69: a PDF the worker read and found no text in. */

@@ -116,7 +116,7 @@ export function createVideoSandbox(options: VideoSandboxOptions = {}): VideoSand
     unavailable,
     async probe(path) {
       if (unavailable) throw new Error(unavailable);
-      const ran = await run(ffprobe, [...common.slice(1), '-show_entries', 'stream=codec_type,codec_name,width,height:format=duration', '-of', 'json', `file:${path}`],
+      const ran = await run(ffprobe, [...common.slice(1), '-show_entries', 'stream=codec_type,codec_name,width,height:stream_side_data=rotation:format=duration', '-of', 'json', `file:${path}`],
         path, VIDEO_LIMITS.probe);
       if (!ran.ok) return ran;
       try { return { ok: true, probe: probed(JSON.parse(ran.out.toString('utf8'))) }; }
@@ -141,6 +141,12 @@ function becameProgram(pid: number, program: string): boolean {
   try { return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] === program; } catch { return false; }
 }
 
+/** Whether the stream's display matrix turns its picture a quarter or three quarters of a turn. */
+function turned(stream: Record<string, unknown>): boolean {
+  const list = Array.isArray(stream.side_data_list) ? stream.side_data_list.slice(0, 8) as Record<string, unknown>[] : [];
+  return list.some((item) => typeof item?.rotation === 'number' && Math.abs(Math.round(item.rotation)) % 180 === 90);
+}
+
 /** What ffprobe said, kept only as plain values within bounds. */
 function probed(value: unknown): VideoProbe {
   const { streams, format } = (value ?? {}) as { streams?: unknown; format?: { duration?: unknown } };
@@ -151,7 +157,8 @@ function probed(value: unknown): VideoProbe {
   const duration = Number(format?.duration);
   return {
     durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : null,
-    video: first ? { codec: text(first.codec_name)!, width: whole(first.width)!, height: whole(first.height)! } : null,
+    // A phone's video is stored as it was filmed and turned by a flag: its picture as a person sees it (and as the copy is made, upright) swaps the sides at 90 or 270 degrees.
+    video: first ? (turned(first) ? { codec: text(first.codec_name)!, width: whole(first.height)!, height: whole(first.width)! } : { codec: text(first.codec_name)!, width: whole(first.width)!, height: whole(first.height)! }) : null,
     audio: list.filter((stream) => stream.codec_type === 'audio').map((stream) => text(stream.codec_name)).filter((name): name is string => !!name),
   };
 }

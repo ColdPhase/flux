@@ -50,17 +50,18 @@ export const typeLine = (file: { name: string; size: number }, detail?: string) 
 
 /**
  * One stored file: icon, name, "type · size" and Download. A file Flux can preview (C-60) opens the viewer from its name and keeps
- * Download as its own button; any other file's whole row downloads under its name. In a message of a space, a direct message or an agent's
- * chat (`framed`, which has the ⋯ menu), a video is instead a large frame that plays in place (C-61, #1761) and its Download is in that menu.
+ * Download as its own button; any other file's whole row downloads under its name. A video is everywhere a large frame that plays in place (C-61,
+ * #1761): where the message has the ⋯ menu (`framed`) its Download is in that menu, and anywhere else (a task's comments, a decision's discussion, a
+ * Wiki page's file card) the frame carries a Download icon of its own.
  */
 export function FileRow({ file, framed = false }: { file: MessageFile; framed?: boolean }) {
-  return framed && file.video ? <VideoRow file={file} /> : <PlainFileRow file={file} />;
+  return file.video ? <VideoRow file={file} download={!framed} /> : <PlainFileRow file={file} />;
 }
 
 /** The frame's poster, when the sender's browser drew one, read through the access-checked route. */
-function VideoRow({ file }: { file: MessageFile }) {
+function VideoRow({ file, download }: { file: MessageFile; download: boolean }) {
   const poster = useFileBytes(file.poster ?? null, 'image');
-  return <VideoFrame file={file} poster={poster.status === 'ready' ? { url: poster.url, width: poster.width, height: poster.height } : null} />;
+  return <VideoFrame file={file} download={download} poster={poster.status === 'ready' ? { url: poster.url, width: poster.width, height: poster.height } : null} />;
 }
 
 function PlainFileRow({ file }: { file: MessageFile }) {
@@ -352,7 +353,7 @@ export function PhotoViewer({ photos, start, context, onClose }: { photos: Messa
 
 /**
  * Ordered stored files shared by roots, replies, Details and Agents (#154, #348): photos first as a
- * frameless grid, then file rows and voice notes. Each file downloads under its name. `framed`: the message has the ⋯ menu, so a video is a frame (FileRow).
+ * frameless grid, then file rows and voice notes. Each file downloads under its name. `framed`: the message has the ⋯ menu, which holds a video's Download; without it the video's frame has its own.
  */
 export function MessageFiles({ files, context, framed = false }: { files?: MessageFile[]; context?: PhotoContext; framed?: boolean }) {
   if (!files?.length) return null;

@@ -928,6 +928,9 @@ export const projectFiles = pgTable('project_files', {
   videoCopy: uuid('video_copy'),
   videoCopySize: integer('video_copy_size'),
   videoCopySha256: text('video_copy_sha256'),
+  /** C-96 (0128, #1761): the video's picture as a person sees it (a turned phone video upright), from the worker's probe; both or neither. */
+  videoWidth: integer('video_width'),
+  videoHeight: integer('video_height'),
   /** C-69 (0103): a PDF the worker read and found no text in (a scan or a picture); its pages' pictures are `file_page_pictures`. */
   noText: boolean('no_text').notNull().default(false),
   /**

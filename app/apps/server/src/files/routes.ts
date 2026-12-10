@@ -94,6 +94,11 @@ export async function fileRoutes(app: FastifyInstance, { db, sessions, storage, 
     const file = await files.open((await sessions.requirePrincipal(request)).principal, request.params.fileId, { ...openRequest(request), video: true });
     return sendStored(reply, file, VIDEO_MEDIA_TYPES[file.video!]);
   } });
+  // Where a video's conversion is now (C-96, #1761): what a frame drawn while it was preparing asks for when the stream says a video of its place is ready.
+  app.get<{ Params: { fileId: string } }>('/api/v1/files/:fileId/video-state', async (request, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return files.videoStatus((await sessions.requirePrincipal(request)).principal, request.params.fileId);
+  });
   // The picture the sender's browser drew from a staged video (C-61): raw bytes, decoded and re-encoded by the server.
   for (const [prefix, place, param] of [['projects', 'project', 'projectId'], ['dms', 'dm', 'dmId'], ['my-agents', 'chat', 'agentId']] as const) {
     app.post<{ Params: Record<string, string>; Body: Readable | undefined }>(`/api/v1/${prefix}/:${param}/files/:fileId/poster`, {

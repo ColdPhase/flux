@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { DOC_FILES_PER_READ, FILE_LIMITS, imageTypeOf, megabytesText, messageBytesFor, stagedBytesFor, videoContainerOf, videoNameContainer, type FileDetail, type FileLimits, type MessageFile, type PageFile, type StagedFile, type VideoContainer } from '@flux/contracts';
+import { DOC_FILES_PER_READ, FILE_LIMITS, imageTypeOf, megabytesText, messageBytesFor, stagedBytesFor, videoContainerOf, videoNameContainer, type FileDetail, type FileLimits, type FileVideoState, type MessageFile, type PageFile, type StagedFile, type VideoContainer } from '@flux/contracts';
 import { ConflictError, ForbiddenError, InvalidInputError, NotFoundError, PayloadTooLargeError, RateLimitedError } from '../access/errors.js';
 import { Readable } from 'node:stream';
 import type { Principal } from '../principal.js';
@@ -363,7 +363,7 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
       if (!file) {
         const picture = await ports.runPictures?.find(fileId);
         if (!picture || principal.kind !== 'human' || principal.id !== picture.ownerUserId) throw unavailable();
-        return { id: picture.id, name: picture.name, size: picture.size, sha256: picture.sha256, video: null as VideoContainer | null, copy: null };
+        return { id: picture.id, name: picture.name, size: picture.size, sha256: picture.sha256, video: null as VideoContainer | null, copy: null, status: {} as FileVideoState };
       }
       if (file.state !== 'ready' || file.size === null) throw unavailable();
       try {
@@ -383,7 +383,8 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
       }
       // C-96 (#1761): the converted copy of a video, an object of its own that only the video's route serves, under the video's access.
       const copy = file.videoCopy && file.videoCopySize && file.videoCopySha256 ? { id: file.videoCopy, size: file.videoCopySize, sha256: file.videoCopySha256 } : null;
-      return { id: file.id, name: file.name, size: file.size, sha256: file.sha256, video: file.videoContainer ?? null, copy };
+      const status: FileVideoState = { ...(file.videoState ? { videoState: file.videoState } : {}), ...(file.videoWidth && file.videoHeight ? { width: file.videoWidth, height: file.videoHeight } : {}) };
+      return { id: file.id, name: file.name, size: file.size, sha256: file.sha256, video: file.videoContainer ?? null, copy, status };
     });
   }
 
@@ -637,6 +638,13 @@ export function createFileUseCases(unit: FileUnitOfWork, storage: FileStorage, c
      * export bundle; #1411), so no request holds it in memory. `head` checks and returns no body; `video` insists the file is one a browser may
      * play (else it is not found); a range past the end gives status 416.
      */
+    /** C-96 (#1761): where a video's conversion is now and its picture's size, under the video's own access; a file that is no video is not found. */
+    async videoStatus(principal: Principal, fileIdInput: string): Promise<FileVideoState> {
+      const found = await readable(principal, id(fileIdInput, 'fileId').toLowerCase());
+      if (!found.video) throw new NotFoundError('Video', 'FILE_NO_VIDEO');
+      return found.status;
+    },
+
     async open(principal: Principal, fileIdInput: string, request: { range?: string; video?: boolean; head?: boolean } = {}): Promise<OpenedFile> {
       const found = await readable(principal, id(fileIdInput, 'fileId').toLowerCase());
       if (request.video && !found.video) throw new NotFoundError('Video', 'FILE_NO_VIDEO');

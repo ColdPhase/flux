@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { recordEvent } from '@flux/core';
 import { listen, VIDEO_CHANNEL, videoRows, type Database, type VideoJob } from '@flux/db';
+import { eventPorts } from '../events.js';
 import { createVideoSandbox, playsEverywhere, refusal, VIDEO_LIMITS, type VideoSandbox } from './sandbox.js';
 
 // C-96 (#1761): a sent video of a plain place is converted here into one copy every supported browser plays (VP9 and Opus in WebM). The trigger of
@@ -81,10 +83,20 @@ export async function startVideoConversion(options: VideoConversionOptions) {
     return path;
   };
 
+  // The pages that drew the video while it was `preparing` learn that it is done (`<place>.video_ready.v1`, about the space, the conversation or the run;
+  // the frame then asks for its own video's state). A failure to tell is logged: the video's outcome stands, and a frame reads it again on its next load.
+  const announce = async (fileId: string) => {
+    try {
+      const place = await rows.place(fileId);
+      if (place) await db.transaction((tx) => recordEvent(eventPorts(tx), place.actor, place.workspaceId, `${place.kind}.video_ready.v1`, place.objectId, { fileId }));
+    } catch (error) { log('A video is done but the pages that show it could not be told', { file: fileId, error: (error as Error).message }); }
+  };
+
   const convertOne = async (job: VideoJob) => {
     const started = Date.now();
     const finish = async (state: 'ready' | 'failed', outcome: string, copy: { id: string; size: number; sha256: string } | null = null) => {
-      await rows.finish(job.fileId, state, copy);
+      const took = await rows.finish(job.fileId, state, copy);
+      if (took) await announce(job.fileId);
       console.log(JSON.stringify({ job: 'video.convert', file: job.fileId, ms: Date.now() - started, outcome, ...(copy ? { bytes: copy.size } : {}) }));
     };
     // The kernel would not confine a run (exit 70 of the launcher, sandbox.ts): this and every later video plays as sent.
@@ -93,6 +105,8 @@ export async function startVideoConversion(options: VideoConversionOptions) {
     const probed = await sandbox.probe(input);
     if (!probed.ok && probed.reason === 'unconfined') refuse(probed.detail || 'the run could not confine itself');
     if (!probed.ok) return finish('failed', probed.reason);
+    // The frame's shape: known as soon as the probe has read the picture, while the copy is still being made.
+    if (probed.probe.video) await rows.measured(job.fileId, probed.probe.video.width, probed.probe.video.height);
     if (playsEverywhere(job.container, probed.probe)) return finish('ready', 'plays-everywhere');
     const refused = refusal(probed.probe);
     if (refused) return finish('failed', refused);
