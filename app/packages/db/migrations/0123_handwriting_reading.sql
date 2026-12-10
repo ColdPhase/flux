@@ -31,7 +31,7 @@ ALTER TABLE public.project_files
   ADD COLUMN handwriting_model text,
   ADD COLUMN handwriting_tries smallint NOT NULL DEFAULT 0 CHECK (handwriting_tries BETWEEN 0 AND 3),
   ADD COLUMN handwriting_tried_at timestamptz,
-  ADD CONSTRAINT project_files_handwriting_state_check CHECK ((handwriting_state IS NOT DISTINCT FROM 'text') = (handwriting_model IS NOT NULL));
+  ADD CONSTRAINT project_files_handwriting_text_names_model CHECK ((handwriting_state IS NOT DISTINCT FROM 'text') = (handwriting_model IS NOT NULL));
 
 -- What each request on the key cost (C-91 (5)): one row per request, written with its whole hold before the request is sent and set to what the
 -- provider reported after it, so a lost answer stays charged what it could have cost (the rule of `api_key_checks`, CA-3). `apiKeySpendToday` counts them.
