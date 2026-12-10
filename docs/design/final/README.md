@@ -2420,7 +2420,7 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
   earlier page started with other states between. A state that has no task has no group.
 - **Four columns**, the four states: To do, Doing, Blocked and Done, each with its glyph and count.
   A card holds its title, its labels (pills, under the title), then one line: the priority mark when it is not Normal, its number, a due date when
-  it has one, `☑ 2/5` when it has a checklist (C-89), and its owners: one owner's face and name or an agent tag ("Ada's
+  it has one, ↻ when it repeats, `☑ 2/5` when it has a checklist (C-89), `↳ 1/3` its subtasks and a bubble with the messages of its discussion (each only when not zero, the row wrapping whole items, [tasks-order-toolbar.md](tasks-order-toolbar.md), #1696), and its owners: one owner's face and name or an agent tag ("Ada's
   Planner"); **several owners' faces side by side, 2 px apart, up to three, then "+2"** (never overlapped, the receipts' rule) (C-76, [#1669](https://github.com/ColdPhase/flux/issues/1669)), which
   assistive technology reads as one image, "Owners: Ada Kowalska (you), Jonas Berg, Kai Weber"; or "No owner". The List row shows the same faces.
   **"No owner" is the one word for a task nobody owns** (v0.2.1 personas round): Create's

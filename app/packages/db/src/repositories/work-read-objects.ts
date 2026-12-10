@@ -8,7 +8,7 @@ import { taskLabelRows } from './task-labels.js';
 import { readChecklist } from '../checklist.js';
 import { openRows } from '../sealing.js';
 import { taskGraphRows } from './task-graph.js';
-import { nativePrerequisiteCounts } from './work-read-task-plans.js';
+import { nativeCardCounts, nativePrerequisiteCounts } from './work-read-task-plans.js';
 import { nativeWorkVisibilityRows, type NativeWorkReadObject } from './work-read-visibility.js';
 
 const w = schema.projectWorkItems, d = schema.projectDecisions;
@@ -74,6 +74,7 @@ export function nativeWorkObjectRows(db: DbExecutor) {
     const works = workIds.length ? await openRows(db, 'project_work_items', await db.select(workFields).from(w).where(and(eq(w.projectId, projectId), inArray(w.id, workIds)))) : [];
     const decisions = decisionIds.length ? await openRows(db, 'project_decisions', await db.select(decisionFields).from(d).where(and(eq(d.projectId, projectId), inArray(d.id, decisionIds)))) : [];
     const prerequisites = await nativePrerequisiteCounts(db, projectId, workIds);
+    const cardCounts = await nativeCardCounts(db, projectId, workIds);
     const labels = await taskLabelRows(db).labelsOf(workIds);
     const actors: PrincipalRef[] = [];
     for (const work of works) {
@@ -102,6 +103,7 @@ export function nativeWorkObjectRows(db: DbExecutor) {
         prerequisiteCounts: prerequisites.get(work.id)!,
         owners: work.owners.map((owner) => named({ kind: owner.kind, id: owner.id })),
         priority: work.priority, labels: labels.get(work.id) ?? [], checklistCounts: checklistCounts(readChecklist(work.id, work.criteria)),
+        subtaskCounts: cardCounts.get(work.id)!.subtasks, messageCount: cardCounts.get(work.id)!.messages,
         rule: facts.get(`work:${work.id}`)!.rule, updatedAt: iso(work.updatedAt),
         // An existing reference to a task whose creation was undone (#238) names it as history.
         lifecycle: work.revertedAt && work.revertedByKind && work.revertedById && work.reversionNoticeId
@@ -152,8 +154,8 @@ export function nativeWorkObjectRows(db: DbExecutor) {
         const prerequisites = plan.prerequisites.map((item) => ({ ...item, met: item.status === 'done' }));
         if (prerequisites.length !== row.prerequisiteCounts.total || prerequisites.filter((item) => !item.met).length !== row.prerequisiteCounts.unmet)
           throw new Error('Inconsistent native task detail');
-        const { relations: _relations, rule: _rule, prerequisiteCounts: _counts, checklistCounts: _checklistCounts, ...work } = row;
-        void _relations; void _rule; void _counts; void _checklistCounts;
+        const { relations: _relations, rule: _rule, prerequisiteCounts: _counts, checklistCounts: _checklistCounts, subtaskCounts: _subtaskCounts, messageCount: _messageCount, ...work } = row;
+        void _relations; void _rule; void _counts; void _checklistCounts; void _subtaskCounts; void _messageCount;
         const partOf = await parent(projectId, row.id);
         return { ...work, kind: 'work', outcome: own.outcome,
           checklist: items.map((item) => ({ id: item.id, text: item.text, done: item.done, doneBy: item.doneBy ? named(item.doneBy) : null, doneAt: item.doneAt })),

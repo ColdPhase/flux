@@ -117,8 +117,15 @@ class InterfaceLanguage(unittest.TestCase):
 
         # The Tasks board and its toolbar (L2b): the four states, the controls and a card's due day read in Polish; the List's counts are Polish plurals.
         label = self.api(page, "POST", f"/api/v1/projects/{project}/labels", {"name": "Hardware", "colour": "teal"}, 201)
+        made: dict[str, dict] = {}
         for title, more in (("Sweep the dock", {"priority": "urgent", "labelIds": [label["id"]], "dueOn": "2031-03-14"}), ("Check the pump", {"status": "in_progress"}), ("Order seals", {"status": "blocked", "blocker": "Waiting for the supplier"}), ("Sand the hull", {})):
-            self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": title, **more}, 201)
+            made[title] = self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": title, **({"repeat": {"unit": "day", "every": 3}} if title == "Sweep the dock" else {}), **more}, 201)
+        # What a card counts (#1696): subtasks Done of all, the discussion's messages (Polish plurals: 1, 2 and 5) and ↻.
+        self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": "Rinse the filter", "parentId": made["Sweep the dock"]["id"]}, 201)
+        self.api(page, "POST", f"/api/v1/projects/{project}/work", {"title": "Dry the filter", "parentId": made["Sweep the dock"]["id"], "status": "done"}, 201)
+        for title, lines in (("Sweep the dock", 2), ("Check the pump", 1), ("Sand the hull", 5)):
+            for number in range(lines):
+                self.api(page, "POST", f"/api/v1/work/{made[title]['id']}/discussion", {"body": f"Note {number + 1}", "clientMessageId": str(uuid.uuid4())}, 201)
         page.goto(f"/projects/{project}/tasks")
         for column in ("Do zrobienia", "W toku", "Zablokowane", "Zrobione"):
             expect(page.get_by_role("heading", name=column, exact=True)).to_be_visible()
@@ -128,6 +135,12 @@ class InterfaceLanguage(unittest.TestCase):
         expect(toolbar.get_by_role("button", name="Moje", exact=True)).to_be_visible()
         expect(toolbar.get_by_role("button", name=re.compile(r"^Widok: Tablica"))).to_be_visible()
         expect(page.locator(".tb-card", has_text="Sweep the dock")).to_contain_text("Termin: 14 mar 2031")
+        sweep = page.locator(".tb-card", has_text="Sweep the dock")
+        expect(sweep.locator(".sub-count")).to_contain_text("Podzadania: zrobione 1 z 2")
+        expect(sweep.locator(".msg-count")).to_contain_text("2 wiadomości w dyskusji")
+        expect(sweep.locator(".rpt-mark")).to_contain_text("Powtarza się:")
+        expect(page.locator(".tb-card", has_text="Check the pump").locator(".msg-count")).to_contain_text("1 wiadomość w dyskusji")
+        expect(page.locator(".tb-card", has_text="Sand the hull").locator(".msg-count")).to_contain_text("5 wiadomości w dyskusji")
         shot(page, "l2b-tasks-pl-1440")
         toolbar.get_by_role("button", name="Filtr", exact=True).click()
         expect(page.get_by_role("dialog", name="Filtr")).to_contain_text("Po terminie")
