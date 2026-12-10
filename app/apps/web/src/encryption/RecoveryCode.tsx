@@ -4,6 +4,7 @@ import { useBlocker } from 'react-router';
 import { useShellActions } from '../app/shellContext';
 import { Button } from '../ui';
 import { groupRecoveryCode } from './passphrase';
+import { formatDate, useT } from '../i18n';
 
 // A recovery code that was closed without "I've kept the recovery code" (UI audit RC-1): only the space's id, in this browser,
 // so People → Encryption can say "Nobody confirmed keeping Garden club's recovery code." The code itself is never stored.
@@ -38,6 +39,7 @@ export const codeLines = (groups: string[]) => (groups.length === 8 ? [groups.sl
  * kept it, and until then Esc, ×, Back or leaving asks in place first (UI audit RC-1).
  */
 export function RecoveryCodeBlock({ workspaceId, workspaceName, code, lead, onDone }: { workspaceId: string; workspaceName: string; code: string; lead?: string; onDone: () => void }) {
+  const t = useT('encryption');
   const [kept, setKept] = useState(false);
   const [askingPanel, setAskingPanel] = useState(false);
   const keptId = useId();
@@ -81,30 +83,30 @@ export function RecoveryCodeBlock({ workspaceId, workspaceName, code, lead, onDo
 
   return (
     <div className="recovery" data-recovery-code-block="">
-      <p className="recovery__lead">{lead ?? `This code unlocks ${workspaceName} if every password is lost. It’s shown only now. Print it or write it down and keep it somewhere safe.`}</p>
-      <p className="newspace__code" aria-label="Recovery code" data-recovery-code="">
+      <p className="recovery__lead">{lead ?? t('encryption.recovery.lead', { name: workspaceName })}</p>
+      <p className="newspace__code" aria-label={t('encryption.recovery.label')} data-recovery-code="">
         {lines.map((line, index) => <span key={index}>{line}</span>)}
       </p>
-      <p className="recovery__apart">Keep this code apart from your unlock password.</p>
+      <p className="recovery__apart">{t('encryption.recovery.apart')}</p>
       <div className="newspace__print">
-        <Button variant="secondary" onClick={() => window.print()}>Print</Button>
+        <Button variant="secondary" onClick={() => window.print()}>{t('encryption.recovery.print')}</Button>
       </div>
       <div className="newspace__encrypt newspace__kept">
         <input ref={keptBox} id={keptId} type="checkbox" checked={kept} onChange={(event) => { keptRef.current = event.target.checked; setKept(event.target.checked); if (event.target.checked) stay(); }} />
-        <label htmlFor={keptId}>I’ve kept the recovery code</label>
+        <label htmlFor={keptId}>{t('encryption.recovery.kept')}</label>
       </div>
       {asking ? (
-        <div className="details__confirm recovery__ask" role="group" aria-label="Close without keeping the recovery code" data-recovery-ask=""
+        <div className="details__confirm recovery__ask" role="group" aria-label={t('encryption.recovery.askLabel')} data-recovery-ask=""
           onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); stay(); } }}>
-          <p>Close without keeping the recovery code? You can make a new one in People.</p>
+          <p>{t('encryption.recovery.ask')}</p>
           <div className="details__actions">
-            <Button ref={askRef} variant="primary" onClick={stay}>Keep it open</Button>
-            <Button variant="quiet" onClick={leave}>Close anyway</Button>
+            <Button ref={askRef} variant="primary" onClick={stay}>{t('encryption.recovery.keepOpen')}</Button>
+            <Button variant="quiet" onClick={leave}>{t('encryption.recovery.closeAnyway')}</Button>
           </div>
         </div>
       ) : (
         <div className="details__actions">
-          <Button variant="primary" disabled={!kept} onClick={() => { clearUnkept(workspaceId); onDone(); }}>Done</Button>
+          <Button variant="primary" disabled={!kept} onClick={() => { clearUnkept(workspaceId); onDone(); }}>{t('encryption.recovery.done')}</Button>
         </div>
       )}
       {createPortal(<PrintSheet name={workspaceName} lines={lines} />, document.body)}
@@ -112,21 +114,22 @@ export function RecoveryCodeBlock({ workspaceId, workspaceName, code, lead, onDo
   );
 }
 
-const madeOn = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const MADE_ON: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
 /**
  * What Print puts on paper: the space, the code, what it is for, when it was made and on which server (UI audit RC-5). On
  * screen it is not there; in print it is all there is, and only while it is mounted (`body:has(> .recovery-sheet)`).
  */
 function PrintSheet({ name, lines }: { name: string; lines: string[] }) {
-  const [made] = useState(() => madeOn.format(new Date()));
+  const t = useT('encryption');
+  const [made] = useState(() => formatDate(new Date(), MADE_ON));
   return (
     <div className="recovery-sheet" aria-hidden="true">
-      <h1>Recovery code for {name}</h1>
+      <h1>{t('encryption.recovery.sheetTitle', { name })}</h1>
       <p className="recovery-sheet__code">{lines.map((line, index) => <span key={index}>{line}</span>)}</p>
-      <p className="recovery-sheet__meta">Made {made} · {window.location.origin} · replaces any earlier code</p>
-      <p>This code unlocks {name} if every unlock password is lost. Keep this page somewhere safe, away from the computer that runs Flux.</p>
-      <p>If every unlock password and this code are lost, everything in {name} is gone for good. Nobody can recover it.</p>
+      <p className="recovery-sheet__meta">{t('encryption.recovery.sheetMeta', { date: made, origin: window.location.origin })}</p>
+      <p>{t('encryption.recovery.sheetText', { name })}</p>
+      <p>{t('encryption.recovery.gone', { name })}</p>
     </div>
   );
 }

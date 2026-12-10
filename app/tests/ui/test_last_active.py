@@ -145,11 +145,11 @@ class LastActive(unittest.TestCase):
         page = self.page("ada")
         page.goto(f"/projects/{self.ids['space']}/settings")
         words = self.row(page.get_by_role("list", name=f"People in {SPACE}"), "lee").locator('[data-last-active="earlier"]')
-        expect(words).to_have_text(re.compile(r"^(Last active )?\d{1,2} [A-Z][a-z]{2}( \d{4})?$"))
+        expect(words).to_have_text(re.compile(r"^(Last active )?[A-Z][a-z]{2} \d{1,2}(, \d{4})?$"))
         self.seed("lee", 30 * 60)  # 30 hours ago: yesterday, or the date when the day changed in between
         page.reload()
         expect(self.row(page.get_by_role("list", name=f"People in {SPACE}"), "lee").locator('[data-last-active="earlier"]')).to_have_text(
-            re.compile(r"^(Last active )?(Yesterday|\d{1,2} [A-Z][a-z]{2})$"))
+            re.compile(r"^(Last active )?(Yesterday|[A-Z][a-z]{2} \d{1,2})$"))
 
     def test_04_the_company_page_has_the_same_line(self) -> None:
         self.ensure_world()

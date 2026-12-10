@@ -7,6 +7,7 @@ import { useFocusBack } from '../ui/focusBack';
 import { SpaceFace } from '../ui/SpaceFace';
 import { photoProblem } from './photos';
 import { problemText } from './api';
+import { useT } from '../i18n';
 
 /** The picker's emoji (F-040, design README "Space icons"): 32 calm, common ones, in rows of 8. */
 export const SPACE_EMOJI = [
@@ -16,7 +17,7 @@ export const SPACE_EMOJI = [
   '💻', '📈', '💰', '🏠', '🏗️', '🚲', '☕', '❤️',
 ];
 
-const KIND = (icon: SpaceIcon | null | undefined) => (icon?.emoji ? 'Emoji' : icon?.picture ? 'Picture' : 'Letter');
+const KIND = (icon: SpaceIcon | null | undefined) => (icon?.emoji ? 'people.icon.kind.emoji' : icon?.picture ? 'people.icon.kind.picture' : 'people.icon.kind.letter');
 type Choice = { emoji: string } | { file: File; url: string } | { letter: true };
 
 /**
@@ -27,6 +28,7 @@ type Choice = { emoji: string } | { file: File; url: string } | { letter: true }
 export function SpaceIconRow({ project, manager, companyName, onChanged }: {
   project: Project; manager: boolean; companyName: string; onChanged: (message: string) => void;
 }) {
+  const t = useT('people');
   const revalidator = useRevalidator();
   const formId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -41,7 +43,7 @@ export function SpaceIconRow({ project, manager, companyName, onChanged }: {
   useFocusBack(changeRef, open);
   async function pick(file: File | undefined) {
     if (!file) return;
-    const found = await photoProblem(file, { bytes: PICTURE_LIMITS.spaceIconBytes, words: 'A space icon is at most 2 MB.' });
+    const found = await photoProblem(file, { bytes: PICTURE_LIMITS.spaceIconBytes, words: t('people.icon.limit') });
     if (found) { setChoice(null); setProblem(found); return; }
     setProblem('');
     setChoice({ file, url: URL.createObjectURL(file) });
@@ -55,10 +57,10 @@ export function SpaceIconRow({ project, manager, companyName, onChanged }: {
       else if ('file' in choice) await setSpacePicture(project.id, choice.file);
       else await removeSpaceIcon(project.id);
       close();
-      onChanged('letter' in choice ? `${project.name} shows its letter again.` : `${project.name} has a new icon.`);
+      onChanged('letter' in choice ? t('people.icon.letterAgain', { name: project.name }) : t('people.icon.changed', { name: project.name }));
       revalidator.revalidate();
     } catch (error) {
-      setProblem(problemText(error, { workspace: companyName }) || 'The icon could not be saved. Try again.');
+      setProblem(problemText(error, { workspace: companyName }) || t('people.icon.saveFailed'));
     } finally { setBusy(false); }
   }
   // The tile beside the name shows the choice before it is saved.
@@ -69,16 +71,16 @@ export function SpaceIconRow({ project, manager, companyName, onChanged }: {
         <span className="spset__tile" aria-hidden="true">
           {choice && 'url' in choice ? <img className="space-face space-face--pic" alt="" src={choice.url} /> : <SpaceFace name={project.name} icon={shown} size={28} />}
         </span>
-        <span className="spset__icon-b"><b>Icon</b><span className="sset-row__s">{choice ? 'Not saved yet' : KIND(project.icon)}</span></span>
-        {manager ? <Button ref={changeRef} variant="quiet" size="sm" aria-expanded={open} aria-controls={open ? formId : undefined} aria-label={open ? 'Cancel the icon change' : `Change the icon of ${project.name}`}
-          onClick={() => (open ? close() : setOpen(true))}>{open ? 'Cancel' : 'Change'}</Button> : null}
+        <span className="spset__icon-b"><b>{t('people.icon.title')}</b><span className="sset-row__s">{choice ? t('people.icon.notSaved') : t(KIND(project.icon))}</span></span>
+        {manager ? <Button ref={changeRef} variant="quiet" size="sm" aria-expanded={open} aria-controls={open ? formId : undefined} aria-label={open ? t('people.icon.cancelAria') : t('people.icon.changeAria', { name: project.name })}
+          onClick={() => (open ? close() : setOpen(true))}>{open ? t('people.space.cancel') : t('people.space.change')}</Button> : null}
       </div>
       {open ? (
         <form id={formId} className="spset__icon-form" noValidate onSubmit={(event) => void save(event)}
           onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
           <input ref={input} className="ui-vh" type="file" accept="image/png,image/jpeg,image/webp" tabIndex={-1} aria-hidden="true"
             onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = ''; }} />
-          <div className="spset__emoji" role="group" aria-label="Emoji">
+          <div className="spset__emoji" role="group" aria-label={t('people.icon.kind.emoji')}>
             {SPACE_EMOJI.map((emoji) => {
               // The saved emoji is pressed until something else is chosen.
               const on = choice ? 'emoji' in choice && choice.emoji === emoji : project.icon?.emoji === emoji;
@@ -92,9 +94,9 @@ export function SpaceIconRow({ project, manager, companyName, onChanged }: {
           </div>
           {problem ? <p className="people__notice" role="alert"><Icon name="alert" size={13} />{problem}</p> : null}
           <div className="details__actions">
-            <Button variant="quiet" onClick={() => input.current?.click()}>Choose a picture…</Button>
-            {project.icon ? <Button variant="quiet" aria-pressed={!!choice && 'letter' in choice} onClick={() => { setProblem(''); setChoice({ letter: true }); }}>Use the letter</Button> : null}
-            {choice ? <Button type="submit" variant="primary" busy={busy}>Save icon</Button> : null}
+            <Button variant="quiet" onClick={() => input.current?.click()}>{t('people.icon.choose')}</Button>
+            {project.icon ? <Button variant="quiet" aria-pressed={!!choice && 'letter' in choice} onClick={() => { setProblem(''); setChoice({ letter: true }); }}>{t('people.icon.useLetter')}</Button> : null}
+            {choice ? <Button type="submit" variant="primary" busy={busy}>{t('people.icon.save')}</Button> : null}
           </div>
         </form>
       ) : null}
