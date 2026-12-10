@@ -16,7 +16,7 @@ import { AccountChangedError, assertSignedInAs } from '../app/personalSpace';
  * form never replays the first. `create` resolves to the new space, or null after it has said why not.
  */
 export function useNewProject() {
-  const t = useT('project');
+  const t = useT('projects');
   const { me, workspace } = useShellData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -29,7 +29,7 @@ export function useNewProject() {
   const ready = (name: string) => !!name.trim() && allowed;
   async function create(name: string, options: { ai: boolean; people: string[]; invites?: string[] }): Promise<Project | null> {
     if (!name.trim() || busy || inFlight.current) return null;
-    if (!workspace) { setError(t('project.new.noCompany')); return null; }
+    if (!workspace) { setError(t('projects.new.noCompany')); return null; }
     inFlight.current = true;
     setBusy(true); setError('');
     try {
@@ -42,7 +42,7 @@ export function useNewProject() {
       revalidator.revalidate();
       return project;
     } catch (cause) {
-      setError(cause instanceof ApiError || cause instanceof AccountChangedError ? cause.message : t('project.new.createFailed'));
+      setError(cause instanceof ApiError || cause instanceof AccountChangedError ? cause.message : t('projects.new.createFailed'));
       return null;
     } finally { inFlight.current = false; setBusy(false); }
   }
@@ -55,7 +55,7 @@ export function useNewProject() {
   async function createEncrypted(name: string, options: { people: string[]; password: string; recoveryCode: string }): Promise<Project | null> {
     const spaceName = name.trim();
     if (!spaceName || busy || inFlight.current) return null;
-    if (!workspace) { setError(t('project.new.noCompany')); return null; }
+    if (!workspace) { setError(t('projects.new.noCompany')); return null; }
     if (creation.current.name !== spaceName) creation.current = { id: crypto.randomUUID(), name: spaceName };
     inFlight.current = true;
     setBusy(true); setError('');
@@ -70,9 +70,9 @@ export function useNewProject() {
       // A refusal means nothing was made, so the next try is a new creation. A lost answer may have made it: the same id finds it.
       if (cause instanceof ApiError && cause.status < 500) creation.current = { id: crypto.randomUUID(), name: '' };
       setError(cause instanceof AccountChangedError ? cause.message
-        : cause instanceof NetworkError ? t('project.new.unreachable')
-          : cause instanceof ApiError && cause.code === 'NOT_A_MEMBER' ? t('project.new.notMember')
-            : cause instanceof ApiError && cause.code === 'ENCRYPTED_SPACE_COMPANY_ONLY' ? t('project.new.companyOnly')
+        : cause instanceof NetworkError ? t('projects.new.unreachable')
+          : cause instanceof ApiError && cause.code === 'NOT_A_MEMBER' ? t('projects.new.notMember')
+            : cause instanceof ApiError && cause.code === 'ENCRYPTED_SPACE_COMPANY_ONLY' ? t('projects.new.companyOnly')
               : encryptionProblem(cause, { workspace: spaceName }));
       return null;
     } finally { inFlight.current = false; setBusy(false); }

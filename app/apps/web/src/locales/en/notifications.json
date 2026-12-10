@@ -256,7 +256,7 @@
   "notifications.verify.settings": "Notification settings",
   "notifications.verify.working": "Confirming the address",
   "notifications.waiting.andMore": "{names} and {rest} more",
-  "notifications.waiting.canAccept": "{names} can accept too",
+  "notifications.waiting.canAccept": "{count, plural, one {{names} can accept too} other {{names} can accept too}}",
   "notifications.waiting.you": "Waiting for you",
   "notifications.when.days": "{count, plural, one {# day} other {# days}}",
   "notifications.when.hours": "{count} h",

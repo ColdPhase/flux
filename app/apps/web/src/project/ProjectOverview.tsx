@@ -40,7 +40,7 @@ function dotted(parts: ReactNode[]): ReactNode {
 const multiPage = (page: { previousCursor: string | null; nextCursor: string | null } | null) => !page || !!page.previousCursor || !!page.nextCursor;
 
 function Rows({ label, slug, rows, empty, controls }: { label: string; slug: string; rows: Row[]; empty?: ReactNode; controls?: ReactNode }) {
-  const t = useT('project');
+  const t = useT('projects');
   const { openDetails } = useShellActions();
   const [node, setNode] = useState<HTMLUListElement | null>(null);
   const [overflow, setOverflow] = useState(false);
@@ -78,7 +78,7 @@ function Rows({ label, slug, rows, empty, controls }: { label: string; slug: str
           })}
         </ul>
       ) : <p className="ov-empty">{empty}</p>}
-      {controls && node && rows.length > 0 && overflow ? <p className="ov-scroll-hint"><Icon name="chevron-down" size={12} />{t('project.overview.scrollHint', { count: rows.length })}</p> : null}
+      {controls && node && rows.length > 0 && overflow ? <p className="ov-scroll-hint"><Icon name="chevron-down" size={12} />{t('projects.overview.scrollHint', { count: rows.length })}</p> : null}
     </section>
   );
 }
@@ -91,7 +91,7 @@ const clip = (text: string) => (text.length > 280 ? `${text.slice(0, 279)}…` :
  * its AI switch and its GitHub are in its settings.
  */
 export function ProjectOverview({ messageId, selection }: { messageId: string; selection?: OverviewView['selection'] }) {
-  const t = useT('project');
+  const t = useT('projects');
   const shell = useProjectShell();
   const open = useOpenConversation();
   const { me } = useShellData();
@@ -121,8 +121,8 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
   const rows = read.page?.items ?? [];
   const work = rows.filter((item): item is WorkRowProjection => item.kind === 'work');
   const decisions = rows.filter((item): item is DecisionRowProjection => item.kind === 'decision');
-  const workRow = (item: WorkRowProjection): Row => ({ key: `work:${item.id}`, native: item, icon: 'tasks', kind: t('project.overview.task'), title: item.title, sub: dotted([statusPhrase(item), item.owners.length === 1 ? byline(item.owners[0]!) : item.owners.length ? ownerNames(item.owners, me.user.id) : null]), open: { kind: 'work', id: item.id } });
-  const decisionRow = (item: DecisionRowProjection): Row => ({ key: `decision:${item.id}`, native: item, icon: 'flag', kind: t('project.overview.decision'), title: item.title, sub: decisionState(item), need: item.status === 'proposed', open: { kind: 'decision', id: item.id } });
+  const workRow = (item: WorkRowProjection): Row => ({ key: `work:${item.id}`, native: item, icon: 'tasks', kind: t('projects.overview.task'), title: item.title, sub: dotted([statusPhrase(item), item.owners.length === 1 ? byline(item.owners[0]!) : item.owners.length ? ownerNames(item.owners, me.user.id) : null]), open: { kind: 'work', id: item.id } });
+  const decisionRow = (item: DecisionRowProjection): Row => ({ key: `decision:${item.id}`, native: item, icon: 'flag', kind: t('projects.overview.decision'), title: item.title, sub: decisionState(item), need: item.status === 'proposed', open: { kind: 'decision', id: item.id } });
   const linked = [...decisions.filter((item) => item.status === 'proposed').map(decisionRow), ...decisions.filter((item) => item.status !== 'proposed').map(decisionRow), ...work.map(workRow)];
   const byRef = new Map(rows.map((row) => [`${row.kind}:${row.id}`, row]));
   const relationItems = read.links?.items ?? [];
@@ -131,14 +131,14 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
   const sources = new Map<string, Row>();
   if (message?.source) {
     const key = `${message.source.materialId}:${message.source.version}`;
-    sources.set(key, { key, icon: 'doc', kind: t('project.overview.wikiVersion', { version: message.source.version }), title: t('project.overview.wikiPage'), sub: t('project.overview.cited'), to: `/materials/${message.source.materialId}/versions/${message.source.version}` });
+    sources.set(key, { key, icon: 'doc', kind: t('projects.overview.wikiVersion', { version: message.source.version }), title: t('projects.overview.wikiPage'), sub: t('projects.overview.cited'), to: `/materials/${message.source.materialId}/versions/${message.source.version}` });
   }
   for (const link of relationItems) {
     const object = byRef.get(`${link.from.type}:${link.from.id}`);
     if (!object) continue;
     if (link.to.type === 'material') {
       const key = `${link.to.id}:${link.to.version}`;
-      sources.set(key, { key, icon: 'doc', kind: t('project.overview.wikiVersion', { version: link.to.version }), title: link.toTitle, sub: sources.get(key)?.sub ?? t('project.overview.usedBy', { title: object.title }), to: `/materials/${link.to.id}/versions/${link.to.version}` });
+      sources.set(key, { key, icon: 'doc', kind: t('projects.overview.wikiVersion', { version: link.to.version }), title: link.toTitle, sub: sources.get(key)?.sub ?? t('projects.overview.usedBy', { title: object.title }), to: `/materials/${link.to.id}/versions/${link.to.version}` });
     }
   }
 
@@ -147,14 +147,14 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
   for (const link of relationItems) {
     if (link.from.type !== 'doc' || link.to.type !== 'decision') continue;
     const object = byRef.get(`${link.to.type}:${link.to.id}`);
-    if (object && (!docRows.has(link.from.id) || link.role === 'source')) docRows.set(link.from.id, { key: link.from.id, icon: 'doc', kind: link.role === 'source' ? t('project.overview.includes') : t('project.overview.mentions'), title: link.fromTitle, sub: t('project.overview.quoted', { title: object.title }), to: docUrl(project.id, link.from.id) });
+    if (object && (!docRows.has(link.from.id) || link.role === 'source')) docRows.set(link.from.id, { key: link.from.id, icon: 'doc', kind: link.role === 'source' ? t('projects.overview.includes') : t('projects.overview.mentions'), title: link.fromTitle, sub: t('projects.overview.quoted', { title: object.title }), to: docUrl(project.id, link.from.id) });
   }
   const mine = !!message && message.authorId === me.user.id;
   const sender: ReactNode = message ? (message.authorId === null
     ? <AgentIdentity name={agentDisplayName(message.author)} owner={agentAuthorOwner(message.author, owners)} icon={14} hue={hue(message.author)} />
     : mine ? null : people?.find((person) => person.id === message.authorId)?.name ?? null) : null;
-  const title: ReactNode = !message ? t('project.overview.message') : mine ? t('project.overview.messageFromYou')
-    : sender ? <Rich area="project" k="project.overview.messageFrom" components={[<>{sender}</>]} /> : t('project.overview.messageFromMember');
+  const title: ReactNode = !message ? t('projects.overview.message') : mine ? t('projects.overview.messageFromYou')
+    : sender ? <Rich area="projects" k="projects.overview.messageFrom" components={[<>{sender}</>]} /> : t('projects.overview.messageFromMember');
 
   return (
     <div className="details ov" data-overview-phase={read.objects.phase} data-overview-observed-at={read.page?.observedAt} data-overview-relations-phase={read.relations.phase} data-overview-relations-observed-at={read.links?.observedAt}>
@@ -162,20 +162,20 @@ export function ProjectOverview({ messageId, selection }: { messageId: string; s
       <p className="details__eyebrow">{project.name}</p>
       <div className="ov-head ov-head--plain"><h3 className="details__title">{title}</h3></div>
       {message ? <p className="details__lead ov-quote">{clip(plainMessageText(message.body))}</p> : null}
-      <Rows label={t('project.overview.madeFrom')} slug="made-from-this-message" rows={linked}
+      <Rows label={t('projects.overview.madeFrom')} slug="made-from-this-message" rows={linked}
         controls={read.objects.phase !== 'idle' ? <>
-          {read.objects.phase === 'unavailable' ? <p className="wd-error" role="alert">{t('project.overview.objectsFailed')} <button type="button" className="ui-link" onClick={read.refreshObjects}>{t('project.overview.objectsRefresh')}</button></p> : null}
+          {read.objects.phase === 'unavailable' ? <p className="wd-error" role="alert">{t('projects.overview.objectsFailed')} <button type="button" className="ui-link" onClick={read.refreshObjects}>{t('projects.overview.objectsRefresh')}</button></p> : null}
           {/* One page is not paginated (#512, AC-6). */}
-          {multiPage(read.page) ? <WorkPagination page={read.page} busy={read.objectBusy} label={t('project.overview.objectPages')} onCursor={read.moveObjects} onRefresh={read.refreshObjects} /> : null}
+          {multiPage(read.page) ? <WorkPagination page={read.page} busy={read.objectBusy} label={t('projects.overview.objectPages')} onCursor={read.moveObjects} onRefresh={read.refreshObjects} /> : null}
         </> : undefined}
-        empty={read.page?.total === 0 ? t('project.overview.nothingLinked') : read.page && !rows.length ? t('project.overview.noneOnPage') : undefined} />
+        empty={read.page?.total === 0 ? t('projects.overview.nothingLinked') : read.page && !rows.length ? t('projects.overview.noneOnPage') : undefined} />
       {rows.length ? <div className="ov-relations">
-        <p className="ov-note">{t('project.overview.relationsNote', { count: rows.length })}</p>
-        {read.relations.phase === 'unavailable' ? <p className="wd-error" role="alert">{t('project.overview.linksFailed')} <button type="button" className="ui-link" onClick={read.refreshRelations}>{t('project.overview.linksRefresh')}</button></p> : null}
-        {multiPage(read.links) ? <WorkPagination page={read.links} busy={read.relationBusy} label={t('project.overview.relationPages')} noun="links" onCursor={read.moveRelations} onRefresh={read.refreshRelations} /> : null}
+        <p className="ov-note">{t('projects.overview.relationsNote', { count: rows.length })}</p>
+        {read.relations.phase === 'unavailable' ? <p className="wd-error" role="alert">{t('projects.overview.linksFailed')} <button type="button" className="ui-link" onClick={read.refreshRelations}>{t('projects.overview.linksRefresh')}</button></p> : null}
+        {multiPage(read.links) ? <WorkPagination page={read.links} busy={read.relationBusy} label={t('projects.overview.relationPages')} noun="links" onCursor={read.moveRelations} onRefresh={read.refreshRelations} /> : null}
       </div> : null}
-      <Rows label={t('project.overview.sources')} slug="sources" rows={[...sources.values()]} />
-      <Rows label={t('project.overview.wiki')} slug="wiki" rows={[...docRows.values()]} />
+      <Rows label={t('projects.overview.sources')} slug="sources" rows={[...sources.values()]} />
+      <Rows label={t('projects.overview.wiki')} slug="wiki" rows={[...docRows.values()]} />
     </div>
   );
 }
