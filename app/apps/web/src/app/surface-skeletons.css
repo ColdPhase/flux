@@ -15,8 +15,9 @@
 .wd-skeleton__row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; height: 42px; }
 .wd-skeleton__row i:first-child { width: 56px; }
 .wd-skeleton__row i:last-child { width: 55%; }
-/* A touch screen's 44 px targets (work/work.css: `.wd-state`) make a property row 47 px high. */
-@media (pointer: coarse) { .wd-skeleton__row { height: 47px; } }
+/* A touch screen's 44 px targets (work/work.css: `.wd-state`) make a property row 49 px high, as measured: Status 48 (its control is a step narrower), and From,
+   a link and no control, 42. A row added to `TASK_ROWS` is drawn at 49 px here until it is measured and given its own line. */
+@media (pointer: coarse) { .wd-skeleton__row { height: 49px; } .wd-skeleton__row--status { height: 48px; } .wd-skeleton__row--from { height: 42px; } }
 /* Where a task without a description offers "Add a description" (work/work.css `.wd-adddesc`): 26 px below the rows, 38 px with a touch screen's 44 px target. */
 .wd-skeleton__adddesc { display: flex; align-items: flex-end; height: 26px; }
 .wd-skeleton__adddesc i { width: 128px; }
