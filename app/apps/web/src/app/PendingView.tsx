@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useT } from '../i18n';
 import { Opening, OpeningRows } from '../ui';
 import { preferredMode } from '../work/taskMode';
 
@@ -99,9 +100,10 @@ export function useQuietViewKeys(switching: boolean) {
  * panel showed (a task, another thread) stays mounted beside it, hidden (`pending-view.css`): it names itself for the way back ("‹ Task #2").
  */
 export function ThreadOpening() {
+  const t = useT('app');
   return (
     <div className="ui-panel__slot thread-opening-panel" aria-busy="true">
-      <span className="ui-vh" role="status">Opening the thread…</span>
+      <span className="ui-vh" role="status">{t('app.pending.thread')}</span>
       <div className="thread"><div className="thread__pane"><div className="thread__opening"><OpeningRows rows={3} /></div></div></div>
     </div>
   );

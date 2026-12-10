@@ -9,6 +9,7 @@ import { addDays, addMonths, dateOf, firstWeekday, formatDay, makeDay, monthTitl
 import { usePop } from './pop';
 import './select.css';
 import './picker.css';
+import { useT } from '../i18n';
 import { useBackLayer } from './backLayer';
 
 // The one date field of the application (#1251, Prostota "Date and time pickers"): a text field you can type in ("14 Nov",
@@ -49,6 +50,7 @@ export interface DateFieldProps extends Omit<ComponentProps<'input'>, 'value' | 
 const clamp = (day: string, min: string, max: string) => (day < min ? min : day > max ? max : day);
 
 export function DateField({ value, onChange, clearable, min = '1970-01-01', max = '9999-12-31', defaultOpen, onDismiss, extra, className, disabled, ref, onKeyDown, onBlur, ...rest }: DateFieldProps) {
+  const t = useT('ui');
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [open, setOpen] = useState(!!defaultOpen && !disabled);
@@ -245,9 +247,9 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
   const calendar = (
     <div className="ui-cal">
       <div className="ui-cal__head">
-        <IconButton icon="chevron-left" label="Previous month" size={14} className="ui-cal__nav" data-tip={undefined} onClick={() => step(-1)} />
+        <IconButton icon="chevron-left" label={t('ui.date.previous')} size={14} className="ui-cal__nav" data-tip={undefined} onClick={() => step(-1)} />
         <h2 id={headId} className="ui-cal__title" aria-live="polite">{monthTitle(firstOfMonth)}</h2>
-        <IconButton icon="chevron-right" label="Next month" size={14} className="ui-cal__nav" data-tip={undefined} onClick={() => step(1)} />
+        <IconButton icon="chevron-right" label={t('ui.date.next')} size={14} className="ui-cal__nav" data-tip={undefined} onClick={() => step(1)} />
       </div>
       <table className="ui-cal__grid" role="grid" aria-labelledby={headId} onKeyDown={onGridKey}>
         <thead>
@@ -264,7 +266,7 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
                   <td key={day} role="gridcell" aria-selected={selected}>
                     <button ref={isCursor ? cursorButton : undefined} type="button" className="ui-cal__day" tabIndex={isCursor ? 0 : -1} data-day={day}
                       data-today={isToday ? '' : undefined} data-selected={selected ? '' : undefined} data-outside={day.slice(0, 7) !== cursor.slice(0, 7) ? '' : undefined}
-                      aria-current={isToday ? 'date' : undefined} aria-label={`${spokenDay(day)}${isToday ? ', today' : ''}`}
+                      aria-current={isToday ? 'date' : undefined} aria-label={isToday ? t('ui.date.dayToday', { day: spokenDay(day) }) : spokenDay(day)}
                       disabled={!inRange(day)} onClick={() => choose(day)} onFocus={() => { if (!isCursor && day.slice(0, 7) === cursor.slice(0, 7)) setCursor(day); }}>
                       {Number(day.slice(8))}
                     </button>
@@ -276,9 +278,9 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
         </tbody>
       </table>
       <div className="ui-cal__foot">
-        <Button variant="secondary" size="sm" disabled={!inRange(now)} onClick={() => choose(now)}>Today</Button>
-        <Button variant="secondary" size="sm" disabled={!inRange(tomorrow)} onClick={() => choose(tomorrow)}>Tomorrow</Button>
-        {clearable ? <Button variant="secondary" size="sm" className="ui-cal__clear" disabled={!value} onClick={() => choose('')}>Clear</Button> : null}
+        <Button variant="secondary" size="sm" disabled={!inRange(now)} onClick={() => choose(now)}>{t('ui.date.today')}</Button>
+        <Button variant="secondary" size="sm" disabled={!inRange(tomorrow)} onClick={() => choose(tomorrow)}>{t('ui.date.tomorrow')}</Button>
+        {clearable ? <Button variant="secondary" size="sm" className="ui-cal__clear" disabled={!value} onClick={() => choose('')}>{t('ui.date.clear')}</Button> : null}
       </div>
       {extra}
     </div>
@@ -290,16 +292,16 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
       data-disabled={disabled ? '' : undefined} onBlur={onFocusOut}>
       <input {...rest} ref={setRefs} type="text" aria-invalid={invalid || undefined} aria-describedby={[rest['aria-describedby'], hintId].filter(Boolean).join(' ')}
         autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={disabled} className="ui-pick__input"
-        value={text} placeholder={rest.placeholder ?? 'Add a date'} onChange={onType} onKeyDown={onKey} onBlur={onLeave} />
-      <button ref={chevron} type="button" className="ui-pick__btn" aria-label="Choose a date" aria-haspopup="dialog" aria-expanded={open}
+        value={text} placeholder={rest.placeholder ?? t('ui.date.add')} onChange={onType} onKeyDown={onKey} onBlur={onLeave} />
+      <button ref={chevron} type="button" className="ui-pick__btn" aria-label={t('ui.date.choose')} aria-haspopup="dialog" aria-expanded={open}
         aria-controls={open ? popId : undefined} disabled={disabled}
         onClick={() => { if (open) close({ dismissed: true }); else openPicker(chevron.current); }}>
         <Icon name="chevron-down" size={14} className="ui-pick__chev" />
       </button>
-      <span id={hintId} className="ui-vh">Type a date, for example 14 Nov or 2026-11-14.</span>
-      <span role="status" className="ui-vh">{invalid ? 'Not a date. Try 14 Nov or 2026-11-14.' : ''}</span>
+      <span id={hintId} className="ui-vh">{t('ui.date.hint')}</span>
+      <span role="status" className="ui-vh">{invalid ? t('ui.date.invalid') : ''}</span>
       {sheet ? (
-        <Overlay open={open} onClose={() => close({ dismissed: true })} placement="bottom" label={title || 'Choose a date'} className="ui-select-sheet ui-cal-sheet" initialFocus={cursorButton}>
+        <Overlay open={open} onClose={() => close({ dismissed: true })} placement="bottom" label={title || t('ui.date.choose')} className="ui-select-sheet ui-cal-sheet" initialFocus={cursorButton}>
           <div id={popId} className="ui-select-sheet__body" onKeyDown={onPaneKey} {...containPointer}>
             <span className="ui-select-sheet__grab" aria-hidden="true" />
             {title ? <h2 className="ui-select-sheet__title" aria-hidden="true">{title}</h2> : null}
@@ -307,7 +309,7 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
           </div>
         </Overlay>
       ) : pop.mounted ? createPortal(
-        <div ref={pane} {...pop.props} id={popId} role="dialog" aria-label={title || 'Choose a date'} className="ui-select__pop ui-cal-pop" onKeyDown={onPaneKey} onBlur={onFocusOut} {...containPointer}
+        <div ref={pane} {...pop.props} id={popId} role="dialog" aria-label={title || t('ui.date.choose')} className="ui-select__pop ui-cal-pop" onKeyDown={onPaneKey} onBlur={onFocusOut} {...containPointer}
           style={place ? { top: place.top, left: place.left, minWidth: place.minWidth, maxHeight: place.maxHeight } : { top: 0, left: 0, visibility: 'hidden' }}>
           {calendar}
         </div>,

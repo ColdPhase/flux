@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useKeysLive } from './useKeysLive';
 import { createContext, type CSSProperties, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -36,7 +37,7 @@ export interface ToastOptions {
   onLeave?: () => void;
 }
 
-interface ToastEntry extends Required<Omit<ToastOptions, 'timeout' | 'action' | 'also' | 'mascot' | 'onLeave'>> {
+interface ToastEntry extends Required<Omit<ToastOptions, 'timeout' | 'action' | 'also' | 'mascot' | 'onLeave'>> { // i18n-skip: a type, not words
   mascot: KreskaExpression | null;
   /** An Undo toast (#1424): 10 s, and it leaves when the person goes to another place. */
   undo: boolean;
@@ -136,6 +137,7 @@ export function useToastScope() {
 }
 
 function ToastItem({ toast, onDone, onLeaving, registerAction, movedAt }: { toast: ToastEntry; onDone: (id: number) => void; onLeaving: (toast: ToastEntry) => void; registerAction: (id: number, run: (() => void) | null) => void; movedAt: number }) {
+  const t = useT('ui');
   const ref = useRef<HTMLDivElement>(null);
   const message = useRef<HTMLSpanElement>(null);
   const [scrollable, setScrollable] = useState(false);
@@ -220,7 +222,7 @@ function ToastItem({ toast, onDone, onLeaving, registerAction, movedAt }: { toas
           mark beside the words. Only Kreska's Wink for a closed task, and the alert of what failed, stand there. */}
       {toast.mascot && moments ? <Kreska expression={toast.mascot} size={24} /> : toast.tone === 'danger' ? <Icon name="alert" /> : null}
       <span ref={message} className="ui-toast__msg" tabIndex={scrollable ? 0 : undefined}
-        role={scrollable ? 'region' : undefined} aria-label={scrollable ? 'Notification message' : undefined}>{toast.message}</span>
+        role={scrollable ? 'region' : undefined} aria-label={scrollable ? t('ui.toast.message') : undefined}>{toast.message}</span>
       {toast.action && !leaving && !toast.leaving ? (
         <>
           <span className="ui-toast__sep" aria-hidden="true" />
@@ -230,7 +232,7 @@ function ToastItem({ toast, onDone, onLeaving, registerAction, movedAt }: { toas
         </>
       ) : null}
       {toast.also && !leaving && !toast.leaving ? <button type="button" className="ui-toast__action" onClick={(event) => act(event, true)}>{toast.also.label}</button> : null}
-      <button type="button" className="ui-toast__close" onClick={dismiss} aria-label="Dismiss notification"><Icon name="x" size={14} /></button>
+      <button type="button" className="ui-toast__close" onClick={dismiss} aria-label={t('ui.toast.dismiss')}><Icon name="x" size={14} /></button>
     </div>
   );
 }
@@ -369,6 +371,7 @@ function useModalLift(active: boolean, stack: RefObject<HTMLElement | null>): { 
 
 /** Short confirmations and recoverable errors, announced politely, bottom centre, one at a time: a newer one replaces the older. */
 export function ToastProvider({ children, scopeKey }: { children: ReactNode; scopeKey?: string | null }) {
+  useT('ui'); // loads the words every shared control reads, once, at the root, so a control opened later never waits for them
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const nextId = useRef(1);
   const stack = useRef<HTMLDivElement>(null);

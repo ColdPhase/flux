@@ -32,7 +32,8 @@ watchInstallPrompt();
 // awaits keeps the bundler from joining its imports into the first screen's few files (83 files, 269 KB, against 3 and 231).
 async function start() {
   await setLanguage(initialLanguage(), false);
-  await loadArea(currentLanguage(), 'shell');
+  // `ui` is read by `ToastProvider` at the root of every page: loaded with the shell's words, so the root never waits for it after the first render.
+  await Promise.all([loadArea(currentLanguage(), 'shell'), loadArea(currentLanguage(), 'ui')]);
   // A render that failed and was recovered while the page is being left (its code download cut off by the leave, #471) is not
   // an error of the page the person sees next; any other recovered error is still reported as React reports it.
   createRoot(document.getElementById('root')!, {
