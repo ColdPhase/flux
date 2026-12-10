@@ -264,6 +264,16 @@ class VideoPlayback(unittest.TestCase):
         expect(page.locator("video")).to_have_count(0)
         self.assertTrue(page.evaluate("() => window.__left.paused && !window.__left.getAttribute('src')"))
 
+    def test_playing_from_the_keyboard_moves_the_focus_to_the_player(self) -> None:
+        if not self.plays["webm"]:
+            self.skipTest("this browser build has no VP9 decoder")
+        page = self.page()
+        frame = self.frame(page, "webm")
+        frame.get_by_role("button", name="Play Garden walk.webm").focus()
+        page.keyboard.press("Enter")
+        # The Play button is replaced by the player: the focus follows it instead of falling to the page.
+        expect(frame.locator("video.video-frame__video")).to_be_focused()
+
     def test_the_full_screen_button_asks_the_browser_and_falls_back_to_the_iphones_player(self) -> None:
         if not self.plays["webm"]:
             self.skipTest("this browser build has no VP9 decoder")

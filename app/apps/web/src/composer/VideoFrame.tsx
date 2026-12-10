@@ -32,7 +32,7 @@ export function enterFullscreen(video: HTMLVideoElement): void {
   legacy();
 }
 
-function Player({ file, poster, onFailed }: { file: VideoFile; poster: FramePoster | null; onFailed: (why: 'unplayable' | 'denied') => void }) {
+function Player({ file, poster, focus, onFailed }: { file: VideoFile; poster: FramePoster | null; focus: boolean; onFailed: (why: 'unplayable' | 'denied') => void }) {
   const player = useRef<HTMLVideoElement>(null);
   const [full, setFull] = useState(false);
   useEffect(() => {
@@ -40,6 +40,8 @@ function Player({ file, poster, onFailed }: { file: VideoFile; poster: FramePost
     if (!video) return;
     // The press that mounted it asked to play; a refusal (no sound before a press on the player) leaves the controls to the person.
     void video.play().catch(() => undefined);
+    // The Play button this replaced had the keyboard's focus: it goes to the player (its controls, Space pauses), not to the page's top.
+    if (focus) video.focus({ preventScroll: true });
     const sync = () => setFull(document.fullscreenElement === video || (video as Fullscreenable & { webkitDisplayingFullscreen?: boolean }).webkitDisplayingFullscreen === true);
     document.addEventListener('fullscreenchange', sync);
     video.addEventListener('webkitbeginfullscreen', sync);
@@ -52,6 +54,7 @@ function Player({ file, poster, onFailed }: { file: VideoFile; poster: FramePost
       if (playing === video) playing = null;
       video.pause(); video.removeAttribute('src'); video.load();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one press mounts it once; `focus` is that press's
   }, []);
   // The player's error does not say why: the download route tells a lost file from one this browser cannot play.
   const onError = () => {
@@ -70,6 +73,7 @@ function Player({ file, poster, onFailed }: { file: VideoFile; poster: FramePost
 /** One video of a message: the frame with the poster, the play glyph and the time; plays in place; says so when it is being prepared or cannot be played. */
 export function VideoFrame({ file, poster }: { file: VideoFile; poster: FramePoster | null }) {
   const [mode, setMode] = useState<'idle' | 'playing' | 'unplayable' | 'denied'>('idle');
+  const [byKey, setByKey] = useState(false);
   const state = file.videoState ?? 'ready';
   const note = state === 'preparing' ? 'Preparing the video…' : state === 'failed' || mode === 'unplayable' ? "This video can't be played here." : null;
   if (mode === 'denied') return <p className="video-frame__lost" role="alert">You no longer have access to this file.</p>;
@@ -79,8 +83,8 @@ export function VideoFrame({ file, poster }: { file: VideoFile; poster: FramePos
       {note ? <>
         {poster ? <img className="video-frame__poster" src={poster.url} alt="" draggable={false} /> : null}
         <p className="video-frame__note" role="status">{note}</p>
-      </> : mode === 'playing' ? <Player file={file} poster={poster} onFailed={setMode} /> : (
-        <button type="button" className="video-frame__open" onClick={() => setMode('playing')} aria-label={`Play ${file.name}`}>
+      </> : mode === 'playing' ? <Player file={file} poster={poster} focus={byKey} onFailed={setMode} /> : (
+        <button type="button" className="video-frame__open" onClick={(event) => { setByKey(event.detail === 0); setMode('playing'); }} aria-label={`Play ${file.name}`}>
           {poster ? <img className="video-frame__poster" src={poster.url} alt="" draggable={false} /> : <span className="video-frame__name">{file.name}</span>}
           <span className="video-frame__play"><Icon name="play" size={22} /></span>
           {file.durationMs !== undefined ? <span className="video-frame__time">{playTime(file.durationMs)}</span> : null}
