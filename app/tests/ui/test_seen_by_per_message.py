@@ -16,6 +16,7 @@ import uuid
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder
+from touch_targets import has_minimum_hit_area, hit_area
 
 PASSWORD = "a calm long passphrase for reading"
 STAMP = int(time.time() * 1000)
@@ -174,6 +175,8 @@ class SeenByPerMessage(unittest.TestCase):
     # ---------------------------------------------------------------- the phone and dark
 
     def test_04_the_phone_and_the_dark_theme(self) -> None:
+        # Kai answers under Ada's group: his name sits right under her "Seen by" face row, the two hit areas that must stay apart (#1795).
+        kai_message = self.say_space("The sketch sounds good, send it over.", who="kai")
         for phone, dark in ((True, False), (True, True), (False, True)):
             page = self.page(phone=phone, dark=dark)
             page.goto(f"/projects/{self.project_id}")
@@ -185,6 +188,14 @@ class SeenByPerMessage(unittest.TestCase):
                 # A finger needs more than the 16 px face: the target grows to 44 px each way (receipt-faces.css), the row does not.
                 box = self.faces(page, self.space_messages[1]).bounding_box()
                 assert box and box["height"] <= 18, "the face row stays 16 px high"
+                # What a finger finds is measured, not the box (#1795): the face row and Kai's name are each 44 px, and neither takes the other's.
+                faces = hit_area(self.faces(page, self.space_messages[1]))
+                self.assertTrue(has_minimum_hit_area(faces), f"a finger reaches Seen by over 44 px: {faces}")
+                name = page.locator(f"#message-{kai_message} a.project-convo__person")
+                expect(name).to_have_text("Kai Tanaka")
+                person = hit_area(name)
+                self.assertTrue(has_minimum_hit_area(person), f"a finger reaches the author's name over 44 px: {person}")
+                self.assertLessEqual(person["box"][1], 20, f"the name is still one line of text: {person}")
             shot(page, f"seen-by-message-{'phone' if phone else 'computer'}-{'dark' if dark else 'light'}")
 
 
