@@ -29,6 +29,7 @@ import uuid
 from unittest import mock
 
 from playwright.sync_api import Locator, Page, expect, sync_playwright
+from task_view import choose_view, open_view
 
 import adaptive_fixture as fx
 from author_columns import assert_author_column
@@ -535,16 +536,18 @@ class AdaptiveMatrix(AdaptiveBase):
         bar = page.locator(".tb-bar")
         expect(bar).to_be_visible()
         expect(page.get_by_role("group", name="Whose tasks")).to_have_count(0)
+        view = open_view(page)
         for name in ("Board", "List"):
-            self.primary(page, page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name=name, exact=True), f"the {name} switch")
+            self.primary(page, view.get_by_role("radio", name=name, exact=True), f"the {name} switch")
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("radiogroup", name="Show tasks as")).to_have_count(0)
         self.primary(page, bar.get_by_role("button", name="Mine", exact=True), "Mine")
         if width <= 640:
             expect(page.get_by_role("button", name="New Task", exact=True)).to_have_count(0)
             self.primary(page, page.get_by_role("button", name="Create", exact=True), "Create")
         else:
             self.primary(page, page.get_by_role("button", name="New Task", exact=True), "New Task")
-        if page.get_by_role("radio", name="Board", exact=True).get_attribute("aria-checked") != "true":
-            page.get_by_role("radio", name="Board", exact=True).click()
+        choose_view(page, "Board")
         expect(page.locator(".tb-board")).to_be_visible()
         expect(page.get_by_role("navigation", name="Task status")).to_have_count(0)
         if page.locator(".tb").bounding_box()["width"] >= 700:

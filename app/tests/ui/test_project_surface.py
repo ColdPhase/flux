@@ -21,6 +21,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 from create_window import dialog, open_from_tasks, submit_button, title_field
 from message_gestures import open_message_menu
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder, view_tab
+from task_view import choose_view
 
 PASSWORD = "a lamp that reads the room"
 # The place's panel is headed by the label that opened it, and its close control follows (#1058).
@@ -510,7 +511,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
         view_tab(page, "Tasks")
         # The List is the computer's view of the same work (#136); the phone has only its drawn list.
         if page.viewport_size["width"] > 640:
-            page.get_by_role("radio", name="List", exact=True).click()
+            choose_view(page, "List")
         expect(page.locator(".tb-root")).to_be_visible()
         if project:
             expect(page).to_have_url(re.compile(rf"/projects/{project}/tasks"))
@@ -528,9 +529,7 @@ class ProjectSurfaceJourney(unittest.TestCase):
                 page = self.open_project("ada", phone=phone)
                 self.tasks(page)
                 # The phone shows the board or the List like the computer (#868); this checks the List.
-                as_list = page.get_by_role("radio", name="List", exact=True)
-                if as_list.get_attribute("aria-checked") != "true":
-                    as_list.click()
+                choose_view(page, "List")
                 mutations = []
                 page.on("request", lambda request: mutations.append(request.url) if request.method in ("POST", "PATCH", "DELETE") and not request.url.endswith("/receipts") else None)  # read receipts (#574) are not work
                 field = open_from_tasks(page)

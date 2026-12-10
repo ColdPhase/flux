@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect, sync_playwright
 
 from create_window import add_task
+from task_view import choose_view, expect_view, open_view
 from test_app_shell import UI_BROWSER, DESKTOP, ORIGIN, PHONE, UPSTREAM, shot, start_forwarder
 from contrast import MEASURE
 
@@ -185,7 +186,7 @@ class TasksBoardJourney(unittest.TestCase):
 
     def test_02_columns_and_cards_show_the_stored_work(self) -> None:
         page = self.board("ada")
-        expect(page.get_by_role("radio", name="Board", exact=True)).to_be_checked()
+        expect_view(page, "Board")
         self.assertNotIn("view=", page.url, "Board is the default and needs no URL parameter")
         # Four columns, the four states (#868).
         open_, doing, blocked_column, done = (self.column(page, name) for name in ("To do", "Doing", "Blocked", "Done"))
@@ -492,12 +493,13 @@ class TasksBoardJourney(unittest.TestCase):
         page = self.board("ada")
         # Neither the board nor the List points at the Inbox (#865).
         expect(page.get_by_role("link", name=re.compile("needs you in the Inbox"))).to_have_count(0)
-        controls = ".tb-bar [role=radio], .tb-bar button, .tb-bar input"
-        bar = [(el.get_attribute("aria-label") or el.inner_text() or el.get_attribute("placeholder")) for el in page.locator(controls).all()]
-        page.get_by_role("radio", name="List", exact=True).click()
+        controls = ".tb-bar button, .tb-bar input"
+        named = lambda: [re.sub(r"^View, .*", "View", el.get_attribute("aria-label") or el.inner_text() or el.get_attribute("placeholder")) for el in page.locator(controls).all()]
+        bar = named()
+        choose_view(page, "List")
         # The List has the board's one control row and no row of its own (#868).
         expect(page.get_by_role("navigation", name="Task views")).to_have_count(0)
-        self.assertEqual([(el.get_attribute("aria-label") or el.inner_text() or el.get_attribute("placeholder")) for el in page.locator(controls).all()], bar)
+        self.assertEqual(named(), bar)
         expect(page.get_by_role("region", name=re.compile("^Blocked"))).to_contain_text(SOLDER)
         expect(page.get_by_role("region", name=re.compile("^Needs you"))).to_have_count(0)
         expect(page.get_by_text(PROPOSAL)).to_have_count(0)
@@ -507,7 +509,7 @@ class TasksBoardJourney(unittest.TestCase):
         self.assertEqual(page.evaluate(f"localStorage.getItem('flux.tasks.mode.{ADA['id']}')"), "list")
         self.assertNotIn("view=", page.url)
         page.reload()
-        expect(page.get_by_role("radio", name="List", exact=True)).to_be_checked()
+        expect_view(page, "List")
         # The List adds a task through the same Create window as the board.
         add_task(page, PETG)
         expect(page.locator("#details").get_by_role("heading", name=PETG)).to_be_visible()
@@ -515,10 +517,10 @@ class TasksBoardJourney(unittest.TestCase):
         expect(page.get_by_role("region", name=re.compile("^To do"))).to_contain_text(PETG)
         shot(page, "tasks-board-1440-list")
         # Back to the board, which is remembered too.
-        page.get_by_role("radio", name="Board", exact=True).click()
+        choose_view(page, "Board")
         expect(self.card(self.column(page, "To do"), PETG)).to_be_visible()
         page.reload()
-        expect(page.get_by_role("radio", name="Board", exact=True)).to_be_checked()
+        expect_view(page, "Board")
         self.assertEqual(page.evaluate(f"localStorage.getItem('flux.tasks.mode.{ADA['id']}')"), "board")
         # The way to the proposal is the Inbox; the choice of Kanban is untouched.
         page.goto("/inbox")
@@ -530,7 +532,7 @@ class TasksBoardJourney(unittest.TestCase):
             # The board mirrors its view into the address (replaceState), so the unknown status leaves it once the board is drawn:
             # either address is the board, never another list.
             expect(page).to_have_url(re.compile(rf"/tasks(\?status={old})?$"))
-            expect(page.get_by_role("radio", name="Board", exact=True)).to_be_checked()
+            expect_view(page, "Board")
         page.goto(f"/projects/{self.ids['project']}/tasks?view=list")
         expect(page.get_by_role("region", name=re.compile("^(Needs you|Decisions|Results)"))).to_have_count(0)
         # A link to one state opens the List on it, saying so in one line with its way back.
@@ -541,25 +543,24 @@ class TasksBoardJourney(unittest.TestCase):
         expect(page.locator(".ws-only")).to_have_count(0)
         # Another person's choice is their own.
         kai = self.board("kai")
-        expect(kai.get_by_role("radio", name="Board", exact=True)).to_be_checked()
+        expect_view(kai, "Board")
 
     # ---------------------------------------------------------------- phone
 
     def test_09_phone_has_the_same_control_row_and_changes_state_with_one_tap(self) -> None:
         page = self.page("kai", phone=True, dark=True)
         page.goto(f"/projects/{self.ids['project']}/tasks?view=list")
-        # The phone has the computer's controls, Board | List, Mine and Search, without "+ Task" (#868): the floating
-        # Create is the phone's one "+". Board | List and Mine are one row and the Search, the phone's flat pill, is its own line under
-        # them (founder direction 2026-11-20). Mine is in the same place in both views.
+        # The phone has the computer's controls: the Search pill with a 44 px Filter and a 44 px View on one line, and the chips (Mine, This week,
+        # Urgent) in one row under it, without "+ Task" (#868, #1696): the floating Create is the phone's one "+". Mine is in the same place in both views.
         rows = page.locator(".ws-task")
         expect(rows.first).to_be_visible()
         bar = page.locator(".tb-bar")
         expect(bar).to_be_visible()
-        mode = bar.get_by_role("radio", name="Board", exact=True)
-        expect(mode).to_be_visible()
-        row, board, pill = bar.get_by_role("button", name="Mine", exact=True).bounding_box(), mode.bounding_box(), bar.get_by_label("Search tasks").locator("xpath=..").bounding_box()
-        self.assertLessEqual(abs((row["y"] + row["height"] / 2) - (board["y"] + board["height"] / 2)), 4, "Board | List and Mine are one row")
-        self.assertGreaterEqual(pill["y"], row["y"] + row["height"], "the Search is its own line under them")
+        view = bar.get_by_role("button", name=re.compile("^View, "))
+        expect(view).to_be_visible()
+        line, chips, pill = view.bounding_box(), bar.get_by_role("button", name="Mine", exact=True).bounding_box(), bar.get_by_label("Search tasks").locator("xpath=..").bounding_box()
+        self.assertLessEqual(abs((line["y"] + line["height"] / 2) - (pill["y"] + pill["height"] / 2)), 4, "the Search, Filter and View are one line")
+        self.assertGreaterEqual(chips["y"], pill["y"] + pill["height"] - 1, "the chips are their own row under it")
         self.assertLessEqual(bar.bounding_box()["height"], 124, "two lines, not three")
         expect(page.get_by_role("group", name="Whose tasks")).to_have_count(0)
         expect(page.get_by_role("button", name="New Task", exact=True)).to_have_count(0)
@@ -595,7 +596,8 @@ class TasksBoardJourney(unittest.TestCase):
         expect(rows.filter(has_text=ORDER)).to_have_count(1)
         self.assertIn("show=mine", page.url)
         # The board on the phone shows one status at a time (#1560), and Mine has not moved.
-        bar.get_by_role("radio", name="Board", exact=True).tap()
+        view.tap()
+        page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name="Board", exact=True).tap()
         expect(page.locator(".tb-board")).to_be_visible()
         self.assertEqual(round(mine.bounding_box()["x"]), round(in_list["x"]), "Mine sits in the same place in both views")
         self.assertEqual(page.locator(".tb-col").count(), 4)
@@ -789,7 +791,7 @@ class TasksBoardJourney(unittest.TestCase):
                 for selector, minimum, spec in (
                     (".tb-card__id", 4.5, {}), (".tb-card__title", 4.5, {}), (".tb-card__due", 4.5, {}), (".tb-card__name", 4.5, {}),
                     (".tb-card__state", 4.5, {}), (".tb-card__blocker", 4.5, {}), (".tb-col__n", 4.5, {}),
-                    (".tb-col__h", 4.5, {}), ('.tb-mode .seg__b[aria-checked="true"]', 4.5, {}), ('.tb-mode .seg__b[aria-checked="false"]', 4.5, {}),
+                    (".tb-col__h", 4.5, {}), (".tb-filter", 4.5, {}), (".tb-view", 4.5, {}),
                     (".tb-mine", 4.5, {}), (".tb-search input", 4.5, {"pseudo": "::placeholder"}),
                     (".tb-col__head .ui-glyph--in_progress", 3, {}), (".tb-search", 3, {"property": "color"}),
                 ):

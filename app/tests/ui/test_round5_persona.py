@@ -24,6 +24,7 @@ from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from create_window import create_other, open_decision
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, start_forwarder
+from task_view import choose_view
 
 PASSWORD = "round five persona words"
 STAMP = int(time.time() * 1000)
@@ -181,7 +182,7 @@ class RoundFive(unittest.TestCase):
         number = blocked["number"]
         page = self.page("piotr")
         page.goto(f"/projects/{self.ids['shift']}/tasks")
-        page.get_by_role("radio", name="Board", exact=True).click()
+        choose_view(page, "Board")
         expect(page.locator(f".tb-card[data-card-id='{made['id']}'] .tb-card__blocker")).to_have_text(words)
         page.goto(f"/projects/{self.ids['shift']}/tasks?open=work:{made['id']}")
         expect(page.locator(".wd-blocker__text")).to_have_text(words)

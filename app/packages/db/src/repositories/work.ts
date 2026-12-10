@@ -7,6 +7,7 @@ import { referencedTaskIds } from './task-targets.js';
 import { taskUseRows } from './task-use.js';
 import { taskGraphRows } from './task-graph.js';
 import { taskLabelRows } from './task-labels.js';
+import { taskOrderRows } from './task-order.js';
 import { taskReminderRows } from './task-reminders.js';
 import { readChecklist, type StoredChecklistItem } from '../checklist.js';
 import { readRepeat } from '../repeat.js';
@@ -358,6 +359,7 @@ export function workRows(db: DbExecutor) {
   return {
     ...taskGraphRows(db),
     ...taskLabelRows(db),
+    ...taskOrderRows(db),
     reminderAt: (userId: string, workId: string) => taskReminderRows(db).find(userId, workId),
     putReminder: (scope: { workspaceId: string; projectId: string }, userId: string, workId: string, at: Date) => taskReminderRows(db).put(scope, userId, workId, at),
     removeReminder: (userId: string, workId: string) => taskReminderRows(db).remove(userId, workId),

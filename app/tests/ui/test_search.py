@@ -498,9 +498,10 @@ class SearchJourney(unittest.TestCase):
                 tasks = page.get_by_label("Search tasks")
                 expect(tasks).to_be_visible()
                 self.assert_pill(tasks, f"Tasks search at {width}")
-                row = page.locator(".tb-mine").bounding_box()
-                assert row is not None
-                self.assertGreaterEqual(tasks.locator("xpath=..").bounding_box()["y"], row["y"] + row["height"], "the Tasks search is on its own line, under Board | List and Mine")
+                row = page.locator(".tb-chips").bounding_box()
+                box = tasks.locator("xpath=..").bounding_box()
+                assert row is not None and box is not None
+                self.assertGreaterEqual(row["y"], box["y"] + box["height"] - 1, "the chips are on their own line, under the search, Filter and View (C-93)")
                 page.goto(f"/projects/{lamp}/docs/{self.ids['doc']}")
                 page.locator(".wiki-head").get_by_role("button", name="Pages").click()
                 self.assert_pill(page.get_by_role("dialog", name="Pages").get_by_label("Find a page"), f"Find a page at {width}")

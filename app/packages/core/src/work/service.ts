@@ -8,6 +8,7 @@ import {
   WORK_LIMITS,
   waitingPhrase,
   type AddChecklistItemCommand,
+  type PlaceTaskCommand,
   type ChangeChecklistItemCommand,
   type CreateLabelCommand,
   type SetTaskReminderCommand,
@@ -963,6 +964,28 @@ export function createWorkUseCases(uow: WorkUnitOfWork, clock: () => Date = () =
       return changeChecklist(principal, workId, (items) => {
         if (!items.some((item) => item.id === wanted)) throw new NotFoundError('Checklist item', 'CHECKLIST_ITEM_NOT_FOUND');
         return { items: items.filter((item) => item.id !== wanted) };
+      });
+    },
+
+    /**
+     * Puts a task above or below another of its column, or at the top or the bottom (C-93, #1695). The order is the space's, so it carries no version and
+     * changes nothing else of the task: its version, its history and its owners' notices stay. A drag onto a card that left the column meanwhile is refused
+     * (`TASK_ORDER_TARGET_MOVED`) and the Board shows the column as it is.
+     */
+    async placeTask(principal: Principal, workId: string, command: PlaceTaskCommand): Promise<WorkItem> {
+      const placement = valid.placement(command);
+      return uow.run(async (ports) => {
+        const { id, projectId, workspaceId } = await authorized(ports, principal, 'work', workId, 'write');
+        await ports.work.lockTaskOrder(projectId);
+        const current = (await ports.work.findWork(id, { lock: true }))!;
+        if (current.creationRevertedAt) throw new ConflictError('Task creation was undone; open its history', 'TASK_CREATION_REVERTED');
+        const target = 'before' in placement ? placement.before : 'after' in placement ? placement.after : null;
+        if (target !== id) {
+          if (!(await ports.work.placeTask({ id, projectId, status: current.status }, placement)))
+            throw new ConflictError('That task is no longer in this column', 'TASK_ORDER_TARGET_MOVED');
+          await ports.events.record(principal, workspaceId, 'project.work_updated.v1', projectId, { workId: id });
+        }
+        return presentWork(ports, (await ports.work.findWork(id))!);
       });
     },
 
