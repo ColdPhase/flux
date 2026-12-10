@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import { projectLabelsPath, projectWorkViewPath, type Project, type SpaceLabel, type Workspace, type WorkItem, type WorkRowProjection } from '@flux/contracts';
 import { pool } from './support/db.js';
-import { agentConnection, toolFailure } from './support/mcp-actions.js';
+import { agentConnection, approveWaiting, toolFailure, waits } from './support/mcp-actions.js';
 import { toolValue } from './support/mcp.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, workspace, type Person } from './support/people.js';
 
@@ -111,6 +111,28 @@ describe('an agent puts a task in its column and lists tasks like the toolbar (C
     assert.equal(toolFailure(await adas.tool('flux_list_work', { projectId: place.id, labels: ['Nonexistent'] })).code, 'LABEL_NOT_IN_SPACE');
   });
 
+  test('another person\'s task waits for the agent\'s owner: it does not move until the OK, and a task of another space is no task of this one', async () => {
+    const [one, two] = [await make(kai, 'W one'), await make(kai, 'W two')];
+    const column = async () => (await toolbar('kinds=work', 'open')).filter((title) => title.startsWith('W '));
+    assert.deepEqual(await column(), ['W two', 'W one']);
+    assert.ok(waits(await adas.tool('flux_place_task', { ...envelope(), workId: two.id, edge: 'bottom' })), 'Kai\'s task is not Ada\'s: the place waits');
+    assert.deepEqual(await column(), ['W two', 'W one'], 'nothing moves while it waits');
+    await approveWaiting(pool, ada.browser, adas.connectionId, 'work.place');
+    assert.deepEqual(await column(), ['W one', 'W two'], 'the owner\'s Approve puts it, as a drag does');
+    assert.equal(await version(two.id), two.version, 'and it is still the same version');
+
+    // Another space of the same company is not this agent's place: its task is "not found", its order and its list stay unread.
+    const elsewhere = await createProject(ada, ws.id, 'Agent order elsewhere', 'restricted');
+    const away = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${elsewhere.id}/work`, { body: { title: 'E away' } }), 201) as WorkItem;
+    assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: away.id, edge: 'top' })).code, 'OBJECT_NOT_FOUND');
+    assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: one.id, before: away.id })).code, 'TASK_ORDER_TARGET_MOVED', 'a task of another space is no place');
+    for (const args of [{ projectId: elsewhere.id }, { projectId: elsewhere.id, owners: [kai.id] }, { projectId: elsewhere.id, labels: ['Hardware'], mine: true }]) {
+      const refused = await adas.tool('flux_list_work', args);
+      assert.equal((refused?.result as { isError?: boolean } | undefined)?.isError ?? !!refused?.error, true, `${JSON.stringify(args)} reads nothing of a space the connection is not bound to`);
+      assert.ok(!JSON.stringify(refused).includes('E away'));
+    }
+  });
+
   test('an agent moves and lists only what its owner may: once the owner has lost the space, both are refused and the order stays', async () => {
     const [one, two] = [await make(kai, 'K one'), await make(kai, 'K two')];
     const column = async () => (await toolbar('kinds=work', 'open')).filter((title) => title.startsWith('K '));
@@ -120,7 +142,8 @@ describe('an agent puts a task in its column and lists tasks like the toolbar (C
     assert.ok((await listed({}, kais)).includes('K one'));
 
     await removeFromSpace(ada, place.id, kai);
-    for (const call of [kais.tool('flux_place_task', { ...envelope(), workId: one.id, edge: 'bottom' }), kais.tool('flux_list_work', { projectId: place.id })]) {
+    for (const call of [kais.tool('flux_place_task', { ...envelope(), workId: one.id, edge: 'bottom' }), kais.tool('flux_list_work', { projectId: place.id }),
+      kais.tool('flux_list_work', { projectId: place.id, owners: [ada.id], labels: ['Hardware'], due: ['week'] })]) {
       const refused = await call;
       assert.equal((refused?.result as { isError?: boolean } | undefined)?.isError ?? !!refused?.error, true, 'refused without the owner\'s rights');
     }
