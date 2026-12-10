@@ -176,9 +176,10 @@ class ButtonSystem(unittest.TestCase):
             self.check(page, f"{screen} rows", needs_buttons=True)
 
     def account_rows_fit(self, page: Page, phone: bool) -> None:
-        expect(page.locator(".sset-acct")).to_have_count(4)  # Photo, Name, Email and Password, once the sign-in capabilities have loaded
+        # Photo, Name, Email, Password (once the sign-in capabilities have loaded) and Language: each person picks their own interface language (#1748).
+        expect(page.locator(".sset-acct")).to_have_count(5)
         rows = page.evaluate(ACCOUNT_ROWS)
-        self.assertEqual(len(rows), 4, f"Account has its Photo, Name, Email and Password rows {rows}")
+        self.assertEqual(len(rows), 5, f"Account has its Photo, Name, Email, Password and Language rows {rows}")
         for row in rows:
             where = f"Account's {row['title']} row ({'phone' if phone else 'computer'}): {row}"
             self.assertLessEqual(row["overflow"], 1, f"the value stays inside its box, wrapped, not running on {where}")

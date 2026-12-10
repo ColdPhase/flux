@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import './support/editing-words.js';
 import { RefHosts, previewDecorations, setFocus } from '../../apps/web/src/editing/livePreview.js';
 import { pageStateForTest, tablesForTest } from '../../apps/web/src/editing/tables.js';
 import { MD_MAX_DEPTH, markdownDocument } from '../../apps/web/src/docs/markdownDocument.js';

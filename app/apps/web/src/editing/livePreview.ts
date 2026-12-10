@@ -4,6 +4,7 @@ import { EditorState, Facet, StateEffect, StateField, type ChangeSpec, type Exte
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { DocMention, NativeWorkRow } from '@flux/contracts';
 import { fencedCode, withoutOwnNumber } from '../docs/markdownDocument.js';
+import { say } from './words.js';
 
 // The Wiki page edited where it is read (#869). The text stays Markdown, the one shared Y.Text that live co-editing,
 // import, export and the saved versions use; this extension only draws it as the page. Headings, emphasis, lists,
@@ -82,13 +83,14 @@ export class RefHosts {
 }
 
 export const REF = /^flux:(doc|work|decision|result|message|thought|sketch)\/([0-9a-f-]{36})$/i;
-const KIND_WORD: Record<string, string> = { decision: 'Decision', work: 'Task', doc: 'Wiki page', message: 'Message', thought: 'Thought', sketch: 'Map' };
+const KIND_WORD: Record<string, string> = { decision: 'editing.ref.decision', work: 'editing.ref.task', doc: 'editing.ref.page', message: 'editing.ref.message', thought: 'editing.ref.thought', sketch: 'editing.ref.map' }; // i18n-skip: message keys
 
 /** The reference's target while its line is written: the label stays text, the target reads as its kind (CW-4). */
 class KindWord extends WidgetType {
+  /** `word` is a message key: it is read in the language in use when the widget is drawn. */
   constructor(readonly word: string) { super(); }
   eq(other: KindWord) { return other.word === this.word; }
-  toDOM() { const span = document.createElement('span'); span.className = 'editing-ref'; span.textContent = this.word; span.setAttribute('aria-label', `(${this.word})`); return span; }
+  toDOM() { const span = document.createElement('span'); const word = say(this.word); span.className = 'editing-ref'; span.textContent = word; span.setAttribute('aria-label', `(${word})`); return span; }
   ignoreEvent() { return false; }
 }
 
@@ -211,7 +213,7 @@ class CheckBox extends WidgetType {
     box.className = 'cm-md-check';
     box.setAttribute('role', 'checkbox');
     box.setAttribute('aria-checked', String(this.done));
-    box.setAttribute('aria-label', this.words || (this.done ? 'Done' : 'Not done'));
+    box.setAttribute('aria-label', this.words || say(this.done ? 'editing.check.done' : 'editing.check.notDone'));
     if (this.locked) box.setAttribute('aria-disabled', 'true');
     else box.tabIndex = 0;
     if (this.done) box.append(icon(12, 2.2, [['path', { d: 'M3.5 8.5l3 3 6-7' }]]));
@@ -240,7 +242,7 @@ class CalloutHead extends WidgetType {
       : [['path', { d: 'M8 2.4l6.2 10.8H1.8z' }], ['path', { d: 'M8 6.6v3' }], ['circle', { cx: '8', cy: '11.4', r: '.8', fill: 'currentColor', stroke: 'none' }]]));
     const word = document.createElement('span');
     word.className = 'cm-md-callout-word';
-    word.textContent = this.kind === 'note' ? 'Note' : 'Warning';
+    word.textContent = say(this.kind === 'note' ? 'editing.callout.note' : 'editing.callout.warning');
     span.append(word);
     return span;
   }
@@ -459,7 +461,7 @@ function build(state: EditorState, ranges: readonly { from: number; to: number }
       const type = ref[1]!.toLowerCase(), id = ref[2]!.toLowerCase();
       if (active) {
         // The label is text; its target is one unit that reads as its kind.
-        const target = Decoration.replace({ widget: new KindWord(cardLine(node) && type === 'decision' ? 'Decision card' : KIND_WORD[type] ?? 'Link') });
+        const target = Decoration.replace({ widget: new KindWord(cardLine(node) && type === 'decision' ? 'editing.ref.decisionCard' : KIND_WORD[type] ?? 'editing.ref.link') });
         all.push(target.range(close.to, node.to)); atomic.push(target.range(close.to, node.to));
         return;
       }

@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { recordEvent } from '@flux/core';
 import { listen, VIDEO_CHANNEL, videoRows, type Database, type VideoJob } from '@flux/db';
+import { eventPorts } from '../events.js';
 import { createVideoSandbox, playsEverywhere, refusal, VIDEO_LIMITS, type VideoSandbox } from './sandbox.js';
 
 // C-96 (#1761): a sent video of a plain place is converted here into one copy every supported browser plays (VP9 and Opus in WebM). The trigger of
@@ -81,18 +83,33 @@ export async function startVideoConversion(options: VideoConversionOptions) {
     return path;
   };
 
+  // The pages that drew the video while it was `preparing` learn that it is done (`<place>.video_ready.v1`, about the space, the conversation or the run;
+  // the frame then asks for its own video's state). A failure to tell is logged: the video's outcome stands, and a frame reads it again on its next load.
+  const announce = async (fileId: string) => {
+    try {
+      const place = await rows.place(fileId);
+      if (place) await db.transaction((tx) => recordEvent(eventPorts(tx), place.actor, place.workspaceId, `${place.kind}.video_ready.v1`, place.objectId, { fileId }));
+    } catch (error) { log('A video is done but the pages that show it could not be told', { file: fileId, error: (error as Error).message }); }
+  };
+
   const convertOne = async (job: VideoJob) => {
     const started = Date.now();
-    const finish = async (state: 'ready' | 'failed', outcome: string, copy: { id: string; size: number; sha256: string } | null = null) => {
-      await rows.finish(job.fileId, state, copy);
-      console.log(JSON.stringify({ job: 'video.convert', file: job.fileId, ms: Date.now() - started, outcome, ...(copy ? { bytes: copy.size } : {}) }));
+    // A failed run is logged with its step and why it ended (its exit code or signal and the last lines it printed, sandbox.ts), never with a path.
+    const finish = async (state: 'ready' | 'failed', outcome: string, copy: { id: string; size: number; sha256: string } | null = null,
+      failure?: { step: 'probe' | 'convert' | 'check'; detail?: string }) => {
+      const took = await rows.finish(job.fileId, state, copy);
+      if (took) await announce(job.fileId);
+      console.log(JSON.stringify({ job: 'video.convert', file: job.fileId, ms: Date.now() - started, outcome, ...(copy ? { bytes: copy.size } : {}),
+        ...(failure ? { step: failure.step, ...(failure.detail ? { detail: failure.detail } : {}) } : {}) }));
     };
-    // The kernel would not confine a run (exit 70 of the launcher, sandbox.ts): this and every later video plays as sent.
+    // The kernel would not confine a run (exit 70 of the runner, sandbox.ts): this and every later video plays as sent.
     if (sandboxless) return finish('failed', 'unconfined');
     const input = await original(job);
     const probed = await sandbox.probe(input);
     if (!probed.ok && probed.reason === 'unconfined') refuse(probed.detail || 'the run could not confine itself');
-    if (!probed.ok) return finish('failed', probed.reason);
+    if (!probed.ok) return finish('failed', probed.reason, null, { step: 'probe', detail: probed.detail });
+    // The frame's shape: known as soon as the probe has read the picture, while the copy is still being made.
+    if (probed.probe.video) await rows.measured(job.fileId, probed.probe.video.width, probed.probe.video.height);
     if (playsEverywhere(job.container, probed.probe)) return finish('ready', 'plays-everywhere');
     const refused = refusal(probed.probe);
     if (refused) return finish('failed', refused);
@@ -104,11 +121,11 @@ export async function startVideoConversion(options: VideoConversionOptions) {
       let converted;
       try { converted = await sandbox.convert(input, output.fd); await output.sync(); } finally { await output.close(); }
       if (!converted.ok && converted.reason === 'unconfined') refuse(converted.detail || 'the run could not confine itself');
-      if (!converted.ok) return await finish('failed', converted.reason);
+      if (!converted.ok) return await finish('failed', converted.reason, null, { step: 'convert', detail: converted.detail });
       // The copy is checked as it would be served: a WebM whose picture is VP9 within the copy's side.
       const copy = await sandbox.probe(scratch);
       if (!copy.ok || !copy.probe.video || copy.probe.video.codec !== 'vp9' || Math.max(copy.probe.video.width, copy.probe.video.height) > VIDEO_LIMITS.side)
-        return await finish('failed', 'the copy is not what was asked for');
+        return await finish('failed', 'the copy is not what was asked for', null, { step: 'check', detail: copy.ok ? undefined : copy.detail });
       const { size, sha256 } = await digest(scratch);
       if (size < 1) return await finish('failed', 'empty');
       const shard = join(objects, id.slice(0, 2));

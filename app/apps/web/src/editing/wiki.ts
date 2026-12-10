@@ -29,7 +29,12 @@ const GAP_MS = 3000;
  */
 const CARET_RENEWAL_MS = 2500;
 const ACTIVE_MS = 30_000;
-const DELETED = 'This page was deleted. Your text is kept privately.';
+/**
+ * What a page says is wrong: a message of the `editing` catalogue by its key (the page reads it in the language in use where it draws it: this file
+ * is loaded by node tests, which cannot load `../i18n`), or a text the server wrote, shown as it is.
+ */
+export type Problem = { key: string } | { text: string };
+const DELETED: Problem = { key: 'editing.problem.deleted' };
 
 /**
  * The Y.Doc is an editor instance. A socket reconnect renews it; a reload creates another.
@@ -45,7 +50,7 @@ export class SharedWiki {
   undo!: Y.UndoManager;
   head!: LiveDocBootstrap;
   status: 'connecting' | 'live' | 'reconnecting' | 'private' | 'unavailable' = 'connecting';
-  problem: string | null = null;
+  problem: Problem | null = null;
   html = '';
   htmlSequence = 0;
   mentions: DocMention[] = [];
@@ -128,7 +133,7 @@ export class SharedWiki {
       this.renewing = true;
       void this.enroll(this.head).catch((error: unknown) => {
         if (this.stopped) return;
-        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) this.retireAccess('Write access ended. Pending text is kept privately.');
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) this.retireAccess({ key: 'editing.problem.writeEnded' });
         else this.disconnected();
       }).finally(() => { this.renewing = false; });
     }, 10_000);
@@ -146,7 +151,7 @@ export class SharedWiki {
    */
   get writable() { return !!(this.writer && (this.status === 'live' || this.status === 'reconnecting' || this.status === 'connecting') && this.head?.canWrite && !this.recovering); }
   subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
-  refuseInput(message: string) { this.problem = message; this.changed(); }
+  refuseInput(message: Problem) { this.problem = message; this.changed(); }
   private changed() { for (const listener of this.listeners) listener(); }
   private recovery(key = this.storageKey): Recovery | null {
     // The newest copy of this visit (#326) wins over browser storage, which a refused write may not have updated.
@@ -177,7 +182,7 @@ export class SharedWiki {
     // A refused write (or clear) keeps the visit's copy and makes Reload unavailable (#326).
     const refused = keepLiveCopy(this.storageKey, value, this.lifetime);
     setReloadRetention('wiki', this.storageKey, this.userId, refused, true);
-    if (refused) this.problem = 'This browser could not keep a recovery copy. Keep this tab open until sharing is confirmed.';
+    if (refused) this.problem = { key: 'editing.problem.recoveryCopy' };
   }
   private async start() {
     try {
@@ -225,14 +230,14 @@ export class SharedWiki {
         // save still replay (and a page deleted meanwhile still offers its pending text); a refusal keeps the text privately as before.
         if (!this.archivedRecovery && recovered.body === this.text.toString()) this.privateBody = null;
       } else if (this.archivedRecovery) {
-        this.problem = 'An earlier session has private changes. Compare them before importing any text into this working copy.';
+        this.problem = { key: 'editing.problem.earlierSession' };
       }
       this.initialized = true;
       this.connect(); this.changed();
     } catch (error) {
       if (this.stopped) return;
       if (error instanceof ApiError && error.status === 503 && error.code === 'LIVE_EDITING_DISABLED') this.status = 'unavailable';
-      else { this.status = 'private'; this.problem = error instanceof Error ? error.message : 'The shared working copy could not be opened.'; }
+      else { this.status = 'private'; this.problem = error instanceof Error ? { text: error.message } : { key: 'editing.problem.couldNotOpen' }; }
       this.changed();
     }
   }
@@ -268,14 +273,14 @@ export class SharedWiki {
         const head = await getLiveDoc(this.id, this.abort.signal);
         if (this.stopped) return;
         if (head.generation !== this.head.generation && this.settled) { this.renew(); return; }
-        if (head.generation !== this.head.generation || !head.canWrite && this.pending.size) { this.retire('Access or the working copy changed. Your pending text is kept privately.'); return; }
+        if (head.generation !== this.head.generation || !head.canWrite && this.pending.size) { this.retire({ key: 'editing.problem.accessChanged' }); return; }
         if (head.canWrite && this.writer) await this.enroll(head);
         Y.applyUpdate(this.document, decode64(head.checkpoint), REMOTE);
         this.head = head; this.html = head.html; this.htmlSequence = head.sequence; this.mentions = head.mentions; this.appliedSequence = head.sequence;
         this.connect();
       } catch (error) {
         if (this.stopped) return;
-        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) this.retireAccess('Access ended. Your pending text is kept privately.');
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) this.retireAccess({ key: 'editing.problem.accessEnded' });
         else this.disconnected();
       }
     }, reconnectDelay(600));
@@ -288,13 +293,13 @@ export class SharedWiki {
     this.connection?.close(); this.changed();
   }
   /** The room is closed because the server no longer lets this person in; the page asks whether it was deleted (#941). */
-  private retireAccess(message: string) { this.accessEnded = true; this.retire(message); }
+  private retireAccess(message: Problem) { this.accessEnded = true; this.retire(message); }
   /** The page was deleted while it was open (#941): nothing more is shared, and text typed here stays in this tab for the person. */
   pageDeleted() {
     if (this.stopped || this.status === 'private' && this.problem === DELETED) return;
     this.retire(DELETED);
   }
-  private retire(message: string) {
+  private retire(message: Problem) {
     this.seal();
     this.status = 'private'; this.problem = message; this.privateBody = this.text?.toString() ?? this.privateBody;
     this.privatePending = [...this.pending.values()]; this.peers.clear(); this.writers = [];
@@ -322,7 +327,7 @@ export class SharedWiki {
     this.sealedBatches = [...this.sealedBatches, { from: this.sealedRevision + 1, to: this.inputRevision, commandId: envelope.uuid }].slice(-64);
     this.sealedRevision = this.inputRevision;
     this.persist(); this.changed();
-    if (this.pendingBytes > EDITING_LIMITS.outputWindowBytes || this.pending.size > 1024) { this.retire('Sharing reached its bounded capacity. Your text is kept privately.'); return; }
+    if (this.pendingBytes > EDITING_LIMITS.outputWindowBytes || this.pending.size > 1024) { this.retire({ key: 'editing.problem.capacity' }); return; }
     this.scheduleSend();
   }
   private scheduleSend(delay = 0) {
@@ -348,7 +353,7 @@ export class SharedWiki {
   private receive = (message: ReceivedEditing) => {
     if (this.stopped || this.status === 'private') return;
     if ('generation' in message && message.generation !== this.head.generation) {
-      if (this.settled) this.renew(); else this.retire('The working copy changed. Your pending text is kept privately for comparison.');
+      if (this.settled) this.renew(); else this.retire({ key: 'editing.problem.copyChanged' });
       return;
     }
     switch (message.type) {
@@ -356,8 +361,8 @@ export class SharedWiki {
         this.subscribedSequence = message.sequence;
         if (!message.canWrite) this.seal();
         this.head.canWrite = message.canWrite;
-        if (!message.canWrite && this.pending.size) { this.retire('Write access ended. Your pending text is kept privately.'); return; }
-        if (message.workspaceId !== this.head.workspaceId || message.resourceId !== this.id || message.actor.id !== this.userId || message.actor.kind !== 'human') { this.retire('The shared identity changed. Pending text stays private.'); return; }
+        if (!message.canWrite && this.pending.size) { this.retire({ key: 'editing.problem.writeEndedPending' }); return; }
+        if (message.workspaceId !== this.head.workspaceId || message.resourceId !== this.id || message.actor.id !== this.userId || message.actor.kind !== 'human') { this.retire({ key: 'editing.problem.identityChanged' }); return; }
         this.status = 'live'; this.recovering = this.pending.size > 0 && this.recovering;
         // Text typed while the socket was away goes now, also when nobody types again.
         this.seal(); this.scheduleSend(); break;
@@ -382,10 +387,10 @@ export class SharedWiki {
         break;
       }
       case 'ack': {
-        if (message.workspaceId !== this.head.workspaceId || message.resourceId !== this.id) { this.retire('A receipt has another scope. Pending text is kept privately.'); return; }
+        if (message.workspaceId !== this.head.workspaceId || message.resourceId !== this.id) { this.retire({ key: 'editing.problem.receiptScope' }); return; }
         const original = this.pending.get(message.commandId);
         if (original) {
-          if (message.operation !== 'text') { this.retire('A receipt has another operation. Pending text is kept privately.'); return; }
+          if (message.operation !== 'text') { this.retire({ key: 'editing.problem.receiptOperation' }); return; }
           // On reload this fresh Y.Doc did not initialize from private pending bytes.
           // An exact replay ACK proves server admission of those original bytes. Apply
           // them as confirmed remote data before removing the private recovery copy.
@@ -418,10 +423,10 @@ export class SharedWiki {
       case 'saved':
         this.head.savedVersion = message.savedVersion; this.head.savedSequence = message.savedSequence; this.savedTitle = message.title; break;
       case 'resync': this.disconnected(); return;
-      case 'revoked': this.retireAccess('Access ended. Your pending text is kept privately.'); return;
+      case 'revoked': this.retireAccess({ key: 'editing.problem.accessEnded' }); return;
       case 'error':
-        if (message.outcome === 'refused' && !message.retryable && message.commandId) { this.retire('Flux could not save this change. Your text is kept privately: compare it with the page and add it again.'); return; }
-        this.problem = 'Sharing is not confirmed. The exact pending change is kept for retry.';
+        if (message.outcome === 'refused' && !message.retryable && message.commandId) { this.retire({ key: 'editing.problem.refused' }); return; }
+        this.problem = { key: 'editing.problem.notConfirmed' };
         if (message.retryable) { if (message.commandId) { this.sent.delete(message.commandId); if (this.activeCommand === message.commandId) this.activeCommand = null; } this.scheduleSend(40); }
         else if (message.outcome === 'unknown') this.disconnected();
         break;
@@ -458,7 +463,7 @@ export class SharedWiki {
   discardPrivateArchive() {
     if (!this.archivedRecovery) return;
     try { sessionStorage.removeItem(`${this.storageKey}:previous`); }
-    catch { this.problem = 'This browser could not remove the earlier recovery copy.'; this.changed(); return; }
+    catch { this.problem = { key: 'editing.problem.recoveryRemove' }; this.changed(); return; }
     this.archivedRecovery = null; this.privateBody = this.pending.size ? this.text.toString() : null; this.privatePending = [...this.pending.values()]; this.changed();
   }
   /** Whether this editor's own confirmed text is not in a saved version yet. */
@@ -497,7 +502,7 @@ export class SharedWiki {
       .finally(() => { this.running = null; });
     return this.running;
   }
-  private running: Promise<void> | null = null;
+  private running: Promise<void> | null = null; // i18n-skip: a type, not words
   private savingVersion = false;
   private openedAt = Date.now();
   /**

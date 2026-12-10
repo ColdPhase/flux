@@ -127,7 +127,7 @@ class RoundSix(unittest.TestCase):
     # ---------------------------------------------------------------- One line for a blocked task, one "No owner"
 
     def test_02_home_keeps_a_blocked_tasks_line_and_the_list_says_no_owner(self) -> None:
-        made = self.task("ola", self.ids["shed"], "Seal the rain barrels", owner={"kind": "human", "id": self.ids["ola"]})
+        made = self.task("ola", self.ids["shed"], "Seal the rain barrels", owners=[{"kind": "human", "id": self.ids["ola"]}])  # `owners` since C-76 (#1736): the old `owner` field is gone
         context = self.browser.new_context(base_url=ORIGIN, storage_state=self.states["ola"], service_workers="block")
         try:
             response = context.request.fetch(f"/api/v1/work/{made['id']}", method="PATCH", headers={"origin": ORIGIN, "If-Match": f"\"{made['version']}\""},
@@ -140,7 +140,7 @@ class RoundSix(unittest.TestCase):
         need = page.get_by_role("region", name=re.compile("^Waiting for you"))
         row = need.locator(".home__row").filter(has_text="Seal the rain barrels")
         expect(row).to_contain_text("Waiting for Basia Wrona · the new seals")
-        loose = self.task("ola", self.ids["shed"], "Oil the hinges", owner=None)
+        loose = self.task("ola", self.ids["shed"], "Oil the hinges", owners=[])
         page.goto(f"/projects/{self.ids['shed']}/tasks?view=list")
         line = page.locator(".ws-task").filter(has_text="Oil the hinges")
         expect(line).to_contain_text(f"#{loose['number']} · No owner")

@@ -5,6 +5,7 @@ import * as Y from 'yjs';
 import { docFileMarkdown, looksLikePicture, type MessageFile, type PageFile } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
 import { loadFileLimits } from '../api/files';
+import { t } from '../i18n';
 import { storePageFile } from '../composer/api';
 import { sizeLimit, tooBig } from '../composer/draft';
 import { pastedFiles } from '../composer/paste';
@@ -94,14 +95,14 @@ class FileWidget extends WidgetType {
 /** The reference's target while its line is written: the name stays text, the target reads as a file. */
 class FileWord extends WidgetType {
   eq() { return true; }
-  toDOM() { const span = document.createElement('span'); span.className = 'editing-ref'; span.textContent = 'File'; span.setAttribute('aria-label', '(File)'); return span; }
+  toDOM() { const span = document.createElement('span'); span.className = 'editing-ref'; const word = t('editing.file.word'); span.textContent = word; span.setAttribute('aria-label', `(${word})`); return span; }
   ignoreEvent() { return false; }
 }
 
 /** "Add a caption" under a picture without one, while the caret is on its line. */
 class CaptionHint extends WidgetType {
   eq() { return true; }
-  toDOM() { const span = document.createElement('span'); span.className = 'cm-md-caption-hint'; span.textContent = 'Add a caption'; span.setAttribute('aria-hidden', 'true'); return span; }
+  toDOM() { const span = document.createElement('span'); span.className = 'cm-md-caption-hint'; span.textContent = t('editing.file.caption'); span.setAttribute('aria-hidden', 'true'); return span; }
 }
 
 interface FileNode { kind: 'picture' | 'link'; node: SyntaxNode; fileId: string; open: SyntaxNode; close: SyntaxNode }
@@ -423,7 +424,7 @@ export class PageUploads {
     if (view.state.doc.length === length) {
       // The page refused the text (its size, or text still waiting to be shared): the file is stored, and Retry writes its reference again.
       if (!view.state.field(placesField).some((candidate) => candidate.key === key)) view.dispatch({ effects: uploadPlaces.of({ add: [{ ...place }] }) });
-      this.patch(key, { state: 'failed', message: 'The page could not take this file now. Retry in a moment.' });
+      this.patch(key, { state: 'failed', message: t('editing.file.pageRefused') });
       return;
     }
     // The next files of the same paste or drop go after this one.
@@ -440,9 +441,9 @@ export class PageUploads {
 }
 
 function failure(cause: unknown) {
-  if (cause instanceof NetworkError) return 'Flux is unreachable. Retry the upload.';
-  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return 'You cannot add files to this page now.';
-  return cause instanceof ApiError ? cause.message : 'The file could not be stored. Retry it.';
+  if (cause instanceof NetworkError) return t('editing.file.unreachable');
+  if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) return t('editing.file.cannotAdd');
+  return cause instanceof ApiError ? cause.message : t('editing.file.notStored');
 }
 
 const uploadsFacet = Facet.define<PageUploads, PageUploads | null>({ combine: (values) => values[0] ?? null });

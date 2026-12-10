@@ -63,7 +63,7 @@ export function RepeatPicker({ number, dueOn, repeat, disabled, onChoose }: {
           );
         })}
         <button ref={customButton} type="button" role="radio" aria-checked={customChosen} className="rpt__opt" data-on={customChosen ? '' : undefined} aria-disabled={disabled || undefined}
-          aria-expanded={custom} onClick={() => { setDraft(draftOf(repeat, base)); setCustom(!custom); }}>
+          onClick={() => { setDraft(draftOf(repeat, base)); setCustom(!custom); }}>
           <span>{customChosen && !custom && repeat && !ready ? `Custom · ${customWords(repeat)}` : 'Custom…'}</span>{customChosen && !custom ? <Icon name="check" size={14} /> : null}
         </button>
       </div>

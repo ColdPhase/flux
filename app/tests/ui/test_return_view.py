@@ -223,23 +223,35 @@ class ReturnViewJourney(unittest.TestCase):
         self.api(ari, "POST", f"/api/v1/projects/{self.project_id}/work", {"title": "Print a new cable clip", "owners": [{"kind": "human", "id": NIA["id"]}]}, status=201)
         # The question waits in her Inbox first; Home offers it under Continue once she has handled it there (#1424).
         self.settle_waiting("nia", asked)
-        for label, viewport, phone in (("desktop-1440", {"width": 1440, "height": 900}, False),
-                                       ("desktop-1280", {"width": 1280, "height": 800}, False),
-                                       ("tablet-768", {"width": 768, "height": 1024}, True),
-                                       ("phone-390", {"width": 390, "height": 844}, True)):
+        viewports = (("desktop-1440", {"width": 1440, "height": 900}, False),
+                     ("desktop-1280", {"width": 1280, "height": 800}, False),
+                     ("tablet-768", {"width": 768, "height": 1024}, True),
+                     ("phone-390", {"width": 390, "height": 844}, True))
+        # Home first, at every viewport: it reads nothing and saves nothing (HOME-1), so the four show the same state.
+        for label, viewport, phone in viewports:
             page = self.context_at("nia", viewport, phone)
             page.goto("/")
             expect(page.get_by_role("region", name="Continue where you left off").get_by_role("link")).to_contain_text("Answer Ari's question")
             self.no_horizontal_scroll(page)
             shot(page, f"matched-home-{label}")
-            # Visiting saved nothing (HOME-1), so the next viewport shows the same state.
             self.assertTrue(self.summary(page, "home")["items"], "visiting Home saved nothing")
+        # Then the conversation at each. One read to its end moves its space's point (C-77, #1650, #1723), so what it held is no longer
+        # "since you left" and Home's Continue step for it is gone: the Home checks above come first, and the navigation below follows a new question.
+        opened = []
+        for label, viewport, phone in viewports:
+            page = self.context_at("nia", viewport, phone)
+            opened.append(page.context)
             page.goto(f"/projects/{self.project_id}/conversations/{self.conversation_id}")
             # The conversation comes first, with nothing floating over it.
             expect(page.locator(".project-convo__message", has_text="The PIR mount fits, but the cable needs 2 cm more slack.")).to_be_visible()
             expect(page.get_by_role("region", name="Since you left")).to_have_count(0)
             self.no_horizontal_scroll(page)
             shot(page, f"matched-project-{label}")
+        # Nobody reads the next question as it arrives: the windows that read the conversation are closed first.
+        for context in opened:
+            context.close()
+        asked = self.say(ari, "One more thing: the clip should also clear the lamp stem. Nia, can you check that it does?")
+        self.settle_waiting("nia", asked)
 
         # Navigation from Home: the whole card opens the project on the whole message the next step names.
         page = self.page("nia")

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { createPortal } from 'react-dom';
 import { EditorView } from '@codemirror/view';
 import { Icon, MEDIA, useMediaQuery, type IconName } from '../ui';
+import { useT } from '../i18n';
 import { formatState, type InlineFormat, type LineFormat } from './format';
 import './format-bar.css';
 
@@ -12,17 +13,18 @@ import './format-bar.css';
 const mac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform);
 const key = (letter: string) => (mac ? `⌘${letter}` : `Ctrl+${letter}`);
 
-interface Button { id: InlineFormat | LineFormat | 'link'; icon: IconName; label: string; tip: string }
+/** `label` and `tip` are message keys; a tip with a shortcut takes it as `{key}`, from `letter`. */
+interface Button { id: InlineFormat | LineFormat | 'link'; icon: IconName; label: string; tip: string; letter?: string }
 const INLINE_BUTTONS: Button[] = [
-  { id: 'bold', icon: 'bold', label: 'Bold', tip: `Bold · ${key('B')}` },
-  { id: 'italic', icon: 'italic', label: 'Italic', tip: `Italic · ${key('I')}` },
-  { id: 'strike', icon: 'strike', label: 'Strikethrough', tip: 'Strikethrough' },
-  { id: 'code', icon: 'inlineCode', label: 'Code', tip: 'Code' },
+  { id: 'bold', icon: 'bold', label: 'editing.format.bold', tip: 'editing.format.boldTip', letter: 'B' }, // i18n-skip: message keys
+  { id: 'italic', icon: 'italic', label: 'editing.format.italic', tip: 'editing.format.italicTip', letter: 'I' }, // i18n-skip: message keys
+  { id: 'strike', icon: 'strike', label: 'editing.format.strike', tip: 'editing.format.strike' }, // i18n-skip: message keys
+  { id: 'code', icon: 'inlineCode', label: 'editing.format.code', tip: 'editing.format.code' }, // i18n-skip: message keys
 ];
 const BLOCK_BUTTONS: Button[] = [
-  { id: 'link', icon: 'link', label: 'Link', tip: `Link · ${key('K')}` },
-  { id: 'heading', icon: 'heading', label: 'Heading', tip: 'Heading' },
-  { id: 'list', icon: 'list', label: 'List', tip: 'List' },
+  { id: 'link', icon: 'link', label: 'editing.format.link', tip: 'editing.format.linkTip', letter: 'K' }, // i18n-skip: message keys
+  { id: 'heading', icon: 'heading', label: 'editing.format.heading', tip: 'editing.format.heading' }, // i18n-skip: message keys
+  { id: 'list', icon: 'list', label: 'editing.format.list', tip: 'editing.format.list' }, // i18n-skip: message keys
 ];
 
 interface Props {
@@ -49,6 +51,7 @@ function selectionInside(view: EditorView) {
 }
 
 export function FormatBar({ view, canFormat, canComment, hidden, onInline, onLines, onLink, onComment, onInsert }: Props) {
+  const t = useT('editing');
   const phone = useMediaQuery(MEDIA.phone);
   const [, refresh] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -160,13 +163,13 @@ export function FormatBar({ view, canFormat, canComment, hidden, onInline, onLin
     }
   };
   const button = (item: Button, index: number) => (
-    <button key={item.id} type="button" className="wiki-format__b" aria-label={item.label} aria-pressed={item.id === 'link' ? undefined : !!pressed[item.id]}
-      data-tip={phone ? undefined : item.tip} tabIndex={index === 0 ? 0 : -1} onMouseDown={(event) => event.preventDefault()} onClick={() => run(item)}>
+    <button key={item.id} type="button" className="wiki-format__b" aria-label={t(item.label)} aria-pressed={item.id === 'link' ? undefined : !!pressed[item.id]}
+      data-tip={phone ? undefined : t(item.tip, item.letter ? { key: key(item.letter) } : undefined)} tabIndex={index === 0 ? 0 : -1} onMouseDown={(event) => event.preventDefault()} onClick={() => run(item)}>
       <Icon name={item.icon} size={phone ? 20 : 16} />
     </button>
   );
   const bars = (
-    <div ref={bar} className={`wiki-format${phone ? ' wiki-format--phone' : ''}`} role="toolbar" aria-label="Format" aria-orientation="horizontal"
+    <div ref={bar} className={`wiki-format${phone ? ' wiki-format--phone' : ''}`} role="toolbar" aria-label={t('editing.format.toolbar')} aria-orientation="horizontal"
       onKeyDown={onKeyDown} onMouseDown={(event) => event.preventDefault()}>
       {formats ? (
         <div className="wiki-format__scroll">
@@ -177,12 +180,12 @@ export function FormatBar({ view, canFormat, canComment, hidden, onInline, onLin
       ) : null}
       {formats && end ? <span className="wiki-format__line" aria-hidden="true" /> : null}
       {end === 'comment' ? (
-        <button type="button" className="wiki-format__b wiki-format__comment" tabIndex={formats ? -1 : 0} aria-label={phone ? 'Comment' : undefined}
+        <button type="button" className="wiki-format__b wiki-format__comment" tabIndex={formats ? -1 : 0} aria-label={phone ? t('editing.format.comment') : undefined}
           onMouseDown={(event) => event.preventDefault()} onClick={onComment}>
-          <Icon name="comment" size={phone ? 20 : 16} />{phone ? null : <span>Comment</span>}
+          <Icon name="comment" size={phone ? 20 : 16} />{phone ? null : <span>{t('editing.format.comment')}</span>}
         </button>
       ) : end === 'insert' ? (
-        <button type="button" className="wiki-format__b" tabIndex={-1} aria-label="Insert" onMouseDown={(event) => event.preventDefault()} onClick={onInsert}>
+        <button type="button" className="wiki-format__b" tabIndex={-1} aria-label={t('editing.format.insert')} onMouseDown={(event) => event.preventDefault()} onClick={onInsert}>
           <Icon name="plus" size={20} />
         </button>
       ) : null}
