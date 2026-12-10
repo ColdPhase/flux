@@ -7,24 +7,27 @@ import { ApiError, NetworkError } from '../api/client';
 import { Button, ErrorState, FluxLogo, Icon, Input } from '../ui';
 import { safeNext, signedOauthQuery, takePasswordChangedFor, type FormResult, type SignUpMode, type forgotPasswordLoader } from './logic';
 import { focusesOnOpen } from '../ui/focusField';
+import { Rich, useT } from '../i18n';
 
 /** The plain Flux logo tile and wordmark, large above the page's title (#351, F-026 S-D/S-P sign-in). */
 function Brand() {
+  const t = useT('auth');
   return (
-    <Link to="/" className="brand" aria-label="Flux home">
+    <Link to="/" className="brand" aria-label={t('auth.brand.home')}>
       <FluxLogo size={44} />
-      <span className="brand__name" aria-hidden="true">flux</span>
+      <span className="brand__name" aria-hidden="true">flux</span>{/* i18n-skip: the wordmark */}
     </Link>
   );
 }
 
 /** Quiet single-column frame for signing in and account recovery. */
 export function AuthLayout() {
+  const t = useT('auth');
   const location = useLocation();
   const connectionFlow = location.pathname === '/connect-agent' || location.pathname === '/consent';
   return (
     <div className="auth">
-      <a className="ui-skip" href="#auth-main">Skip to content</a>
+      <a className="ui-skip" href="#auth-main">{t('auth.skip')}</a>
       <main className="auth__main" id="auth-main" tabIndex={-1}>
         {/* Keyed by path so each page settles in when it replaces the previous one. */}
         <div className={`auth__col${connectionFlow ? ' auth__col--connection' : ''}`} key={location.pathname}>
@@ -32,7 +35,7 @@ export function AuthLayout() {
           <Outlet />
         </div>
       </main>
-      <footer className="auth__foot">Open source, for people and their agents</footer>
+      <footer className="auth__foot">{t('auth.footer')}</footer>
     </div>
   );
 }
@@ -76,9 +79,9 @@ function useFocusFirstInvalid(result: FormResult | undefined) {
 }
 
 const NOTICES: Record<string, string> = {
-  'signed-out': 'You’re signed out.',
-  'password-changed': 'Your password was changed. Sign in with the new one.',
-  'email-verified': 'Your email address is verified. Sign in to continue.',
+  'signed-out': 'auth.notice.signedOut',
+  'password-changed': 'auth.notice.passwordChanged',
+  'email-verified': 'auth.notice.emailVerified',
 };
 
 /** The operator's single sign-on, when configured (#113). Hidden while unknown or unavailable. */
@@ -117,9 +120,10 @@ function useCapabilities(first: IdentityCapabilities | null) {
 
 
 function SsoSignIn({ sso, next, oauthQuery }: { sso: NonNullable<IdentityCapabilities['sso']>; next: string | null; oauthQuery?: string }) {
+  const t = useT('auth');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
-  const unreachable = `${sso.label} is not reachable right now. Try again in a moment.`;
+  const unreachable = t('auth.sso.unreachable', { label: sso.label });
   const start = async () => {
     setBusy(true); setFailed('');
     try {
@@ -127,18 +131,25 @@ function SsoSignIn({ sso, next, oauthQuery }: { sso: NonNullable<IdentityCapabil
       window.location.assign(url);
     } catch (error) {
       setBusy(false);
-      setFailed(error instanceof NetworkError ? 'Flux can’t be reached right now. Check your connection and try again.' : unreachable);
+      setFailed(error instanceof NetworkError ? t('auth.error.network') : unreachable);
     }
   };
   return (
     <div className="auth__sso">
-      <Button variant="primary" size="lg" block busy={busy} disabled={!sso.reachable} onClick={() => void start()}>{`Sign in with ${sso.label}`}</Button>
+      <Button variant="primary" size="lg" block busy={busy} disabled={!sso.reachable} onClick={() => void start()}>{t('auth.sso.signInWith', { label: sso.label })}</Button>
       {failed || !sso.reachable ? <p className="auth__sso-error" role="alert">{failed || unreachable}</p> : null}
     </div>
   );
 }
 
+const SSO_MESSAGES: Record<string, string> = {
+  no_refresh_token: 'auth.sso.noRefreshToken',
+  email_held: 'auth.sso.emailHeld',
+  sign_in_closed: 'auth.sso.signInClosed',
+};
+
 export function SignInPage() {
+  const t = useT('auth');
   const result = useActionData() as FormResult | undefined;
   const submitting = useSubmitting();
   const formRef = useFocusFirstInvalid(result);
@@ -154,37 +165,31 @@ export function SignInPage() {
   const ssoOnly = capabilities?.ssoOnly ?? false;
   const ssoFailed = params.get('sso') === 'failed';
   const reason = params.get('sso_reason');
-  const ssoMessage = reason === 'no_refresh_token'
-    ? 'Your identity provider didn’t let Flux keep checking your account, so you aren’t signed in. Ask your administrator to allow offline access for Flux.'
-    : reason === 'email_held'
-      ? 'Single sign-on didn’t complete: your email address already belongs to another Flux account. Nothing was linked and nothing was changed. Ask your administrator to check that account.'
-      : reason === 'sign_in_closed'
-        ? 'Single sign-on isn’t open for ordinary sign-in yet. Sign in with your password, then link single sign-on in Settings.'
-        : 'Single sign-on didn’t complete, so you aren’t signed in. Try again.';
+  const ssoMessage = t((reason && SSO_MESSAGES[reason]) || 'auth.sso.failed');
   // On the MCP authorization step the page is `/login?<signed request>` (#310): the provider button carries it.
   const oauthQuery = location.pathname === '/login' ? signedOauthQuery(location.search) ?? undefined : undefined;
 
   // One-time notices arrive as a query flag and drop it from the address. What they say stays on the page until the person signs in (#1424):
   // "Your password was changed" is the answer to the reset just made, not a toast that may pass unseen.
-  const [said, setSaid] = useState<string | null>(() => (notice && NOTICES[notice]) || null);
+  const [said, setSaid] = useState<string | null>(() => (notice && NOTICES[notice] ? notice : null));
   // After a reset the address it was for is filled in (personas-35), so only the new password is left to type.
   const [changedFor] = useState(() => (notice === 'password-changed' ? takePasswordChangedFor() : null));
   useEffect(() => {
     if (!notice || !NOTICES[notice] || shownRef.current === notice) return;
     shownRef.current = notice;
-    setSaid(NOTICES[notice]);
+    setSaid(notice);
     const rest = new URLSearchParams(params);
     rest.delete('notice');
     navigate({ search: rest.toString() ? `?${rest}` : '' }, { replace: true });
   }, [notice, params, navigate]);
-  const saidLine = said ? <p className="auth__notice" role="status"><Icon name="check" size={14} />{said}</p> : null;
+  const saidLine = said ? <p className="auth__notice" role="status"><Icon name="check" size={14} />{t(NOTICES[said]!)}</p> : null;
 
   const suffix = next ? `?next=${encodeURIComponent(next)}` : '';
   // With the sole provider in SSO-only mode, single sign-on is the only way in: no password form (F-024 S5a/S5b).
   if (sso && ssoOnly) {
     return (
       <>
-        <Heading title="Sign in" company={capabilities?.company}>One place for your company’s people and their agents.</Heading>
+        <Heading title={t('auth.signIn.label')} company={capabilities?.company}>{t('auth.signIn.lead')}</Heading>
         {saidLine}
         <div className="auth__card">
           <SsoSignIn sso={sso} next={next} oauthQuery={oauthQuery} />
@@ -195,28 +200,29 @@ export function SignInPage() {
   }
   return (
     <>
-      <Heading title="Sign in" company={capabilities?.company}>One place for your company’s people and their agents.</Heading>
+      <Heading title={t('auth.signIn.label')} company={capabilities?.company}>{t('auth.signIn.lead')}</Heading>
       {saidLine}
       <div className="auth__card">
-        <Form method="post" className="auth__form" noValidate ref={formRef} aria-label="Sign in">
+        <Form method="post" className="auth__form" noValidate ref={formRef} aria-label={t('auth.signIn.label')}>
           <FormError message={result?.formError ?? (ssoFailed ? ssoMessage : undefined)} />
-          <Input label="Email" name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+          <Input label={t('auth.field.email')} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
             defaultValue={result?.values?.email ?? changedFor ?? undefined} error={result?.fieldErrors?.email} autoFocus={focusesOnOpen() && (!changedFor || !!result)} />
-          <Input label="Password" name="password" type="password" autoComplete="current-password" error={result?.fieldErrors?.password}
-            labelAside={<Link className="ui-link" to="/forgot-password">Forgot password?</Link>} autoFocus={focusesOnOpen() && !!changedFor && !result} />
-          <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? 'Signing in…' : 'Sign in'}</Button>
+          <Input label={t('auth.field.password')} name="password" type="password" autoComplete="current-password" error={result?.fieldErrors?.password}
+            labelAside={<Link className="ui-link" to="/forgot-password">{t('auth.signIn.forgot')}</Link>} autoFocus={focusesOnOpen() && !!changedFor && !result} />
+          <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? t('auth.signIn.busy') : t('auth.signIn.label')}</Button>
         </Form>
       </div>
       {/* #1471: accounts come from a link; only a test deployment offers a form without one. */}
       {capabilities?.signup === 'open'
-        ? <p className="auth__alt">New to Flux? <Link className="ui-link" to={`/sign-up${suffix}`}>Create an account</Link></p>
-        : <p className="auth__alt">New here? Open the invite link you were sent.</p>}
+        ? <p className="auth__alt"><Rich area="auth" k="auth.signIn.create" components={[<Link className="ui-link" to={`/sign-up${suffix}`} />]} /></p>
+        : <p className="auth__alt">{t('auth.signIn.inviteOnly')}</p>}
     </>
   );
 }
 
 /** `/setup` and `/sign-up` (#1471): one form for the owner's account from the setup link and for an account from an invite link. */
 export function SignUpPage() {
+  const t = useT('auth');
   const { mode } = useLoaderData() as { mode: SignUpMode };
   const result = useActionData() as FormResult | undefined;
   const submitting = useSubmitting();
@@ -240,47 +246,47 @@ export function SignUpPage() {
   if (mode.kind === 'closed') {
     return (
       <>
-        <Heading title="Ask for an invite link">Accounts on this Flux are made from an invite link. Ask an owner or admin of your company for one.</Heading>
-        <p className="auth__alt"><Link className="ui-link" to={`/sign-in${suffix}`}>Sign in</Link></p>
+        <Heading title={t('auth.signUp.askInvite')}>{t('auth.inviteOnly')}</Heading>
+        <p className="auth__alt"><Link className="ui-link" to={`/sign-in${suffix}`}>{t('auth.signIn.label')}</Link></p>
       </>
     );
   }
   if (mode.kind === 'set-up') {
     return (
       <>
-        <Heading title="This Flux is set up">Its owner’s account exists. Sign in, or ask an owner or admin for an invite link.</Heading>
+        <Heading title={t('auth.signUp.setUpTitle')}>{t('auth.signUp.setUpLead')}</Heading>
         {/* One button needs no card around it (visual review 2026-11-17, core 25): it stands as wide as a form, where a form's would. */}
-        <Link className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" to="/sign-in">Sign in</Link>
+        <Link className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" to="/sign-in">{t('auth.signIn.label')}</Link>
       </>
     );
   }
   if (mode.kind === 'no-setup-link') {
-    return <Heading title="Open the setup link">Use the whole link that ./flux up printed on the server. Running ./flux up again prints it.</Heading>;
+    return <Heading title={t('auth.signUp.noSetupTitle')}>{t('auth.signUp.noSetupLead')}</Heading>;
   }
   const setup = mode.kind === 'setup';
   const locked = mode.kind === 'invite' ? mode.email : null;
-  const title = setup ? 'Set up Flux' : mode.kind === 'invite' ? `Join ${mode.company}` : 'Create your Flux account';
-  const lead = setup ? 'Create the owner’s account. You name the company next.' : 'One account for your conversations and your work.';
+  const title = setup ? t('auth.signUp.setupTitle') : mode.kind === 'invite' ? t('auth.join.title', { company: mode.company }) : t('auth.signUp.createTitle');
+  const lead = setup ? t('auth.signUp.setupLead') : t('auth.signUp.createLead');
   return (
     <>
       <Heading title={title}>{lead}</Heading>
-      <Form method="post" className="auth__form" noValidate ref={formRef} aria-label={setup ? 'Create the owner’s account' : 'Create account'}>
+      <Form method="post" className="auth__form" noValidate ref={formRef} aria-label={setup ? t('auth.signUp.ownerForm') : t('auth.signUp.form')}>
         <FormError message={result?.formError}>
-          {result?.accountExists ? <p><Link className="ui-link" to="/sign-in">Sign in</Link> · <Link className="ui-link" to="/forgot-password">Reset password</Link></p> : null}
+          {result?.accountExists ? <p><Link className="ui-link" to="/sign-in">{t('auth.signIn.label')}</Link> · <Link className="ui-link" to="/forgot-password">{t('auth.reset.link')}</Link></p> : null}
         </FormError>
         {setup ? <input type="hidden" name="setupToken" value={mode.token} /> : null}
         {mode.kind === 'invite' ? <input type="hidden" name="inviteToken" value={mode.token} /> : null}
-        <Input label="Name" name="name" autoComplete="name" defaultValue={result?.values?.name} error={result?.fieldErrors?.name}
-          hint="Shown to people you work with." autoFocus={focusesOnOpen()} />
-        <Input label="Email" name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
-          readOnly={locked !== null} hint={locked !== null ? 'You join with this email.' : undefined}
+        <Input label={t('auth.field.name')} name="name" autoComplete="name" defaultValue={result?.values?.name} error={result?.fieldErrors?.name}
+          hint={t('auth.field.nameHint')} autoFocus={focusesOnOpen()} />
+        <Input label={t('auth.field.email')} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+          readOnly={locked !== null} hint={locked !== null ? t('auth.field.joinEmail') : undefined}
           defaultValue={locked ?? result?.values?.email ?? params.get('email') ?? undefined} error={result?.fieldErrors?.email} />
-        <Input label="Password" name="password" type="password" autoComplete="new-password" error={passwordError}
+        <Input label={t('auth.field.password')} name="password" type="password" autoComplete="new-password" error={passwordError}
           onChange={(event) => { setPasswordLength(event.target.value.length); setEditedAfter(result); }}
-          hint={passwordLength >= PASSWORD_MIN_LENGTH ? undefined : `At least ${PASSWORD_MIN_LENGTH} characters. You can use a few words.`} />
-        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? 'Creating account…' : setup ? 'Create owner account' : 'Create account'}</Button>
+          hint={passwordLength >= PASSWORD_MIN_LENGTH ? undefined : t('auth.signUp.hint', { count: PASSWORD_MIN_LENGTH })} />
+        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? t('auth.signUp.busy') : setup ? t('auth.signUp.ownerButton') : t('auth.signUp.form')}</Button>
       </Form>
-      {setup ? null : <p className="auth__alt">Already have an account? <Link className="ui-link" to={`/sign-in${suffix}`}>Sign in</Link></p>}
+      {setup ? null : <p className="auth__alt"><Rich area="auth" k="auth.signIn.alreadyHave" components={[<Link className="ui-link" to={`/sign-in${suffix}`} />]} /></p>}
     </>
   );
 }
@@ -290,6 +296,7 @@ export function SignUpPage() {
  * the person can sign in to that account. Claiming releases the address from it; its data stays with it.
  */
 export function ClaimPage() {
+  const t = useT('auth');
   const [params] = useSearchParams();
   const [claim, setClaim] = useState<{ email: string } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -313,55 +320,56 @@ export function ClaimPage() {
       window.location.assign(url);
     } catch (error) {
       setBusy(false);
-      setFailed(error instanceof ApiError && error.status === 409 ? 'That address now belongs to a verified or linked account, so it can’t be claimed.'
-        : error instanceof NetworkError ? 'Flux can’t be reached right now. Check your connection and try again.' : 'That didn’t work. Start again from the sign-in page.');
+      setFailed(error instanceof ApiError && error.status === 409 ? t('auth.claim.taken')
+        : error instanceof NetworkError ? t('auth.error.network') : t('auth.claim.failed'));
     }
   };
-  if (claim === undefined) return <Heading title="One moment" />;
+  if (claim === undefined) return <Heading title={t('auth.moment')} />;
   if (claim === null) {
     return (
-      <ErrorState level={1} title="There is nothing to claim here"
-        actions={<Link className="ui-btn ui-btn--secondary ui-btn--lg" to={back}>Back to sign in</Link>}>
-        <p>This page works only right after single sign-on finds your address on an unverified account, and only for 15 minutes.</p>
+      <ErrorState level={1} title={t('auth.claim.nothingTitle')}
+        actions={<Link className="ui-btn ui-btn--secondary ui-btn--lg" to={back}>{t('auth.backToSignIn')}</Link>}>
+        <p>{t('auth.claim.nothingText')}</p>
       </ErrorState>
     );
   }
   return (
     <>
-      <Heading title="This address already has a Flux account">
-        <strong>{claim.email}</strong> belongs to a Flux account whose address nobody has verified.
+      <Heading title={t('auth.claim.title')}>
+        <Rich area="auth" k="auth.claim.lead" values={{ email: claim.email }} components={[<strong />]} />
       </Heading>
       <div className="auth__notice" role="status">
         <Icon name="alert" />
         <div>
-          {linkable ? <p><strong>Link first.</strong> If that account is yours, sign in to it and link single sign-on in Settings; it keeps everything it has.</p>
-            : <p><strong>Keep your existing account.</strong> If it is yours, ask the person who runs Flux to link it to your single sign-on identity. It keeps everything it has.</p>}
-          <p><strong>Or claim the address.</strong> Flux then gives it up: the old account is signed out everywhere and its agent connections stop, but its data stays with it and does not move to your new account.</p>
+          <p><Rich area="auth" k={linkable ? 'auth.claim.linkFirst' : 'auth.claim.keep'} components={[<strong />]} /></p>
+          <p><Rich area="auth" k="auth.claim.claim" components={[<strong />]} /></p>
         </div>
       </div>
       {failed ? <FormError message={failed} /> : null}
       <div className="auth__form">
-        {linkable ? <Link className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" to="/sign-in">Sign in to that account</Link> : null}
-        <Button variant="secondary" size="lg" block busy={busy} disabled={!sso} onClick={() => void confirm()}>Claim this address</Button>
+        {linkable ? <Link className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" to="/sign-in">{t('auth.claim.signInThere')}</Link> : null}
+        <Button variant="secondary" size="lg" block busy={busy} disabled={!sso} onClick={() => void confirm()}>{t('auth.claim.button')}</Button>
       </div>
-      <p className="auth__alt"><Link className="ui-link" to={back}>Cancel</Link></p>
+      <p className="auth__alt"><Link className="ui-link" to={back}>{t('auth.claim.cancel')}</Link></p>
     </>
   );
 }
 
 function ResetUnavailable() {
+  const t = useT('auth');
   return (
     <div className="auth__notice" role="status">
       <Icon name="mail" />
       <div>
-        <p><strong>Password reset by email isn’t set up on this Flux server.</strong></p>
-        <p>Ask an owner or admin of your company for a reset link: they make one in Settings › Company. The owner runs ./flux reset-link on the server.</p>
+        <p><strong>{t('auth.reset.unavailableTitle')}</strong></p>
+        <p>{t('auth.reset.unavailableText')}</p>
       </div>
     </div>
   );
 }
 
 export function ForgotPasswordPage() {
+  const t = useT('auth');
   const { passwordReset } = useLoaderData() as Awaited<ReturnType<typeof forgotPasswordLoader>>;
   const result = useActionData() as FormResult | undefined;
   const submitting = useSubmitting();
@@ -371,32 +379,33 @@ export function ForgotPasswordPage() {
   if (result?.sentTo) {
     return (
       <>
-        <Heading title="Check your email" />
+        <Heading title={t('auth.reset.checkEmail')} />
         <div className="auth__sent" role="status">
-          <p>If an account exists for <strong>{result.sentTo}</strong>, a link to choose a new password is on its way. The link works once and expires after a while.</p>
-          <p>Nothing arrived? Check spam, or try again in a few minutes.</p>
+          <p><Rich area="auth" k="auth.reset.sent" values={{ email: result.sentTo }} components={[<strong />]} /></p>
+          <p>{t('auth.reset.nothingArrived')}</p>
         </div>
-        <p className="auth__alt"><Link className="ui-link" to="/sign-in">Back to sign in</Link></p>
+        <p className="auth__alt"><Link className="ui-link" to="/sign-in">{t('auth.backToSignIn')}</Link></p>
       </>
     );
   }
 
   return (
     <>
-      <Heading title="Reset your password">{unavailable ? null : 'Enter the email you use for Flux and we’ll send you a link to choose a new password.'}</Heading>
+      <Heading title={t('auth.reset.title')}>{unavailable ? null : t('auth.reset.lead')}</Heading>
       {/* Without email there is nothing to fill in: the message and the way back only (#763 FR-6). */}
-      {unavailable ? <><ResetUnavailable /><p className="auth__alt"><Link className="ui-link" to="/sign-in">Back to sign in</Link></p></> : <><Form method="post" className="auth__form" noValidate ref={formRef} aria-label="Request password reset">
+      {unavailable ? <><ResetUnavailable /><p className="auth__alt"><Link className="ui-link" to="/sign-in">{t('auth.backToSignIn')}</Link></p></> : <><Form method="post" className="auth__form" noValidate ref={formRef} aria-label={t('auth.reset.requestForm')}>
         <FormError message={result?.formError} />
-        <Input label="Email" name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
+        <Input label={t('auth.field.email')} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
           defaultValue={result?.values?.email} error={result?.fieldErrors?.email} autoFocus={focusesOnOpen()} />
-        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? 'Sending…' : 'Send reset link'}</Button>
+        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? t('auth.reset.sending') : t('auth.reset.send')}</Button>
       </Form>
-      <p className="auth__alt"><Link className="ui-link" to="/sign-in">Back to sign in</Link></p></>}
+      <p className="auth__alt"><Link className="ui-link" to="/sign-in">{t('auth.backToSignIn')}</Link></p></>}
     </>
   );
 }
 
 export function ResetPasswordPage() {
+  const t = useT('auth');
   const result = useActionData() as FormResult | undefined;
   const submitting = useSubmitting();
   const formRef = useFocusFirstInvalid(result);
@@ -422,25 +431,25 @@ export function ResetPasswordPage() {
   // 2026-11-17, core 25).
   if (!token || linkError || result?.invalidToken) {
     return (
-      <ErrorState level={1} title="This reset link no longer works"
-        actions={<><Link className="ui-btn ui-btn--primary ui-btn--lg" to="/forgot-password">Request a new link</Link><Link className="ui-btn ui-btn--secondary ui-btn--lg" to="/sign-in">Back to sign in</Link></>}>
-        <p>{result?.invalidToken && result.formError ? `${result.formError} ` : ''}Reset links work once and expire. Request a new one and use the latest email.</p>
+      <ErrorState level={1} title={t('auth.reset.deadTitle')}
+        actions={<><Link className="ui-btn ui-btn--primary ui-btn--lg" to="/forgot-password">{t('auth.reset.requestNew')}</Link><Link className="ui-btn ui-btn--secondary ui-btn--lg" to="/sign-in">{t('auth.backToSignIn')}</Link></>}>
+        <p>{t('auth.reset.deadText', { has: result?.invalidToken && result.formError ? 'yes' : 'no', error: result?.formError ?? '' })}</p>
       </ErrorState>
     );
   }
 
   return (
     <>
-      <Heading title="Choose a new password">{account ? `Reset the password for ${account}. ` : ''}After this, you’ll be signed out everywhere and can sign in with the new password.</Heading>
-      <Form method="post" className="auth__form" noValidate ref={formRef} aria-label="Choose a new password">
+      <Heading title={t('auth.reset.chooseTitle')}>{t('auth.reset.chooseLead', { has: account ? 'yes' : 'no', account: account ?? '' })}</Heading>
+      <Form method="post" className="auth__form" noValidate ref={formRef} aria-label={t('auth.reset.chooseTitle')}>
         <FormError message={result?.formError} />
         <input type="hidden" name="token" value={token} />
         {/* The address named above goes with the form, not in a link: the sign-in page after it fills Email with it (personas-35). */}
         {account ? <input type="hidden" name="account" value={account} /> : null}
-        <Input label="New password" name="password" type="password" autoComplete="new-password" error={result?.fieldErrors?.password}
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters.`} autoFocus={focusesOnOpen()} />
-        <Input label="Repeat new password" name="confirm" type="password" autoComplete="new-password" error={result?.fieldErrors?.confirm} />
-        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? 'Saving…' : 'Save new password'}</Button>
+        <Input label={t('auth.field.newPassword')} name="password" type="password" autoComplete="new-password" error={result?.fieldErrors?.password}
+          hint={t('auth.reset.hint', { count: PASSWORD_MIN_LENGTH })} autoFocus={focusesOnOpen()} />
+        <Input label={t('auth.field.repeatPassword')} name="confirm" type="password" autoComplete="new-password" error={result?.fieldErrors?.confirm} />
+        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? t('auth.reset.saving') : t('auth.reset.save')}</Button>
       </Form>
     </>
   );
@@ -448,6 +457,7 @@ export function ResetPasswordPage() {
 
 /** Reached by address; the account menu signs out directly. */
 export function SignOutPage() {
+  const t = useT('auth');
   const result = useActionData() as FormResult | undefined;
   const submitting = useSubmitting();
   const { capabilities } = useLoaderData() as { capabilities: IdentityCapabilities | null };
@@ -455,12 +465,12 @@ export function SignOutPage() {
   const sso = capabilities?.ssoOnly ? capabilities.sso : null;
   return (
     <>
-      <Heading title="Sign out of Flux?">{sso ? `You’ll sign in with ${sso.label} again on this device.` : 'You’ll need your email and password to sign in again on this device.'}</Heading>
-      <Form method="post" className="auth__form" aria-label="Sign out">
+      <Heading title={t('auth.signOut.title')}>{sso ? t('auth.signOut.withSso', { label: sso.label }) : t('auth.signOut.withPassword')}</Heading>
+      <Form method="post" className="auth__form" aria-label={t('auth.signOut.label')}>
         <FormError message={result?.formError} />
-        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? 'Signing out…' : 'Sign out'}</Button>
+        <Button type="submit" variant="primary" size="lg" block busy={submitting}>{submitting ? t('auth.signOut.busy') : t('auth.signOut.label')}</Button>
       </Form>
-      <p className="auth__alt"><Link className="ui-link" to="/">Stay signed in</Link></p>
+      <p className="auth__alt"><Link className="ui-link" to="/">{t('auth.signOut.stay')}</Link></p>
     </>
   );
 }

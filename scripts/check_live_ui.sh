@@ -33,13 +33,16 @@ export FLUX_LIVEKIT_TURN_UDP_PORT="${FLUX_LIVE_UI_TURN_UDP_PORT:-18786}"
 if [ -n "${FLUX_UI_SCREENSHOT_DIR:-}" ]; then mkdir -p "$FLUX_UI_SCREENSHOT_DIR"; fi
 
 . scripts/csp_gate.sh
-compose="docker compose --env-file /dev/null -p $project -f docker/compose.source.yaml -f docker/compose.live.yaml -f docker/compose.live.test.yaml --profile ui"
+compose="docker compose --env-file /dev/null -p $project -f docker/compose.source.yaml -f docker/compose.live.yaml -f docker/compose.live.test.yaml -f docker/compose.live.net.test.yaml --profile ui"
 # FLUX_LIVE_UI_GPU=1 (#1742): the browsers use this host's GPU (/dev/dri) instead of software GL, for the camera-background cost harness.
 if [ "${FLUX_LIVE_UI_GPU:-0}" = "1" ]; then compose="$compose -f docker/compose.live.gpu.test.yaml"; fi
+# The weak-network module (#1700) also starts a participant on a network of its own (docker/compose.live.net.test.yaml).
+net=""
+case "${FLUX_LIVE_UI_PATTERN:-}" in test_live_network*) net=net-weak; compose="$compose --profile live-net" ;; esac
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then
-    $compose logs --no-color --tail=120 migrate api worker livekit || true
+    $compose logs --no-color --tail=120 migrate api worker livekit $net || true
   fi
   $compose down -v || true
   if [ "${FLUX_KEEP_TEST_IMAGES:-0}" != "1" ]; then
@@ -52,10 +55,11 @@ $compose build migrate ui-test
 $compose up -d db migrate
 $compose --profile setup run --rm files-init
 $compose up -d --wait api worker livekit mailpit
+if [ -n "$net" ]; then $compose up -d --wait "$net"; fi
 # F-037: a setup account owns the company, so no test's own people take that role by being first.
 $compose run --rm --no-deps -w /work/tests/ui ui-test python3 company_setup.py
 status=0
-$compose run --rm -e FLUX_UI_LIVE=1 ui-test python3 -m unittest discover -s tests/ui -p "${FLUX_LIVE_UI_PATTERN:-test_live_sessions.py}" -v || status=$?
+$compose run --rm -e FLUX_UI_LIVE=1 -e FLUX_NET_CALIBRATE="${FLUX_NET_CALIBRATE:-}" -e FLUX_NET_ONLY="${FLUX_NET_ONLY:-}" -e FLUX_NET_REPEAT_B="${FLUX_NET_REPEAT_B:-}" ui-test python3 -m unittest discover -s tests/ui -p "${FLUX_LIVE_UI_PATTERN:-test_live_sessions.py}" -v || status=$?
 # Content-Security-Policy (#979): the calls' signalling, media and sockets are judged under the policy too (scripts/csp_gate.sh).
 csp_violations || { [ "$status" -ne 0 ] || status=3; }
 exit "$status"

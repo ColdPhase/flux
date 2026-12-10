@@ -162,7 +162,7 @@ export class PreviewSession {
         this.cam = track;
         const picture = `preview-${++this.picture}`;
         this.video = {
-          key: 'preview:camera', trackSid: picture, userId: '', source: 'camera', local: true, width: null, height: null,
+          key: 'preview:camera', trackSid: picture, userId: '', source: 'camera', local: true, width: null, height: null, paused: false,
           attach: (element) => { track.attach(element); return () => { track.detach(element); }; },
         };
         track.mediaStreamTrack.addEventListener('ended', () => {

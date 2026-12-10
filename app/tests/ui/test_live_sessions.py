@@ -1522,7 +1522,14 @@ class LiveJourney(LiveBase):
         self.assertEqual(zoom.evaluate("el => getComputedStyle(el).pointerEvents"), "auto")
         view.get_by_role("button", name="1:1").click()
         expect(view.get_by_role("button", name="1:1")).to_have_attribute("aria-pressed", "true")
-        ratio = ada.evaluate("() => { const v = document.querySelector('.lv-screen video'); return [v.videoWidth, v.getBoundingClientRect().width * devicePixelRatio]; }")
+        # The element is the screen's own size at once; the picture that fills it is the capture layer, asked for by the size of the element, a moment
+        # later (the screen is sent in three layers, and a small one is what arrives while the screen is small): wait for it, then compare.
+        ratio_of = "() => { const v = document.querySelector('.lv-screen video'); return [v.videoWidth, v.getBoundingClientRect().width * devicePixelRatio]; }"
+        try:
+            ada.wait_for_function(f"() => {{ const [a, b] = ({ratio_of})(); return a > 0 && Math.abs(a - b) <= 1.5; }}", timeout=20000)
+        except Exception:
+            pass
+        ratio = ada.evaluate(ratio_of)
         self.assertAlmostEqual(ratio[0], ratio[1], delta=1.5, msg="1:1 is one screen pixel per display pixel")
         ada.keyboard.press("+")
         expect(view.locator(".lv-zoom__pct")).to_have_text("125%")

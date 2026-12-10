@@ -4,6 +4,7 @@ import { PersonPhoto } from '../ui/Avatar';
 import { useLive } from './LiveProvider';
 import type { MediaPerson, VideoRef } from './media';
 import { LiveVideo } from './Video';
+import { SignalBars } from './SignalBars';
 import { bigOf, gridShape, newSpeakerClock, orderPeople, shortName, speakerOf, zoomStep } from './callview-model';
 import { canFullscreenCall, toggleCallFullscreen, useCallFullscreen } from './fullscreen';
 
@@ -182,14 +183,14 @@ export function CallView() {
 function PersonTile({ person, full, first, big, pinned, onPin, onUnpin }: {
   person: MediaPerson; full: string; first: string; big: boolean; pinned: boolean; onPin(): void; onUnpin(): void;
 }) {
-  const weak = person.quality === 'poor' || person.quality === 'lost';
+  // A weak connection is always the signal bars, and video that is not sent always the person's face, never a word (C-88).
   return (
-    <TileFrame k={person.userId} video={person.camera} mirror={person.local} speaking={person.speaking} big={big} face={<Face id={person.userId} name={full} />}
+    <TileFrame k={person.userId} video={person.camera?.paused ? null : person.camera} mirror={person.local} speaking={person.speaking} big={big} face={<Face id={person.userId} name={full} />}
       full={full} first={first} pinLabel={`Pin ${first === 'You' ? 'yourself' : first}, only for you`} pinned={pinned} onPin={onPin} onUnpin={onUnpin}
       marks={<>
         {person.screen ? <Icon name="screen" size={11} /> : null}
         {!person.mic ? <Icon name="mic-off" size={11} /> : null}
-        {weak ? <Icon name="bars" size={11} label="Weak connection" /> : null}
+        {person.weak ? <SignalBars size={12} label="Weak connection" /> : null}
       </>} />
   );
 }
@@ -241,9 +242,12 @@ function Face({ id, name }: { id: string; name: string }) {
  * A shared screen, big: contained on black at Fit, read at 1:1 or zoomed and panned by this viewer alone. Its controls are on the screen, shown
  * on hover and keyboard focus and while it is zoomed. A phone pinches and double-taps (a double tap fits).
  */
-function ScreenView({ video, zoom, setZoom, natural, setNatural, name }: {
+function ScreenView({ video, zoom, setZoom, natural: measured, setNatural, name }: {
   video: VideoRef; zoom: Zoom; setZoom(zoom: Zoom): void; natural: { w: number; h: number } | null; setNatural(size: { w: number; h: number }): void; name: string;
 }) {
+  // The screen's own size, as it is shared: what 1:1 and the zoom steps are of. Not the size of the picture arriving, which is a smaller layer
+  // while the link is weak (C-88): 1:1 would then be 1:1 of the smaller layer, and ask the media server for no more than it.
+  const natural = video.width && video.height ? { w: video.width, h: video.height } : measured;
   const viewportRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
