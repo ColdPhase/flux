@@ -37,7 +37,7 @@ export function useSpacePreviews(projectIds: readonly string[]): ReadonlyMap<str
 
 /** "Maja: I moved the calibration notes…": a space's first name before the words, "You" for the reader's own, "Sent a file" (said by `shell.dm.sentFile`) for files alone (README, Home's notice previews). */
 export function previewLine(t: T, preview: SpacePreview, meId: string): string {
-  const who = preview.author ? (preview.author.kind === 'human' && preview.author.id === meId ? t('app.preview.you') : preview.author.kind === 'human' ? firstName(preview.author.name) : preview.author.name) : null;
+  const who = preview.author ? (preview.author.kind === 'human' && preview.author.id === meId ? t('shell.preview.you') : preview.author.kind === 'human' ? firstName(preview.author.name) : preview.author.name) : null;
   const words = preview.body || (preview.files ? t('shell.dm.sentFile') : '');
   return who && words ? `${who}: ${words}` : words;
 }

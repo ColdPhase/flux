@@ -10,7 +10,6 @@
   "app.gone.invite": "Poproś właściciela lub administratora firmy o link z zaproszeniem, by wrócić.",
   "app.gone.noLongerIn": "Nie jesteś już w: {company}",
   "app.pending.thread": "Otwieranie wątku…",
-  "app.preview.you": "Ty",
   "app.ref.failed": "Nie udało się tego otworzyć. Spróbuj ponownie.",
   "app.ref.noPage": "Nie ma strony {value} albo nie możesz jej otworzyć.",
   "app.ref.noTask": "Nie ma #{value} albo nie możesz tego otworzyć.",

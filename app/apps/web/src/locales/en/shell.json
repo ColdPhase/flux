@@ -93,6 +93,7 @@
   "shell.phone.mainPlaces": "Main places",
   "shell.phone.settingsAccount": "Settings and account",
   "shell.phone.somethingNew": ", something new",
+  "shell.preview.you": "You",
   "shell.route.cancel": "Cancel",
   "shell.route.opening": "Opening {place, select, signIn {sign-in} registration {account registration} setup {setup} signOut {sign-out} passwordReset {password reset} agentConnection {agent connection} apiKeys {your API keys} notificationSettings {notification settings} settings {settings} spaces {projects} wiki {the wiki} tasks {tasks} agents {agents} github {GitHub settings} call {the call} inbox {the inbox} messages {messages} conversation {the conversation} other {Home}}…",
   "shell.settings.account": "Account",

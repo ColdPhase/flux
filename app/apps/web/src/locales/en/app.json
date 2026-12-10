@@ -10,7 +10,6 @@
   "app.gone.invite": "Ask an owner or admin of the company for an invite link to come back.",
   "app.gone.noLongerIn": "You’re no longer in {company}",
   "app.pending.thread": "Opening the thread…",
-  "app.preview.you": "You",
   "app.ref.failed": "Couldn’t open it. Try again.",
   "app.ref.noPage": "The page {value} isn’t there, or you can’t open it.",
   "app.ref.noTask": "#{value} isn’t there, or you can’t open it.",
