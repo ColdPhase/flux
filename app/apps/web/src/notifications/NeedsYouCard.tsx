@@ -36,7 +36,7 @@ function JoinCall({ call, variant }: { call: { projectId: string; sessionId: str
   return <Button variant={variant} busy={busy} onClick={() => { if (inboxSettling()) return; setBusy(true); void join(call).finally(() => setBusy(false)); }}>Join</Button>;
 }
 
-export const KIND_WORD = { decision: 'Decision', question: 'Question', blocked: 'Blocked', mention: 'Mention', task: 'Task' } as const;
+export const KIND_WORD = { decision: 'Decision', question: 'Question', blocked: 'Blocked', mention: 'Mention', task: 'Task', reminder: 'Reminder' } as const;
 /** The word that names an item wherever it is listed: a call's notice or an invitation to a call is a Call (F-041), never a Question (#1368). */
 /** A call is "Call" and an answer to your question is "Reply" (#1424 decision 1): each is its kind otherwise (a question, a mention). */
 export const kindWord = (item: NeedsYouItem) => (item.call ? 'Call' : item.answer ? 'Reply' : KIND_WORD[item.kind]);
