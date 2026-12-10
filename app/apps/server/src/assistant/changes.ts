@@ -17,6 +17,7 @@ import type { FluxMcpClaims } from '../agent-connection/context.js';
 import type { AgentToolRegistry } from '../agent-connection/tool-registry.js';
 import { registerAgentWorkActions } from '../agent-connection/work-actions.js';
 import { registerAgentDocActions } from '../agent-connection/doc-actions.js';
+import { registerAgentDocCommentActions } from '../agent-connection/doc-comment-actions.js';
 import { registerAgentConversationActions } from '../agent-connection/conversation-actions.js';
 import { registerAgentCoworkActions } from '../agent-connection/cowork-actions.js';
 import { ASSISTANT_UNIT_CREATE_INPUT } from '../agent-connection/tool-registry.js';
@@ -60,6 +61,8 @@ function savedTools(db: Database, github: GithubProvider | null): Map<string, Sa
   registerAgentQuestionActions(registry as unknown as AgentToolRegistry, db);
   registerAgentGithubActions(registry as unknown as AgentToolRegistry, db, github);
   registerAgentProposal(registry as unknown as AgentToolRegistry, db);
+  // A local client's answer in a comment thread of a Wiki page that waited under Ask me first (C-85 (23)).
+  registerAgentDocCommentActions(registry as unknown as AgentToolRegistry, db);
   return callbacks;
 }
 
