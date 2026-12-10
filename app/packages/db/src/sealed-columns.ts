@@ -191,6 +191,8 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
     creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id',
     // C-89 (0122, #1693): Urgent, High, Normal or Low.
     priority: 'an enum',
+    // C-93 (0126, #1695): the task's place in its column, a key of letters and digits; it says nothing of the task.
+    order_key: 'a place in the column (a key of letters and digits, no words)',
     // C-94 (0125, #1698): how a task repeats, `{unit, every, weekdays | monthDay}`: numbers and one of three words, never anything a person wrote, as visible as its due day.
     repeat: 'a repeat rule: a unit (day, week or month), a count, weekdays or a day of the month; no words', repeats_from: 'a task id' },
   // C-94 (0125, #1697): a person's own reminder on a task: who, which task and when; never any words.

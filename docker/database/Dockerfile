@@ -31,12 +31,12 @@ ADD --checksum=sha256:af76ca5a1ebff0c2a9ec9c5b5b383ffc8557965f72829a4f35c72846a4
 
 FROM pg-search-${TARGETARCH} AS pg-search
 
-# postgres:18.7-trixie (Debian 13), the index read 2026-12-08
+# postgres:18.7-trixie (Debian 13), the index read 2026-12-08; pgvector's build re-read 2026-12-10 (0.8.7-1.pgdg13+1 left the repository)
 FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 ARG PG_SEARCH_VERSION
 ARG TZDATA_VERSION
 # The pgvector build for this PostgreSQL minor (a later build may require a newer server, which the check below refuses).
-ARG PGVECTOR_VERSION=0.8.7-1.pgdg13+1
+ARG PGVECTOR_VERSION=0.8.7-2.pgdg13+1
 RUN --mount=type=bind,from=pg-search,source=/pg-search.deb,target=/tmp/pg-search.deb \
   set -eux; \
   apt-get update; \

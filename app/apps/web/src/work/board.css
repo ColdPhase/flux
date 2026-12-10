@@ -190,3 +190,11 @@ html.tb-is-dragging, html.tb-is-dragging * { cursor: grabbing !important; user-s
 @media (prefers-reduced-motion: reduce) {
   .tb-card, .tb-col__cards, .tb-search { transition: none; }
 }
+
+/* ---------- The order in a column (C-93, #1695): a 2 px ink line shows where a dragged card will land ---------- */
+.tb-card { position: relative; }
+.tb-card.is-slot-before::before, .tb-card.is-slot-after::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 2px; border-radius: 1px; background: var(--inv); pointer-events: none;
+}
+.tb-card.is-slot-before::before { top: -5px; }
+.tb-card.is-slot-after::after { bottom: -5px; }

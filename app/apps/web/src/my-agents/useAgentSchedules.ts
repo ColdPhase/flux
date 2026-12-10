@@ -3,6 +3,7 @@ import { ASSISTANT_SCHEDULE_STARTERS, type AssistantBackgroundNote, type Assista
 import { ApiError, NetworkError } from '../api/client';
 import { browserZone } from '../app/timeZone';
 import { createSchedule, deleteSchedule, getBackgroundNote, listSchedules, restoreSchedule, runScheduleNow, updateSchedule } from './schedules';
+import { t } from '../i18n';
 
 // One agent's schedules and what the person does with them (#858, AG-9): turn on, pause, run now, delete with Undo, and the ready-made ones. Turning
 // one on may first show the note about running while the person is away (AST-2.1), once per account; the tap after it is the confirmation.
@@ -12,9 +13,9 @@ const FALLBACK_MS = 10_000;
 export type Starter = (typeof ASSISTANT_SCHEDULE_STARTERS)[number];
 
 export function failureWords(error: unknown) {
-  if (error instanceof NetworkError) return 'Offline';
+  if (error instanceof NetworkError) return t('myagents.sched.offline');
   if (error instanceof ApiError && error.status < 500 && error.message) return error.message;
-  return 'That didn’t work. Nothing changed; try again.';
+  return t('myagents.sched.failure');
 }
 
 /**

@@ -161,6 +161,9 @@ class TaskRepeatRemind(unittest.TestCase):
         expect(page.locator(".tb-card", has_text="Check the rain barrel").locator(".rpt-mark").first).to_be_visible()
         toast.get_by_role("button", name=re.compile(r"^Undo")).click()
         self.settled(lambda: [item["status"] for item in self.named("Check the rain barrel")], ["open"])
+        # Undo took the next task away on the server; the board drops its card with its next read. Both cards have this title and the next one
+        # sits on top of the column (the task order, C-93), so pressing 4 before that read lands on a card that is already gone (404).
+        expect(page.locator(".tb-card", has_text="Check the rain barrel")).to_have_count(1)
         row = page.get_by_role("button", name=re.compile("Check the rain barrel")).first
         row.focus()
         page.keyboard.press("4")

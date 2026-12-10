@@ -23,6 +23,7 @@ from author_columns import assert_author_column
 from create_window import add_task, open_decision, propose_decision, submit_button, title_field
 from message_gestures import open_message_menu
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder, view_tab
+from task_view import choose_view
 
 PASSWORD = "decisions need reasons"
 STAMP = int(time.time() * 1000)
@@ -238,7 +239,7 @@ class WorkDecisionsJourney(unittest.TestCase):
         expect(page).to_have_url(re.compile(r"/tasks$"))
         # Finished work is grouped in the List (#136). Decisions wait in the Inbox and have no view here; what came of a task
         # shows in its details (#342).
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         finished = page.get_by_role("region", name=re.compile("^Done"))
         expect(finished).to_contain_text(IDEA)
         expect(page.get_by_role("region", name=re.compile("^(Decisions|Results)"))).to_have_count(0)
@@ -252,7 +253,7 @@ class WorkDecisionsJourney(unittest.TestCase):
     def test_05_replacing_a_decision_keeps_history_and_moves_no_task(self) -> None:
         page = self.page("owner")
         page.goto(f"/projects/{self.project_id}/tasks")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         add_task(page, "Mount the camera in the lamp head")
         panel = self.details(page)
         expect(panel.get_by_role("heading", name="Mount the camera in the lamp head")).to_be_visible()
@@ -344,7 +345,7 @@ class WorkDecisionsJourney(unittest.TestCase):
         page.goto(f"/projects/{project['id']}/tasks")
         # No pointer to the Inbox on the board or the List: what waits for the person is listed in the Inbox alone (#865).
         expect(page.get_by_role("link",name=re.compile("need you in the Inbox"))).to_have_count(0)
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         # The List has no row of state views (#868): To do counts its 101 tasks in its heading.
         expect(page.get_by_role("navigation",name="Task views")).to_have_count(0)
         expect(page.get_by_role("region",name=re.compile("^To do"))).to_contain_text("101")

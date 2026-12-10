@@ -168,6 +168,8 @@ export interface ProjectExportWork {
   owners: ExportActor[];
   /** Urgent, High, Normal or Low (#1693). */
   priority: TaskPriority;
+  /** The task's place in its column's order (C-93, #1695): a key of letters and digits; ascending is top to bottom, with the id breaking a tie. */
+  orderKey: string;
   /** The calendar day it is due, `YYYY-MM-DD`; null for none. */
   dueOn: string | null;
   /** How it repeats (#1698, C-94); null for a task that does not. A reminder is a person's own and is not part of a space's export. */

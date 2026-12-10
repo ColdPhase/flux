@@ -8,6 +8,7 @@ import {
 import { isWorking } from './format';
 import { AI_CONNECTED_EVENT } from '../ai/connected';
 import { readRunChanges } from './WaitingChanges';
+import { useT } from '../i18n';
 
 // The person's own agent asked from one place (#68, #842): a conversation of a space, the space's main conversation, a direct message or the
 // agent's private chat. The answer is the asker's alone; Show everyone posts it as their message and Dismiss puts it away. What a place shows is
@@ -57,6 +58,7 @@ export function useConversationAssistant({ meId, place, onShown, enabled = true 
   /** An answer was posted as the person's own message (Show everyone), so the pane can show it at once. */
   onShown?: (messageId: string) => void;
 }): ConversationAssistant {
+  useT('assistant'); // loads the assistant's messages: the lines and notes the callers of this hook read from them
   const [status, setStatus] = useState<PersonalAssistantStatus | null>(null);
   const [mine, setMine] = useState<AssistantRun[]>([]);
   /** When the runs were last read: a run that ended without an answer shows its line for an hour. */

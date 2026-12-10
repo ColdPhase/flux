@@ -17,6 +17,7 @@ import uuid
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, shot, start_forwarder
+from task_view import choose_view
 
 PASSWORD = "a quiet small moment"
 SWITCH = "Show the face on loading and empty screens"
@@ -253,7 +254,7 @@ class SmallMomentsJourney(unittest.TestCase):
         page = self.page()
         self.set_task_status(page, tasks["list"]["id"], "in_progress")
         page.goto(f"/projects/{project}/tasks")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         page.locator(".ws-task").filter(has_text=tasks["list"]["title"]).get_by_role("button", name=re.compile(r"Set to Done")).click()
         assert_one_wink(page, tasks["list"])
 

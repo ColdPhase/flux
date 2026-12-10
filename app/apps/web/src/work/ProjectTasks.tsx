@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { redirect, useLoaderData, useLocation, useRevalidator, useSearchParams, type LoaderFunctionArgs } from 'react-router';
 import { decisionAppPath, type Project, type ProjectWorkViewQuery, type WorkItem, type WorkObjectType, type WorkRowProjection } from '@flux/contracts';
-import { Button, EmptyState, ErrorState, Icon, MEDIA, SearchField, useMediaQuery, useToastTop } from '../ui';
+import { Button, EmptyState, ErrorState, Icon, MEDIA, useMediaQuery, useToastTop } from '../ui';
 import { useRowMotion } from '../ui/rowMotion';
 import { getProject } from '../project/api';
 import { WORK_EVENT, streamLive, useStreamEvents } from '../api/stream';
@@ -13,11 +13,17 @@ import { TaskRow, type TaskRowProps } from './TaskRow';
 import { useStateChange } from './taskState';
 import { getProjectWorkView, workViewReadUrl } from './read-api';
 import { useProjectWorkPage } from './WorkReadContext';
+import { useWorkRead } from './useWorkRead';
 import { WorkPagination } from './WorkPagination';
 import { laidOut, useWorkReadingPosition } from './useWorkReadingPosition';
 import { useTaskFeedback } from './useTaskFeedback';
 import { TaskBoard, matchesTask } from './TaskBoard';
 import { useAgentOwners } from '../agents/owners';
+import { listProjectPeople } from '../project/data';
+import { listSpaceLabels } from './api';
+import { TaskToolbar } from './TaskToolbar';
+import { FILTER_KEYS, NO_FILTER, filterQuery, isFiltered, localDay, readFilter, readGroup, writeFilter, type GroupBy, type TaskFilter } from './taskFilter';
+import { groupTasks } from './taskGroups';
 import './work.css';
 import { preferredMode, rememberMode, type TaskMode } from './taskMode';
 
@@ -60,47 +66,9 @@ const FOCUS_REREAD_MS = 60_000;
 
 type Mode = TaskMode;
 
-/**
- * The Tasks toolbar (S6, T2): Board | List, Mine and the search in the same places in both views, then the one
- * primary action, "+ Task", at the right end of the row. The search filters what the view has loaded: the board's cards, or the List's current
- * page of rows (#1424); no control is greyed in either view.
- */
-function Toolbar({ mode, onMode, query, onQuery, mine, onMine, onNew, phone }: {
-  mode: Mode; onMode: (mode: Mode) => void; query: string; onQuery: (query: string) => void;
-  mine: boolean; onMine: (mine: boolean) => void; onNew: () => void; phone: boolean;
-}) {
-  const radios = useRef<HTMLDivElement>(null);
-  // One radio group: arrows choose and focus the other view.
-  const onRadioKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-    event.preventDefault();
-    const next: Mode = mode === 'board' ? 'list' : 'board';
-    onMode(next);
-    requestAnimationFrame(() => radios.current?.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus());
-  };
-  // In reading order, as drawn: [Board | List] [Mine] [Search tasks] … [+ Task].
-  return (
-    <div className="tb-bar">
-      <div className="seg tb-mode" role="radiogroup" aria-label="Show tasks as" ref={radios} onKeyDown={onRadioKey}>
-        {(['board', 'list'] as const).map((value) => (
-          <button key={value} type="button" role="radio" className="seg__b" data-mode={value} aria-checked={mode === value}
-            tabIndex={mode === value ? 0 : -1} onClick={() => onMode(value)}>{value === 'board' ? 'Board' : 'List'}</button>
-        ))}
-      </div>
-      <Button variant="outline" size="sm" icon="person" className="tb-mine" aria-pressed={mine} onClick={() => onMine(!mine)}>Mine</Button>
-      <SearchField className="tb-search" iconSize={14} aria-label="Search tasks" placeholder={phone ? 'Search' : 'Search tasks'} autoComplete="off" maxLength={200}
-        value={query} onValue={onQuery}
-        onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); onQuery(''); } }} />
-      {/* "+ Task" is the right end of this row on every computer and tablet, in both views and every orientation (§7 Tasks, rule 7, #1366);
-          the space's header holds only its own slots. The phone's floating "+" is its one Create, so the row hides it there. */}
-      <Button variant="secondary" icon="plus" className="tb-add" onClick={onNew}><span className="ui-vh">New </span>Task</Button>
-    </div>
-  );
-}
-
 const cursors = new Map<string, string | null>();
-const taskViewKey = (accountId: string, projectId: string, status: GroupId | null, mine: boolean) =>
-  `flux:task-view:${accountId}:${projectId}:${status ?? 'all'}:${mine ? 'mine' : 'all'}`;
+const taskViewKey = (accountId: string, projectId: string, status: GroupId | null, mine: boolean, filtered = '') =>
+  `flux:task-view:${accountId}:${projectId}:${status ?? 'all'}:${mine ? 'mine' : 'all'}${filtered ? `:${filtered}` : ''}`;
 function storedCursor(key: string): string | null {
   if (cursors.has(key)) return cursors.get(key)!;
   try {
@@ -124,6 +92,19 @@ export function ProjectTasks() {
   const scroller = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const routeKey = `${me.user.id}:${project.id}:${location.key}`;
+  // The filters and the List's grouping live in the address (C-93, #1696): Back, Forward and a shared link restore them. A change is a history entry.
+  const filter = useMemo(() => readFilter(search), [search]);
+  const group = readGroup(search);
+  const filterFields = useMemo(() => filterQuery(filter), [filter]);
+  const filterSig = isFiltered(filter) || group !== 'status' ? JSON.stringify([filter, group]) : '';
+  const changeSearch = (change: (params: URLSearchParams) => void) => {
+    const next = new URLSearchParams(search);
+    change(next);
+    next.delete('cursor');
+    setSearch(next, { state: location.state });
+  };
+  const setFilter = (next: TaskFilter) => changeSearch((params) => writeFilter(params, next, group));
+  const setGroup = (by: GroupBy) => changeSearch((params) => writeFilter(params, filter, by));
   const [chosen, setChosen] = useState(() => ({ userId: me.user.id, mode: preferredMode(me.user.id) }));
   const preference = chosen.userId === me.user.id ? chosen.mode : preferredMode(me.user.id);
   // A List view (`status`, or a page `cursor`) opens the List; otherwise Kanban or List follows
@@ -138,7 +119,7 @@ export function ProjectTasks() {
   const [saved, setSaved] = useState<Record<string, WorkItem>>({});
   const focusRow = useRef<{ id: string; until: number } | null>(null);
   const [stored, setViewState] = useState(fromUrl);
-  const [searched, setSearched] = useState({ routeKey: `${me.user.id}:${project.id}`, text: '' });
+  const [searched, setSearched] = useState({ routeKey: `${me.user.id}:${project.id}`, text: search.get('q') ?? '' });
   // A router POP, account switch or project switch selects its actual URL immediately.
   const view = stored.routeKey === routeKey ? stored : fromUrl();
   const { status: viewStatus, mine, cursor: viewCursor, mode: viewMode } = view;
@@ -153,15 +134,15 @@ export function ProjectTasks() {
   // The List reads its chosen view page by page. The board's Open column is the same bounded read
   // of the open group; its other columns are read by the board (see TaskBoard).
   const query = useMemo<ProjectWorkViewQuery>(() => mode === 'list'
-    ? { purpose: 'tasks', group: status ?? 'all', mine, kinds: 'work', ...(cursor ? { cursor } : {}) }
-    : { purpose: 'tasks', group: 'open', mine, kinds: 'work' }, [mode, status, mine, cursor]);
+    ? { purpose: 'tasks', group: status ?? 'all', mine, kinds: 'work', ...filterFields, ...(cursor ? { cursor } : {}) }
+    : { purpose: 'tasks', group: 'open', mine, kinds: 'work', ...filterFields }, [mode, status, mine, cursor, filterFields]);
   const selector = workViewReadUrl(project.id, query);
   const load = useCallback((signal: AbortSignal) => getProjectWorkView(project.id, query, signal), [project.id, query]);
   const { page: read, refresh: refreshPage } = useProjectWorkPage(project.id, selector, load);
   const data = read.phase === 'ready' || read.phase === 'refreshing' ? read.value : null;
   const counts = data ? mine ? data.summary.mine : data.summary.all : null;
-  const viewKey = taskViewKey(me.user.id, project.id, status, mine);
-  const readingKey = listing ? `${viewKey}:reading:${cursor ?? 'first'}` : `${taskViewKey(me.user.id, project.id, null, mine)}:board:reading`;
+  const viewKey = taskViewKey(me.user.id, project.id, status, mine, filterSig);
+  const readingKey = listing ? `${viewKey}:reading:${cursor ?? 'first'}` : `${taskViewKey(me.user.id, project.id, null, mine, filterSig)}:board:reading`;
   const saveReading = useWorkReadingPosition(scroller, readingKey, data !== null, data?.summary.observedAt);
   // The task the person just changed (a tap, a swipe, Undo) stays in sight on the phone (#1628): the List follows a row that moved to another
   // group, so Undo can bring it back to a place the List has scrolled away from, under the sticky controls or out of sight. Once the read after the
@@ -195,12 +176,14 @@ export function ProjectTasks() {
   if (mine) params.set('show', 'mine');
   if (listing && cursor) params.set('cursor', cursor);
   if (mode !== (mode === 'list' && (status || cursor) ? 'list' : preference)) params.set('view', mode);
+  writeFilter(params, filter, group);
+  if (boardSearch.trim()) params.set('q', boardSearch.trim());
   const viewSearch = params.toString();
   useEffect(() => {
     if (listing) keepCursor(viewKey, cursor);
     remember('tasks', me.user.id, project.id, viewSearch ? `?${viewSearch}` : '');
     const url = new URL(window.location.href);
-    for (const key of ['status', 'show', 'cursor', 'view']) url.searchParams.delete(key);
+    for (const key of ['status', 'show', 'cursor', 'view', ...FILTER_KEYS]) url.searchParams.delete(key);
     for (const [key, value] of new URLSearchParams(viewSearch)) url.searchParams.set(key, value);
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
   }, [viewKey, cursor, mode, listing, viewSearch, me.user.id, project.id, location.search]);
@@ -212,7 +195,7 @@ export function ProjectTasks() {
     const nextMine = next.mine ?? mine;
     const nextMode = next.mode ?? mode;
     setViewState({ routeKey, status: nextStatus, mine: nextMine, mode: nextMode,
-      cursor: nextMode === 'list' ? storedCursor(taskViewKey(me.user.id, project.id, nextStatus, nextMine)) : null });
+      cursor: nextMode === 'list' ? storedCursor(taskViewKey(me.user.id, project.id, nextStatus, nextMine, filterSig)) : null });
   };
   const chooseMode = (next: Mode) => { setChosen({ userId: me.user.id, mode: next }); rememberMode(me.user.id, next); setView({ mode: next }); };
   const movePage = (nextCursor: string) => {
@@ -229,8 +212,27 @@ export function ProjectTasks() {
   // The board's own column reads follow this revision as well as the router's revalidation.
   const [boardRevision, setBoardRevision] = useState(0);
   const refreshBoard = useCallback(() => { refreshPage(); setBoardRevision((current) => current + 1); }, [refreshPage]);
+  // "5 of 14 tasks" (#1696): the tasks the filters keep, from a read of one row (its total), and all of the space's from the summary.
+  const idle = revalidator.state === 'idle';
+  const anything = isFiltered(filter) || mine;
+  const countQuery = useMemo<ProjectWorkViewQuery>(() => ({ purpose: 'tasks', group: 'all', mine, kinds: 'work', limit: 1, ...filterFields }), [mine, filterFields]);
+  const countScope = useMemo(() => anything ? { accountId: me.user.id, projectId: project.id, selector: workViewReadUrl(project.id, countQuery) } : null, [anything, me.user.id, project.id, countQuery]);
+  const countLoad = useCallback((signal: AbortSignal) => getProjectWorkView(project.id, countQuery, signal), [project.id, countQuery]);
+  const countRead = useWorkRead(countScope, countLoad, boardRevision, idle);
+  const shownTotal = anything && (countRead.phase === 'ready' || countRead.phase === 'refreshing') ? countRead.value.total : null;
+  const allTotal = data?.summary.workTotal ?? null;
+  // The chips of the choices that are not the quick ones name the person or label (read once the address names one).
+  const [names, setNames] = useState<{ people: ReadonlyMap<string, string>; labels: ReadonlyMap<string, string> }>({ people: new Map(), labels: new Map() });
+  const wantsNames = filter.people.some((entry) => entry !== 'none') || filter.labels.length > 0;
+  useEffect(() => {
+    if (!wantsNames) return undefined;
+    const controller = new AbortController();
+    void Promise.all([listProjectPeople(project.id, controller.signal).catch(() => []), listSpaceLabels(project.id, controller.signal).then((read) => read.labels, () => [])])
+      .then(([people, labels]) => { if (!controller.signal.aborted) setNames({ people: new Map(people.map((person) => [`${person.kind}:${person.id}`, person.name])), labels: new Map(labels.map((label) => [label.id, label.name])) }); });
+    return () => controller.abort();
+  }, [project.id, wantsNames]);
   // One tap on a glyph, or the keys 1-4 on a row, change its state; the toast offers Undo (F-026 S9).
-  const shownSaved = useCallback((item: WorkItem) => { changedRow.current = item.id; setSaved((now) => ({ ...now, [item.id]: item })); }, []);
+  const shownSaved = (item: WorkItem) => { changedRow.current = item.id; setSaved((now) => ({ ...now, [item.id]: item })); };
   const storeState = useStateChange(shownSaved, refreshPage);
   useTaskFeedback(scroller, !phone && listing, data?.summary.observedAt, saved);
   const changeState: TaskRowProps['onChange'] = (item, status) => {
@@ -302,17 +304,18 @@ export function ProjectTasks() {
   useRowMotion(scroller, '.ws-task[data-work-id]', (el) => el.dataset.workId, [mode, status ?? 'all', mine, cursor ?? '', needle, phone, read.phase === 'ready' || read.phase === 'refreshing' ? 'ready' : 'loading'].join('|'));
   return (
     <div className="tb-root">
-      <Toolbar mode={mode} onMode={chooseMode} query={boardSearch} onQuery={setBoardSearch} mine={mine} onMine={(next) => setView({ mine: next })} onNew={startNew} phone={phone} />
+      <TaskToolbar projectId={project.id} mode={mode} onMode={chooseMode} group={group} onGroup={setGroup} query={boardSearch} onQuery={setBoardSearch} mine={mine} onMine={(next) => setView({ mine: next })}
+        filter={filter} onFilter={setFilter} labelNames={names.labels} personNames={names.people} shown={shownTotal} all={allTotal} onNew={startNew} phone={phone} />
       <div className="pane-scroll" ref={scroller} data-own-place="">
       {!listing && nothing ? (
         <div className="pane-in ws-tasks" data-work-observed-at={data?.summary.observedAt}>{emptySpace}</div>
       ) : !listing ? (
         <div className="tb" data-work-observed-at={data?.summary.observedAt}>
-          <TaskBoard project={project} openRead={read} meId={me.user.id} mine={mine} query={boardSearch.trim().toLowerCase()} writable
+          <TaskBoard project={project} openRead={read} meId={me.user.id} mine={mine} filter={filter} query={boardSearch.trim().toLowerCase()} writable
             revision={boardRevision}
             openWork={(id, title) => { saveReading(); openDetails({ kind: 'work', id, title }); }} refresh={refreshBoard}
             showInList={(group) => { if (isGroup(group)) setView({ mode: 'list', status: group }); }}
-            clearFilters={() => { setBoardSearch(''); setView({ mine: false }); }} />
+            clearFilters={() => { setBoardSearch(''); setView({ mine: false }); setFilter(NO_FILTER); }} />
         </div>
       ) : (
       <div className="pane-in ws-tasks" data-work-observed-at={data?.summary.observedAt}>
@@ -326,17 +329,22 @@ export function ProjectTasks() {
         {read.phase === 'unavailable' ? <ErrorState title="Tasks couldn’t be loaded" actions={<Button variant="secondary" icon="refresh" onClick={refresh}>Try again</Button>}><p>Your private draft is kept.</p></ErrorState> : null}
         {nothing ? emptySpace : null}
         {emptyContinuation ? <p className="ws-none" role="status">This page changed and has no rows. Use Previous or Next if available, or <Button variant="link" size="sm" onClick={refresh}>refresh from the start</Button>.</p> : null}
+        {group !== 'status' && data && (data.previousCursor || data.nextCursor) ? <p className="tb-note" role="note"><Icon name="list" size={14} /><span>The groups hold the tasks on this page. Use Previous and Next to see the others.</span></p> : null}
         {searchedPage ? <p className="tb-note" role="note"><Icon name="search" size={14} /><span>The search looks through the tasks on this page. Use Previous and Next to look through the others.</span></p> : null}
         {needle && loaded.length && !work.length ? <p className="ws-none" role="status">No task{mine ? ' of yours' : ''} matches “{boardSearch.trim()}”.{' '}
           <Button variant="link" size="sm" onClick={() => setBoardSearch('')}>Clear the search</Button></p> : null}
         {data && !nothing && !emptyContinuation && !data.total ? <p className="ws-none" role="status">
-          {mine ? `Nothing of yours${status ? ` in ${GROUP_LABEL[status]}` : ''} right now.` : `Nothing in ${status ? GROUP_LABEL[status] : 'this view'} right now.`}{' '}
-          <Button variant="link" size="sm" onClick={() => setView(mine ? { mine: false } : { status: null })}>{mine ? 'Show everyone’s' : 'Show all'}</Button>
+          {isFiltered(filter) ? 'No task matches these filters.' : mine ? `Nothing of yours${status ? ` in ${GROUP_LABEL[status]}` : ''} right now.` : `Nothing in ${status ? GROUP_LABEL[status] : 'this view'} right now.`}{' '}
+          <Button variant="link" size="sm" onClick={() => { if (isFiltered(filter)) setFilter(NO_FILTER); else setView(mine ? { mine: false } : { status: null }); }}>{isFiltered(filter) ? 'Clear filters' : mine ? 'Show everyone’s' : 'Show all'}</Button>
         </p> : null}
-        <Group id="open" title={GROUP_LABEL.open} count={groupCount('open', by('open').length)}>{by('open').map((item) => workRow(item))}</Group>
-        <Group id="progress" title={GROUP_LABEL.in_progress} count={groupCount('in_progress', by('in_progress').length)}>{by('in_progress').map((item) => workRow(item))}</Group>
-        <Group id="blocked" title={GROUP_LABEL.blocked} count={groupCount('blocked', by('blocked').length)}>{by('blocked').map((item) => workRow(item))}</Group>
-        <Group id="finished" title={GROUP_LABEL.finished} count={groupCount('finished', finished.length)}>{finished.map((item) => workRow(item, true))}</Group>
+        {group === 'status' ? <>
+          <Group id="open" title={GROUP_LABEL.open} count={groupCount('open', by('open').length)}>{by('open').map((item) => workRow(item))}</Group>
+          <Group id="progress" title={GROUP_LABEL.in_progress} count={groupCount('in_progress', by('in_progress').length)}>{by('in_progress').map((item) => workRow(item))}</Group>
+          <Group id="blocked" title={GROUP_LABEL.blocked} count={groupCount('blocked', by('blocked').length)}>{by('blocked').map((item) => workRow(item))}</Group>
+          <Group id="finished" title={GROUP_LABEL.finished} count={groupCount('finished', finished.length)}>{finished.map((item) => workRow(item, true))}</Group>
+        </> : groupTasks(group, work, me.user.id, localDay()).map((one) => (
+          <Group key={one.id} id={`by-${one.id}`} title={one.title} count={one.items.length}>{one.items.map((item) => workRow(item, item.status === 'done'))}</Group>
+        ))}
       </div>
       )}
       </div>

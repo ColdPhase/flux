@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from test_app_shell import ORIGIN, UPSTREAM, shot, start_forwarder
 from test_work_pagination import api
+from task_view import choose_view
 
 PASSWORD = "Four states, one line, calmly"
 
@@ -104,10 +105,10 @@ class TaskStatuses(unittest.TestCase):
                 stored = self.get(task)
                 self.assertEqual((stored["status"], stored["dropped"], stored["cameOfIt"]), ("done", True, None))
                 page.goto(f"/projects/{self.project}/tasks")
-                if not phone: page.get_by_role("radio", name="Board", exact=True).click()
+                if not phone: choose_view(page, "Board")
                 expect(page.locator(f".tb-card[data-card-id='{task['id']}'] .tb-card__state")).to_have_text("dropped")
                 shot(page, f"task-statuses-board-{tag}")
-                page.get_by_role("radio", name="List", exact=True).click()
+                choose_view(page, "List")
                 expect(page.locator(".ws-task").filter(has_text=title).first).to_contain_text("Done · dropped")
                 shot(page, f"task-statuses-list-{tag}")
 
@@ -134,7 +135,7 @@ class TaskStatuses(unittest.TestCase):
         expect(panel.get_by_role("button", name="Attach a result")).to_have_count(0)
         expect(panel.get_by_role("button", name="Status", exact=True)).to_be_visible()
         page.goto(f"/projects/{self.project}/tasks")
-        page.get_by_role("radio", name="Board", exact=True).click()
+        choose_view(page, "Board")
         for word in ("To do", "Doing", "Blocked", "Done"):
             expect(page.get_by_role("heading", name=re.compile(rf"^{word}\b")).first).to_be_visible()
         expect(page.get_by_text("Not pursued")).to_have_count(0)

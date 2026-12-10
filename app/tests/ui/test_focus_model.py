@@ -24,6 +24,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_play
 
 from test_app_shell import DESKTOP, ORIGIN, UPSTREAM, press_shortcut, start_forwarder
 from test_settings import UI_BROWSER, shot
+from task_view import choose_view
 
 PASSWORD = "focus goes where you would look"
 STAMP = int(time.time() * 1000)
@@ -264,9 +265,7 @@ class FocusModel(unittest.TestCase):
     def test_09_esc_from_a_board_card_opened_with_the_mouse_goes_back_to_the_card(self) -> None:
         page = self.page()
         page.goto(f"/projects/{self.ids['shared']}/tasks")
-        board = page.get_by_role("radio", name="Board", exact=True)
-        if board.count():
-            board.click()
+        choose_view(page, "Board")
         card = page.locator(f'[data-card-id="{self.ids["task"]}"] .tb-card__open')
         card.click()
         expect(page.locator("#details")).to_contain_text("Clean the proofing cabinet")
@@ -499,9 +498,7 @@ class FocusModel(unittest.TestCase):
     def test_23_a_card_opened_on_the_board_gets_its_address_and_back_closes_it(self) -> None:
         page = self.page()
         page.goto(f"/projects/{self.ids['shared']}/tasks")
-        board = page.get_by_role("radio", name="Board", exact=True)
-        if board.count():
-            board.click()
+        choose_view(page, "Board")
         card = page.locator(f'[data-card-id="{self.ids["task"]}"] .tb-card__open')
         card.click()
         panel = page.locator("#details")

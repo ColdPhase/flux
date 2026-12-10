@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { type PrincipalRef, type TaskPriority, type WorkGroup, type WorkObjectType, type WorkReadCursor } from '@flux/contracts';
+import { type PrincipalRef, type TaskDueFilter, type TaskPriority, type WorkGroup, type WorkObjectType, type WorkReadCursor } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 import { sealedSearchRows } from '../sealed-search.js';
@@ -7,11 +7,11 @@ import { executePrepared } from '../prepared.js';
 
 /** Structural counterpart of core's normalized selector; DB never imports the core layer. */
 export type NativeWorkViewSelector =
-  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean; priority?: TaskPriority; labelId?: string }
+  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean; priorities?: TaskPriority[]; labelIds?: string[]; people?: string[]; due?: TaskDueFilter[]; today?: string }
   | { purpose: 'choices'; choice: 'accepted_decisions'; q: string }
   | { purpose: 'choices'; choice: 'open_work'; q: string; selected?: string }
   | { purpose: 'choices'; choice: 'doc_refs'; q: string; kind: WorkObjectType };
-export type NativeWorkReadKey = { kind: WorkObjectType; id: string; rank: number; createdAt: string };
+export type NativeWorkReadKey = { kind: WorkObjectType; id: string; rank: number; createdAt: string; key?: string };
 export interface NativeWorkKeyPage { items: NativeWorkReadKey[]; total: number; before: number; hasBefore: boolean; hasAfter: boolean; searchUnavailable?: true }
 
 const w = schema.projectWorkItems, d = schema.projectDecisions;
@@ -35,6 +35,39 @@ function literalTitle(column: SQL, q: string, idColumn: SQL, matching?: readonly
   if (matching) return matching.length ? sql`${idColumn} = ANY(${`{${matching.join(',')}}`}::uuid[])` : sql`false`;
   return q ? sql`${column} ILIKE ${'%'+q.replace(/[\\%_]/g, '\\$&')+'%'} ESCAPE ${'\\'}` : sql`true`;
 }
+/** A text/uuid array as one parameter (never a bind parameter per entry); every entry was checked to be letters, digits, `-` or `_`. */
+const arrayOf = (values: readonly string[], type: 'text' | 'uuid') => sql`${`{${values.join(',')}}`}::${sql.raw(type)}[]`;
+/**
+ * The filters of the Filter sheet (C-89, C-93): a task matches ONE entry of each list given, and every list given must match. A task with several
+ * owners is in the People filter by any of them; Overdue is a day before today on a task not Done ("week" is today to the coming Sunday).
+ */
+function taskFilters(selection: Extract<NativeWorkViewSelector, { purpose: 'tasks' }>): SQL {
+  const o = schema.projectWorkOwners;
+  const all: SQL[] = [];
+  if (selection.priorities?.length) all.push(sql`${w.priority} = ANY(${arrayOf(selection.priorities, 'text')})`);
+  if (selection.labelIds?.length) all.push(sql`EXISTS (SELECT 1 FROM ${schema.projectWorkLabels} wl WHERE wl.work_id = ${w.id} AND wl.label_id = ANY(${arrayOf(selection.labelIds, 'uuid')}))`);
+  if (selection.people?.length) {
+    const humans = selection.people.filter((entry) => entry.startsWith('human:')).map((entry) => entry.slice(6));
+    const agents = selection.people.filter((entry) => entry.startsWith('agent:')).map((entry) => entry.slice(6)).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+    const any: SQL[] = [];
+    if (humans.length || agents.length) any.push(sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ANY(${arrayOf(humans, 'text')}) OR ${o.agentId} = ANY(${arrayOf(agents, 'uuid')})))`);
+    if (selection.people.includes('none')) any.push(sql`NOT EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id})`);
+    all.push(any.length ? sql`(${sql.join(any, sql` OR `)})` : sql`false`);
+  }
+  if (selection.due?.length && selection.today) {
+    const today = sql`${selection.today}::date`;
+    const day: Record<TaskDueFilter, SQL> = {
+      overdue: sql`(${w.dueOn} < ${today} AND ${w.status} <> 'done')`, today: sql`${w.dueOn} = ${today}`,
+      week: sql`(${w.dueOn} >= ${today} AND ${w.dueOn} <= ${today} + (7 - extract(isodow FROM ${today})::int))`, none: sql`${w.dueOn} IS NULL` };
+    all.push(sql`(${sql.join(selection.due.map((entry) => day[entry]), sql` OR `)})`);
+  }
+  return all.length ? sql.join(all, sql` AND `) : sql`true`;
+}
+
+/** Tasks are read in their column's order (C-93) when no decision is in the read: the Tasks tab's lists and the Board's columns. */
+export const keyedRead = (selection: NativeWorkViewSelector): boolean => selection.purpose === 'tasks'
+  && (selection.workOnly === true || ['in_progress', 'blocked', 'open', 'finished'].includes(selection.group));
+
 export function nativeWorkViewKeySource(projectId: string, actor: PrincipalRef, selection: NativeWorkViewSelector, matching?: readonly string[]): SQL {
   const parts: SQL[] = [];
   if (selection.purpose === 'tasks') {
@@ -47,16 +80,13 @@ export function nativeWorkViewKeySource(projectId: string, actor: PrincipalRef, 
         ? sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ${actor.id}
           OR ${o.agentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${actor.id})))`
         : sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.agentId} = ${actor.id}::uuid)`;
-      // C-89: a task of one priority, and one that carries one label of the space.
-      const priority = selection.priority ? sql`${w.priority} = ${selection.priority}` : sql`true`;
-      const label = selection.labelId ? sql`EXISTS (SELECT 1 FROM ${schema.projectWorkLabels} wl WHERE wl.work_id = ${w.id} AND wl.label_id = ${selection.labelId}::uuid)` : sql`true`;
-      parts.push(sql`SELECT 'work'::text AS kind, ${w.id} AS id, ${w.createdAt} AS created_at, ${workRank} AS rank FROM ${w} WHERE ${w.projectId} = ${projectId}::uuid AND ${active} AND (${predicate}) AND (${owner}) AND (${priority}) AND (${label})`);
+      parts.push(sql`SELECT 'work'::text AS kind, ${w.id} AS id, ${w.createdAt} AS created_at, ${workRank} AS rank, ${w.orderKey} AS sort_key FROM ${w} WHERE ${w.projectId} = ${projectId}::uuid AND ${active} AND (${predicate}) AND (${owner}) AND (${taskFilters(selection)})`);
     }
     // `workOnly`: the Tasks tab lists tasks; decisions wait in the Inbox (#342).
     if (!selection.workOnly && (group === 'all' || group === 'needs' || group === 'rules')) {
       const predicate = group === 'needs' ? sql`${d.status} = 'proposed'` : group === 'rules' ? sql`${d.status} IN ('accepted', 'superseded')` : sql`true`;
       const mine = selection.mine ? sql`${d.status} = 'proposed'` : sql`true`;
-      parts.push(sql`SELECT 'decision'::text AS kind, ${d.id} AS id, ${d.createdAt} AS created_at, ${decisionRank} AS rank FROM ${d} WHERE ${d.projectId} = ${projectId}::uuid AND (${predicate}) AND (${mine})`);
+      parts.push(sql`SELECT 'decision'::text AS kind, ${d.id} AS id, ${d.createdAt} AS created_at, ${decisionRank} AS rank, NULL::text AS sort_key FROM ${d} WHERE ${d.projectId} = ${projectId}::uuid AND (${predicate}) AND (${mine})`);
     }
   } else if (selection.choice === 'accepted_decisions' || (selection.choice === 'doc_refs' && selection.kind === 'decision')) {
     const predicate = selection.choice === 'accepted_decisions' ? sql`${d.status} = 'accepted'` : sql`true`;
@@ -83,7 +113,7 @@ function safeCount(value: string) {
 
 /** Private key markers include edge/message; public work rows retain native kinds only. */
 export interface NativeReadKeyPage<Kind extends string> {
-  items: { kind: Kind; id: string; rank: number; createdAt: string }[];
+  items: { kind: Kind; id: string; rank: number; createdAt: string; key?: string }[];
   total: number; before: number; hasBefore: boolean; hasAfter: boolean;
 }
 /**
@@ -92,33 +122,41 @@ export interface NativeReadKeyPage<Kind extends string> {
  * `prepared`: run it as a prepared statement (#1178), for a `selected` whose text has a fixed shape (arrays as one parameter).
  */
 export async function nativeReadKeyWindow<Kind extends string>(db: DbExecutor, selected: SQL, limit: number, cursor?: WorkReadCursor, ascending = false,
-  prepared = false): Promise<NativeReadKeyPage<Kind>> {
+  prepared = false, keyed = false): Promise<NativeReadKeyPage<Kind>> {
   const run = <T extends Record<string, unknown>>(query: SQL) => prepared ? executePrepared<T>(db, query) : db.execute<T>(query);
-  const precedingKey = ascending ? (key: WorkReadCursor['boundary']) => sql`(created_at, id) < (${key.createdAt}::timestamptz, ${key.id}::uuid)` : preceding;
-  const followingKey = ascending ? (key: WorkReadCursor['boundary']) => sql`(created_at, id) > (${key.createdAt}::timestamptz, ${key.id}::uuid)` : following;
+  // `keyed` (C-93): the order is the band, then the task's place key, then its id: (rank, sort_key, id) ascending; the key travels in the boundary.
+  const keyOf = (key: WorkReadCursor['boundary']) => {
+    if (key.key === undefined) throw new Error('A keyed read needs the place key in its boundary');
+    return key.key;
+  };
+  const keyedPreceding = (key: WorkReadCursor['boundary']) => sql`rank < ${key.rank} OR (rank = ${key.rank} AND (sort_key COLLATE "C", id) < (${keyOf(key)}::text COLLATE "C", ${key.id}::uuid))`;
+  const keyedFollowing = (key: WorkReadCursor['boundary']) => sql`rank > ${key.rank} OR (rank = ${key.rank} AND (sort_key COLLATE "C", id) > (${keyOf(key)}::text COLLATE "C", ${key.id}::uuid))`;
+  const precedingKey = keyed ? keyedPreceding : ascending ? (key: WorkReadCursor['boundary']) => sql`(created_at, id) < (${key.createdAt}::timestamptz, ${key.id}::uuid)` : preceding;
+  const followingKey = keyed ? keyedFollowing : ascending ? (key: WorkReadCursor['boundary']) => sql`(created_at, id) > (${key.createdAt}::timestamptz, ${key.id}::uuid)` : following;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid bounded native key limit');
   // Every query/count in this observation owns the same continuation across awaits.
   const ownedCursor = cursor ? { direction: cursor.direction, boundary: { ...cursor.boundary } } : undefined;
   const forward = ownedCursor?.direction !== 'previous';
   const continuation = ownedCursor ? forward ? followingKey(ownedCursor.boundary) : precedingKey(ownedCursor.boundary) : sql`true`;
-  const shown = ascending ? sql`created_at ASC, id ASC` : sql`rank ASC, created_at DESC, id DESC`;
-  const order = forward ? shown : ascending ? sql`created_at DESC, id DESC` : sql`rank DESC, created_at ASC, id ASC`;
+  const shown = keyed ? sql`rank ASC, sort_key COLLATE "C" ASC, id ASC` : ascending ? sql`created_at ASC, id ASC` : sql`rank ASC, created_at DESC, id DESC`;
+  const order = forward ? shown : keyed ? sql`rank DESC, sort_key COLLATE "C" DESC, id DESC` : ascending ? sql`created_at DESC, id DESC` : sql`rank DESC, created_at ASC, id ASC`;
   // The key the counts are taken around: the page's first in the order it is shown (a page read backwards is shown reversed), or the
   // cursor's for an empty page, or none. Before and after it as `precedingKey` and `followingKey` say, with the key's own columns.
-  const cursorKey = ownedCursor ? sql`UNION ALL SELECT ${ownedCursor.boundary.rank}::int, ${ownedCursor.boundary.createdAt}::timestamptz, ${ownedCursor.boundary.id}::uuid
-      WHERE NOT EXISTS (SELECT 1 FROM page)` : sql``;
-  const prior = ascending ? sql`(s.created_at, s.id) < (k.created_at, k.id)` : sql`s.rank < k.rank OR (s.rank = k.rank AND (s.created_at, s.id) > (k.created_at, k.id))`;
-  const later = ascending ? sql`(s.created_at, s.id) > (k.created_at, k.id)` : sql`s.rank > k.rank OR (s.rank = k.rank AND (s.created_at, s.id) < (k.created_at, k.id))`;
-  const found = await run<{ total: string; prior: string; later: string; kind: Kind | null; id: string | null; rank: number | null; createdAt: string | null }>(sql`WITH selected AS (${selected}),
-    page AS (SELECT kind, id, rank, created_at, row_number() OVER (ORDER BY ${order}) AS n FROM selected WHERE (${continuation}) ORDER BY ${order} LIMIT ${limit}),
-    k AS ((SELECT rank, created_at, id FROM page ORDER BY ${shown} LIMIT 1) ${cursorKey}),
+  const cursorKey = ownedCursor ? sql`UNION ALL SELECT ${ownedCursor.boundary.rank}::int, ${ownedCursor.boundary.createdAt}::timestamptz, ${ownedCursor.boundary.id}::uuid,
+      ${keyed ? keyOf(ownedCursor.boundary) : null}::text WHERE NOT EXISTS (SELECT 1 FROM page)` : sql``;
+  const keySelect = keyed ? sql`sort_key` : sql`NULL::text`;
+  const prior = keyed ? sql`s.rank < k.rank OR (s.rank = k.rank AND (s.sort_key COLLATE "C", s.id) < (k.sort_key COLLATE "C", k.id))` : ascending ? sql`(s.created_at, s.id) < (k.created_at, k.id)` : sql`s.rank < k.rank OR (s.rank = k.rank AND (s.created_at, s.id) > (k.created_at, k.id))`;
+  const later = keyed ? sql`s.rank > k.rank OR (s.rank = k.rank AND (s.sort_key COLLATE "C", s.id) > (k.sort_key COLLATE "C", k.id))` : ascending ? sql`(s.created_at, s.id) > (k.created_at, k.id)` : sql`s.rank > k.rank OR (s.rank = k.rank AND (s.created_at, s.id) < (k.created_at, k.id))`;
+  const found = await run<{ total: string; prior: string; later: string; kind: Kind | null; id: string | null; rank: number | null; key: string | null; createdAt: string | null }>(sql`WITH selected AS (${selected}),
+    page AS (SELECT kind, id, rank, created_at, ${keySelect} AS sort_key, row_number() OVER (ORDER BY ${order}) AS n FROM selected WHERE (${continuation}) ORDER BY ${order} LIMIT ${limit}),
+    k AS ((SELECT rank, created_at, id, sort_key FROM page ORDER BY ${shown} LIMIT 1) ${cursorKey}),
     counted AS (SELECT count(*)::text AS total, count(*) FILTER (WHERE ${prior})::text AS prior, count(*) FILTER (WHERE ${later})::text AS later
       FROM selected s LEFT JOIN k ON true)
-    SELECT c.total, c.prior, c.later, p.kind, p.id, p.rank, to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
+    SELECT c.total, c.prior, c.later, p.kind, p.id, p.rank, p.sort_key AS "key", to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt"
     FROM counted c LEFT JOIN page p ON true ORDER BY p.n`);
   const facts = found.rows[0];
   if (!facts) throw new Error('Missing native work count observation');
-  const items = found.rows.flatMap((row) => row.id === null ? [] : [{ kind: row.kind!, id: row.id, rank: Number(row.rank), createdAt: row.createdAt! }]);
+  const items = found.rows.flatMap((row) => row.id === null ? [] : [{ kind: row.kind!, id: row.id, rank: Number(row.rank), createdAt: row.createdAt!, ...(keyed ? { key: row.key! } : {}) }]);
   if (!forward) items.reverse();
   const total = safeCount(facts.total), priorCount = safeCount(facts.prior), laterCount = safeCount(facts.later);
   if (!ownedCursor && !items.length && total !== 0) throw new Error('Native work key/count observations differ');
@@ -150,7 +188,7 @@ export function nativeWorkReadKeys(db: DbExecutor) {
       const owned = { actor: { ...actor }, selection: { ...selection }, cursor: cursor ? { ...cursor, boundary: { ...cursor.boundary } } : undefined };
       const matching = await sealedMatches(db, projectId, owned.selection);
       const unavailable = !!matching && 'unavailable' in matching;
-      const page = await nativeReadKeyWindow<WorkObjectType>(db, nativeWorkViewKeySource(projectId, owned.actor, owned.selection, matching ? ('ids' in matching ? matching.ids : []) : undefined), limit, owned.cursor);
+      const page = await nativeReadKeyWindow<WorkObjectType>(db, nativeWorkViewKeySource(projectId, owned.actor, owned.selection, matching ? ('ids' in matching ? matching.ids : []) : undefined), limit, owned.cursor, false, false, keyedRead(owned.selection));
       return unavailable ? { ...page, searchUnavailable: true as const } : page;
     },
   };

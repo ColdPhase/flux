@@ -107,6 +107,8 @@ const paths = {
   italic: <path d="M7 3h5M4 13h5M10.2 3L6.8 13" />,
   strike: <path d="M11.4 4.5C10.9 3.6 9.8 3 8.3 3 6.5 3 5.2 4 5.2 5.3c0 .9.5 1.5 1.5 2M2.5 8.2h11M10.6 9.6c.3.4.5.8.5 1.3 0 1.3-1.4 2.2-3.2 2.2-1.6 0-2.8-.6-3.3-1.6" />,
   inlineCode: <path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" />,
+  /** The Tasks toolbar's Filter (C-93, #1696): two lines with a knob each. */
+  sliders: <><path d="M2.5 5h5.5M11.5 5h2M2.5 11h2M8 11h5.5" /><circle cx="9.75" cy="5" r="1.75" /><circle cx="6.25" cy="11" r="1.75" /></>,
   resolve: <><circle cx="8" cy="8" r="6" /><path d="M5.4 8.2l1.8 1.8 3.4-3.7" /></>,
 } satisfies Record<string, ReactNode>;
 

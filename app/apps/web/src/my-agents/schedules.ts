@@ -4,6 +4,8 @@ import {
 } from '@flux/contracts';
 import { request } from '../api/client';
 import { browserZone } from '../app/timeZone';
+import { t } from '../i18n';
+import { formatDate } from '../i18n/format';
 
 // An agent's schedules (F-036 AG-9, #858). Every call is the signed-in owner's own; the server answers anyone else with the 404 of a
 // schedule that does not exist.
@@ -23,12 +25,12 @@ export const getBackgroundNote = (agentId: string, signal?: AbortSignal) => requ
  */
 export function scheduleWhen(job: Pick<AssistantJob, 'words' | 'timeZone'>) {
   if (job.timeZone === browserZone()) return job.words;
-  return `${job.words}, ${job.timeZone === 'UTC' ? 'UTC' : `${job.timeZone.split('/').pop()!.replace(/_/g, ' ')} time`}`;
+  return t('myagents.sched.when', { words: job.words, utc: job.timeZone === 'UTC' ? 'yes' : 'no', zone: job.timeZone.split('/').pop()!.replace(/_/g, ' ') });
 }
 
 /** A moment in the schedule's zone: "Tue 14:02". */
 export function whenText(iso: string, timeZone: string) {
   try {
-    return new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+    return formatDate(iso, { timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
   } catch { return iso; }
 }

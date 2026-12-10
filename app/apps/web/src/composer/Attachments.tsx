@@ -5,6 +5,7 @@ import { readFileBytes } from '../api/files';
 import { Icon, trapTab, type IconName } from '../ui';
 import { detailLine, extensionOf, fileKind, fileLabel, fileSize, fileWord, looksLikePhoto, playTime, previewFormat, type FileKind } from './fileKind';
 import { FileViewer } from './FileViewer';
+import { VideoFrame } from './VideoFrame';
 import { useFileLink } from './fileLink';
 import { MessageReferences } from './References';
 import './attachments.css';
@@ -49,11 +50,22 @@ export const typeLine = (file: { name: string; size: number }, detail?: string) 
 
 /**
  * One stored file: icon, name, "type · size" and Download. A file Flux can preview (C-60) opens the viewer from its name and keeps
- * Download as its own button; any other file's whole row downloads under its name.
+ * Download as its own button; any other file's whole row downloads under its name. In a message of a space, a direct message or an agent's
+ * chat (`framed`, which has the ⋯ menu), a video is instead a large frame that plays in place (C-61, #1761) and its Download is in that menu.
  */
-export function FileRow({ file }: { file: MessageFile }) {
+export function FileRow({ file, framed = false }: { file: MessageFile; framed?: boolean }) {
+  return framed && file.video ? <VideoRow file={file} /> : <PlainFileRow file={file} />;
+}
+
+/** The frame's poster, when the sender's browser drew one, read through the access-checked route. */
+function VideoRow({ file }: { file: MessageFile }) {
+  const poster = useFileBytes(file.poster ?? null, 'image');
+  return <VideoFrame file={file} poster={poster.status === 'ready' ? { url: poster.url, width: poster.width, height: poster.height } : null} />;
+}
+
+function PlainFileRow({ file }: { file: MessageFile }) {
   // A video is one because the server read its bytes (C-61), not because of its name; its poster, when the sender's browser drew one,
-  // stands in for the page icon.
+  // stands in for the page icon. (A place without a message menu keeps this row: a task's comments, a decision's, a Wiki page's file.)
   const format = file.video ? 'video' : previewFormat(file.name, file.size);
   const [clicked, setClicked] = useState(false);
   // A search result for this file (C-63) opens its preview too, at the page that matched.
@@ -340,16 +352,16 @@ export function PhotoViewer({ photos, start, context, onClose }: { photos: Messa
 
 /**
  * Ordered stored files shared by roots, replies, Details and Agents (#154, #348): photos first as a
- * frameless grid, then file rows and voice notes. Each file downloads under its name.
+ * frameless grid, then file rows and voice notes. Each file downloads under its name. `framed`: the message has the ⋯ menu, so a video is a frame (FileRow).
  */
-export function MessageFiles({ files, context }: { files?: MessageFile[]; context?: PhotoContext }) {
+export function MessageFiles({ files, context, framed = false }: { files?: MessageFile[]; context?: PhotoContext; framed?: boolean }) {
   if (!files?.length) return null;
   const photos = files.filter((file) => looksLikePhoto(file.name));
   const others = files.filter((file) => !looksLikePhoto(file.name));
   return <>
     {photos.length ? <PhotoGrid photos={photos} context={context} /> : null}
     {others.length ? <ol className="message-files" aria-label={others.length === 1 ? '1 attached file' : `${others.length} attached files`}>{others.map((file) => <li key={file.id}>
-      {fileKind(file.name) === 'audio' ? <VoiceNote file={file} /> : <FileRow file={file} />}
+      {fileKind(file.name) === 'audio' ? <VoiceNote file={file} /> : <FileRow file={file} framed={framed} />}
     </li>)}</ol> : null}
   </>;
 }
@@ -363,12 +375,12 @@ export function MessageBubble({ children }: { children: ReactNode }) {
  * The media comes first, a single photo's name and size on it; then its words, file rows and native references share one message bubble, joined
  * to the photo's lower edge as one unit of the photo's width (founder check, Hubert 2026-11-17: the words read as a second message).
  */
-export function MessageContent({ files, context, body, references, children }: { files?: MessageFile[]; context?: PhotoContext; body?: ReactNode; references?: readonly MessageReferenceCard[]; children?: ReactNode }) {
+export function MessageContent({ files, context, body, references, framed = false, children }: { files?: MessageFile[]; context?: PhotoContext; body?: ReactNode; references?: readonly MessageReferenceCard[]; framed?: boolean; children?: ReactNode }) {
   const photos = files?.filter((file) => looksLikePhoto(file.name)) ?? [];
   const others = files?.filter((file) => !looksLikePhoto(file.name));
   return <>
     {photos.length ? <PhotoGrid photos={photos} context={context} /> : null}
-    <MessageBubble>{body}<MessageFiles files={others} />{children}<MessageReferences references={references} /></MessageBubble>
+    <MessageBubble>{body}<MessageFiles files={others} framed={framed} />{children}<MessageReferences references={references} /></MessageBubble>
   </>;
 }
 

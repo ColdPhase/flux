@@ -17,6 +17,7 @@ import { useShellData } from '../app/data';
 import { plainWords } from '../work/messageWords';
 import { shownWords, stepWords, useLiveRun, useReducedMotion } from './liveRun';
 import { focusOnOpen } from '../ui/focusField';
+import { Rich, t, useT } from '../i18n';
 
 // The personal assistant in a project conversation (#57 design, #68 AC-8), in the calm
 // hierarchy: its working line and its Stop are the owner's alone, and its answer is the owner's
@@ -44,10 +45,11 @@ function runExpression(run: AssistantRun): KreskaExpression {
 export function AskBar({ id, state, onExit, onAction, error }: {
   id: string; state: AskState; onExit: () => void; onAction: (action: 'connect' | 'settings' | 'tell' | 'key' | 'join') => void; error: string;
 }) {
+  const t = useT('assistant');
   return (
     <div className="ask assistant-ask" id={id}>
-      <span className="ask__who"><Kreska size={14} />Your assistant
-        <IconButton icon="x" size={12} label="Stop asking your assistant" className="ask__off" onClick={onExit} />
+      <span className="ask__who"><Kreska size={14} />{t('assistant.ask.who')}
+        <IconButton icon="x" size={12} label={t('assistant.ask.exit')} className="ask__off" onClick={onExit} />
       </span>
       <span className={`ask__note${state.kind === 'blocked' ? ' assistant-ask__blocked' : ''}`}>{state.note}</span>
       {state.kind === 'blocked' && state.action ? <button type="button" className="ui-link ask__connect" onClick={() => onAction(state.action!)}>{state.actionLabel}</button> : null}
@@ -59,10 +61,11 @@ export function AskBar({ id, state, onExit, onAction, error }: {
 
 /** "<name> is thinking…" while the run composes (F-026 P5); queued, reading and stopping say what they are; then the step it is on (#1248). */
 function WorkingWords({ run }: { run: AssistantRun }) {
+  useT('assistant'); // loads the words workingText and stepWords read from the assistant's messages
   const step = stepWords(useLiveRun(run.status === 'dispatching' && !run.stopRequested ? run.id : null).step);
   if (step) return <>{step}</>;
   if (run.stopRequested || run.status === 'queued' || run.status === 'reading' || onRuntime(run)) return <>{workingText(run)}</>;
-  return <><b>Your assistant</b> is thinking…</>;
+  return <Rich area="assistant" k="assistant.working.thinkingBold" components={[<b key="b" />]} />;
 }
 
 /** The owner's line where the answer will appear: what the assistant is doing, with Stop. */
@@ -71,6 +74,7 @@ export function WorkingLine({ run, onStop, onRetry, onDismiss, composerId, chang
   composerId?: string;
   /** Changes the run committed before it ended: the line says so instead of "Nothing was posted" and the message below lists them. */
   changed?: number }) {
+  const t = useT('assistant');
   const [busy, setBusy] = useState(false);
   // What a failed press said belongs to the run it was pressed for: one line carries a Retry over to its new run.
   const [pressFailed, setFailed] = useState<{ runId: string; text: string } | null>(null);
@@ -81,7 +85,7 @@ export function WorkingLine({ run, onStop, onRetry, onDismiss, composerId, chang
     const runId = run.id;
     setBusy(true); setFailed(null);
     try { await action(); } catch (error) {
-      setFailed({ runId, text: error instanceof NetworkError ? 'Offline' : error instanceof ApiError && error.status === 404 ? 'This run is no longer available.' : 'Couldn’t reach Flux. Try again.' });
+      setFailed({ runId, text: error instanceof NetworkError ? t('assistant.common.offline') : error instanceof ApiError && error.status === 404 ? t('assistant.working.gone') : t('assistant.common.noFlux') });
     } finally { setBusy(false); }
   });
   const dismiss = () => {
@@ -106,15 +110,15 @@ export function WorkingLine({ run, onStop, onRetry, onDismiss, composerId, chang
         </p>
         {/* A run that ended without an answer still says every web address it asked for (#953): nothing else would show them. */}
         {!working && run.webSources ? <WebSources block={run.webSources} /> : null}
-        <p className="assistant-working__who"><Icon name="lock" size={12} />Only you see this · “{run.prompt.length > 90 ? `${run.prompt.slice(0, 90)}…` : run.prompt}”</p>
+        <p className="assistant-working__who"><Icon name="lock" size={12} />{t('assistant.working.onlyYou', { prompt: run.prompt.length > 90 ? `${run.prompt.slice(0, 90)}…` : run.prompt })}</p>
         {failed ? <p className="assistant-working__error" role="alert">{failed}</p> : null}
       </div>
       <div className="assistant-working__actions">
-        {working && !run.stopRequested ? <Button variant="secondary" icon="stop" busy={busy} onClick={() => void act(onStop)}>Stop</Button> : null}
-        {!working && run.endReason === 'sign_in_again' ? <Link className="ui-btn ui-btn--secondary" to="/settings/agents">Sign in</Link> : null}
-        {!working && run.endReason === 'model_unavailable' ? <Link className="ui-btn ui-btn--secondary" to={`/settings/agents/${run.agentId}`}>Choose a model</Link> : null}
-        {!working && canRetry(run) ? <Button variant="quiet" busy={busy} onClick={() => void act(onRetry)}>Retry</Button> : null}
-        {!working ? <IconButton icon="x" label="Dismiss" onClick={dismiss} /> : null}
+        {working && !run.stopRequested ? <Button variant="secondary" icon="stop" busy={busy} onClick={() => void act(onStop)}>{t('assistant.common.stop')}</Button> : null}
+        {!working && run.endReason === 'sign_in_again' ? <Link className="ui-btn ui-btn--secondary" to="/settings/agents">{t('assistant.working.signIn')}</Link> : null}
+        {!working && run.endReason === 'model_unavailable' ? <Link className="ui-btn ui-btn--secondary" to={`/settings/agents/${run.agentId}`}>{t('assistant.working.chooseModel')}</Link> : null}
+        {!working && canRetry(run) ? <Button variant="quiet" busy={busy} onClick={() => void act(onRetry)}>{t('assistant.common.retry')}</Button> : null}
+        {!working ? <IconButton icon="x" label={t('assistant.common.dismiss')} onClick={dismiss} /> : null}
       </div>
     </li>
   );
@@ -125,27 +129,29 @@ export function WorkingLine({ run, onStop, onRetry, onDismiss, composerId, chang
  * its asker sees, with the words so far and Stop in its own line. A web address in it stays plain words until the answer is done.
  */
 export function WritingAnswer({ run, text, onStop, people = null }: { run: AssistantRun; text: string; onStop: () => Promise<void>; people?: readonly NamedPerson[] | null }) {
+  const t = useT('assistant');
   const { agents } = useShellData();
   const agent = agents.find((item) => item.id === run.agentId);
+  const agentName = agent?.name ?? 'Assistant'; // i18n-skip: the agent's name
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
   const reduced = useReducedMotion();
   const words = shownWords(text, reduced);
   const stop = async () => {
     setBusy(true); setFailed('');
-    try { await onStop(); } catch (error) { setFailed(error instanceof NetworkError ? 'Offline' : 'Couldn’t reach Flux. Try again.'); } finally { setBusy(false); }
+    try { await onStop(); } catch (error) { setFailed(error instanceof NetworkError ? t('assistant.common.offline') : t('assistant.common.noFlux')); } finally { setBusy(false); }
   };
   return (
     <li className="assistant-writing" data-writing-run={run.id} data-run-status={run.status} aria-busy="true">
       <div className="assistant-private__who">
         <Kreska size={24} {...(agent ? { hue: agent.colour } : {})} />
-        <strong>{agent?.name ?? 'Assistant'}</strong>
-        <span className="assistant-writing__state">· {run.stopRequested ? 'stopping…' : 'writing…'}</span>
-        <span className="assistant-private__lock"><Icon name="lock" size={13} />Only you can see this</span>
+        <strong>{agentName}</strong>
+        <span className="assistant-writing__state">· {run.stopRequested ? t('assistant.writing.stopping') : t('assistant.writing.writing')}</span>
+        <span className="assistant-private__lock"><Icon name="lock" size={13} />{t('assistant.private.onlyYou')}</span>
       </div>
-      <p className="assistant-private__asked">You asked: {run.prompt}</p>
+      <p className="assistant-private__asked">{t('assistant.private.asked', { prompt: run.prompt })}</p>
       <WritingWords words={words} reduced={reduced} people={people} />
-      {run.stopRequested ? null : <div className="assistant-writing__foot"><Button variant="outline" icon="stop" busy={busy} onClick={() => void stop()}>Stop</Button></div>}
+      {run.stopRequested ? null : <div className="assistant-writing__foot"><Button variant="outline" icon="stop" busy={busy} onClick={() => void stop()}>{t('assistant.common.stop')}</Button></div>}
       {failed ? <p className="assistant-answer__error" role="alert">{failed}</p> : null}
     </li>
   );
@@ -168,6 +174,7 @@ export function answerWords(answer: Pick<AssistantAnswer, 'body' | 'sources'>): 
 
 /** Copy and Try again under a finished answer (#1248), quiet and in the answer's own line. */
 export function AnswerTools({ answer, onRetry }: { answer: Pick<AssistantAnswer, 'body' | 'sources'>; onRetry: () => Promise<void> }) {
+  const t = useT('assistant');
   const [copied, setCopied] = useState<'' | 'copied' | 'failed'>('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
@@ -182,14 +189,14 @@ export function AnswerTools({ answer, onRetry }: { answer: Pick<AssistantAnswer,
   };
   const retry = async () => {
     setBusy(true); setFailed('');
-    try { await onRetry(); } catch (error) { setFailed(error instanceof NetworkError ? 'Offline' : error instanceof ApiError && error.message ? error.message : 'Couldn’t reach Flux. Try again.'); }
+    try { await onRetry(); } catch (error) { setFailed(error instanceof NetworkError ? t('assistant.common.offline') : error instanceof ApiError && error.message ? error.message : t('assistant.common.noFlux')); }
     finally { setBusy(false); }
   };
   return (
     <div className="assistant-answer__tools" data-answer-tools="">
-      <Button variant="quiet" size="sm" icon={copied === 'copied' ? 'check' : 'copy'} onClick={() => void copy()}>{copied === 'copied' ? 'Copied' : copied === 'failed' ? 'Couldn’t copy' : 'Copy'}</Button>
-      <Button variant="quiet" size="sm" busy={busy} onClick={() => void retry()}>Try again</Button>
-      <span className="ui-vh" role="status">{copied === 'copied' ? 'Answer copied' : ''}</span>
+      <Button variant="quiet" size="sm" icon={copied === 'copied' ? 'check' : 'copy'} onClick={() => void copy()}>{copied === 'copied' ? t('assistant.tools.copied') : copied === 'failed' ? t('assistant.tools.copyFailed') : t('assistant.tools.copy')}</Button>
+      <Button variant="quiet" size="sm" busy={busy} onClick={() => void retry()}>{t('assistant.tools.retry')}</Button>
+      <span className="ui-vh" role="status">{copied === 'copied' ? t('assistant.tools.announce') : ''}</span>
       {failed ? <span className="assistant-answer__error" role="alert">{failed}</span> : null}
     </div>
   );
@@ -197,17 +204,18 @@ export function AnswerTools({ answer, onRetry }: { answer: Pick<AssistantAnswer,
 
 /** "Finishing your daily check first. Yours starts next. · Stop the daily check": the request waits behind a background run of the owner. */
 export function BehindLine({ label, onStop }: { label: string | null; onStop: () => Promise<void> }) {
+  const t = useT('assistant');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState('');
-  const name = label ?? 'background work';
+  const name = label ?? t('assistant.behind.background');
   const stop = async () => {
     setBusy(true); setFailed('');
     try { await onStop(); } catch (error) { setFailed(failure(error)); } finally { setBusy(false); }
   };
   return (
     <li className="assistant-queued" aria-live="polite">
-      <span>Finishing your <b>{name}</b> first. Yours starts next.</span>
-      <Button variant="link" busy={busy} onClick={() => void stop()}>Stop the {name.charAt(0).toLowerCase() + name.slice(1)}</Button>
+      <span><Rich area="assistant" k="assistant.behind.waiting" values={{ name }} components={[<b key="b" />]} /></span>
+      <Button variant="link" busy={busy} onClick={() => void stop()}>{t('assistant.behind.stop', { name: name.charAt(0).toLowerCase() + name.slice(1) })}</Button>
       {failed ? <span className="assistant-working__error" role="alert">{failed}</span> : null}
     </li>
   );
@@ -223,46 +231,47 @@ export interface SourceLookups {
 }
 
 /** A source of another space its reader can no longer open (C-62): the server sent it without what it names; the chip keeps its number and opens nothing. */
-function closedSource(source: AssistantSourceRef): string | null {
-  if (source.type === 'doc' && !source.title) return 'a Wiki page';
-  if (source.type === 'decision' && !source.title) return 'a decision';
-  if (source.type === 'work' && source.projectId && !source.title) return 'a task';
-  if (source.type === 'message' && source.projectId && !source.conversationId) return 'a message';
+function closedSource(source: AssistantSourceRef): 'doc' | 'decision' | 'work' | 'message' | null {
+  if (source.type === 'doc' && !source.title) return 'doc';
+  if (source.type === 'decision' && !source.title) return 'decision';
+  if (source.type === 'work' && source.projectId && !source.title) return 'work';
+  if (source.type === 'message' && source.projectId && !source.conversationId) return 'message';
   return null;
 }
 
 function SourceLink({ source, index, lookups }: { source: AssistantSourceRef; index: number; lookups: SourceLookups }) {
+  const t = useT('assistant');
   const { openDetails } = useShellActions();
   const closed = closedSource(source);
   if (closed) {
-    const label = `Source ${index}: ${closed} in a space you no longer read`;
+    const label = t('assistant.source.closed', { index, kind: closed });
     return <span className="assistant-cite" role="note" aria-label={label} title={label}>{index}</span>;
   }
   if (source.type === 'message') {
     const message = lookups.messages.find((item) => item.id === source.id);
-    const label = message ? `Source ${index}: message #${message.sequence} by ${(message.authorId !== null ? lookups.author(message.authorId) : agentAuthorLabel(message.author))}`
-      : `Source ${index}: a message in ${source.conversationId ? 'this space' : 'this conversation'}`;
+    const label = message ? t('assistant.source.messageBy', { index, sequence: message.sequence, author: message.authorId !== null ? lookups.author(message.authorId) : agentAuthorLabel(message.author) })
+      : t('assistant.source.messageIn', { index, where: source.conversationId ? 'space' : 'conversation' });
     // A message the agent read with a tool may be in another conversation (C-62): it carries where it is.
     if (source.conversationId && source.projectId) return <RefLink className="assistant-cite" to={`/projects/${source.projectId}/conversations/${source.conversationId}#message-${source.id}`} aria-label={label} title={label}>{index}</RefLink>;
     return <Link className="assistant-cite" to={{ hash: `message-${source.id}` }} aria-label={label} title={label}>{index}</Link>;
   }
   if (source.type === 'work') {
     const item = lookups.work.get(`work:${source.id}`);
-    const label = `Source ${index}: work “${item?.title ?? source.title ?? 'in this project'}”`;
+    const label = t('assistant.source.work', { index, title: item?.title ?? source.title ?? t('assistant.source.thisProject') });
     return <button type="button" className="assistant-cite" data-native-ref={`work:${source.id}`} aria-label={label} title={label} onClick={() => openDetails({ kind: 'work', id: source.id, ...(source.projectId ? { projectId: source.projectId } : {}) })}>{index}</button>;
   }
   if (source.type === 'decision') {
-    const label = `Source ${index}: decision “${source.title}”`;
+    const label = t('assistant.source.decision', { index, title: source.title });
     return <button type="button" className="assistant-cite" data-native-ref={`decision:${source.id}`} aria-label={label} title={label} onClick={() => openDetails({ kind: 'decision', id: source.id, projectId: source.projectId })}>{index}</button>;
   }
   if (source.type === 'doc') {
     // A section opens the version it was numbered in, at its heading (the page's Contents names headings `section-N`); a page opens as it is now.
-    const label = `Source ${index}: Wiki page “${source.title}”${source.section ? `, section “${source.section.text}”` : ''}`;
+    const label = t('assistant.source.doc', { index, title: source.title, hasSection: source.section ? 'yes' : 'no', section: source.section?.text ?? '' });
     const to = source.section ? `/projects/${source.projectId}/docs/${source.id}/versions/${source.section.version}#section-${source.section.n}` : `/projects/${source.projectId}/docs/${source.id}`;
     return <RefLink className="assistant-cite" to={to} data-native-ref={`doc:${source.id}`} aria-label={label} title={label}>{index}</RefLink>;
   }
   // An answer given before the map was removed (C-75) may cite one of its thoughts: the chip keeps its number and opens nothing.
-  const label = `Source ${index}: a thought`;
+  const label = t('assistant.source.thought', { index });
   return <span className="assistant-cite" role="note" aria-label={label} title={label}>{index}</span>;
 }
 
@@ -275,7 +284,8 @@ export function AnswerBody({ answer, lookups }: { answer: Pick<AssistantAnswer, 
   return <div className="assistant-answer__body"><MessageText body={answer.body} cite={cite} people={lookups.people ?? null} /></div>;
 }
 
-export function sourceSummary(count: number, from = 'this project') {
-  if (!count) return 'No sources cited';
-  return `${count} ${count === 1 ? 'source' : 'sources'} from ${from}`;
+/** "3 sources from this space": `from` is where the sources come from, a word the message turns into its own phrase. */
+export function sourceSummary(count: number, from: 'thread' | 'conversation' | 'space' | 'project' = 'project') {
+  if (!count) return t('assistant.sources.none');
+  return t('assistant.sources.summary', { count, place: from });
 }

@@ -12,6 +12,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import Browser, Page, expect, sync_playwright
+from task_view import open_view
 
 from contrast import MEASURE
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, open_details, press_shortcut, shot, start_forwarder
@@ -230,6 +231,7 @@ class SoftVolume(unittest.TestCase):
         self.assertEqual(calm.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--press').trim()"), "1")
         # The segmented control (Tasks' Board / List switch) is a pill track.
         page.goto(f"/projects/{self.ids['project']}/tasks")
+        open_view(page)
         self.assertEqual(page.locator(".tb-mode").first.evaluate("e => getComputedStyle(e).borderTopLeftRadius"), "999px")
 
     def test_05_every_task_state_has_its_glyph_and_word_in_both_themes(self) -> None:

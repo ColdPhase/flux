@@ -26,6 +26,7 @@ import time
 import unittest
 
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from task_view import choose_view, open_view
 
 from contrast import FILL, MEASURE, RING
 from create_window import kind_tab, open_create, window
@@ -187,16 +188,16 @@ class SwitchesVisible(unittest.TestCase):
             page = self.page(scheme, False)
             # Board / List (the space views' own switch becomes underline tabs under #1239 and is not pinned here).
             page.goto(f"/projects/{self.ids['project']}/tasks")
-            expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
-            self.segmented(page, page.get_by_role("radiogroup", name="Show tasks as"), "Board / List")
+            expect(open_view(page)).to_be_visible()
+            self.segmented(page, open_view(page), "Board / List")
             shot(page, f"1238-board-list-1440-{scheme}")
 
     def test_02_the_phones_segmented_controls_are_clear_in_light_and_dark(self) -> None:
         for scheme in ("light", "dark"):
             page = self.page(scheme, True)
             page.goto(f"/projects/{self.ids['project']}/tasks")
-            expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
-            self.segmented(page, page.get_by_role("radiogroup", name="Show tasks as"), "Board / List")
+            expect(open_view(page)).to_be_visible()
+            self.segmented(page, open_view(page), "Board / List")
             shot(page, f"1238-board-list-390-{scheme}")
 
     # ---------------------------------------------------------------- switches
@@ -270,8 +271,8 @@ class SwitchesVisible(unittest.TestCase):
             page = self.page(scheme, False)
             project = self.ids["project"]
             page.goto(f"/projects/{project}/tasks")
-            expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
-            self.check(page, lambda: page.get_by_role("radiogroup", name="Show tasks as"), f"Board / List 1440 {scheme}", touch=False, shot_name=f"1561-board-list-1440-{scheme}")
+            expect(open_view(page)).to_be_visible()
+            self.check(page, lambda: open_view(page), f"Board / List 1440 {scheme}", touch=False, shot_name=f"1561-board-list-1440-{scheme}")
             # The Create window's kinds (Space leaves them for its own window, so it is measured but not chosen).
             page.goto(f"/projects/{project}/tasks")
             open_create(page)
@@ -289,11 +290,11 @@ class SwitchesVisible(unittest.TestCase):
                 page.set_viewport_size({"width": width, "height": 844 if width == 390 else 568})
                 tag = f"{width}-{scheme}"
                 page.goto(f"/projects/{project}/tasks?view=list")
-                expect(page.get_by_role("radiogroup", name="Show tasks as")).to_be_visible()
-                self.check(page, lambda: page.get_by_role("radiogroup", name="Show tasks as"), f"Board / List {tag}", touch=True, shot_name=f"1561-board-list-{tag}")
+                expect(open_view(page)).to_be_visible()
+                self.check(page, lambda: open_view(page), f"Board / List {tag}", touch=True, shot_name=f"1561-board-list-{tag}")
                 self.fixtures(page, tag, touch=True)
                 # The phone Board's statuses: one segmented control, the words over their glyph and count.
-                page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name="Board", exact=True).tap()
+                open_view(page).get_by_role("radio", name="Board", exact=True).tap()
                 expect(page.get_by_role("tablist", name="Task status")).to_be_visible()
                 self.check(page, lambda: page.get_by_role("tablist", name="Task status"), f"Task status {tag}", touch=True, shot_name=f"1561-board-status-{tag}")
                 page.goto(f"/projects/{project}/tasks")

@@ -4,7 +4,7 @@ import { ASSISTANT_RUN_CHANGED_EVENT, type AssistantRun, type OwnWorkingAgent } 
 import { onPageLive, pageLeaving } from '../api/pageLeaving';
 import { streamLive, useStreamEvents } from '../api/stream';
 import { listOwnRuns, stopRun } from '../assistant/api';
-import { BUDGET_WAITING, budgetWaitText, isWorking, waitsForBudget } from '../assistant/format';
+import { budgetWaiting, budgetWaitText, isWorking, waitsForBudget } from '../assistant/format';
 import { Icon, Kreska, agentHue, useToast, type KreskaExpression } from '../ui';
 import { useSmallMoments } from './smallMoments';
 import { getOwnWorkingAgents } from '../agents/api';
@@ -14,6 +14,7 @@ import { useAgentHue } from '../agents/hues';
 import { useShellData } from './data';
 import { RefLink } from '../place/origin';
 import { useAllAiBlocked, useProjectAiBlocked } from '../ai/spaceAi';
+import { useT } from '../i18n';
 
 const POLL_WHILE_WORKING_MS = 3000;
 interface WorkingSnapshot { identity: string; run: AssistantRun | null; stopping: boolean; failed: boolean }
@@ -130,7 +131,7 @@ const face = (run: AssistantRun): KreskaExpression =>
 
 const doing = (run: AssistantRun) =>
   // A run that waits for the API key's next day says so, never "getting ready" (train 37 row 36).
-  run.stopRequested ? 'stopping…' : waitsForBudget(run) ? BUDGET_WAITING : run.status === 'queued' ? 'getting ready'
+  run.stopRequested ? 'stopping…' : waitsForBudget(run) ? budgetWaiting() : run.status === 'queued' ? 'getting ready'
     // F-027 AST-10: the owner's own Claude Code reads for itself; one plain word while it works.
     : run.engine === 'runtime' ? 'working…' : run.status === 'reading' ? 'reading the conversation' : 'writing an answer';
 
@@ -260,6 +261,7 @@ export function WorkingAgent({ compact = false }: { compact?: boolean }) {
 
 /** Own-assistant Stop uses its existing permission-backed command. */
 export function WorkingAssistant({ compact = false }: { compact?: boolean }) {
+  useT('assistant'); // loads the words this file reads from the assistant's messages
   const { me, agents } = useShellData();
   const { run, stop, dismissFailure, stopping, failed } = useWorkingRun(me.user.id);
   const stopButton = useRef<HTMLButtonElement>(null);
@@ -272,7 +274,7 @@ export function WorkingAssistant({ compact = false }: { compact?: boolean }) {
   const task = run.task && run.projectId !== null ? run.task : null;
   const name = task ? agents.find((agent) => agent.id === run.agentId)?.name ?? 'Your agent' : 'Your assistant';
   const waits = waitsForBudget(run) && !run.stopRequested;
-  const line = task ? (run.stopRequested ? 'stopping…' : waits ? BUDGET_WAITING : workingLine(task.number, task.title)) : doing(run);
+  const line = task ? (run.stopRequested ? 'stopping…' : waits ? budgetWaiting() : workingLine(task.number, task.title)) : doing(run);
   // Its name says the whole truth: when it starts again and where the budget is raised.
   const label = stopping ? `Stopping ${task ? name : 'your assistant'}…` : waits && run.resumesAt ? `${name} · ${budgetWaitText(run.resumesAt)}`
     : task ? `${name} · ${line}` : `Your assistant is ${doing(run)}`;

@@ -25,12 +25,15 @@ export function workReadScope(endpoint: string, projectId: string, principal: Pr
 function boundary(value: unknown): WorkReadBoundary {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return workReadInvalid('Invalid read boundary');
   const raw = value as Record<string, unknown>;
-  if (Object.keys(raw).sort().join(',') !== 'createdAt,id,rank' || !Number.isInteger(raw.rank) || (raw.rank as number) < 0 || (raw.rank as number) > 7) return workReadInvalid('Invalid read boundary');
+  const keys = Object.keys(raw).sort().join(',');
+  // `key` is a task's place in its column (C-93), present when the page is read in that order.
+  if ((keys !== 'createdAt,id,rank' && keys !== 'createdAt,id,key,rank') || !Number.isInteger(raw.rank) || (raw.rank as number) < 0 || (raw.rank as number) > 7) return workReadInvalid('Invalid read boundary');
   // Validate the calendar, but retain the full input string; never use Date as the SQL key.
   if (typeof raw.createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(raw.createdAt) || raw.createdAt.startsWith('0000-')) return workReadInvalid('A full-precision native timestamp is required');
   const date = new Date(raw.createdAt);
   if (!Number.isFinite(date.getTime()) || date.toISOString() !== `${raw.createdAt.slice(0, 23)}Z`) return workReadInvalid('Invalid native timestamp');
-  return { rank: raw.rank as number, createdAt: raw.createdAt, id: workReadId(typeof raw.id === 'string' ? raw.id : undefined) };
+  if (raw.key !== undefined && (typeof raw.key !== 'string' || !/^[0-9A-Za-z]{1,64}$/.test(raw.key))) return workReadInvalid('Invalid read boundary');
+  return { rank: raw.rank as number, createdAt: raw.createdAt, id: workReadId(typeof raw.id === 'string' ? raw.id : undefined), ...(raw.key !== undefined ? { key: raw.key as string } : {}) };
 }
 
 export function encodeWorkReadCursor(direction: WorkReadCursor['direction'], scope: string, key: WorkReadBoundary): string {

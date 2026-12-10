@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { messagePreview, type ConversationMessage, type PinPart } from '@flux/contracts';
+import { filePath, messagePreview, type ConversationMessage, type MessageFile, type PinPart } from '@flux/contracts';
 import { Icon, useMediaQuery, usePop, useToast, type IconName } from '../ui';
 import { plainWords } from './messageWords';
 import { MessageSheet } from './MessageSheet';
@@ -13,8 +13,8 @@ import { usePins } from '../pins/pins';
 // Actions on one message (F-026 S6, #867). On a computer they appear on hover and focus: Reply in thread, Create task and ⋯. On a phone
 // they are two gestures, a long press (the message menu) and a swipe right (Reply in thread), plus the same menu for keyboards and
 // screen readers (founder direction 2026-10-16 on #343). A message has no done or snooze state, so nothing swipes left.
-// The ⋯ menu is one level, in the same order everywhere: Copy link, Copy text, Pin (or Unpin, key P), then (on your own messages)
-// Edit and Delete. Copy text is on every message that has words and was not deleted (founder direction 2026-11-08). Pin is on every message
+// The ⋯ menu is one level, in the same order everywhere: Copy link, Copy text, Download (a video's: its frame has no button of its own,
+// #1761), Pin (or Unpin, key P), then (on your own messages) Edit and Delete. Copy text is on every message that has words and was not deleted (founder direction 2026-11-08). Pin is on every message
 // of a conversation the person may write in (C-74, #1615): a pin is the conversation's, so Unpin is everyone's too.
 // The phone's list starts with the two actions the computer shows beside the message, and opens as one bottom sheet with the message
 // at the top (MessageSheet, #1013): the list is this file's, so the computer's menu and the phone's sheet never differ.
@@ -41,6 +41,8 @@ export interface DmActionOptions {
   onDelete?: () => void;
   /** The author deleted it: only Reply in thread (a root) and Copy link remain. */
   removed?: boolean;
+  /** The message's files: a video's Download is in the menu. */
+  files?: readonly MessageFile[];
 }
 
 /**
@@ -54,6 +56,8 @@ export interface AgentChatActionOptions {
   part?: PinPart;
   body: string;
   writable: true;
+  /** The files of the message (its owner's, or the agent's answer): a video's Download is in the menu. */
+  files?: readonly MessageFile[];
   onCreateWork?: undefined; onReply?: undefined; onEdit?: undefined; onDelete?: undefined; removed?: undefined;
 }
 
@@ -84,6 +88,9 @@ type AnyActionOptions = MessageActionOptions | DmActionOptions | AgentChatAction
 const pinTarget = (options: AnyActionOptions): { id: string; part?: PinPart } | null => options.kind === 'agent' ? { id: options.messageId, ...(options.part ? { part: options.part } : {}) }
   : options.kind === 'dm' ? (options.messageId ? { id: options.messageId } : null) : { id: options.message.id };
 
+/** The videos of the message: each plays in its frame, which has no Download of its own (#1761), so the menu holds it. */
+const videosOf = (options: AnyActionOptions): MessageFile[] => ((options.kind === 'dm' || options.kind === 'agent' ? options.files : options.message.files) ?? []).filter((file) => !!file.video);
+
 /** The words Copy text puts on the clipboard: the message's body as plain text. */
 const wordsOf = (options: AnyActionOptions) => plainWords(options.kind === 'dm' || options.kind === 'agent' ? options.body : options.message.body);
 
@@ -108,13 +115,17 @@ function useMenuItems(options: AnyActionOptions | null, touch: boolean): MenuIte
     navigator.clipboard.writeText(value).then(done, failed);
   };
   const words = wordsOf(options);
+  const videos = videosOf(options);
+  // The file itself, under its name, through the access-checked route: the same bytes the old row's button gave.
+  const download: MenuItem[] = videos.map((file) => ({ id: `download-${file.id}`, label: videos.length > 1 ? `Download ${file.name}` : 'Download', icon: 'download' as const, stays: true,
+    run: () => { const link = document.createElement('a'); link.href = filePath(file.id); link.download = file.name; document.body.append(link); link.click(); link.remove(); } }));
   // Pin is the conversation's (C-74): whoever may write in it, on a message that is still there. Before its list is read it says Pin; pinning a
   // pinned message changes nothing, so the moment cannot do harm.
   const target = pinTarget(options);
   const pinned = target ? pins.pinOf(target.id, target.part) : null;
   const pin: MenuItem[] = target && options.writable && pins.canPin && !options.removed && pins.place ? [{ id: 'pin', label: pinned ? 'Unpin' : 'Pin', icon: 'pin', keys: 'P', stays: true,
     run: () => pins.toggle(target.id, target.part) }] : [];
-  if (options.kind === 'agent') return [...(words ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []), ...pin];
+  if (options.kind === 'agent') return [...(words ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []), ...download, ...pin];
   const { writable, onCreateWork, onReply, onEdit, onDelete, removed } = options;
   return [
     ...(touch && writable && onReply ? [{ id: 'reply', label: 'Reply in thread', icon: 'reply' as const, run: onReply }] : []),
@@ -122,6 +133,7 @@ function useMenuItems(options: AnyActionOptions | null, touch: boolean): MenuIte
     { id: 'link', label: 'Copy link', icon: 'link' as const, run: () => copyToClipboard('link', linkOf(options)), stays: true },
     // Every message a person can read, not only their own; a deleted one has no words, and a message of files alone has none to copy.
     ...(words && !removed ? [{ id: 'text', label: 'Copy text', icon: 'copy' as const, run: () => copyToClipboard('text', words), stays: true }] : []),
+    ...download,
     ...pin,
     // Below a line, after Copy link, on the person's own messages only (#1006).
     ...(onEdit && !removed ? [{ id: 'edit', label: 'Edit', icon: 'edit' as const, run: onEdit, secondary: true }] : []),
