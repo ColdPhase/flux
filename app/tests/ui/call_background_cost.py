@@ -70,12 +70,13 @@ LONG_TASKS = """
     constructor(url, options) {
       const href = new URL(String(url), location.href).href;
       if (!href.includes('/assets/background-worker-')) { super(url, options); return; }
-      const shim = `const SLOW = ${Number(window.__workerSlowdown) || 1}; let lastRead = 0;
+      // The first frames (the model's first run, its GPU programs being built) are not slowed: a start-up cost the budget does not cover.
+      const shim = `const SLOW = ${Number(window.__workerSlowdown) || 1}; let lastRead = 0; let made = 0;
         const read = ReadableStreamDefaultReader.prototype.read;
         ReadableStreamDefaultReader.prototype.read = function () { return read.call(this).then((r) => { lastRead = performance.now(); return r; }); };
         const Frame = self.VideoFrame;
         self.VideoFrame = class extends Frame { constructor(...args) {
-          if (SLOW > 1 && lastRead) { const until = performance.now() + (performance.now() - lastRead) * (SLOW - 1); while (performance.now() < until) {} }
+          if (SLOW > 1 && lastRead && ++made > 3) { const until = performance.now() + (performance.now() - lastRead) * (SLOW - 1); while (performance.now() < until) {} }
           super(...args); } };
         importScripts(${JSON.stringify(href)});`;
       super(URL.createObjectURL(new Blob([shim], { type: 'text/javascript' })), options);

@@ -13,4 +13,6 @@ export type FromWorker =
   | { type: 'done'; id: number }
   | { type: 'failed'; id: number; message: string }
   /** A processed frame left the worker; `ms` is what making it took, from the camera's frame to the processed one (segmentation and drawing). */
-  | { type: 'frame'; ms: number };
+  | { type: 'frame'; ms: number }
+  /** A frame could not be made (it was dropped); said once, for the page's console. */
+  | { type: 'warn'; message: string };

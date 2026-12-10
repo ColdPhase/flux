@@ -248,9 +248,10 @@ export class CameraControl {
       let timer = 0;
       const late = new Promise<never>((_resolve, reject) => { timer = window.setTimeout(() => reject(new Error('The background did not start in time.')), READY_MS); });
       try { await Promise.race([processed, late]); } finally { window.clearTimeout(timer); }
-    } catch {
+    } catch (error) {
       // The files did not load, the GPU would not start the model, or the first frame never came: this browser cannot change the background.
-      // The camera goes on as it is, and the choice says so; the next load of the page tries again.
+      // The camera goes on as it is, and the choice says so; the next load of the page tries again. The reason is left in the console for support.
+      console.warn('The camera background could not start:', error instanceof Error ? error.message : error);
       this.processable = false;
       this.tracks.set(track, null);
       try { await track.stopProcessor(); } catch { /* nothing to stop */ }

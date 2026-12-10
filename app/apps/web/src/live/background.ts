@@ -48,6 +48,7 @@ export class BackgroundProcessor implements TrackProcessor<Track.Kind.Video> {
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const message = event.data;
       if (message.type === 'frame') { this.onFrame(message.ms); return; }
+      if (message.type === 'warn') { console.warn('The camera background dropped a frame:', message.message); return; }
       const waiter = this.waiting.get(message.id);
       this.waiting.delete(message.id);
       if (message.type === 'done') waiter?.resolve(); else waiter?.reject(new Error(message.message));

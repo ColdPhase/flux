@@ -17,6 +17,7 @@ let gl: ReturnType<typeof setupGl> | null = null;
 let segmenter: ImageSegmenter | null = null;
 const pictures = new Map<string, Promise<ImageBitmap>>();
 /** The pipe that runs now; a newer start or a stop ends it. */
+let warned = false;
 let pipe: { reader: ReadableStreamDefaultReader<VideoFrame>; writer: WritableStreamDefaultWriter<VideoFrame> } | null = null;
 
 function picture(url: string): Promise<ImageBitmap> {
@@ -74,7 +75,12 @@ async function run(readable: ReadableStream<VideoFrame>, writable: WritableStrea
       if (done || pipe !== current) { frame?.close(); break; }
       const started = performance.now();
       let out: VideoFrame | null = null;
-      try { out = await process(frame); } catch { out = null; } finally { frame.close(); }
+      try { out = await process(frame); }
+      catch (error) {
+        out = null;
+        // The frame is dropped, never passed on plain; the first failure is told to the page for its console.
+        if (!warned) { warned = true; post({ type: 'warn', message: error instanceof Error ? error.message : String(error) }); }
+      } finally { frame.close(); }
       if (!out) continue;
       const ms = performance.now() - started;
       if (pipe !== current) { out.close(); break; }

@@ -847,7 +847,8 @@ The fix in [live.css](../../app/apps/web/src/live/live.css) uses the existing la
 ## What a camera background costs the device (#1708, 2026-12-09)
 
 Decision [C-86](../product/decisions.md): Blur and two pictures are made on the device by `@livekit/track-processors` 0.9.0 (MediaPipe
-selfie segmentation, WebGL drawing). The cost is measured by `app/tests/ui/call_background_cost.py` (Chromium) and
+selfie segmentation, WebGL drawing); since [C-92](../product/decisions.md) ([#1742](https://github.com/ColdPhase/flux/issues/1742)) by Flux's
+own processor in a worker, measured in [the section below](#off-the-main-thread-1742-c-92-2026-12-10). The cost is measured by `app/tests/ui/call_background_cost.py` (Chromium) and
 `call_background_cost_webkit.py` (WebKit at an iPhone 13 viewport). They are not part of the default suites; run them with
 `.worktrees/_coord/test.sh <pushed-SHA> live chromium call_background_cost call_background_cost_webkit`.
 
