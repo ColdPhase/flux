@@ -1,6 +1,6 @@
-import { blockedWords, type Decision, type ObjectLink, type WorkItem, type WorkStatus } from '@flux/contracts';
+import { type Decision, type ObjectLink, type WaitingOn, type WorkItem, type WorkStatus } from '@flux/contracts';
 import { named } from '../docs/youLabel';
-import { ownerNames } from './owners';
+import { noOwnerWord, ownerNames } from './owners';
 import { formatDate, t } from '../i18n';
 
 /**
@@ -30,8 +30,7 @@ export const dueLabel = (day: string) => formatDate(atDay(day), WITH_YEAR);
 /** A day with its weekday, "Fri 18 Dec" (in the reader's language): where a reminder and a repeat name a day. */
 export const dayWords = (day: string) => formatDate(atDay(day), WITH_WEEKDAY);
 export const taskNumber = (item: { number: number }) => `#${item.number}`;
-/** "No owner", in the language in use: the Board, the List and the filter say it (the panel's own is `NO_OWNER`). */
-export const noOwnerWord = () => t('work.owner.none');
+export { noOwnerWord };
 
 /** A day as a task or a decision says it: "today" for today (never today's date, personas-27), else "14 Nov". */
 export const shortDate = (iso: string) => {
@@ -78,12 +77,26 @@ export function decisionState(decision: Pick<Decision, 'status' | 'supersedes' |
   return stateText(decisionStatePieces(decision));
 }
 
+/** What a task waits for besides a person, as the phrase after "Waiting for": "the decision Use LoRa for the far beds" or "#7" (#868), in the language in use. */
+export const waitingPhrase = (on: WaitingOn) => on.kind === 'decision' ? t('work.blocked.onDecision', { title: on.title }) : taskNumber(on);
+
 /**
- * What a blocked task waits for, said one way on the board, the panel, the List, Home and the Inbox (personas-28): see `blockedWords`. The
- * person waited for is named as every list names people (round 14 look-a A4): "Waiting for Ada Kowalska (you)" to Ada herself.
+ * What a blocked task waits for, said one way on the board, the panel, the List, Home and the Inbox (personas-28): "Waiting for Jonas", "Waiting for the
+ * decision Use LoRa for the far beds", "Waiting for #7", each with the reason after " · " when one was written too. A reason alone reads as written
+ * when it is a sentence ("Needs the gateway first.") and after "Waiting for" when it is the thing waited for ("the sensor delivery"); never "Waiting
+ * for Needs …". Nothing written is "No reason was recorded." The person waited for is named as every list names people (round 14 look-a A4): "Waiting
+ * for Ada Kowalska (you)" to Ada herself. (`blockedWords` in `@flux/contracts` is the English the server writes; this is the language in use.)
  */
-export const blockedLine = (item: Parameters<typeof blockedWords>[0] & { waitingFor?: { kind?: string; id: string; name: string } | null }, meId: string) =>
-  blockedWords({ ...item, waitingFor: item.waitingFor ? { name: named(item.waitingFor, meId) } : item.waitingFor });
+export function blockedLine(item: { blocker: string | null; waitingFor?: { kind?: string; id: string; name: string } | null; waitingOn?: WaitingOn | null }, meId: string): string {
+  const reason = item.blocker?.trim() || null;
+  const what = item.waitingFor ? named(item.waitingFor, meId) : item.waitingOn ? waitingPhrase(item.waitingOn) : null;
+  if (what) return reason ? t('work.blocked.waitingForReason', { what, reason }) : t('work.blocked.waitingFor', { what });
+  if (!reason) return t('work.blocked.noReason');
+  // A reason that already says "waiting for …" is not said twice: it starts with the same words, in the language in use.
+  const words = t('work.blocked.waitingFor', { what: '' }).trim();
+  if (reason.toLocaleLowerCase().startsWith(words.toLocaleLowerCase()) && !/^[\p{L}\p{N}_]/u.test(reason.slice(words.length))) return reason.charAt(0).toLocaleUpperCase() + reason.slice(1);
+  return /^\p{Ll}/u.test(reason) ? t('work.blocked.waitingFor', { what: reason }) : reason;
+}
 
 /**
  * A due day on a card, in the panel's words for the day (round 14 look-b P10: the panel said "21 Nov 2026", the card "Due Sat"): "Due 21 Nov",

@@ -7,7 +7,7 @@ import { useShellData } from '../app/data';
 import { named } from '../docs/format';
 import { agentAuthorOwner, type AgentOwners } from '../agents/owners';
 import { decisionPieces, firstClause, firstLine, STATUS_LABEL, taskNumber, workPieces, type StatePiece } from './format';
-import { NO_OWNER, OwnerFaces, ownerNames } from './owners';
+import { OwnerFaces, noOwnerWord, ownerNames } from './owners';
 import { useAgentHue } from '../agents/hues';
 import type { MessageWorkPreview } from './message-associations';
 import './work.css';
@@ -71,7 +71,7 @@ export function TaskObjectRow({ workId, number, title, row, reverted = false, on
       {several ? <span className="convo-notice__owner"><OwnerFaces owners={several} meId={me.user.id} hue={hue} decorative /><span className="convo-notice__owner-name">{ownerNames(several, me.user.id)}</span></span>
         : owner ? <span className="convo-notice__owner">{owner.kind === 'agent' ? <Kreska size={20} hue={owner.colour} /> : <Avatar name={owner.name} id={owner.id} size="sm" />}<span className="convo-notice__owner-name">{agentOwner ? agentNamed(owner.name, agentOwner) : named(owner, me.user.id)}</span></span>
         // Nobody owns it: "No owner", the Board's and the panel's word, with the panel's person glyph where the face would be (F-026 §7).
-        : row ? <span className="convo-notice__owner convo-notice__owner--none"><Icon name="person" size={16} /><span className="convo-notice__owner-name">{NO_OWNER}</span></span> : null}
+        : row ? <span className="convo-notice__owner convo-notice__owner--none"><Icon name="person" size={16} /><span className="convo-notice__owner-name">{noOwnerWord()}</span></span> : null}
       {/* A word always goes with the glyph, at the card's right edge like a decision's (#763 A8). */}
       {unknown ? <span className="convo-object__state convo-notice__state convo-notice__state--wait" aria-hidden="true" />
         : <span className="convo-object__state convo-notice__state">{reverted ? 'Undone' : STATUS_LABEL[row?.status ?? 'open']}</span>}

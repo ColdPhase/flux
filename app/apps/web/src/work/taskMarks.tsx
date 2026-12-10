@@ -1,6 +1,7 @@
-import { LABEL_COLOURS, checklistCounts, repeatWords, type LabelColour, type TaskLabel, type TaskPriority, type TaskRepeat } from '@flux/contracts';
+import { LABEL_COLOURS, checklistCounts, type LabelColour, type TaskLabel, type TaskPriority, type TaskRepeat } from '@flux/contracts';
 import { Icon } from '../ui';
 import { t as say, useT } from '../i18n';
+import { repeatText } from './repeatText';
 import './taskFields.css';
 
 // What a task shows of its priority, labels and checklist, the same on a card, a List row and the panel (C-89; #1692, #1693, #1694; design README
@@ -76,8 +77,8 @@ export function RepeatMark({ repeat, className }: { repeat: TaskRepeat | null; c
   const t = useT('work');
   if (!repeat) return null;
   return (
-    <span className={['rpt-mark', className].filter(Boolean).join(' ')} title={repeatWords(repeat)}>
-      <Icon name="refresh" size={13} /><span className="ui-vh">{t('work.mark.repeats', { words: repeatWords(repeat).toLowerCase() })}</span>
+    <span className={['rpt-mark', className].filter(Boolean).join(' ')} title={repeatText(repeat)}>
+      <Icon name="refresh" size={13} /><span className="ui-vh">{t('work.mark.repeats', { words: repeatText(repeat).toLowerCase() })}</span>
     </span>
   );
 }

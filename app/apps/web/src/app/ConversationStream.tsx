@@ -1,5 +1,5 @@
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FORMER_MEMBER, youLabel } from '../docs/format';
+import { formerMember, youLabel } from '../docs/format';
 import { Rich, useT } from '../i18n';
 import type { Conversation, LiveCallLine, ConversationMessage, ConversationRoot, ConversationRootWindow, NativeWorkRow, ObjectNotice, Page, Project, ReturnSummary, TaskCreationNotice } from '@flux/contracts';
 import { agentWords } from '@flux/contracts';
@@ -807,7 +807,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
                 // The fold names people as the cards inside it do (personas-28): the full name, and "(you)" for the reader.
                 // An agent by its one label, "Assistant · Ola's agent", as its card says it (v0.2.1 release gate: two people's agents are told apart).
                 const foldName = (notice: TaskCreationNotice) => {
-                  const name = notice.createdBy.name ?? (notice.createdBy.kind === 'agent' ? t('stream.agentName') : FORMER_MEMBER);
+                  const name = notice.createdBy.name ?? (notice.createdBy.kind === 'agent' ? t('stream.agentName') : formerMember());
                   const owner = notice.createdBy.kind === 'agent' ? agentAuthorOwner(notice.createdBy, owners) : undefined;
                   if (owner) return agentWords(name, owner);
                   return youLabel(name, notice.createdBy.kind === 'human' && notice.createdBy.id === meId);
@@ -877,7 +877,7 @@ function NoticeItem({ notice, meId, owners, row, authorOf, hasMessage, onOpenTas
   const current = row?.kind === 'work' && row.id === notice.workId ? row : null;
   const title = current?.title ?? notice.workTitle;
   const creator = notice.createdBy;
-  const name = creator.name ?? (creator.kind === 'agent' ? t('stream.agentName') : FORMER_MEMBER);
+  const name = creator.name ?? (creator.kind === 'agent' ? t('stream.agentName') : formerMember());
   const mine = creator.kind === 'human' && creator.id === meId;
   // One short line when a task becomes blocked or unblocked (#550): "#14 blocked · waiting for Kai".
   if (notice.kind === 'task.blocked' || notice.kind === 'task.unblocked' || notice.kind === 'task.resumed') {

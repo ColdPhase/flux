@@ -1,17 +1,17 @@
-import { ownerList, type NamedPrincipal, type PrincipalRef } from '@flux/contracts';
+import { type NamedPrincipal, type PrincipalRef } from '@flux/contracts';
 import { Kreska, initials, type AgentHue } from '../ui';
 import type { ColouredAgent } from '../agents/hues';
-import { named } from '../docs/youLabel';
+import { named, youLabel } from '../docs/youLabel';
 import { firstName } from '../people/api';
-import { useT } from '../i18n';
+import { formatList, t, useT } from '../i18n';
 
 /**
  * A task's owners (#1669, C-76): everyone who is to do it, people and agents, in the order they were added. These helpers name and draw
  * them the same way on the Board's card, a List row, Home, the conversation's card and the task panel (design README "The task panel").
  */
 
-/** The one word for a task nobody owns (v0.2.1 personas round): Create, the Board, the List, a conversation's card and the panel say it. */
-export const NO_OWNER = 'No owner'; // i18n-skip: read as plain words by the Board, List and filter (L2b), which pass no t
+/** The one word for a task nobody owns (v0.2.1 personas round), in the language in use: Create, the Board, the List, the filter, a conversation's card and the panel say it. */
+export const noOwnerWord = () => t('work.owner.none');
 /** At most this many faces on a card or a row; the rest are one "+N". */
 export const OWNER_FACES = 3;
 
@@ -24,7 +24,7 @@ export function ownerShortName(owner: NamedPrincipal, owners: readonly NamedPrin
   const first = firstName(owner.name);
   const shared = owners.some((other) => other !== owner && other.kind === 'human' && firstName(other.name) === first);
   const name = shared ? owner.name : first;
-  return owner.id === meId ? `${name} (you)` : name; // i18n-skip: pure helper read by the Board, List and filter (L2b), which pass no t
+  return youLabel(name, owner.id === meId);
 }
 
 /**
@@ -32,9 +32,20 @@ export function ownerShortName(owner: NamedPrincipal, owners: readonly NamedPrin
  * names as the Inbox's "waiting for you" line names them (C-89): "Ada (you) and Jonas", "Ada, Jonas and Kai", "Ada, Jonas and 2 more"; nobody is "No owner".
  */
 export function ownerNames(owners: readonly NamedPrincipal[], meId: string): string {
-  if (!owners.length) return NO_OWNER;
+  if (!owners.length) return noOwnerWord();
   if (owners.length === 1) return named(owners[0]!, meId);
   return ownerList(owners.map((owner) => ownerShortName(owner, owners, meId)));
+}
+
+/**
+ * Names in one line where faces do not show (the Inbox's "Ada and Jonas are waiting for you", #1669, C-89): up to three are all named ("Ana", "Ana and
+ * Jonas", "Ana, Jonas and Kai"); with more, two are named and the rest counted ("Ana, Jonas and 2 more": never "1 more", which would hide a name the line
+ * has room for). `@flux/contracts`' own `ownerList` is the English the server writes; this one is the language in use.
+ */
+export function ownerList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length <= 3) return formatList(names);
+  return t('work.owners.more', { first: names[0]!, second: names[1]!, count: names.length - 2 });
 }
 
 /** Whether the person, or one of their agents, is among the owners: the task is theirs (Mine, My tasks, #865). */
