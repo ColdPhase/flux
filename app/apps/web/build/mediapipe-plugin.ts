@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path';
 import type { Plugin } from 'vite';
 
 /**
- * Serves MediaPipe's WebAssembly with the app (C-86, #1708): the call's background blur is made on the device by
- * `@livekit/track-processors`, which by default fetches MediaPipe's loader and WebAssembly from cdn.jsdelivr.net and its model from
- * storage.googleapis.com. Flux fetches nothing from any other host, so the two files the SIMD build needs are copied from the pinned
+ * Serves MediaPipe's WebAssembly with the app (C-86, #1708, C-92): the call's background blur is made on the device by MediaPipe's
+ * segmenter in a worker (`src/live/background-worker.ts`). MediaPipe's own examples fetch its loader and WebAssembly from cdn.jsdelivr.net
+ * and its model from storage.googleapis.com. Flux fetches nothing from any other host, so the two files the SIMD build needs are copied from the pinned
  * `@mediapipe/tasks-vision` package into `assets/mediapipe-<version>/`, which is immutable (the version is the cache key). MediaPipe asks
  * for them by their own names from one directory (`FilesetResolver.forVisionTasks(directory)`), so they cannot carry a content hash.
  * The no-SIMD build is not served: a browser without WebAssembly SIMD is told it cannot change the background (`browserCanProcess` in `camera.ts`).
@@ -19,9 +19,9 @@ const FILES = ['vision_wasm_internal.js', 'vision_wasm_internal.wasm'] as const;
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
 export function fluxMediapipe(): Plugin {
-  // MediaPipe is the track processors' own dependency (pinned to one version by it and the lockfile), so it is found from there. The package's
-  // `exports` allow only its entry, so the wasm folder is found from that.
-  const entry = createRequire(createRequire(import.meta.url).resolve('@livekit/track-processors')).resolve('@mediapipe/tasks-vision');
+  // MediaPipe is the web app's own dependency, pinned in its package.json and the lockfile. The package's `exports` allow only its entry,
+  // so the wasm folder is found from that.
+  const entry = createRequire(import.meta.url).resolve('@mediapipe/tasks-vision');
   const folder = join(dirname(entry), 'wasm');
   const version = (JSON.parse(readFileSync(join(dirname(entry), 'package.json'), 'utf8')) as { version: string }).version;
   const directory = `assets/mediapipe-${version}`;

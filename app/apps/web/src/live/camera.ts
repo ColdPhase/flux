@@ -10,8 +10,9 @@ import {
  * only module that changes the camera's capture or its background, for the preview before a call and for the call itself, like `CallAudio`
  * for sound; the interface reads a plain snapshot and calls a few verbs. A background is made on this device, before anything is sent.
  *
- * - A camera with a background is handed out only after its first processed frame: the library lets the first frame through as the camera
- *   made it, so a track published sooner would show the plain picture. The preview has run it by the time Join publishes the same track.
+ * - A camera with a background is handed out only after its first processed frame: the worker passes on no frame it has not drawn over
+ *   its background (`background-worker.ts`), and waiting for the first one also proves the background works on this device. The preview
+ *   has run it by the time Join publishes the same track.
  * - A background chosen while the camera is already sending applies when the processor is ready; until then the plain picture is what
  *   goes out, and the snapshot says so (`exposed`).
  * - None removes the processor, so a camera without a background costs nothing.
@@ -46,25 +47,28 @@ export interface CameraSnapshot {
   several: boolean;
 }
 
-type Wrapper = import('./background.js').BackgroundProcessorWrapper;
+type Wrapper = import('./background.js').BackgroundProcessor;
 
 interface Running {
   processor: Wrapper;
-  /** Milliseconds of each processed frame, the newest last (the library's own measure: segmentation and drawing). */
+  /** Milliseconds of each processed frame, the newest last (the worker's own measure: segmentation and drawing). */
   times: number[];
   frames: number;
   ready: boolean;
 }
 
-/** Asked of the browser, not read from a table (the library's own test, `supportsBackgroundProcessors`, without loading it) and WebAssembly SIMD. */
+/**
+ * One rule, asked of the browser and not read from a table (C-92): a background is made in a worker, so the browser must hand a camera's
+ * frames to a worker and take the processed ones back (`MediaStreamTrackProcessor` and `MediaStreamTrackGenerator` on the page, whose
+ * streams are transferred), draw with WebGL 2 on an `OffscreenCanvas`, and run WebAssembly SIMD (the only MediaPipe build served).
+ */
 export function browserCanProcess(): boolean {
   try {
-    if (typeof OffscreenCanvas === 'undefined' || typeof VideoFrame === 'undefined' || typeof createImageBitmap === 'undefined') return false;
-    if (!document.createElement('canvas').getContext('webgl2')) return false;
-    const stream = typeof (globalThis as { MediaStreamTrackGenerator?: unknown }).MediaStreamTrackGenerator !== 'undefined'
-      && typeof (globalThis as { MediaStreamTrackProcessor?: unknown }).MediaStreamTrackProcessor !== 'undefined';
-    const canvas = typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
-    return (stream || canvas) && simdSupported();
+    const streams = globalThis as { MediaStreamTrackGenerator?: unknown; MediaStreamTrackProcessor?: unknown };
+    if (typeof streams.MediaStreamTrackProcessor !== 'function' || typeof streams.MediaStreamTrackGenerator !== 'function') return false;
+    if (typeof Worker === 'undefined' || typeof VideoFrame === 'undefined' || typeof createImageBitmap === 'undefined') return false;
+    if (typeof OffscreenCanvas === 'undefined' || !new OffscreenCanvas(1, 1).getContext('webgl2')) return false;
+    return simdSupported();
   } catch { return false; }
 }
 
@@ -226,32 +230,28 @@ export class CameraControl {
     this.emit();
     try {
       const library = await this.load();
-      const options = wanted === 'blur'
-        ? { mode: 'background-blur' as const, blurRadius: BLUR_RADIUS }
-        : { mode: 'virtual-background' as const, imagePath: library.PICTURES[wanted] };
-      if (running && track.getProcessor() === running.processor) { await running.processor.switchTo(options); return; }
+      const scene = wanted === 'blur' ? { blur: BLUR_RADIUS } : { picture: wanted };
+      if (running && track.getProcessor() === running.processor) { await running.processor.switchTo(scene); return; }
       const entry: Running = { processor: undefined as unknown as Wrapper, times: [], frames: 0, ready: false };
       let first!: () => void;
       const processed = new Promise<void>((resolve) => { first = resolve; });
-      entry.processor = library.BackgroundProcessor({
-        ...options,
-        assetPaths: { tasksVisionFileSet: library.MEDIAPIPE_DIR, modelAssetPath: library.MODEL },
-        onFrameProcessed: (stats) => {
-          entry.frames += 1;
-          if (entry.frames > SLOW_WARMUP) entry.times.push(stats.processingTimeMs);
-          if (entry.times.length > 120) entry.times.splice(0, entry.times.length - 60);
-          if (!entry.ready) { entry.ready = true; first(); }
-          if (entry.frames % SLOW_EVERY === 0) this.refreshSlow();
-        },
-      }, 'flux-background');
-      await track.setProcessor(entry.processor);
+      entry.processor = new library.BackgroundProcessor(scene, (ms) => {
+        entry.frames += 1;
+        if (entry.frames > SLOW_WARMUP) entry.times.push(ms);
+        if (entry.times.length > 120) entry.times.splice(0, entry.times.length - 60);
+        if (!entry.ready) { entry.ready = true; first(); }
+        if (entry.frames % SLOW_EVERY === 0) this.refreshSlow();
+      });
+      try { await track.setProcessor(entry.processor); }
+      catch (error) { void entry.processor.destroy(); throw error; }
       this.tracks.set(track, entry);
       let timer = 0;
       const late = new Promise<never>((_resolve, reject) => { timer = window.setTimeout(() => reject(new Error('The background did not start in time.')), READY_MS); });
       try { await Promise.race([processed, late]); } finally { window.clearTimeout(timer); }
-    } catch {
+    } catch (error) {
       // The files did not load, the GPU would not start the model, or the first frame never came: this browser cannot change the background.
-      // The camera goes on as it is, and the choice says so; the next load of the page tries again.
+      // The camera goes on as it is, and the choice says so; the next load of the page tries again. The reason is left in the console for support.
+      console.warn('The camera background could not start:', error instanceof Error ? error.message : error);
       this.processable = false;
       this.tracks.set(track, null);
       try { await track.stopProcessor(); } catch { /* nothing to stop */ }

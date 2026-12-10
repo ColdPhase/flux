@@ -265,35 +265,43 @@ the server. The screens are drawn in the [design](../design/final/README.md#came
 - **The device.** `enumerateDevices()` (`videoinput`). A change restarts the running track (`LocalVideoTrack.restartTrack` with the
   chosen `deviceId`), so the publication stays the same; while the camera is off the choice is kept for the next start. A start asks for
   the chosen device with `deviceId: { exact }`; if that device is gone it starts the default one and says so.
-- **The choices:** None, Blur and two pictures made for Flux, **Sand** and **Slate** (no stock photos; your own photo is later). They are
-  `@livekit/track-processors` 0.9.0 (Apache-2.0, pinned) `BackgroundProcessor` modes `disabled`, `background-blur` and
-  `virtual-background`, applied with `track.setProcessor` and changed with `switchTo`, which does not flicker.
+- **The choices:** None, Blur and two pictures made for Flux, **Sand** and **Slate** (no stock photos; your own photo is later). Since
+  [#1742](https://github.com/ColdPhase/flux/issues/1742) (C-92) they are Flux's own `BackgroundProcessor` (`live/background.ts`), a LiveKit
+  `TrackProcessor` applied with `track.setProcessor` and changed with `switchTo`, which does not flicker; None removes it.
+- **Off the page's main thread (C-92).** The page only wires streams: the camera's frames (`MediaStreamTrackProcessor.readable`) and the
+  processed track's sink (`MediaStreamTrackGenerator.writable`) are transferred to one dedicated classic worker (`live/background-worker.ts`),
+  which runs MediaPipe's `ImageSegmenter` (GPU delegate) and the WebGL drawing on an `OffscreenCanvas` and writes each processed frame;
+  the page does no work per frame, so a background adds no long task to it. The drawing is vendored from `@livekit/track-processors`
+  0.9.0's `src/webgl/` under Apache-2.0 (`live/background-gl.ts`, NOTICE), which is no longer a dependency. A device change restarts the
+  pipe in the same worker with the same model.
 - **Before sending.** The processor sits before publication: a track with a processor publishes `processor.processedTrack`
-  (`LocalTrack.mediaStreamTrack`), so the plain picture is never sent while a background is on. The library lets the first frame through
-  as it is, so Flux waits for the first **processed** frame (`onFrameProcessed`) before it publishes a camera with a background; the
-  preview has already run it by Join. A background chosen in a call whose camera is already sending applies when the processor is ready:
+  (`LocalTrack.mediaStreamTrack`), so the plain picture is never sent while a background is on. The worker passes on no frame it has not
+  drawn over its background, and Flux still waits for the first **processed** frame before it publishes a camera with a background (which
+  also proves it works on this device); the preview has already run it by Join. A background chosen in a call whose camera is already sending applies when the processor is ready:
   until then the plain picture is what goes out, and the Camera choice says so ("Others still see your camera as it is.").
 - **Served by Flux, no third-party fetch.** The MediaPipe `tasks-vision` 0.10.14 WebAssembly (the SIMD build, about 9.4 MB, 2.9 MB gzipped)
-  and its loader script are in the web image under `/assets/mediapipe-0.10.14/` (the library's own dependency, which its pinned version and
-  the lockfile fix), the `selfie_segmenter` model (about 250 KB) at `/assets/selfie_segmenter-<hash>.tflite` and the two pictures at
+  and its loader script are in the web image under `/assets/mediapipe-0.10.14/` (`@mediapipe/tasks-vision` is pinned in the web app's
+  package.json and the lockfile), the `selfie_segmenter` model (about 250 KB) at `/assets/selfie_segmenter-<hash>.tflite` and the two pictures at
   `/assets/background-sand-<hash>.webp` and `/assets/background-slate-<hash>.webp`, with the immutable caching of `/assets/` and Brotli and
-  gzip copies for the WebAssembly and the loader. They are passed to the processor through `assetPaths` (the library's own default would fetch from `cdn.jsdelivr.net` and
-  `storage.googleapis.com`) and **load only when a background other than None is first chosen**: a person who never uses one downloads
+  gzip copies for the WebAssembly and the loader. The worker (`/assets/background-worker-<hash>.js`) is given their Flux URLs (MediaPipe's
+  own examples fetch from `cdn.jsdelivr.net` and `storage.googleapis.com`) and they **load only when a background other than None is first chosen**: a person who never uses one downloads
   none of it, and the next call reads them from the cache. They are not in the offline shell. Nothing is requested from any other host;
   a browser test records every request while Blur and a picture are chosen.
 - **CSP.** `script-src` was `'self'` plus the page's inline hashes, which blocks compiling WebAssembly. It gains **`'wasm-unsafe-eval'`**
   and nothing broader: it permits `WebAssembly.compile` and `instantiate`, not `eval`, `new Function` or inline scripts. `worker-src
-  'self' blob:` already allows what the library needs and `img-src` already allows the pictures. Recorded in the threat model.
+  'self' blob:` already allows the worker. A worker loaded from a URL takes the policy of its own response, so the background worker's file
+  carries its own, narrower one: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` (C-92). Recorded in the
+  threat model.
 - **Where the browser cannot do it** the Background section is one sentence, "This browser can't change the background.", and the camera
-  still works. The test is the library's own (`supportsBackgroundProcessors()`: `OffscreenCanvas`, `VideoFrame`, `createImageBitmap`,
-  WebGL 2, and `MediaStreamTrackProcessor` or `canvas.captureStream`) plus SIMD in WebAssembly, asked of the browser, not read from a
-  table; the same sentence says it when the processor cannot start. Support from MDN browser-compat-data, read 2026-12-08:
-  `MediaStreamTrackProcessor` in Chrome 94+ and Safari 18+; the `canvas.captureStream` and `VideoFrame` fallback in Firefox 130+ and
-  Safari 16.4+.
+  still works. One rule (C-92), asked of the browser, not read from a table: `MediaStreamTrackProcessor` and `MediaStreamTrackGenerator` on
+  the page (their streams go to the worker), `Worker`, `VideoFrame`, `createImageBitmap`, WebGL 2 on an `OffscreenCanvas`, and SIMD in
+  WebAssembly; the same sentence says it when the processor cannot start. That is Chrome and Edge 94+ on computers and Android. Safari
+  and Firefox have no `MediaStreamTrackGenerator` on the page, so they say the sentence (Safari 18 has the standard's worker-only
+  `MediaStreamTrackProcessor` and `VideoTrackGenerator`; a path for it is a later change, C-92).
 - **A device too slow for it says so.** The processor times each frame; while a background is on, when the slowest 5 % (p95) of the last 60 frames
   take more than 66 ms (under 15 frames a second), after the first 15 frames of warm-up and at least 30 timed frames, the Camera choice says "This device is too slow for a background: your video may
   stutter." Flux changes nothing itself: turning the background off would send what the person chose to hide.
-- **Cost, measured.** The library segments on the main thread (a frame takes tens of milliseconds there). The budget on a phone-class CPU
+- **Cost, measured.** A frame is segmented and drawn in the worker; the page's main thread does no work per frame. The budget on a phone-class CPU
   (Chromium at 4× CPU throttling, 640×360, Blur: at least 15 frames a second sent, p95 at most 50 ms per frame, no long task from the
   processor) and what was measured are in the PR that introduced it and in [live media](../development/live-media.md).
 - **Not in this change.** Your own photo as a background, a choice shared with other people, noise or light correction, and any
