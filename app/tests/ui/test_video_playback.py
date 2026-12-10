@@ -255,7 +255,8 @@ class VideoPlayback(unittest.TestCase):
         second.get_by_role("button", name="Play Second walk.webm").click()
         two = second.locator("video.video-frame__video")
         page.wait_for_function("""() => { const v = document.querySelectorAll('video.video-frame__video')[1]; return v && !v.paused; }""", timeout=15000)
-        self.assertTrue(one.evaluate("v => v.paused"), "starting the second video paused the first")
+        # The `play` event (which pauses the first) is queued after play() itself, so it is waited for, not read at once.
+        page.wait_for_function("() => document.querySelectorAll('video.video-frame__video')[0].paused", timeout=5000)
         self.assertFalse(two.evaluate("v => v.paused"))
         # Leaving the conversation stops the video and its download: the player is gone, paused and with no source.
         two.evaluate("v => { window.__left = v; }")
