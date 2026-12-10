@@ -36,6 +36,10 @@ the README refer to it. Decisions C-89 and C-94 in `docs/product/decisions.md`; 
   (Enter saves, Esc cancels) and a **Delete** asked once in place ("Delete Hardware? It comes off 6 tasks."); deleting takes the label off every task and nothing else. A rename or a colour changes every pill at once.
   The history says "Ada added the label Hardware" and "Ada took off the label Hardware".
 
+- **On the phone's half sheet** the rows keep this order and scroll in the panel's own scroller above the message field. Status, Owners, Priority and Labels show on
+  opening at the common phone sizes (390×844, 412×915, 430×932); the rows after them (From, Due, Remind me, In this task) come into view whole by scrolling, none
+  stays behind the field. `test_adaptive_matrix` holds both.
+
 ## Label colours
 
 A task's labels (C-89, [#1694](https://github.com/ColdPhase/flux/issues/1694)) are the one colour outside the agents' (see the README's [Agent colours](README.md#agent-colours)). They take a colour each from the same

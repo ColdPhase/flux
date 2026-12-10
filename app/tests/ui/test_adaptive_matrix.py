@@ -47,8 +47,11 @@ MATRIX = [
     (3840, 2160), (900, 1600),
 ]
 COARSE_UP_TO = 1024
-# Where the phone's half sheet shows every field of a task on opening, above the composer (390×844 as on main).
+# Where the phone's half sheet shows the first rows of a task on opening, above the composer (390×844 as on main).
 COMMON_PHONES = {(390, 844), (412, 915), (430, 932)}
+# The rows the half sheet shows on opening (the task panel's order, task-fields.md): what the task is, who has it, how urgent, what kind. The rows
+# after them (From, Due, Remind me, In this task) are reached by scrolling the panel; C-89 put Priority and Labels above them.
+OPENING_ROWS = {"Status", "Owners", "Priority", "Labels"}
 # Whole-view captures for visual review: phones, the tablet (820), laptop, the 2560 workspace, 1920, ultrawide and 4K.
 SHOTS_AT = {320, 390, 768, 820, 1440, 1920, 2560, 3440, 3840}
 # The four views, in this order in every space and at every width (#873).
@@ -425,8 +428,8 @@ class AdaptiveBase(unittest.TestCase):
 
     def task_fields_clear_composer(self, page: Page, details: Locator, size: str, *, opens_clear: bool = False) -> None:
         """Every field of the task in Details can be read above its composer: scrolled into the panel's own scroller each row
-        lies wholly above the composer and nothing covers it. With opens_clear the rows are also where they are on opening
-        (the common phones' half sheet shows them all without scrolling, as main did)."""
+        lies wholly above the composer and nothing covers it. With opens_clear the first rows (OPENING_ROWS) are also where they are on
+        opening (the common phones' half sheet shows them without scrolling; the rows after them scroll in the panel)."""
         # The task panel appears once its relationships are read (#899): its rows and composer, not its skeleton.
         expect(details.locator(".wd-rows")).to_be_visible()
         expect(details.locator(".wd__foot")).to_be_visible()
@@ -435,6 +438,8 @@ class AdaptiveBase(unittest.TestCase):
             rows = details.evaluate(TASK_FIELDS, scroll)
             self.assertGreaterEqual(len(rows), 4, f"the task's field rows are found at {size}: {rows}")
             for row in rows:
+                if not scroll and row["label"] not in OPENING_ROWS:
+                    continue
                 # On opening a row must at least show its own line above the composer; scrolled into view it lies wholly above it.
                 self.check((row["above"] if scroll else row["opens"]) and row["hit"], f"the task field “{row['label']}” at {size}{'' if scroll else ' (before scrolling)'} lies above the composer and is not covered: {row}")
 
