@@ -177,7 +177,7 @@ function CreateBody({ request, phone, kind, onKind, onSpace, onClose, onTask }: 
  * a one-line field does (the form's own button), Shift+Enter is not a new line either, since a title has none.
  */
 function TitleField({ fieldRef, className, value, onChange, ...rest }: { fieldRef: Ref<HTMLTextAreaElement>; className: string; value: string; onChange: (value: string) => void }
-  & Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'aria-label' | 'aria-describedby' | 'maxLength' | 'disabled' | 'placeholder'>) {
+  & Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'aria-label' | 'aria-describedby' | 'maxLength' | 'disabled' | 'placeholder'>) { // i18n-skip: a type, not words
   const own = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(fieldRef, () => own.current as HTMLTextAreaElement);
   // Its height follows its words, measured again whenever they or the window's width change (#1668).
