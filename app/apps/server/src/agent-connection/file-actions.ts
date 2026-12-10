@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { and, eq, inArray } from 'drizzle-orm';
-import { AGENT_OPERATION_CLASSES, FILE_LIMITS, PICTURE_RUN_KINDS, docFileMarkdown, looksLikePicture, type AgentJsonValue, type PageFile, type StagedFile } from '@flux/contracts';
+import { AGENT_OPERATION_CLASSES, FILE_LIMITS, PICTURE_RUN_KINDS, docFileMarkdown, looksLikePicture, type AgentJsonValue, type StagedFile } from '@flux/contracts';
 import { DomainError, derivedUuid, receiveRunOwnFile, type FileStorage, type FileUseCaseOptions } from '@flux/core';
 import { assistantChangeRows, fileRows, runPictureRows, schema, type Database, type DbExecutor } from '@flux/db';
 import { fetchRunFile, type RunFileError } from '@flux/runtime-protocol';
@@ -188,17 +188,10 @@ function registerClientFile(tools: AgentToolRegistry, db: Database) {
         if (!/^[A-Za-z0-9+/]*={0,2}$/.test(args.content.replace(/\s+/g, ''))) refuse('`content` is not base64.');
         bytes = Buffer.from(args.content, 'base64');
       } else bytes = Buffer.from(args.content, 'utf8');
+      // A file for a Wiki page of this project (C-85): everyone who reads the page reads it, so it is a change of AG-3 (below).
+      if (args.docId) return await clientPageFile(db, current!, { ...args, name: args.name.trim(), docId: args.docId }, bytes, claims);
       const uploadId = derivedUuid('flux.client-file.v1', claims.connectionId.toLowerCase(), args.clientCommandId.toLowerCase());
       const files = fileUseCases(db, current!.storage, current!.options);
-      // A file for a Wiki page of this project (C-85): stored with the page as the owner's own upload, which anyone who reads the page sees.
-      if (args.docId) {
-        if (!await pageOf(db, args.docId, args.projectId)) refuse('There is no such page in this project.');
-        let stored: PageFile;
-        try { stored = await files.storePageFile({ kind: 'human', id: claims.ownerUserId }, args.docId, { uploadId, name: args.name.trim() }, Readable.from([bytes]), bytes.length); }
-        catch (error) { if (error instanceof DomainError) refuse(error.message); throw error; }
-        return toolResult({ fileId: stored!.id, name: stored!.name, size: stored!.size, docId: stored!.docId, markdown: pageMarkdown(stored!),
-          note: 'The file is in the page now. Place `markdown` where it belongs with flux_update_doc; until the text refers to it, the page does not show it.' });
-      }
       let staged: StagedFile;
       try { staged = await files.stage({ kind: 'human', id: claims.ownerUserId }, args.projectId, { uploadId, name: args.name.trim() }, Readable.from([bytes]), bytes.length); }
       catch (error) { if (error instanceof DomainError) refuse(error.message); throw error; }
@@ -220,10 +213,70 @@ async function pageOf(db: Database, docId: string, projectId: string) {
 /** The Markdown that shows a page's file: a picture with an empty caption, any other file as its card (C-85). */
 const pageMarkdown = (file: { id: string; name: string }) => docFileMarkdown(file, looksLikePicture(file.name));
 
+/**
+ * A local client's file for a Wiki page (C-85 (11.6)). Once it is the page's, everyone who reads the space reads it (its bytes, its name and
+ * text in search), so it is a change of AG-3 on every engine, a local client's too (founder rule, Hubert, 2026-11-13: "Ask me first covers
+ * changes in Flux"): through the change executor, as a run's file for a page. Its bytes are staged first as the owner's own upload, for the
+ * owner alone (as a message's file); the change makes them the page's, at once with Ask me first off (with its change line), or on the owner's
+ * Approve, which repeats this without bytes (`attach`). A file that waits is read by nobody else and is in no search.
+ */
+async function clientPageFile(db: Database, current: FileServices, input: { projectId: string; clientCommandId: string;
+  sources: { materialId: string; version: number }[]; name: string; docId: string; assistantCall?: AssistantCall | undefined }, bytes: Buffer | null,
+  claims: ToolCall['claims']) {
+  const docId = input.docId.toLowerCase();
+  const owner = { kind: 'human' as const, id: claims.ownerUserId };
+  if (!await pageOf(db, docId, input.projectId)) refuse('There is no such page in this project.');
+  const uploadId = derivedUuid('flux.client-file.v1', claims.connectionId.toLowerCase(), input.clientCommandId.toLowerCase());
+  let staged: StagedFile | null = null;
+  if (bytes) {
+    // A retry of a change already made finds its file the page's, and the executor answers it from its receipt.
+    const earlier = await db.transaction((tx) => fileRows(tx as DbExecutor).findUpload(input.projectId.toLowerCase(), owner, uploadId));
+    if (!earlier?.docId) {
+      try { staged = await fileUseCases(db, current.storage, current.options).stage(owner, input.projectId, { uploadId, name: input.name }, Readable.from([bytes]), bytes.length); }
+      catch (error) { if (error instanceof DomainError) refuse(error.message); throw error; }
+    }
+  }
+  // What is kept of the call (its change line, a waiting change's OK, the fingerprint a retry and an Approve compare) never holds the content.
+  const kept: AssistantCall | undefined = input.assistantCall ? { ...input.assistantCall, args: Object.fromEntries(Object.entries(input.assistantCall.args)
+    .filter(([key]) => key !== 'content')) as AssistantCall['args'] } : undefined;
+  let made = false;
+  let waiting = false;
+  try {
+    const value = await nativeActionExecutor(db, claims)({ projectId: input.projectId, clientCommandId: input.clientCommandId, sources: input.sources,
+      ...(kept ? { assistantCall: kept } : {}) }, OPERATION, null, { name: input.name, docId } as AgentJsonValue, async ({ transaction }) => {
+      const rows = fileRows(transaction as DbExecutor);
+      const upload = await rows.findUpload(input.projectId.toLowerCase(), owner, uploadId);
+      const [row] = upload ? await rows.lockFiles([upload.id]) : [];
+      if (!row || row.state !== 'ready' || row.messageId !== null || row.uploader.id !== claims.ownerUserId
+        || (row.docId !== docId && (row.docId || !await rows.publishToPage(row.id, docId, new Date()))))
+        throw new DomainError(409, 'FILE_NOT_KEPT', 'The file was not kept; attach it again.');
+      made = true;
+      return { value: { fileId: row.id, name: row.name, size: row.size }, postconditions: [] };
+    });
+    if (isAssistantText(value)) {
+      // Waiting for the owner's OK: the staged file waits with it (it goes after 7 days unless Approve makes it the page's).
+      const stored = await assistantChangeRows(db as unknown as DbExecutor).byConnectionCommand(claims.connectionId, input.clientCommandId).catch(() => null);
+      waiting = stored?.state === 'waiting';
+      return toolResult(value);
+    }
+    made = true;
+    return toolResult({ fileId: value.fileId, name: value.name, size: value.size, docId, markdown: pageMarkdown({ id: String(value.fileId), name: String(value.name) }),
+      note: 'The file is in the page now. Place `markdown` where it belongs with flux_update_doc; until the text refers to it, the page does not show it.' });
+  } finally {
+    // A file whose change was neither made nor left waiting (refused, failed) is not left staged for the owner.
+    if (staged && !made && !waiting) await db.transaction((tx) => fileRows(tx as DbExecutor).removeUnpublished(staged!.id)).catch(() => undefined);
+  }
+}
+
 async function attach(db: Database, input: { projectId: string; clientCommandId: string; sources: { materialId: string; version: number }[]; path?: string | undefined;
   content?: string | undefined; name?: string | undefined; docId?: string | undefined; assistantCall?: AssistantCall }, { claims }: ToolCall) {
   const current = services;
   if (!current) refuse('Files cannot be attached on this server.');
+  // A local client's file for a Wiki page that waited for its owner's OK (Ask me first): Approve makes its staged file the page's.
+  if (!claims.run && claims.approval && !claims.approval.runId) {
+    if (!input.docId || !input.name) refuse('Only a client\'s file for a Wiki page waits for its owner\'s OK.');
+    return clientPageFile(db, current!, { ...input, name: input.name!.trim(), docId: input.docId! }, null, claims);
+  }
   const runId = claims.run?.id ?? claims.approval?.runId ?? null;
   if (!runId) refuse('Only an answer to /ai in a space can carry a file.');
   // An owner's Approve re-executes the call as it was kept: its file is staged already, so it carries neither the content nor anything to read.
