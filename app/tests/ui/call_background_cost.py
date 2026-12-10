@@ -39,7 +39,9 @@ from test_app_shell import DESKTOP, ORIGIN, shot
 from test_live_sessions import LIVE, LiveBase, PEOPLE
 
 OUT = Path(os.environ.get("FLUX_UI_SCREENSHOTS", "/screenshots")) / "background-cost"
-SIZES = {"640x360": (640, 360), "1280x720": (1280, 720)}
+SIZES = {"640x360": (640, 360), "1280x720": (1280, 720), "1920x1080": (1920, 1080)}
+# Key presses during each window, one a second: their Event Timing durations give the window's INP (#1690: p75 <= 100 ms on a computer).
+PRESSES = 10
 CHOICES = ("None", "Blur", "Sand")
 WINDOW = 10.0
 WARMUP = 3.0
@@ -52,6 +54,12 @@ LONG_TASKS = """
   window.RTCPeerConnection = class extends PC { constructor(...args) { super(...args); window.__pcs.push(this); } };
   window.__long = [];
   try { new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__long.push(e.duration); }).observe({ type: 'longtask', buffered: false }); } catch (e) { window.__longUnsupported = true; }
+  // Long animation frames (> 50 ms, Chromium): what a long task cost the page's frames, with the script time in them.
+  window.__loaf = [];
+  try { new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__loaf.push({ d: e.duration, block: e.blockingDuration || 0 }); }).observe({ type: 'long-animation-frame', buffered: false }); } catch (e) { window.__loaf = null; }
+  // Interactions (Event Timing, >= 16 ms): the longest entry of each interactionId is that interaction's latency.
+  window.__events = [];
+  try { new PerformanceObserver((list) => { for (const e of list.getEntries()) if (e.interactionId) window.__events.push({ id: e.interactionId, d: e.duration }); }).observe({ type: 'event', durationThreshold: 16, buffered: false }); } catch (e) { window.__events = null; }
 })();
 """
 
@@ -91,6 +99,19 @@ class BackgroundCost(LiveBase):
         return context.new_page()
 
     # ---- Instruments ----
+
+    def slowdown(self, page: Page) -> dict:
+        """How much slower a fixed loop runs on the page's main thread and in a dedicated worker than unthrottled, at the current CPU slowdown.
+        CDP's throttle is per thread; this records whether a worker (where a background is made since #1742) is slowed too."""
+        return page.evaluate("""async () => {
+          const body = 'let x = 0; const t0 = performance.now(); for (let i = 0; i < 2e7; i++) x = (x + i * 7) % 1000003; return performance.now() - t0;';
+          const main = new Function(body)();
+          const url = URL.createObjectURL(new Blob(['onmessage = () => postMessage((() => {' + body + '})())'], { type: 'text/javascript' }));
+          const worker = new Worker(url);
+          const inWorker = await new Promise((resolve) => { worker.onmessage = (e) => resolve(e.data); worker.postMessage(0); });
+          worker.terminate(); URL.revokeObjectURL(url);
+          return { mainMs: Math.round(main), workerMs: Math.round(inWorker) };
+        }""")
 
     def gpu(self, page: Page) -> str:
         return page.evaluate("""() => { const c = document.createElement('canvas'); const gl = c.getContext('webgl2') || c.getContext('webgl');
@@ -274,6 +295,8 @@ class BackgroundCost(LiveBase):
         for rate in RATES:
             if page_cdp:
                 page_cdp.send("Emulation.setCPUThrottlingRate", {"rate": rate})
+            slowdown = self.slowdown(nia) if ENGINE == "chromium" else None
+            print(f"cost: engine {ENGINE}, CPU slowdown {rate}x: a fixed loop takes {json.dumps(slowdown)}", flush=True)
             for size, (width, height) in (SIZES if ENGINE == "chromium" else {"mock": (0, 0)}).items():
                 if ENGINE == "chromium":
                     # The size the processor starts from: the camera's own track, before any background is chosen.
@@ -299,21 +322,27 @@ class BackgroundCost(LiveBase):
                             self.bar(page).get_by_role("button", name="Leave", exact=True).click()
                         return
                     nia.wait_for_timeout(int(WARMUP * 1000))
-                    nia.evaluate("window.__long.length = 0")
+                    nia.evaluate("window.__long.length = 0; if (window.__loaf) window.__loaf.length = 0; if (window.__events) window.__events.length = 0")
                     cpu0 = self.renderer_cpu(browser_cdp) if browser_cdp else None
                     sent0 = self.outbound(nia)
                     t0 = time.monotonic()
-                    nia.wait_for_timeout(int(WINDOW * 1000))
+                    for _ in range(PRESSES):  # a key press a second, which does nothing in the app: the page's responsiveness alone
+                        nia.keyboard.press("Shift")
+                        nia.wait_for_timeout(int(WINDOW * 1000 / PRESSES))
                     wall = time.monotonic() - t0
                     sent1 = self.outbound(nia)
                     cpu1 = self.renderer_cpu(browser_cdp) if browser_cdp else None
                     long_tasks = nia.evaluate("window.__long.slice()")
+                    loaf = nia.evaluate("window.__loaf && window.__loaf.slice()")
+                    events = nia.evaluate("window.__events && window.__events.slice()")
                     unsupported = nia.evaluate("!!window.__longUnsupported")
                     found = self.diag(nia)
                     row = {"engine": ENGINE, "cpuSlowdown": rate, "capture": size, "captureApplied": applied, "choice": choice, "gpu": gpu,
                            "sent": self.top_layer_fps(sent0, sent1), "diagnosticsSent": found.get("sent"), "frameMs": found.get("frame_ms"),
                            "longTasks": None if unsupported else len(long_tasks), "longestTaskMs": None if unsupported or not long_tasks else round(max(long_tasks), 1),
                            "rendererCpuShareOfOneCore": None if cpu0 is None else round((cpu1 - cpu0) / wall, 3), "windowSeconds": round(wall, 1),
+                           "longAnimationFrames": None if loaf is None else len(loaf), "longestAnimationFrameMs": None if not loaf else round(max(f["d"] for f in loaf), 1),
+                           "inp": self.inp(events), "slowdown": slowdown,
                            "diagnosticsRows": found["rows"]}
                     rows.append(row)
                     print("cost:", json.dumps({key: row[key] for key in row if key != "diagnosticsRows"}), flush=True)
@@ -326,19 +355,31 @@ class BackgroundCost(LiveBase):
         for page in (jonas, nia):
             self.bar(page).get_by_role("button", name="Leave", exact=True).click()
 
+    @staticmethod
+    def inp(events: list[dict] | None) -> dict | None:
+        """p75 and the longest of the window's key presses; a press with no entry took under 16 ms (Event Timing's threshold)."""
+        if events is None:
+            return None
+        longest: dict = {}
+        for event in events:
+            longest[event["id"]] = max(longest.get(event["id"], 0), event["d"])
+        values = sorted(list(longest.values()) + [0.0] * max(0, PRESSES - len(longest)))
+        return {"p75": round(values[int(0.75 * (len(values) - 1))], 1), "max": round(values[-1], 1), "over16": len(longest)}
+
     def report(self, rows: list[dict]) -> None:
-        print("\ncost table: engine, slowdown, capture, choice | fps sent | frame median/p95 ms | long tasks (longest ms) | renderer CPU (1 = one core)", flush=True)
+        print("\ncost table: engine, slowdown, capture, choice | fps sent | frame median/p95 ms | long tasks (longest ms) | long animation frames (longest ms) | INP p75/max ms | renderer CPU (1 = one core)", flush=True)
         for row in rows:
             frame = row["frameMs"] or {}
             sent = row["sent"] or {}
             print(f"cost table: {row['engine']:8} {row['cpuSlowdown']}x {row['capture']:9} {row['choice']:5} | {sent.get('fps')} fps | {frame.get('median')}/{frame.get('p95')} ms | "
-                  f"{row['longTasks']} ({row['longestTaskMs']}) | {row['rendererCpuShareOfOneCore']}", flush=True)
-        budget = [row for row in rows if row["choice"] == "Blur" and row["cpuSlowdown"] == 4 and row["capture"] == "640x360"]
+                  f"{row['longTasks']} ({row['longestTaskMs']}) | {row.get('longAnimationFrames')} ({row.get('longestAnimationFrameMs')}) | "
+                  f"{(row.get('inp') or {}).get('p75')}/{(row.get('inp') or {}).get('max')} | {row['rendererCpuShareOfOneCore']}", flush=True)
+        budget = [row for row in rows if row["choice"] == "Blur" and row["cpuSlowdown"] == 4]
         for row in budget:
             frame = row["frameMs"] or {}
             sent = row["sent"] or {}
             met = (sent.get("fps") or 0) >= 15 and (frame.get("p95") or 1e9) <= 50 and row["longTasks"] == 0
-            print(f"cost budget (Blur, 4x, 640x360: >= 15 fps, p95 <= 50 ms, no long task): {'MET' if met else 'MISSED'} "
+            print(f"cost budget (Blur, 4x, {row['capture']}: >= 15 fps, p95 <= 50 ms, no long task): {'MET' if met else 'MISSED'} "
                   f"(fps {sent.get('fps')}, p95 {frame.get('p95')} ms, long tasks {row['longTasks']}, GPU {row['gpu']!r})", flush=True)
 
 

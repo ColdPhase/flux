@@ -1,0 +1,9 @@
+# Opt-in for measuring a call's camera background on this host's real GPU (#1742): the browser container gets the host's
+# DRM render nodes, and the browsers start with ANGLE on EGL (Mesa) instead of SwiftShader. Used only by
+# scripts/check_live_ui.sh when FLUX_LIVE_UI_GPU=1; never in CI (Actions runners have no GPU) and never for a deployment.
+services:
+  ui-test:
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      FLUX_UI_GPU: "1"
