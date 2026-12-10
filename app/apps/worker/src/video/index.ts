@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, createReadStream } from 'node:fs';
+import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { listen, VIDEO_CHANNEL, videoRows, type Database, type VideoJob } from '@flux/db';
@@ -39,7 +39,9 @@ async function syncDirectory(path: string) {
 async function digest(path: string): Promise<{ size: number; sha256: string }> {
   const hash = createHash('sha256');
   let size = 0;
-  for await (const chunk of createReadStream(path, { flags: constants.O_RDONLY | constants.O_NOFOLLOW })) { hash.update(chunk as Buffer); size += (chunk as Buffer).length; }
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try { for await (const chunk of handle.createReadStream({ autoClose: false })) { hash.update(chunk as Buffer); size += (chunk as Buffer).length; } }
+  finally { await handle.close(); }
   return { size, sha256: hash.digest('hex') };
 }
 

@@ -97,8 +97,8 @@ export function createVideoSandbox(options: VideoSandboxOptions = {}): VideoSand
     const timer = setTimeout(() => stop('timeout'), options.timeoutMs ?? bounds.timeoutMs);
     const watch = setInterval(() => { if (child.pid && residentBytes(child.pid) > (options.memoryBytes ?? bounds.memoryBytes) && becameProgram(child.pid, program)) stop('memory'); }, 250);
     const done = (result: Ran) => { if (!settled) { settled = true; clearTimeout(timer); clearInterval(watch); resolve(result); } };
-    child.stdout.on('data', (chunk: Buffer) => { size += chunk.length; if (size > bounds.outputBytes) stop('output'); else out.push(chunk); });
-    child.stderr.on('data', (chunk: Buffer) => { if (diagnostics.length < 2048) diagnostics += chunk.toString('utf8', 0, 512); });
+    child.stdout!.on('data', (chunk: Buffer) => { size += chunk.length; if (size > bounds.outputBytes) stop('output'); else out.push(chunk); });
+    child.stderr!.on('data', (chunk: Buffer) => { if (diagnostics.length < 2048) diagnostics += chunk.toString('utf8', 0, 512); });
     child.on('error', (error) => done({ ok: false, reason: 'crashed', detail: error.message }));
     child.on('close', (code, signal) => {
       if (verdict) return done({ ok: false, reason: verdict });
