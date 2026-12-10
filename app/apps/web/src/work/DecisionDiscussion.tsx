@@ -18,6 +18,7 @@ import { useObservation } from '../app/receipts';
 import { observeProjectMessages } from '../conversations/api';
 import { DECISION_COMPOSER } from './discuss';
 import { opensAtTop, wantsNewest } from './panelOpening';
+import { useT } from '../i18n';
 
 
 const MESSAGES = 50;
@@ -69,6 +70,7 @@ export type DecisionDiscussionState = ReturnType<typeof useDecisionDiscussion>;
  * and when nothing earlier is left and the button goes, the oldest line shown takes it, never the page or the conversation behind the panel.
  */
 export function ShowEarlier({ shown, busy, load, list }: { shown: boolean; busy: boolean; load: () => Promise<void>; list: RefObject<HTMLElement | null> }) {
+  const t = useT('taskpanel');
   const handOn = useRef(false);
   useLayoutEffect(() => {
     if (!handOn.current) return;
@@ -79,7 +81,7 @@ export function ShowEarlier({ shown, busy, load, list }: { shown: boolean; busy:
   }, [shown, busy, list]);
   if (!shown) return null;
   return <button type="button" className="wd-inline wd-act__earlier" aria-disabled={busy || undefined}
-    onClick={(event) => { if (busy) return; handOn.current = document.activeElement === event.currentTarget; void load(); }}>{busy ? 'Loading…' : 'Show earlier'}</button>;
+    onClick={(event) => { if (busy) return; handOn.current = document.activeElement === event.currentTarget; void load(); }}>{busy ? t('taskpanel.act.loading') : t('taskpanel.act.earlier')}</button>;
 }
 
 function Face({ message, name, mine, hue }: { message: ConversationMessage; name: string; mine: boolean; hue?: AgentHue | undefined }) {
@@ -90,6 +92,7 @@ function Face({ message, name, mine, hue }: { message: ConversationMessage; name
 export function DecisionMessages({ state, composer, project, members, me }: {
   state: DecisionDiscussionState; composer: ReturnType<typeof useComposerDraft>; project: Project; members: WorkspaceMember[]; me: { id: string; name: string };
 }) {
+  const t = useT('taskpanel');
   const people = useProjectShell()?.people ?? null;
   const owners = useAgentOwners(project);
   const hueOf = useAgentHue();
@@ -123,10 +126,10 @@ export function DecisionMessages({ state, composer, project, members, me }: {
   if (!messages.length && !composer.pending.length && !state.failed) return null;
   return (
     <section className="details__sec wd-discussion" aria-labelledby="wd-discussion-head" data-decision-discussion={discussion?.conversationId ?? ''}>
-      <h4 id="wd-discussion-head">Discussion</h4>
-      {state.failed ? <p className="wd-error" role="alert">The discussion could not be loaded. <button type="button" className="wd-inline" onClick={state.reload}>Retry</button></p> : null}
+      <h4 id="wd-discussion-head">{t('taskpanel.discussion.heading')}</h4>
+      {state.failed ? <p className="wd-error" role="alert">{t('taskpanel.act.loadFailed')} <button type="button" className="wd-inline" onClick={state.reload}>{t('taskpanel.act.retry')}</button></p> : null}
       <ShowEarlier shown={state.hasEarlier} busy={state.busyEarlier} load={state.loadEarlier} list={list} />
-      <ol className="wd-act wd-discussion__list" aria-label="Messages about this decision" ref={list}>
+      <ol className="wd-act wd-discussion__list" aria-label={t('taskpanel.discussion.list')} ref={list}>
         {messages.map((message) => {
           const name = author(message);
           const mine = message.authorId === me.id;
@@ -139,7 +142,7 @@ export function DecisionMessages({ state, composer, project, members, me }: {
                   {message.authorId === null ? <AgentIdentity name={name} owner={message.author.kind === 'agent' ? agentAuthorOwner(message.author, owners) : undefined} icon={false} hue={hue} tag />
                     : <b>{youLabel(name, mine)}</b>}
                   <time dateTime={message.createdAt} title={when(message.createdAt)}>{day(message.createdAt)}, {clock(message.createdAt)}</time>
-                  {message.editedAt ? <span className="message-edited" title={`Edited ${when(message.editedAt)}`}> · edited</span> : null}
+                  {message.editedAt ? <span className="message-edited" title={t('taskpanel.act.editedAt', { when: when(message.editedAt) })}> · {t('taskpanel.act.edited')}</span> : null}
                 </p>
                 <div className={`wd-act__bubble${hasPhotos(message.files) ? ' has-photos' : ''}`}>
                   <MessageContent files={message.files} context={{ author: name, at: message.createdAt, caption: message.body, place: project.name }}
@@ -169,6 +172,7 @@ export function DecisionMessages({ state, composer, project, members, me }: {
  * same draft (`decision:<id>`) as the thread on the decision's card, so the words are never the space's own composer's.
  */
 export function DecisionComposer({ state, composer, meId }: { state: DecisionDiscussionState; composer: ReturnType<typeof useComposerDraft>; meId: string }) {
+  const t = useT('taskpanel');
   const touch = useMediaQuery(MEDIA.touch);
   const captureScope = useComposerScope(composer.key);
   const conversationId = state.discussion?.conversationId ?? null;
@@ -190,9 +194,9 @@ export function DecisionComposer({ state, composer, meId }: { state: DecisionDis
     <form className="wd-composer" onSubmit={(event) => void send(event)}>
       <ConnectionLine />
       <ComposerFiles state={composer} attach="none" />
-      <ComposerBox id={DECISION_COMPOSER} label="Write about this decision" value={composer.draft.body} maxLength={20000}
-        placeholder={['Write about this decision…', 'Write']} onChange={(value) => { composer.setBody(value); typing.input(Boolean(value.trim())); }} onBlur={typing.stop} onKeyDown={onKeyDown}
-        attach={composer} sendLabel="Send" sendDisabled={!composer.canSend} onSend={() => void send()} />
+      <ComposerBox id={DECISION_COMPOSER} label={t('taskpanel.discussion.writeLabel')} value={composer.draft.body} maxLength={20000}
+        placeholder={[t('taskpanel.discussion.placeholder'), t('taskpanel.act.placeholderShort')]} onChange={(value) => { composer.setBody(value); typing.input(Boolean(value.trim())); }} onBlur={typing.stop} onKeyDown={onKeyDown}
+        attach={composer} sendLabel={t('taskpanel.discussion.send')} sendDisabled={!composer.canSend} onSend={() => void send()} />
       <div className="wd-foot__line">{conversationId ? <TypingNotice {...typing} /> : <p className="typing-notice" aria-hidden="true">{' '}</p>}</div>
       <SendAnnouncer pending={composer.pending} />
     </form>

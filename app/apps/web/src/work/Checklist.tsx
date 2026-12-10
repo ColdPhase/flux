@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { writeNow } from '../ui/focusField';
 import { addChecklistItem, changeChecklistItem, removeChecklistItem } from './api';
 import './taskFields.css';
+import { useT } from '../i18n';
 
 /**
  * A task's checklist (#1692, C-89; the mockup's task panel and phone task): it replaces "Done when". "Checklist", how many are ticked and a thin bar;
@@ -28,6 +29,7 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
   reload: () => void;
   onFail: (cause: unknown) => void;
 }) {
+  const t = useT('taskpanel');
   // What a change just made looks like, until the task is read again (its version moves past the one it was made on).
   const [mine, setMine] = useState<{ items: ChecklistItem[]; since: number } | null>(null);
   const shown = mine && version <= mine.since ? mine.items : [...items];
@@ -67,7 +69,7 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
     });
     setEditing(null);
     void run(() => removeChecklistItem(taskId, item.id), shown.filter((one) => one.id !== item.id)).then((ok) => {
-      if (ok) toast({ message: 'Item deleted', action: { label: 'Undo', key: 'Z', onClick: () => void putBack(item, at) } });
+      if (ok) toast({ message: t('taskpanel.checklist.deleted'), action: { label: t('taskpanel.action.undo'), key: 'Z', onClick: () => void putBack(item, at) } });
     });
   };
   /** Undo of a delete: the item comes back with its id and words in its place; it is ticked again only when the person undoing had ticked it (never as someone else). */
@@ -76,7 +78,7 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
       await addChecklistItem(taskId, { text: item.text, id: item.id, at });
       if (item.done && item.doneBy?.kind === me.kind && item.doneBy.id === me.id) await changeChecklistItem(taskId, item.id, { done: true });
     } catch (cause) {
-      toast({ message: cause instanceof ApiError && cause.message ? cause.message : 'Undo did not work. Open the task to look again.', tone: 'danger' });
+      toast({ message: cause instanceof ApiError && cause.message ? cause.message : t('taskpanel.checklist.undoFailed'), tone: 'danger' });
     }
     if (alive.current) reload();
   }
@@ -91,10 +93,10 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
   if (!shown.length && !writable) return null;
   const full = shown.length >= CHECKLIST_LIMITS.items;
   return (
-    <section className="details__sec chk" aria-labelledby={shown.length ? heading : undefined} aria-label={shown.length ? undefined : 'Checklist'} data-checklist="">
+    <section className="details__sec chk" aria-labelledby={shown.length ? heading : undefined} aria-label={shown.length ? undefined : t('taskpanel.checklist.heading')} data-checklist="">
       {shown.length ? (
-        <h4 id={heading} className="chk__head">Checklist<span className="chk__n">{done} of {total}</span>
-          <span className="chk__bar" role="progressbar" aria-label="Checklist progress" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><span style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
+        <h4 id={heading} className="chk__head">{t('taskpanel.checklist.heading')}<span className="chk__n">{t('taskpanel.checklist.count', { done, total })}</span>
+          <span className="chk__bar" role="progressbar" aria-label={t('taskpanel.checklist.progress')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}><span style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
         </h4>
       ) : null}
       {shown.length ? (
@@ -102,15 +104,15 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
           {shown.map((item, index) => (
             <li key={item.id} className={`chk__item${item.done ? ' is-done' : ''}${editing === item.id ? ' is-editing' : ''}`} data-item-id={item.id}>
               {writable
-                ? <button type="button" role="checkbox" aria-checked={item.done} className="chk__box" aria-label={`${item.text}${item.done && item.doneBy ? `, ticked by ${item.doneBy.name}` : ''}`} onClick={() => tick(item)}>{item.done ? <Icon name="check" size={12} /> : null}</button>
-                : <span className="chk__box" role="img" aria-label={item.done ? 'Ticked' : 'Not ticked'}>{item.done ? <Icon name="check" size={12} /> : null}</span>}
+                ? <button type="button" role="checkbox" aria-checked={item.done} className="chk__box" aria-label={t('taskpanel.checklist.itemTicked', { ticked: item.done && item.doneBy ? 'yes' : 'no', text: item.text, name: item.doneBy?.name ?? '' })} onClick={() => tick(item)}>{item.done ? <Icon name="check" size={12} /> : null}</button>
+                : <span className="chk__box" role="img" aria-label={item.done ? t('taskpanel.checklist.ticked') : t('taskpanel.checklist.notTicked')}>{item.done ? <Icon name="check" size={12} /> : null}</span>}
               {editing === item.id
                 ? <ItemField item={item} onSave={(text) => rename(item, text)} onClose={() => setEditing(null)} />
                 : writable
-                  ? <button type="button" className="chk__text" title="Edit the item" onClick={() => setEditing(item.id)}>{item.text}</button>
+                  ? <button type="button" className="chk__text" title={t('taskpanel.checklist.edit')} onClick={() => setEditing(item.id)}>{item.text}</button>
                   : <span className="chk__text chk__text--still">{item.text}</span>}
               {item.done && item.doneBy && editing !== item.id ? <span className="chk__who" aria-hidden="true">{ticker(item.doneBy)}</span> : null}
-              {writable ? <IconButton icon="x" size={14} label={`Delete item: ${item.text}`} className="chk__x" onClick={() => remove(item, index)} /> : null}
+              {writable ? <IconButton icon="x" size={14} label={t('taskpanel.checklist.delete', { text: item.text })} className="chk__x" onClick={() => remove(item, index)} /> : null}
             </li>
           ))}
         </ul>
@@ -118,13 +120,14 @@ export function Checklist({ taskId, version, items, writable, me, ticker, reload
       {writable ? (adding
         ? <AddItem onAdd={add} onClose={() => { setAdding(false); requestAnimationFrame(() => adder.current?.focus({ preventScroll: true })); }} full={full} />
         : full ? <p className="wd-muted chk__full">A checklist has at most {CHECKLIST_LIMITS.items} items.</p>
-          : <div className="wd-actions wd-addsub"><Button ref={adder} variant="quiet" icon="plus" onClick={() => setAdding(true)}>Add an item</Button></div>) : null}
+          : <div className="wd-actions wd-addsub"><Button ref={adder} variant="quiet" icon="plus" onClick={() => setAdding(true)}>{t('taskpanel.checklist.add')}</Button></div>) : null}
     </section>
   );
 }
 
 /** An item's words in a one-line field, in the place they were read: Enter saves, Esc puts the old words back, leaving the field saves. */
 function ItemField({ item, onSave, onClose }: { item: ChecklistItem; onSave: (text: string) => Promise<boolean>; onClose: () => void }) {
+  const t = useT('taskpanel');
   const [text, setText] = useState(item.text);
   const field = useRef<HTMLInputElement>(null);
   const settled = useRef(false);
@@ -136,7 +139,7 @@ function ItemField({ item, onSave, onClose }: { item: ChecklistItem; onSave: (te
     onClose();
   };
   return (
-    <input ref={field} className="chk__field" type="text" aria-label="Item" value={text} maxLength={CHECKLIST_LIMITS.text} enterKeyHint="done" autoComplete="off"
+    <input ref={field} className="chk__field" type="text" aria-label={t('taskpanel.checklist.item')} value={text} maxLength={CHECKLIST_LIMITS.text} enterKeyHint="done" autoComplete="off"
       onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))} onBlur={() => void finish(true)}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
@@ -148,6 +151,7 @@ function ItemField({ item, onSave, onClose }: { item: ChecklistItem; onSave: (te
 
 /** "+ Add an item": a one-line field; Enter adds the item and the field stays for the next one, Esc closes it, as "+ Add a subtask" does. */
 function AddItem({ onAdd, onClose, full }: { onAdd: (text: string, id: string) => Promise<boolean>; onClose: () => void; full: boolean }) {
+  const t = useT('taskpanel');
   const [text, setText] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
@@ -165,12 +169,12 @@ function AddItem({ onAdd, onClose, full }: { onAdd: (text: string, id: string) =
   }
   return (
     <form className="wd-addsub__form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <label className="ui-vh" htmlFor={labelId}>New checklist item</label>
+      <label className="ui-vh" htmlFor={labelId}>{t('taskpanel.checklist.new')}</label>
       <input ref={field} id={labelId} type="text" className="wd-addsub__field" maxLength={CHECKLIST_LIMITS.text} value={text} autoFocus={writeNow} enterKeyHint="done" autoComplete="off"
-        placeholder={full ? 'The checklist is full' : 'Item, then Enter'} disabled={full && !text}
+        placeholder={full ? t('taskpanel.checklist.full') : t('taskpanel.checklist.hint')} disabled={full && !text}
         onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))}
         onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); onClose(); } }} />
-      <Button variant="quiet" size="sm" onClick={onClose}>Done</Button>
+      <Button variant="quiet" size="sm" onClick={onClose}>{t('taskpanel.action.done')}</Button>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { PRIORITY_WORDS, agentNamed, repeatWords, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
+import { agentNamed, repeatWords, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
 import { AgentIdentity, Avatar, Button, Kreska, MEDIA, sendsOnEnter, useMediaQuery, type AgentHue } from '../ui';
 import { useComposerScope, type useComposerDraft } from '../composer/draft';
 import { ComposerFiles, MessageContent, hasPhotos } from '../composer/Files';
@@ -33,10 +33,11 @@ import { getTaskActivity } from './api';
 import { STATUS_LABEL, taskNumber } from './format';
 import { joinNames } from '../people/api';
 import { dueLabel } from './TaskParts';
+import { priorityWord } from './taskMarks';
 import { useTyping } from '../typing/useTyping';
 import { TypingNotice } from '../typing/TypingNotice';
 import { callNameOf, callWords, useCallLines, useNow } from '../live/callLines';
-import { useT } from '../i18n';
+import { useT, type T } from '../i18n';
 import { useStreamEvents } from '../api/stream';
 import { END_SLACK, NewBelow, arrivedBelow, useNewBelow } from '../app/unreadReading';
 import { useObservation } from '../app/receipts';
@@ -82,24 +83,25 @@ function sourceOf(item: Pick<WorkItem, 'id' | 'planIntent'>, links: ObjectLink[]
 }
 
 const FROM: Record<NonNullable<Source>, string> = {
-  message: 'created it from a message', thought: 'created it from a thought', plan: 'created it from a plan revision', material: 'created it from a source', doc: 'created it from a Wiki page',
+  message: 'taskpanel.act.from.message', thought: 'taskpanel.act.from.thought', plan: 'taskpanel.act.from.plan', material: 'taskpanel.act.from.material', doc: 'taskpanel.act.from.doc',
 };
 
 /** An item's or a task's words in a history line: the first 80 characters, so one line stays one line. */
 const words = (text: string) => text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
 
 /** The text after the actor's name; the actor and the time are shown beside it. */
-function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedPrincipal) => string = (who) => who.name): string {
-  const rule = entry.automation === 'github_rule' ? ' (a pull request rule)' : entry.automation === 'agent_rule' ? ' (its agent finished)'
-    : entry.automation === 'agent_unable' ? ' (its agent couldn’t take it)'
-    : entry.automation === 'wait_resolved' ? ' (what it waited for is resolved)' : '';
+function changeText(t: T, entry: TaskActivityEntry, meId: string, nameOf: (who: NamedPrincipal) => string = (who) => who.name): string {
+  const rule = entry.automation === 'github_rule' ? 'github' : entry.automation === 'agent_rule' ? 'agent' : entry.automation === 'agent_unable' ? 'unable'
+    : entry.automation === 'wait_resolved' ? 'wait' : 'none';
+  const ruled = (text: string) => t('taskpanel.act.ruled', { text, rule });
+  const yes = (on: boolean) => (on ? 'yes' : 'no');
   if (entry.kind === 'status' && entry.status) {
     const { to, blocker, waitingFor, waitingOn, dropped } = entry.status;
     if (to === 'blocked') {
-      const reason = [blocker, waitingFor ? `waiting for ${waitingFor.name}` : waitingOn ? `waiting for ${waitingOn}` : null].filter(Boolean).join(' · ');
-      return `marked it blocked${reason ? `: ${reason}` : ''}${rule}`;
+      const reason = [blocker, waitingFor ? t('taskpanel.act.waitingFor', { name: waitingFor.name }) : waitingOn ? t('taskpanel.act.waitingFor', { name: waitingOn }) : null].filter(Boolean).join(' · '); // i18n-skip: separator
+      return ruled(t('taskpanel.act.status.blocked', { has: yes(!!reason), reason }));
     }
-    return to === 'done' && dropped ? `marked it done (dropped)${rule}` : `marked it ${STATUS_LABEL[to].toLowerCase()}${rule}`;
+    return ruled(to === 'done' && dropped ? t('taskpanel.act.status.dropped') : t('taskpanel.act.status.set', { status: STATUS_LABEL[to].toLowerCase() }));
   }
   if (entry.kind === 'owner' && entry.owner) {
     // Who it added and who it removed as owners (#1669, C-76). An agent is named by its one label, "Ola's Assistant", as everywhere else on
@@ -108,49 +110,49 @@ function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedP
     const said = (list: readonly NamedPrincipal[]) => joinNames(list.map(nameOf));
     const self = (who: NamedPrincipal) => who.kind === entry.actor.kind && who.id === entry.actor.id;
     // The agent that held it was deleted: say so, rather than a reassignment by the setting (#1003).
-    if (entry.automation === 'agent_deleted') return `deleted the agent${removed.length ? ` ${removed.map((who) => who.name).join(', ')}` : ''}${added.length ? `, so it came back to ${said(added)}` : ''}`;
+    if (entry.automation === 'agent_deleted') return t('taskpanel.act.owner.deleted', { has: yes(removed.length > 0), agents: removed.map((who) => who.name).join(', '), back: yes(added.length > 0), owners: said(added) }); // i18n-skip: names
     // A person stopped the agent (v0.2.1 release gate, M21): a stop, not a take or a finish, in the words of the task's state line.
-    if (entry.automation === 'agent_stopped') return `stopped ${removed.length ? said(removed) : 'the agent'}${added.length ? `; the task is back with ${joinNames(added.map((who) => named(who, meId)))}` : ''}`;
-    // An agent that gives its place back: "Ada's Planner handed it back to Ada".
-    if (entry.actor.kind === 'agent' && removed.some(self)) return `handed it back${added.length ? ` to ${said(added)}` : ''}${rule}`;
+    if (entry.automation === 'agent_stopped') return t('taskpanel.act.owner.stopped', { has: yes(removed.length > 0), agents: said(removed), back: yes(added.length > 0), owners: joinNames(added.map((who) => named(who, meId))) });
+    // An agent that gives its place back: "Ola's Planner handed it back to Ola".
+    if (entry.actor.kind === 'agent' && removed.some(self)) return ruled(t('taskpanel.act.owner.handedBack', { has: yes(added.length > 0), owners: said(added) }));
     // A person who made themselves an owner in another's place took it: "Ana took it from Ola", never "Ana added Ana Souza" (personas-26).
-    if (added.length === 1 && self(added[0]!) && removed.length && !removed.some(self)) return `took it from ${said(removed)}${rule}`;
+    if (added.length === 1 && self(added[0]!) && removed.length && !removed.some(self)) return ruled(t('taskpanel.act.owner.took', { names: said(removed) }));
+    const others = added.filter((who) => !self(who));
+    const gone = removed.filter((who) => !self(who));
     const parts = [
-      added.some(self) ? 'became an owner' : null,
-      added.filter((who) => !self(who)).length ? `added ${said(added.filter((who) => !self(who)))} as ${added.filter((who) => !self(who)).length > 1 ? 'owners' : 'an owner'}` : null,
-      removed.filter((who) => !self(who)).length ? `removed ${said(removed.filter((who) => !self(who)))} as ${removed.filter((who) => !self(who)).length > 1 ? 'owners' : 'an owner'}` : null,
-      removed.some(self) ? 'left the task' : null,
+      added.some(self) ? t('taskpanel.act.owner.became') : null,
+      others.length ? t('taskpanel.act.owner.added', { count: others.length, names: said(others) }) : null,
+      gone.length ? t('taskpanel.act.owner.removed', { count: gone.length, names: said(gone) }) : null,
+      removed.some(self) ? t('taskpanel.act.owner.left') : null,
     ].filter((part): part is string => !!part);
-    return `${parts.length ? joinNames(parts) : 'changed the owners'}${rule}`;
+    return ruled(parts.length ? joinNames(parts) : t('taskpanel.act.owner.changed'));
   }
   if (entry.kind === 'due' && entry.due) {
-    return entry.due.to ? `set it due ${dueLabel(entry.due.to)}${rule}` : `cleared the due date${rule}`;
+    return ruled(entry.due.to ? t('taskpanel.act.due.set', { date: dueLabel(entry.due.to) }) : t('taskpanel.act.due.cleared'));
   }
-  if (entry.kind === 'repeat' && entry.repeat) return entry.repeat.to ? `set the repeat to ${repeatWords(entry.repeat.to)}${rule}` : `stopped the repeat${rule}`;
-  if (entry.kind === 'title' && entry.title) return `renamed it to “${entry.title.to}”${rule}`;
-  if (entry.kind === 'description') return `changed the description${rule}`;
+  if (entry.kind === 'repeat' && entry.repeat) return ruled(entry.repeat.to ? t('taskpanel.act.repeat.set', { words: repeatWords(entry.repeat.to) }) : t('taskpanel.act.repeat.stopped'));
+  if (entry.kind === 'title' && entry.title) return ruled(t('taskpanel.act.title', { title: entry.title.to }));
+  if (entry.kind === 'description') return ruled(t('taskpanel.act.description'));
   // The checklist, priority, labels and parent (C-89). Ticking is here and never in the discussion; an item is named by its words as they were then.
-  if (entry.kind === 'priority' && entry.priority) return `set the priority to ${PRIORITY_WORDS[entry.priority.to]}${rule}`;
+  if (entry.kind === 'priority' && entry.priority) return ruled(t('taskpanel.act.priority', { priority: priorityWord(entry.priority.to) }));
   if (entry.kind === 'labels' && entry.labels) {
     const { added, removed } = entry.labels;
     const names = (list: readonly { name: string }[]) => joinNames(list.map((label) => label.name));
-    const parts = [added.length ? `added the ${added.length > 1 ? 'labels' : 'label'} ${names(added)}` : null, removed.length ? `took off the ${removed.length > 1 ? 'labels' : 'label'} ${names(removed)}` : null].filter((part): part is string => !!part);
-    return `${parts.length ? joinNames(parts) : 'changed the labels'}${rule}`;
+    const parts = [added.length ? t('taskpanel.act.labels.added', { count: added.length, names: names(added) }) : null, removed.length ? t('taskpanel.act.labels.removed', { count: removed.length, names: names(removed) }) : null].filter((part): part is string => !!part);
+    return ruled(parts.length ? joinNames(parts) : t('taskpanel.act.labels.changed'));
   }
   if (entry.kind === 'checklist' && entry.checklist) {
     const { change, text, from } = entry.checklist;
-    const item = `“${words(text)}”`;
-    return `${change === 'ticked' ? `ticked ${item}` : change === 'unticked' ? `unticked ${item}` : change === 'added' ? `added ${item} to the checklist`
-      : change === 'removed' ? `deleted ${item} from the checklist` : `changed ${from ? `“${words(from)}” to ` : ''}${item} in the checklist`}${rule}`;
+    return ruled(t('taskpanel.act.checklist', { change, item: words(text), hasFrom: yes(!!from), from: from ? words(from) : '' }));
   }
   if (entry.kind === 'parent') {
     const { from, to } = entry.parent ?? { from: null, to: null };
-    const task = (one: { number: number; title: string } | null) => one ? `${taskNumber(one)} ${words(one.title)}` : 'another task';
-    if (!entry.parent) return `changed what it is part of${rule}`;
-    return `${from && to ? `moved this from ${task(from)} to ${task(to)}` : to ? `made this part of ${task(to)}` : `took this out of ${task(from)}`}${rule}`;
+    const task = (one: { number: number; title: string } | null) => one ? `${taskNumber(one)} ${words(one.title)}` : t('taskpanel.act.parent.another');
+    if (!entry.parent) return ruled(t('taskpanel.act.parent.changed'));
+    return ruled(from && to ? t('taskpanel.act.parent.moved', { from: task(from), to: task(to) }) : to ? t('taskpanel.act.parent.made', { to: task(to) }) : t('taskpanel.act.parent.took', { from: task(from) }));
   }
-  if (entry.kind === 'subtask' && entry.subtask) return `${entry.subtask.change === 'added' ? 'added' : 'removed'} the subtask ${taskNumber(entry.subtask.task)} ${words(entry.subtask.task.title)}${rule}`;
-  return `changed it${rule}`;
+  if (entry.kind === 'subtask' && entry.subtask) return ruled(t('taskpanel.act.subtask', { change: entry.subtask.change === 'added' ? 'added' : 'removed', task: `${taskNumber(entry.subtask.task)} ${words(entry.subtask.task.title)}` }));
+  return ruled(t('taskpanel.act.changed'));
 }
 
 // A time is Geist with tabular figures (README §2 Typography), never a monospace: Geist Mono gives the colon a cell of its own ("17 : 48").
@@ -263,25 +265,26 @@ function Face({ actor, mine, hue }: { actor: { kind: 'agent' | 'human'; id?: str
  * since, and everyone then reads "Removed by Jonas" over a marker that keeps the line's place. Asked once, because it cannot be taken back.
  */
 function PostedLine({ change, onChanged }: { change: AssistantChange; onChanged: () => void }) {
+  const t = useT('taskpanel');
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
-  if (change.state === 'undone') return <p className="assistant-message__line" role="status">Removed by {change.decidedBy?.name ?? 'its owner'}</p>;
+  if (change.state === 'undone') return <p className="assistant-message__line" role="status">{t('taskpanel.act.removedBy', { known: change.decidedBy?.name ? 'yes' : 'no', name: change.decidedBy?.name ?? '' })}</p>;
   if (!change.undoable) return null;
   const remove = async () => {
     setBusy(true); setNote('');
     try { setNote((await undoChange(change)).message ?? ''); setAsking(false); } catch (error) { setNote(failure(error)); } finally { setBusy(false); onChanged(); }
   };
   return asking ? (
-    <p className="assistant-message__line" role="group" aria-label="Delete this line?">
-      <span>Delete this line for everyone?</span><span aria-hidden="true"> · </span>
-      <Button variant="link" busy={busy} onClick={() => void remove()}>Delete</Button><span aria-hidden="true"> · </span>
-      <Button variant="link" disabled={busy} onClick={() => setAsking(false)}>Keep</Button>
+    <p className="assistant-message__line" role="group" aria-label={t('taskpanel.act.deleteAsk')}>
+      <span>{t('taskpanel.act.deleteAskLine')}</span><span aria-hidden="true"> · </span>
+      <Button variant="link" busy={busy} onClick={() => void remove()}>{t('taskpanel.act.delete')}</Button><span aria-hidden="true"> · </span>
+      <Button variant="link" disabled={busy} onClick={() => setAsking(false)}>{t('taskpanel.act.keep')}</Button>
       {note ? <><span aria-hidden="true"> · </span><span role="status">{note}</span></> : null}
     </p>
   ) : (
     <p className="assistant-message__line">
-      <Button variant="link" aria-label="Delete this line" onClick={() => { setNote(''); setAsking(true); }}>Delete</Button>
+      <Button variant="link" aria-label={t('taskpanel.act.deleteLine')} onClick={() => { setNote(''); setAsking(true); }}>{t('taskpanel.act.delete')}</Button>
       {note ? <><span aria-hidden="true"> · </span><span role="status">{note}</span></> : null}
     </p>
   );
@@ -291,6 +294,7 @@ function PostedLine({ change, onChanged }: { change: AssistantChange; onChanged:
 export function ActivityTimeline({ state, composer, item, project, me, writable, composerId }: {
   state: TaskActivityState; composer: TaskComposerDraft; item: Pick<WorkItem, 'id' | 'version' | 'number' | 'title'>; project: Project; me: { id: string; name: string }; writable: boolean; composerId: string;
 }) {
+  const t = useT('taskpanel');
   const owners = useAgentOwners(project);
   const agentNameOf = (who: NamedPrincipal) => { const owner = who.kind === 'agent' ? agentAuthorOwner(who, owners) : undefined; return owner ? agentNamed(who.name, owner) : who.name; };
   const hueOf = useAgentHue();
@@ -390,19 +394,19 @@ export function ActivityTimeline({ state, composer, item, project, me, writable,
     <section className="details__sec wd-activity" aria-labelledby={headingId} ref={section}>
       <div className="wd-sechead">
         <h4 id={headingId} className="ui-vh">Discussion</h4>
-        {thread ? <RefLink className="wd-inline wd-activity__open" to={thread} state={{ keepPanel: true }}>Open in Conversation</RefLink> : null}
+        {thread ? <RefLink className="wd-inline wd-activity__open" to={thread} state={{ keepPanel: true }}>{t('taskpanel.act.open')}</RefLink> : null}
       </div>
-      {state.failed === 'all' ? <p className="wd-error" role="alert">The discussion could not be loaded. <button type="button" className="wd-inline" onClick={state.retry}>Retry</button></p>
-        : state.loading ? <p className="wd-muted" aria-busy="true">Loading…</p> : null}
+      {state.failed === 'all' ? <p className="wd-error" role="alert">{t('taskpanel.act.loadFailed')} <button type="button" className="wd-inline" onClick={state.retry}>{t('taskpanel.act.retry')}</button></p>
+        : state.loading ? <p className="wd-muted" aria-busy="true">{t('taskpanel.act.loading')}</p> : null}
       <TaskAgentState item={item} projectId={project.id} conversationId={discussion?.conversationId ?? null} revision={state.lines.length} onChanged={state.reload} elsewhere={inThread} onDone={setAgentDone} />
       {/* What a local client changed on this task, with its change line and Undo, as the assistant's changes have (#868, LC-2). */}
       <ClientChanges key={item.id} projectId={project.id} kind="work" id={item.id} refreshKey={state.lines.length} onChanges={setClientChanges} />
       {/* The person's own agent at work and what it answered them: theirs alone (#842). */}
       <PrivateAiLines own assistant={state.assistant} meId={me.id} meName={me.name} others={othersOf} composerId={composerId}
         lookups={{ projectId: project.id, messages: [], work: new Map(), author: () => '', people }} />
-      {state.failed === 'changes' ? <p className="wd-error" role="alert">Some of the history could not be loaded. <button type="button" className="wd-inline" onClick={state.retry}>Retry</button></p> : null}
+      {state.failed === 'changes' ? <p className="wd-error" role="alert">{t('taskpanel.act.someFailed')} <button type="button" className="wd-inline" onClick={state.retry}>{t('taskpanel.act.retry')}</button></p> : null}
       <ShowEarlier shown={state.hasEarlier} busy={state.busyEarlier} load={state.loadEarlier} list={timeline} />
-      <ol className="wd-act" aria-label="Task activity" ref={timeline}>
+      <ol className="wd-act" aria-label={t('taskpanel.act.label')} ref={timeline}>
         {/* A call started from this task is one line of its discussion, in time order like the rest (F-041 point 6). */}
         {byTime((state.loading ? [] : state.lines.filter((line) => !(line.kind === 'change' && line.entry.actor.kind === 'agent'
           && clientChanges.some((change) => change.via !== null && Math.abs(Date.parse(change.createdAt) - Date.parse(line.at)) < 15_000)))).map((line) => ({ at: line.at, node: (() => {
@@ -422,9 +426,9 @@ export function ActivityTimeline({ state, composer, item, project, me, writable,
                   <p className="wd-act__who">
                     {shown ? <><AgentIdentity name={shownLabel(shown, name).label} icon={false} hue={shown.colour} /><span className="ui-vh">, shown by {name}</span></>
                       : agent ? <AgentIdentity name={name} owner={message.author.kind === 'agent' ? agentAuthorOwner(message.author, owners) : undefined} icon={false} hue={faceHue} tag /> : <b>{youLabel(name, mine)}</b>}
-                    {message.via && !shown ? <span className="project-convo__via">via {message.via}</span> : null}
+                    {message.via && !shown ? <span className="project-convo__via">{t('taskpanel.act.via', { name: message.via })}</span> : null}
                     <time dateTime={message.createdAt} title={when(message.createdAt)}>{stamp(message.createdAt)}</time>
-                    {message.editedAt ? <span className="message-edited" title={`Edited ${when(message.editedAt)}`}> · edited</span> : null}
+                    {message.editedAt ? <span className="message-edited" title={t('taskpanel.act.editedAt', { when: when(message.editedAt) })}> · {t('taskpanel.act.edited')}</span> : null}
                   </p>
                   <div className={`wd-act__bubble${hasPhotos(message.files) ? ' has-photos' : ''}`}>
                     <MessageContent files={message.files} context={{ author: name, at: message.createdAt, caption: message.body, place: project.name,
@@ -441,7 +445,7 @@ export function ActivityTimeline({ state, composer, item, project, me, writable,
           }
           const actor = line.kind === 'change' ? line.entry.actor : line.actor;
           const mine = actor.id === me.id && actor.kind === 'human';
-          const text = line.kind === 'change' ? changeText(line.entry, me.id, agentNameOf) : line.kind === 'reverted' ? 'undid its creation' : line.source ? FROM[line.source] : 'created the task';
+          const text = line.kind === 'change' ? changeText(t, line.entry, me.id, agentNameOf) : line.kind === 'reverted' ? t('taskpanel.act.reverted') : line.source ? t(FROM[line.source]) : t('taskpanel.act.created');
           return (
             <li key={line.key} className="wd-act__item" data-line={line.key} data-activity={line.kind === 'change' ? line.entry.kind : line.kind}>
               <Face actor={actor} mine={mine} hue={hueOf(actor.kind === 'agent' ? actor : null)} />
@@ -449,18 +453,18 @@ export function ActivityTimeline({ state, composer, item, project, me, writable,
                 {actor.kind === 'agent' ? <AgentIdentity name={actor.name} owner={agentAuthorOwner(actor, owners)} icon={false} hue={hueOf(actor)} /> : <b>{youLabel(actor.name, mine)}</b>}
                 {' '}{text}
                 <time dateTime={line.at} title={when(line.at)}> · {stamp(line.at)}</time>
-                {line.key === doneLine && agentDone?.undo ? <>{' '}<Button variant="quiet" size="sm" className="wd-act__undo" busy={agentDone.busy} onClick={agentDone.undo}>Undo</Button></> : null}
+                {line.key === doneLine && agentDone?.undo ? <>{' '}<Button variant="quiet" size="sm" className="wd-act__undo" busy={agentDone.busy} onClick={agentDone.undo}>{t('taskpanel.action.undo')}</Button></> : null}
               </p>
             </li>
           );
         })() })), state.loading ? [] : calls.map((call) => ({ at: call.startedAt,
           node: <TaskCallLine key={call.id} line={call} nameOf={callName} mine={call.startedBy === me.id} /> })))}
       </ol>
-      {composer.pending.length ? <ol className="wd-pending" aria-label={writable ? 'Messages you are sending' : 'Pending messages kept'}>{composer.pending.map((pending) => (
+      {composer.pending.length ? <ol className="wd-pending" aria-label={writable ? t('taskpanel.act.sendingLabel') : t('taskpanel.act.keptLabel')}>{composer.pending.map((pending) => (
         <li key={pending.id} id={`pending-${pending.id}`} data-client-message-id={pending.id} data-send-state={pending.state} className={`wd-pending__item is-pending${pending.state === 'failed' ? ' is-failed-send' : ''}`}>
           <PendingFiles body={pending.body ? <div className="wd-pending__body"><MessageText body={pending.body} linked={false} /></div> : null} files={pending.files} send={{ state: pending.state, ...(writable ? { onRetry: () => composer.retry(pending.id) } : {}) }} />
           {writable ? <OutboxStatus item={pending} onRetry={() => composer.retry(pending.id)} onRemove={() => composer.remove(pending.id)} />
-            : <p className="wd-muted" role="status">{pending.state === 'failed' ? 'Unsent message kept.' : 'Send not confirmed. Your message is kept.'} You cannot send to this task.</p>}
+            : <p className="wd-muted" role="status">{t('taskpanel.act.kept', { state: pending.state === 'failed' ? 'failed' : 'other' })}</p>}
         </li>
       ))}</ol> : null}
       {/* The "↓ N new" line while the reader is above the end (S23): on its own band between the scroll and the field, in its own room, so it lies on
@@ -481,6 +485,7 @@ function lineIsMine(line: Line, meId: string) {
 export function TaskComposer({ state, composer, meId, writable, readOnly, id }: {
   state: TaskActivityState; composer: TaskComposerDraft; meId: string; writable: boolean; readOnly: boolean; id: string;
 }) {
+  const t = useT('taskpanel');
   const touch = useMediaQuery(MEDIA.touch);
   const { openConnectAi } = useShellActions();
   const captureScope = useComposerScope(composer.key);
@@ -508,8 +513,8 @@ export function TaskComposer({ state, composer, meId, writable, readOnly, id }: 
   async function askAgent(words?: string) {
     const prompt = words ?? composer.draft.body.replace(/^\/ai\s*/, '').trim();
     const ready = askState(state.assistant.status);
-    if (!conversationId) { setAskFailure('Start the discussion with a first message, then ask your agent with /ai.'); return; }
-    if (!prompt) { setAskFailure('Say what to ask after /ai, for example /ai what is left on this task?'); return; }
+    if (!conversationId) { setAskFailure(t('taskpanel.act.askNoThread')); return; }
+    if (!prompt) { setAskFailure(t('taskpanel.act.askNoPrompt')); return; }
     if (ready.kind !== 'ready') { setAskFailure(ready.note); if (ready.action === 'connect') openConnectAi(); return; }
     const active = captureScope();
     setAskFailure('');
@@ -537,19 +542,19 @@ export function TaskComposer({ state, composer, meId, writable, readOnly, id }: 
     // An undone task says so once, above (audit 3274a05: "Creation undone" three times); here only an unsent draft is mentioned, and only
     // when there is one (personas-28).
     const drafted = !!composer.draft.body.trim() || composer.draft.files.length > 0;
-    if (readOnly) return <>{drafted ? <p className="wd-muted wd-foot__note">Your unsent draft is kept on this device.</p> : null}{typingNotice}</>;
-    return <><p className="wd-muted wd-foot__note">You can read this task but not write to it.</p>{typingNotice}</>;
+    if (readOnly) return <>{drafted ? <p className="wd-muted wd-foot__note">{t('taskpanel.act.draftKept')}</p> : null}{typingNotice}</>;
+    return <><p className="wd-muted wd-foot__note">{t('taskpanel.act.readOnly')}</p>{typingNotice}</>;
   }
   return (
     <form className="wd-composer" onSubmit={(event) => void send(event)}>
       <ConnectionLine />
       <ComposerFiles state={composer} attach="none" />
-      <ComposerBox id={id} label="Write to this task" value={composer.draft.body} maxLength={20000}
-        placeholder={['Write about this task…', 'Write']} onChange={(value, position) => { menu.change(position); setAskFailure(''); composer.setBody(value); typing.input(Boolean(value.trim()) && !/^\/ai(\s|$)/.test(value)); }} onSelect={menu.setCaret} onBlur={typing.stop} onKeyDown={onKeyDown}
+      <ComposerBox id={id} label={t('taskpanel.act.writeLabel')} value={composer.draft.body} maxLength={20000}
+        placeholder={[t('taskpanel.act.placeholder'), t('taskpanel.act.placeholderShort')]} onChange={(value, position) => { menu.change(position); setAskFailure(''); composer.setBody(value); typing.input(Boolean(value.trim()) && !/^\/ai(\s|$)/.test(value)); }} onSelect={menu.setCaret} onBlur={typing.stop} onKeyDown={onKeyDown}
         fieldProps={{ 'aria-controls': menu.open ? `${id}-menu` : undefined, 'aria-activedescendant': menu.open ? `${id}-menu-${menu.options[menu.active]!.id}` : undefined }}
-        attach={composer} sendLabel="Send to task" sendDisabled={!composer.canSend || !discussion} onSend={() => void send()}
+        attach={composer} sendLabel={t('taskpanel.act.sendLabel')} sendDisabled={!composer.canSend || !discussion} onSend={() => void send()}
         menu={<ComposerMenu open={menu.open} id={`${id}-menu`} options={menu.options} active={menu.active} trigger="/" onPick={menu.pick} onHover={menu.setIndex} />} />
-      {asking ? <div className="wd-foot__line"><ComposerAudience>Only you see the answer, until you choose Show everyone</ComposerAudience></div> : typingNotice}
+      {asking ? <div className="wd-foot__line"><ComposerAudience>{t('taskpanel.act.audience')}</ComposerAudience></div> : typingNotice}
       {askFailure ? <p className="wd-error" role="alert">{askFailure}</p> : null}
       <SendAnnouncer pending={composer.pending} />
     </form>

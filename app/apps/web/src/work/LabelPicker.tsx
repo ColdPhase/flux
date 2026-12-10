@@ -8,15 +8,16 @@ import { useBackLayer } from '../ui/backLayer';
 import { createSpaceLabel, listSpaceLabels } from './api';
 import { ColourDot, colourWord } from './taskMarks';
 import './taskFields.css';
+import { useT, type T } from '../i18n';
 
 /** The picker's height before it scrolls: 20 lines of the root size, as the property menus do, so it grows with the system's text size. */
 const pickerCap = () => 20 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
-const say = (cause: unknown) => cause instanceof ApiError && cause.code === 'LABEL_NAME_TAKEN' ? 'The space has a label with that name already.'
-  : cause instanceof ApiError && cause.code === 'LABEL_GUEST_FORBIDDEN' ? 'A guest of the company uses the labels there are; they cannot add one.'
-  : cause instanceof ApiError && cause.code === 'LABEL_LIMIT' ? 'The space has as many labels as it can have.'
-  : cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not change it.'
-  : 'The label was not made. Try again.';
+const say = (t: T, cause: unknown) => cause instanceof ApiError && cause.code === 'LABEL_NAME_TAKEN' ? t('taskpanel.labels.taken')
+  : cause instanceof ApiError && cause.code === 'LABEL_GUEST_FORBIDDEN' ? t('taskpanel.labels.guest')
+  : cause instanceof ApiError && cause.code === 'LABEL_LIMIT' ? t('taskpanel.labels.limit')
+  : cause instanceof ApiError && cause.status === 403 ? t('taskpanel.labels.readOnly')
+  : t('taskpanel.labels.notMade');
 
 interface BodyProps {
   all: SpaceLabel[] | null;
@@ -44,6 +45,7 @@ interface BodyProps {
 
 /** The picker's content, the same in the computer's popover and the phone's sheet: search, the space's labels with a box each, and "+ Create label". */
 function PickerBody({ all, failed, chosen, canCreate, query, setQuery, colour, setColour, active, setActive, toggle, create, creating, error, made, inputRef, listId, autoFocus, rows, showCreate, onEscape }: BodyProps) {
+  const t = useT('taskpanel');
   const full = chosen.length >= LABEL_LIMITS.perTask;
   const options = rows.length + (showCreate ? 1 : 0);
   const optionId = (index: number) => `${listId}-${index}`;
@@ -59,13 +61,13 @@ function PickerBody({ all, failed, chosen, canCreate, query, setQuery, colour, s
   };
   return (
     <>
-      <input ref={inputRef} type="search" className="lblp__search" role="combobox" aria-expanded="true" aria-controls={listId} aria-label="Search or add a label" aria-activedescendant={options ? optionId(Math.min(active, options - 1)) : undefined}
-        placeholder="Search labels" value={query} maxLength={LABEL_LIMITS.name} autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus={autoFocus} enterKeyHint="done"
+      <input ref={inputRef} type="search" className="lblp__search" role="combobox" aria-expanded="true" aria-controls={listId} aria-label={t('taskpanel.labels.searchLabel')} aria-activedescendant={options ? optionId(Math.min(active, options - 1)) : undefined}
+        placeholder={t('taskpanel.labels.search')} value={query} maxLength={LABEL_LIMITS.name} autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus={autoFocus} enterKeyHint="done"
         onChange={(event) => { setQuery(event.target.value); setActive(0); }} onKeyDown={key} />
-      <div className="lblp__list" id={listId} role="listbox" aria-label="Labels" aria-multiselectable="true">
-        {all === null && !failed ? <p className="lblp__note" role="status">Loading labels…</p> : null}
-        {failed ? <p className="lblp__note" role="alert">The labels could not be loaded. Close this and try again.</p> : null}
-        {all && !rows.length && !showCreate ? <p className="lblp__note">{query.trim() ? (canCreate ? '' : `No label called “${query.trim()}”.`) : canCreate ? 'This space has no labels yet. Type a name to make one.' : 'This space has no labels yet.'}</p> : null}
+      <div className="lblp__list" id={listId} role="listbox" aria-label={t('taskpanel.labels.list')} aria-multiselectable="true">
+        {all === null && !failed ? <p className="lblp__note" role="status">{t('taskpanel.labels.loading')}</p> : null}
+        {failed ? <p className="lblp__note" role="alert">{t('taskpanel.labels.loadFailed')}</p> : null}
+        {all && !rows.length && !showCreate ? <p className="lblp__note">{query.trim() ? (canCreate ? '' : t('taskpanel.labels.none', { name: query.trim() })) : canCreate ? t('taskpanel.labels.noneYetCreate') : t('taskpanel.labels.noneYet')}</p> : null}
         {rows.map((label, index) => {
           const on = chosen.some((one) => one.id === label.id);
           return (
@@ -74,7 +76,7 @@ function PickerBody({ all, failed, chosen, canCreate, query, setQuery, colour, s
               <span className="lblp__box" aria-hidden="true">{on ? <Icon name="check" size={12} /> : null}</span>
               <ColourDot colour={label.colour} />
               <span className="lblp__name">{label.name}</span>
-              <span className="lblp__n" aria-label={`${label.tasks} ${label.tasks === 1 ? 'task' : 'tasks'}`}>{label.tasks}</span>
+              <span className="lblp__n" aria-label={t('taskpanel.labels.tasks', { count: label.tasks })}>{label.tasks}</span>
             </div>
           );
         })}
@@ -83,9 +85,9 @@ function PickerBody({ all, failed, chosen, canCreate, query, setQuery, colour, s
             {rows.length ? <div className="lblp__rule" role="presentation" /> : null}
             <div id={optionId(rows.length)} role="option" aria-selected={false} aria-disabled={creating || full ? true : undefined} data-active={active === rows.length ? '' : undefined}
               className="lblp__row lblp__row--create" onMouseMove={() => { if (active !== rows.length) setActive(rows.length); }} onMouseDown={(event) => event.preventDefault()} onClick={create}>
-              <span className="lblp__name">+ Create label “{query.trim()}”</span>
+              <span className="lblp__name">{t('taskpanel.labels.create', { name: query.trim() })}</span>
             </div>
-            <div className="lblp__colours" role="radiogroup" aria-label="Colour">
+            <div className="lblp__colours" role="radiogroup" aria-label={t('taskpanel.labels.colour')}>
               {LABEL_COLOURS.map((one) => (
                 <button key={one} type="button" role="radio" aria-checked={one === colour} aria-label={colourWord(one)} title={colourWord(one)} className={`lblp__sw lbl--${one}`}
                   onMouseDown={(event) => event.preventDefault()} onClick={() => setColour(one)} />
@@ -94,10 +96,10 @@ function PickerBody({ all, failed, chosen, canCreate, query, setQuery, colour, s
           </>
         ) : null}
       </div>
-      {full ? <p className="lblp__note">A task has at most {LABEL_LIMITS.perTask} labels.</p> : null}
+      {full ? <p className="lblp__note">{t('taskpanel.labels.atMost', { count: LABEL_LIMITS.perTask })}</p> : null}
       {error ? <p className="lblp__note lblp__note--error" role="alert">{error}</p> : null}
       <span className="ui-vh" role="status">{made}</span>
-      <p className="lblp__foot">{canCreate ? 'Labels belong to the space. Anyone in it can add one; rename or delete in Space settings.' : 'Labels belong to the space. A guest uses the ones there are.'}</p>
+      <p className="lblp__foot">{canCreate ? t('taskpanel.labels.footCreate') : t('taskpanel.labels.footGuest')}</p>
     </>
   );
 }
@@ -122,6 +124,7 @@ export function LabelPicker({ projectId, selected, onChange, canCreate, label, c
   children: ReactNode;
   disabled?: boolean;
 }) {
+  const t = useT('taskpanel');
   const sheet = useMediaQuery(MEDIA.phone);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState<SpaceLabel[] | null>(null);
@@ -176,7 +179,7 @@ export function LabelPicker({ projectId, selected, onChange, canCreate, label, c
     if (!on && chosen.length >= LABEL_LIMITS.perTask) return;
     const next = on ? chosen.filter((other) => other.id !== one.id) : [...chosen, { id: one.id, name: one.name, colour: one.colour }];
     setChosen(next);
-    setMade(`${on ? 'Took off' : 'Added'} the label ${one.name}`);
+    setMade(on ? t('taskpanel.labels.tookOff', { name: one.name }) : t('taskpanel.labels.added', { name: one.name }));
     onChange(next);
   }
   async function create() {
@@ -188,10 +191,10 @@ export function LabelPicker({ projectId, selected, onChange, canCreate, label, c
       setAll((now) => [...(now ?? []), stored]);
       const next = [...chosen, { id: stored.id, name: stored.name, colour: stored.colour }];
       setChosen(next); setQuery(''); setActive(0);
-      setMade(`Made the label ${stored.name} and added it`);
+      setMade(t('taskpanel.labels.made', { name: stored.name }));
       onChange(next);
       input.current?.focus({ preventScroll: true });
-    } catch (cause) { setError(say(cause)); }
+    } catch (cause) { setError(say(t, cause)); }
     finally { inFlight.current = false; setCreating(false); }
   }
 
@@ -206,12 +209,12 @@ export function LabelPicker({ projectId, selected, onChange, canCreate, label, c
         <Overlay open={open} onClose={() => setOpen(false)} placement="bottom" label={label} className="ui-select-sheet">
           <div className="ui-select-sheet__body lblp lblp--sheet">
             <span className="ui-select-sheet__grab" aria-hidden="true" />
-            <h2 className="ui-select-sheet__title" aria-hidden="true">Labels</h2>
+            <h2 className="ui-select-sheet__title" aria-hidden="true">{t('taskpanel.labels.list')}</h2>
             {body}
           </div>
         </Overlay>
       ) : pop.mounted ? createPortal(
-        <div {...pop.props} {...containPointer} ref={layer} style={style} data-side={place?.side} className="lblp" role="dialog" aria-label="Labels"
+        <div {...pop.props} {...containPointer} ref={layer} style={style} data-side={place?.side} className="lblp" role="dialog" aria-label={t('taskpanel.labels.list')}
           onKeyDown={(event) => {
             if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); close(); }
             // The layer is at the end of the page: Tab goes on from the trigger, as if the picker were not there.

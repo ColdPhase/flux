@@ -58,13 +58,15 @@ class TaskPanelLanguage(unittest.TestCase):
         page.goto(f"/projects/{project}/tasks?open=work:{task['id']}")
         panel = page.locator("#details")
         expect(panel.locator(".wd")).to_be_visible()
-        for word in ("Właściciele", "Termin", "Priorytet", "Pilny", "Odblokuj"):
+        for word in ("Właściciele", "Bez właściciela", "Termin", "Priorytet", "Pilny", "Odblokuj", "Przypomnij mi", "Nie ustawiono", "utworzył(a) zadanie"):
             expect(panel).to_contain_text(re.compile(re.escape(word)))
         shot(page, "l2a-panel-pl-390")
 
         panel.get_by_role("button", name="Odblokuj").click()
         expect(panel.locator('[data-field="status"] .wd-state')).to_be_focused()
         expect(panel.locator('[data-field="status"] .wd-state')).to_contain_text("W toku")
+        # The activity line about what was just done is third person with the founder's "(a)" (2026-12-10).
+        expect(panel.locator(".wd-act__line").last).to_contain_text("oznaczył(a) jako w toku")
 
 
 if __name__ == "__main__":
