@@ -12,6 +12,7 @@ What is checked:
 * Join publishes the very tracks the preview showed: no second ``getUserMedia``;
 * the start state is as last time, only where the browser already allows it;
 * a background is made on the device: the files come from Flux, never from a third-party host, and only once a background is chosen;
+* a background that stops making frames after the first one takes the failed start's path: the plain camera, the one sentence (C-92, #1751);
 * the controls and text lines of the preview stay within the design's counts, on a computer and on a phone.
 
 WebKit and physical devices are not covered here; the independent reviewer runs WebKit on the final head.
@@ -63,6 +64,28 @@ PUBLISH_PROBE = """
   PC.prototype.addTrack = function (track, ...streams) { sample(track, 'addTrack'); return addTrack.call(this, track, ...streams); };
   const replace = RTCRtpSender.prototype.replaceTrack;
   RTCRtpSender.prototype.replaceTrack = function (track) { sample(track, 'replaceTrack'); return replace.call(this, track); };
+})();
+"""
+
+# A test hook from the browser's side, with no code of the app (the way `window.__denyCamera` works): the processed track's sink, which the page
+# transfers to the background's worker, forwards frames to the real track until `window.__blurStall` is set; then a write never finishes, as when the
+# GPU is lost and the worker is stuck. `window.__blurWritten` counts the frames that reached the processed track.
+STALL_PROBE = """
+(() => {
+  const Real = window.MediaStreamTrackGenerator;
+  if (!Real) return;
+  window.__blurWritten = 0;
+  window.MediaStreamTrackGenerator = function (init) {
+    const generator = new Real(init);
+    const real = generator.writable.getWriter();
+    const sink = new WritableStream({
+      write: (frame) => { if (window.__blurStall) return new Promise(() => {}); window.__blurWritten += 1; return real.write(frame); },
+      close: () => real.close().catch(() => {}),
+      abort: (reason) => real.abort(reason).catch(() => {}),
+    });
+    Object.defineProperty(generator, 'writable', { value: sink });
+    return generator;
+  };
 })();
 """
 
@@ -589,6 +612,46 @@ class CallPreviewJourneys(LiveBase):
         expect(details.locator(".lv-diag__row").first).to_be_visible()
         nia.keyboard.press("Escape")
         self.bar(nia).get_by_role("button", name="Leave", exact=True).click()
+
+
+    def test_16_a_background_that_stops_making_frames_says_so_and_the_plain_camera_goes_on(self) -> None:
+        """C-92: after the first frame the background is watched. When the worker stops making frames (a lost GPU: STALL_PROBE) while the camera
+        goes on, the call takes the one path of a failed start: the plain camera is handed to WebRTC again, and the Camera choice says the one sentence."""
+        self.seed()
+        pid = self.space("Background stalls", "nia")
+        nia = self.page("nia")
+        nia.context.add_init_script(PUBLISH_PROBE)
+        nia.context.add_init_script(STALL_PROBE)
+        pane = self.open_preview(nia, pid)
+        pane.get_by_role("button", name=re.compile("^Camera off")).click()
+        expect(pane.get_by_role("button", name=re.compile("^Camera on"))).to_be_visible()
+        choose(pane.get_by_role("combobox", name="Background"), label="Blur")
+        expect(pane.get_by_text("Getting the background ready…")).to_have_count(0, timeout=60000)
+        confirm_preview(nia)
+        bar = self.bar(nia)
+        expect(bar.get_by_role("button", name=re.compile("^Camera on"))).to_have_attribute("aria-pressed", "true", timeout=30000)
+        self.published_frames(nia)
+        nia.wait_for_function("() => window.__blurWritten > 20", timeout=30000)
+        self.assertEqual(nia.evaluate("window.__published.filter((entry) => entry.via === 'replaceTrack').length"), 0, "the camera as it is was never handed over")
+        # The worker stops making frames: the processed picture freezes for others (the hook works), and the camera has not stopped.
+        nia.evaluate("window.__blurStall = true")
+        nia.wait_for_timeout(1500)
+        frozen = nia.evaluate("window.__blurWritten")
+        nia.wait_for_timeout(1000)
+        self.assertEqual(nia.evaluate("window.__blurWritten"), frozen, "no processed frame reaches the call while the worker is stuck")
+        # The watchdog takes the failed start's path: the plain camera is handed to WebRTC again, and it moves.
+        nia.wait_for_function("() => window.__published.some((entry) => entry.via === 'replaceTrack' && entry.frames.length >= 5)", timeout=30000)
+        plain = nia.evaluate("() => window.__published.filter((entry) => entry.via === 'replaceTrack').at(-1).frames")
+        for frame in plain:
+            self.assertGreater(frame["g"], frame["r"] + 60, f"the camera as it is, not the background: {plain}")
+        self.assertEqual(nia.evaluate("window.__blurWritten"), frozen, "nothing was retried: no processor started again")
+        bar.get_by_role("button", name="Camera settings").click()
+        panel = nia.get_by_role("dialog", name="Camera settings")
+        expect(panel.get_by_text("This browser can’t change the background.")).to_be_visible()
+        expect(panel.get_by_role("radio", name="Blur")).to_have_count(0)
+        nia.keyboard.press("Escape")
+        expect(bar.get_by_role("button", name=re.compile("^Camera on"))).to_have_attribute("aria-pressed", "true")
+        bar.get_by_role("button", name="Leave", exact=True).click()
 
 
 if __name__ == "__main__":
