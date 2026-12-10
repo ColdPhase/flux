@@ -77,7 +77,13 @@ export function createHandwriting({ db, compute, connections, read, log }: Handw
       const segments: TextSegment[] = [];
       let stopped: Awaited<ReturnType<typeof transcribeWithKey>> | null = null;
       let charged = 0;
-      for (const picture of pictures) {
+      let interrupted = false;
+      for (const [index, picture] of pictures.entries()) {
+        // A scan's later pages go out only while the owner's choice still stands: turned off, another key chosen, or its owner no longer one, nothing more is sent.
+        if (index > 0) {
+          const now = await rows.reader();
+          if (!now || 'ownerGone' in now || now.connectionId !== reader.connectionId) { interrupted = true; break; }
+        }
         const outcome = await transcribeWithKey(compute, meter, connection, picture);
         if (!outcome.ok) { stopped = outcome; break; }
         charged += outcome.chargedMicros;
@@ -92,6 +98,8 @@ export function createHandwriting({ db, compute, connections, read, log }: Handw
         log('A picture could not be read by the owner\'s key', { file: candidate.fileId, reason: stopped.reason });
         return false;
       }
+      // Stopped by the owner's choice with nothing read yet: the file is not marked, and waits for the next choice.
+      if (interrupted && !segments.length) return false;
       const split = segments.length ? splitIntoParts(segments, { partChars: FILE_TEXT_LIMITS.partChars, maxChars: FILE_TEXT_LIMITS.chars }) : null;
       const stored = await rows.store(candidate, split?.parts.length ? { text: split.parts, model: modelNameOf(connection) } : null);
       if (stored) await rows.setProblem(null);

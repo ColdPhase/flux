@@ -42,7 +42,7 @@ interface Seen { width: number; mimeType: string; model: string; system: string;
 function fakeProvider() {
   const seen: Seen[] = [];
   const answers = new Map<number, string>();
-  const state = { failing: null as null | 'key' | 'down', usage: { inputTokens: 1_500, outputTokens: 120 } };
+  const state = { failing: null as null | 'key' | 'down', usage: { inputTokens: 1_500, outputTokens: 120 }, afterRequest: null as null | (() => Promise<void>) };
   const compute: PersonalCompute = {
     enabled: true,
     async dispatch(request: PersonalComputeRequest): Promise<PersonalComputeResult> {
@@ -50,6 +50,7 @@ function fakeProvider() {
       seen.push({ width: picture ? widthOf(Buffer.from(picture.data, 'base64')) : -1, mimeType: picture?.mimeType ?? '', model: request.model, system: request.system ?? '',
         input: typeof request.input === 'string' ? request.input : JSON.stringify(request.input), keyRef: request.connection.keyRef, tools: !!request.tools?.length,
         images: request.images?.length ?? 0 });
+      if (state.afterRequest) { const hook = state.afterRequest; state.afterRequest = null; await hook(); }
       if (state.failing === 'key') return { kind: 'failed', reason: 'provider_error', billed: 'none', keyRefused: true };
       if (state.failing === 'down') return { kind: 'failed', reason: 'overloaded', billed: 'none' };
       const width = seen[seen.length - 1]!.width;
@@ -358,6 +359,19 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     await wake();
     await sleep(800);
     assert.equal(provider.seen.length, asked, 'a picture read once, with or without words, is not asked again');
+  });
+
+  test('a scan’s later pages go out only while the owner’s choice stands: turned off after its first page, nothing more is sent', async () => {
+    for (let page = 1; page <= 3; page++) provider.answers.set(600 + page, `Interrupted page ${page} ${word('midscan')}`);
+    provider.state.afterRequest = async () => { await pool.query('UPDATE company_handwriting SET connection_id = NULL'); };
+    const sent = await send(owner, openId, [{ name: 'interrupted-scan.pdf', bytes: pdfOfPictures([1, 2, 3].map((n) => ({ kind: 'grey' as const, width: 600 + n, height: 100 }))) }]);
+    await ocrRead(sent.fileIds);
+    await wake();
+    await until('the first page to be sent', async () => provider.seen.some((item) => item.width === 601));
+    await sleep(1_000);
+    assert.deepEqual([...provider.widths()].filter((width) => width > 600 && width < 610), [601], 'the pages after the owner turned it off were not sent');
+    assert.deepEqual((await textRows(sent.fileIds[0]!)).map((row) => row.page), [1], 'what was read before is the file’s text');
+    expectStatus(await choose(owner, anthropicKey.id), 200);
   });
 
   test('the key’s daily budget bounds the cost: a request that does not fit is never sent, Settings says why, and choosing the key again tries again', async () => {
