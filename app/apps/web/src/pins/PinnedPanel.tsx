@@ -1,9 +1,9 @@
 import { useNavigate } from 'react-router';
 import type { PinnedMessage, PinPlace } from '@flux/contracts';
+import { useT } from '../i18n';
 import { useShellData } from '../app/data';
 import { useShellActions } from '../app/shellContext';
-import { clock, day } from '../app/timeFormat';
-import { youLabel } from '../docs/format';
+import { clock, day, isToday } from '../app/timeFormat';
 import { Button, Icon, useMediaQuery, MEDIA } from '../ui';
 import { AuthorFace } from '../ui/AuthorFace';
 import { plainWords } from '../work/messageWords';
@@ -14,7 +14,7 @@ import './pins.css';
 // newest pin first. A row is the author's face, the words in two lines (a file as its chip) and "Author · when · pinned by X" ("in a thread"
 // for a reply). Choosing a row brings the message into view and marks it, as a link to it does; Unpin shows on hover or focus.
 
-const when = (iso: string) => (day(iso) === 'Today' ? clock(iso) : day(iso));
+const when = (iso: string) => (isToday(iso) ? clock(iso) : day(iso));
 
 /** Where a pinned message is: its link, which opens it in the conversation (or in its thread) marked, as Copy link's address does. */
 function addressOf(place: PinPlace, item: PinnedMessage): string | null {
@@ -37,6 +37,7 @@ function showInChat(item: PinnedMessage) {
 }
 
 export function PinnedPanel() {
+  const t = useT('pins');
   const pins = usePins();
   const { me } = useShellData();
   const shell = useShellActions();
@@ -51,34 +52,35 @@ export function PinnedPanel() {
     if (phone || address) shell.closePanel();
     if (address) void navigate(address); else showInChat(item);
   };
-  const footer = place.type === 'project' ? 'Everyone in this space sees these.' : place.type === 'dm' ? 'Everyone in this conversation sees these.' : 'Only you see these.';
+  const footer = t('pins.footer', { place: place.type });
   return (
     <div className="pins" data-pins-panel="">
-      {items === null ? <p className="pins__empty">Loading…</p> : !items.length ? (
-        <p className="pins__empty">Nothing is pinned here yet. Pin a message from its ⋯ menu.</p>
+      {items === null ? <p className="pins__empty">{t('pins.loading')}</p> : !items.length ? (
+        <p className="pins__empty">{t('pins.empty')}</p>
       ) : (
-        <ul className="pins__list" aria-label="Pinned messages">
+        <ul className="pins__list" aria-label={t('pins.list')}>
           {items.map((item) => {
             const words = plainWords(item.body);
             const mine = item.author.kind === 'human' && item.author.id === me.user.id;
-            const by = pinnerLabel(item, me.user.id);
+            const by = pinnerLabel(t, item, me.user.id);
+            const author = t('pins.author', { name: item.author.name, mine: mine ? 'yes' : 'no' });
             return (
               <li key={`${item.messageId}:${item.part ?? ''}`} className="pins__row" data-pinned-id={item.messageId}>
-                <button type="button" className="pins__open" onClick={() => open(item)} aria-label={`${youLabel(item.author.name, mine)}: ${words || 'a file'}. Show this message`}>
+                <button type="button" className="pins__open" onClick={() => open(item)} aria-label={t('pins.openRow', { author, words: words || t('pins.aFile') })}>
                   <AuthorFace kind={item.author.kind} id={item.author.id} name={item.author.name} mine={mine} hue={item.author.colour} />
                   <span className="pins__text">
                     <span className="pins__words">{words}{item.files?.map((file) => <span key={file.id} className="ref-chip pins__file"><Icon name="clip" size={12} />{file.name}</span>)}</span>
-                    <span className="pins__meta">{youLabel(item.author.name, mine)} · {when(item.createdAt)}{item.threadRootId ? ' · in a thread' : ''} · pinned by {by}</span>
+                    <span className="pins__meta">{t('pins.meta', { author, when: when(item.createdAt), inThread: item.threadRootId ? 'yes' : 'no', by })}</span>
                   </span>
                 </button>
                 {pins.canPin ? <Button variant="quiet" className="pins__unpin" onClick={() => pins.toggle(item.messageId, item.part)}
-                  aria-label={`Unpin ${youLabel(item.author.name, mine)}’s message`}>Unpin</Button> : null}
+                  aria-label={t('pins.unpinLabel', { author })}>{t('pins.unpin')}</Button> : null}
               </li>
             );
           })}
         </ul>
       )}
-      <p className="pins__foot">{footer} The newest pin is first.</p>
+      <p className="pins__foot">{footer}</p>
     </div>
   );
 }

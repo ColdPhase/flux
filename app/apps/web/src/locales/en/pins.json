@@ -1,0 +1,16 @@
+{
+  "pins.aFile": "a file",
+  "pins.author": "{name}{mine, select, yes { (you)} other {}}",
+  "pins.empty": "Nothing is pinned here yet. Pin a message from its ⋯ menu.",
+  "pins.footer": "{place, select, project {Everyone in this space sees these.} dm {Everyone in this conversation sees these.} other {Only you see these.}} The newest pin is first.",
+  "pins.former": "a former member",
+  "pins.line": "Pinned by {by}",
+  "pins.list": "Pinned messages",
+  "pins.loading": "Loading…",
+  "pins.meta": "{author} · {when}{inThread, select, yes { · in a thread} other {}} · pinned by {by}",
+  "pins.openRow": "{author}: {words}. Show this message",
+  "pins.pinFailed": "Could not pin the message",
+  "pins.unpin": "Unpin",
+  "pins.unpinFailed": "Could not unpin the message",
+  "pins.unpinLabel": "Unpin {author}’s message"
+}

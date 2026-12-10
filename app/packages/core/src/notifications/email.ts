@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { NOTIFICATION_EMAIL_SUBJECT, NOTIFICATION_UNSUBSCRIBE_PATH } from '@flux/contracts';
+import { NOTIFICATION_UNSUBSCRIBE_PATH } from '@flux/contracts';
+import { serverText } from '../i18n/index.js';
 import { readsSource } from '../push/notifications.js';
 import type { EmailDeliveryUnitOfWork, EmailJob, NotificationMailer, OutgoingMail } from './ports.js';
 import { NOTIFICATION_EMAIL_QUEUE } from './generate.js';
@@ -18,29 +19,30 @@ export function unsubscribeLinks(origin: string, token: string) {
   return { oneClick: `${origin}${NOTIFICATION_UNSUBSCRIBE_PATH}?${query}`, page: `${origin}/unsubscribe?${query}` };
 }
 
-/** The whole email: a fixed subject and body, an in-app link that rechecks access, and unsubscribe. */
-export function buildNotificationEmail(input: { origin: string; to: string; emailId: string; notificationId: string; token: string; company?: string | null }): OutgoingMail {
+/** The whole email: a fixed subject and body in the recipient's interface language (C-95), an in-app link that rechecks access, and unsubscribe. */
+export function buildNotificationEmail(input: { origin: string; to: string; emailId: string; notificationId: string; token: string; company?: string | null; language?: string | null }): OutgoingMail {
   const { origin, to, emailId, notificationId, token, company } = input;
+  const text = serverText(input.language);
   const links = unsubscribeLinks(origin, token);
   const host = new URL(origin).hostname || 'flux.invalid';
-  const text = [
-    company ? `There is something new for you in Flux at ${company}.` : 'There is something new for you in Flux.',
+  const body = [
+    text('email.notification.intro', { company: company || 'none' }),
     '',
-    'Open it in Flux (you may be asked to sign in):',
+    text('email.notification.open'),
     `${origin}/inbox/${notificationId}`,
     '',
-    'Flux never puts messages or space details in email. Choose what reaches you by email:',
+    text('email.notification.privacy'),
     `${origin}/settings/notifications`,
     '',
     // Each email's link switches off the address it came to (C-49); the person's other addresses keep their own switches.
-    'Stop notification email to this address:',
+    text('email.notification.stop'),
     links.page,
     '',
   ].join('\n');
   return {
     to,
-    subject: NOTIFICATION_EMAIL_SUBJECT,
-    text,
+    subject: text('email.notification.subject'),
+    text: body,
     messageId: `<notification-${emailId}@${host}>`,
     headers: {
       'List-Unsubscribe': `<${links.oneClick}>`,
@@ -75,6 +77,8 @@ export interface EmailDeliveryOptions {
   mailer: NotificationMailer;
   /** The company's name for the email (the guide), or null while it has the name setup gave it. */
   company?: () => Promise<string | null>;
+  /** The recipient's interface language (C-95): the email is written in it. English where absent. */
+  language?: (userId: string) => Promise<string>;
   now?: () => Date;
   /** SMTP attempts per row before a failure is permanent: the queue's retries plus the first try. */
   maxAttempts?: number;
@@ -128,7 +132,7 @@ export async function deliverNotificationEmail(options: EmailDeliveryOptions, jo
 
   const { row, address, token } = claim;
   const company = await options.company?.() ?? null;
-  const mail = buildNotificationEmail({ origin: options.origin, to: address, emailId: row.id, notificationId: row.notification.id, token, company });
+  const mail = buildNotificationEmail({ origin: options.origin, to: address, emailId: row.id, notificationId: row.notification.id, token, company, language: await options.language?.(row.userId) });
   const admission = await options.uow.admitSend(row.notification.id, () => options.mailer.send(mail));
   if (admission.status === 'unknown') {
     // SMTP may already have accepted it. A skipped row would free its mailbox for another copy.

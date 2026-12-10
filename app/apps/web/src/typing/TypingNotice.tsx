@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import type { TypingView } from './client';
 import './typing.css';
 
@@ -6,8 +7,9 @@ import './typing.css';
  * "unavailable" is said only after a real failure or timeout, never because the first frame is still on its way.
  */
 export function TypingNotice({ availability, people }: TypingView) {
+  const t = useT('typing');
   const names = people.map((person) => person.name);
-  const text = availability === 'unavailable' ? 'Typing activity unavailable' : names.length === 1 ? `${names[0]} is typing…`
-    : names.length === 2 ? `${names[0]} and ${names[1]} are typing…` : names.length > 2 ? `${names[0]} and ${names.length - 1} others are typing…` : '';
+  const text = availability === 'unavailable' ? t('typing.unavailable')
+    : names.length ? t('typing.who', { count: names.length, first: names[0]!, second: names[1] ?? '', others: names.length - 1 }) : '';
   return <p className="typing-notice" role="status" aria-live="polite" aria-atomic="true" title={text} data-availability={availability}>{text || '\u00a0'}</p>;
 }

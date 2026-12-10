@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { Link, NavLink, useLocation, useNavigation } from 'react-router';
 import { useProjectNews } from './projectNews';
@@ -43,6 +44,10 @@ export interface SidebarProps {
 }
 
 /** A space's tile, as the final design draws them (F-026 §4): its letter, or the emoji or picture its admins chose (F-040). */
+/** The product's name and its wordmark are the same in every language. */
+const PRODUCT = 'Flux';
+const WORDMARK = 'flux';
+
 function ProjectTile({ name, icon, size = 20 }: { name: string; icon?: SpaceIcon | null; size?: number }) {
   return <span className="side__pj" style={{ width: size, height: size }} aria-hidden="true"><SpaceFace name={name} icon={icon} size={size} /></span>;
 }
@@ -90,6 +95,7 @@ function useCurrentInView(ref: RefObject<HTMLElement | null>, key: string, deps:
  * and threads live in its Conversation view, not in this list. A space never reveals another's contents.
  */
 export function Sidebar({ directMessages, agents = [], user, onClose, titleId, inboxUnread = 0, collapsed = false, onToggleCollapsed }: SidebarProps) {
+  const t = useT('shell');
   const { openSearch, openCreate } = useShellActions();
   // Encrypted spaces that wait to be unlocked (F-030, #655): one row each, in place of their projects.
   const locked = useLockedWorkspaces();
@@ -141,8 +147,8 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
   // The row's own ⋯ keeps the focus, wherever the row went.
   const moveBy = (id: string, step: -1 | 1) => move(() => { moves.moveTo(id, projects.findIndex((project) => project.id === id) + step); }, `[data-space-id="${CSS.escape(id)}"] .side__more`);
   const moveItems = (id: string, at: number): MoreItem[] => [
-    ...(at > moves.fixed ? [{ label: 'Move up', icon: 'chevron-up' as const, run: () => moveBy(id, -1) }] : []),
-    ...(at < projects.length - 1 ? [{ label: 'Move down', icon: 'chevron-down' as const, run: () => moveBy(id, 1) }] : []),
+    ...(at > moves.fixed ? [{ label: t('shell.nav.moveUp'), icon: 'chevron-up' as const, run: () => moveBy(id, -1) }] : []),
+    ...(at < projects.length - 1 ? [{ label: t('shell.nav.moveDown'), icon: 'chevron-down' as const, run: () => moveBy(id, 1) }] : []),
   ];
   const glideTo = useTravelingHighlight(projectList, glide, ['.side__project[data-pending]', '.side__project.is-open']);
   // The collapsed rail (a tablet's sidebar, or `[` on a computer) has the same highlight over its project tiles; only one
@@ -177,7 +183,8 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
   const glideRailTo = useTravelingHighlight(railProjects, railGlide, ['.side__rail-project[data-pending]', '.side__rail-project.is-open']);
   const searchKeys = mac ? 'Meta+K' : 'Control+K';
   // The rail's controls name themselves in the one tooltip, beside the rail (round 14, look-a B1): no native `title` there.
-  const searchTip = mac ? 'Search · ⌘K' : 'Search · Ctrl K';
+  const keysLabel = mac ? '⌘K' : 'Ctrl K'; // i18n-skip: key names
+  const searchTip = t('shell.nav.searchTip', { keys: keysLabel });
   useEffect(() => {
     // "C" opens New from anywhere outside a field or dialog (F-026 §4 keyboard); the drawer has its own.
     if (onClose) return undefined;
@@ -210,23 +217,23 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
     return (
       <div className="side side--rail" onKeyDown={onRowKeys}>
         {/* The toggle is in the top row, where the expanded sidebar's collapse control is (S1, Spokój anchors). */}
-        <IconButton icon="sidebar" label="Expand sidebar" aria-keyshortcuts="[" className="side__toggle" data-tip-side="end" onClick={onToggleCollapsed} />
+        <IconButton icon="sidebar" label={t('shell.nav.expand')} aria-keyshortcuts="[" className="side__toggle" data-tip-side="end" onClick={onToggleCollapsed} />
         {creates ? <NewMenu compact onNew={onNew} /> : null}
         {/* Search stays beside New, outside the band that scrolls: on a short window (200 % zoom) it was half under New, cut by the band's
             edge as the band brought the open space into view (personas-33/34). */}
-        <button type="button" className="side__ib side__rail-search" aria-label="Search" aria-keyshortcuts={searchKeys} data-tip={searchTip} data-tip-side="end" onClick={openSearch}><Icon name="search" size={18} /></button>
+        <button type="button" className="side__ib side__rail-search" aria-label={t('shell.nav.search')} aria-keyshortcuts={searchKeys} data-tip={searchTip} data-tip-side="end" onClick={openSearch}><Icon name="search" size={18} /></button>
         {/* Places and the lists share one middle band: on a short window (a phone on its side) the whole band scrolls, so
             projects keep room; the toggle, New, Search, Stop and the account stay put outside it, and their menus are not clipped (#727). */}
         <div className="side__rail-middle" ref={railMiddle}>
-        <nav className="side__rail-places" aria-label="Places">
-          <Link to="/" className="side__ib" aria-label="Home" data-tip="Home" data-tip-side="end" aria-current={home ? 'page' : undefined}><Icon name="home" size={18} /></Link>
-          <Link to="/inbox" className="side__ib" aria-label={inboxUnread ? `Inbox, ${inboxUnread} new` : 'Inbox'} data-tip="Inbox" data-tip-side="end" aria-current={inbox ? 'page' : undefined}>
+        <nav className="side__rail-places" aria-label={t('shell.nav.places')}>
+          <Link to="/" className="side__ib" aria-label={t('shell.nav.home')} data-tip={t('shell.nav.home')} data-tip-side="end" aria-current={home ? 'page' : undefined}><Icon name="home" size={18} /></Link>
+          <Link to="/inbox" className="side__ib" aria-label={inboxUnread ? t('shell.nav.inboxNew', { count: inboxUnread }) : t('shell.nav.inbox')} data-tip="Inbox" data-tip-side="end" aria-current={inbox ? 'page' : undefined}>
             <Icon name="inbox" size={18} />{inboxUnread ? <span className="side__count side__count--rail" aria-hidden="true">{inboxUnread}</span> : null}
           </Link>
-          <Link to="/tasks" className="side__ib" aria-label="My tasks" data-tip="My tasks" data-tip-side="end" aria-current={myTasks ? 'page' : undefined}><Icon name="tasks" size={18} /></Link>
+          <Link to="/tasks" className="side__ib" aria-label={t('shell.nav.myTasks')} data-tip={t('shell.nav.myTasks')} data-tip-side="end" aria-current={myTasks ? 'page' : undefined}><Icon name="tasks" size={18} /></Link>
         </nav>
         <div className="side__rail-scroll" ref={railScroll}>
-        <nav className="side__rail-projects" aria-label="Spaces" ref={railProjects}>
+        <nav className="side__rail-projects" aria-label={t('shell.nav.spaces')} ref={railProjects}>
           <span className="side__rail-glide" ref={railGlide} aria-hidden="true" />
           {projects.map((project) => (
             <NavLink key={project.id} to={`/projects/${project.id}`} end={false} className={`side__rail-project${project.id === projectId ? ' is-open' : ''}`} aria-label={`${project.name}${encrypted(project) ? ', encrypted' : ''}${muted.has(`project:${project.id}`) ? ', muted' : ''}${calls.has(project.id) ? ', call on' : ''}${needing.has(project.id) && !muted.has(`project:${project.id}`) ? ', needs you' : ''}`} title={`${project.name}${encrypted(project) ? ' · Encrypted' : ''}${muted.has(`project:${project.id}`) ? ' · Muted' : ''}`}
@@ -247,9 +254,9 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
             </Link>
           ))}
         </nav>
-        <nav className="side__rail-dms" aria-label="Private conversations">
+        <nav className="side__rail-dms" aria-label={t('shell.nav.privateConversations')}>
           {directMessages.length || agents.length || starts
-            ? <Link to="/dm" className="side__ib" aria-label="Messages" aria-current={location.pathname === '/dm' ? 'page' : undefined}><Icon name="chat" size={18} /></Link> : null}
+            ? <Link to="/dm" className="side__ib" aria-label={t('shell.nav.messages')} aria-current={location.pathname === '/dm' ? 'page' : undefined}><Icon name="chat" size={18} /></Link> : null}
           {agents.map((agent) => <RailAgent key={agent.id} agent={agent} />)}
           {directMessages.map((dm) => (
             <NavLink key={dm.id} to={`/dm/${dm.id}`} end={false} className="side__rail-dm"
@@ -273,31 +280,31 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
       <div className="side__brand">
         {/* The wordmark names the drawer; Home is the first place below, so the mark is not a second link. */}
         <span className="side__logo">
-          <span className="side__glyph" role="img" aria-label="Flux" id={titleId}><FluxLogo size={24} /></span>
-          <span className="side__word" aria-hidden="true">flux</span>
+          <span className="side__glyph" role="img" aria-label={PRODUCT} id={titleId}><FluxLogo size={24} /></span>
+          <span className="side__word" aria-hidden="true">{WORDMARK}</span>
         </span>
-        {onClose ? <IconButton icon="x" label="Close navigation" onClick={onClose} />
-          : <IconButton icon="sidebar" label="Collapse sidebar" aria-keyshortcuts="[" className="side__toggle" data-tip-side="end" onClick={onToggleCollapsed} />}
+        {onClose ? <IconButton icon="x" label={t('shell.nav.close')} onClick={onClose} />
+          : <IconButton icon="sidebar" label={t('shell.nav.collapse')} aria-keyshortcuts="[" className="side__toggle" data-tip-side="end" onClick={onToggleCollapsed} />}
       </div>
       <div className="side__actions">
         {creates ? <NewMenu onNew={onNew} /> : null}
         {/* Without New (no company: never invited, or removed; a guest in no space) Search is the row's one button and says its name (round 14: a lone square). */}
-        <button type="button" className={`side__search${creates ? '' : ' side__search--wide'}`} aria-label="Search" aria-keyshortcuts={searchKeys} title={mac ? 'Search (⌘K)' : 'Search (Ctrl K)'} onClick={() => { onClose?.(); openSearch(); }}>
-          <Icon name="search" size={16} />{creates ? null : <span aria-hidden="true">Search</span>}
+        <button type="button" className={`side__search${creates ? '' : ' side__search--wide'}`} aria-label={t('shell.nav.search')} aria-keyshortcuts={searchKeys} title={t('shell.nav.searchTitle', { keys: keysLabel })} onClick={() => { onClose?.(); openSearch(); }}>
+          <Icon name="search" size={16} />{creates ? null : <span aria-hidden="true">{t('shell.nav.search')}</span>}
         </button>
       </div>
       <div className="side__scroll" ref={scroller}>
-        <nav className="side__places" aria-label="Places">
+        <nav className="side__places" aria-label={t('shell.nav.places')}>
           {/* Plain links with an explicit current place: NavLink would also mark a parent path current. */}
           <Link to="/" className="side__item" aria-current={home ? 'page' : undefined} onClick={navigate}>
-            <Icon name="home" className="side__ic" /><span className="side__label">Home</span>
+            <Icon name="home" className="side__ic" /><span className="side__label">{t('shell.nav.home')}</span>
           </Link>
           <Link to="/inbox" className="side__item" aria-label={inboxUnread ? `Inbox, ${inboxUnread} new` : 'Inbox'} aria-current={inbox ? 'page' : undefined} onClick={navigate}>
-            <Icon name="inbox" className="side__ic" /><span className="side__label">Inbox</span>
+            <Icon name="inbox" className="side__ic" /><span className="side__label">{t('shell.nav.inbox')}</span>
             {inboxUnread ? <span className="side__count" aria-hidden="true">{inboxUnread}</span> : null}
           </Link>
           <Link to="/tasks" className="side__item" aria-current={myTasks ? 'page' : undefined} onClick={navigate}>
-            <Icon name="tasks" className="side__ic" /><span className="side__label">My tasks</span>
+            <Icon name="tasks" className="side__ic" /><span className="side__label">{t('shell.nav.myTasks')}</span>
           </Link>
         </nav>
 
@@ -305,10 +312,10 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
             of it (F-030). The drawer holds the same items as the sidebar: New in the actions above creates, so neither has a "+" here (#1375). */}
         {projects.length || locked.length ? <nav className="side__sec" aria-labelledby="side-projects">
           <div className="side__head">
-            <h2 className="side__h" id="side-projects">Spaces</h2>
+            <h2 className="side__h" id="side-projects">{t('shell.nav.spaces')}</h2>
             <span className="side__head-end">
               {/* One action for everything unread (#1250), in the heading's ⋯ and in the Inbox's. */}
-              {projects.length ? <MoreMenu label="More for Spaces" size={14} className="side__add side__more-head" items={[{ label: 'Mark all as read', icon: 'check', run: markAll }]} /> : null}
+              {projects.length ? <MoreMenu label={t('shell.nav.moreForSpaces')} size={14} className="side__add side__more-head" items={[{ label: t('shell.nav.markAllRead'), icon: 'check', run: markAll }]} /> : null}
             </span>
           </div>
           {projects.length || locked.length ? (
@@ -326,7 +333,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
                     <NavLink to={`/projects/${project.id}`} end={false} className={`side__item side__project${open ? ' is-open' : ''}${unread ? ' is-unread' : ''}`} onClick={(event) => { if (choosesInPlace(event)) glideTo(event.currentTarget); navigate?.(); }}
                       data-glide-id={project.id} data-pending={pendingProject === project.id && !open ? '' : undefined}
                       title={project.name} draggable={false}
-                      aria-label={spaceRowLabel(project.name, { encrypted: encrypted(project), quiet, fresh, needsYou: needing.has(project.id), call: calls.has(project.id) })}
+                      aria-label={spaceRowLabel(t, project.name, { encrypted: encrypted(project), quiet, fresh, needsYou: needing.has(project.id), call: calls.has(project.id) })}
                       data-encrypted={encrypted(project) ? '' : undefined}>
                       <ProjectTile name={project.name} icon={project.icon} />
                       <span className="side__label">{project.name}</span>
@@ -335,7 +342,7 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
                       {quiet ? <Icon name="quiet" size={12} className="side__muted" data-muted-mark="" /> : null}
                       {fresh && quiet ? <span className="side__quiet" aria-hidden="true">{fresh}</span> : needing.has(project.id) ? <span className="side__dot" aria-hidden="true" /> : null}
                     </NavLink>
-                    {items.length ? <MoreMenu label={`More for ${project.name}`} size={14} className="side__more" items={items} /> : null}
+                    {items.length ? <MoreMenu label={t('shell.nav.moreFor', { name: project.name })} size={14} className="side__more" items={items} /> : null}
                   </li>
                 );
               })}
@@ -359,10 +366,10 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
             first one someone starts with them brings the heading with it. */}
         {directMessages.length || agents.length || starts ? <nav className="side__sec" aria-labelledby="side-dms">
           <div className="side__head">
-            <h2 className="side__h" id="side-dms"><Link to="/dm" className="side__h-link" aria-current={location.pathname === '/dm' ? 'page' : undefined} onClick={navigate}>Messages</Link></h2>
+            <h2 className="side__h" id="side-dms"><Link to="/dm" className="side__h-link" aria-current={location.pathname === '/dm' ? 'page' : undefined} onClick={navigate}>{t('shell.nav.messages')}</Link></h2>
             {/* New (C) creates, in the drawer too (#1375); only a Messages heading over nothing offers its "+" (New message), on the computer and in the drawer alike (#1424).
                 A guest does not start conversations, so they are not offered one (#1424, as New space). */}
-            {!(directMessages.length || agents.length) && starts ? <Link to="/dm/new" className="side__add" aria-label="New message" onClick={navigate}><Icon name="plus" size={14} /></Link> : null}
+            {!(directMessages.length || agents.length) && starts ? <Link to="/dm/new" className="side__add" aria-label={t('shell.nav.newMessage')} onClick={navigate}><Icon name="plus" size={14} /></Link> : null}
           </div>
           {directMessages.length || agents.length ? (
             <ul className="side__list">
@@ -394,9 +401,10 @@ export function Sidebar({ directMessages, agents = [], user, onClose, titleId, i
 
 /** An agent in the collapsed rail: a dot while its chat has something unread (its answers and the reports of its work, #919). */
 function RailAgent({ agent }: { agent: MyAgent }) {
+  const t = useT('shell');
   const unread = useAgentUnread(agent.id);
   return (
-    <NavLink to={`/agents/${agent.id}`} end={false} className="side__rail-dm side__rail-agent" aria-label={unread ? `${agent.name}, your agent, new messages` : `${agent.name}, your agent`} title={`${agent.name} · Your agent`}>
+    <NavLink to={`/agents/${agent.id}`} end={false} className="side__rail-dm side__rail-agent" aria-label={t('shell.nav.agentLabel', { name: agent.name, unread: unread ? 'yes' : 'no' })} title={t('shell.nav.agentRow', { name: agent.name })}>
       <Kreska size={28} hue={agent.colour} />
       {unread ? <span className="side__dot" aria-hidden="true" /> : null}
     </NavLink>
@@ -405,13 +413,14 @@ function RailAgent({ agent }: { agent: MyAgent }) {
 
 /** An agent in Messages, its name bold while its chat has something unread, as every conversation (#1424 decision 10). */
 function ListAgent({ agent, pinned, onNavigate }: { agent: MyAgent; pinned: boolean; onNavigate?: () => void }) {
+  const t = useT('shell');
   const unread = useAgentUnread(agent.id);
   return (
     <li>
-      <NavLink to={`/agents/${agent.id}`} end={false} className={`side__item side__dm side__agent${unread ? ' is-unread' : ''}`} onClick={onNavigate} title={`${agent.name} · Your agent`} data-agent={agent.id}>
+      <NavLink to={`/agents/${agent.id}`} end={false} className={`side__item side__dm side__agent${unread ? ' is-unread' : ''}`} onClick={onNavigate} title={t('shell.nav.agentRow', { name: agent.name })} data-agent={agent.id}>
         <Kreska size={20} hue={agent.colour} /><span className="side__label">{agent.name}</span>
-        {pinned ? <Icon name="pin" size={12} className="side__pin" aria-label="Pinned" /> : null}
-        {unread ? <span className="ui-vh">, new messages</span> : null}
+        {pinned ? <Icon name="pin" size={12} className="side__pin" aria-label={t('shell.nav.pinned')} /> : null}
+        {unread ? <span className="ui-vh">{t('shell.nav.newMessagesHidden')}</span> : null}
       </NavLink>
     </li>
   );

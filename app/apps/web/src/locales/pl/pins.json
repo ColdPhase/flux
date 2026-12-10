@@ -1,0 +1,16 @@
+{
+  "pins.aFile": "plik",
+  "pins.author": "{name}{mine, select, yes { (Ty)} other {}}",
+  "pins.empty": "Nic tu jeszcze nie jest przypięte. Przypnij wiadomość z jej menu ⋯.",
+  "pins.footer": "{place, select, project {Wszyscy w tej przestrzeni to widzą.} dm {Wszyscy w tej rozmowie to widzą.} other {Tylko Ty to widzisz.}} Najnowsze przypięcie jest pierwsze.",
+  "pins.former": "były członek zespołu",
+  "pins.line": "Przypięte przez: {by}",
+  "pins.list": "Przypięte wiadomości",
+  "pins.loading": "Wczytywanie…",
+  "pins.meta": "{author} · {when}{inThread, select, yes { · w wątku} other {}} · przypięte przez: {by}",
+  "pins.openRow": "{author}: {words}. Pokaż tę wiadomość",
+  "pins.pinFailed": "Nie udało się przypiąć wiadomości",
+  "pins.unpin": "Odepnij",
+  "pins.unpinFailed": "Nie udało się odpiąć wiadomości",
+  "pins.unpinLabel": "Odepnij wiadomość: {author}"
+}

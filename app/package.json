@@ -19,6 +19,8 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@fastify/websocket": "11.3.8",
+    "@lingui/core": "6.12.0",
+    "@lingui/message-utils": "6.12.0",
     "@types/node": "24.19.4",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",

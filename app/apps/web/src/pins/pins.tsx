@@ -3,7 +3,7 @@ import { PINS_CHANGED_EVENTS, type PinnedMessage, type PinPart, type PinPlace } 
 import { useStreamEvents } from '../api/stream';
 import { getPins, setPin } from './api';
 import { useToast } from '../ui';
-import { FORMER_MEMBER, youLabel } from '../docs/format';
+import { useT, type T } from '../i18n';
 
 // Pinned messages (C-74, #1615): one list per conversation, the same for everyone in it. The shell reads the list of the place it shows (a
 // space, a direct message, an agent's chat) once and keeps it here, so the header's count, each message's "Pinned by" line, the ⋯ menu's
@@ -13,9 +13,7 @@ import { FORMER_MEMBER, youLabel } from '../docs/format';
  * Who pinned a message, as the "Pinned by" line and the panel name them: "Ada Kowalska (you)" for the reader, "Stefan Kowal (removed)" as the
  * server names a removed person, and "a former member" once that person is deleted, because the pin is the conversation's and stays.
  */
-export const pinnerLabel = (pin: PinnedMessage, meId: string) => (pin.pinnedBy ? youLabel(pin.pinnedBy.name, pin.pinnedBy.id === meId) : FORMER_PINNER);
-/** "Former member" (`FORMER_MEMBER`) inside a sentence: "Pinned by a former member". */
-export const FORMER_PINNER = `a ${FORMER_MEMBER.toLowerCase()}`;
+export const pinnerLabel = (t: T, pin: PinnedMessage, meId: string) => (pin.pinnedBy ? t('pins.author', { name: pin.pinnedBy.name, mine: pin.pinnedBy.id === meId ? 'yes' : 'no' }) : t('pins.former'));
 
 /** The key of one pinned message in its list: an agent's chat pins a run's request and its answer apart. */
 export const pinKey = (messageId: string, part?: PinPart) => (part ? `${messageId}:${part}` : messageId);
@@ -45,6 +43,7 @@ export function usePinList(place: PinPlace | null, identity: string, canPin: boo
   const key = place ? `${place.type}:${place.id}` : '';
   const [list, setList] = useState<{ key: string; items: PinnedMessage[] } | null>(null);
   const toast = useToast();
+  const t = useT('pins');
   const current = useRef(key);
   useEffect(() => { current.current = key; }, [key]);
   const read = useCallback(() => {
@@ -70,10 +69,10 @@ export function usePinList(place: PinPlace | null, identity: string, canPin: boo
       toggle: (messageId, part) => {
         const pinned = byKey.has(pinKey(messageId, part));
         void setPin(place, messageId, part, !pinned).then((next) => { if (current.current === key) setList({ key, items: next }); },
-          () => toast({ message: pinned ? 'Could not unpin the message' : 'Could not pin the message', tone: 'danger' }));
+          () => toast({ message: pinned ? t('pins.unpinFailed') : t('pins.pinFailed'), tone: 'danger' }));
       },
     };
-  }, [place?.type, place?.id, items, key, toast, canPin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [place?.type, place?.id, items, key, toast, canPin, t]); // eslint-disable-line react-hooks/exhaustive-deps
   return value;
 }
 

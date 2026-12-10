@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { accessPorts, agentConnectionRepository, createSessionRepository, personLastActive, personTimeZones, type Database } from '@flux/db';
+import { accessPorts, agentConnectionRepository, createSessionRepository, personLanguages, personLastActive, personTimeZones, type Database } from '@flux/db';
 import { companyDisplayName } from '@flux/core';
 import { sql } from 'drizzle-orm';
 import type { ApiError, IdentityCapabilities } from '@flux/contracts';
@@ -189,7 +189,7 @@ export function registerIdentity(app: FastifyInstance, options: IdentityOptions)
     config.oidc && reachable ? { providerId: config.oidc.providerId, label: config.oidc.label, reachable: providerInstalled && await reachable() } : null;
   // Operators register this exact redirect URI with their identity provider (#113).
   if (config.oidc) app.log.info({ issuer: config.oidc.issuer, redirectUri: `${config.publicOrigin}/api/auth/callback/${config.oidc.providerId}` }, 'Single sign-on is on');
-  registerIdentityRoutes(app, { sessions, devices: createDevices(db, config.secret, config.publicOrigin.startsWith('https:')), store: createSessionRepository(db), clients: agentConnectionRepository(db), timeZones: personTimeZones(db), lastActive: personLastActive(db), passwordReset, signup: options.openSignUp ? 'open' : 'link', ssoOnly: config.ssoOnly, linkable: config.oidc !== null && config.ssoMode === 'prepare', sso,
+  registerIdentityRoutes(app, { sessions, devices: createDevices(db, config.secret, config.publicOrigin.startsWith('https:')), store: createSessionRepository(db), clients: agentConnectionRepository(db), timeZones: personTimeZones(db), languages: personLanguages(db), lastActive: personLastActive(db), passwordReset, signup: options.openSignUp ? 'open' : 'link', ssoOnly: config.ssoOnly, linkable: config.oidc !== null && config.ssoMode === 'prepare', sso,
     company: () => companyDisplayName(db, accessPorts), setup: async () => !config.ssoOnly && !await accessPorts.workspaces(db).company() });
   registerResetLinkRoutes(app, { db, sessions, publicOrigin: config.publicOrigin, ttlSeconds: config.passwordResetTtlSeconds, ssoOnly: config.ssoOnly, log: app.log });
   registerLinkRoutes(app, { db, sessions, links, ssoMode: config.ssoMode, publicOrigin: config.publicOrigin,

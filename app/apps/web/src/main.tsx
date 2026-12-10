@@ -12,6 +12,7 @@ import { installInputMode } from './ui/inputMode';
 import { applyStoredTheme } from './app/theme';
 import { registerServiceWorker, watchInstallPrompt } from './pwa';
 import { router } from './router';
+import { currentLanguage, initialLanguage, loadArea, setLanguage } from './i18n';
 
 // The app scrolls in its panes, which keep and restore their own places (#592). A Back or Forward with the browser’s restoration on
 // also made WebKit scroll to the address's fragment: a message link's #message-… went to the top of the stream and took the focus (#1530).
@@ -25,6 +26,11 @@ installPress();
 installInputMode();
 // Chromium offers installation once per load, possibly before Settings is open (#20 MOB-1).
 watchInstallPrompt();
+
+// The interface language this browser last used, or its own, and the shell's words in it, before the first render: nothing shows in English
+// and then changes. The account's choice replaces it when the shell has read it (`i18n/account.ts`).
+await setLanguage(initialLanguage(), false);
+await loadArea(currentLanguage(), 'shell');
 
 // A render that failed and was recovered while the page is being left (its code download cut off by the leave, #471) is not
 // an error of the page the person sees next; any other recovered error is still reported as React reports it.

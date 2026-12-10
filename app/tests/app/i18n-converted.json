@@ -1,0 +1,14 @@
+{
+  "$comment": "Folders (ending in /) and files of apps/web/src whose user-facing text is all in message files (docs/development/i18n.md). tests/app/i18n-catalogues.test.ts fails on hard-coded English in them. It only grows: convert an area, then add it here in the same pull request. Keep it sorted.",
+  "converted": [
+    "app/AccountEditing.tsx",
+    "app/HeaderParts.tsx",
+    "app/NewMenu.tsx",
+    "app/PhoneChrome.tsx",
+    "app/SettingsBack.tsx",
+    "app/Sidebar.tsx",
+    "app/UserMenu.tsx",
+    "pins/",
+    "typing/"
+  ]
+}

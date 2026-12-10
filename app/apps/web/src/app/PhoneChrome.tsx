@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
+import { useT, type T } from '../i18n';
 import { Avatar, BottomNav, FluxLogo, Icon, IconButton, publishTopEdge, type BottomNavItem } from '../ui';
 
 /**
@@ -10,15 +11,15 @@ import { Avatar, BottomNav, FluxLogo, Icon, IconButton, publishTopEdge, type Bot
  */
 
 /** The places of the tab capsule; Messages live inside Projects. */
-export function phonePlaces(pathname: string, inboxUnread: number): BottomNavItem[] {
+export function phonePlaces(t: T, pathname: string, inboxUnread: number): BottomNavItem[] {
   // Only Home itself is Home (#763 NV-1); My tasks is a page reached from its row, with "‹ Home".
   const home = pathname === '/';
   const inbox = /^\/inbox(\/|$)/.test(pathname);
   const projects = /^\/(projects|dm)(\/|$)/.test(pathname);
   return [
-    { id: 'home', label: 'Home', to: '/', icon: 'home', current: home },
-    { id: 'projects', label: 'Spaces', to: '/projects', icon: 'grid', current: projects },
-    { id: 'inbox', label: 'Inbox', to: '/inbox', icon: 'inbox', current: inbox, ...(inboxUnread ? { countLabel: ', something new', dot: true } : {}) },
+    { id: 'home', label: t('shell.nav.home'), to: '/', icon: 'home', current: home },
+    { id: 'projects', label: t('shell.nav.spaces'), to: '/projects', icon: 'grid', current: projects },
+    { id: 'inbox', label: t('shell.nav.inbox'), to: '/inbox', icon: 'inbox', current: inbox, ...(inboxUnread ? { countLabel: t('shell.phone.somethingNew'), dot: true } : {}) },
   ];
 }
 
@@ -45,6 +46,7 @@ export function phoneOffersCreate(pathname: string): boolean {
  * (Spokój rule 7) the capsule steps aside: Search is in the header, and only the "+" floats.
  */
 export function PhoneDock({ places, onSearch, onCreate, create, capsule = true }: { places: BottomNavItem[]; onSearch: () => void; onCreate: () => void; create: boolean; capsule?: boolean }) {
+  const t = useT('shell');
   const fab = useRef<HTMLButtonElement>(null);
   // Feedback (the toast) stays 8 px clear of the "+" wherever it really is: above the capsule, or alone above the
   // bottom safe area. Publish its top edge instead of assuming the dock's padding and the "+" size (#639).
@@ -55,14 +57,14 @@ export function PhoneDock({ places, onSearch, onCreate, create, capsule = true }
   return (
     <div className={`phone-dock app__viewbar${capsule ? '' : ' phone-dock--solo'}`}>
       {create ? (
-        <button ref={fab} type="button" className="phone-fab" aria-label="Create" aria-haspopup="dialog" onClick={onCreate}>
+        <button ref={fab} type="button" className="phone-fab" aria-label={t('shell.phone.create')} aria-haspopup="dialog" onClick={onCreate}>
           <Icon name="plus" size={24} />
         </button>
       ) : null}
       {capsule ? (
         <>
-          <BottomNav className="phone-dock__bar" label="Main places" items={places} />
-          <button type="button" className="phone-dock__search" aria-label="Search" onClick={onSearch}><Icon name="search" size={22} /></button>
+          <BottomNav className="phone-dock__bar" label={t('shell.phone.mainPlaces')} items={places} />
+          <button type="button" className="phone-dock__search" aria-label={t('shell.nav.search')} onClick={onSearch}><Icon name="search" size={22} /></button>
         </>
       ) : null}
     </div>
@@ -86,12 +88,14 @@ export function clearOfCreate(element: HTMLElement) {
 
 /** A plain chevron (no fill, a 44 px hit area) that leads back to where the person came from. */
 export function PhoneBack({ onBack }: { onBack: () => void }) {
-  return <IconButton icon="chevron-left" label="Back" size={24} className="phead__round phead__back" data-tip-align="start" onClick={onBack} />;
+  const t = useT('shell');
+  return <IconButton icon="chevron-left" label={t('shell.phone.back')} size={24} className="phead__round phead__back" data-tip-align="start" onClick={onBack} />;
 }
 
 /** The account's round avatar: Settings, the account and signing out live behind it. */
 export function PhoneAvatar({ id, name }: { id: string; name: string }) {
-  return <Link to="/settings" className="phead__avatar" aria-label="Settings and account"><Avatar name={name} id={id} size="md" /></Link>;
+  const t = useT('shell');
+  return <Link to="/settings" className="phead__avatar" aria-label={t('shell.phone.settingsAccount')}><Avatar name={name} id={id} size="md" /></Link>;
 }
 
 export function PhoneHomeLead() {

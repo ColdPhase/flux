@@ -1,1 +1,1 @@
-{"name":"@flux/core","version":"0.1.0","private":true,"type":"module","license":"AGPL-3.0-only","dependencies":{"@flux/contracts":"workspace:*"},"types":"./dist/index.d.ts","exports":"./dist/index.js","scripts":{"build":"tsc -p tsconfig.build.json"}}
+{"name":"@flux/core","version":"0.1.0","private":true,"type":"module","license":"AGPL-3.0-only","dependencies":{"@flux/contracts":"workspace:*","@lingui/core":"6.12.0","@lingui/message-utils":"6.12.0"},"types":"./dist/index.d.ts","exports":"./dist/index.js","scripts":{"build":"tsc -p tsconfig.build.json"}}
