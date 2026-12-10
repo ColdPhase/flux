@@ -1076,11 +1076,41 @@ of the lowest layer's frames until a key frame arrives, about three seconds on a
 on the whole capture, the clean call's rate (the gate asks 80 % of it), and the clean call itself is gated: 1080 rows at 12 fps or more at
 the strong viewer.
 
+**The media server's picture-request handling (#1759, 2026-12-10).** Founder direction (Hubert, 2026-12-10): fix the b stall on the
+server side; #1700 stays open until it is measured. **Read** (the source of the pinned `livekit-server` v1.13.11, tag `v1.13.11`:
+`pkg/sfu/downtrack.go`, `receiver_base.go`, `buffer/buffer_base.go`, `sequencer.go`; inference from code, not from the binary): a
+viewer's picture request (PLI) is forwarded to the sharer only if the last one on that layer is older than `rtc.pli_throttle` (low 500 ms,
+mid 1 s, high 1 s); one inside it is dropped, but the viewer's downtrack stops answering his NACKs from then until a key frame goes
+out (`FlagStopRTXOnPLI`, set whether or not the request was forwarded), so a dropped request leaves him neither a retransmission nor a
+key frame until his browser asks again. Each packet is retransmitted at most three times (`maxAck`); both are constants, there is
+no setting for them. **Hypothesis and the one change:** `rtc.pli_throttle.low_quality: 250ms` (the lowest layer only, the one a weak
+viewer is served; the middle and top layers keep 1 s) in `docker/compose.live.yaml` and in the test stack's own copy of the LiveKit
+configuration (`compose.live.test.yaml`). **Measured:** ten repetitions of profile b in one run with the media server's debug log
+(`FLUX_NET_ONLY=b FLUX_NET_REPEAT_B=10`, the default 500 ms): no stall (5.7 to 6.1 fps, at most 0.5 s without a frame), no picture
+request from the browser, three forwarded to the sharer in the whole run; the stall did not recur, so it is rarer than one in seven.
+**Seven enforced runs of `test_live_network` on the head with the change** (`7661c48e6`; five local, load 1.4 to 6.6, and two on GitHub
+Actions): all passed. b: the weak viewer 5.8 to 6.5 fps and at most 0.5 s without a frame (no picture request in any), the strong
+viewer 14.9 to 15 fps at 1080 rows; the other profiles' gates (a, c, clean, d, e) held in all seven, so a viewer on a good link and the
+sharer paid nothing measurable. Two more Actions runs could not build (the pinned `postgresql-18-pgvector=0.8.7-1.pgdg13+1` is no longer in the apt
+repository: `E: Version ... was not found`, in the base image, not in this change).
+**What this does not show.** The failing run's counters (one picture request, one key frame, 23 frames dropped, 3.5 s) fit a receiver
+that waits about three seconds for a frame that never completes before it asks (libwebrtc's frame wait; an inference, nothing was
+measured inside the browser) and then gets the key frame in about half a second, which a 250 ms throttle cannot shorten by more than
+0.25 s: the request that was sent was not dropped (a key frame arrived). The change is a bounded precaution for the case where a
+request is dropped, not a demonstrated cause. At a failure rate of one in seven, seven passes happen by chance one time in three, and
+at the lower rate seen since, more often: **the 7 in a row meet the founder's gate (#1759) but do not prove the stall gone**; the gate keeps running with every
+later run of this module, local and Actions. If it recurs, the repair that exists is not in the server's settings (there is none for the
+sequencer's retries or the NACK pause): a periodic key frame of the lowest layer from the sharer, or a second temporal layer there, both in
+the client and both costing the sharer, decided with the founder.
+**Also (#1759):** the call panel's line for a person (`LivePanel.tsx`) now says "weak connection" from `person.weak` (Flux's own measure, the
+one rule of C-88), not from LiveKit's rating; a full reconnect publishes the screen again and the lowest layer is made whole again
+(`RoomEvent.LocalTrackPublished`), where it had gone back to three temporal layers.
+
 **Open, recorded.** The estimated delay with a screen shared on a 1 Mbit/s link (a, a screen shared: 256 to 290 ms in three runs) is above the 250 ms
 that the issue asks for in a: a frame of the middle layer reaches that link as one burst, which the jitter buffer follows, and the
 test gates the delay on the profile without the screen (115 to 126 ms). On this head it was 202 to 295 ms in seven runs. Capping the
 middle layer at 600 kbit/s lowered it (a-screen 291 ms then) at the cost of the strong viewer's frame rate on scrolling text (9.2 fps).
-That is a founder trade-off, not decided here (#1739). **Also open:** the b screen stall above (one run in seven), and a with a screen
+That is a founder trade-off, not decided here (#1739). **Also open:** the b screen stall above (one run in seven before, none in the seven runs of #1759, not proven gone), and a with a screen
 shared, where the weak viewer's screen is served the middle or the lowest layer by the media server and moved at 4.9 to 6.1 fps with
 stretches up to 11 s in one Actions run; it is recorded, not gated.
 
