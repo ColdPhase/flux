@@ -1,5 +1,7 @@
 import {
+  companyHandwritingPath,
   companyLanguagesPath,
+  type CompanyHandwriting,
   type CompanyLanguages,
   INVITE_ACCEPT_PATH,
   INVITE_PREVIEW_PATH,
@@ -54,6 +56,11 @@ export const removeMember = (workspaceId: string, userId: string) => request<nul
 export const getCompanyLanguages = (workspaceId: string, signal?: AbortSignal) => request<CompanyLanguages>(companyLanguagesPath(workspaceId), { signal });
 export const setCompanyLanguages = (workspaceId: string, languages: string[]) =>
   request<CompanyLanguages>(companyLanguagesPath(workspaceId), { method: 'PUT', body: { languages } });
+
+/** Handwriting in search (C-91): anyone in the company but a guest reads which key reads the pictures OCR could not; the owner picks one of their own keys, or none. */
+export const getCompanyHandwriting = (workspaceId: string, signal?: AbortSignal) => request<CompanyHandwriting>(companyHandwritingPath(workspaceId), { signal });
+export const setCompanyHandwriting = (workspaceId: string, connectionId: string | null) =>
+  request<CompanyHandwriting>(companyHandwritingPath(workspaceId), { method: 'PUT', body: { connectionId } });
 
 /** Invite links (F-035): owners and admins create, list and revoke them; whoever has one previews and accepts it. */
 export const listInvites = (workspaceId: string, signal?: AbortSignal) => request<WorkspaceInvite[]>(workspaceInvitesPath(workspaceId), { signal });

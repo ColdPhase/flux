@@ -189,6 +189,7 @@ export const LOCKED_ALLOWED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/v1/workspaces/:workspaceId/members': 'Membership is metadata',
   'PATCH /api/v1/workspaces/:workspaceId/members/:userId': 'Roles are metadata; a demotion removes the person\'s unlock password',
   'DELETE /api/v1/workspaces/:workspaceId/members/:userId': 'Leaving and removal are metadata',
+  'GET /api/v1/workspaces/:workspaceId/languages': 'The company\'s languages are the instance\'s setting (C-84), not content of the locked workspace',
   'GET /api/v1/workspaces/:workspaceId/removed-people': 'Who left is metadata',
   'POST /api/v1/workspaces/:workspaceId/removed-people/:userId/restore': 'Membership is metadata',
   'GET /api/v1/workspaces/:workspaceId/invites': 'Invite links are metadata: a role, an address and who made them (F-035)',

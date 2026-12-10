@@ -233,4 +233,5 @@ export * from './assistant-model.js';
 export * from './sidebar.js';
 export * from './pins.js';
 export * from './languages.js';
+export * from './handwriting.js';
 export * from './doc-comments.js';

@@ -2959,6 +2959,25 @@ address opens My map, and `/map` shows the place that is not available. What fol
       before until then." (the per cent when PostgreSQL reports it). A failed rebuild says "Search couldn’t learn the new languages (why). It
       answers with the ones it had." with a quiet **Try again**, which also retries a failed download.
     - Someone who cannot change it sees the same rows without ⋯ or Add and the line "Only the owner changes the languages."
+  - **Handwriting** (C-91, [#1580](https://github.com/ColdPhase/flux/issues/1580)): right after Languages, for everyone in the company but
+    guests; only the owner changes it. It is **off** until the owner picks a key, and what it does is said in the section itself. An encrypted
+    workspace's Settings have no such section (AI is always off there).
+    - The heading "Handwriting" and one line under it: "Search finds words in handwriting, such as notes, whiteboards and forms filled in
+      by hand, when an AI model reads the pictures Flux couldn’t read by itself. It’s off until an owner turns it on."
+    - **One card with one field** (the app's Select, as Provider in Connect AI): "Pictures are read with", the options **Off** and the
+      owner's own API keys as "Key name · Provider · Model" ("Work key · Anthropic · Claude Sonnet 5.5"), the keys that can read first;
+      one whose model cannot see pictures, or has no price yet, is listed after them and cannot be picked, its reason in its option
+      ("Cheap key · OpenRouter · Some model (This key’s model can’t see pictures)"). Picking is at once and saved by the control itself;
+      a refusal is the app's toast with the server's own words. A person who cannot change it sees the card with one line, "Off" or
+      "Read with Claude Sonnet 5.5 · Anthropic", and the note "Only the owner changes this."
+    - **The notes under the card** (`sset-note`), one concern each, in this order and only those that apply: why it cannot work here ("This
+      server doesn’t read text in scans and photos, so there is nothing to hand to a model." or "This server doesn’t run AI on API keys." or,
+      for an owner, "None of your keys has a model that sees pictures. Connect one in Connect AI."); what is sent, with the provider named:
+      "Only pictures Flux couldn’t read, in spaces where AI is on, are sent to Anthropic, one at a time. Never in encrypted spaces or direct
+      messages. A picture costs at most $0.04, from the key’s daily budget." (or "Nothing is sent to an AI provider." while off); how many wait
+      ("12 pictures are waiting to be read, earlier ones included.", asked again every 5 s while they go down); and why it stopped, in words,
+      never a code ("The key’s daily budget is used up. Pictures wait for tomorrow.").
+    - In search, a hit made from such text says "File · read by AI" where an ordinary file's says "File".
 
 #### One look for every Settings page
 

@@ -48,12 +48,34 @@ export interface FileTextLocated {
   pending: boolean;
   /** C-69: a PDF the worker read and found no text in; its pages' pictures are `pictures`. */
   noText: boolean;
-  /** C-70: its text was read by OCR, from a scan's pages or from a picture. */
+  /** C-70: its text was read by OCR, from a scan's pages or from a picture. C-91: or written down by a model, which `transcribedBy` names. */
   ocr: boolean;
+  /** C-91: the model that transcribed the file's text from a picture OCR could not read ("Claude Sonnet 5.5"); null for any other file. */
+  transcribedBy: string | null;
 }
 
 /** A file sent in a direct message (C-64 (3), #1590): its conversation and the message it was sent with, in place of a space's project and conversation. */
-export type DmFileLocated = Omit<FileTextLocated, 'projectId' | 'conversationId'> & { dmId: string };
+export type DmFileLocated = Omit<FileTextLocated, 'projectId' | 'conversationId' | 'transcribedBy'> & { dmId: string };
+
+/** The file facts a part's search row is written from (`store`'s read of the file, and the handwriting reader's). */
+export interface FileTextAudienceFile { workspace_id: string; project_id: string | null; name: string; at: string; uploader_id: string | null; agent_id: string | null; conversation_id: string }
+
+/**
+ * Writes a file's parts as its search rows (kind `file`, the audience of its space or conversation): the one statement that makes a file's text findable,
+ * whether it was read from the file (C-63), by OCR (C-70) or written down by a model (C-91, `status` `transcribed`, which the hit's label says).
+ */
+export async function insertFileParts(tx: Pick<Database, 'execute'>, fileId: string, file: FileTextAudienceFile, audience: string, parts: readonly FileTextPart[],
+  status: 'transcribed' | null = null): Promise<void> {
+  if (!parts.length) return;
+  const payload = JSON.stringify(parts.map((part) => ({ part: part.part, page: part.page, text: part.text })));
+  await tx.execute(sql`INSERT INTO search_documents (doc_key, kind, workspace_id, audience_key, project_id, object_id, parent_id, version, page, status, title, body,
+      author_kind, author_id, at, sealed)
+    SELECT 'file:' || ${fileId} || ':' || (p->>'part'), 'file', ${file.workspace_id}::uuid, ${audience}, ${file.project_id}::uuid, ${fileId},
+      ${file.conversation_id}::uuid, (p->>'part')::int, (p->>'page')::int, ${status}, ${file.name}, p->>'text',
+      ${file.uploader_id !== null ? 'human' : 'agent'}, ${file.uploader_id ?? file.agent_id}, ${file.at}::timestamptz, false
+    FROM jsonb_array_elements(${payload}::jsonb) p
+    ON CONFLICT (doc_key) DO UPDATE SET page = EXCLUDED.page, status = EXCLUDED.status, title = EXCLUDED.title, body = EXCLUDED.body, at = EXCLUDED.at`);
+}
 
 export function fileTextRows(db: Database) {
   return {
@@ -196,17 +218,15 @@ export function fileTextRows(db: Database) {
           { workspace_id: string; project_id: string | null; dm_id: string | null; name: string; at: string; uploader_id: string | null; agent_id: string | null; conversation_id: string } | undefined;
         if (!file) return false;
         const audience = file.dm_id !== null ? `dm:${file.dm_id}` : `project:${file.project_id}`;
-        if (from === 1) await tx.execute(sql`DELETE FROM search_documents WHERE kind = 'file' AND object_id = ${fileId} AND version >= 1`);
-        if (parts.length) {
-          const payload = JSON.stringify(parts.map((part) => ({ part: part.part, page: part.page, text: part.text })));
-          await tx.execute(sql`INSERT INTO search_documents (doc_key, kind, workspace_id, audience_key, project_id, object_id, parent_id, version, page, status, title, body,
-              author_kind, author_id, at, sealed)
-            SELECT 'file:' || ${fileId} || ':' || (p->>'part'), 'file', ${file.workspace_id}::uuid, ${audience}, ${file.project_id}::uuid, ${fileId},
-              ${file.conversation_id}::uuid, (p->>'part')::int, (p->>'page')::int, NULL, ${file.name}, p->>'text',
-              ${file.uploader_id !== null ? 'human' : 'agent'}, ${file.uploader_id ?? file.agent_id}, ${file.at}::timestamptz, false
-            FROM jsonb_array_elements(${payload}::jsonb) p
-            ON CONFLICT (doc_key) DO UPDATE SET page = EXCLUDED.page, title = EXCLUDED.title, body = EXCLUDED.body, at = EXCLUDED.at`);
+        // C-91: OCR reads the file again (a language was added, C-84) and still finds nothing: what a model wrote down stays the file's text. Text OCR
+        // found replaces it (and the file is no longer one a model reads).
+        const transcribed = from === 1 && (await tx.execute(sql`SELECT 1 FROM project_files WHERE id = ${fileId}::uuid AND handwriting_state = 'text'`)).rows.length > 0;
+        const kept = transcribed && read.ocr === 'none' && !parts.length;
+        if (from === 1 && !kept) {
+          await tx.execute(sql`DELETE FROM search_documents WHERE kind = 'file' AND object_id = ${fileId} AND version >= 1`);
+          if (transcribed) await tx.execute(sql`UPDATE project_files SET handwriting_state = NULL, handwriting_model = NULL WHERE id = ${fileId}::uuid`);
         }
+        await insertFileParts(tx, fileId, file, audience, parts);
         await keepRead(tx);
         return true;
       });
@@ -215,13 +235,14 @@ export function fileTextRows(db: Database) {
     /** A file of a space, as an agent or the preview asks for it: null when it is not a published file of a plain space in this company. */
     async locate(workspaceId: string, fileId: string): Promise<FileTextLocated | null> {
       const row = (await db.execute(sql`SELECT f.id::text AS file_id, f.workspace_id::text AS workspace_id, f.project_id::text AS project_id, m.conversation_id::text AS conversation_id,
-            m.id::text AS message_id, f.name, f.size, f.page_count AS pages, f.no_text, f.ocr_state = 'text' AS ocr, EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS pending
+            m.id::text AS message_id, f.name, f.size, f.page_count AS pages, f.no_text, (f.ocr_state = 'text' OR f.handwriting_state = 'text') AS ocr, f.handwriting_model, EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS pending
           FROM project_files f JOIN project_messages m ON m.id = f.message_id
           WHERE f.id = ${fileId}::uuid AND f.workspace_id = ${workspaceId}::uuid AND f.state = 'ready' AND f.published_at IS NOT NULL AND f.size IS NOT NULL
             AND NOT workspace_sealed(f.workspace_id)`)).rows[0] as
-        { file_id: string; workspace_id: string; project_id: string; conversation_id: string; message_id: string; name: string; size: number; pages: number | null; pending: boolean; no_text: boolean; ocr: boolean | null } | undefined;
+        { file_id: string; workspace_id: string; project_id: string; conversation_id: string; message_id: string; name: string; size: number; pages: number | null; pending: boolean; no_text: boolean; ocr: boolean | null;
+          handwriting_model: string | null } | undefined;
       return row ? { fileId: row.file_id, workspaceId: row.workspace_id, projectId: row.project_id, conversationId: row.conversation_id, messageId: row.message_id,
-        name: row.name, size: row.size, pages: row.pages, pending: row.pending, noText: row.no_text, ocr: row.ocr === true } : null;
+        name: row.name, size: row.size, pages: row.pages, pending: row.pending, noText: row.no_text, ocr: row.ocr === true, transcribedBy: row.handwriting_model } : null;
     },
 
     /**
@@ -230,20 +251,22 @@ export function fileTextRows(db: Database) {
      */
     async locatePage(workspaceId: string, fileId: string): Promise<(Omit<FileTextLocated, 'conversationId' | 'messageId'> & { docId: string }) | null> {
       const row = (await db.execute(sql`SELECT f.id::text AS file_id, f.workspace_id::text AS workspace_id, f.project_id::text AS project_id, f.doc_id::text AS doc_id,
-            f.name, f.size, f.page_count AS pages, f.no_text, f.ocr_state = 'text' AS ocr, EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS pending
+            f.name, f.size, f.page_count AS pages, f.no_text, (f.ocr_state = 'text' OR f.handwriting_state = 'text') AS ocr, f.handwriting_model,
+            EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS pending
           FROM project_files f
           WHERE f.id = ${fileId}::uuid AND f.workspace_id = ${workspaceId}::uuid AND f.doc_id IS NOT NULL AND f.state = 'ready' AND f.published_at IS NOT NULL
             AND f.size IS NOT NULL AND NOT workspace_sealed(f.workspace_id)`)).rows[0] as
-        { file_id: string; workspace_id: string; project_id: string; doc_id: string; name: string; size: number; pages: number | null; pending: boolean; no_text: boolean; ocr: boolean | null } | undefined;
+        { file_id: string; workspace_id: string; project_id: string; doc_id: string; name: string; size: number; pages: number | null; pending: boolean; no_text: boolean; ocr: boolean | null;
+          handwriting_model: string | null } | undefined;
       return row ? { fileId: row.file_id, workspaceId: row.workspace_id, projectId: row.project_id, docId: row.doc_id, name: row.name, size: row.size, pages: row.pages,
-        pending: row.pending, noText: row.no_text, ocr: row.ocr === true } : null;
+        pending: row.pending, noText: row.no_text, ocr: row.ocr === true, transcribedBy: row.handwriting_model } : null;
     },
 
     /**
      * A file its owner sent in an agent's private chat (#1438, C-64), as that chat's run asks for it: null when it is not a sent file of a chat
      * in this company. Who may read it is the caller's to decide (`reachesChatFile`).
      */
-    async locateChat(workspaceId: string, fileId: string): Promise<(Omit<FileTextLocated, 'projectId' | 'conversationId' | 'messageId'> & { agentId: string; runId: string; uploaderId: string | null }) | null> {
+    async locateChat(workspaceId: string, fileId: string): Promise<(Omit<FileTextLocated, 'projectId' | 'conversationId' | 'messageId' | 'transcribedBy'> & { agentId: string; runId: string; uploaderId: string | null }) | null> {
       const row = (await db.execute(sql`SELECT f.id::text AS file_id, f.workspace_id::text AS workspace_id, f.agent_id::text AS agent_id, f.run_id::text AS run_id,
             f.uploader_id, f.name, f.size, f.page_count AS pages, f.no_text, f.ocr_state = 'text' AS ocr, EXISTS (SELECT 1 FROM file_text_jobs j WHERE j.file_id = f.id) AS pending
           FROM project_files f

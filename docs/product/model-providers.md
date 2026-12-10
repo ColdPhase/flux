@@ -28,6 +28,9 @@ A person connects AI once, in Settings › AI. Their connections power all of th
   (CA-3).
 - A connection belongs to one person. It is never shared with a team or the company, and nobody
   else's action spends it except through the person's own agents (F-019).
+  One exception, the owner's explicit choice ([C-91](decisions.md), #1580): the company's owner may pick one of their own API
+  keys in Settings › Company › Handwriting to read the pictures OCR could not read. Search then spends that key, within its
+  daily budget (CA-3); the setting names the provider and shows what a picture costs at most, and the key is never shared.
 - **Agents use "your AI"** (founder decision, Hubert, 2026-11-14, [#1424](https://github.com/ColdPhase/flux/issues/1424),
   amending [C-3](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override)):
   - With **exactly one connection**, every agent of the person simply uses it. Removing the only key and adding another (or a

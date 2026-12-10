@@ -112,7 +112,7 @@ async function rowCounts(pool: Pool): Promise<Record<string, number>> {
 /** OCR's pending files as v0.2.2's index (0104) and as 0119's index count them. */
 const OCR_WAITING = `published_at IS NOT NULL AND poster_of IS NULL AND (file_ocr_picture(name) OR (no_text AND lower(name) ~ '[.]pdf$'))`;
 
-describe('a v0.2.2 database moves to the company\'s languages (C-84, #1586, migration 0119)', () => {
+describe('a v0.2.2 database moves to the company\'s languages and to handwriting off (C-84, #1586, migration 0119; C-91, #1580, migration 0124)', () => {
   test('v0.2.2-shaped (v0.2.1\'s data and the migrations up to 0112): Polish and English, the files OCR read stay read, nothing is read again, the index is the same', async () => {
     await withReleasedDatabase('v0.2.1.sql.gz', async (url) => {
       const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
@@ -154,6 +154,14 @@ describe('a v0.2.2 database moves to the company\'s languages (C-84, #1586, migr
         assert.deepEqual([after.files, after.read, after.waiting, after.mismatched], [before.files, before.read, before.waiting, 0], 'what OCR read stays read, what waited still waits');
         assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_messages')).rows[0].n, messages);
         assert.equal(await index(), indexBefore, 'the search index is not rebuilt by the migration');
+        // C-91 (#1580), migration 0124: handwriting is off with no key, no file changed (each keeps its OCR state, none is marked as read by a model), and
+        // no request was made or charged.
+        assert.deepEqual((await pool.query('SELECT connection_id, ocr_on, ai_on, problem FROM company_handwriting')).rows, [{ connection_id: null, ocr_on: false, ai_on: false, problem: null }]);
+        const handwriting = (await pool.query(`SELECT count(*) FILTER (WHERE handwriting_state IS NOT NULL OR handwriting_model IS NOT NULL OR handwriting_tries <> 0 OR handwriting_tried_at IS NOT NULL)::int AS touched,
+            count(*) FILTER (WHERE ocr_state IS NOT NULL)::int AS read FROM project_files`)).rows[0] as { touched: number; read: number };
+        assert.deepEqual(handwriting, { touched: 0, read: before.read }, 'no file is marked, and what OCR read stays read');
+        assert.equal((await pool.query('SELECT count(*)::int AS n FROM handwriting_reads')).rows[0].n, 0);
+        console.log(`v0.2.2-shaped after 0124: handwriting off, ${handwriting.read} files read by OCR keep their state, ${handwriting.touched} marked`);
       } finally { await pool.end(); }
     });
   });
