@@ -326,6 +326,7 @@ a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 
 /* A video in a message (C-61, #1761, docs/design/final/video.md): a large frame in the bubble, 360 px wide at most and the bubble's width on a phone, in the
    video's own shape (3:4 to 2:1). The poster, the play glyph and the time sit on it; pressing it plays in place on the same box, letterboxed on black. */
 .video-frame { position: relative; width: 360px; max-width: 100%; border-radius: var(--r); overflow: hidden; background: var(--sub); color: #fff; }
+.message-files:has(> li > .video-frame) { width: auto; }
 .video-frame__open { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .video-frame__open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .video-frame__poster { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }

@@ -123,26 +123,27 @@ class VideoPlayback(unittest.TestCase):
         context = self.browser.new_context(service_workers="block", **options)
         self.addCleanup(context.close)
         if states:
-            # The server's `videoState` (VIDTX, #1761) is put on the files the messages come with, so the frame's three states are seen without a conversion.
-            def walk(node) -> None:
-                if isinstance(node, dict):
-                    if node.get("id") in states and node.get("video"):
-                        node["videoState"] = states[node["id"]]
-                    for value in node.values():
-                        walk(value)
-                elif isinstance(node, list):
-                    for value in node:
-                        walk(value)
-
-            def patch(route) -> None:
-                response = route.fetch()
-                if "json" not in response.headers.get("content-type", ""):
-                    route.fulfill(response=response)
-                    return
-                data = response.json()
-                walk(data)
-                route.fulfill(response=response, body=json.dumps(data))
-            context.route(re.compile(r"/api/v1/(projects/[^/?]+/conversation(s|-roots)|conversations/[^/?]+(/messages)?)(\?.*)?$"), patch)
+            # The server's `videoState` (VIDTX, #1761) is put on the files the page reads, so the frame's three states are seen without a conversion:
+            # every JSON answer that names one of these files gets its state.
+            context.add_init_script("""(states => {
+                const real = window.fetch.bind(window);
+                const walk = node => {
+                    if (Array.isArray(node)) node.forEach(walk);
+                    else if (node && typeof node === 'object') {
+                        if (states[node.id] && node.video) node.videoState = states[node.id];
+                        Object.values(node).forEach(walk);
+                    }
+                };
+                window.fetch = async (...args) => {
+                    const response = await real(...args);
+                    if (!(response.headers.get('content-type') || '').includes('json')) return response;
+                    const text = await response.clone().text();
+                    if (!Object.keys(states).some(id => text.includes(id))) return response;
+                    const data = JSON.parse(text);
+                    walk(data);
+                    return new Response(JSON.stringify(data), { status: response.status, statusText: response.statusText, headers: response.headers });
+                };
+            })(%s)""" % json.dumps(states))
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
