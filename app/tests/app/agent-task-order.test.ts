@@ -112,7 +112,8 @@ describe('an agent puts a task in its column and lists tasks like the toolbar (C
   });
 
   test('another person\'s task waits for the agent\'s owner: it does not move until the OK, and a task of another space is no task of this one', async () => {
-    const [one, two] = [await make(kai, 'W one'), await make(kai, 'W two')];
+    await make(kai, 'W one');
+    const two = await make(kai, 'W two');
     const column = async () => (await toolbar('kinds=work', 'open')).filter((title) => title.startsWith('W '));
     assert.deepEqual(await column(), ['W two', 'W one']);
     assert.ok(waits(await adas.tool('flux_place_task', { ...envelope(), workId: two.id, edge: 'bottom' })), 'Kai\'s task is not Ada\'s: the place waits');
@@ -125,7 +126,8 @@ describe('an agent puts a task in its column and lists tasks like the toolbar (C
     const elsewhere = await createProject(ada, ws.id, 'Agent order elsewhere', 'restricted');
     const away = expectStatus(await ada.browser.request('POST', `/api/v1/projects/${elsewhere.id}/work`, { body: { title: 'E away' } }), 201) as WorkItem;
     assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: away.id, edge: 'top' })).code, 'OBJECT_NOT_FOUND');
-    assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: one.id, before: away.id })).code, 'TASK_ORDER_TARGET_MOVED', 'a task of another space is no place');
+    const own = await make(ada, 'W mine');
+    assert.equal(toolFailure(await adas.tool('flux_place_task', { ...envelope(), workId: own.id, before: away.id })).code, 'TASK_ORDER_TARGET_MOVED', 'a task of another space is no place');
     for (const args of [{ projectId: elsewhere.id }, { projectId: elsewhere.id, owners: [kai.id] }, { projectId: elsewhere.id, labels: ['Hardware'], mine: true }]) {
       const refused = await adas.tool('flux_list_work', args);
       assert.equal((refused?.result as { isError?: boolean } | undefined)?.isError ?? !!refused?.error, true, `${JSON.stringify(args)} reads nothing of a space the connection is not bound to`);
