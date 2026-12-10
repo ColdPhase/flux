@@ -333,13 +333,14 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
     assert.deepEqual(hidden.results, [], 'the member’s agent does not find a file of a space its person may not read');
   });
 
-  test('the bounds: a picture over 5 MB is not sent, a scan sends its first 5 pages, one request each; a model that finds no words keeps nothing and is not asked again', async () => {
+  test('the bounds: a picture over 5 MB (5,000,000 bytes) is not sent, a scan sends its first 5 pages, one request each; a model that finds no words keeps nothing and is not asked again', async () => {
     for (let page = 1; page <= 7; page++) provider.answers.set(500 + page, `Scan page ${page} ${word('scanpage')}`);
-    const big = noisyPng(1600, 1100);
-    assert.ok(big.length > HANDWRITING_LIMITS.pictureBytes, `${big.length} bytes`);
+    // The app takes a picture of up to 5 MiB (5,242,880 bytes); a provider's 5 MB (5,000,000) is the bound of what is sent.
+    const big = noisyPng(1600, 1060);
+    assert.ok(big.length > HANDWRITING_LIMITS.pictureBytes && big.length <= 5 * 1024 * 1024, `${big.length} bytes`);
     provider.answers.set(1600, 'a big picture that must never be sent');
     provider.answers.set(7049, 'NONE');
-    const sent = await send(owner, openId, [{ name: 'huge-photo.png', bytes: big }, { name: 'long-scan.pdf', bytes: pdfOfPictures([1, 2, 3, 4, 5, 6, 7].map((n) => ({ kind: 'grey' as const, width: 500 + n, height: 100 })) ) },
+    const sent = await send(owner, openId, [{ name: 'big-photo.png', bytes: big }, { name: 'long-scan.pdf', bytes: pdfOfPictures([1, 2, 3, 4, 5, 6, 7].map((n) => ({ kind: 'grey' as const, width: 500 + n, height: 100 })) ) },
       { name: 'blank.png', bytes: png(7049, 32) }]);
     await ocrRead(sent.fileIds);
     await wake();
@@ -418,27 +419,42 @@ describe('handwriting: a model of the owner’s key reads the pictures OCR could
 
   test('turning it off, a key revoked, or an owner who is no longer one: nothing more is sent', async () => {
     expectStatus(await choose(owner, null), 200);
-    const before = provider.seen.length;
-    const sent = await send(owner, openId, [{ name: 'off-again.png', bytes: png(7053, 32) }]);
-    await ocrRead(sent.fileIds);
+    const off = provider.seen.length;
+    provider.answers.set(7053, `Off again ${word('offword')}`);
+    const first = await send(owner, openId, [{ name: 'off-again.png', bytes: png(7053, 32) }]);
+    await ocrRead(first.fileIds);
     await wake();
     await sleep(1_000);
-    assert.equal(provider.seen.length, before, 'Off sends nothing');
-    // A key the owner removes is no key: the setting reads as off and nothing is sent.
+    assert.equal(provider.seen.length, off, 'Off sends nothing');
+    // A key reads what waits; once the owner removes it, the setting reads as off and nothing is sent.
     const second = await saveKey(owner, { name: 'Short-lived key', provider: 'anthropic', model: 'claude-sonnet-5' }, `sk-ant-api03-${'s'.repeat(40)}SHO1`);
     expectStatus(await choose(owner, second.id), 200);
+    await until('the waiting picture to be read', async () => (await stateOf(first.fileIds[0]!)).handwriting_state === 'text');
+    await idle();
     expectStatus(await owner.browser.request('DELETE', `/api/v1/background-compute-connections/${second.id}`), 204);
-    assert.equal((await view(owner)).reader, null);
+    assert.equal((await view(owner)).reader, null, 'a removed key is no key');
+    const removed = provider.seen.length;
+    const afterRemoval = await send(owner, openId, [{ name: 'after-removal.png', bytes: png(7054, 32) }]);
+    await ocrRead(afterRemoval.fileIds);
+    await wake();
+    await sleep(1_000);
+    assert.equal(provider.seen.length, removed, 'nothing is sent on a removed key');
     // An owner who is demoted has no say in what the company sends where.
     const other = await person('Hand second owner');
     await addMember(owner, ws.id, other, 'owner');
     const otherKey = await saveKey(other, { name: 'Second owner key', provider: 'anthropic', model: 'claude-sonnet-5' }, `sk-ant-api03-${'o'.repeat(40)}OTH1`);
     expectStatus(await choose(other, otherKey.id), 200);
+    await until('the picture to be read on the second owner’s key', async () => (await stateOf(afterRemoval.fileIds[0]!)).handwriting_state !== null);
+    await idle();
+    const demoted = provider.seen.length;
     expectStatus(await owner.browser.request('PATCH', workspaceMemberPath(ws.id, other.id), { body: { role: 'member' }, headers: { 'idempotency-key': randomUUID() } }), 200);
+    const last = await send(owner, openId, [{ name: 'after-demotion.png', bytes: png(7055, 32) }]);
+    await ocrRead(last.fileIds);
     await wake();
     await until('Settings to say the key’s owner is no longer an owner', async () => (await view(owner)).problem === 'owner_gone');
     await sleep(500);
-    assert.equal(provider.seen.length, before, 'still nothing sent');
+    assert.equal(provider.seen.length, demoted, 'nothing is sent on the key of someone who is no longer an owner');
+    assert.equal((await stateOf(last.fileIds[0]!)).handwriting_state, null);
     expectStatus(await choose(owner, null), 200);
   });
 });
