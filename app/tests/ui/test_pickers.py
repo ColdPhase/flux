@@ -176,6 +176,17 @@ class DateAndTimePickers(unittest.TestCase):
     def day(scope: Locator, iso: str) -> Locator:
         return scope.locator(f'button[data-day="{iso}"]')
 
+    def press_composer(self, page: Page, composer: Locator) -> None:
+        """A press on the part of the composer the open picker leaves showing: since the Repeat section (C-94, #1749) the picker is taller and
+        covers the composer's middle, and a click at its centre lands on a Repeat choice, as it would for a person."""
+        point = composer.evaluate("""el => {
+          const box = el.getBoundingClientRect(), y = box.top + box.height / 2;
+          for (let x = box.left + 4; x < box.right - 4; x += 4) if (document.elementFromPoint(x, y) === el) return { x, y };
+          return null;
+        }""")
+        self.assertIsNotNone(point, "part of the composer shows beside the open picker")
+        page.mouse.click(point["x"], point["y"])
+
     def axe(self, page: Page, where: str, *scopes: str) -> None:
         source = AXE.read_bytes()
         self.assertEqual(hashlib.sha256(source).hexdigest(), AXE_SHA256, "the vendored axe is the one that was verified")
@@ -433,16 +444,26 @@ class DateAndTimePickers(unittest.TestCase):
         expect(self.day(dialog, "2027-12-01")).to_be_focused()
         expect(dialog.get_by_role("heading", name="December 2027")).to_be_visible()
         expect(grid).to_be_visible()
-        # Tab stays in the dialog: the month's days are one stop, then Today, Tomorrow, Clear, then round to the month arrows.
+        # Tab stays in the dialog: the month's days are one stop, then Today, Tomorrow, Clear, then the Repeat choices of a task's Due picker
+        # (C-94, #1749: Never to Custom…, one stop each), then round to the month arrows.
         page.keyboard.press("Tab")
         expect(dialog.get_by_role("button", name="Today", exact=True)).to_be_focused()
         page.keyboard.press("Tab")
         expect(dialog.get_by_role("button", name="Tomorrow", exact=True)).to_be_focused()
         page.keyboard.press("Tab")
         expect(dialog.get_by_role("button", name="Clear", exact=True)).to_be_focused()
+        choices = dialog.get_by_role("radiogroup", name="Repeat").get_by_role("radio")
+        page.keyboard.press("Tab")
+        expect(choices.first).to_be_focused()
+        for _ in range(choices.count() - 1):
+            page.keyboard.press("Tab")
+        expect(choices.last).to_be_focused()
         page.keyboard.press("Tab")
         expect(dialog.get_by_role("button", name="Previous month")).to_be_focused()
         page.keyboard.press("Shift+Tab")
+        expect(choices.last).to_be_focused()
+        for _ in range(choices.count()):
+            page.keyboard.press("Shift+Tab")
         expect(dialog.get_by_role("button", name="Clear", exact=True)).to_be_focused()
         # Enter on a day chooses it and saves at once.
         page.keyboard.press("Shift+Tab")
@@ -525,7 +546,7 @@ class DateAndTimePickers(unittest.TestCase):
         # The composer: pressed with the calendar open, then typed into.
         panel.get_by_role("button", name="Due, add a date").click()
         expect(dialog).to_be_visible()
-        composer.click()
+        self.press_composer(page, composer)
         expect(dialog).to_have_count(0)
         page.keyboard.type("hello")
         expect(composer).to_have_value("hello")
@@ -544,7 +565,7 @@ class DateAndTimePickers(unittest.TestCase):
         # A day that was typed is kept by a press outside, and the focus still goes where the press went.
         panel.get_by_role("button", name="Due, add a date").click()
         panel.get_by_label("Due date", exact=True).fill("20 Dec 2027")
-        composer.click()
+        self.press_composer(page, composer)
         expect(dialog).to_have_count(0)
         self.assertEqual(self.due(task, "2027-12-20", page), "2027-12-20")
         page.keyboard.type("hi")
@@ -553,6 +574,9 @@ class DateAndTimePickers(unittest.TestCase):
         # A key still gives focus back to the button.
         panel.get_by_role("button", name=re.compile(r"^Due ")).click()
         expect(dialog).to_be_visible()
+        # The key is pressed with the caret in the field, as a person does: the field takes it a frame after it opens (test_07), and an Esc
+        # sent before that reaches the page's back layer, which closes the picker without giving focus back (DateField's useBackLayer).
+        expect(panel.get_by_label("Due date", exact=True)).to_be_focused()
         page.keyboard.press("Escape")
         expect(panel.get_by_role("button", name=re.compile(r"^Due "))).to_be_focused()
 
