@@ -6,6 +6,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { docHeadings, type AgentChatMessage, type AgentMayDo, type AiProviderKind, type AssistantSourceRef } from '@flux/contracts';
 import * as schema from '../schema.js';
 import { openRows } from '../sealing.js';
+import { readChecklist } from '../checklist.js';
 import type { DbExecutor } from './push.js';
 import { personalRunWebReadRows } from './personal-run-web-reads.js';
 import { dmAiRows, readAiOffSql } from './dm-ai.js';
@@ -553,7 +554,7 @@ export function personalRunRows(db: DbExecutor) {
       return { spaceName: space?.name ?? null, task: task ?? null, people };
     },
 
-    /** A task as a run on it is told it (#1064): number, title, state, outcome, done-when, prerequisites, due day and blocker. */
+    /** A task as a run on it is told it (#1064): number, title, state, outcome, checklist, prerequisites, due day and blocker. */
     async taskBrief(workId: string) {
       const w = schema.projectWorkItems;
       const [row] = await db.select({ id: w.id, projectId: w.projectId, number: w.number, title: w.title, status: w.status, outcome: w.outcome,
@@ -562,7 +563,8 @@ export function personalRunRows(db: DbExecutor) {
       const d = schema.projectTaskDependencies;
       const prerequisites = await db.select({ number: w.number, title: w.title, status: w.status }).from(d).innerJoin(w, eq(w.id, d.prerequisiteId))
         .where(and(eq(d.taskId, workId), eq(d.projectId, row.projectId))).orderBy(asc(w.number));
-      return { ...row, criteria: row.criteria ?? [], prerequisites };
+      const { criteria, ...task } = row;
+      return { ...task, checklist: readChecklist(row.id, criteria).map((item) => ({ text: item.text, done: item.done })), prerequisites };
     },
 
     /**

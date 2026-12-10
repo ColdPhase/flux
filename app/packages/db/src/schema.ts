@@ -1235,8 +1235,14 @@ export const projectWorkItems = pgTable('project_work_items', {
   creationRevertedByKind: text('creation_reverted_by_kind', { enum: ['human', 'agent'] }),
   creationRevertedById: text('creation_reverted_by_id'),
   creationReversionNoticeId: uuid('creation_reversion_notice_id'),
-  /** Bounded array of distinct trimmed statements (#152, migration 0039); `[]` for tasks without any. */
-  criteria: jsonb('criteria').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  /**
+   * The task's checklist (C-89, migration 0122; before it "Done when": a list of statements, #152). The column keeps its old name because a
+   * sealed value is bound to it. Items are `{id, text, done, doneBy, doneAt}`; a sealed value from before 0122, which a migration cannot open, is
+   * still a list of statements: read it with `readChecklist` (checklist.ts), never directly.
+   */
+  criteria: jsonb('criteria').$type<(import('./checklist.js').StoredChecklistItem | string)[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Urgent, High, Normal or Low (#1693, migration 0122). */
+  priority: text('priority', { enum: ['urgent', 'high', 'normal', 'low'] }).notNull().default('normal'),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1266,6 +1272,42 @@ export const projectWorkOwners = pgTable('project_work_owners', {
   uniqueIndex('project_work_owners_agent_idx').on(table.workId, table.agentId).where(sql`${table.agentId} IS NOT NULL`),
   index('project_work_owners_person_idx').on(table.workspaceId, table.userId).where(sql`${table.userId} IS NOT NULL`),
   index('project_work_owners_held_idx').on(table.agentId).where(sql`${table.agentId} IS NOT NULL`),
+]);
+
+/**
+ * A space's labels (#1694, C-89, migration 0122): a name of 1 to 40 characters, unique in the space whatever its case, and one of seven colours.
+ * The name is content: sealed in an encrypted space, where the application checks its uniqueness (ciphertext cannot be compared).
+ */
+export const projectLabels = pgTable('project_labels', {
+  id: uuid('id').primaryKey(),
+  workspaceId: uuid('workspace_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  name: text('name').notNull(),
+  colour: text('colour', { enum: ['teal', 'indigo', 'ochre', 'clay', 'sage', 'plum', 'grey'] }).notNull(),
+  createdByKind: text('created_by_kind', { enum: ['human', 'agent'] }).notNull(),
+  createdById: text('created_by_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  unique('project_labels_identity').on(table.workspaceId, table.projectId, table.id),
+  uniqueIndex('project_labels_name_idx').on(table.projectId, sql`lower(${table.name})`),
+  index('project_labels_project_idx').on(table.projectId, table.createdAt, table.id),
+  foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),
+  check('project_labels_name_check', sql`flux_is_sealed(${table.name}) OR char_length(${table.name}) BETWEEN 1 AND 40`),
+]);
+
+/** The labels of a task (#1694, migration 0122), in the order they were added; at most 10 (a trigger). The rows go with the task and with the label. */
+export const projectWorkLabels = pgTable('project_work_labels', {
+  workspaceId: uuid('workspace_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  workId: uuid('work_id').notNull(),
+  labelId: uuid('label_id').notNull(),
+  position: integer('position').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.workId, table.labelId] }),
+  index('project_work_labels_label_idx').on(table.labelId, table.workId),
+  foreignKey({ columns: [table.workspaceId, table.projectId, table.workId], foreignColumns: [projectWorkItems.workspaceId, projectWorkItems.projectId, projectWorkItems.id] }).onDelete('cascade'),
+  foreignKey({ columns: [table.workspaceId, table.projectId, table.labelId], foreignColumns: [projectLabels.workspaceId, projectLabels.projectId, projectLabels.id] }).onDelete('cascade'),
+  check('project_work_labels_position_check', sql`${table.position} >= 0`),
 ]);
 
 /** Direct same-project prerequisites of a task (#152, migration 0039); the task may start once all are done. */
@@ -1346,7 +1388,7 @@ export const projectTaskActivity = pgTable('project_task_activity', {
   workspaceId: uuid('workspace_id').notNull(),
   projectId: uuid('project_id').notNull(),
   workId: uuid('work_id').notNull(),
-  kind: text('kind', { enum: ['status', 'owner', 'due', 'title', 'description'] }).notNull(),
+  kind: text('kind', { enum: ['status', 'owner', 'due', 'title', 'description', 'priority', 'labels', 'checklist', 'parent', 'subtask'] }).notNull(),
   actorKind: text('actor_kind', { enum: ['human', 'agent'] }).notNull(),
   actorId: text('actor_id').notNull(),
   detail: jsonb('detail').$type<Record<string, unknown>>().notNull(),

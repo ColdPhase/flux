@@ -195,6 +195,7 @@ export * from './names.js';
 export * from './pictures.js';
 export * from './work.js';
 export * from './work-read.js';
+export * from './task-fields.js';
 export * from './views.js';
 export * from './live.js';
 export * from './agent-proposals.js';

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
-import { createDatabase, FLUX_SCHEMA_VERSION, readAppliedMigrationVersions, readMigrationManifest } from '@flux/db';
+import { createDatabase, FLUX_SCHEMA_VERSION, legacyChecklistItemId, readAppliedMigrationVersions, readMigrationManifest } from '@flux/db';
 import { assistantCallFingerprint } from '../../apps/server/src/agent-connection/assistant-changes.js';
 import { connectionString } from './support/db.js';
 
@@ -294,6 +294,86 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
           // The counts, for the upgrade's record (the PR states them).
           console.log(`${tag} → 0121: ${before.length} tasks, ${withOwner.length} with an owner (${withOwner.filter((task) => task.owner_agent_id).length} an agent's), ${rows.length} owner rows; `
             + `${assigned.length + 1} events, 2 history lines and 1 waiting task proposal converted`);
+        } finally { await pool.end(); }
+      });
+    });
+
+    test(`${tag}: every task's "Done when" becomes the same words as unticked checklist items, every task is Normal, and a waiting call that carried them follows (C-89, #1692, #1693, #1694, migration 0122)`, async () => {
+      await withReleasedDatabase(release, async (url) => {
+        const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
+        try {
+          const tasks = (await pool.query('SELECT id, workspace_id, project_id FROM project_work_items ORDER BY created_at, id')).rows as { id: string; workspace_id: string; project_id: string }[];
+          assert.ok(tasks.length >= 3, `the dump of ${tag} holds tasks`);
+          // The shapes a v0.2.2 instance holds: a short list, a full one of the longest words, none, and one statement of the longest length.
+          const lists: string[][] = [['Measure at 5 lux', 'Photograph the setup'], Array.from({ length: 20 }, (_, i) => `Step ${i + 1}: ${'x'.repeat(980)}`), [], ['y'.repeat(1000)]];
+          const given = tasks.map((task, index) => ({ ...task, statements: lists[index % lists.length]! }));
+          const client = await pool.connect();
+          try {
+            // The creation baseline is immutable for the application; it is written here as an old instance wrote it (triggers off for these statements).
+            await client.query('BEGIN'); await client.query('SET LOCAL session_replication_role = replica');
+            for (const task of given) {
+              await client.query('UPDATE project_work_items SET criteria = $2::jsonb WHERE id = $1', [task.id, JSON.stringify(task.statements)]);
+              if (task.statements.length) await client.query(`UPDATE project_work_items SET creation_baseline = jsonb_build_object('criteria', $2::jsonb, 'title', title) WHERE id = $1`, [task.id, JSON.stringify(task.statements)]);
+            }
+            await client.query('COMMIT');
+          } finally { client.release(); }
+          // Three proposals waiting for their owner's OK: a task made with "Done when" words, a change of them with a title, a change of nothing else.
+          const [agent] = (await pool.query('SELECT id, workspace_id FROM agents ORDER BY created_at, id LIMIT 1')).rows as { id: string; workspace_id: string }[];
+          assert.ok(agent, `the dump of ${tag} holds an agent`);
+          const site = tasks.find((task) => task.workspace_id === agent.workspace_id);
+          assert.ok(site, `the dump of ${tag} holds a task in the agent's company`);
+          const [owner] = (await pool.query('SELECT user_id FROM workspace_members WHERE workspace_id = $1 ORDER BY created_at, user_id LIMIT 1', [site.workspace_id])).rows as { user_id: string }[];
+          assert.ok(owner, `the dump of ${tag} holds a member of that company`);
+          const calls = {
+            made: { tool: 'flux_create_task', args: { task: { title: 'Zamówić 30 czujników', criteria: ['Faktura jest w Wiki', 'Czujniki są policzone'], dueOn: '2026-12-01' } } },
+            both: { tool: 'flux_update_task', args: { workId: site.id, expectedVersion: 1, changes: { title: 'Nowy tytuł', criteria: ['Jedno'] } } },
+            only: { tool: 'flux_update_task', args: { workId: site.id, expectedVersion: 1, changes: { criteria: ['Tylko to'] } } },
+          };
+          const ids = { made: randomUUID(), both: randomUUID(), only: randomUUID() };
+          const waiting = await pool.connect();
+          try {
+            await waiting.query('BEGIN'); await waiting.query('SET LOCAL session_replication_role = replica');
+            for (const [key, call] of Object.entries(calls) as [keyof typeof calls, typeof calls.made | typeof calls.both][]) {
+              await waiting.query(`INSERT INTO assistant_changes (id, workspace_id, project_id, run_id, owner_user_id, agent_id, client_command_id, fingerprint, tool, operation,
+                object_type, object_title, state, wait_reason, prepared_command, other_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'work', 'a task', 'waiting', 'others', $11, $5)`,
+              [ids[key], site.workspace_id, site.project_id, randomUUID(), owner.user_id, agent.id, randomUUID(), assistantCallFingerprint(call), call.tool,
+                call.tool === 'flux_create_task' ? 'work.create' : 'work.update', JSON.stringify(call)]);
+            }
+            await waiting.query('COMMIT');
+          } finally { waiting.release(); }
+
+          const result = await migrator(url);
+          assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
+          type Stored = { id: string; text: string; done: boolean; doneBy: unknown; doneAt: unknown };
+          const after = new Map((await pool.query('SELECT id, criteria, priority, title FROM project_work_items')).rows.map((row: { id: string; criteria: Stored[]; priority: string }) => [row.id, row]));
+          for (const task of given) {
+            const items = after.get(task.id)!.criteria;
+            assert.deepEqual(items.map((item) => item.text), task.statements, 'the words and their order are the same');
+            assert.deepEqual(items.map((item) => item.id), task.statements.map((_, place) => legacyChecklistItemId(task.id, place)), 'each item has the id the application derives');
+            assert.ok(items.every((item) => item.done === false && item.doneBy === null && item.doneAt === null), 'every item is unticked');
+          }
+          assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE priority <> 'normal'`)).rows[0].n, 0, 'every task is Normal');
+          assert.equal((await pool.query('SELECT (SELECT count(*) FROM project_labels)::int + (SELECT count(*) FROM project_work_labels)::int AS n')).rows[0].n, 0, 'no label exists yet');
+          const baselines = (await pool.query(`SELECT id, creation_baseline -> 'criteria' AS criteria FROM project_work_items WHERE creation_baseline ? 'criteria'`)).rows as { id: string; criteria: Stored[] }[];
+          // The ones written above keep their words as items; a baseline the dump already held (a task an agent made) is a list of items too.
+          const written = given.filter((task) => task.statements.length);
+          const baselineOf = new Map(baselines.map((row) => [row.id, row]));
+          for (const task of written) {
+            const row = baselineOf.get(task.id);
+            assert.ok(row, 'the creation baseline keeps the list it was made with');
+            assert.deepEqual(row.criteria.map((item) => item.text), task.statements);
+            assert.deepEqual(row.criteria.map((item) => item.id), task.statements.map((_, place) => legacyChecklistItemId(task.id, place)));
+          }
+          for (const row of baselines) assert.ok(row.criteria.every((item) => typeof item === 'object' && item !== null && typeof item.id === 'string' && item.done === false), `${row.id}: a baseline holds items`);
+          const changes = new Map((await pool.query('SELECT id, state, wait_reason, prepared_command, fingerprint FROM assistant_changes WHERE id = ANY($1::uuid[])', [Object.values(ids)])).rows.map((row) => [row.id, row]));
+          const made = { tool: 'flux_create_task', args: { task: { title: 'Zamówić 30 czujników', checklist: calls.made.args.task.criteria, dueOn: '2026-12-01' } } };
+          const both = { tool: 'flux_update_task', args: { workId: site.id, expectedVersion: 1, changes: { title: 'Nowy tytuł' } } };
+          assert.deepEqual([changes.get(ids.made).prepared_command, changes.get(ids.made).fingerprint, changes.get(ids.made).state], [made, assistantCallFingerprint(made), 'waiting'], 'a waiting task keeps its words as the checklist, and Approve finds its fingerprint');
+          assert.deepEqual([changes.get(ids.both).prepared_command, changes.get(ids.both).fingerprint, changes.get(ids.both).state], [both, assistantCallFingerprint(both), 'waiting'], 'a waiting change keeps what else it changed');
+          assert.deepEqual([changes.get(ids.only).state, changes.get(ids.only).wait_reason], ['skipped', null], 'a waiting change of nothing else is skipped');
+          const counts = { tasks: tasks.length, withList: given.filter((task) => task.statements.length).length, items: given.reduce((sum, task) => sum + task.statements.length, 0) };
+          console.log(`${tag} → 0122: ${counts.tasks} tasks, ${counts.withList} with a "Done when" (${counts.items} statements) now ${counts.items} unticked items, ${counts.tasks} Normal, 0 labels; `
+            + `${counts.withList} creation baselines and 3 waiting calls converted (1 skipped)`);
         } finally { await pool.end(); }
       });
     });

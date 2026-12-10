@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { type PrincipalRef, type WorkGroup, type WorkObjectType, type WorkReadCursor } from '@flux/contracts';
+import { type PrincipalRef, type TaskPriority, type WorkGroup, type WorkObjectType, type WorkReadCursor } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 import { sealedSearchRows } from '../sealed-search.js';
@@ -7,7 +7,7 @@ import { executePrepared } from '../prepared.js';
 
 /** Structural counterpart of core's normalized selector; DB never imports the core layer. */
 export type NativeWorkViewSelector =
-  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean }
+  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean; priority?: TaskPriority; labelId?: string }
   | { purpose: 'choices'; choice: 'accepted_decisions'; q: string }
   | { purpose: 'choices'; choice: 'open_work'; q: string; selected?: string }
   | { purpose: 'choices'; choice: 'doc_refs'; q: string; kind: WorkObjectType };
@@ -47,7 +47,10 @@ export function nativeWorkViewKeySource(projectId: string, actor: PrincipalRef, 
         ? sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND (${o.userId} = ${actor.id}
           OR ${o.agentId} IN (SELECT ${schema.agents.id} FROM ${schema.agents} WHERE ${schema.agents.ownerUserId} = ${actor.id})))`
         : sql`EXISTS (SELECT 1 FROM ${o} WHERE ${o.workId} = ${w.id} AND ${o.agentId} = ${actor.id}::uuid)`;
-      parts.push(sql`SELECT 'work'::text AS kind, ${w.id} AS id, ${w.createdAt} AS created_at, ${workRank} AS rank FROM ${w} WHERE ${w.projectId} = ${projectId}::uuid AND ${active} AND (${predicate}) AND (${owner})`);
+      // C-89: a task of one priority, and one that carries one label of the space.
+      const priority = selection.priority ? sql`${w.priority} = ${selection.priority}` : sql`true`;
+      const label = selection.labelId ? sql`EXISTS (SELECT 1 FROM ${schema.projectWorkLabels} wl WHERE wl.work_id = ${w.id} AND wl.label_id = ${selection.labelId}::uuid)` : sql`true`;
+      parts.push(sql`SELECT 'work'::text AS kind, ${w.id} AS id, ${w.createdAt} AS created_at, ${workRank} AS rank FROM ${w} WHERE ${w.projectId} = ${projectId}::uuid AND ${active} AND (${predicate}) AND (${owner}) AND (${priority}) AND (${label})`);
     }
     // `workOnly`: the Tasks tab lists tasks; decisions wait in the Inbox (#342).
     if (!selection.workOnly && (group === 'all' || group === 'needs' || group === 'rules')) {

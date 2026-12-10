@@ -66,7 +66,7 @@ export function normalizeAgentExecution(command: AgentExecutionCommand): Normali
     clientCommandId: uuid(command.clientCommandId, 'clientCommandId'), projectId,
     operation: command.operation, peerRequestClass: command.peerRequestClass, audience: { kind: 'project', projectId },
     objectId: command.objectId === null ? null : uuid(command.objectId, 'objectId'), sources, payload: json(command.payload) };
-  const creates = ['work.create', 'decision.propose', 'doc.create', 'conversation.create'];
+  const creates = ['work.create', 'decision.propose', 'doc.create', 'conversation.create', 'label.create'];
   if (creates.includes(command.operation) ? normalized.objectId !== null : normalized.objectId === null)
     throw new InvalidInputError('Creates have no existing target; changes require their exact canonical target ID');
   const serialized = JSON.stringify(normalized);
@@ -81,6 +81,9 @@ export function agentOutcomeFingerprint(outcome: AgentExecutionOutcome): string 
 
 const POSTCONDITIONS: Record<AgentExecutionCommand['operation'], readonly AgentPostcondition['kind'][]> = {
   'work.create': ['work'], 'work.update': ['work'], 'work.creation.revert': ['work'], 'decision.propose': ['decision'],
+  'work.checklist.add': ['work'], 'work.checklist.tick': ['work'],
+  // A label is no object of the change log's postconditions; the change line alone names it.
+  'label.create': [],
   'doc.create': ['doc'], 'doc.update': ['doc'], 'doc.delete': ['doc_removed'], 'doc.move': ['doc'], 'conversation.create': ['message'], 'conversation.reply': ['message'], 'doc.comment.reply': ['comment_message'],
   'cowork.claim': ['cowork.claim_state'], 'cowork.renew': ['cowork.claim_state'], 'cowork.release': ['cowork.claim_state'],
   'cowork.unit.create': ['cowork.unit_state'],

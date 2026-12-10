@@ -89,7 +89,7 @@ function RuleDefault({ projectId, current, onSaved }: { projectId: string; curre
     <label className="github-settings__check"><input type="checkbox" checked={!!value} disabled={busy} onChange={(event) => void save(event.target.checked, value?.mode ?? null)} /> Turn it on for new required links</label>
     {value ? <div className="github-settings__form"><label htmlFor={`${id}-mode`}>When every PR is merged</label>
       <Select id={`${id}-mode`} value={value.mode ?? ''} disabled={busy} onChange={(next) => void save(true, (next || null) as GithubRuleDefault['mode'])}>
-        <Option value="">Ready to close if the task has written criteria, otherwise done</Option><Option value="ready">Always Ready to close</Option><Option value="complete">Done unless the task has written criteria</Option>
+        <Option value="">Ready to close if the task has a checklist, otherwise done</Option><Option value="ready">Always Ready to close</Option><Option value="complete">Done unless the task has a checklist</Option>
       </Select></div> : null}
     {error ? <p role="alert" className="github-settings__error">{error}</p> : null}
   </section>;

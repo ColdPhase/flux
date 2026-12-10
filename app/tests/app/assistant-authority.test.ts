@@ -17,7 +17,7 @@ import { assistantScene, changesOf, human, text, type AssistantScene } from './s
 
 // F-027 A3/A4 (#403, #404), F-036 AG-3 (#855): who may decide a waiting change (only its owner, in their own session; never an agent or a
 // run token) and who may undo what was done; what an Approve repeats and what it may not do (held races against Skip, Stop and the owner
-// losing the project); Undo of done-when, prerequisites and waiting-for; Undo by anyone who may edit; the owner's lane with a
+// losing the project); Undo of priority, prerequisites and waiting-for; Undo by anyone who may edit; the owner's lane with a
 // background run; and the working line everyone sees. A fake clock and fake CLI stand in for every vendor, and the one run that is worked is pi in the
 // agent runtime (#1441, RT-1) on a scripted model gateway; no model, CLI or account is used.
 
@@ -176,8 +176,8 @@ describe('the assistant\'s waiting changes and Undo: who may, and what may not h
     assert.equal(Number((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE title LIKE 'Allowance task %' AND creation_reverted_at IS NULL`)).rows[0].n), 0, 'every created task was taken back');
   });
 
-  test('AST-6.2: Undo of done-when, prerequisites and who a task waits for; each is a new version, and an edit since says "Changed since. Open it"', async () => {
-    const criteria = await scene.task(scene.owner, 'Probe calibration');
+  test('AST-6.2: Undo of priority, prerequisites and who a task waits for; each is a new version, and an edit since says "Changed since. Open it"', async () => {
+    const urgent = await scene.task(scene.owner, 'Probe calibration');
     const edited = await scene.task(scene.owner, 'Lamp wiring');
     const prerequisite = await scene.task(scene.owner, 'Order the probes');
     const dependent = await scene.task(scene.owner, 'Mount the probes');
@@ -187,8 +187,8 @@ describe('the assistant\'s waiting changes and Undo: who may, and what may not h
     await scene.patchWork(scene.owner, unblock.id, unblock.version, { status: 'blocked', blocker: 'Filter on back order', waitingFor: { kind: 'human', id: scene.peer.id } });
     const unblockNow = await scene.taskRow(unblock.id);
     const live = await scene.liveRun();
-    await live.call('flux_update_task', { workId: criteria.id, expectedVersion: criteria.version, changes: { criteria: ['Calibrated at two depths', 'Logged in the Wiki'] } });
-    await live.call('flux_update_task', { workId: edited.id, expectedVersion: edited.version, changes: { criteria: ['Wired and tested'] } });
+    await live.call('flux_update_task', { workId: urgent.id, expectedVersion: urgent.version, changes: { priority: 'urgent' } });
+    await live.call('flux_update_task', { workId: edited.id, expectedVersion: edited.version, changes: { priority: 'high' } });
     await live.call('flux_update_task', { workId: dependent.id, expectedVersion: dependent.version, changes: { dependencyIds: [prerequisite.id] } });
     await live.call('flux_update_task', { workId: blockedTask.id, expectedVersion: blockedTask.version,
       changes: { status: 'blocked', blocker: 'Lens is late', waitingFor: scene.peer.id } });
@@ -198,23 +198,23 @@ describe('the assistant\'s waiting changes and Undo: who may, and what may not h
     const waiting = (await changesOf(live.runId)).filter((row) => row.state === 'waiting');
     assert.deepEqual(waiting.map((row) => [row.operation, row.wait_reason]), [['work.update', 'tells']]);
     expectStatus(await run('POST', assistantChangeActionPath(waiting[0]!.id, 'apply'), scene.owner), 200);
-    assert.deepEqual((await scene.taskRow(criteria.id)).criteria, ['Calibrated at two depths', 'Logged in the Wiki']);
+    assert.deepEqual((await scene.taskRow(urgent.id)).priority, 'urgent');
     assert.deepEqual(await scene.dependencies(dependent.id), [prerequisite.id]);
     assert.deepEqual([(await scene.taskRow(blockedTask.id)).status, (await scene.taskRow(blockedTask.id)).waiting_for_user_id], ['blocked', scene.peer.id]);
     assert.deepEqual([(await scene.taskRow(unblock.id)).status, (await scene.taskRow(unblock.id)).waiting_for_user_id, (await scene.taskRow(unblock.id)).blocker], ['in_progress', null, null]);
     const listed = (expectStatus(await scene.owner.browser.request('GET', assistantRunChangesPath(live.runId)), 200) as { items: AssistantChange[] }).items;
     assert.ok(assistantChangeLine(listed).includes(`moved #${unblock.number} to Doing`), 'the change line names the status move');
     assert.ok(listed.every((change) => change.undoable), 'every one of them can be taken back');
-    assert.deepEqual([listed[0]!.before, listed[0]!.after], ['no done-when', '2 done-when']);
+    assert.deepEqual([listed[0]!.before, listed[0]!.after], ['normal', 'urgent']);
     assert.deepEqual([listed[2]!.before, listed[2]!.after], ['no prerequisites', '1 prerequisite']);
-    // A person edits one task's done-when after the assistant: that item changed since; the others come back.
-    await scene.patchWork(scene.peer, edited.id, (await scene.taskRow(edited.id)).version, { criteria: ['Wired, tested and signed off'] });
+    // A person sets one task's priority after the assistant: that item changed since; the others come back.
+    await scene.patchWork(scene.peer, edited.id, (await scene.taskRow(edited.id)).version, { priority: 'low' });
     const undone = expectStatus(await run('POST', assistantRunChangesActionPath(live.runId, 'undo'), scene.owner), 200) as AssistantRunUndone;
     assert.equal(undone.undone, 4);
     assert.deepEqual(undone.changedSince, [`#${edited.number}`]);
     assert.equal(undone.message, `Undid 4 changes. 1 changed since: #${edited.number}`);
-    assert.deepEqual((await scene.taskRow(criteria.id)).criteria, [], 'done-when is back');
-    assert.deepEqual((await scene.taskRow(edited.id)).criteria, ['Wired, tested and signed off'], 'the edit since is untouched');
+    assert.deepEqual((await scene.taskRow(urgent.id)).priority, 'normal', 'the priority is back');
+    assert.deepEqual((await scene.taskRow(edited.id)).priority, 'low', 'the edit since is untouched');
     assert.deepEqual(await scene.dependencies(dependent.id), [], 'prerequisites are back');
     assert.deepEqual([(await scene.taskRow(blockedTask.id)).status, (await scene.taskRow(blockedTask.id)).waiting_for_user_id, (await scene.taskRow(blockedTask.id)).blocker], ['open', null, null]);
     assert.deepEqual([(await scene.taskRow(unblock.id)).status, (await scene.taskRow(unblock.id)).waiting_for_user_id, (await scene.taskRow(unblock.id)).blocker],

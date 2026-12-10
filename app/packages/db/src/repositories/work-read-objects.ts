@@ -1,8 +1,10 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { removedName, withoutCiteMarks, type DecisionRowProjection, type NamedPrincipal, type NativeWorkRow, type PrincipalRef, type WorkDetailObject, type WorkRowProjection } from '@flux/contracts';
+import { checklistCounts, removedName, withoutCiteMarks, type DecisionRowProjection, type NamedPrincipal, type NativeWorkRow, type PrincipalRef, type WorkDetailObject, type WorkRowProjection } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 import { ownersOfRow, workRows } from './work.js';
+import { taskLabelRows } from './task-labels.js';
+import { readChecklist } from '../checklist.js';
 import { openRows } from '../sealing.js';
 import { taskGraphRows } from './task-graph.js';
 import { nativePrerequisiteCounts } from './work-read-task-plans.js';
@@ -10,7 +12,7 @@ import { nativeWorkVisibilityRows, type NativeWorkReadObject } from './work-read
 
 const w = schema.projectWorkItems, d = schema.projectDecisions;
 const base = (table: typeof w | typeof d) => ({ id: table.id, workspaceId: table.workspaceId, projectId: table.projectId, title: table.title, createdAt: table.createdAt });
-const workFields = { ...base(w), number: w.number, status: w.status, blocker: w.blocker, waitingForUserId: w.waitingForUserId, waitingForDecisionId: w.waitingForDecisionId, waitingForWorkId: w.waitingForWorkId, dropped: w.dropped, cameOfIt: w.cameOfIt, dueOn: w.dueOn, owners: ownersOfRow, version: w.version, updatedAt: w.updatedAt,
+const workFields = { ...base(w), number: w.number, status: w.status, blocker: w.blocker, waitingForUserId: w.waitingForUserId, waitingForDecisionId: w.waitingForDecisionId, waitingForWorkId: w.waitingForWorkId, dropped: w.dropped, cameOfIt: w.cameOfIt, dueOn: w.dueOn, owners: ownersOfRow, priority: w.priority, criteria: w.criteria, version: w.version, updatedAt: w.updatedAt,
   revertedAt: w.creationRevertedAt, revertedByKind: w.creationRevertedByKind, revertedById: w.creationRevertedById, reversionNoticeId: w.creationReversionNoticeId };
 const decisionFields = { ...base(d), rationale: d.rationale, status: d.status, proposedByKind: d.proposedByKind, proposedById: d.proposedById, decidedBy: d.decidedBy, decidedAt: d.decidedAt, supersedesId: d.supersedesId, supersededById: d.supersededById, supersededAt: d.supersededAt, version: d.version, updatedAt: d.updatedAt };
 const iso = (date: Date) => date.toISOString();
@@ -71,6 +73,7 @@ export function nativeWorkObjectRows(db: DbExecutor) {
     const works = workIds.length ? await openRows(db, 'project_work_items', await db.select(workFields).from(w).where(and(eq(w.projectId, projectId), inArray(w.id, workIds)))) : [];
     const decisions = decisionIds.length ? await openRows(db, 'project_decisions', await db.select(decisionFields).from(d).where(and(eq(d.projectId, projectId), inArray(d.id, decisionIds)))) : [];
     const prerequisites = await nativePrerequisiteCounts(db, projectId, workIds);
+    const labels = await taskLabelRows(db).labelsOf(workIds);
     const actors: PrincipalRef[] = [];
     for (const work of works) {
       if (work.waitingForUserId) actors.push({ kind: 'human', id: work.waitingForUserId });
@@ -97,6 +100,7 @@ export function nativeWorkObjectRows(db: DbExecutor) {
         waitingOn: waitingOn.get(work.waitingForDecisionId ? `decision:${work.waitingForDecisionId}` : `task:${work.waitingForWorkId}`) ?? null, dropped: work.dropped, cameOfIt: work.cameOfIt, dueOn: work.dueOn, version: work.version, ...audience(work), relations: counts('work', work.id),
         prerequisiteCounts: prerequisites.get(work.id)!,
         owners: work.owners.map((owner) => named({ kind: owner.kind, id: owner.id })),
+        priority: work.priority, labels: labels.get(work.id) ?? [], checklistCounts: checklistCounts(readChecklist(work.id, work.criteria)),
         rule: facts.get(`work:${work.id}`)!.rule, updatedAt: iso(work.updatedAt),
         // An existing reference to a task whose creation was undone (#238) names it as history.
         lifecycle: work.revertedAt && work.revertedByKind && work.revertedById && work.reversionNoticeId
@@ -141,15 +145,17 @@ export function nativeWorkObjectRows(db: DbExecutor) {
       if (row.kind === 'work') {
         const [own] = await openRows(db, 'project_work_items', await db.select({ id: w.id, workspaceId: w.workspaceId, outcome: w.outcome, criteria: w.criteria, createdByKind: w.createdByKind, createdById: w.createdById }).from(w).where(and(eq(w.projectId, projectId), eq(w.id, row.id))));
         if (!own) throw new Error('Missing native work detail');
-        const named = await names([{ kind: own.createdByKind, id: own.createdById }], own.workspaceId);
+        const items = readChecklist(row.id, own.criteria);
+        const named = await names([{ kind: own.createdByKind, id: own.createdById }, ...items.flatMap((item) => item.doneBy ? [item.doneBy] : [])], own.workspaceId);
         const plan = (await taskGraphRows(db).taskPlans([row.id])).get(row.id) ?? { prerequisites: [], planIntent: null };
         const prerequisites = plan.prerequisites.map((item) => ({ ...item, met: item.status === 'done' }));
         if (prerequisites.length !== row.prerequisiteCounts.total || prerequisites.filter((item) => !item.met).length !== row.prerequisiteCounts.unmet)
           throw new Error('Inconsistent native task detail');
-        const { relations: _relations, rule: _rule, prerequisiteCounts: _counts, ...work } = row;
-        void _relations; void _rule; void _counts;
+        const { relations: _relations, rule: _rule, prerequisiteCounts: _counts, checklistCounts: _checklistCounts, ...work } = row;
+        void _relations; void _rule; void _counts; void _checklistCounts;
         const partOf = await parent(projectId, row.id);
-        return { ...work, kind: 'work', outcome: own.outcome, criteria: own.criteria,
+        return { ...work, kind: 'work', outcome: own.outcome,
+          checklist: items.map((item) => ({ id: item.id, text: item.text, done: item.done, doneBy: item.doneBy ? named(item.doneBy) : null, doneAt: item.doneAt })),
           dependencyIds: prerequisites.map(({ id }) => id), prerequisites, subtasks: await subtasks(projectId, row.id), ...(partOf ? { parent: partOf } : {}), planIntent: plan.planIntent,
           createdBy: named({ kind: own.createdByKind, id: own.createdById }) };
       }

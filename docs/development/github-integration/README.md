@@ -96,9 +96,9 @@ requires explicit repository reconnection by a manager.
 
 **Linked PRs move the same task (G-1a).** In task Details, a person who can edit the task turns on **Let linked PRs
 move this task** and picks what happens once every required PR is merged: **Ready to close** (default when the task
-has written criteria) or **Mark it done**. A manager can make that the project default for new required links.
+has a checklist) or **Mark it done**. A manager can make that the project default for new required links.
 - An open required PR starts the task, a failing check blocks it and checks passing again unblock it.
-- A PR closed without merge blocks it. Done needs Complete mode, no written criteria, done prerequisites and passing
+- A PR closed without merge blocks it. Done needs Complete mode, no checklist, done prerequisites and passing
   checks on every merged head; otherwise the task shows Ready to close.
 - A manual change of status or blocker pauses the rule until someone resumes it. So does losing the author's access
   or a required repository: disconnect, uninstall, removal from the installation, revoked authorization or restore.

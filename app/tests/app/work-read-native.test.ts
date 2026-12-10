@@ -116,7 +116,7 @@ describe('bounded native work reads through HTTP and current native fences', () 
     assert.equal(mixed.all.rules, 2, 'accepted plus genuine superseded history are both counted');
   });
 
-  test('bounded task plan counts preserve canonical own criteria, prerequisites and plan intent', async () => {
+  test('bounded task plan counts preserve the canonical own checklist, prerequisites and plan intent', async () => {
     const isolated = await project(owner, workspaceId, 'Bounded native task plans', 'restricted');
     const path = `/api/v1/projects/${isolated.id}`;
     const create = (title: string, fields: Record<string, unknown> = {}) => post<WorkItem>(owner, `${path}/work`, { title, ...fields });
@@ -126,18 +126,19 @@ describe('bounded native work reads through HTTP and current native fences', () 
     await post<Decision>(owner, `${path}/decisions`, { title: 'Plan direction' });
     const plan = await savePage(owner.browser, isolated.id, { title: 'Exact plan source', body: 'The bounded task plan' });
     const planIntent = { materialId: plan.materialId, version: 1, intentKey: 'bounded-task-read' };
-    const planned = await create('Planned task with mixed prerequisites', { criteria: ['First native criterion', 'Second native criterion'],
+    const planned = await create('Planned task with mixed prerequisites', { checklist: ['First native item', 'Second native item'],
       dependencyIds: [third.id, ready.id, pending.id], planIntent });
     const observe = async (total: number, unmet: number) => {
       const page = await get<ProjectWorkView>(`${path}/work-view?group=open&limit=100`);
       const row = page.items.find(({ id }) => id === planned.id) as WorkRowProjection;
       assert.deepEqual(row.prerequisiteCounts, { total, unmet });
-      for (const key of ['criteria', 'dependencyIds', 'prerequisites', 'planIntent', 'links']) assert.equal(key in row, false);
+      for (const key of ['checklist', 'criteria', 'dependencyIds', 'prerequisites', 'planIntent', 'links']) assert.equal(key in row, false);
+      assert.deepEqual(row.checklistCounts, { done: 0, total: 2 }, 'a row carries the counts, never the items');
       const canonical = expectStatus(await owner.browser.request('GET', `/api/v1/work/${planned.id}`), 200) as WorkItem;
       const detail = await get<WorkDetailProjection>(`${path}/work-objects/work/${planned.id}`);
       assert.equal(detail.object.kind, 'work');
       if (detail.object.kind !== 'work') throw new Error('Wrong native detail kind');
-      for (const field of ['criteria', 'dependencyIds', 'prerequisites', 'planIntent'] as const) assert.deepEqual(detail.object[field], canonical[field]);
+      for (const field of ['checklist', 'dependencyIds', 'prerequisites', 'planIntent'] as const) assert.deepEqual(detail.object[field], canonical[field]);
       assert.deepEqual(detail.object.dependencyIds, [third.id, ready.id, pending.id].sort());
       assert.equal(detail.object.prerequisites.filter(({ met }) => !met).length, unmet);
       assert.deepEqual(detail.object.planIntent, planIntent);
@@ -166,19 +167,19 @@ describe('bounded native work reads through HTTP and current native fences', () 
     await observe(3, 1);
   });
 
-  test('native task plan detail keeps the 50 prerequisite and 20 criterion boundaries while pages stay compact', async () => {
+  test('native task plan detail keeps the 50 prerequisite and 20 checklist item boundaries while pages stay compact', async () => {
     const isolated = await project(owner, workspaceId, 'Native plan bounds', 'restricted');
     const path = `/api/v1/projects/${isolated.id}`;
     const prerequisites: WorkItem[] = [];
     for (let i = 0; i < 50; i++) prerequisites.push(await post<WorkItem>(owner, `${path}/work`, { title: `Bound prerequisite ${i}`, status: i % 2 ? 'done' : 'open' }));
-    const criteria = Array.from({ length: 20 }, (_, i) => `${i}:` + 'x'.repeat(999 - String(i).length));
-    const task = await post<WorkItem>(owner, `${path}/work`, { title: 'Task at native boundaries', criteria, dependencyIds: prerequisites.map(({ id }) => id) });
+    const checklist = Array.from({ length: 20 }, (_, i) => `${i}:` + 'x'.repeat(999 - String(i).length));
+    const task = await post<WorkItem>(owner, `${path}/work`, { title: 'Task at native boundaries', checklist, dependencyIds: prerequisites.map(({ id }) => id) });
     const page = await get<ProjectWorkView>(`${path}/work-view?limit=1`);
     assert.equal(page.items.length, 1); assert.equal(page.total, 51); assert.equal(page.items[0]?.id, task.id);
     assert.deepEqual((page.items[0] as WorkRowProjection).prerequisiteCounts, { total: 50, unmet: 25 });
     const detail = await get<WorkDetailProjection>(`${path}/work-objects/work/${task.id}`);
     if (detail.object.kind !== 'work') throw new Error('Wrong native detail kind');
-    assert.deepEqual(detail.object.criteria, criteria); assert.equal(detail.object.prerequisites.length, 50);
+    assert.deepEqual(detail.object.checklist.map((item) => item.text), checklist); assert.equal(detail.object.prerequisites.length, 50);
     assert.deepEqual(detail.object.dependencyIds, prerequisites.map(({ id }) => id).sort());
     assert.equal(detail.object.planIntent, null);
     const canonical = expectStatus(await owner.browser.request('GET', `/api/v1/work/${task.id}`), 200) as WorkItem;

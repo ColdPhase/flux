@@ -16,7 +16,7 @@ const find = (response: NeedsYouResponse, key: string): NeedsYouItem | undefined
 const human = (someone: Person) => ({ kind: 'human' as const, id: someone.id });
 
 describe('a blocked task waits for a person', () => {
-  let ada: Person; let kai: Person; let viewer: Person; let outsider: Person; let ws: Workspace; let place: Project;
+  let ada: Person; let kai: Person; let viewer: Person; let outsider: Person; let bo: Person; let cy: Person; let ws: Workspace; let place: Project;
   const create = async (body: Record<string, unknown>) => expectStatus(await send(ada, 'POST', `/api/v1/projects/${place.id}/work`, body), 201) as WorkItem;
   const patch = async (task: Pick<WorkItem, 'id' | 'version'>, body: Record<string, unknown>, status = 200) =>
     expectStatus(await ada.browser.request('PATCH', `/api/v1/work/${task.id}`, { body: { clientCommandId: randomUUID(), ...body }, headers: { 'If-Match': `"${task.version}"` } }), status) as WorkItem;
@@ -25,12 +25,14 @@ describe('a blocked task waits for a person', () => {
     "SELECT count(*)::int AS n FROM project_messages WHERE contribution_kind = 'blocker' AND body = $1 AND project_id = $2", [task.blocker ?? 'x', place.id])).rows[0].n);
 
   before(async () => {
-    [ada, kai, viewer, outsider] = await Promise.all(['wf-ada', 'wf-kai', 'wf-viewer', 'wf-outsider'].map(person));
+    [ada, kai, viewer, outsider, bo, cy] = await Promise.all(['wf-ada', 'wf-kai', 'wf-viewer', 'wf-outsider', 'wf-bo', 'wf-cy'].map(person));
     ws = await workspace(ada, 'Waiting space');
-    for (const someone of [kai, viewer, outsider]) await addMember(ada, ws.id, someone, 'member');
+    for (const someone of [kai, viewer, outsider, bo, cy]) await addMember(ada, ws.id, someone, 'member');
     place = await createProject(ada, ws.id, 'Waiting project', 'restricted');
     await grant(ada, place.id, kai, 'contributor');
     await grant(ada, place.id, viewer, 'contributor');
+    await grant(ada, place.id, bo, 'contributor');
+    await grant(ada, place.id, cy, 'contributor');
   });
 
   test('naming who it waits for is validated, optional and cleared when the task leaves Blocked', async () => {
@@ -76,6 +78,23 @@ describe('a blocked task waits for a person', () => {
     await patch(task, { status: 'in_progress' });
     assert.equal(find(await queue(ada), key), undefined);
     assert.equal(find(await queue(kai), key), undefined);
+  });
+
+  test('a task with several owners names them all, as a card does: "Ana and Jonas are waiting for you", "Ana, Jonas and 2 more are waiting for you"', async () => {
+    const owners = [ada, viewer, bo, cy];
+    const line = async (count: number) => {
+      const task = await create({ title: `Needs ${count} owners`, owners: owners.slice(0, count).map(human), status: 'blocked', blocker: 'Need the plan', waitingFor: human(kai) });
+      const item = find(await queue(kai), `blocked:${task.id}`);
+      assert.ok(item, `${count} owners: the person waited on has an item`);
+      assert.equal(item.blocked?.waitedBy, item.title.slice(0, item.title.indexOf(count === 1 ? ' is waiting' : ' are waiting')), 'the title and the named askers say the same');
+      return item.title.replace(/: #\d+ .*$/, '');
+    };
+    assert.equal(await line(1), 'wf-ada is waiting for you');
+    assert.equal(await line(2), 'wf-ada and wf-viewer are waiting for you');
+    assert.equal(await line(3), 'wf-ada, wf-viewer and wf-bo are waiting for you');
+    assert.equal(await line(4), 'wf-ada, wf-viewer and 2 more are waiting for you');
+    const nobody = await create({ title: 'Nobody owns it', status: 'blocked', blocker: 'Need the plan', waitingFor: human(kai) });
+    assert.equal(find(await queue(kai), `blocked:${nobody.id}`)?.title, `wf-ada is waiting for you: #${nobody.number} Nobody owns it`, 'with no owner it is whoever made it');
   });
 
   test('Done on "is waiting for you" lets the task continue, is in done today, and its Undo puts the wait back as it was (personas-33)', async () => {

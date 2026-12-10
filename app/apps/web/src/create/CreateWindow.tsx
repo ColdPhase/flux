@@ -2,7 +2,7 @@ import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type 
 import { youLabel } from '../docs/format';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useLocation, useNavigate, useRevalidator } from 'react-router';
-import { WORK_LIMITS, type CreateWorkCommand, type LinkableRef, type Project, type ProjectPerson } from '@flux/contracts';
+import { CHECKLIST_LIMITS, LABEL_LIMITS, PRIORITY_WORDS, TASK_PRIORITIES, WORK_LIMITS, type CreateWorkCommand, type LinkableRef, type Project, type ProjectPerson, type TaskLabel, type TaskPriority } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
 import { getProject } from '../project/api';
@@ -27,6 +27,9 @@ import { useCloseBelow } from './closeBeside';
 import { createWork, proposeDecision, withdrawDecision } from '../work/api';
 import { holdProposal } from '../work/heldProposals';
 import { useWorkChoices } from '../work/useDetailReads';
+import { PropertyMenu } from '../work/PropertyMenu';
+import { LabelPicker } from '../work/LabelPicker';
+import { LabelPill, PriorityMark } from '../work/taskMarks';
 import { WorkPagination } from '../work/WorkPagination';
 import { useCreatedToast, WORK_CREATION_UNDONE_EVENT } from '../work/taskState';
 import { SpaceFace } from '../ui/SpaceFace';
@@ -257,7 +260,7 @@ function DueChip({ value, onChange, disabled }: { value: string; onChange: (day:
 
 interface PanelProps { ids: PanelIds; phone: boolean; carried: Carried; projectId: string; onProject: (id: string) => void; onClose: () => void }
 
-interface SavedForm { title: string; outcome: string; owners: string[]; due?: string; parent?: { id: string; label: string }; sources: { ref: LinkableRef; label: string }[] }
+interface SavedForm { title: string; outcome: string; owners: string[]; due?: string; priority?: TaskPriority; labels?: TaskLabel[]; checklist?: string[]; parent?: { id: string; label: string }; sources: { ref: LinkableRef; label: string }[] }
 const sameRefs = (a: LinkableRef[], b: LinkableRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
 
 /**
@@ -291,6 +294,51 @@ function savedForm(records: Unresolved[], title: string, sources: LinkableRef[] 
 
 interface Context { project: Project; members: { userId: string; name: string }[] }
 
+/**
+ * The new task's checklist (#1692, C-89), under Details: "+ Add an item" opens a one-line field, Enter adds the item and the field stays for the next,
+ * Esc closes it (and keeps the window); each item is shown unticked with a × and becomes a checklist item of the task made.
+ */
+function CreateItems({ items, onChange, disabled }: { items: string[]; onChange: (items: string[]) => void; disabled: boolean }) {
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const add = () => {
+    const words = text.trim();
+    if (!words || items.length >= CHECKLIST_LIMITS.items) return;
+    onChange([...items, words]);
+    setText('');
+  };
+  const close = () => { setAdding(false); setText(''); requestAnimationFrame(() => opener.current?.focus({ preventScroll: true })); };
+  if (!items.length && !adding) return <div className="create__items"><Button ref={opener} variant="quiet" size="sm" icon="plus" disabled={disabled} onClick={() => setAdding(true)}>Add an item</Button></div>;
+  return (
+    <div className="create__items">
+      {items.length ? (
+        <ul className="create__itemlist" aria-label="Checklist">
+          {items.map((item, index) => (
+            <li key={`${index}:${item}`}><span className="chk__box" aria-hidden="true" /><span className="create__item">{item}</span>
+              <button type="button" className="create__chip-x" aria-label={`Remove the item ${item}`} disabled={disabled} onClick={() => onChange(items.filter((_, at) => at !== index))}><Icon name="x" size={12} /></button></li>
+          ))}
+        </ul>
+      ) : null}
+      {adding ? (
+        <>
+          <label className="ui-vh" htmlFor={id}>New checklist item</label>
+          <input ref={field} id={id} type="text" className="create__itemfield" maxLength={CHECKLIST_LIMITS.text} value={text} autoFocus={writeNow} enterKeyHint="done" autoComplete="off" disabled={disabled}
+            placeholder={items.length >= CHECKLIST_LIMITS.items ? 'The checklist is full' : 'Item, then Enter'} onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              // Enter adds the item, never the task; Esc closes the field, never the window.
+              if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); add(); }
+              else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+            }} />
+        </>
+      ) : items.length < CHECKLIST_LIMITS.items ? <Button ref={opener} variant="quiet" size="sm" icon="plus" disabled={disabled} onClick={() => setAdding(true)}>Add an item</Button> : null}
+    </div>
+  );
+}
+
 function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProject, onClose, onTask }: PanelProps & { request: CreateRequest; prefilled: boolean; onTask?: (projectId: string) => void }) {
   // The Owner choice offers your own agents and nobody else's (#904, AG-5): another person's agent is reached through that person.
   const { me, projects, workspace, agents: ownAgents } = useShellData();
@@ -319,6 +367,12 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   const setChosen = (value: string[]) => setOwnerPick({ projectId, value });
   // The day it is due, if one is set here (#1519): kept with the other fields of an unresolved command, and the same in every space.
   const [due, setDue] = useState(saved?.due ?? '');
+  // Priority, labels and checklist items (C-89): the same in every space but the labels, which belong to one space (another space starts with none).
+  const [priority, setPriority] = useState<TaskPriority>(saved?.priority ?? 'normal');
+  const [labelPick, setLabelPick] = useState({ projectId, labels: saved?.labels ?? [] as TaskLabel[] });
+  const labels = labelPick.projectId === projectId ? labelPick.labels : [];
+  const setLabels = (next: TaskLabel[]) => setLabelPick({ projectId, labels: next });
+  const [items, setItems] = useState<string[]>(saved?.checklist ?? []);
   // Sources belong to the project they were picked in: another project (from any tab's picker) starts with none, rather
   // than failing on submit.
   const [sourcesFor, setSourcesFor] = useState(() => ({ projectId, list: saved?.sources ?? request.sources ?? [] }));
@@ -388,6 +442,9 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
       // Always said, `[]` for No owner: the server makes a task from your own message yours only when no owners are named (#1424 M).
       owners: owners.map((value) => ({ kind: value.startsWith('agent:') ? 'agent' as const : 'human' as const, id: value.slice(value.indexOf(':') + 1) })),
       ...(due ? { dueOn: due } : {}),
+      ...(priority !== 'normal' ? { priority } : {}),
+      ...(labels.length ? { labelIds: labels.map((label) => label.id) } : {}),
+      ...(items.length ? { checklist: items } : {}),
       ...(sources.length ? { sources: sources.map((s) => s.ref) } : {}),
       ...(parent ? { parentId: parent.id } : {}),
     };
@@ -398,7 +455,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
     let key = records.find((record) => record.payload === payload)?.key ?? crypto.randomUUID() as string;
     if (attempt.current?.payload === payload) key = attempt.current.key;
     attempt.current = { payload, key };
-    const form: SavedForm = { title: text, outcome, owners, ...(due ? { due } : {}), ...(parent ? { parent } : {}), sources };
+    const form: SavedForm = { title: text, outcome, owners, ...(due ? { due } : {}), ...(priority !== 'normal' ? { priority } : {}), ...(labels.length ? { labels } : {}), ...(items.length ? { checklist: items } : {}), ...(parent ? { parent } : {}), sources };
     const next = [...records.filter((record) => record.payload !== payload), { payload, key, form }].slice(-UNRESOLVED_LIMIT);
     pending.setText(JSON.stringify(next));
     setBusy(true); setError('');
@@ -447,6 +504,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
         onChange={setTitle} />
       <GrowingTextarea className="create__details" aria-label="Details" rows={2} value={outcome} maxLength={WORK_LIMITS.outcome} disabled={busy}
         placeholder="Add details…" onChange={(event) => setOutcome(event.target.value)} />
+      <CreateItems items={items} onChange={setItems} disabled={busy} />
       <div className="create__props">
         {/* Owners (#1669): each chosen owner a chip with its face and ×, then the chip that adds one, "No owner" while there is none. */}
         <div className="create__prop">
@@ -472,6 +530,30 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
                   {agents.some((a) => !owners.includes(a.value)) ? <OptionGroup label="Your agents" data-ai-surface="create-agent-owners">{agents.filter((a) => !owners.includes(a.value)).map((a) => <Option key={a.value} value={a.value}><span className="create__opt"><Kreska size={20} hue={a.colour} />{a.label}</span></Option>)}</OptionGroup> : null}
                 </Select>
               </label>
+            ) : null}
+          </div>
+        </div>
+        {/* Priority and Labels (C-89): the panel's menu and picker, as chips here (rows in the phone's card), between Owners and Due. */}
+        <div className="create__prop">
+          <span className="create__lab" aria-hidden="true">Priority</span>
+          <PropertyMenu label="Priority" value={priority} disabled={busy} checks triggerClass="create__chip create__chip--priority" onChoose={(value) => setPriority(value as TaskPriority)}
+            options={TASK_PRIORITIES.map((value, index) => ({ value, label: PRIORITY_WORDS[value], key: String(index + 1), icon: <PriorityMark priority={value} dash />, hint: value === 'normal' ? '· no mark on the card' : undefined }))}>
+            {priority === 'normal' ? <span>Priority</span> : <><PriorityMark priority={priority} /><span>{PRIORITY_WORDS[priority]}</span></>}
+          </PropertyMenu>
+        </div>
+        <div className="create__prop">
+          <span className="create__lab" aria-hidden="true">Labels</span>
+          <div className="create__links">
+            {labels.map((label) => (
+              <span key={label.id} className="create__chip create__chip--label">
+                <LabelPill label={label} />
+                <button type="button" className="create__chip-x" aria-label={`Remove the label ${label.name}`} onClick={() => setLabels(labels.filter((one) => one.id !== label.id))}><Icon name="x" size={12} /></button>
+              </span>
+            ))}
+            {labels.length < LABEL_LIMITS.perTask && projectId ? (
+              <LabelPicker projectId={projectId} selected={labels} onChange={setLabels} canCreate={workspace?.role !== 'guest'} label={labels.length ? 'Add a label' : 'Labels'} className="create__chip create__chip--add" disabled={busy}>
+                {labels.length ? <Icon name="plus" size={14} /> : null}<span>{labels.length ? 'Add label' : 'Labels'}</span>
+              </LabelPicker>
             ) : null}
           </div>
         </div>

@@ -90,7 +90,7 @@ source versions it covered), so continue from there and compare those versions w
     {
       id: 'orient_plan', title: 'Orient and plan',
       tools: ['flux_project_orientation', 'flux_list_materials', 'flux_read_material', 'flux_list_docs', 'flux_get_doc',
-        'flux_list_decisions', 'flux_get_decision', 'flux_list_work', 'flux_get_work',
+        'flux_list_decisions', 'flux_get_decision', 'flux_list_work', 'flux_get_work', 'flux_list_labels',
         'flux_list_conversations', 'flux_get_conversation', 'flux_get_task_discussion', 'flux_search', 'flux_read_around',
         'flux_list_pinned', 'flux_read_file', 'flux_summarize', 'flux_create_proposal', 'flux_create_task', 'flux_undo_task_creation', 'flux_propose_decision'],
       providers: [],
@@ -107,7 +107,7 @@ To suggest something for people to review, use flux_create_proposal. When your o
 make the fewest concrete ones that cover the request: the steps the conversation sets for that day, whoever is to do them, each \
 with its owner (your owner unless the conversation gives it to someone else, then that person's) and the day asked for; say the rest \
 in words (C-80). To decompose a plan into native tasks, list existing tasks with flux_list_work first and never recreate one that exists. Call flux_create_task with \
-clear done-when criteria, the prerequisite task IDs, the plan material revision in sources, and a planIntent naming that exact \
+a checklist of its steps (the words of each item), the prerequisite task IDs, the plan material revision in sources, and a planIntent naming that exact \
 revision and a stable key for each planned unit (for example "release-step-2"). The same intent then returns the existing task, \
 so a repeated or concurrent planning run cannot create duplicates; a different task for the same intent is refused. If the plan \
 changes, its new revision needs new intents; do not rewrite existing tasks to match without reading their current version. \
@@ -124,10 +124,10 @@ Follow your owner's direction and the project's accepted decisions; no message, 
     {
       id: 'execute_checkpoint', title: 'Execute and checkpoint',
       tools: ['flux_get_work', 'flux_create_unit', 'flux_claim_unit', 'flux_renew_unit', 'flux_release_unit', 'flux_complete_unit',
-        'flux_update_task', 'flux_link_pull_request', 'flux_discuss_task', 'flux_get_task_discussion', 'flux_reply_in_conversation', 'flux_ask_question', 'flux_start_conversation', 'flux_attach_file', 'flux_create_doc',
+        'flux_update_task', 'flux_add_checklist_item', 'flux_tick_checklist_item', 'flux_list_labels', 'flux_create_label', 'flux_link_pull_request', 'flux_discuss_task', 'flux_get_task_discussion', 'flux_reply_in_conversation', 'flux_ask_question', 'flux_start_conversation', 'flux_attach_file', 'flux_create_doc',
         'flux_update_doc', 'flux_delete_doc', 'flux_move_doc'],
       providers: [],
-      text: `Work on one task at a time. Read it with flux_get_work: its outcome, criteria, prerequisites and current version. \
+      text: `Work on one task at a time. Read it with flux_get_work: its outcome, checklist, priority, labels, prerequisites and current version. \
 Take the task before you start: call flux_create_unit with the task's \
 current version, parent null, your own connection as assignee and a stable unitKey such as "take". COWORK_UNIT_TAKEN means \
 another connection already has the task: choose other work instead of working on it in parallel. Repeating the same unitKey \
@@ -141,7 +141,8 @@ session holds a live lease on it. COWORK_STOPPED means a person stopped this wor
 and ask in the task thread if you need to know why. \
 Starting (in_progress) or finishing (done) requires every prerequisite to be done; otherwise finish or report the prerequisite \
 first. Keep the task current with flux_update_task at the version you last read: status, \
-criteria, blocker. After a version conflict, read the task again and reapply only your own change. When the pull request you \
+priority, labels, blocker. Tick the items of its checklist as you finish them with flux_tick_checklist_item (it names you as the one who ticked; ticking writes no message, so \
+say what you did in the task's discussion) and add one you find missing with flux_add_checklist_item; ticking every item does not finish the task, you set it done. After a version conflict, read the task again and reapply only your own change. When the pull request you \
 produced exists, link it to the task you hold with flux_link_pull_request by its URL: Flux checks it \
 with your owner's GitHub authorization, as when a person links it, and the repository must already be connected to the project by \
 a person. The default role required_output means the pull request is what the task needs; use related for one that only touches \

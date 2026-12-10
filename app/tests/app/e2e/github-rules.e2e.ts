@@ -111,7 +111,7 @@ test('task Details: turn the rule on, see sourced automatic changes, resume afte
   const ws = await workspace(owner, 'Lamp workshop'); await addMember(owner, ws.id, viewer, 'member');
   const place = await project(owner, ws.id, 'Gesture lamp', 'restricted'); await grant(owner, place.id, viewer, 'contributor');
   const task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: {
-    title: 'Keep a manual off switch when calibration fails', criteria: ['The lamp turns off by hand after a failed calibration'] } }), 201) as WorkItem;
+    title: 'Keep a manual off switch when calibration fails', checklist: ['The lamp turns off by hand after a failed calibration'] } }), 201) as WorkItem;
   provider.readers.add(owner.id);
   await githubCredentials(db, config, identityOnly).store(owner.id, { access_token: 'ghu_rule_browser_fixture', token_type: 'bearer', scope: '' });
   const binding = await github.bind({ kind: 'human', id: owner.id }, place.id, { installationId: '555', repositoryId: '777' });
@@ -129,7 +129,7 @@ test('task Details: turn the rule on, see sourced automatic changes, resume afte
   await details(page).getByText('Set up by Ada Lind.', { exact: false }).waitFor();
   assert.equal(await toggle.isChecked(), true);
   // The app Select (#695) carries its value on the control, not in a native input.
-  assert.equal(await selectedValue(details(page).getByLabel('When every required PR is merged')), 'ready', 'written criteria default to Ready to close');
+  assert.equal(await selectedValue(details(page).getByLabel('When every required PR is merged')), 'ready', 'a checklist defaults to Ready to close');
 
   // A failing check on the PR's head blocks it, with the check and PR as the reason and a history line.
   provider.now.checks = [check('failure')]; await settle(binding);

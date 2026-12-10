@@ -103,7 +103,7 @@ async function enable(ports: GithubPorts, principal: Principal, work: { id: stri
   if (task.version !== version) throw new VersionConflictError(task.version, await presentView(ports, task));
   const existing = await ports.rows.rule(work.id, true);
   if (revision !== undefined && (existing?.revision ?? 0) !== revision) throw new VersionConflictError(task.version, await presentView(ports, task));
-  await ports.rows.saveRule(activeRule(task, principal, proof!, chosen ?? existing?.mode ?? defaultGithubRuleMode(task.criteria), existing));
+  await ports.rows.saveRule(activeRule(task, principal, proof!, chosen ?? existing?.mode ?? defaultGithubRuleMode(task.checklistItems), existing));
   await ports.tasks.updated(principal, task);
   return presentView(ports, task);
 }
@@ -194,7 +194,7 @@ export async function adoptGithubRuleOnLink(ports: GithubPorts, principal: Princ
   if (existing) return;
   const task = await ports.tasks.find(taskId, true);
   if (!task || await ports.rows.rule(taskId, true)) return;
-  await ports.rows.saveRule(activeRule(task, principal, proof, fallback!.mode ?? defaultGithubRuleMode(task.criteria), null));
+  await ports.rows.saveRule(activeRule(task, principal, proof, fallback!.mode ?? defaultGithubRuleMode(task.checklistItems), null));
   await ports.tasks.updated(by, task);
 }
 

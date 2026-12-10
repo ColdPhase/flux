@@ -1,6 +1,7 @@
 import type { PrincipalRef, VersionPrecondition } from './access.js';
 import type { AgentProjectOwner, SendMessageCommand } from './conversation.js';
 import type { GithubTaskRule } from './github.js';
+import type { ChecklistItem, TaskLabel, TaskPriority } from './task-fields.js';
 
 /**
  * Work items and decisions of a project (issue #101, foundation 8.5/8.6).
@@ -90,12 +91,12 @@ export type WorkObjectType = 'work' | 'decision';
 export type LinkOwnerType = WorkObjectType | 'doc';
 
 /**
- * `criteria`, `dependencies` and `intentKey` bound a native task's plan fields (#152): at most 20 distinct
- * trimmed criteria of 1-`criterion` characters, at most 50 same-project prerequisites and a trimmed 1-120
- * character plan intent key. `owners` bounds a task's owners (#1669, C-76): at most 20 distinct people and agents.
+ * `dependencies` and `intentKey` bound a native task's plan fields (#152): at most 50 same-project prerequisites and a trimmed 1-120
+ * character plan intent key. `owners` bounds a task's owners (#1669, C-76): at most 20 distinct people and agents. A checklist and a
+ * task's labels are bounded by `CHECKLIST_LIMITS` and `LABEL_LIMITS` (task-fields.ts).
  */
 export const WORK_LIMITS = { title: 200, outcome: 20_000, blocker: 2000, rationale: 20_000, links: 50,
-  criteria: 20, criterion: 1000, dependencies: 50, intentKey: 120, cameOfIt: 500, owners: 20 } as const;
+  dependencies: 50, intentKey: 120, cameOfIt: 500, owners: 20 } as const;
 
 /** A page of a task's activity (#488): `limit` 1-`max`, `default` when omitted. */
 export const TASK_ACTIVITY_PAGE = { default: 30, max: 50 } as const;
@@ -211,6 +212,17 @@ export type WaitingOn =
 /** What a task waits for, as a phrase after "waiting for": "the decision Use LoRa for the far beds" or "#7" (#868). */
 export const waitingPhrase = (on: WaitingOn): string => on.kind === 'decision' ? `the decision ${on.title}` : `#${on.number}`;
 
+/**
+ * A task's owners named in one line where their faces do not show, as the Inbox's "Ada and Jonas are waiting for you" says them (#1669, C-89): up to
+ * three are all named ("Ana", "Ana and Jonas", "Ana, Jonas and Kai"); with more, two are named and the rest counted ("Ana, Jonas and 2 more"; a count
+ * is never "1 more", which would hide a name the line has room for). The cards show the same owners as up to three faces and "+2".
+ */
+export function ownerList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
+
 /** A blocked task with nothing written about why, said one way everywhere (personas-27; return-view.md). */
 export const NO_BLOCK_REASON = 'No reason was recorded.';
 
@@ -238,8 +250,15 @@ export interface WorkItem extends ProjectObject {
   title: string;
   /** What finishing it should achieve; may be empty for small tasks. */
   outcome: string;
-  /** What should hold when it is done. Listing a criterion never records that it is satisfied. */
-  criteria: string[];
+  /**
+   * What is to be done, as items someone ticks (#1692, C-89), at most 20, in their order; empty for a task without one. It replaces
+   * "Done when" (`criteria`), which Flux never checked off. Ticking every item does not finish the task.
+   */
+  checklist: ChecklistItem[];
+  /** Urgent, High, Normal or Low (#1693); Normal for a task nobody gave one. A mark and a filter, never the order of a column. */
+  priority: TaskPriority;
+  /** The space's labels this task has (#1694), in the order they were added; at most 10. */
+  labels: TaskLabel[];
   /** Direct prerequisites in this project, ascending; none for tasks that never named any. */
   dependencyIds: string[];
   /** The same prerequisites with their current state, so one task shows what it is waiting for. */
@@ -324,8 +343,12 @@ export interface CreateWorkCommand {
   sources?: LinkableRef[];
   /** Other objects of the project to connect (decisions, messages). */
   related?: LinkableRef[];
-  /** At most 20 distinct trimmed statements of 1-1,000 characters. */
-  criteria?: string[];
+  /** The words of up to 20 unticked checklist items of 1-1,000 characters each (#1692); later items are added, ticked and changed one at a time. */
+  checklist?: string[];
+  /** Urgent, High, Normal or Low (#1693); omitted: Normal. */
+  priority?: TaskPriority;
+  /** The space's labels, up to 10 (#1694); omitted: none. A label of the list keeps its place, the others go after the ones the task had. A label of another space is not found. */
+  labelIds?: string[];
   /** At most 50 distinct tasks of the same project that must be done first. */
   dependencyIds?: string[];
   /** #841: the task of this project this one is a subtask of. It is part of it; the parent does not wait for it. */
@@ -435,8 +458,13 @@ export interface UpdateWorkCommand extends VersionPrecondition {
    * posts the same blocker twice (#550).
    */
   restore?: boolean;
-  /** Replaces the whole list. */
-  criteria?: string[];
+  /** Urgent, High, Normal or Low (#1693). An ordinary versioned change, in the history as `priority`. */
+  priority?: TaskPriority;
+  /**
+   * Replaces the whole set of the task's labels (#1694); `[]` takes them all off. Labels the task has keep their place and new ones go after them. The history says which were added and taken off.
+   * A label of another space is not found.
+   */
+  labelIds?: string[];
   /**
    * Replaces the whole set. A task that is in progress or done keeps every prerequisite done;
    * cycles, itself and tasks of other projects are rejected. A plan intent can never be changed here.
@@ -448,7 +476,10 @@ export interface UpdateWorkCommand extends VersionPrecondition {
  * What a task's activity keeps (#488): one entry per changed field; a change of owners is one `owner` entry naming each person added and
  * removed (#1669). Creation is not an entry; readers derive it from `createdBy`/`createdAt`.
  */
-export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title' | 'description';
+export type TaskActivityKind = 'status' | 'owner' | 'due' | 'title' | 'description' | 'priority' | 'labels' | 'checklist' | 'parent' | 'subtask';
+
+/** A task a history line names (C-89 (6)): its id, with the number and title it has now. */
+export interface TaskActivityTask { id: string; number: number; title: string }
 
 export interface TaskActivityEntry {
   id: string;
@@ -477,6 +508,22 @@ export interface TaskActivityEntry {
   /** `kind: 'title'`. */
   title?: { from: string; to: string };
   /** `kind: 'description'` carries no text: it says that the description changed and by whom (C-81). */
+  /** `kind: 'priority'` (#1693). */
+  priority?: { from: TaskPriority; to: TaskPriority };
+  /** `kind: 'labels'` (#1694): which labels one change added and which it took off, as they were named then. */
+  labels?: { added: TaskLabel[]; removed: TaskLabel[] };
+  /**
+   * `kind: 'checklist'` (#1692): one item added, ticked, unticked, changed (`from` is its earlier words), or deleted. Ticking is in the
+   * history, never in the discussion.
+   */
+  checklist?: { change: 'added' | 'ticked' | 'unticked' | 'changed' | 'removed'; itemId: string; text: string; from?: string };
+  /**
+   * `kind: 'parent'` (C-81, C-89 (6)), on the subtask: the task it was part of and the one it is part of now; null for none. Absent when
+   * the task has been removed since.
+   */
+  parent?: { from: TaskActivityTask | null; to: TaskActivityTask | null };
+  /** `kind: 'subtask'`, on the parent: the subtask that was added or removed. */
+  subtask?: { change: 'added' | 'removed'; task: TaskActivityTask };
 }
 
 /** One newest-first page of a task's activity. Pass `nextBefore` as `before` for the next older page; null at the end. */

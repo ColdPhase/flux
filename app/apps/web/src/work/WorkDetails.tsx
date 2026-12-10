@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import { isTyping } from '../ui/keys';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useRevalidator } from 'react-router';
-import { NO_BLOCK_REASON, WORK_LIMITS, waitingPhrase, withoutCiteMarks, type ObjectLink, type PrincipalRef, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
+import { NO_BLOCK_REASON, PRIORITY_WORDS, WORK_LIMITS, waitingPhrase, withoutCiteMarks, type TaskLabel, type ObjectLink, type PrincipalRef, type Project, type ProjectPerson, type WorkspaceMember, type WorkStatus, type WorkDetailObject, type WorkDetailProjection } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useStreamEvents } from '../api/stream';
 import { AgentIdentity, Avatar, Button, Icon, Kreska, PanelGlyph, StatusGlyph, useToast } from '../ui';
@@ -39,7 +39,10 @@ import { WaitingField } from './WaitingField';
 import { useComposerDraft } from '../composer/draft';
 import { RefLink } from '../place/origin';
 import { ReadyToClose, TaskPullRequests } from '../github/TaskPullRequests';
-import { DueField, StatusControl, TitleField, useStateKeys } from './TaskParts';
+import { DueField, PriorityControl, StatusControl, TitleField, useStateKeys } from './TaskParts';
+import { Checklist } from './Checklist';
+import { LabelPicker } from './LabelPicker';
+import { LabelPills, PriorityMark } from './taskMarks';
 import { DescriptionField } from './DescriptionField';
 import { stateWords } from './taskState';
 import { personLabel } from '../people/api';
@@ -85,6 +88,9 @@ function readable(error: unknown) {
   if (error instanceof ApiError && error.code === 'TASK_PART_OF_ITSELF') return 'A task cannot be part of itself.';
   if (error instanceof ApiError && error.code === 'TASK_PART_OF_CYCLE') return 'A task cannot be part of its own subtask.';
   if (error instanceof ApiError && error.code === 'TASK_SUBTASK_DEPTH') return 'A subtask has no subtasks of its own, so a task with subtasks cannot be one.';
+  if (error instanceof ApiError && error.code === 'CHECKLIST_FULL') return 'A checklist has at most 20 items.';
+  if (error instanceof ApiError && error.code === 'CHECKLIST_ITEM_NOT_FOUND') return 'That item is gone. The latest checklist is shown.';
+  if (error instanceof ApiError && (error.code === 'LABEL_NOT_FOUND' || error.code === 'LABEL_LIMIT')) return error.code === 'LABEL_NOT_FOUND' ? 'That label is gone. The latest labels are shown.' : 'A task has at most 10 labels.';
   if (error instanceof ApiError && error.code === 'NOT_WAITING_FOR_YOU') return 'This task no longer waits for you. The latest state is shown.';
   if (error instanceof ApiError && error.code === 'SUPERSEDED_DECISION_CHANGED') return 'The decision this would replace has already changed. Check it first.';
   if (error instanceof ApiError && error.status === 404) return 'This is no longer available to you.';
@@ -258,7 +264,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
   const label = `Task ${taskNumber(item)}`;
   useEffect(() => { labelPanel(label); return () => labelPanel(null); }, [labelPanel, label]);
   // Your own agents (the shell's list, #904): the only agents the Owner field offers.
-  const { me, agents: ownAgents } = useShellData();
+  const { me, agents: ownAgents, workspace } = useShellData();
   const hue = useAgentHue();
   // A task someone gave you leaves your Inbox once you open it (#1424 C).
   useGivenTaskOpened(me.user.id, item);
@@ -410,6 +416,29 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
     }
   }
   useStateKeys(writable, (status) => void setState(status));
+  // The labels (#1694): a tick in the picker is saved at once and the next one after it, each on the version the one before made, so a quick
+  // second tick is never a conflict with the person's own first. What was chosen shows until the task has been read again.
+  const [labelsShown, setLabelsShown] = useState<{ labels: TaskLabel[]; version: number } | null>(null);
+  const labels = labelsShown && item.version < labelsShown.version ? labelsShown.labels : item.labels;
+  const labelSaves = useRef<{ chain: Promise<void>; version: number; pending: number }>({ chain: Promise.resolve(), version: 0, pending: 0 });
+  function saveLabels(next: TaskLabel[]) {
+    setLabelsShown({ labels: next, version: Number.POSITIVE_INFINITY });
+    const saves = labelSaves.current;
+    saves.pending++;
+    saves.chain = saves.chain.then(async () => {
+      const base = { id: item.id, version: Math.max(latest.current.version, saves.version) };
+      try {
+        const stored = await updateWork(base, { labelIds: next.map((label) => label.id) }, crypto.randomUUID());
+        saves.version = stored.version;
+        if (--saves.pending === 0 && isCurrent()) { setLabelsShown({ labels: stored.labels, version: stored.version }); reload(); }
+      } catch (cause) {
+        saves.pending--;
+        if (!isCurrent()) return;
+        setError(readable(cause));
+        if (saves.pending === 0) { setLabelsShown(null); reload(); }
+      }
+    });
+  }
   // The label says "(you)"; the face is drawn from the name alone, never from that label (#763 H11-9: "M(").
   // A guest is marked as in every list of people (#1424): "Gia Mlyn · Guest".
   const people = context.spacePeople.length ? context.spacePeople.map((member) => ({ value: `human:${member.userId}`, name: member.name, label: personLabel(member, me.user.id) }))
@@ -541,7 +570,19 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
               <span className="wd-owners__said" role="status">{ownersSaid}</span>
             </dd>
           </div>
-          <TaskPeople workId={item.id} revision={`${detail.observedAt}:${activity.lines.length}`} />
+          <div className="wd-row">
+            <dt>Priority</dt>
+            <dd>{writable ? <PriorityControl priority={item.priority} disabled={busy} onChoose={(priority) => void change({ priority })} />
+              : <span className="wd-value"><PriorityMark priority={item.priority} dash /><span>{PRIORITY_WORDS[item.priority]}</span></span>}</dd>
+          </div>
+          <div className="wd-row">
+            <dt id={`${item.id}-labels`}>Labels</dt>
+            <dd className="wd-labels" aria-labelledby={`${item.id}-labels`}>
+              <LabelPills labels={labels} size="panel" />
+              {writable ? <LabelPicker projectId={item.projectId} selected={labels} onChange={saveLabels} canCreate={workspace?.role !== 'guest'} label="Add a label" className="wd-add"><Icon name="plus" size={14} /></LabelPicker>
+                : labels.length ? null : <span className="wd-muted">No labels</span>}
+            </dd>
+          </div>
           {cameFrom ? <div className="wd-row">
             <dt>From</dt>
             <dd className="wd-from"><CameFrom item={item} links={relations.links} project={context.project} empty={emptyLinks(relations, '')} /></dd>
@@ -555,6 +596,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
             <dt>Due</dt>
             <dd><DueField value={item.dueOn} editable={writable} finished={finished} disabled={busy} onSave={(day) => change({ dueOn: day })} /></dd>
           </div> : null}
+          <TaskPeople workId={item.id} revision={`${detail.observedAt}:${activity.lines.length}`} />
         </dl>
         {reverted ? <p className="wd-muted wd-history" data-task-lifecycle="creation_reverted">Undone by {named(reverted.revertedBy, me.user.id)} {shortDate(reverted.revertedAt) === 'today' ? 'today' : `on ${shortDate(reverted.revertedAt)}`}. This task stays here as history.</p> : null}
         {error ? <p className="wd-error" role="alert">{error}</p> : null}
@@ -571,17 +613,14 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
 
         {item.creationUndo?.reason === 'eligible' && writable ? <UndoCreation key={`${me.user.id}:${item.id}:${item.version}`} item={item} userId={me.user.id} reload={reload} isCurrent={isCurrent} /> : null}
 
-        {item.criteria.length ? (
-          <section className="details__sec" aria-labelledby={`wd-criteria-${item.id}`}>
-            <h4 id={`wd-criteria-${item.id}`}>Done when</h4>
-            <ul className="wd-checks">{item.criteria.map((criterion) => <li key={criterion}><span className="wd-check" role="img" aria-label="Not checked off" /><span>{criterion}</span></li>)}</ul>
-            <p className="wd-muted">Written down by whoever planned it. Flux does not check them off.</p>
-          </section>
-        ) : null}
+        <Checklist key={item.id} taskId={item.id} version={item.version} items={item.checklist} writable={writable} me={{ kind: 'human', id: me.user.id, name: me.user.name }}
+          ticker={(by) => by.kind === 'agent' ? <AgentIdentity icon={false} name={by.name} owner={agentAuthorOwner(by, owners)} />
+            : by.id === me.user.id ? 'You' : ownerShortName(by, item.owners, me.user.id)}
+          reload={reload} onFail={(cause) => setError(readable(cause))} />
 
         {item.prerequisites.length ? <Prerequisites item={item} openDetails={(view) => openDetails(view, { back: 'push' })} /> : null}
         <div ref={setDescriptionSlot} className="wd-adddesc-slot" />
-        <Subtasks item={item} writable={writable} reload={reload} openDetails={(view) => openDetails(view, { back: 'push' })} />
+        <Subtasks item={item} writable={writable} busy={busy} reload={reload} openDetails={(view) => openDetails(view, { back: 'push' })} onPartOf={(parentId) => void change({ parentId })} />
 
         <TaskPullRequests item={item} project={context.project} writable={writable} reload={reload} />
 
@@ -728,7 +767,7 @@ function Prerequisites({ item, openDetails }: { item: OwnWork; openDetails: Retu
  * The tasks that are part of this one (#841, C-81): how many are done, and who has each. The parent does not wait for them. A person adds
  * one under the list: a title and Enter makes it, in the same space, and the field stays for the next. One level: a subtask offers none.
  */
-function Subtasks({ item, writable, reload, openDetails }: { item: OwnWork; writable: boolean; reload: () => void; openDetails: ReturnType<typeof useShellActions>['openDetails'] }) {
+function Subtasks({ item, writable, busy, reload, openDetails, onPartOf }: { item: OwnWork; writable: boolean; busy: boolean; reload: () => void; openDetails: ReturnType<typeof useShellActions>['openDetails']; onPartOf: (parentId: string) => void }) {
   const subtasks = item.subtasks ?? [];
   const meId = useShellData().me.user.id;
   const done = subtasks.filter((subtask) => subtask.status === 'done').length;
@@ -752,7 +791,26 @@ function Subtasks({ item, writable, reload, openDetails }: { item: OwnWork; writ
         </ul>
       ) : null}
       {addable ? <AddSubtask item={item} reload={reload} /> : null}
+      {addable && !subtasks.length ? <PartOfLine item={item} busy={busy} onChoose={onPartOf} /> : null}
     </section>
+  );
+}
+
+/**
+ * "+ Part of a task…" (C-81, C-89): a task of its own that has no subtasks has one more quiet line, which opens the same task menu as a subtask's
+ * "Part of" row and makes this task a subtask of the one chosen. The tasks offered are read when the menu opens; the server refuses what makes no sense.
+ */
+function PartOfLine({ item, busy, onChoose }: { item: OwnWork; busy: boolean; onChoose: (parentId: string) => void }) {
+  const { me } = useShellData();
+  const [choosing, setChoosing] = useState(false);
+  const choices = useWorkChoices(me.user.id, item.projectId, choosing ? { purpose: 'choices', choice: 'open_work' } : null, choosing);
+  const tasks = (choices.page?.items ?? []).flatMap((row) => row.kind === 'work' && row.id !== item.id ? [{ value: row.id, label: `${taskNumber(row)} ${row.title}`, group: 'Tasks' }] : []);
+  const options = tasks.length ? tasks : [{ value: '', label: choices.page ? 'No other open task' : 'Loading tasks…' }];
+  return (
+    <div className="wd-actions wd-addsub">
+      <PropertyMenu label="Part of a task" line value="" options={options} disabled={busy} onOpen={() => setChoosing(true)} onClose={() => setChoosing(false)}
+        onChoose={(value) => { setChoosing(false); if (value) onChoose(value); }}>Part of a task…</PropertyMenu>
+    </div>
   );
 }
 

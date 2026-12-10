@@ -10,6 +10,7 @@ import { STATUS_LABEL, blockedLine, dueShort, isFinished, statusPhrase, taskNumb
 import { STATE_KEYS, nextStatus, type StateTarget } from './taskState';
 import { useShellPanel } from '../app/shellContext';
 import { NO_OWNER, OwnerFaces, ownerNames } from './owners';
+import { ChecklistCount, LabelPills, PriorityMark } from './taskMarks';
 
 // A task row as drawn (F-026 S-P-Tasks): the state glyph (one tap changes the state), the title, "#number" and
 // who or what it waits for, then the owner or a "Blocked" pill. Swipe left (touch or pen) reveals Done.
@@ -40,10 +41,14 @@ function meta(item: WorkRowProjection, meId: string, owners: AgentOwners, hue: (
   // The word for the state is part of the line, so the glyph is never alone (guide: a word always accompanies it).
   return (
     <>
+      {/* The priority's mark before the number, `☑ 2/5` after the due day and the labels last, in the row's one line (#1692 to #1694). */}
+      <PriorityMark priority={item.priority} />{item.priority === 'normal' ? null : ' '}
       <span className="ui-task-number">{taskNumber(item)}</span>
       {' · '}{who}
       <Morph value={item.status} changeKey={item.id} className="ws-task__word">{` · ${statusPhrase(item)}`}</Morph>
       {rest.map((part) => ` · ${part}`).join('')}
+      {item.checklistCounts.total ? <>{' · '}<ChecklistCount counts={item.checklistCounts} /></> : null}
+      {item.labels.length ? <>{' '}<LabelPills labels={item.labels} className="ws-item__lbls" /></> : null}
     </>
   );
 }

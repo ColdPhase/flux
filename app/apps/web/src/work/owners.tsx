@@ -1,4 +1,4 @@
-import type { NamedPrincipal, PrincipalRef } from '@flux/contracts';
+import { ownerList, type NamedPrincipal, type PrincipalRef } from '@flux/contracts';
 import { Kreska, initials, type AgentHue } from '../ui';
 import type { ColouredAgent } from '../agents/hues';
 import { named } from '../docs/youLabel';
@@ -28,12 +28,12 @@ export function ownerShortName(owner: NamedPrincipal, owners: readonly NamedPrin
 
 /**
  * The owners in one line: one owner by their full name, as every view names a person ("Ada Kowalska (you)"); several by their short
- * names, "Ada (you), Jonas"; nobody is "No owner".
+ * names as the Inbox's "waiting for you" line names them (C-89): "Ada (you) and Jonas", "Ada, Jonas and Kai", "Ada, Jonas and 2 more"; nobody is "No owner".
  */
 export function ownerNames(owners: readonly NamedPrincipal[], meId: string): string {
   if (!owners.length) return NO_OWNER;
   if (owners.length === 1) return named(owners[0]!, meId);
-  return owners.map((owner) => ownerShortName(owner, owners, meId)).join(', ');
+  return ownerList(owners.map((owner) => ownerShortName(owner, owners, meId)));
 }
 
 /** Whether the person, or one of their agents, is among the owners: the task is theirs (Mine, My tasks, #865). */

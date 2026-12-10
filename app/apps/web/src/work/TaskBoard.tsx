@@ -16,6 +16,7 @@ import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
 import { useShellPanel } from '../app/shellContext';
 import { NO_OWNER, OwnerFaces, ownedBy } from './owners';
+import { ChecklistCount, LabelPills, PriorityMark } from './taskMarks';
 import './board.css';
 
 // The Tasks board (#136, UI116-4, #868): four columns, the four states, and no
@@ -54,12 +55,12 @@ export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperC
 /** One card: a bounded native task row, not a full WorkItem. */
 type BoardTask = WorkRowProjection;
 
-/** The board's search over its loaded cards: the title, its owners, what it waits for, its number ("#12") or its id. */
-export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'owners' | 'blocker'>, query: string) {
+/** The board's search over its loaded cards: the title, its owners, what it waits for, its labels, its number ("#12") or its id. */
+export function matchesTask(item: Pick<BoardTask, 'id' | 'number' | 'title' | 'owners' | 'blocker'> & Partial<Pick<BoardTask, 'labels'>>, query: string) {
   if (!query) return true;
   const q = query.toLowerCase().trim();
   if (/^#\d+$/.test(q)) return taskNumber(item) === q;
-  return [item.title, ...item.owners.map((owner) => owner.name), item.blocker ?? '', shortId(item.id), item.id].some((text) => text.toLowerCase().includes(q));
+  return [item.title, ...item.owners.map((owner) => owner.name), ...(item.labels ?? []).map((label) => label.name), item.blocker ?? '', shortId(item.id), item.id].some((text) => text.toLowerCase().includes(q));
 }
 
 /** A calm sentence for a refused or failed move; the board then shows the stored state. */
@@ -101,7 +102,8 @@ interface CardProps {
 }
 
 /**
- * One card as drawn (#868): its title, its number, a due day when it has one, and its owner's face, an agent tag or "No owner"; several
+ * One card as drawn (#868): its title, its labels as pills (#1694), then one line: its priority's mark when it is not Normal (#1693), its number, a due
+ * day when it has one, `☑ 2/5` when it has a checklist (#1692), and its owner's face, an agent tag or "No owner"; several
  * owners are their faces, up to three, then "+2" (#1669).
  * A blocked card says what it waits for in one line. There is no ⋯: a card opens its task, whose panel holds the actions; a
  * mouse or pen drags it, and the keyboard moves it (Space, arrows, Space) or sets its state (1–4).
@@ -125,9 +127,12 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
           aria-describedby={writable ? hintId : undefined} aria-current={open ? 'true' : undefined}><span className="tb-card__title">{item.title}</span></button>
       </h3>
       {blocked ? <p className="tb-card__blocker">{blockedLine(item, meId)}</p> : null}
+      <LabelPills labels={item.labels} className="tb-card__labels" />
       <div className="tb-card__foot">
+        <PriorityMark priority={item.priority} />
         <span className="tb-card__id" title={`Task ${taskNumber(item)} · ${item.id}`}><span className="ui-vh">Task </span><span className="ui-task-number">{taskNumber(item)}</span></span>
         {item.dueOn ? <span className="tb-card__due">{dueShort(item.dueOn)}</span> : null}
+        <ChecklistCount counts={item.checklistCounts} />
         {note ? <span className="tb-card__state">{note}</span> : null}
         {item.owners.length > 1 ? <span className="tb-card__owner"><OwnerFaces owners={item.owners} meId={meId} hue={hue} /></span> : owner ? (
           // A person is a face and a name; an agent is Kreska and its one label, "Planner · Ada's agent", on one line (#1364).

@@ -99,13 +99,13 @@ const checkEvent = (repositoryId: string, number: number, sha = SHA1) => ({ acti
   check_run: { id: 982, head_sha: sha, pull_requests: [{ number }] } });
 async function changes(who: Person, task: { id: string }) { return ((await call(who, 'GET', rulePath(task))).json as GithubTaskRuleView).changes; }
 
-async function setup(label: string, criteria: string[] = []) {
+async function setup(label: string, checklist: string[] = []) {
   const owner = await person(`${label} Ada`); const writer = await person(`${label} Kai`); const viewer = await person(`${label} Jonas`); const outsider = await person(`${label} Mira`);
   const ws = await workspace(owner, `${label} lamp workshop`); await addMember(owner, ws.id, writer, 'member'); await addMember(owner, ws.id, viewer, 'member');
   const place = await project(owner, ws.id, `${label} gesture lamp`, 'restricted');
   await grant(owner, place.id, writer, 'contributor'); await grant(owner, place.id, viewer, 'contributor');
   fixture.authorize(owner); fixture.authorize(writer);
-  const task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Keep a manual off switch', criteria } }), 201) as WorkItem;
+  const task = expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/work`, { body: { title: 'Keep a manual off switch', checklist } }), 201) as WorkItem;
   const binding = await github.bind(actor(owner), place.id, { installationId: INSTALL, repositoryId: REPO });
   return { owner, writer, viewer, outsider, place, task, binding };
 }
@@ -161,7 +161,7 @@ describe('linked PRs move the same Flux task (#74 G-1a)', () => {
     const lateOpen = randomUUID();
     await webhook('pull_request', pullEvent('closed', REPO, 42)); await settle(binding);
     current = await work(viewer, task);
-    assert.deepEqual([current.status, current.githubRule?.readyToClose], ['done', false], 'complete mode without written criteria: merged is done');
+    assert.deepEqual([current.status, current.githubRule?.readyToClose], ['done', false], 'complete mode without a checklist: merged is done');
     await webhook('pull_request', pullEvent('reopened', REPO, 42), lateOpen); await settle(binding);
     assert.equal((await work(viewer, task)).version, current.version, 'a late event re-reads the merged PR and leaves done work alone');
     history = await changes(viewer, task);
@@ -234,7 +234,7 @@ describe('linked PRs move the same Flux task (#74 G-1a)', () => {
     await github.link(actor(writer), task.id, { bindingId: second.id, number: 51, role: 'required_output' });
     await github.link(actor(writer), task.id, { bindingId: binding.id, number: 99, role: 'related' });
     const view = await enable(writer, task);
-    assert.equal(view.rule?.mode, 'ready', 'written criteria make Ready to close the default');
+    assert.equal(view.rule?.mode, 'ready', 'a checklist makes Ready to close the default');
     await settle(binding, second);
     assert.equal((await work(viewer, task)).status, 'in_progress', 'a closed related PR never blocks');
 
@@ -255,7 +255,7 @@ describe('linked PRs move the same Flux task (#74 G-1a)', () => {
     await webhook('pull_request', pullEvent('closed', REPO2, 51, SHA2)); await settle(second);
     current = await work(viewer, task);
     assert.deepEqual([current.status, current.githubRule?.readyToClose, (await changes(viewer, task))[0]!.code], ['in_progress', true, 'merged_ready'],
-      'merged with written criteria waits for a person');
+      'merged with a checklist waits for a person');
     const finished = await patch(owner, current, { status: 'done' });
     assert.deepEqual([finished.status, finished.githubRule?.readyToClose, finished.githubRule?.state], ['done', false, 'active'], 'one ordinary tap on Done finishes it');
     await webhook('pull_request', pullEvent('closed', REPO2, 51, SHA2)); await settle(second);

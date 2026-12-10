@@ -48,10 +48,10 @@ test('real configured accounts: supplied Start and Resume reach the model and pr
           { body: { name: 'Non-code orientation study', visibility: 'restricted' } }), 201);
         const projectId = String(project.id);
         const plan = await savePage(owner, projectId, { title: 'Current project plan', body: 'Outcome: compare the two proposed labels, Study and Research. '
-            + 'Create one native task for this comparison, with criteria that the chosen label and reason are recorded. '
+            + 'Create one native task for this comparison, with a checklist whose items say that the chosen label and reason are recorded. '
             + 'Do not change software or contact anyone. The wiki explains the audience. '
             + 'Read the current plan and relevant wiki, decisions, conversations and existing tasks first. '
-            + 'Create exactly one task for the plan with source-linked criteria and a stable plan intent; do not duplicate it on Resume. '
+            + 'Create exactly one task for the plan with a source-linked checklist and a stable plan intent; do not duplicate it on Resume. '
             + 'Within your owner’s rights, take and claim the task, then pause it with a checkpoint containing observed source coverage and missing context. '
             + 'Leave the task open for later. On Resume compare source versions, reread any changed plan, and write a new Wiki page (a doc) explaining the current plan. '
             + 'Stop after that bounded step. Never use another account, modify software or send external messages.' });
@@ -195,10 +195,10 @@ test('real configured accounts: supplied Start and Resume reach the model and pr
             failedCalls: failed.slice(0, 10), lastMessage: lastMessage.slice(0, 600) }));
         }
         await invoke('start');
-        const tasks = (await pool.query(`SELECT w.id,w.criteria,i.intent_key FROM project_work_items w
+        const tasks = (await pool.query(`SELECT w.id,w.criteria AS checklist,i.intent_key FROM project_work_items w
           LEFT JOIN project_task_plan_intents i ON i.task_id=w.id WHERE w.project_id=$1 AND w.creation_reverted_at IS NULL`, [projectId])).rows;
         assert.equal(tasks.length, 1, `${client}: Start must create exactly one native task from the plan`);
-        assert.ok(tasks[0].criteria.length > 0 && tasks[0].intent_key, `${client}: task has criteria and a plan-intent correlation`);
+        assert.ok(tasks[0].checklist.length > 0 && tasks[0].intent_key, `${client}: task has a checklist and a plan-intent correlation`);
         const checkpoints = (await pool.query(`SELECT c.progress FROM cowork_checkpoints c JOIN cowork_units u ON u.id=c.unit_id
           WHERE c.project_id=$1 AND u.assignment_connection_id=$2 AND u.state='paused'`, [projectId, connection.id])).rows;
         assert.ok(checkpoints.some(row => row.progress.orientation?.known?.length > 0), `${client}: Start persists actual source coverage at a safe checkpoint`);

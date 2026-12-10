@@ -118,8 +118,8 @@ export async function assistantScene(label: string, options: { pi?: PiRuntime } 
     ON v.material_id = m.id AND v.version = m.current_version WHERE m.id = $1`, [id])).rows[0] as { body: string; current_version: number };
   const patchWork = async (who: Person, id: string, version: number, body: Record<string, unknown>) =>
     expectStatus(await who.browser.request('PATCH', `/api/v1/work/${id}`, { body, headers: { 'if-match': `"${version}"` } }), 200) as { version: number };
-  const taskRow = async (id: string) => (await pool.query(`SELECT title, outcome, status, blocker, waiting_for_user_id, criteria, version FROM project_work_items WHERE id = $1`, [id])).rows[0] as
-    { title: string; outcome: string; status: string; blocker: string | null; waiting_for_user_id: string | null; criteria: string[]; version: number };
+  const taskRow = async (id: string) => (await pool.query(`SELECT title, outcome, status, blocker, waiting_for_user_id, priority, version FROM project_work_items WHERE id = $1`, [id])).rows[0] as
+    { title: string; outcome: string; status: string; blocker: string | null; waiting_for_user_id: string | null; priority: string; version: number };
   const dependencies = async (id: string) => (await pool.query(`SELECT prerequisite_id FROM project_task_dependencies WHERE task_id = $1 ORDER BY prerequisite_id`, [id])).rows.map((row) => row.prerequisite_id as string);
   /**
    * A row lock held by this test, so that a request can be made to wait behind it at a chosen point and a rival write can win first.

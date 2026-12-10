@@ -15,7 +15,7 @@ const rule = (over: Partial<GithubRuleRecord> = {}): GithubRuleRecord => ({
   blockedBy: null, readyToClose: false, revision: 1, updatedAt: new Date('2026-10-05T10:00:00Z'), ...over,
 });
 const task = (over: Partial<GithubRuleTask> = {}): GithubRuleTask =>
-  ({ status: 'open', blocker: null, version: 1, criteria: [], prerequisitesMet: true, ...over });
+  ({ status: 'open', blocker: null, version: 1, checklistItems: 0, prerequisitesMet: true, ...over });
 const pull = (number: number, over: Partial<GithubRulePull> = {}): GithubRulePull => ({
   linkId: `link-${number}`, number, available: true, state: 'open', merged: false, headSha: SHA,
   checks: [{ name: 'ci', state: 'success' }], truncated: false, ...over,
@@ -59,13 +59,13 @@ describe('GitHub task rule evaluation (#74 G-1a)', () => {
     assert.deepEqual([ready.code, ready.status, ready.blocker, ready.readyToClose], ['merged_ready', 'blocked', 'Waiting for the enclosure', true], 'merge only offers Ready to close');
   });
 
-  test('every required PR must be merged; complete mode finishes only without written criteria and with prerequisites met', () => {
+  test('every required PR must be merged; complete mode finishes only without a checklist and with prerequisites met', () => {
     const two = [merged(41), pull(42)];
     assert.equal(effect(evaluateGithubRule(rule(), task(), two)).status, 'in_progress', 'one merged of two only starts it');
     const done = effect(evaluateGithubRule(rule({ expectedStatus: 'in_progress' }), task({ status: 'in_progress' }), [merged(41), merged(42)]));
     assert.deepEqual([done.code, done.status, done.readyToClose, done.pull?.number], ['merged_done', 'done', false, 42]);
-    const criteria = effect(evaluateGithubRule(rule({ expectedStatus: 'in_progress' }), task({ status: 'in_progress', criteria: ['Works at 5 lux'] }), [merged(42)]));
-    assert.deepEqual([criteria.code, criteria.status, criteria.readyToClose], ['merged_ready', 'in_progress', true], 'written criteria are never checked off by a merge');
+    const criteria = effect(evaluateGithubRule(rule({ expectedStatus: 'in_progress' }), task({ status: 'in_progress', checklistItems: 1 }), [merged(42)]));
+    assert.deepEqual([criteria.code, criteria.status, criteria.readyToClose], ['merged_ready', 'in_progress', true], 'a checklist is never ticked by a merge');
     const ready = effect(evaluateGithubRule(rule({ mode: 'ready', expectedStatus: 'in_progress' }), task({ status: 'in_progress' }), [merged(42)]));
     assert.deepEqual([ready.code, ready.status, ready.readyToClose], ['merged_ready', 'in_progress', true]);
     assert.deepEqual(evaluateGithubRule(rule(), task({ prerequisitesMet: false }), [merged(42)]), { kind: 'none', repin: false },
@@ -73,7 +73,7 @@ describe('GitHub task rule evaluation (#74 G-1a)', () => {
     const reopened = evaluateGithubRule(rule({ expectedStatus: 'in_progress', readyToClose: true }), task({ status: 'in_progress', prerequisitesMet: false }), [merged(42)]);
     assert.deepEqual([effect(reopened).code, effect(reopened).readyToClose, effect(reopened).status], ['merged_ready', false, 'in_progress'], 'a prerequisite reopened later withdraws it');
     assert.deepEqual(evaluateGithubRule(rule(), task({ prerequisitesMet: false }), [pull(42)]), { kind: 'none', repin: false });
-    assert.equal(defaultGithubRuleMode([]), 'complete'); assert.equal(defaultGithubRuleMode(['A criterion']), 'ready');
+    assert.equal(defaultGithubRuleMode(0), 'complete'); assert.equal(defaultGithubRuleMode(1), 'ready');
   });
 
   test('merged alone never finishes: Complete needs current verified checks on every merged head', () => {
@@ -111,7 +111,7 @@ describe('GitHub task rule evaluation (#74 G-1a)', () => {
     assert.deepEqual(evaluateGithubRule(rule({ expectedStatus: 'blocked', expectedBlocker: 'PR #42 closed without merge', blockedBy: 'closed' }),
       task({ status: 'blocked', blocker: 'Reworded by a person', version: 2 }), [pull(42)]), { kind: 'suspend', reason: 'manual_change' });
     assert.deepEqual(evaluateGithubRule(rule({ expectedStatus: 'in_progress' }), task({ status: 'in_progress', version: 5 }), [pull(42)]), { kind: 'none', repin: true },
-      'a title, owner or criteria edit keeps the rule active');
+      'a title, owner or checklist edit keeps the rule active');
     assert.equal(manuallyChanged(rule(), task({ status: 'done', version: 9 })), false, 'finished work is not the rule\'s to suspend over');
     const shown = presentGithubRule(rule({ readyToClose: true, expectedStatus: 'in_progress' }), task({ status: 'blocked', blocker: 'x', version: 2 }));
     assert.deepEqual([shown.state, shown.suspendedReason, shown.readyToClose], ['suspended', 'manual_change', false],

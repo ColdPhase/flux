@@ -15,7 +15,7 @@ import { addMember, expectStatus, grant, person, project, workspace, type Person
 import { createConnection } from './support/mcp-actions.js';
 import { savePage, editPage } from './support/pages.js';
 
-// Native task criteria, prerequisites and plan intent (#152): API/persistence behavior against the real
+// Native task checklist (first its "Done when" criteria), prerequisites and plan intent (#152, #1692): API/persistence behavior against the real
 // database. Pure rules are in task-graph-core.test.ts; the migration is in task-plan-migration.test.ts.
 
 type Body = Record<string, unknown>;
@@ -73,15 +73,17 @@ async function scene() {
 type Scene = Awaited<ReturnType<typeof scene>>;
 const intentOf = (f: Scene, key = 'decompose-measurements', version = f.material.version) => ({ materialId: f.material.materialId, version, intentKey: key });
 
-test('tasks carry bounded criteria, same-project prerequisites and an immutable plan intent; earlier tasks present absence', async () => {
+test('tasks carry a bounded checklist, same-project prerequisites and an immutable plan intent; earlier tasks present absence', async () => {
   const f = await scene();
   const legacy = await f.create(f.owner, { title: 'A task from before plans' });
-  assert.deepEqual([legacy.criteria, legacy.dependencyIds, legacy.prerequisites, legacy.planIntent], [[], [], [], null]);
+  assert.deepEqual([legacy.checklist, legacy.dependencyIds, legacy.prerequisites, legacy.planIntent], [[], [], [], null]);
   const first = await f.create(f.owner, { title: 'Order the sensor' });
   const second = await f.create(f.owner, { title: 'Calibrate the sensor', status: 'done' });
-  const planned = await f.create(f.writer, { title: 'Measure at 5 lux', outcome: 'A table of detections', criteria: ['  At least 20 gestures ', 'Photograph the setup', 'At least 20 gestures'],
+  const planned = await f.create(f.writer, { title: 'Measure at 5 lux', outcome: 'A table of detections', checklist: ['  At least 20 gestures ', 'Photograph the setup', 'At least 20 gestures'],
     dependencyIds: [second.id.toUpperCase(), first.id], planIntent: { ...intentOf(f), intentKey: '  decompose-measurements ' } });
-  assert.deepEqual(planned.criteria, ['At least 20 gestures', 'Photograph the setup']);
+  // A checklist keeps its items in order and does not merge the same words (C-89); each starts unticked.
+  assert.deepEqual(planned.checklist.map((item) => [item.text, item.done, item.doneBy, item.doneAt]), [['At least 20 gestures', false, null, null], ['Photograph the setup', false, null, null], ['At least 20 gestures', false, null, null]]);
+  assert.equal(new Set(planned.checklist.map((item) => item.id)).size, 3, 'each item has its own id');
   assert.deepEqual(planned.dependencyIds, [first.id, second.id].sort());
   assert.deepEqual(planned.prerequisites.map((item) => [item.id, item.title, item.status, item.met]).sort(),
     [[first.id, 'Order the sensor', 'open', false], [second.id, 'Calibrate the sensor', 'done', true]].sort());
@@ -106,7 +108,7 @@ test('tasks carry bounded criteria, same-project prerequisites and an immutable 
 
   // Bounds and shape fail before any write.
   const before = await f.counts();
-  const bad: Body[] = [{ criteria: Array.from({ length: 21 }, (_, index) => `c${index}`) }, { criteria: ['x'.repeat(1001)] }, { criteria: [''] }, { criteria: ['   '] },
+  const bad: Body[] = [{ checklist: Array.from({ length: 21 }, (_, index) => `c${index}`) }, { checklist: ['x'.repeat(1001)] }, { checklist: [''] }, { checklist: ['   '] },
     { dependencyIds: Array.from({ length: 51 }, () => randomUUID()) }, { dependencyIds: ['nope'] }, { dependencyIds: [first.id, 7] },
     { planIntent: { materialId: f.material.materialId, version: 1, intentKey: ' ' } }, { planIntent: { materialId: f.material.materialId, version: 1, intentKey: 'k'.repeat(121) } },
     { planIntent: { materialId: f.material.materialId, version: 0, intentKey: 'k' } }, { planIntent: { materialId: 'nope', version: 1, intentKey: 'k' } },
@@ -117,22 +119,22 @@ test('tasks carry bounded criteria, same-project prerequisites and an immutable 
   }
   assert.deepEqual(await f.counts(), before);
 
-  // Prerequisites and criteria may be replaced under the version the person saw; the intent never changes.
-  const replaced = await f.patch(f.owner, planned, { criteria: ['Only one'], dependencyIds: [second.id] }) as WorkItem;
-  assert.deepEqual([replaced.criteria, replaced.dependencyIds, replaced.version], [['Only one'], [second.id], planned.version + 1]);
+  // Prerequisites may be replaced under the version the person saw; the intent never changes. The checklist changes one item at a time (task-checklist.test.ts).
+  const replaced = await f.patch(f.owner, planned, { dependencyIds: [second.id] }) as WorkItem;
+  assert.deepEqual([replaced.checklist.length, replaced.dependencyIds, replaced.version], [3, [second.id], planned.version + 1]);
   assert.deepEqual(replaced.planIntent, planned.planIntent);
   assert.equal(replaced.createdAt, planned.createdAt);
-  const cleared = await f.patch(f.owner, replaced, { criteria: [], dependencyIds: [] }) as WorkItem;
-  assert.deepEqual([cleared.criteria, cleared.dependencyIds, cleared.prerequisites], [[], [], []]);
+  const cleared = await f.patch(f.owner, replaced, { dependencyIds: [] }) as WorkItem;
+  assert.deepEqual([cleared.dependencyIds, cleared.prerequisites], [[], []]);
   await f.patchFails(f.owner, cleared, { planIntent: null }, 400, 'PLAN_INTENT_IMMUTABLE');
   await f.patchFails(f.owner, cleared, { planIntent: { materialId: f.material.materialId, version: 1, intentKey: 'other' }, title: 'Hidden change' }, 400, 'PLAN_INTENT_IMMUTABLE');
   assert.deepEqual((await f.read(planned.id)).creationUndo, { eligible: false, reason: 'not_ai_origin' }, 'the owner did not create it');
   sameHumanWork(await f.read(planned.id), cleared);
-  assert.equal((expectStatus(await f.owner.browser.request('PATCH', `/api/v1/work/${planned.id}`, { body: { criteria: ['No precondition'] } }), 428) as ApiFailure).code, 'PRECONDITION_REQUIRED');
+  assert.equal((expectStatus(await f.owner.browser.request('PATCH', `/api/v1/work/${planned.id}`, { body: { title: 'No precondition' } }), 428) as ApiFailure).code, 'PRECONDITION_REQUIRED');
   const stale = expectStatus(await f.owner.browser.request('PATCH', `/api/v1/work/${planned.id}`,
-    { body: { criteria: ['Stale'], dependencyIds: [first.id] }, headers: ifMatch(planned) }), 409) as ApiFailure;
+    { body: { title: 'Stale', dependencyIds: [first.id] }, headers: ifMatch(planned) }), 409) as ApiFailure;
   assert.equal(stale.code, 'VERSION_CONFLICT');
-  sameHumanWork(await f.read(planned.id), cleared, 'a stale replacement changes neither criteria nor edges');
+  sameHumanWork(await f.read(planned.id), cleared, 'a stale replacement changes neither the title nor edges');
 });
 
 test('prerequisites must be real tasks of the same project: guessed, foreign, self-referencing and cyclic sets are refused without leaking', async () => {
@@ -221,20 +223,20 @@ test('starting or finishing a task needs every prerequisite done; an active task
 test('the same canonical plan intent returns the original task once; other payloads, edited tasks and moved plans conflict visibly', async () => {
   const f = await scene();
   const first = await f.create(f.owner, { title: 'Prepare the rig' });
-  const creation = { title: 'Measure at 5 lux', outcome: 'A table', criteria: ['20 gestures', 'Photograph'], dependencyIds: [first.id], planIntent: intentOf(f) };
+  const creation = { title: 'Measure at 5 lux', outcome: 'A table', checklist: ['20 gestures', 'Photograph'], dependencyIds: [first.id], planIntent: intentOf(f) };
   const created = await f.create(f.owner, { ...creation, clientCommandId: randomUUID() });
   const baseline = await f.counts();
   assert.deepEqual([baseline.created, baseline.notices, baseline.intents], [2, 2, 1]);
 
   // A retry, another command identity, another actor and a re-ordered but identical creation are the same task.
-  const retry = await f.create(f.writer, { ...creation, dependencyIds: [first.id.toUpperCase()], criteria: ['20 gestures', ' Photograph '], clientCommandId: randomUUID() });
+  const retry = await f.create(f.writer, { ...creation, dependencyIds: [first.id.toUpperCase()], checklist: ['20 gestures', ' Photograph '], clientCommandId: randomUUID() });
   assert.equal(retry.creationUndo, undefined, 'intent replay returns the stored work projection');
   sameHumanWork(retry, created, 'same id, creator, times and version');
   sameHumanWork(await f.create(f.owner, { ...creation }), created, 'no client command identity needed');
   assert.deepEqual(await f.counts(), baseline, 'no second task, notice, edge, intent or event');
 
   // A different canonical creation for the same intent is a conflict, never another task or an overwrite.
-  for (const changed of [{ title: 'Measure at 10 lux' }, { criteria: ['20 gestures'] }, { criteria: ['Photograph', '20 gestures'] }, { dependencyIds: [] }, { outcome: '' }, { status: 'blocked' }]) {
+  for (const changed of [{ title: 'Measure at 10 lux' }, { checklist: ['20 gestures'] }, { checklist: ['Photograph', '20 gestures'] }, { dependencyIds: [] }, { outcome: '' }, { status: 'blocked' }]) {
     const conflict = await f.fails(f.owner, { ...creation, ...changed }, 409, 'TASK_INTENT_CONFLICT');
     assert.equal(conflict.taskId, created.id);
   }
@@ -281,14 +283,14 @@ test('creation retries cover every plan field', async () => {
   const plainBody = { title: 'Plain creation', outcome: 'x', clientCommandId: commandId };
   const created = await f.create(f.owner, plainBody);
   sameHumanWork(await f.create(f.owner, plainBody), created);
-  await f.fails(f.owner, { ...plainBody, criteria: ['Now with a criterion'] }, 409, 'IDEMPOTENCY_CONFLICT');
+  await f.fails(f.owner, { ...plainBody, checklist: ['Now with an item'] }, 409, 'IDEMPOTENCY_CONFLICT');
   const dependency = await f.create(f.owner, { title: 'Prerequisite' });
   await f.fails(f.owner, { ...plainBody, dependencyIds: [dependency.id] }, 409, 'IDEMPOTENCY_CONFLICT');
   await f.fails(f.owner, { ...plainBody, planIntent: intentOf(f) }, 409, 'IDEMPOTENCY_CONFLICT');
-  const planned = { title: 'With a plan', clientCommandId: randomUUID(), criteria: ['One'], dependencyIds: [dependency.id], planIntent: intentOf(f) };
+  const planned = { title: 'With a plan', clientCommandId: randomUUID(), checklist: ['One'], dependencyIds: [dependency.id], planIntent: intentOf(f) };
   const first = await f.create(f.owner, planned);
   sameHumanWork(await f.create(f.owner, planned), first);
-  await f.fails(f.owner, { ...planned, criteria: ['One', 'Two'] }, 409, 'IDEMPOTENCY_CONFLICT');
+  await f.fails(f.owner, { ...planned, checklist: ['One', 'Two'] }, 409, 'IDEMPOTENCY_CONFLICT');
   sameHumanWork(await f.create(f.writer, planned), first, 'another actor with the same creation reaches the same task through its intent');
 });
 
@@ -296,7 +298,7 @@ test('concurrent planners creating one intent produce exactly one task, notice, 
   const f = await scene();
   const prerequisite = await f.create(f.owner, { title: 'Shared prerequisite' });
   const before = await f.counts();
-  const creation = { title: 'Decomposed once', criteria: ['A', 'B'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'race') };
+  const creation = { title: 'Decomposed once', checklist: ['A', 'B'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'race') };
   const results = await Promise.all(Array.from({ length: 10 }, (_, index) => (index % 2 ? f.writer : f.owner).browser.request('POST', f.tasks,
     { body: { ...creation, clientCommandId: randomUUID() } })));
   for (const response of results) assert.equal(response.status, 201, response.text);
@@ -570,13 +572,13 @@ test('the graph reader and the cycle walk are bounded by TASK_GRAPH_LIMIT instea
 test('permissions: only people and agents who can write the project plan tasks; foreign ids and closed access reveal nothing', async () => {
   const f = await scene();
   const prerequisite = await f.create(f.owner, { title: 'Open to readers' });
-  const planned = await f.create(f.owner, { title: 'Planned', criteria: ['Visible'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'permissions') });
-  const body = { title: 'Not allowed', criteria: ['x'], dependencyIds: [prerequisite.id] };
+  const planned = await f.create(f.owner, { title: 'Planned', checklist: ['Visible'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'permissions') });
+  const body = { title: 'Not allowed', checklist: ['x'], dependencyIds: [prerequisite.id] };
   expectStatus(await f.outsider.browser.request('POST', f.tasks, { body }), 404);
   expectStatus(await f.outsider.browser.request('PATCH', `/api/v1/work/${planned.id}`, { body: { dependencyIds: [] }, headers: ifMatch(planned) }), 404);
   expectStatus(await f.outsider.browser.request('GET', `/api/v1/work/${planned.id}`), 404);
   assert.deepEqual(await f.read(planned.id), planned);
-  assert.deepEqual((expectStatus(await f.viewer.browser.request('GET', `/api/v1/work/${planned.id}`), 200) as WorkItem).criteria, ['Visible']);
+  assert.deepEqual((expectStatus(await f.viewer.browser.request('GET', `/api/v1/work/${planned.id}`), 200) as WorkItem).checklist.map((item) => item.text), ['Visible']);
   // A contributor whose access is later removed can no longer plan.
   const writerGrant = (await pool.query('SELECT id FROM project_grants WHERE project_id=$1 AND user_id=$2', [f.place.id, f.writer.id])).rows[0].id;
   expectStatus(await f.owner.browser.request('DELETE', `/api/v1/projects/${f.place.id}/grants/${writerGrant}`), 204);
@@ -584,8 +586,8 @@ test('permissions: only people and agents who can write the project plan tasks; 
   // An agent plans through the same command, with its owner's rights (F-036 AG-3).
   const agent = expectStatus(await f.owner.browser.request('POST', `/api/v1/workspaces/${f.ws.id}/agents`, { body: { name: 'Planner agent', owner: 'self' } }), 201) as Agent;
   const agentActor = { kind: 'agent' as const, id: agent.id } as Principal;
-  const byAgent = await workUseCases(db).createWork(agentActor, f.place.id, { title: 'Agent plan', criteria: ['Agent criterion'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'agent-plan') });
-  assert.deepEqual([byAgent.createdBy.kind, byAgent.createdBy.id, byAgent.criteria, byAgent.dependencyIds], ['agent', agent.id, ['Agent criterion'], [prerequisite.id]]);
+  const byAgent = await workUseCases(db).createWork(agentActor, f.place.id, { title: 'Agent plan', checklist: ['Agent item'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'agent-plan') });
+  assert.deepEqual([byAgent.createdBy.kind, byAgent.createdBy.id, byAgent.checklist.map((item) => item.text), byAgent.dependencyIds], ['agent', agent.id, ['Agent item'], [prerequisite.id]]);
 });
 
 /** Records the order of every domain/policy statement and event insertion of one transaction, including the receipt port's. */
@@ -611,11 +613,11 @@ async function execution(f: Scene) {
   return { agent, connection, claims, runtime };
 }
 
-test('a native execution creates criteria, edges, intent, task, notice and receipt in one unit before the single final flush', async () => {
+test('a native execution creates a checklist, edges, intent, task, notice and receipt in one unit before the single final flush', async () => {
   const f = await scene();
   const x = await execution(f);
   const prerequisite = await f.create(f.owner, { title: 'Prerequisite for the agent plan', status: 'done' });
-  const payload = { title: 'Agent decomposition', criteria: ['Reproducible'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'agent-unit') };
+  const payload = { title: 'Agent decomposition', checklist: ['Reproducible'], dependencyIds: [prerequisite.id], planIntent: intentOf(f, 'agent-unit') };
   const command = (clientCommandId = randomUUID()) => ({ runtimeSessionId: x.runtime.id, clientCommandId, projectId: f.place.id, operation: 'work.create' as const,
     peerRequestClass: 'execute' as const, audience: { kind: 'project' as const, projectId: f.place.id }, objectId: null,
     sources: [{ materialId: f.material.materialId, version: f.material.version }], payload });
@@ -653,7 +655,7 @@ test('a native execution creates criteria, edges, intent, task, notice and recei
   }
   const committed = await run(original);
   const task = await f.read((committed.result as { workId: string }).workId);
-  assert.deepEqual([task.criteria, task.dependencyIds, task.planIntent, task.createdBy.id], [['Reproducible'], [prerequisite.id], intentOf(f, 'agent-unit'), x.agent.id]);
+  assert.deepEqual([task.checklist.map((item) => item.text), task.dependencyIds, task.planIntent, task.createdBy.id], [['Reproducible'], [prerequisite.id], intentOf(f, 'agent-unit'), x.agent.id]);
   assert.equal(committed.events.length, 1);
   const created = await rows();
   assert.deepEqual(created, { ...start, work: start.work + 1, notices: start.notices + 1, edges: start.edges + 1, intents: start.intents + 1, created: start.created + 1, receipts: 1 });
@@ -670,7 +672,7 @@ test('a native execution creates criteria, edges, intent, task, notice and recei
   assert.deepEqual(await rows(), { ...created, receipts: 2 });
 });
 
-test('database rules: composite foreign keys, no self edge, one edge per pair, bounded criteria and immutable intents', async () => {
+test('database rules: composite foreign keys, no self edge, one edge per pair, a bounded checklist and immutable intents', async () => {
   const f = await scene();
   const [a, b] = await Promise.all([f.create(f.owner, { title: 'A' }), f.create(f.owner, { title: 'B' })]);
   const foreign = await f.create(f.owner, { title: 'Foreign' }, 201, `/api/v1/projects/${f.elsewhere.id}/work`);
@@ -703,11 +705,17 @@ test('database rules: composite foreign keys, no self edge, one edge per pair, b
     for (const id of many.slice(0, 50)) await client.query(edge, [f.ws.id, f.place.id, b.id, id]);
     await fails(edge, [f.ws.id, f.place.id, b.id, many[50]], { code: '23514' });
 
-    const setCriteria = 'UPDATE project_work_items SET criteria = $2::jsonb WHERE id = $1';
-    await client.query(setCriteria, [a.id, JSON.stringify(Array.from({ length: 20 }, (_, index) => `c${index}`))]);
-    for (const invalid of [Array.from({ length: 21 }, (_, index) => `c${index}`), ['same', 'same'], [' padded'], ['padded '], [''], ['x'.repeat(1001)], [1], [{ text: 'object' }], { not: 'an array' }, 'text', null])
-      await fails(setCriteria, [a.id, JSON.stringify(invalid)], { code: '23514', constraint: 'project_work_criteria_bounded' });
-    await client.query(setCriteria, [a.id, JSON.stringify(['x'.repeat(1000), 'line one\nline two'])]);
+    // The checklist column (once the "Done when" list, `criteria`) holds at most 20 items of {id, text, done, doneBy, doneAt}, even for a writer that skips the command.
+    const setChecklist = 'UPDATE project_work_items SET criteria = $2::jsonb WHERE id = $1';
+    const item = (index: number, over: Record<string, unknown> = {}) => ({ id: randomUUID(), text: `c${index}`, done: false, doneBy: null, doneAt: null, ...over });
+    await client.query(setChecklist, [a.id, JSON.stringify(Array.from({ length: 20 }, (_, index) => item(index)))]);
+    const tick = { done: true, doneBy: { kind: 'human', id: f.owner.id }, doneAt: '2026-12-01T10:00:00.000Z' };
+    await client.query(setChecklist, [a.id, JSON.stringify([item(0, tick), item(1, { text: 'x'.repeat(1000) }), item(2, { text: 'line one\nline two' })])]);
+    const id = randomUUID();
+    for (const invalid of [Array.from({ length: 21 }, (_, index) => item(index)), [item(0, { text: '' })], [item(0, { text: 'x'.repeat(1001) })], [item(0, { text: ' padded' })],
+      [item(0, { id: 'not a uuid' })], [item(0, { done: true })], [item(0, { doneBy: tick.doneBy })], [item(0, { done: 'yes' })], [{ id, text: 'no flags' }],
+      [item(0, { id }), item(1, { id })], ['legacy text'], [1], { not: 'an array' }, 'text', null])
+      await fails(setChecklist, [a.id, JSON.stringify(invalid)], { code: '23514', constraint: 'project_work_checklist_bounded' });
 
     const intent = `INSERT INTO project_task_plan_intents (workspace_id, project_id, material_id, material_version, intent_key, task_id, creation_fingerprint, task_version)
       VALUES ($1,$2,$3,$4,$5,$6,$7,1)`;
@@ -730,7 +738,7 @@ test('database rules: composite foreign keys, no self edge, one edge per pair, b
   const doomed = await project(f.owner, f.ws.id, 'Doomed project', 'restricted');
   const plan = await savePage(f.owner.browser, doomed.id, { title: 'Doomed plan', body: 'x' });
   const base = await f.create(f.owner, { title: 'Doomed base' }, 201, `/api/v1/projects/${doomed.id}/work`);
-  await f.create(f.owner, { title: 'Doomed planned', dependencyIds: [base.id], criteria: ['c'], planIntent: { materialId: plan.materialId, version: 1, intentKey: 'k' } }, 201, `/api/v1/projects/${doomed.id}/work`);
+  await f.create(f.owner, { title: 'Doomed planned', dependencyIds: [base.id], checklist: ['c'], planIntent: { materialId: plan.materialId, version: 1, intentKey: 'k' } }, 201, `/api/v1/projects/${doomed.id}/work`);
   const remover = await pool.connect();
   try {
     await remover.query('BEGIN');

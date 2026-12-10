@@ -103,8 +103,13 @@ export function registerAgentDomainReads(server: AgentToolRegistrar, db: Databas
   server.registerTool('flux_list_work', { title: 'List native project tasks',
     description: 'A page of the project board\'s tasks, with versions and links.',
     inputSchema: projectPage, annotations }, ({ projectId, ...query }, call) => result(call, projectId, async ({ tx, principal }) => citedItems('task', await workUseCases(tx).listWork(principal, projectId, capped(call, query)))));
+  // C-89: the labels of a space, which a task is given by name.
+  server.registerTool('flux_list_labels', { title: 'List the labels of a space',
+    description: 'The space\'s labels: name, colour (teal, indigo, ochre, clay, sage, plum or grey) and how many tasks carry each. Set a task\'s labels by these names with flux_create_task or flux_update_task; make a new one with flux_create_label.',
+    inputSchema: z.object({ projectId: z.uuid() }), annotations }, ({ projectId }, call) => result(call, projectId, async ({ tx, principal }) =>
+    ({ projectId, ...await workUseCases(tx).listLabels(principal, projectId) })));
   server.registerTool('flux_get_work', { title: 'Read a native task',
-    description: 'Read one task. With discussion.messages, flux_get_task_discussion reads what people said about it.',
+    description: 'Read one task: its checklist (each item with its id, words, whether it is ticked, who ticked it and when), priority and labels too. With discussion.messages, flux_get_task_discussion reads what people said about it.',
     inputSchema: object, annotations }, ({ projectId, id }, call) => result(call, projectId, async ({ tx, principal, requireObject, workspaceId }) => {
     await requireObject(projectId, 'work', id);
     const work = cited('task', await workUseCases(tx).getWork(principal, id));

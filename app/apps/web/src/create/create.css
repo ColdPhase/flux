@@ -5,7 +5,7 @@
    panel's scroll area takes up the difference. */
 /* The window is 384 px tall, and taller (up to 78vh) only when what it holds needs more, so a long message's chip and "+ From a
    message" are never cut by the footer's line (round 14: the panel scrolled 19 px with the last chip under the line). */
-.ui-overlay--center .create { top: 11vh; width: min(640px, calc(100% - 32px)); height: auto; min-height: min(384px, 78vh); max-height: 78vh; border-radius: var(--r-lg); overflow: hidden; }
+.ui-overlay--center .create { top: 11vh; width: min(640px, calc(100% - 32px)); height: auto; min-height: min(440px, 78vh); max-height: 78vh; border-radius: var(--r-lg); overflow: hidden; }
 .create__in { display: flex; flex-direction: column; min-height: 0; max-height: inherit; flex: 1; }
 /* One head row (E02): the kinds as tabs, then Close. Each kind's panel below has the same rows: where it goes, its text
    and properties, and its foot with the one primary action. */
@@ -151,3 +151,22 @@ textarea:is(.create__title, .create__name) { display: block; resize: none; overf
 /* A list chosen in the phone's sheet (Space, Owner) rises over the Create sheet up to its tabs, so no row of the sheet below shows cut in
    half above it (round 14: half of the title read through above the Owner list). */
 .ui-overlay:has(> .ui-overlay__surface.create) ~ .ui-overlay--bottom > .ui-overlay__surface.ui-select-sheet { min-height: min(calc(min(600px, 92dvh) - 78px), 72dvh); }
+
+/* The new task's checklist items, under Details (C-89, #1692). */
+.create__items { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 2px; }
+.create__itemlist { display: flex; flex-direction: column; align-self: stretch; margin: 0; padding: 0; list-style: none; }
+.create__itemlist li { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: var(--fs-md); }
+.create__item { flex: 1; min-width: 0; color: var(--t1); overflow-wrap: anywhere; }
+.create__itemlist .create__chip-x { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--r-pill); color: var(--t3); }
+.create__itemlist .create__chip-x:hover { background: var(--hov); color: var(--t1); }
+.create__itemfield { align-self: stretch; box-sizing: border-box; min-height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--el); box-shadow: inset 0 0 0 1px var(--line2); color: var(--t1); font: inherit; font-size: var(--fs-md); }
+.create__itemfield:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+.create__chip--label { padding-right: 6px; cursor: default; }
+.create__chip--label .lbl { background: none; padding: 0; }
+.create__chip--label button { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--t3); }
+.create__chip--label button:hover { background: var(--hov); color: var(--t1); }
+@media (pointer: coarse) {
+  .create__itemlist li { min-height: 44px; }
+  .create__itemlist .create__chip-x { width: 44px; height: 44px; }
+  .create__itemfield { min-height: 44px; font-size: var(--fs-input-touch); }
+}

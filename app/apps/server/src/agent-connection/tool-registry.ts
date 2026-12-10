@@ -21,9 +21,13 @@ import { inOwnersZone } from './owner-times.js';
 const RUN_EFFECT_DESCRIPTIONS: Record<string, string> = {
   flux_create_task: 'Add one task to this project. Give it to the people of this space who are to do it, by their names (owners, one or several): your owner, '
     + 'or whoever the conversation gives it to; it is made at once and each of them is told. '
-    + 'A due day is dueOn, YYYY-MM-DD. A task made from a message names it (sourceMessageId). To split a task, make each step a subtask of it (parentTaskId).',
-  flux_update_task: 'Change one task at the version you last read (title, outcome, status, blocker, what it waits for, its due day, what came of it, done-when, prerequisites, '
+    + 'A due day is dueOn, YYYY-MM-DD. A priority is urgent, high, normal (the default) or low. Its steps can be a checklist (the words of each item), and its labels names of this space\'s labels (flux_list_labels). '
+    + 'A task made from a message names it (sourceMessageId). To split a task, make each step a subtask of it (parentTaskId).',
+  flux_update_task: 'Change one task at the version you last read (title, outcome, status, blocker, what it waits for, its due day, what came of it, priority, labels, what it is part of (parentTaskId), prerequisites, '
     + 'the people who own it). A person you add is told at once.',
+  flux_add_checklist_item: 'Add one item at the end of a task\'s checklist (at most 20 items).',
+  flux_tick_checklist_item: 'Tick one item of a task\'s checklist as you, or untick it (done false). Ticking writes no message in the task\'s discussion.',
+  flux_create_label: 'Make one label of this space: a name and a colour (teal, indigo, ochre, clay, sage, plum or grey).',
   flux_propose_decision: 'Propose one decision. It stays proposed; people decide.',
   flux_create_doc: 'Start one Wiki page in this project. Its text is the document only: a question to the people or what you will do next goes in your answer, never in the page. With parentId it is a page under that page.',
   flux_update_doc: 'Save the next version of one Wiki page at the version you last read (the complete new text, the document only).',
