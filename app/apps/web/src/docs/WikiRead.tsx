@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { DocMention, NamedPrincipal, NativeWorkRow } from '@flux/contracts';
+import { useT } from '../i18n';
 import { AgentIdentity, Icon, StatusGlyph, TASK_STATE_WORD } from '../ui';
 import { Morph } from '../ui/Morph';
 import { getWorkReferenceRows, getWorkRelations } from '../work/read-api';
@@ -85,8 +86,9 @@ function ownWords(label: ReactNode, number: number): ReactNode {
 export function PageReference({ reference, mention, row, source, owners }: {
   reference: MdReference; mention: DocMention | undefined; row: NativeWorkRow | undefined; source?: string; owners: AgentOwners;
 }) {
+  const t = useT('docs');
   const { type, id, label, text, solo } = reference;
-  if (!mention?.path) return <span className="doc-ref doc-ref--missing">{label}</span>;
+  if (!mention?.path) return <span className="doc-ref doc-ref--missing" data-missing={t('docs.file.notAvailableInline')}>{label}</span>;
   const common = { href: mention.path, 'data-ref-type': type, 'data-ref-id': id };
   if (type === 'doc') return <a {...common} className="doc-ref doc-page"><span className="doc-page__icon"><RefMark mark={{ kind: 'page' }} owners={owners} /></span>{label}</a>;
   if (row?.kind === 'work') {
@@ -101,10 +103,11 @@ export function PageReference({ reference, mention, row, source, owners }: {
   return <a {...common} className="doc-ref">{label}</a>;
 }
 
-const DECISION_WORD = { accepted: 'Decision accepted', proposed: 'Decision proposed', superseded: 'Decision replaced' } as const;
+const DECISION_WORD = { accepted: 'docs.decision.accepted', proposed: 'docs.decision.proposed', superseded: 'docs.decision.replaced' } as const;
 const DECISION_GLYPH = { accepted: 'done', proposed: 'open', superseded: 'replaced' } as const;
 
 export function RefMark({ mark, owners }: { mark: Mark; owners: AgentOwners }) {
+  const t = useT('docs');
   if (mark.kind === 'page') return <Icon name="doc" size={16} />;
   const { row } = mark;
   if (row.kind === 'work') {
@@ -118,10 +121,10 @@ export function RefMark({ mark, owners }: { mark: Mark; owners: AgentOwners }) {
   return (
     <>
       <StatusGlyph status={DECISION_GLYPH[row.status]} size={18} className="doc-decision__ic" />
-      <span className="doc-decision__t"><b><Morph value={row.status}>{DECISION_WORD[row.status]}</Morph></b><span className="doc-decision__title"><span className="doc-decision__sep"> · </span>{row.title}</span></span>
+      <span className="doc-decision__t"><b><Morph value={row.status}>{t(DECISION_WORD[row.status])}</Morph></b><span className="doc-decision__title"><span className="doc-decision__sep"> · </span>{row.title}</span></span>
       <span className="doc-decision__meta">{shortDate(when)} · <WhoName who={who} owners={owners} /></span>
       {row.reason ? <span className="doc-decision__reason">{row.reason}</span> : null}
-      {mark.kind === 'decision' && mark.source ? <span className="doc-decision__meta doc-decision__from">From the message “{mark.source}”</span> : null}
+      {mark.kind === 'decision' && mark.source ? <span className="doc-decision__meta doc-decision__from">{t('docs.decision.from', { source: mark.source })}</span> : null}
     </>
   );
 }

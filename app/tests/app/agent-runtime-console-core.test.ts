@@ -594,8 +594,11 @@ describe('the API\'s console tickets and browser messages', () => {
     assert.deepEqual(fields.map((field) => /type="radio"/.test(field) ? 'radio' : /id="rt-code"/.test(field) ? 'code' : field), ['code']);
     for (const field of fields) assert.doesNotMatch(field, FORBIDDEN);
     const labels = pages.flatMap((page) => [...page.matchAll(/<label\b[^>]*>([^<]*)/g)].map((match) => match[1]!.trim()).filter(Boolean));
-    assert.ok(labels.includes('Paste the code from the sign-in page'), JSON.stringify(labels));
-    for (const label of labels) assert.doesNotMatch(label, FORBIDDEN);
+    // The label's words are a message of the `agentruntime` area (#1586): the code asks for its key, and English says what it asks.
+    assert.ok(labels.includes("{t('agentruntime.console.pasteLabel')}"), JSON.stringify(labels));
+    const english = JSON.parse(await readFile('apps/web/src/locales/en/agentruntime.json', 'utf8')) as Record<string, string>;
+    assert.equal(english['agentruntime.console.pasteLabel'], 'Paste the code from the sign-in page');
+    for (const label of [...labels, english['agentruntime.console.pasteLabel']!]) assert.doesNotMatch(label, FORBIDDEN);
     // Control: the matcher catches such a field.
     for (const name of ['setupToken', 'setup_token', 'CLAUDE_CODE_OAUTH_TOKEN', 'auth.json', 'apiKey', 'sessionKey', 'Paste your API key']) assert.match(name, FORBIDDEN);
   });

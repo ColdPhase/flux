@@ -3,6 +3,7 @@ import type { DocMention, MessageFile } from '@flux/contracts';
 import { Link, redirect, useLoaderData, useLocation, useNavigate, useSearchParams, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
 import type { Doc, DocVersion, DocVersionSummary, LiveDocBootstrap } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { Rich, useT, type T } from '../i18n';
 import { Button, Icon } from '../ui';
 import { Select, Option } from '../ui/Select';
 import { useShellData } from '../app/data';
@@ -34,7 +35,7 @@ const loadEditor = () => (editorModule ? Promise.resolve() : import('../editing/
 
 /** A doc of another project is not found here, whatever its id. */
 function inProject(doc: Doc, projectId: string | undefined) {
-  if (doc.projectId.toLowerCase() !== (projectId ?? '').toLowerCase()) throw new Response('Not found', { status: 404 });
+  if (doc.projectId.toLowerCase() !== (projectId ?? '').toLowerCase()) throw new Response('Not found', { status: 404 }); // i18n-skip: the response's status text; the error page draws the status, never this
 }
 
 /** The Wiki without a page to open: the space has none yet (otherwise the loader opens one). */
@@ -72,6 +73,7 @@ export function redirectDocMaterial(projectId: string, docId: string, version?: 
 
 /** The page: edited where it is read (#869). */
 export function DocPage() {
+  const t = useT('docs');
   const { doc, mode } = useLoaderData() as PageData;
   const { project } = useWiki();
   const { me } = useShellData();
@@ -79,8 +81,8 @@ export function DocPage() {
   // The page is shown live (C-79): the editor says which heading is in view, so the Show this page is comes from it; the page read as saved
   // (its editor could not load) is shown at its top.
   useRegisterLiveHere({ projectId: project.id, context: { type: 'doc', id: doc.id }, label: doc.title },
-    Editor ? null : { ref: { type: 'material', id: doc.id, version: doc.version, section: 0 }, label: doc.title, what: 'Wiki page' });
-  if (!Editor) return <ReadPage doc={doc} shown={doc} notice={<p className="doc-notice" role="alert"><Icon name="alert" size={14} />The editor could not load. Reload to write on this page.</p>} />;
+    Editor ? null : { ref: { type: 'material', id: doc.id, version: doc.version, section: 0 }, label: doc.title, what: t('docs.kind.page') });
+  if (!Editor) return <ReadPage doc={doc} shown={doc} notice={<p className="doc-notice" role="alert"><Icon name="alert" size={14} />{t('docs.page.editorFailed')}</p>} />;
   return <Editor key={`${me.user.id}:${doc.id}`} doc={doc} project={project} userId={me.user.id} mode={mode} />;
 }
 
@@ -96,11 +98,12 @@ export async function docVersionLoader({ params, request }: LoaderFunctionArgs):
 
 /** An earlier version, read as it was written. Restoring it is not offered here: it lives in one place, the version's row in History (#1424, 2026-11-17). */
 export function VersionPage() {
+  const t = useT('docs');
   const { doc, shown } = useLoaderData() as VersionData;
   const { project } = useWiki();
   const base = docUrl(project.id, doc.id);
   useRegisterLiveHere({ projectId: project.id, context: { type: 'doc', id: doc.id }, label: doc.title },
-    { ref: { type: 'material', id: doc.id, version: shown.version }, label: shown.title, what: `Wiki page · earlier version ${shown.version}` });
+    { ref: { type: 'material', id: doc.id, version: shown.version }, label: shown.title, what: t('docs.live.earlier', { version: shown.version }) });
   const earlier = shown.version !== doc.version;
   const location = useLocation();
   // The current version is the page itself (round 15 new P2-4: Search's Wiki result opened "/versions/4", "You are reading a saved
@@ -109,10 +112,10 @@ export function VersionPage() {
   if (!earlier) return <ReplaceWith to={`${base}${location.hash}`} state={location.state} />;
   return (
     <ReadPage doc={doc} shown={shown} notice={(
-      <p className="doc-notice doc-notice--version"><Icon name="undo" size={14} /><span>You are reading an earlier version. It stays as it was written.</span>
+      <p className="doc-notice doc-notice--version"><Icon name="undo" size={14} /><span>{t('docs.version.reading')}</span>
         {/* The ways on are a row of their own under the sentence, at its edge (founder direction 2026-11-17 visual review). */}
-        <span className="doc-notice__links"><Link to={base}>Open the current version</Link>
-          <Link to={`${base}/history?from=${shown.version}&to=${doc.version}`}>What changed since</Link></span></p>
+        <span className="doc-notice__links"><Link to={base}>{t('docs.version.openCurrent')}</Link>
+          <Link to={`${base}/history?from=${shown.version}&to=${doc.version}`}>{t('docs.version.whatChanged')}</Link></span></p>
     )} />
   );
 }
@@ -139,6 +142,7 @@ function VersionProse({ blocks, mentions, files, projectId, owners, onReady }: {
 
 /** A saved version, read only. */
 function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice: ReactNode }) {
+  const t = useT('docs');
   const meId = useShellData().me.user.id;
   const { project } = useWiki();
   const owners = useAgentOwners(project);
@@ -162,13 +166,14 @@ function ReadPage({ doc, shown, notice }: { doc: Doc; shown: DocVersion; notice:
   useEffect(() => { if (prose && /^#section-\d{1,3}$/.test(hash)) go(hash.slice(1)); }, [prose, hash, go]);
   return (
     <PageFrame docId={doc.id} title={shown.title} headings={headings} onHeading={go}
-      meta={<>Version {shown.version} · <time dateTime={shown.createdAt} title={longDate(shown.createdAt)}>{shortDate(shown.createdAt)}</time> · {authorLabel(shown.author, meId)}</>}
+      meta={<Rich area="docs" k="docs.version.meta" values={{ version: shown.version, date: shortDate(shown.createdAt), author: authorLabel(shown.author, meId) }}
+        components={[<time dateTime={shown.createdAt} title={longDate(shown.createdAt)} />]} />}
       shown={{ title: shown.title, body: () => shown.body, version: shown.version, current: shown.version === doc.version, url: shown.url }}
       notices={notice} onBodyClick={onClick}>
       {shown.body.trim()
         ? <VersionProse blocks={blocks} mentions={shown.mentions} files={shown.files} projectId={project.id} owners={owners} onReady={setProse} />
-        : <p className="doc-muted doc-empty">This version has no text.</p>}
-      {missing ? <p className="doc-notice"><Icon name="alert" size={14} />{missing === 1 ? 'One link points' : `${missing} links point`} to something that is not in this space or no longer exists. It shows as plain text.</p> : null}
+        : <p className="doc-muted doc-empty">{t('docs.version.empty')}</p>}
+      {missing ? <p className="doc-notice"><Icon name="alert" size={14} />{t('docs.version.missing', { count: missing })}</p> : null}
     </PageFrame>
   );
 }
@@ -193,13 +198,13 @@ export async function docHistoryLoader({ params, request }: LoaderFunctionArgs):
   return { doc, versions, from, to };
 }
 
-const words = (count: number) => `${count} ${count === 1 ? 'word' : 'words'}`;
 /** "2 words added, 1 removed", "3 words removed": what the comparison marks, in words. */
-const wordChanges = ({ added, removed }: { added: number; removed: number }) =>
-  added && removed ? `${words(added)} added, ${removed} removed` : added ? `${words(added)} added` : `${words(removed)} removed`;
+const wordChanges = (t: T, { added, removed }: { added: number; removed: number }) =>
+  added && removed ? t('docs.changes.wordsBoth', { added, removed }) : added ? t('docs.changes.wordsAdded', { added }) : t('docs.changes.wordsRemoved', { removed });
 
 /** What changed between two versions, as the page reads (#511 AC-1). There is no Markdown view: history shows the rendered version only (Hubert, 2026-11-13, #1376). */
 function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
+  const t = useT('docs');
   const meId = useShellData().me.user.id;
   const { project } = useWiki();
   const owners = useAgentOwners(project);
@@ -218,26 +223,27 @@ function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
     <section className="doc-changes" aria-labelledby="doc-changes-h">
       <header className="doc-changes__top">
         <h3 id="doc-changes-h">
-          {from ? <>v{from.version} → v{to.version}</> : <>Version {to.version}, the first</>}
-          {first || !page.changed ? null : <span className="doc-changes__stat"> · {wordChanges(stats)}</span>}
+          {from ? <>v{from.version} → v{to.version}</> : <>{t('docs.changes.first', { version: to.version })}</>}
+          {first || !page.changed ? null : <span className="doc-changes__stat"> · {wordChanges(t, stats)}</span>}
         </h3>
       </header>
       {/* Each version is named by who made it, the reader as "Jonas Berg (you)" (personas-36), so the sentence says "by", not a possessive. */}
-      <p className="doc-changes__why">{from ? <>From the version by {authorLabel(from.author, meId)} of {longDate(from.createdAt)} to the one by {authorLabel(to.author, meId)} of </>
-        : <>By {authorLabel(to.author, meId)} on </>}{longDate(to.createdAt)} · {to.reason}</p>
-      {from && from.title !== to.title ? <ul className="doc-changes__facts"><li>Title: <del>{from.title}</del> → <ins>{to.title}</ins></li></ul> : null}
+      <p className="doc-changes__why">{from
+        ? t('docs.changes.whyFrom', { fromAuthor: authorLabel(from.author, meId), fromDate: longDate(from.createdAt), toAuthor: authorLabel(to.author, meId), toDate: longDate(to.createdAt), reason: to.reason })
+        : t('docs.changes.whyFirst', { author: authorLabel(to.author, meId), date: longDate(to.createdAt), reason: to.reason })}</p>
+      {from && from.title !== to.title ? <ul className="doc-changes__facts"><li><Rich area="docs" k="docs.changes.title" values={{ from: from.title, to: to.title }} components={[<del />, <ins />]} /></li></ul> : null}
       {first ? (to.body.trim()
-        ? <section className="doc-changes__page doc-changes__page--first" aria-label="The text of the first version" onClick={onClick}>
+        ? <section className="doc-changes__page doc-changes__page--first" aria-label={t('docs.changes.firstText')} onClick={onClick}>
           <VersionProse blocks={toBlocks} mentions={to.mentions} files={to.files} projectId={project.id} owners={owners} /></section>
-        : <p className="doc-muted">The page started with no text.</p>)
+        : <p className="doc-muted">{t('docs.changes.noText')}</p>)
       : page.changed ? (
         <>
-          <section className="doc-changes__page" aria-label="Changes in the text" onClick={onClick}>
+          <section className="doc-changes__page" aria-label={t('docs.changes.text')} onClick={onClick}>
             <VersionProse blocks={page.blocks} mentions={mentions} files={[...(from?.files ?? []), ...to.files]} projectId={project.id} owners={owners} />
           </section>
-          <p className="doc-changes__key" aria-hidden="true"><ins>text</ins> added <del>text</del> removed</p>
+          <p className="doc-changes__key" aria-hidden="true"><Rich area="docs" k="docs.changes.key" components={[<ins />, <del />]} /></p>
         </>
-      ) : <p className="doc-muted">The text is the same in both versions.</p>}
+      ) : <p className="doc-muted">{t('docs.changes.same')}</p>}
     </section>
   );
 }
@@ -247,13 +253,15 @@ function Changes({ from, to }: { from: DocVersion | null; to: DocVersion }) {
  * state, which no link can carry, and the page makes it the next version.
  */
 function RestoreButton({ docUrl: base, version }: { docUrl: string; version: number }) {
+  const t = useT('docs');
   const navigate = useNavigate();
   // On the chosen version's row of History: a button of the system (an outline, as a row's action).
-  return <Button variant="outline" size="sm" icon="undo" className="doc-version__restore" onClick={() => navigate(base, { state: { restore: version } })}>Restore this version</Button>;
+  return <Button variant="outline" size="sm" icon="undo" className="doc-version__restore" onClick={() => navigate(base, { state: { restore: version } })}>{t('docs.history.restore')}</Button>;
 }
 
 /** History (⋯ › History): every version with who made it and when, what changed between two, and Restore. */
 export function DocHistory() {
+  const t = useT('docs');
   const { doc, versions, from, to } = useLoaderData() as HistoryData;
   const { project } = useWiki();
   const meId = useShellData().me.user.id;
@@ -268,13 +276,13 @@ export function DocHistory() {
   return (
     <div className="wiki-page wiki-page--wide doc-history">
       <div className="wiki-head">
-        <Link className="ui-btn ui-btn--quiet wiki-head__back" to={base}><Icon name="chevron-left" size={14} />Back to the page</Link>
-        <p className="wiki-head__meta">History · {doc.version} {doc.version === 1 ? 'version' : 'versions'}</p>
+        <Link className="ui-btn ui-btn--quiet wiki-head__back" to={base}><Icon name="chevron-left" size={14} />{t('docs.history.back')}</Link>
+        <p className="wiki-head__meta">{t('docs.history.head', { count: doc.version })}</p>
       </div>
       <h2 className="wiki-title__h wiki-title--plain">{doc.title}</h2>
       <div className="doc-history__grid">
         <section className="doc-history__list" aria-labelledby="doc-versions-h">
-          <h3 className="doc-group__h" id="doc-versions-h">Versions</h3>
+          <h3 className="doc-group__h" id="doc-versions-h">{t('docs.history.versions')}</h3>
           <ol className="doc-versions">
             {versions.map((item) => (
               <li key={item.version}>
@@ -289,7 +297,7 @@ export function DocHistory() {
                     as it was written (the page itself for the current one), and Restore it when it is not the page. */}
                 {item.version === to.version ? (
                   <span className="doc-version__acts">
-                    <Link className="ui-link doc-version__open" to={item.version === doc.version ? base : `${base}/versions/${item.version}`}>{item.version === doc.version ? 'Open the page' : 'Read this version'}</Link>
+                    <Link className="ui-link doc-version__open" to={item.version === doc.version ? base : `${base}/versions/${item.version}`}>{item.version === doc.version ? t('docs.page.open') : t('docs.history.read')}</Link>
                     {item.version !== doc.version ? <RestoreButton docUrl={base} version={item.version} /> : null}
                   </span>
                 ) : null}
@@ -299,9 +307,9 @@ export function DocHistory() {
         </section>
         <div className="doc-history__diff">
           {to.version > 1 ? (
-            <label className="doc-compare">Compare with
+            <label className="doc-compare">{t('docs.history.compare')}
               <Select value={from?.version ?? ''} onChange={(next) => compare({ from: Number(next) })}>
-                {versions.filter((item) => item.version < to.version).map((item) => <Option key={item.version} value={item.version}>version {item.version} · {shortDate(item.createdAt)}</Option>)}
+                {versions.filter((item) => item.version < to.version).map((item) => <Option key={item.version} value={item.version}>{t('docs.history.option', { version: item.version, date: shortDate(item.createdAt) })}</Option>)}
               </Select>
             </label>
           ) : null}

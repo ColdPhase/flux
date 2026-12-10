@@ -8,6 +8,7 @@ import { FileViewer } from '../composer/FileViewer';
 import { useFileLink } from '../composer/fileLink';
 import { detailLine, previewFormat } from '../composer/fileKind';
 import { knownPageFiles, setPageFiles, type FileHosts, type KnownFile, type PageUploads } from '../editing/wikiFiles';
+import { useT } from '../i18n';
 import { Button } from '../ui';
 import { readPageFiles } from './api';
 import './wiki-files.css';
@@ -19,13 +20,14 @@ import './wiki-files.css';
 
 /** A picture of the page: its bytes as the reader may read them now, radius 16, its caption under it (the editor writes the caption itself). */
 export function WikiPicture({ fileId, file, caption, withCaption }: { fileId: string; file: KnownFile; caption: string; withCaption: boolean }) {
+  const t = useT('docs');
   const bytes = useFileBytes(file ? fileId : null, 'image');
   const [open, setOpen] = useState(false);
   // A search result for this picture (C-63) opens it in the viewer, as a message's photo does.
   const link = useFileLink(file ? fileId : '');
   const viewing = open || link !== null;
   const close = () => { setOpen(false); link?.close(); };
-  if (file === null || bytes.status === 'denied') return <><FileMissing name={caption || 'Picture'} block />{withCaption && caption ? <span className="doc-file__caption">{caption}</span> : null}</>;
+  if (file === null || bytes.status === 'denied') return <><FileMissing name={caption || t('docs.file.picture')} block />{withCaption && caption ? <span className="doc-file__caption">{caption}</span> : null}</>;
   // Bytes that are no picture a browser may draw are the file's card (#1343).
   if (file && bytes.status === 'other') return <><WikiFileCard file={file} />{withCaption && caption ? <span className="doc-file__caption">{caption}</span> : null}</>;
   const ready = bytes.status === 'ready';
@@ -33,7 +35,7 @@ export function WikiPicture({ fileId, file, caption, withCaption }: { fileId: st
     <>
       <button type="button" className="doc-file__picture" data-picture-state={ready ? 'ready' : 'loading'} disabled={!ready || !file}
         style={ready && bytes.width && bytes.height ? { aspectRatio: `${bytes.width} / ${bytes.height}`, width: `min(100%, ${bytes.width}px)` } : undefined}
-        onClick={() => setOpen(true)} aria-label={`Open picture ${caption || file?.name || ''}`.trim()}>
+        onClick={() => setOpen(true)} aria-label={caption || file?.name ? t('docs.file.openPicture', { name: caption || file?.name || '' }) : t('docs.file.openPictureBare')}>
         {ready ? <img src={bytes.url} alt={caption || file?.name || ''} width={bytes.width} height={bytes.height} decoding="async" draggable={false} /> : null}
       </button>
       {withCaption && caption ? <span className="doc-file__caption">{caption}</span> : null}
@@ -62,9 +64,10 @@ export function WikiFileLink({ file, name }: { file: MessageFile; name: string }
 
 /** A reference whose file is gone, or that is not a file of this space: the name the text gives it, and “Not available”. */
 export function FileMissing({ name, block }: { name: string; block: boolean }) {
+  const t = useT('docs');
   return block
-    ? <span className="doc-file__missing" role="note"><FileIcon name={name} /><span className="doc-file__missing-text"><span>{name}</span><small>Not available</small></span></span>
-    : <span className="doc-file__missing doc-file__missing--inline">{name} <small>(not available)</small></span>;
+    ? <span className="doc-file__missing" role="note"><FileIcon name={name} /><span className="doc-file__missing-text"><span>{name}</span><small>{t('docs.file.notAvailable')}</small></span></span>
+    : <span className="doc-file__missing doc-file__missing--inline">{name} <small>{t('docs.file.notAvailableInline')}</small></span>;
 }
 
 /**
@@ -106,11 +109,13 @@ export function PageFileMark({ kind, fileId, file, label }: { kind: 'picture' | 
 
 /** A file on its way into the page: the person's own picture (or the file's card) with its progress, waiting, or with Retry and Remove. */
 function UploadPlaceholder({ uploads, uploadKey }: { uploads: PageUploads; uploadKey: string }) {
+  const t = useT('docs');
   const item = useSyncExternalStore(uploads.subscribe, () => uploads.get(uploadKey));
   if (!item) return null;
-  const words = item.state === 'failed' ? item.message ?? 'The file could not be stored.'
-    : item.state === 'waiting' ? (item.stored ? 'Waiting to go into the page' : 'Waiting for the connection')
-      : item.state === 'queued' ? 'Waiting to upload' : `Uploading ${Math.round(item.progress * 100)}%`;
+  // A failed upload's own message is the editor's words (a server's, when it gave one), kept as they are.
+  const words = item.state === 'failed' ? item.message ?? t('docs.upload.failed')
+    : item.state === 'waiting' ? (item.stored ? t('docs.upload.waitingPage') : t('docs.upload.waitingConnection'))
+      : item.state === 'queued' ? t('docs.upload.queued') : t('docs.upload.sending', { percent: Math.round(item.progress * 100) });
   return (
     <span className="doc-file__upload" data-upload-state={item.state} aria-live="polite">
       {item.picture && item.preview
@@ -120,8 +125,8 @@ function UploadPlaceholder({ uploads, uploadKey }: { uploads: PageUploads; uploa
         {item.picture ? <span className="doc-file__upload-name">{item.name}</span> : null}
         <span role={item.state === 'failed' ? 'alert' : 'status'}>{words}</span>
         {item.state === 'failed' ? <>
-          <Button variant="secondary" size="sm" onClick={() => uploads.retry(item.key)}>Retry</Button>
-          <Button variant="secondary" size="sm" onClick={() => uploads.remove(item.key)}>Remove</Button>
+          <Button variant="secondary" size="sm" onClick={() => uploads.retry(item.key)}>{t('docs.upload.retry')}</Button>
+          <Button variant="secondary" size="sm" onClick={() => uploads.remove(item.key)}>{t('docs.upload.remove')}</Button>
         </> : null}
       </span>
       {item.state === 'sending' ? <span className="doc-file__progress" aria-hidden="true"><span style={{ width: `${Math.round(item.progress * 100)}%` }} /></span> : null}

@@ -8,13 +8,17 @@ import { DOC_LIMITS } from '@flux/contracts';
 export const IMPORT_MAX_BYTES = DOC_LIMITS.body * 4;
 
 const MARKDOWN_NAME = /\.(md|markdown)$/i;
-const number = new Intl.NumberFormat('en-GB');
 
-export type ImportedPage = { ok: true; title: string; body: string } | { ok: false; error: string };
+/**
+ * Why a file cannot become a page, as a code and its numbers: this module stays free of the interface's words (node tests read it), so the
+ * Wiki says it in the person's language where the refusal is drawn. `name` is the file's own, empty when it has none.
+ */
+export type ImportProblem =
+  | { code: 'notMarkdown' | 'empty' | 'notText'; name: string }
+  | { code: 'tooLarge'; name: string; bytes: number }
+  | { code: 'tooLong'; name: string; characters: number };
 
-function sizeLabel(bytes: number) {
-  return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} KB`;
-}
+export type ImportedPage = { ok: true; title: string; body: string } | { ok: false; problem: ImportProblem };
 
 /** The file name without its Markdown extension, as words: "bench-notes.md" → "Bench notes". */
 function titleFromName(name: string) {
@@ -51,27 +55,26 @@ function clip(value: string, limit: number) {
  * .markdown text in UTF-8, not empty, and within the page length the server accepts.
  */
 export async function readMarkdownFile(file: File): Promise<ImportedPage> {
-  const name = file.name || 'The file';
-  const quoted = `“${name}”`;
+  const name = file.name;
   const textType = !file.type || file.type.startsWith('text/') || file.type === 'application/octet-stream';
-  if (!MARKDOWN_NAME.test(file.name) || !textType) return { ok: false, error: `${quoted} is not a Markdown file. Choose a .md file.` };
-  if (!file.size) return { ok: false, error: `${quoted} is empty. Choose a .md file with text in it.` };
+  if (!MARKDOWN_NAME.test(file.name) || !textType) return { ok: false, problem: { code: 'notMarkdown', name } };
+  if (!file.size) return { ok: false, problem: { code: 'empty', name } };
   if (file.size > IMPORT_MAX_BYTES) {
-    return { ok: false, error: `${quoted} is too large (${sizeLabel(file.size)}). A page holds up to ${number.format(DOC_LIMITS.body)} characters.` };
+    return { ok: false, problem: { code: 'tooLarge', name, bytes: file.size } };
   }
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
   } catch {
-    return { ok: false, error: `${quoted} is not readable UTF-8 text, so it cannot become a page.` };
+    return { ok: false, problem: { code: 'notText', name } };
   }
-  if (text.includes('\u0000')) return { ok: false, error: `${quoted} is not readable UTF-8 text, so it cannot become a page.` };
+  if (text.includes('\u0000')) return { ok: false, problem: { code: 'notText', name } };
   text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const { title, body } = splitTitle(text, file.name);
   if (body.length > DOC_LIMITS.body) {
-    return { ok: false, error: `${quoted} has ${number.format(body.length)} characters. A page holds up to ${number.format(DOC_LIMITS.body)}.` };
+    return { ok: false, problem: { code: 'tooLong', name, characters: body.length } };
   }
-  return { ok: true, title: clip(title, DOC_LIMITS.title) || 'Imported page', body };
+  return { ok: true, title: clip(title, DOC_LIMITS.title) || 'Imported page', body }; // i18n-skip: stored in the page
 }
 
 /** The page as one Markdown file: `# Title`, a blank line, then the saved text. */
@@ -84,7 +87,7 @@ export function pageMarkdown(title: string, body: string, url: string | null = n
 /** A file name from a title, keeping letters of every script: "Jak działa lampka" → "jak-działa-lampka.md". */
 export function pageFileName(title: string, version?: number) {
   const slug = clip(title.toLocaleLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, ''), 80).replace(/-+$/, '');
-  return `${slug || 'page'}${version ? `-v${version}` : ''}.md`;
+  return `${slug || 'page'}${version ? `-v${version}` : ''}.md`; // i18n-skip: an exported file name
 }
 
 /** Hands the browser a file to save, without a server round trip. */

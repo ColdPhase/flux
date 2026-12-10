@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AGENT_RUNTIME_ERRORS, type AgentRuntimeClient, type AgentRuntimeConnection, type AgentRuntimeStatus } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { Rich, useT } from '../i18n';
 import { Button, Icon, Spinner } from '../ui';
 import { checkRuntime, dismissNotice, getRuntime, removeRuntime, signOutRuntime } from './api';
-import { accountLabel, dateTime, PAYER } from './copy';
+import { accountLabel, CLAUDE_CODE, dateTime, PAYER } from './copy';
 import { PLAN_LINES, planUsageLine } from '../ai/connections';
-import { useT } from '../i18n';
 
 /** The words of each plan's page (C-82 adds Google's Antigravity). */
-const CLIENT_WORDS: Record<AgentRuntimeClient, { company: 'Claude' | 'ChatGPT' | 'Google'; cli: string; vendor: string; accountSettings: string }> = {
-  claude_code: { company: 'Claude', cli: 'Claude Code', vendor: 'Anthropic', accountSettings: 'your Claude account or Anthropic Console settings' },
-  codex: { company: 'ChatGPT', cli: 'Codex', vendor: 'OpenAI', accountSettings: 'your ChatGPT or OpenAI account settings' },
-  antigravity: { company: 'Google', cli: 'Antigravity', vendor: 'Google', accountSettings: 'your Google account’s security settings (Third-party apps)' },
+const CLIENT_WORDS: Record<AgentRuntimeClient, { company: 'Claude' | 'ChatGPT' | 'Google'; cli: string; vendor: string }> = {
+  claude_code: { company: 'Claude', cli: CLAUDE_CODE, vendor: 'Anthropic' },
+  codex: { company: 'ChatGPT', cli: 'Codex', vendor: 'OpenAI' },
+  antigravity: { company: 'Google', cli: 'Antigravity', vendor: 'Google' },
 };
 import '../notifications/notifications.css';
 import './runtime.css';
@@ -24,61 +24,66 @@ const failure = (error: unknown, fallback: string) => (error instanceof ApiError
 
 /** What the owner is told before signing in (F-022 "Settings says, before sign-in"). */
 export function BeforeSignIn({ status, client = 'claude_code' }: { status: AgentRuntimeStatus; client?: AgentRuntimeClient }) {
+  const t = useT('agentruntime');
+  const login = <li><b>{t('agentruntime.before.seeLogin.title')}</b><span>{t('agentruntime.before.seeLogin.body')}</span></li>;
   if (client === 'antigravity') {
     // C-82 (#1645): Google's terms (Section 5: people may review what you send), and a Workspace account's starter quota.
     return (
-      <ul className="rt-facts" aria-label="Before you sign in">
-        <li><b>Who can see your login</b><span>Your login is kept in your own space on this Flux server, never in Flux’s database. The person who runs this server can technically read that storage, so sign in only on a server whose operator you trust.</span></li>
-        <li><b>Google’s rules</b><span>Google’s Antigravity terms say people at Google may review what you send and receive to improve its services, so don’t use it for confidential work. Google may restrict this kind of use.</span></li>
-        <li><b>Who pays</b><span>Your Google AI plan. A Google Workspace account has only a starter quota; a personal Google AI plan gives an agent more room. Flux adds no limits of its own, and never pays or switches to another payer.</span></li>
-        <li><b>What Flux keeps</b><span>Only how you signed in, a shortened account name like a***@example.org and the time. Never your password, the sign-in code or the login itself.</span></li>
+      <ul className="rt-facts" aria-label={t('agentruntime.before.title')}>
+        {login}
+        <li><b>{t('agentruntime.before.google.title')}</b><span>{t('agentruntime.before.google.body')}</span></li>
+        <li><b>{t('agentruntime.before.pays')}</b><span>{t('agentruntime.before.google.paysBody')}</span></li>
+        <li><b>{t('agentruntime.before.keeps')}</b><span>{t('agentruntime.before.google.keepsBody')}</span></li>
       </ul>
     );
   }
   if (client === 'codex') {
     return (
-      <ul className="rt-facts" aria-label="Before you sign in">
-        <li><b>Who can see your login</b><span>Your login is kept in your own space on this Flux server, never in Flux’s database. The person who runs this server can technically read that storage, so sign in only on a server whose operator you trust.</span></li>
-        <li><b>OpenAI’s rules</b><span>OpenAI calls API keys the right default for automation and allows a ChatGPT sign-in when you need to work as your own Codex account. It may restrict this kind of use.</span></li>
-        <li><b>Who pays</b><span>It depends on how you sign in: your ChatGPT plan, your organization’s ChatGPT workspace, or your OpenAI API organization. Flux shows what is left of your plan when Codex reports it, adds no limits of its own, and never pays or switches to another payer.</span></li>
-        <li><b>What Flux keeps</b><span>Only how you signed in and the time. Never your password, the sign-in code or the login itself.</span></li>
+      <ul className="rt-facts" aria-label={t('agentruntime.before.title')}>
+        {login}
+        <li><b>{t('agentruntime.before.openai.title')}</b><span>{t('agentruntime.before.openai.body')}</span></li>
+        <li><b>{t('agentruntime.before.pays')}</b><span>{t('agentruntime.before.openai.paysBody')}</span></li>
+        <li><b>{t('agentruntime.before.keeps')}</b><span>{t('agentruntime.before.openai.keepsBody')}</span></li>
       </ul>
     );
   }
   return (
-    <ul className="rt-facts" aria-label="Before you sign in">
-      <li><b>Who can see your login</b><span>Your login is kept in your own space on this Flux server, never in Flux’s database. The person who runs this server can technically read that storage, so sign in only on a server whose operator you trust.</span></li>
-      <li><b>Anthropic’s rules</b><span>Anthropic recommends API keys for products and automation, and may restrict this kind of use without notice, possibly on your account. Signing in with Anthropic Console is the option Anthropic recommends.</span></li>
-      <li><b>Who pays</b><span>It depends on how you sign in: your Claude plan, your organization’s plan, or your Anthropic Console organization. Your plan’s limits apply; Flux adds none of its own, and never pays or switches to another payer.</span></li>
-      <li><b>What Flux keeps</b><span>Only how you signed in, your plan if Claude Code reports it, a shortened account name like a***@example.org and the time. Never your password, the sign-in code or the login itself.</span></li>
-      {status.commercialTerms ? <li><b>This server</b><span>Its operator states they agreed to Anthropic’s Commercial Terms on {status.commercialTerms.agreedOn}. Flux records that statement; it does not check it.</span></li> : null}
+    <ul className="rt-facts" aria-label={t('agentruntime.before.title')}>
+      {login}
+      <li><b>{t('agentruntime.before.anthropic.title')}</b><span>{t('agentruntime.before.anthropic.body')}</span></li>
+      <li><b>{t('agentruntime.before.pays')}</b><span>{t('agentruntime.before.anthropic.paysBody')}</span></li>
+      <li><b>{t('agentruntime.before.keeps')}</b><span>{t('agentruntime.before.anthropic.keepsBody')}</span></li>
+      {status.commercialTerms ? <li><b>{t('agentruntime.before.server.title')}</b><span>{t('agentruntime.before.server.body', { date: status.commercialTerms.agreedOn })}</span></li> : null}
     </ul>
   );
 }
 
-function SignedIn({ connection, cli = 'Claude Code' }: { connection: AgentRuntimeConnection; cli?: string }) {
+function SignedIn({ connection, cli = CLAUDE_CODE }: { connection: AgentRuntimeConnection; cli?: string }) {
+  const t = useT('agentruntime');
+  const who = [connection.accountLabel, connection.plan].filter(Boolean).join(' · ') || t('agentruntime.signedIn.reports', { cli });
   return (
-    <ul className="rt-facts" aria-label={cli === 'Claude Code' ? 'Your sign-in' : `Your ${cli} sign-in`}>
-      <li><b>{accountLabel(connection.signInMethod)}</b><span>{[connection.accountLabel, connection.plan].filter(Boolean).join(' · ') || `${cli} reports a login`}{connection.signedInAt ? <>, signed in <time dateTime={connection.signedInAt}>{dateTime(connection.signedInAt)}</time></> : null}</span></li>
-      <li><b>Who pays</b><span>{PAYER[connection.payer ?? 'unknown']}</span></li>
+    <ul className="rt-facts" aria-label={cli === CLAUDE_CODE ? t('agentruntime.signedIn.label') : t('agentruntime.signedIn.labelFor', { cli })}>
+      <li><b>{accountLabel(t, connection.signInMethod)}</b><span>{connection.signedInAt ? <Rich area="agentruntime" k="agentruntime.signedIn.when" values={{ who, date: dateTime(connection.signedInAt) }} components={[<time dateTime={connection.signedInAt} />]} /> : who}</span></li>
+      <li><b>{t('agentruntime.before.pays')}</b><span>{t(PAYER[connection.payer ?? 'unknown'])}</span></li>
     </ul>
   );
 }
 
 /** One folded line on Connect AI (F-027 AST-1): plain words about which account fits which work. */
 export function WhichAccount({ client = 'claude_code' }: { client?: AgentRuntimeClient }) {
+  const t = useT('agentruntime');
   return (
     <details className="rt-more">
-      <summary>Which account should I use?</summary>
+      <summary>{t('agentruntime.which.title')}</summary>
       {client === 'antigravity' ? <>
-        <p className="nset__note">Antigravity uses the Google account you approve. A personal Google account with a Google AI plan gives an agent the most room; a Google Workspace account has only a starter quota.</p>
-        <p className="nset__note">Flux adds no limits of its own. It does not pay for Antigravity or switch to another payer.</p>
+        <p className="nset__note">{t('agentruntime.which.google.first')}</p>
+        <p className="nset__note">{t('agentruntime.which.google.second')}</p>
       </> : client === 'codex' ? <>
-        <p className="nset__note">A ChatGPT sign-in uses the account or organization you choose in Codex. For automated work, OpenAI recommends an API key; use the API organization that should pay.</p>
-        <p className="nset__note">Flux adds no limits of its own. It does not pay for Codex or switch to another payer.</p>
+        <p className="nset__note">{t('agentruntime.which.openai.first')}</p>
+        <p className="nset__note">{t('agentruntime.which.openai.second')}</p>
       </> : <>
-        <p className="nset__note">Claude Max and Team plans include monthly API credits. Anthropic recommends an API key for work that runs on its own, and a key from your Claude Console organization uses those credits (about 5 minutes in the Claude Console).</p>
-        <p className="nset__note">Using Flux for work? In the EU and Switzerland, Claude’s personal plans (Pro, Max) are for non-business use. A Team plan or an API key covers work.</p>
+        <p className="nset__note">{t('agentruntime.which.anthropic.first')}</p>
+        <p className="nset__note">{t('agentruntime.which.anthropic.second')}</p>
       </>}
     </details>
   );
@@ -90,6 +95,7 @@ export function WhichAccount({ client = 'claude_code' }: { client?: AgentRuntime
  * runtime space signs out of both CLIs.
  */
 export function PlanConnection({ client, onStatus }: { client: AgentRuntimeClient; onStatus?: (status: AgentRuntimeStatus) => void }) {
+  const t = useT('agentruntime');
   useT('ai'); // loads the plan's name and usage line, which the Connect AI messages say
   const [status, setStatus] = useState<AgentRuntimeStatus | null>(null);
   const [failed, setFailed] = useState(false);
@@ -146,7 +152,7 @@ export function PlanConnection({ client, onStatus }: { client: AgentRuntimeClien
         const offRemoval = key === 'remove' && cause instanceof ApiError && cause.status === 409 && cause.code === AGENT_RUNTIME_ERRORS.off;
         // AUTH_BUSY belongs to auth admission, not removal: an unexpected payload cannot prove no deletion.
         const unknownRemovalBusy = key === 'remove' && cause instanceof ApiError && cause.status === 409 && cause.code === AGENT_RUNTIME_ERRORS.authBusy;
-        setError(offRemoval ? 'The shared runtime space was not removed. Sign-in is turned off on this server. Ask the person who runs this server to turn it on, then try again.'
+        setError(offRemoval ? t('agentruntime.error.removeOff')
           : unknownRemovalBusy ? fallback : failure(cause, fallback));
         setErrorContext({ action: key, uncertain: unknownRemovalBusy || !(cause instanceof ApiError) || cause.status >= 500 });
         refresh = true;
@@ -159,8 +165,8 @@ export function PlanConnection({ client, onStatus }: { client: AgentRuntimeClien
     }
   };
 
-  if (failed) return <p className="nset__note">This part couldn’t load. <button type="button" className="ui-link" onClick={() => { setFailed(false); load(); }}>Try again</button></p>;
-  if (!status) return <p className="inbox__loading"><Spinner label="Loading" /></p>;
+  if (failed) return <p className="nset__note">{t('agentruntime.part.failed')} <button type="button" className="ui-link" onClick={() => { setFailed(false); load(); }}>{t('agentruntime.page.tryAgain')}</button></p>;
+  if (!status) return <p className="inbox__loading"><Spinner label={t('agentruntime.page.loading')} /></p>;
   const connection = status.connections[client];
   const binding = status.binding;
   const release = status.lastRelease;
@@ -168,7 +174,7 @@ export function PlanConnection({ client, onStatus }: { client: AgentRuntimeClien
   const signedIn = connection?.state === 'signed_in';
   const again = binding?.state === 'sign_in_again' || connection?.state === 'sign_in_again';
   const authPending = status.auth?.[client];
-  const { company, cli, vendor, accountSettings } = CLIENT_WORDS[client];
+  const { company, cli, vendor } = CLIENT_WORDS[client];
   const confirmedSignOut = binding?.state === 'active' && !binding.recovery && !busy && !error && !authPending
     && status.authCompletion?.disposition !== 'superseded' && connection?.state === 'signed_out'
     && connection.signOut?.failed === false && Boolean(connection.signOut.at) && Number.isFinite(Date.parse(connection.signOut.at))
@@ -180,45 +186,45 @@ export function PlanConnection({ client, onStatus }: { client: AgentRuntimeClien
 
   return (
     <section className="nset__sec rt" aria-labelledby="rt-h">
-      <h3 id="rt-h" className="aset__state"><span className={`aset__dot${signedIn ? ' is-ready' : ''}`} aria-hidden="true" />{PLAN_LINES[client].name} · {lastReported ? 'last reported: ' : ''}{removing ? 'removing' : signedIn ? 'connected' : again ? 'sign in again' : 'not connected'}</h3>
+      <h3 id="rt-h" className="aset__state"><span className={`aset__dot${signedIn ? ' is-ready' : ''}`} aria-hidden="true" />{t('agentruntime.plan.state', { name: PLAN_LINES[client].name, reported: lastReported ? 'yes' : 'no', state: removing ? 'removing' : signedIn ? 'connected' : again ? 'again' : 'off' })}</h3>
       {signedIn ? <p className="nset__lead" data-testid="plan-usage">{planUsageLine(company, connection?.usage ?? null)}</p> : null}
-      {confirmedSignOut ? <p className="nset__note" role="status"><b>Signed out of {cli} in Flux.</b> <time dateTime={confirmedSignOut.at}>{dateTime(confirmedSignOut.at)}</time>.</p> : null}
+      {confirmedSignOut ? <p className="nset__note" role="status"><Rich area="agentruntime" k="agentruntime.plan.signedOut" values={{ cli, date: dateTime(confirmedSignOut.at) }} components={[<b />, <time dateTime={confirmedSignOut.at} />]} /></p> : null}
       {connection?.signOut?.failed && !signedIn ? (
-        <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span><b>{vendor} didn’t confirm the sign-out.</b> Flux deleted the login files from your shared runtime space anyway. To be sure the session can’t be used, end it in {accountSettings}.</span></p>
+        <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span><Rich area="agentruntime" k="agentruntime.plan.signOutFailed" values={{ vendor, client }} components={[<b />]} /></span></p>
       ) : null}
       {!binding && release?.signOutFailed ? (
-        <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span><b>Your shared runtime space was removed, but sign-out of at least one client wasn’t confirmed.</b> Flux deleted the local login files anyway. End the session in the corresponding vendor account settings to be sure.</span></p>
+        <p className="nset__problem" role="note"><Icon name="alert" size={14} /><span><Rich area="agentruntime" k="agentruntime.plan.releaseFailed" components={[<b />]} /></span></p>
       ) : null}
       {!binding && release && release.reason !== 'owner' ? (
-        <p className="nset__note">Your shared runtime space was removed on {dateTime(release.at)} {release.reason === 'idle' ? 'because it wasn’t used for a while' : release.reason === 'auth_recovery' ? 'to recover safely after an unconfirmed operation; each program may need to sign in again' : 'by the person who runs this server'}. {release.signOutFailed ? 'Sign-out was not confirmed for at least one client; end that session in its vendor account settings.' : 'Flux tried to sign out of each program first.'}</p>
+        <p className="nset__note">{t('agentruntime.plan.released', { date: dateTime(release.at), reason: release.reason === 'idle' ? 'idle' : release.reason === 'auth_recovery' ? 'recovery' : 'other', failed: release.signOutFailed ? 'yes' : 'no' })}</p>
       ) : null}
-      {removing ? <p className="nset__note" role="status"><Spinner /> {binding?.recovery ? 'Recovering your shared runtime space after an unconfirmed operation. Access is disabled; each program may need to sign in again after cleanup.' : 'Signing out of each program and removing your shared runtime space…'}</p> : null}
-      {authPending ? <p className="nset__note" role="status"><Spinner /> {authPending === 'signing_out' ? `Sign-out requested. Access is disabled while ${cli} signs out and its login files are removed.` : authPending === 'signing_in' ? 'A sign-in is still in progress.' : 'Checking the current sign-in…'}</p> : null}
-      {status.authCompletion?.disposition === 'superseded' ? <p className="nset__problem" role="status">This operation’s result was no longer current and was not accepted. The current state is shown here.</p> : null}
+      {removing ? <p className="nset__note" role="status"><Spinner /> {binding?.recovery ? t('agentruntime.plan.recovering') : t('agentruntime.plan.removing')}</p> : null}
+      {authPending ? <p className="nset__note" role="status"><Spinner /> {t('agentruntime.plan.pending', { step: authPending === 'signing_out' ? 'out' : authPending === 'signing_in' ? 'in' : 'check', cli })}</p> : null}
+      {status.authCompletion?.disposition === 'superseded' ? <p className="nset__problem" role="status">{t('agentruntime.plan.superseded')}</p> : null}
       {error ? <p id="rt-error" className="nset__error" role="alert"><Icon name="alert" size={14} />{error}</p> : null}
       {connection?.accountChange ? (
         <div className="nset__problem rt-notice" role="alert">
           <Icon name="alert" size={14} />
-          <span><b>Signed in to a different account than before.</b> {connection.accountChange.previousLabel ? <>It was {connection.accountChange.previousLabel}; now it is {connection.accountLabel ?? 'another account'}.</> : <>It is now {connection.accountLabel ?? 'another account'}.</>} This changed on {dateTime(connection.accountChange.at)}. If you didn’t do this, sign out here now and change your Flux password.</span>
-          <Button variant="quiet" busy={busy === 'notice'} onClick={() => void act('notice', () => dismissNotice(client), 'Couldn’t save. Try again.')}>Got it</Button>
+          <span><Rich area="agentruntime" k="agentruntime.change.notice" values={{ hasPrevious: connection.accountChange.previousLabel ? 'yes' : 'no', previous: connection.accountChange.previousLabel ?? '', current: connection.accountLabel ?? t('agentruntime.change.another'), date: dateTime(connection.accountChange.at) }} components={[<b />]} /></span>
+          <Button variant="quiet" busy={busy === 'notice'} onClick={() => void act('notice', () => dismissNotice(client), t('agentruntime.error.save'))}>{t('agentruntime.change.gotIt')}</Button>
         </div>
       ) : null}
       {signedIn && connection ? <SignedIn connection={connection} cli={cli} /> : null}
       {removing ? null : (
         <div className="aset__actions rt-actions">
-          {signedIn && !authPending ? <Button variant="secondary" busy={busy === 'check'} onClick={() => void act('check', () => checkRuntime(client), 'Couldn’t check. Try again.')}>Check sign-in</Button> : null}
-          {signedIn ? <Button variant="secondary" busy={busy === 'signout'} onClick={() => void act('signout', () => signOutRuntime(client), 'Sign-out could not be confirmed. Access remains disabled while the shared runtime space recovers; both clients may need to sign in again.')}>Sign out</Button> : null}
-          {binding && !confirmRemove ? <Button variant="quiet" onClick={() => setConfirmRemove(true)}>Remove shared runtime space from Flux…</Button> : null}
+          {signedIn && !authPending ? <Button variant="secondary" busy={busy === 'check'} onClick={() => void act('check', () => checkRuntime(client), t('agentruntime.error.check'))}>{t('agentruntime.plan.check')}</Button> : null}
+          {signedIn ? <Button variant="secondary" busy={busy === 'signout'} onClick={() => void act('signout', () => signOutRuntime(client), t('agentruntime.error.signOut'))}>{t('agentruntime.plan.signOut')}</Button> : null}
+          {binding && !confirmRemove ? <Button variant="quiet" onClick={() => setConfirmRemove(true)}>{t('agentruntime.plan.removeOpen')}</Button> : null}
         </div>
       )}
-      {signedIn ? <p className="nset__note">Signing out pauses what uses this plan until you pick another model. Nothing switches to another connection by itself.</p> : null}
+      {signedIn ? <p className="nset__note">{t('agentruntime.plan.signOutNote')}</p> : null}
       {binding && confirmRemove && !removing ? (
-        <div className="details__confirm" role="group" aria-label="Remove shared runtime space from Flux">
-          <p>Flux tries to sign out of each program you signed in to, then deletes their files from your shared runtime space on this server. If you use one again, you can set it up later.</p>
+        <div className="details__confirm" role="group" aria-label={t('agentruntime.plan.removeTitle')}>
+          <p>{t('agentruntime.plan.removeBody')}</p>
           {error && errorContext?.action === 'remove' ? <p className="nset__error" aria-hidden="true"><Icon name="alert" size={14} />{error}</p> : null}
           <div className="aset__actions">
-            <Button variant="danger" aria-describedby={error && errorContext?.action === 'remove' ? 'rt-error' : undefined} busy={busy === 'remove'} onClick={() => void act('remove', removeRuntime, 'Removal could not be confirmed. Check the current state before trying again.')}>Sign out and remove</Button>
-            <Button variant="secondary" aria-describedby={error && errorContext?.action === 'remove' ? 'rt-error' : undefined} onClick={() => setConfirmRemove(false)}>Cancel</Button>
+            <Button variant="danger" aria-describedby={error && errorContext?.action === 'remove' ? 'rt-error' : undefined} busy={busy === 'remove'} onClick={() => void act('remove', removeRuntime, t('agentruntime.error.remove'))}>{t('agentruntime.plan.removeConfirm')}</Button>
+            <Button variant="secondary" aria-describedby={error && errorContext?.action === 'remove' ? 'rt-error' : undefined} onClick={() => setConfirmRemove(false)}>{t('agentruntime.page.cancel')}</Button>
           </div>
         </div>
       ) : null}

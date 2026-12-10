@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useRevalidator } from 'react-router';
 import type { DocSummary, ObjectLink } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { useT } from '../i18n';
 import { Button, Input, useToast } from '../ui';
 import { Select, Option } from '../ui/Select';
 import { useShellActions, type AddToDocView } from '../app/shellContext';
@@ -13,13 +14,14 @@ import { addDocSection, createDoc, docUrl, getDoc, listProjectDocs } from './api
 // toast says where it went, with Open (#763 D4).
 
 export function AddToDoc({ view }: { view: AddToDocView }) {
+  const t = useT('docs');
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const toast = useToast();
   const { openDetails } = useShellActions();
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
   const [target, setTarget] = useState<string | null>(null);
-  const [title, setTitle] = useState('Decisions and why');
+  const [title, setTitle] = useState(() => t('docs.addTo.defaultTitle'));
   const [attempt, setAttempt] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,45 +63,45 @@ export function AddToDoc({ view }: { view: AddToDocView }) {
         ? await addDocSection(chosen.id, chosen.version, view.from, attempt, under || undefined)
         : await createDoc(view.projectId, { title: title.trim() || view.from.title, from: view.from }, attempt);
       revalidator.revalidate();
-      const where = chosen ? `Added to “${saved.title}”` : `Started “${saved.title}” in the Wiki`;
+      const where = chosen ? t('docs.addTo.added', { title: saved.title }) : t('docs.addTo.started', { title: saved.title });
       openDetails({ kind: view.from.type, id: view.from.id, projectId: view.projectId }, { back: 'keep' });
-      toast({ message: where, tone: 'success', action: { label: 'Open', onClick: () => void navigate(docUrl(view.projectId, saved.id)) } });
+      toast({ message: where, tone: 'success', action: { label: t('docs.addTo.open'), onClick: () => void navigate(docUrl(view.projectId, saved.id)) } });
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'VERSION_CONFLICT') {
-        setError(`Someone changed “${chosen?.title ?? 'the page'}” a moment ago. The list is refreshed; add it again to the latest version.`);
+        setError(chosen ? t('docs.addTo.conflict', { title: chosen.title }) : t('docs.addTo.conflictPage'));
         setAttempt(crypto.randomUUID());
         setDocs(await listProjectDocs(view.projectId).catch(() => docs));
-      } else if (cause instanceof ApiError && cause.status === 403) setError('You can read this space but not change its Wiki.');
-      else if (cause instanceof ApiError && cause.code === 'DECISION_NOT_ACCEPTED') setError('Accept the decision first; a proposed decision stays out of the Wiki.');
-      else setError(cause instanceof Error ? cause.message : 'Could not add it. Try again.');
+      } else if (cause instanceof ApiError && cause.status === 403) setError(t('docs.addTo.readOnly'));
+      else if (cause instanceof ApiError && cause.code === 'DECISION_NOT_ACCEPTED') setError(t('docs.addTo.notAccepted'));
+      else setError(cause instanceof Error ? cause.message : t('docs.addTo.failed')); // the server's own words, when it gives them
     } finally { setBusy(false); }
   }
 
   return (
     <form className="details wd" onSubmit={(event) => void submit(event)}>
       <h3 className="details__title">{view.from.title}</h3>
-      <p className="details__lead">The decision appears in the page as one card with its reason. The card keeps itself up to date, so the page never needs rewriting.</p>
+      <p className="details__lead">{t('docs.addTo.lead')}</p>
       <fieldset className="wd-form" disabled={busy || docs === null}>
-        <label htmlFor={selectId}>Wiki page</label>
+        <label htmlFor={selectId}>{t('docs.kind.page')}</label>
         <Select id={selectId} value={target ?? ''} onChange={(next) => { setTarget(next); setAttempt(crypto.randomUUID()); setError(''); }}>
-          {target === null ? <Option value="">Loading pages…</Option> : null}
-          {(docs ?? []).map((doc) => <Option key={doc.id} value={doc.id}>{doc.title}{view.inDocs.includes(doc.id) ? ' (linked source)' : ''}</Option>)}
-          <Option value="new">A new page…</Option>
+          {target === null ? <Option value="">{t('docs.addTo.loading')}</Option> : null}
+          {(docs ?? []).map((doc) => <Option key={doc.id} value={doc.id}>{t('docs.addTo.option', { title: doc.title, linked: view.inDocs.includes(doc.id) ? 'yes' : 'no' })}</Option>)}
+          <Option value="new">{t('docs.addTo.newPage')}</Option>
         </Select>
         {chosen && headings.length ? <>
-          <label htmlFor={whereId}>Where</label>
+          <label htmlFor={whereId}>{t('docs.addTo.where')}</label>
           <Select id={whereId} value={under} onChange={(next) => { setUnder(next); setAttempt(crypto.randomUUID()); }}>
-            <Option value="">End of page</Option>
-            {headings.map((heading, index) => <Option key={`${index}:${heading}`} value={heading}>{`Under “${heading.replace(/^#+\s+/, '')}”`}</Option>)}
+            <Option value="">{t('docs.addTo.endOfPage')}</Option>
+            {headings.map((heading, index) => <Option key={`${index}:${heading}`} value={heading}>{t('docs.addTo.under', { heading: heading.replace(/^#+\s+/, '') })}</Option>)}
           </Select>
         </> : null}
-        {target === 'new' ? <Input label="Title of the new page" value={title} onChange={(event) => { setTitle(event.target.value); setAttempt(crypto.randomUUID()); }} maxLength={200} required /> : null}
+        {target === 'new' ? <Input label={t('docs.addTo.newTitle')} value={title} onChange={(event) => { setTitle(event.target.value); setAttempt(crypto.randomUUID()); }} maxLength={200} required /> : null}
       </fieldset>
-      {target === null ? null : chosen ? <p className="wd-muted">{`The card goes ${under ? `at the end of “${under.replace(/^#+\s+/, '')}”` : 'at the end of the page'}. A page that already has it stays as it is.`}</p> : <p className="wd-muted">The new page starts as a draft.</p>}
+      {target === null ? null : chosen ? <p className="wd-muted">{t('docs.addTo.cardGoes', { where: under ? 'section' : 'page', section: under.replace(/^#+\s+/, '') })}</p> : <p className="wd-muted">{t('docs.addTo.draft')}</p>}
       {error ? <p className="wd-error" role="alert">{error}</p> : null}
       <div className="wd-actions">
-        <Button type="submit" variant="primary" busy={busy} disabled={target === null}>{!chosen ? 'Start the page' : 'Add the card'}</Button>
-        {chosen ? <Link className="ui-btn ui-btn--quiet" to={docUrl(view.projectId, chosen.id)}>Open the page</Link> : null}
+        <Button type="submit" variant="primary" busy={busy} disabled={target === null}>{!chosen ? t('docs.addTo.start') : t('docs.addTo.add')}</Button>
+        {chosen ? <Link className="ui-btn ui-btn--quiet" to={docUrl(view.projectId, chosen.id)}>{t('docs.page.open')}</Link> : null}
       </div>
     </form>
   );

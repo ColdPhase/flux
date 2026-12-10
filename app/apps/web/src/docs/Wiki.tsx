@@ -6,11 +6,12 @@ import { useIntentKeys } from '../api/intent-keys';
 import { useStreamEvents } from '../api/stream';
 import { useShellData } from '../app/data';
 import { useShellActions } from '../app/shellContext';
+import { formatNumber, useT, type T } from '../i18n';
 import { MEDIA, useMediaQuery, useToast } from '../ui';
 import { isTyping } from '../ui/keys';
 import { getProject } from '../project/api';
 import { createDoc, docUrl, listProjectDocs, moveDoc } from './api';
-import { readMarkdownFile } from './markdown-file';
+import { readMarkdownFile, type ImportProblem } from './markdown-file';
 import { WikiContext, type WikiState, type WikiTreeMode } from './wiki-context';
 import { ancestorsOf, moved, placeOf, readFolded, readOpen, sameplace, writeFolded, writeOpen, type Place } from './wiki-tree';
 import { MovePageDialog, PagesSheet, TreeColumn } from './WikiTree';
@@ -100,7 +101,26 @@ export function wikiShouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalid
   return defaultShouldRevalidate;
 }
 
+const SIZE_ONE_DECIMAL = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+const SIZE_WHOLE = { useGrouping: false } as const;
+/** "1.5 MB" or "12 KB": the size a refused file is told in. */
+const sizeLabel = (t: T, bytes: number) => (bytes >= 1_000_000
+  ? t('docs.import.megabytes', { size: formatNumber(bytes / 1_000_000, SIZE_ONE_DECIMAL) }) : t('docs.import.kilobytes', { size: formatNumber(Math.ceil(bytes / 1000), SIZE_WHOLE) }));
+
+/** Why a chosen file cannot become a page, in words. */
+function importProblem(t: T, problem: ImportProblem): string {
+  const name = problem.name || t('docs.import.theFile');
+  switch (problem.code) {
+    case 'notMarkdown': return t('docs.import.notMarkdown', { name });
+    case 'empty': return t('docs.import.empty', { name });
+    case 'notText': return t('docs.import.notText', { name });
+    case 'tooLarge': return t('docs.import.tooLarge', { name, size: sizeLabel(t, problem.bytes), limit: DOC_LIMITS.body });
+    case 'tooLong': return t('docs.import.tooLong', { name, characters: problem.characters, limit: DOC_LIMITS.body });
+  }
+}
+
 export function WikiLayout() {
+  const t = useT('docs');
   const { project, docs: loaded } = useLoaderData() as WikiData;
   const { docId } = useParams();
   const userId = useShellData().me.user.id;
@@ -190,19 +210,19 @@ export function WikiLayout() {
     } catch (cause) {
       movesNow.current -= 1;
       refresh();
-      toast({ message: cause instanceof ApiError && cause.code === 'PAGE_UNDER_ITSELF' ? 'A page cannot go under itself or under one of its own pages.'
-        : cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not move its pages.'
-          : cause instanceof ApiError && cause.status === 404 ? 'That page was deleted just now.'
-            : `“${page.title}” was not moved. Check the connection and try again.` });
+      toast({ message: cause instanceof ApiError && cause.code === 'PAGE_UNDER_ITSELF' ? t('docs.moveError.itself')
+        : cause instanceof ApiError && cause.status === 403 ? t('docs.moveError.readOnly')
+          : cause instanceof ApiError && cause.status === 404 ? t('docs.moveError.gone')
+            : t('docs.moveError.failed', { title: page.title }) });
       return;
     }
     movesNow.current -= 1;
     refreshSoon();
     if (undoing) return;
     const parent = to.parentId ? before.find((doc) => doc.id === to.parentId)?.title : null;
-    const message = to.parentId === from.parentId ? `Moved “${page.title}”.` : parent ? `Moved “${page.title}” under “${parent}”.` : `Moved “${page.title}” to the top level.`;
-    toast({ message, tone: 'success', action: { label: 'Undo', onClick: () => void place(id, from, true) } });
-  }, [refresh, refreshSoon, setOpen, toast]);
+    const message = to.parentId === from.parentId ? t('docs.moved.here', { title: page.title }) : parent ? t('docs.moved.under', { title: page.title, parent }) : t('docs.moved.top', { title: page.title });
+    toast({ message, tone: 'success', action: { label: t('docs.moved.undo'), onClick: () => void place(id, from, true) } });
+  }, [refresh, refreshSoon, setOpen, toast, t]);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');
   // A refused import is about that attempt: opening another page clears it.
@@ -219,17 +239,17 @@ export function WikiLayout() {
     setImporting(true);
     try {
       const read = await readMarkdownFile(file);
-      if (!read.ok) { setImportError(read.error); return; }
+      if (!read.ok) { setImportError(importProblem(t, read.problem)); return; }
       // The same file chosen again after a lost answer reuses its key (#178): one page, never two.
       const intent = JSON.stringify(['import', project.id, file.name, read.title, read.body]);
       const doc = await createDoc(project.id, { title: read.title, body: read.body, cause: { kind: 'import', fileName: file.name.slice(0, DOC_LIMITS.fileName) } }, intents.keyFor(intent));
       intents.settle(intent);
-      toast({ message: `Imported “${doc.title}”.`, tone: 'success' });
+      toast({ message: t('docs.import.done', { title: doc.title }), tone: 'success' });
       navigate(docUrl(project.id, doc.id));
     } catch (cause) {
-      setImportError(cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add pages to it.'
-        : cause instanceof ApiError ? `“${file.name}” was not imported: ${cause.message.replace(/\.$/, '')}.`
-          : `“${file.name}” was not imported. Check the connection and try again.`);
+      setImportError(cause instanceof ApiError && cause.status === 403 ? t('docs.page.addReadOnly')
+        : cause instanceof ApiError ? t('docs.import.refused', { name: file.name, reason: cause.message.replace(/\.$/, '') }) // the server's own words
+          : t('docs.import.failed', { name: file.name }));
     } finally { setImporting(false); }
   }
   const startImport = useCallback(() => { if (!importing) fileRef.current?.click(); }, [importing]);
