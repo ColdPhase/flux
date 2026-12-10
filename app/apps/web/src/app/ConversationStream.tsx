@@ -301,7 +301,9 @@ export function useConversationRoots(projectId: string, window: ConversationRoot
       ? current.map((root) => root.conversationId === conversationId ? { ...root, replyCount, lastReplyAt } : root) : current);
   }, []);
 
-  return { roots, hasOlder: !!olderCursor, olderBusy, loadOlder, posted, threadSize };
+  const hasOlder = !!olderCursor;
+  // One object for as long as nothing in it changed: the stream below is a `memo`, and a new object every render would make it draw again.
+  return useMemo(() => ({ roots, hasOlder, olderBusy, loadOlder, posted, threadSize }), [roots, hasOlder, olderBusy, loadOlder, posted, threadSize]);
 }
 
 /** Where the stream was left (#592): the first entry in view and how far below the top it was, and the root it names, to read back to. */
@@ -348,7 +350,11 @@ export interface StreamProps {
 }
 
 /** The project's stream of roots, oldest first, with day dividers, each root's thread size and reply action. */
-export function ConversationStream({ project, meId, meName, roots: stream, notices, objects = [], calls = [], personName: namedBy, author, audience, openId, reveal, arrived, endToken, restore = null, onOpen, onOpenDiscussion, onDenied, end = null }: StreamProps) {
+/**
+ * A `memo`: the pane draws it again only when what it shows changes. A sheet that opens over it (a task, a thread) changes the address and
+ * the pane's own state, and drawing a busy space's rows again in the press that opens the sheet is what made the sheet start late (#1689).
+ */
+export const ConversationStream = memo(function ConversationStream({ project, meId, meName, roots: stream, notices, objects = [], calls = [], personName: namedBy, author, audience, openId, reveal, arrived, endToken, restore = null, onOpen, onOpenDiscussion, onDenied, end = null }: StreamProps) {
   const t = useT('stream');
   const personName = namedBy ?? (() => t('stream.someone'));
   const owners = useAgentOwners(project);
@@ -861,7 +867,7 @@ export function ConversationStream({ project, meId, meName, roots: stream, notic
     </div>
     <MessageWorkPages read={messageWork} typed={!!composer.draft.body.trim() || composer.draft.files.length > 0} />
   </ShownObjects>);
-}
+});
 
 /**
  * One announcement that a task was created (UI116-3, F-026 P5): the task's one card in the conversation (#1424), its row with the

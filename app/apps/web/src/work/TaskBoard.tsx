@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useRevalidator } from 'react-router';
 import type { PlaceTaskCommand, Project, ProjectWorkView, WorkGroup, WorkItem, WorkRowProjection, WorkStatus } from '@flux/contracts';
@@ -209,7 +209,8 @@ function ReorderColumn({ list, enabled, onMove }: { list: RefObject<HTMLOListEle
   return null;
 }
 
-export function TaskBoard({ project, openRead, meId, mine, filter, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
+/** A `memo`: a sheet that opens over the board changes the address, not what the board shows, and its cards are not drawn again for it (#1689). */
+export const TaskBoard = memo(function TaskBoard({ project, openRead, meId, mine, filter, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
   const t = useT('work');
   const owners = useAgentOwners(project);
   const hintId = useId();
@@ -768,4 +769,4 @@ export function TaskBoard({ project, openRead, meId, mine, filter, query, writab
       ) : null}
     </div>
   );
-}
+});
