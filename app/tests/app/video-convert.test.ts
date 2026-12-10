@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { constants } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { constants, readdirSync } from 'node:fs';
 import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +31,25 @@ describe('a sent video is converted into VP9 and Opus in WebM in its sandbox (C-
   after(async () => { await rm(dir, { recursive: true, force: true }); });
 
   test('the sandbox and ffmpeg are in the image', () => { assert.equal(sandbox.unavailable, null); });
+
+  test('a descriptor the worker holds without close-on-exec never reaches the program: only 0 to 3 stay (#1782)', async () => {
+    const runner = join(import.meta.dirname, '../../apps/worker/native/video-run');
+    const loader = `/lib/${readdirSync('/lib').find((name) => name.startsWith('ld-musl-'))}`;
+    // Fds 3 to 9 are /dev/null here: 3 is the output the runner keeps, 4 to 9 stand for descriptors the worker opened and did not mark close-on-exec.
+    const listed = await new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
+      const child = spawn(runner, ['268435456', '10', '1', '3', '/lib', '/usr/lib', '/proc', '2', '/bin/busybox', loader, '/bin/busybox', 'ls', '-1', '/proc/self/fd'],
+        { stdio: ['ignore', 'pipe', 'pipe', ...Array<'ignore'>(7).fill('ignore')], env: {}, cwd: '/' });
+      let out = '', err = '';
+      child.stdout!.on('data', (chunk: Buffer) => { out += chunk; });
+      child.stderr!.on('data', (chunk: Buffer) => { err += chunk; });
+      child.on('close', (code) => resolve({ code, out, err }));
+    });
+    assert.equal(listed.code, 0, listed.err);
+    const open = listed.out.split('\n').filter(Boolean).map(Number);
+    assert.deepEqual([0, 1, 2, 3].filter((fd) => !open.includes(fd)), [], `fds 0 to 3 stay: ${open}`);
+    // `ls` holds one descriptor of its own to read the directory; none of the inherited 5 to 9 is there.
+    assert.deepEqual(open.filter((fd) => fd >= 5), [], `no inherited descriptor above the output: ${open}`);
+  });
 
   for (const [name, codec, video] of [
     ['hevc.mp4', 'hevc', ['-c:v', 'libx265', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-c:a', 'aac']],

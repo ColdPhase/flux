@@ -157,6 +157,24 @@ export function DateField({ value, onChange, clearable, min = '1970-01-01', max 
     // `commit` and `close` read what is current at the press.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sheet, draft, value]);
+  // An Esc sent before the field has taken the caret (focus is still on <body>, in the first frame after it opens) is the picker's, not the
+  // page's: the page's own Esc closes the panel under the picker. Taken in the capture phase, it closes the picker and gives focus back, as a
+  // later Esc does from the field.
+  const closeNow = useRef(close);
+  useLayoutEffect(() => { closeNow.current = close; });
+  useEffect(() => {
+    if (!open || sheet) return undefined;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (event.target !== document.body && event.target !== document.documentElement) return;
+      event.preventDefault();
+      event.stopPropagation();
+      settle();
+      closeNow.current({ dismissed: true });
+    };
+    document.addEventListener('keydown', onEscape, true);
+    return () => document.removeEventListener('keydown', onEscape, true);
+  }, [open, sheet]);
   const onFocusOut = (event: FocusEvent<HTMLElement>) => {
     const next = event.relatedTarget as Node | null;
     if (!open || sheet || !next || frame.current?.contains(next) || pane.current?.contains(next)) return;

@@ -297,6 +297,21 @@ static bool number(const char *text, double minimum, double *out) {
   return true;
 }
 
+/* The worker may hold descriptors without close-on-exec (a file, a socket): the program gets only fds 0 to 3. Everything above is closed before the
+ * program is bounded, `close_range` when the kernel has it, else one by one up to the open-file limit. A descriptor that cannot be closed stops the run. */
+#if !defined(SYS_close_range)
+#define SYS_close_range 436
+#endif
+static int close_inherited(void) {
+  if (syscall(SYS_close_range, 4U, ~0U, 0U) == 0) return 0;
+  if (errno != ENOSYS && errno != EPERM) return -1;
+  struct rlimit files;
+  if (getrlimit(RLIMIT_NOFILE, &files) != 0) return -1;
+  long top = files.rlim_cur == RLIM_INFINITY || files.rlim_cur > 1048576 ? 1048576 : (long)files.rlim_cur;
+  for (long fd = 4; fd < top; fd++) if (close((int)fd) != 0 && errno != EBADF) return -1;
+  return 0;
+}
+
 int main(int argc, char **argv) {
   double memory = 0, cpu = 0, output = 0, reads = 0, executables = 0;
   if (argc < 7 || !number(argv[1], 16777216, &memory) || !number(argv[2], 1, &cpu) || !number(argv[3], 1, &output) || !number(argv[4], 0, &reads)
@@ -305,13 +320,15 @@ int main(int argc, char **argv) {
     return unconfined("video-run <memoryBytes> <cpuSeconds> <outputBytes> <n> <read>... <m> <executable>... <program> <argument>...");
   char **read_paths = argv + 5, **executable_paths = argv + 6 + (int)reads, **program = argv + 6 + (int)reads + (int)executables;
   if (argc - (program - argv) > 96) return unconfined("1 to 96 arguments");
-  /* The worker's descriptors may be close-on-exec or non-blocking: the program keeps its stdin, stdout, stderr and output (fd 3), blocking. */
+  /* The worker's descriptors may be close-on-exec or non-blocking: the program keeps its stdin, stdout, stderr and output (fd 3), blocking, and no other. */
   for (int fd = 0; fd <= 3; fd++) {
     int flags = fcntl(fd, F_GETFD);
     if (flags >= 0 && fcntl(fd, F_SETFD, flags & ~FD_CLOEXEC) != 0) return unconfined("cannot keep a descriptor");
     int status = fcntl(fd, F_GETFL);
     if (status >= 0 && fcntl(fd, F_SETFL, status & ~O_NONBLOCK) != 0) return unconfined("cannot keep a descriptor");
   }
+
+  if (close_inherited() != 0) return unconfined("cannot close the descriptors above the output");
 
   if (prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0) return unconfined("PR_SET_NO_NEW_PRIVS failed");
   int abi = 0;
