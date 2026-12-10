@@ -161,7 +161,7 @@ describe('an explicitly saved nonempty blocker contributes its exact text', () =
     assert.deepEqual([message!.body, message!.kind, message!.author, message!.sequence],
       ['Waiting for the hinge', 'blocker', { kind: 'human', id: 'writer-1' }, 1]);
     assert.equal(w.bindings.get(task)!.rootMessageId, message!.id, 'the first contribution is the canonical root');
-    assert.deepEqual(w.events.map((event) => event.kind), ['project.work_updated.v1', 'project.conversation_created.v1']);
+    assert.deepEqual(w.events.map((event) => event.kind), ['project.work_updated.v1', 'project.conversation_created.v1', 'project.work_discussed.v1']);
   });
 
   test('an agent saving a blocker is the genuine author, never a person', async () => {
@@ -380,7 +380,7 @@ describe('the contribution hook is mandatory', () => {
     const [id] = await run('Waiting');
     assert.deepEqual(await run('Waiting'), [id]);
     assert.equal(w.messages.length, 1);
-    assert.equal(w.events.length, 1, 'the replay queued no event');
+    assert.equal(w.events.length, 2, 'the first append queued its two events (conversation_created, work_discussed); the replay queued none');
     await assert.rejects(run('Changed'), (error) => error instanceof ConflictError && error.code === 'IDEMPOTENCY_CONFLICT');
   });
 });
