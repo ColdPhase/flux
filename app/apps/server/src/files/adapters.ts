@@ -41,11 +41,17 @@ function docFileAccess(tx: Transaction): NonNullable<FilePorts['access']['requir
   return async (principal, action, docId, options) => {
     const notFound = () => new NotFoundError('Doc', 'DOC_NOT_FOUND');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(docId)) throw notFound();
-    const pages = tx.select({ projectId: schema.projectMaterials.projectId }).from(schema.projectMaterials).where(eq(schema.projectMaterials.id, docId.toLowerCase()));
-    const [page] = options?.lock ? await pages.for('key share') : await pages;
+    const pages = () => tx.select({ projectId: schema.projectMaterials.projectId }).from(schema.projectMaterials).where(eq(schema.projectMaterials.id, docId.toLowerCase()));
+    const [page] = await pages();
     if (!page) throw notFound();
     try {
       const { workspaceId } = await access.requireProject(principal, action, page.projectId, ...(options?.lock ? [{ lock: true as const }] : []));
+      // The page's row is held after the space's access rows, the order a save of the page takes them in (docs-wiki.md, Locks): the other
+      // way round, a grant change or a key rotation waiting on the one met a save waiting on the other (SQLSTATE 40P01).
+      if (options?.lock) {
+        const [held] = await pages().for('key share');
+        if (held?.projectId !== page.projectId) throw notFound();
+      }
       return { workspaceId, projectId: page.projectId };
     } catch (error) { if (error instanceof NotFoundError) throw notFound(); throw error; }
   };
