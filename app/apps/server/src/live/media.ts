@@ -1,5 +1,5 @@
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
-import { LIVE_FOLLOWING_ATTRIBUTE } from '@flux/contracts';
+import { LIVE_FOLLOWING_ATTRIBUTE, LIVE_LINK_ATTRIBUTE, LIVE_LINK_WEAK } from '@flux/contracts';
 import { ServiceUnavailableError, type LiveMedia } from '@flux/core';
 
 const ROOM_ID = /^[A-Za-z0-9_-]{16,128}$/;
@@ -256,6 +256,15 @@ export function createLiveMedia(config: LiveMediaConfig): LiveMediaAdapter {
         // An empty value removes the attribute: nobody is followed.
         await Promise.all(mine.map((participant) => rooms.updateParticipant(name, participant.identity,
           { attributes: { [LIVE_FOLLOWING_ATTRIBUTE]: presenterId ?? '' } })));
+      } catch { throw new ServiceUnavailableError('Live media is unavailable', 'LIVE_MEDIA_UNAVAILABLE'); }
+    },
+    async setLink(roomId, userId, weak) {
+      const name = room(roomId);
+      try {
+        const mine = (await rooms.listParticipants(name)).filter((participant) => parseIdentity(participant.identity)?.userId === userId);
+        // An empty value removes the attribute: the link is not weak.
+        await Promise.all(mine.map((participant) => rooms.updateParticipant(name, participant.identity,
+          { attributes: { [LIVE_LINK_ATTRIBUTE]: weak ? LIVE_LINK_WEAK : '' } })));
       } catch { throw new ServiceUnavailableError('Live media is unavailable', 'LIVE_MEDIA_UNAVAILABLE'); }
     },
     async announceParticipant(roomId, identity) {

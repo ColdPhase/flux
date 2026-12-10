@@ -16,14 +16,17 @@ import { Popover } from './Popover';
 import { LiveDot, namesLine } from './LiveEntry';
 import { followersLine } from './callview-model';
 import { canFullscreenCall, leaveCallFullscreen, toggleCallFullscreen, useCallFullscreen } from './fullscreen';
+import { SignalBars } from './SignalBars';
 import { PushOffer } from '../notifications/PushOffer';
 
 function Face({ person, name }: { person: MediaPerson; name: string }) {
-  // Sharing a screen shows on the face where the muted microphone does (F-041): it is the more important of the two.
+  // The badge where the muted microphone goes: a weak connection (the signal bars, C-88) is the most important of the three, then sharing a
+  // screen (F-041), then a muted microphone. A weak face is dimmed.
   return (
-    <span className={`lv-face${person.speaking ? ' is-speaking' : ''}${person.quality === 'poor' || person.quality === 'lost' ? ' is-weak' : ''}`} data-sharing={person.screen ? '' : undefined}>
+    <span className={`lv-face${person.speaking ? ' is-speaking' : ''}${person.weak ? ' is-weak' : ''}`} data-sharing={person.screen ? '' : undefined} data-quality={person.quality}>
       <Avatar name={name} id={person.userId} size="sm" tone={person.local ? 'me' : 'neutral'} />
-      {person.screen ? <span className="lv-face__muted lv-face__screen" aria-hidden="true"><Icon name="screen" size={9} /></span>
+      {person.weak ? <span className="lv-face__muted lv-face__weak"><SignalBars size={9} label="Weak connection" /></span>
+        : person.screen ? <span className="lv-face__muted lv-face__screen" aria-hidden="true"><Icon name="screen" size={9} /></span>
         : !person.mic ? <span className="lv-face__muted" aria-hidden="true"><Icon name="mic-off" size={9} /></span> : null}
     </span>
   );
@@ -203,6 +206,13 @@ export function LiveBar() {
       </div>
 
       {phone ? <PhoneCameraSheet live={live} /> : null}
+      {me?.weak && !reconnecting ? (
+        // Only for you, and in no other words (C-88, the founder's calls mockup): it goes by itself when the link recovers.
+        <div className="lv-line lv-line--weak" role="status">
+          <SignalBars size={14} />
+          <span className="lv-line__text"><b>Your connection is weak — video paused</b></span>
+        </div>
+      ) : null}
       {nobodyJoined && !live.quiet ? (
         <div className="lv-line" role="status">
           <Icon name="together" size={14} />

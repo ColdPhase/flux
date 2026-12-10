@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import type { LiveContextRef, LivePresentationRef, PresentLiveContextCommand, SetLiveFollowingCommand, StartLiveSessionCommand } from '@flux/contracts';
-import { LIVE_CONTEXT_TYPES, LIVE_SECTION_MAX, LIVE_SESSIONS_PATH, liveJoinPath, liveLeavePath, liveFollowingPath, livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath } from '@flux/contracts';
+import type { LiveContextRef, LivePresentationRef, PresentLiveContextCommand, SetLiveFollowingCommand, SetLiveLinkCommand, StartLiveSessionCommand } from '@flux/contracts';
+import { LIVE_CONTEXT_TYPES, LIVE_SECTION_MAX, LIVE_SESSIONS_PATH, liveJoinPath, liveLeavePath, liveFollowingPath, liveLinkPath, livePresentPath, livePresentationsPath, liveSessionPath, liveStopShowingPath } from '@flux/contracts';
 import { DomainError, liveUseCases, RateLimitedError, type LivePorts } from '@flux/core';
 import type { SessionResolver } from '../identity/index.js';
 import { useDomainErrors } from '../http/commands.js';
@@ -84,6 +84,15 @@ export async function liveRoutes(app: FastifyInstance, { ports, sessions, lifecy
         properties: { presenterId: { type: ['string', 'null'], minLength: 1, maxLength: 90 } } } },
   }, async (request, reply) => {
     await live.follow(await principal(request), request.params.sessionId, request.body.presenterId);
+    return reply.code(204).send();
+  });
+
+  // C-88 (#1700): the caller's own link is weak (or no longer): the room's people see the signal bars on their face.
+  app.post<{ Params: { sessionId: string }; Body: SetLiveLinkCommand }>(liveLinkPath(':sessionId'), {
+    schema: { params: { type: 'object', required: ['sessionId'], properties: { sessionId: id } },
+      body: { type: 'object', required: ['weak'], additionalProperties: false, properties: { weak: { type: 'boolean' } } } },
+  }, async (request, reply) => {
+    await live.setLink(await principal(request), request.params.sessionId, request.body.weak);
     return reply.code(204).send();
   });
 

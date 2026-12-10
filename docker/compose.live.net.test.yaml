@@ -1,0 +1,39 @@
+# Weak-network profiles of a call (#1700). Layered after compose.live.test.yaml by scripts/check_live_ui.sh, and only started for
+# the module that needs it (FLUX_LIVE_UI_PATTERN=test_live_network.py; profile live-net). Local test infrastructure only: never deploy it.
+#
+# `net-weak` is one participant's own computer: a Playwright server the module's driver connects its browser to, a loopback forwarder
+# for the app's origin, and a control server that shapes this container's own links with tc netem (net_peer.py). It has its own network
+# namespace, so an impairment reaches that participant only and the other participants (in the ui-test container) stay on a clean link.
+services:
+  net-weak:
+    profiles: ["live-net"]
+    image: flux-ui-tests:${FLUX_IMAGE_TAG:?Set an isolated image tag}
+    command: ["python3", "tests/ui/net_peer.py"]
+    cap_add: [NET_ADMIN]
+    shm_size: 1gb
+    environment:
+      FLUX_UI_ORIGIN: ${FLUX_PUBLIC_ORIGIN:?Set a loopback test origin}
+      FLUX_UI_UPSTREAM: api:8080
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3100/', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      api:
+        condition: service_healthy
+      livekit:
+        condition: service_healthy
+    networks:
+      default: {}
+      # The same default route as the ui-test participants (Firefox and Chromium gather ICE from the interface that reaches the SFU).
+      livekit-media:
+        gw_priority: 1
+      # The driver's own way in: never impaired and never switched, so the test can drive the browser through a drop and an IP change.
+      net-control:
+        aliases: [net-weak-ctl]
+  ui-test:
+    networks:
+      net-control: {}
+networks:
+  net-control: {}

@@ -50,6 +50,15 @@ export const liveFollowingPath = (id: string) => `${liveSessionPath(id)}/followi
 export interface SetLiveFollowingCommand { presenterId: string | null }
 /** The media participant attribute that carries it: written by Flux's server only, read by the room (C-87, #1722). */
 export const LIVE_FOLLOWING_ATTRIBUTE = 'following';
+/**
+ * C-88 (#1700): the caller's own link is weak (Flux's measure of loss and round-trip time from the WebRTC statistics of the caller's browser) or
+ * no longer is. The room's people read it as the signal bars on the caller's face.
+ */
+export const liveLinkPath = (id: string) => `${liveSessionPath(id)}/link`;
+export interface SetLiveLinkCommand { weak: boolean }
+/** The media participant attribute that carries it ("weak", or absent): written by Flux's server only, read by the room (C-88, #1700). */
+export const LIVE_LINK_ATTRIBUTE = 'link';
+export const LIVE_LINK_WEAK = 'weak';
 export const liveInvitePath = (id: string) => `${liveSessionPath(id)}/invitations`;
 export const LIVE_INVITATIONS_PATH = '/api/v1/live-invitations';
 /** Every kind of place a call can belong to. */

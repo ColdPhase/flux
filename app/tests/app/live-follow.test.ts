@@ -89,6 +89,7 @@ test('Follow is a member\'s call, a closed tab ends only its presenter\'s Show, 
     async occupancy() { return inRoom.size; },
     async removeAdmissions() {}, async deleteRoom() {},
     async setFollowing(roomId: string, userId: string, presenterId: string | null) { writes.push({ roomId, userId, presenterId }); },
+    async setLink() {},
   };
   const identity = { async requirePrincipal(request: FastifyRequest) {
     return { principal: { kind: 'human' as const, id: String(request.headers['x-person-id'] ?? '') } };
