@@ -76,9 +76,10 @@ async function run(readable: ReadableStream<VideoFrame>, writable: WritableStrea
       let out: VideoFrame | null = null;
       try { out = await process(frame); } catch { out = null; } finally { frame.close(); }
       if (!out) continue;
+      const ms = performance.now() - started;
       if (pipe !== current) { out.close(); break; }
       await current.writer.write(out);
-      post({ type: 'frame', ms: performance.now() - started });
+      post({ type: 'frame', ms });
     }
   } catch { /* the page stopped the camera or the processed track */ }
   finally { void end(current); }

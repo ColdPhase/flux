@@ -12,5 +12,5 @@ export type ToWorker =
 export type FromWorker =
   | { type: 'done'; id: number }
   | { type: 'failed'; id: number; message: string }
-  /** A processed frame left the worker; `ms` is what it took, from the camera's frame to the processed one. */
+  /** A processed frame left the worker; `ms` is what making it took, from the camera's frame to the processed one (segmentation and drawing). */
   | { type: 'frame'; ms: number };

@@ -61,9 +61,9 @@ LONG_TASKS = """
   window.__loaf = [];
   try { new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__loaf.push({ d: e.duration, block: e.blockingDuration || 0 }); }).observe({ type: 'long-animation-frame', buffered: false }); } catch (e) { window.__loaf = null; }
   // CDP's CPU slowdown slows the page's main thread only, not a worker (the fixed loop below shows it). Since #1742 a background is made in its
-  // own worker, so the harness slows that worker by the same factor: a shim loaded before the worker's script busy-waits, before each
-  // processed frame is written, (slowdown - 1) times what that frame took, which is what a thread slowed by that factor would spend. The
-  // worker reports the frame's time after the write, so the frame times, the frames sent and the budget all include it.
+  // own worker, so the harness slows that worker by the same factor: a shim loaded before the worker's script busy-waits, as each processed
+  // frame is made (new VideoFrame), (slowdown - 1) times what that frame took since it was read, which is what a thread slowed by that
+  // factor would spend. The worker times a frame after that, so the frame times, the frames sent and the budget all include it.
   window.__workerSlowdown = 1;
   const NativeWorker = window.Worker;
   window.Worker = class extends NativeWorker {
@@ -73,11 +73,10 @@ LONG_TASKS = """
       const shim = `const SLOW = ${Number(window.__workerSlowdown) || 1}; let lastRead = 0;
         const read = ReadableStreamDefaultReader.prototype.read;
         ReadableStreamDefaultReader.prototype.read = function () { return read.call(this).then((r) => { lastRead = performance.now(); return r; }); };
-        const write = WritableStreamDefaultWriter.prototype.write;
-        WritableStreamDefaultWriter.prototype.write = function (chunk) {
+        const Frame = self.VideoFrame;
+        self.VideoFrame = class extends Frame { constructor(...args) {
           if (SLOW > 1 && lastRead) { const until = performance.now() + (performance.now() - lastRead) * (SLOW - 1); while (performance.now() < until) {} }
-          return write.call(this, chunk);
-        };
+          super(...args); } };
         importScripts(${JSON.stringify(href)});`;
       super(URL.createObjectURL(new Blob([shim], { type: 'text/javascript' })), options);
     }
