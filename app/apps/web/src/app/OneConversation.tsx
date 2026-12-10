@@ -182,16 +182,20 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
   }, [navigate, project.id, root?.message.id, closesBack, origin, thread, location.key]);
   // Closing gives focus back to the root's replies, where the person opened the thread. Not when the panel showed something else by then
   // (a task opened from its card): the panel has given focus back to that card, and the root may be far from where the reader is (P2 #5).
+  // In the task after the commit, not in it (#1690): the panel has just closed, and a focus brings the page's style up to date.
   useEffect(() => {
-    if (thread || !opener.current) return;
+    if (thread || !opener.current) return undefined;
     const target = document.getElementById(`message-${opener.current}`);
     opener.current = null;
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && active.isConnected && !active.closest('#details') && active.closest('.convo-notice, .convo-object')) return;
-    // Nor when the person is in the composer, or arriving there (Esc in it, the space's own sidebar row): the cursor stays where they write,
-    // never on the "2 replies" chip that the next space would press (F-026 §4, persona round 28 P2 2).
-    if ((active instanceof HTMLElement && !active.closest('#details') && isTyping(active)) || isTyping(null)) return;
-    (target?.querySelector<HTMLElement>('.convo-replies button') ?? target)?.focus({ preventScroll: true });
+    const timer = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body && active.isConnected && !active.closest('#details') && active.closest('.convo-notice, .convo-object')) return;
+      // Nor when the person is in the composer, or arriving there (Esc in it, the space's own sidebar row): the cursor stays where they write,
+      // never on the "2 replies" chip that the next space would press (F-026 §4, persona round 28 P2 2).
+      if ((active instanceof HTMLElement && !active.closest('#details') && isTyping(active)) || isTyping(null)) return;
+      (target?.querySelector<HTMLElement>('.convo-replies button') ?? target)?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [thread]);
 
   const audience = audienceLine(people, me.user.id);

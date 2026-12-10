@@ -28,8 +28,11 @@ export function publishTopEdge(node: HTMLElement, property: string, also: readon
   window.addEventListener('resize', update);
   viewport?.addEventListener('resize', update);
   viewport?.addEventListener('scroll', update);
-  update();
+  // Measured in the next frame, not in the commit that mounts the control (#1690). The dock comes back in the commit that closes a sheet, and a
+  // measure there brought the style and layout of the whole page up to date in that press, a second time after the commit's own changes.
+  const first = requestAnimationFrame(update);
   return () => {
+    cancelAnimationFrame(first);
     observer.disconnect();
     safeArea.remove();
     window.removeEventListener('resize', update);

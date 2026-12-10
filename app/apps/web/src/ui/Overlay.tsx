@@ -232,6 +232,25 @@ let destinationTakesFocus = false;
 export function leaveFocusToDestination() { destinationTakesFocus = true; }
 
 /**
+ * Focus goes back to the opener in the task that follows the press that closed the surface, not inside it (#1689). The root has just left
+ * inert, and a focus asks for the page's style to be worked out: in the press itself that is every element of the page (a third of the
+ * 60 to 110 ms the close took), and React puts the focus back on the control that had it when a commit moves it, which asks again. Whoever
+ * takes the focus before then (the place the surface led to, a surface opened on top of it) keeps it: only focus still in the closing
+ * surface, or nowhere, goes back to the opener.
+ */
+function giveFocusBack(target: HTMLElement, surface: HTMLElement | null) {
+  const back = (again: boolean) => {
+    if (!target.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !surface?.contains(active)) return;
+    target.focus({ preventScroll: true });
+    // WebKit may not focus what the app has only just been made operable again for; once more on the next frame.
+    if (again && document.activeElement !== target) requestAnimationFrame(() => back(false));
+  };
+  setTimeout(() => back(true), 0);
+}
+
+/**
  * Modal surface in a portal: scrim, focus moved in and trapped, Esc and scrim close,
  * the rest of the app inert, focus returned to the opener. Slides from its edge.
  */
@@ -263,19 +282,13 @@ export function Overlay({ open, onClose, placement, label, labelledBy, initialFo
     void settle(surface, { opacity: 1, transform: 'none' }, enter, '--ease-out', { from: offstage(placement) });
     return () => {
       setAppInert(false, !!keepLiveStrip);
-      // Focus returns first and at once: the exit below never delays it, the next action or the next open.
+      // Focus returns first and in the next task: the exit below never delays it, the next action or the next open (`giveFocusBack`).
       // Closed to go somewhere: the destination puts the focus (the message a Search result names, the composer of a place), never the
       // opener, whose composer would take the next keys (persona round 29 P2 5).
       const target = destinationTakesFocus ? null : returnRef.current;
       destinationTakesFocus = false;
       returnRef.current = null;
-      if (target?.isConnected) {
-        target.focus({ preventScroll: true });
-        // WebKit may not focus what the app has only just been made operable again for; once more on the next frame.
-        if (document.activeElement !== target) requestAnimationFrame(() => {
-          if (target.isConnected && (!document.activeElement || document.activeElement === document.body)) target.focus({ preventScroll: true });
-        });
-      }
+      if (target) giveFocusBack(target, surface);
       const { exit } = timing();
       // A drag that closed the surface continues from where the finger let go (#266 PF-4); a close during the
       // enter continues from where the enter had got to.

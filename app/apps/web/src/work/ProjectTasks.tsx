@@ -55,6 +55,9 @@ const GROUP_LABEL: Record<GroupId, string> = {
 };
 const isGroup = (value: string | null): value is GroupId => GROUPS.includes(value as GroupId);
 
+/** Coming back to the window reads Tasks again when its last read is older than this (the shell's rule for its own policy, `AppLayout`, #1690). */
+const FOCUS_REREAD_MS = 60_000;
+
 type Mode = TaskMode;
 
 /**
@@ -258,13 +261,19 @@ export function ProjectTasks() {
   // A change read again: the shell's loaders, then the board's reads once they are done. The reads also follow the router's revalidation (its
   // state back to idle), but a revalidation whose loaders answer before its "loading" is drawn never shows that change, and the board kept
   // the task before the event (#1583: WebKit, task 15 of 25 never reached the board). The revision is drawn either way.
-  const reread = useCallback(() => { void revalidator.revalidate().then(refreshBoard); }, [revalidator, refreshBoard]);
+  const lastRead = useRef(0);
+  const reread = useCallback(() => { lastRead.current = Date.now(); void revalidator.revalidate().then(refreshBoard); }, [revalidator, refreshBoard]);
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === 'visible') reread(); };
-    window.addEventListener('focus', refresh);
+    // Coming back to the window reads again at most once a minute, as the shell does for its policy (AppLayout): what was read, or heard on the
+    // live stream, less than a minute ago is as it is, and a read of everything the view shows (the loaders, the board's columns, the owners'
+    // names, about four requests) on each focus was a flicker of the owners' labels for nothing (#1690).
+    // The loaders read as the view opened.
+    if (!lastRead.current) lastRead.current = Date.now();
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - lastRead.current > FOCUS_REREAD_MS) reread(); };
+    window.addEventListener('focus', back);
     // A timer only while the live stream is down (#862); while it is open, a change to this space's work reads at once (below).
-    const interval = window.setInterval(() => { if (!streamLive()) refresh(); }, 15000);
-    return () => { window.removeEventListener('focus', refresh); window.clearInterval(interval); };
+    const interval = window.setInterval(() => { if (!streamLive() && document.visibilityState === 'visible') reread(); }, 15000);
+    return () => { window.removeEventListener('focus', back); window.clearInterval(interval); };
   }, [reread]);
   useStreamEvents(me.user.id, (event) => {
     if (event.objectType === 'project' && event.objectId === project.id && WORK_EVENT.test(event.kind) && document.visibilityState === 'visible') reread();

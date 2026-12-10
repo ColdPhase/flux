@@ -17,3 +17,5 @@
 .project-convo__message-meta > .project-convo__via, .thread__root-meta > .project-convo__via { font-variant-numeric: normal; }
 /* After a name it reads "Jo Weber · via Assistant" (mockup AiPrivate). */
 strong + .project-convo__via::before, b + .project-convo__via::before { content: "· "; }
+/* A message the assistant's Undo took back keeps its place and says so quietly (#68). */
+.message-body--removed { color: var(--t2); font-style: italic; }

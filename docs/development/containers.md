@@ -255,6 +255,14 @@ motion p75 at most 100 ms, no request between the tap and that frame, no long ta
 most 5 % of frames dropped while it moves, and an interaction latency p75 of at most 200 ms. `FLUX_PERF_PHASES=phone` runs it
 alone (about 10 minutes, no API stack); the method is in `app/tests/ui/phone_performance.py`.
 
+The `interactions` phase (#1690) measures how fast the whole app feels, on a computer (1440×900, no throttling) and on the phone profile above
+(390×844, 4× CPU, Fast 4G, and the cold start throttled from its first request), on a busy space of 1,000 messages, 300 tasks and a Wiki tree of 300
+pages: the Event Timing latency of each interaction (what web-vitals' INP reads), how soon a move between views or spaces shows its content with no
+loading state, long tasks, the cold start's LCP and first-screen transfer, and frames a second and heap growth while 1,000 messages are scrolled
+through. `FLUX_PERF_PHASES=interactions` runs it alone (about 20 minutes, no API stack; `FLUX_INTERACTIONS_PROFILES=phone` or `computer` runs one profile);
+the method and the budgets are in `app/tests/ui/interactions_performance.py`, the numbers in
+[performance-2026-12.md](performance-2026-12.md).
+
 ### Disk hygiene
 
 Each `scripts/check_*.sh` run builds images tagged with its own Compose

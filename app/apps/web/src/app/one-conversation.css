@@ -22,12 +22,7 @@
 .project-convo__message.is-open > .message-bubble { background: var(--sub); outline: none; }
 
 /* ---------- The thread ---------- */
-/* The thread's content sits in the one panel's slot (F-026 S4): the panel brings the card, the head and the close. */
-.thread { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; outline: none; }
-.thread__pane { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
-/* Quiet rows where the replies will be, from the first frame; the replies under them are laid out but hidden until their first reads settle (#155, #863 rule 6). */
-.thread__opening { position: absolute; inset: 0 0 auto 0; z-index: 1; padding: 18px 20px 12px; pointer-events: none; }
-.thread__opening .opening__rows { margin-top: 0; }
+/* The thread's frame (`.thread`, `.thread__pane`, `.thread__opening`) is in pending-view.css: the entry chunk draws it for the thread's loading rows. */
 /* useMessageReadingPosition owns anchors; native anchoring cancels WebKit gestures
    when a retired association batch changes the content above the viewport (#540). */
 .thread__feed { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; }
@@ -71,5 +66,4 @@
 
 .thread .project-convo__message.is-continued { margin-top: 4px; }
 
-/* A message the assistant's Undo took back keeps its place and says so quietly (#68). */
-.message-body--removed { color: var(--t2); font-style: italic; }
+/* A message the assistant's Undo took back keeps its place and says so quietly (#68): its rule is in message-time.css, with the other marks a message carries. */
