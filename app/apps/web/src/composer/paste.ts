@@ -9,7 +9,7 @@ export function pastedFileName(file: File, at = new Date()): string {
   const generic = !file.name || /^image\.(png|jpe?g|gif|webp)$/i.test(file.name);
   if (!generic || !file.type.startsWith('image/')) return file.name;
   const extension = EXTENSIONS[file.type] ?? file.name.split('.').pop() ?? 'png';
-  return `Pasted image ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}.${two(at.getMinutes())}.${extension}`;
+  return `Pasted image ${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}.${two(at.getMinutes())}.${extension}`; // i18n-skip: the picture's stored file name, written once as Flux makes it (a name is data, shown to people in every language)
 }
 
 /**

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '../ui';
+import { useT } from '../i18n';
 import { MarkdownDocument } from '../docs/MarkdownDocument';
 import { TABLE_COLUMNS, cellText, markdownChunk, type JsonErrorModel, type JsonModel, type MarkdownModel, type TableModel, type TextModel } from './previewParse';
 
@@ -90,14 +91,16 @@ export function TextView({ model, numbers, label }: { model: TextModel; numbers:
 
 /** JSON that does not parse: the parse error's line first, then the text as written with line numbers. */
 export function JsonErrorView({ model, label }: { model: JsonErrorModel; label: string }) {
+  const t = useT('composer');
   return <div className="file-viewer__split">
-    <p className="file-viewer__error" role="alert">Not valid JSON: line {model.line}, column {model.column}: {model.message}.</p>
+    <p className="file-viewer__error" role="alert">{t('composer.json.invalid', { line: model.line, column: model.column, why: t(model.key, model.values) })}</p>
     <TextView model={model.lines} numbers label={label} />
   </div>;
 }
 
 /** Pretty JSON; each object and array folds. A large file starts folded below the second level. */
 export function JsonView({ model, label }: { model: JsonModel; label: string }) {
+  const t = useT('composer');
   const count = model.starts.length;
   const [folded, setFolded] = useState(() => {
     const start = new Uint8Array(count);
@@ -125,7 +128,7 @@ export function JsonView({ model, label }: { model: JsonModel; label: string }) 
     const opens = model.close[line]! > line;
     return (
       <div key={line} className="file-viewer__line file-viewer__json" style={{ '--depth': model.depth[line] } as CSSProperties} data-line={line + 1}>
-        {opens ? <button type="button" className="file-viewer__fold" onClick={() => toggle(line)} aria-expanded={!folded[line]} aria-label={folded[line] ? 'Unfold' : 'Fold'}>
+        {opens ? <button type="button" className="file-viewer__fold" onClick={() => toggle(line)} aria-expanded={!folded[line]} aria-label={folded[line] ? t('composer.json.unfold') : t('composer.json.fold')}>
           <Icon name={folded[line] ? 'chevron-right' : 'chevron-down'} size={12} /></button> : null}
         <span className="file-viewer__text">{textOf(line)}</span>
       </div>
@@ -169,8 +172,7 @@ export function TableView({ model, label }: { model: TableModel; label: string }
 }
 
 /** The note for a table wider than {@link TABLE_COLUMNS} columns, or null. */
-export const hiddenColumns = (model: TableModel) => model.columns > TABLE_COLUMNS
-  ? `Showing the first ${TABLE_COLUMNS} of ${model.columns.toLocaleString('en-GB')} columns. Download to see them all.` : null;
+export const hiddenColumns = (model: TableModel) => model.columns > TABLE_COLUMNS ? { shown: TABLE_COLUMNS, total: model.columns } : null;
 
 /** The number of data rows, for the note under a table. */
 export const tableRows = (model: TableModel) => Math.max(0, model.rowStart.length - 2);
