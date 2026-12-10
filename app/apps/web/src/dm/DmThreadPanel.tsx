@@ -286,8 +286,9 @@ export function DmThreadPanel({ dmId, rootId, meId, meName, nameOf, others, writ
               })}
             </ol>
             {/* The person's own agent at work in this thread and what it answered them: theirs alone, at the end like a reply about to be sent (#1016). */}
-            <PrivateAiLines own assistant={assistant} meId={meId} meName={meName} others={others} composerId="dm-thread-composer"
-              lookups={{ projectId: '', messages: [], work: new Map(), author: nameOf, people: [...people.values(), { name: meName }].map((person) => ({ kind: 'human' as const, name: person.name })) }} />
+            {/* Not while the thread is still opening: the root and the replies would join above the card and push it down once it is shown. */}
+            {opening ? null : <PrivateAiLines own assistant={assistant} meId={meId} meName={meName} others={others} composerId="dm-thread-composer"
+              lookups={{ projectId: '', messages: [], work: new Map(), author: nameOf, people: [...people.values(), { name: meName }].map((person) => ({ kind: 'human' as const, name: person.name })) }} />}
           </div>
         </div>
         <NewBelow count={newBelow.count} onClick={newBelow.toEnd} />
