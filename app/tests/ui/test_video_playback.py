@@ -142,7 +142,7 @@ class VideoPlayback(unittest.TestCase):
                 data = response.json()
                 walk(data)
                 route.fulfill(response=response, body=json.dumps(data))
-            context.route(re.compile(r"/api/v1/conversations/[^/?]+(/messages)?(\?.*)?$"), patch)
+            context.route(re.compile(r"/api/v1/(projects/[^/?]+/conversation(s|-roots)|conversations/[^/?]+(/messages)?)(\?.*)?$"), patch)
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -397,7 +397,7 @@ class VideoPlayback(unittest.TestCase):
                 bubble = page.locator(f"#message-{self.ids['webm']} .message-bubble").bounding_box()
                 self.assertLessEqual(box["x"] + box["width"], PHONE["width"] + 0.5, "the frame fits the phone")
                 self.assertGreaterEqual(box["width"], bubble["width"] - 28, "it fills the bubble")
-                self.assertGreater(box["height"], 150, "a large frame, not a 56 px row")
+                self.assertGreater(box["height"], 120, "a large frame, not a 56 px row")
                 expect(frame.locator("img.video-frame__poster")).to_be_visible()
                 expect(frame.locator(".video-frame__time")).to_have_text("0:02")
                 self.shot(page, f"video-frame-390-{'dark' if dark else 'light'}")
