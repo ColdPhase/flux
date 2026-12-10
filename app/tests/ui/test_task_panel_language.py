@@ -89,9 +89,9 @@ class TaskPanelLanguage(unittest.TestCase):
         label = self.api(page, "POST", f"/api/v1/projects/{project}/labels", {"name": "Hardware", "colour": "teal"}, 201)
         task = self.api(page, "PATCH", f"/api/v1/work/{task['id']}", {"owners": [{"kind": "human", "id": me}], "labelIds": [label["id"]], "priority": "high", "dueOn": "2031-03-14"}, version=task["version"])
         task = self.api(page, "PATCH", f"/api/v1/work/{task['id']}", {"title": "Order the seals", "parentId": parent["id"]}, version=task["version"])
-        item = self.api(page, "POST", f"/api/v1/work/{task['id']}/checklist", {"text": "Measure the bracket"}, 200)
-        item = self.api(page, "POST", f"/api/v1/work/{task['id']}/checklist", {"text": "Pick the rubber"}, 200)
-        first = item["checklist"][0]["id"]
+        self.api(page, "POST", f"/api/v1/work/{task['id']}/checklist", {"text": "Measure the bracket"}, 201)
+        listed = self.api(page, "POST", f"/api/v1/work/{task['id']}/checklist", {"text": "Pick the rubber"}, 201)
+        first = listed["checklist"][0]["id"]
         self.api(page, "PATCH", f"/api/v1/work/{task['id']}/checklist/{first}", {"done": True})
 
         page.goto(f"/projects/{project}/tasks?open=work:{task['id']}")
