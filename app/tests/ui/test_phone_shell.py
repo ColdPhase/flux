@@ -14,6 +14,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import expect, sync_playwright
+from task_view import choose_view, open_view
 
 from test_app_shell import ORIGIN, UPSTREAM, panel_task, shot as save_shot, start_forwarder
 from test_settings import UI_BROWSER
@@ -361,7 +362,7 @@ class PhoneShellJourney(unittest.TestCase):
         page = self.page()
         page.goto(f"/projects/{self.project['id']}/tasks")
         expect(page.get_by_role("navigation", name="Space views")).to_be_visible()
-        shape = page.get_by_role("radiogroup", name="Show tasks as")
+        shape = open_view(page)
         mine = page.get_by_role("main").get_by_role("button", name="Mine", exact=True)
         expect(shape).to_be_visible()
         expect(mine).to_be_visible()

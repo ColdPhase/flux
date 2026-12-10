@@ -25,7 +25,7 @@ the README refer to it. Decision C-89 in `docs/product/decisions.md`; issues
   Labels) shows the mark and the word and opens a menu of the four, each with its mark and its key **1 to 4** (a key cap on `--sub` at the right; Urgent 1, High 2, Normal 3, Low 4), the
   chosen one with a check, and Normal says "· no mark on the card". The marks, 14 px, on a card, a List row and in the panel: **Urgent** a filled `--inv` rounded square (4 px) with a bold "!" in
   `--oninv`; **High** three `--t1` bars of rising height; **Low** the same three bars with only the first in `--t3` and the other two in `--line2`; **Normal** nothing (the panel shows "Normal"
-  with a dash). Each mark has the name "Priority: Urgent" for a screen reader. **Priority is a mark and a filter; it never sorts a column** (the order in a column is the person's own, #1695).
+  with a dash). Each mark has the name "Priority: Urgent" for a screen reader. **Priority is a mark and a filter; it never sorts a column** (the order in a column is the space's, shared by everyone, #1695: [tasks-order-toolbar.md](tasks-order-toolbar.md)).
   Create's Task has a **Priority** chip beside Owners, Due and Link: "Priority" while Normal, the mark and its word once chosen, opening the same menu (a sheet on the phone, a row in its properties card).
 - **Labels** (C-89, [#1694](https://github.com/ColdPhase/flux/issues/1694)): labels belong to a space: a name of 1 to 40 characters, unique in the space whatever its case, and a colour. A task has 0 to 10. They are
   pills (see [Label colours](#label-colours)) under the title on a card, in a List row's line and in the panel's **Labels** row, which ends with a 24 px **+**. The **+** (and Create's **Labels** chip) opens the

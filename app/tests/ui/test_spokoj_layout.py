@@ -19,6 +19,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import Page, expect, sync_playwright
+from task_view import choose_view, open_view
 
 from urllib.parse import urlsplit
 
@@ -401,21 +402,20 @@ class SpokojLayout(unittest.TestCase):
                 page = self.page(size)
                 page.goto(f"/projects/{self.project_id}/tasks?view=board")
                 toolbar = page.locator(".tb-bar")
-                names = {"Board": toolbar.get_by_role("radio", name="Board"), "List": toolbar.get_by_role("radio", name="List"),
-                         "Mine": toolbar.get_by_role("button", name="Mine", exact=True), "Search": toolbar.get_by_label("Search tasks"),
+                names = {"Mine": toolbar.get_by_role("button", name="Mine", exact=True), "Search": toolbar.get_by_label("Search tasks"),
                          # The primary action: the right end of this row on every device (#1366).
                          "New": toolbar.get_by_role("button", name="New Task", exact=True)}
                 controls = lambda: {name: self.box(locator) for name, locator in names.items()}  # noqa: E731
                 board = controls()
-                # [Board | List] [Mine] [Search tasks] … [+ Task], in reading and focus order.
-                self.assertLess(board["Board"]["x"], board["List"]["x"])
-                self.assertLess(board["List"]["x"], board["Mine"]["x"])
-                self.assertLess(board["Mine"]["x"], board["Search"]["x"])
-                self.assertGreater(board["New"]["x"], board["Search"]["x"] + board["Search"]["width"] + 40, "+ Task at the far end")
-                order = toolbar.locator("[role=radio][aria-checked=true], button.tb-mine, input").evaluate_all("els => els.map(el => el.textContent.trim() || el.getAttribute('placeholder'))")
-                self.assertEqual(order, ["Board", "Mine", "Search tasks"])
-                names["List"].click()
-                expect(names["List"]).to_have_attribute("aria-checked", "true")
+                # [Search tasks] [Mine] … [Filter] [View] [+ Task] (C-93): the same row in both views.
+                filter_button, view_button = toolbar.get_by_role("button", name=re.compile(r"^Filter")), toolbar.get_by_role("button", name=re.compile(r"^View, "))
+                self.assertLess(board["Search"]["x"], board["Mine"]["x"])
+                self.assertLess(board["Mine"]["x"], self.box(filter_button)["x"])
+                self.assertLess(self.box(filter_button)["x"], self.box(view_button)["x"])
+                self.assertGreater(board["New"]["x"], self.box(view_button)["x"] + self.box(view_button)["width"], "+ Task at the far end")
+                choose_view(page, "List")
+                expect(open_view(page).get_by_role("radio", name="List", exact=True)).to_have_attribute("aria-checked", "true")
+                page.keyboard.press("Escape")
                 self.assert_same_place(board, controls(), f"{size['width']} board to list")
                 # The List's search works in place (#1424: it filters the page on screen), never greyed, so nothing beside it moves.
                 expect(names["Search"]).to_be_enabled()
@@ -434,8 +434,9 @@ class SpokojLayout(unittest.TestCase):
                 expect(pages.get_by_role("button", name="Refresh", exact=True)).to_have_count(0)
                 if size is COMPUTER:
                     shot(page, "506-tasks-list-1440")
-                names["Board"].click()
-                expect(names["Board"]).to_have_attribute("aria-checked", "true")
+                choose_view(page, "Board")
+                expect(open_view(page).get_by_role("radio", name="Board", exact=True)).to_have_attribute("aria-checked", "true")
+                page.keyboard.press("Escape")
                 self.assert_same_place(board, controls(), f"{size['width']} back to the board")
                 if size is COMPUTER:
                     shot(page, "506-tasks-board-1440")
@@ -480,8 +481,7 @@ class SpokojLayout(unittest.TestCase):
                                 self.assert_same_place(places, self.header_places(page), f"{width}: the header with a task open")
                                 page.keyboard.press("Escape")
                                 expect(page.locator(".ui-panel--docked")).to_have_count(0)
-                            row.get_by_role("radio", name="List").click()
-                            expect(row.get_by_role("radio", name="List")).to_have_attribute("aria-checked", "true")
+                            choose_view(page, "List")
                             page.wait_for_function(SETTLED)
 
     def test_15_the_list_and_its_control_row_share_a_column_on_a_wide_window(self) -> None:
@@ -490,12 +490,12 @@ class SpokojLayout(unittest.TestCase):
         page = self.page({"width": 3440, "height": 1440})
         page.goto(f"/projects/{self.project_id}/tasks?view=board")
         page.wait_for_function(SETTLED)
-        switch = page.locator(".tb-bar").get_by_role("radio", name="Board")
+        switch = page.locator(".tb-bar").get_by_role("button", name=re.compile(r"^View, "))
         in_board = self.box(switch)
-        page.locator(".tb-bar").get_by_role("radio", name="List").click()
+        choose_view(page, "List")
         expect(page.locator(".ws-tasks .ws-list").first).to_be_visible()
         page.wait_for_function(SETTLED)
-        self.assert_same_place({"switch": in_board}, {"switch": self.box(switch)}, "the Board | List switch between the views at 3440")
+        self.assert_same_place({"switch": in_board}, {"switch": self.box(switch)}, "the View button between the views at 3440")
         row, first = self.box(page.locator(".tb-bar")), self.box(page.locator(".ws-tasks .ws-list").first)
         new = self.box(page.locator(".tb-bar").get_by_role("button", name="New Task", exact=True))
         self.assertAlmostEqual(row["x"] + 24, first["x"], delta=24, msg="the row starts where the list starts")

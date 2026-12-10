@@ -856,6 +856,10 @@
             "minimum": 1,
             "type": "integer"
           },
+          "orderKey": {
+            "pattern": "^[0-9A-Za-z]{1,64}$",
+            "type": "string"
+          },
           "outcome": {
             "type": "string"
           },
@@ -972,6 +976,7 @@
           "labelIds",
           "lifecycle",
           "number",
+          "orderKey",
           "outcome",
           "owners",
           "priority",

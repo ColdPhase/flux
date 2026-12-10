@@ -1,0 +1,57 @@
+/* The Tasks toolbar's quick chips, Filter and View (C-93, #1696). Tokens only; docs/design/final/tasks-order-toolbar.md. */
+
+/* Computer: [Search] [chips…] … [Filter] [View] [+ Task]; Filter, View and + Task sit at the right end. */
+/* The first line keeps its places whatever the choices add: the chips are a fixed share of it (their own width for the three quick ones) and the
+   choices wrap under them, so Mine never moves when it is pressed (Spokój rule 7). */
+.tb-bar--filters { align-items: flex-start; }
+.tb-bar--filters .tb-chips { display: flex; flex: 1 1 270px; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.tb-bar--filters .tb-filter { margin-left: auto; }
+.tb-bar--filters .tb-add.ui-btn { margin-left: 0; }
+.tb-btn.ui-btn { gap: 6px; padding: 0 10px; font-size: var(--fs-sm); }
+.tb-btn__t { white-space: nowrap; }
+/* The View button is as wide as "Board ▾" whichever view it names, so the controls beside it stay where they are when the view changes. */
+.tb-btn__t--view { display: inline-grid; text-align: left; }
+.tb-btn__t--view > * { grid-area: 1 / 1; }
+.tb-btn__sizer { visibility: hidden; }
+/* A pressed chip is ink (--inv), a mark, not a colour of its own. */
+.tb-chip.ui-btn[aria-pressed="true"] { background: var(--inv); border-color: var(--inv); color: var(--oninv); }
+.tb-badge { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--inv); color: var(--oninv); font-size: var(--fs-xs); line-height: 1; }
+.tb-active { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 2px 0 10px; border-radius: 999px; background: var(--hov); color: var(--t1); font-size: var(--fs-sm); white-space: nowrap; }
+.tb-active__x.ui-btn { min-width: 24px; min-height: 24px; padding: 0; }
+.tb-count { color: var(--t3); font-size: var(--fs-sm); white-space: nowrap; }
+
+/* The layers: a 300 px popover on the computer, the app's bottom sheet on the phone. */
+.tbl { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; box-sizing: border-box; width: 300px; max-width: calc(100vw - 16px); padding: 10px;
+  overflow-y: auto; overscroll-behavior: contain; border-radius: var(--r-card); background: var(--el); box-shadow: var(--sh-pop); }
+.tbl--sheet { position: static; z-index: auto; width: auto; max-width: none; padding: 4px 4px 16px; overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.tbl__h { margin: 10px 0 4px; padding: 0 6px; color: var(--t3); font-size: var(--fs-sm); font-weight: 600; }
+.tbl__h:first-child { margin-top: 0; }
+.tbl__row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 6px; border-radius: var(--r-sm); color: var(--t1); font-size: var(--fs-md); cursor: pointer; }
+.tbl__row:hover { background: var(--hov); }
+.tbl__row input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--inv); }
+.tbl__row:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+.tbl__n { margin-left: auto; color: var(--t3); font-size: var(--fs-sm); }
+.tbl__foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 6px 0; border-top: 1px solid var(--line2); }
+.tbl__foot .tbl__n { margin-left: auto; }
+.tbf section { display: flex; flex-direction: column; }
+.tbv .seg { margin: 0 6px 4px; }
+.tbv__groups { display: flex; flex-direction: column; }
+.tbv__by.ui-btn { justify-content: flex-start; gap: 8px; width: 100%; }
+.tbv__mark { display: inline-grid; place-items: center; width: 16px; }
+
+/* Phone: Row 1 is the search pill with a 44 px Filter and a 44 px View; Row 2 the chips in one row that scrolls sideways; then the status row. */
+@media (max-width: 640px) {
+  .tb-bar--filters { flex-wrap: wrap; gap: 8px; }
+  .tb-bar--filters .tb-search { order: 1; flex: 1 1 0; margin-left: 0; }
+  .tb-bar--filters .tb-filter { order: 2; margin-left: 0; }
+  .tb-bar--filters .tb-view { order: 3; }
+  .tb-bar--filters .tb-chips { order: 4; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .tb-bar--filters .tb-chips::-webkit-scrollbar { display: none; }
+  .tb-bar--filters .tb-chips > * { flex: none; }
+  .tb-btn.ui-btn { position: relative; width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .tb-btn__t { display: none; }
+  .tb-badge { position: absolute; top: 2px; right: 2px; }
+  .tb-chip.ui-btn, .tb-clear.ui-btn { min-height: 44px; }
+  .tbl__row { min-height: 44px; }
+  .tbl__row input { width: 20px; height: 20px; }
+}

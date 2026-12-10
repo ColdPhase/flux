@@ -224,13 +224,13 @@ describe('a task has a priority and labels', () => {
       const [a, b, c] = [await create({ title: 'Labelled urgent', labelIds: [mark.id], priority: 'urgent' }), await create({ title: 'Labelled normal', labelIds: [mark.id] }),
         await create({ title: 'Not labelled', priority: 'urgent' })];
       const ids = async (query: string) => (await view(query)).items.map((item) => item.id);
-      assert.deepEqual((await ids(`labelId=${mark.id}`)).sort(), [a.id, b.id].sort());
-      assert.deepEqual(await ids(`labelId=${mark.id}&priority=urgent`), [a.id]);
+      assert.deepEqual((await ids(`labelIds=${mark.id}`)).sort(), [a.id, b.id].sort());
+      assert.deepEqual(await ids(`labelIds=${mark.id}&priority=urgent`), [a.id]);
       assert.equal((await ids('priority=urgent')).includes(c.id), true);
-      assert.equal((await ids(`labelId=${randomUUID()}`)).length, 0);
+      assert.equal((await ids(`labelIds=${randomUUID()}`)).length, 0);
       const strange = await label(`Strange ${tag}`, 'teal', ada, elsewhere);
-      assert.equal((await ids(`labelId=${strange.id}`)).length, 0, 'a label of another space finds nothing here');
-      assert.equal((await ada.browser.request('GET', `${projectWorkViewPath(place.id)}?purpose=tasks&labelId=nope`)).status, 400);
+      assert.equal((await ids(`labelIds=${strange.id}`)).length, 0, 'a label of another space finds nothing here');
+      assert.equal((await ada.browser.request('GET', `${projectWorkViewPath(place.id)}?purpose=tasks&labelIds=nope`)).status, 400);
       assert.equal((await labels()).find((item) => item.id === mark.id)?.tasks, 2, 'the list says how many tasks have it');
     });
 

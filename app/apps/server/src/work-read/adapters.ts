@@ -16,7 +16,7 @@ export function nativeWorkReadAccess(db: DbExecutor): WorkReadAccess {
     return { workspaceId: checked.project.workspaceId, access };
   } };
 }
-const boundary = (key: { rank: number; createdAt: string; id: string }) => ({ rank: key.rank, createdAt: key.createdAt, id: key.id });
+const boundary = (key: { rank: number; createdAt: string; id: string; key?: string }) => ({ rank: key.rank, createdAt: key.createdAt, id: key.id, ...(key.key !== undefined ? { key: key.key } : {}) });
 
 /** The principals a native row names, in the fields the overview and task details present. */
 function namedPrincipals(item: NativeWorkRow | NativeWorkDetailObject): (NamedPrincipal | null)[] {

@@ -23,6 +23,7 @@ import unittest
 import uuid
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+from task_view import choose_view, open_view
 
 from test_app_shell import ORIGIN, PHONE, UI_BROWSER, UPSTREAM, shot, start_forwarder
 from inbox_items import open_item
@@ -177,7 +178,7 @@ class ToastSafeArea(unittest.TestCase):
 
     def list_view(self, page: Page) -> None:
         """The phone opens Tasks as the Board or the List, as last chosen (#868); a row's state glyph is the List's."""
-        page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name="List").click()
+        choose_view(page, "List")
         expect(page.locator(".ws-task").first).to_be_visible()
 
     # ---------------------------------------------------------------- the journeys
@@ -241,11 +242,12 @@ class ToastSafeArea(unittest.TestCase):
             expect(toast.get_by_role("button", name="Undo", exact=True)).to_be_visible()
             if index == 0:
                 self.assert_clear(page, 0, {"create"}, "the first toast")
-        page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name="Board").click()
+        choose_view(page, "Board")
         expect(page.locator(".tb-col").first).to_be_visible()
         expect(page.locator(".ui-toast")).to_have_count(1)
         shot(page, f"toast-one-at-a-time-phone-{UI_BROWSER}")
-        page.get_by_role("radiogroup", name="Show tasks as").get_by_role("radio", name="List").click()
+        choose_view(page, "List")
+        page.wait_for_timeout(700)  # a tap just as the toasts moved under a closing sheet was aimed at what was there (CW-5)
         page.locator(".ui-toast").get_by_role("button", name="Undo", exact=True).tap()
         last = page.locator(".ws-task").filter(has_text=titles[2])
         expect(last.get_by_role("button", name=re.compile(r"^To do\."))).to_be_visible()

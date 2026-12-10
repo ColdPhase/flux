@@ -9,6 +9,8 @@ import {
   projectLabelsPath,
   taskChecklistItemPath,
   taskChecklistPath,
+  taskPlacePath,
+  type PlaceTaskCommand,
   taskCreationUndoPath,
   taskWaitingDonePath,
   type UndoTaskCreationCommand,
@@ -94,6 +96,8 @@ const updateWork = { type: 'object', additionalProperties: false, minProperties:
 } } as const;
 const addItem = { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string' }, id: { type: 'string', format: 'uuid' }, at: { type: 'integer', minimum: 0, maximum: CHECKLIST_LIMITS.items } } } as const;
 const changeItem = { type: 'object', additionalProperties: false, minProperties: 1, properties: { text: { type: 'string' }, done: { type: 'boolean' } } } as const;
+const placeTask = { type: 'object', additionalProperties: false, minProperties: 1, maxProperties: 1,
+  properties: { before: { type: 'string', format: 'uuid' }, after: { type: 'string', format: 'uuid' }, edge: { type: 'string', enum: ['top', 'bottom'] } } } as const;
 const createLabel = { type: 'object', required: ['name', 'colour'], additionalProperties: false,
   properties: { name: { type: 'string' }, colour: { type: 'string', enum: [...LABEL_COLOURS] } } } as const;
 const updateLabel = { type: 'object', additionalProperties: false, minProperties: 1,
@@ -203,6 +207,12 @@ export async function workRoutes(app: FastifyInstance, { db, sessions, storage }
     async (request, reply) => {
       const item = await work.addChecklistItem(await principal(request), request.params.workId, request.body);
       return reply.code(201).header('etag', versionEtag(item)).send(item);
+    });
+  // The place of a task in its column (C-93, #1695), shared by the space: it carries no version, so two drags at once both land.
+  app.post<{ Params: { workId: string }; Body: PlaceTaskCommand }>(taskPlacePath(':workId'), { schema: { body: placeTask } },
+    async (request, reply) => {
+      const item = await work.placeTask(await principal(request), request.params.workId, request.body);
+      return reply.header('etag', versionEtag(item)).send(item);
     });
   app.patch<{ Params: { workId: string; itemId: string }; Body: ChangeChecklistItemCommand }>(taskChecklistItemPath(':workId', ':itemId'), { schema: { body: changeItem } },
     async (request, reply) => {

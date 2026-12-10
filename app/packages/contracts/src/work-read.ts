@@ -14,6 +14,11 @@ export const projectWorkDetailPath = (projectId: string, kind: WorkObjectType, i
 export const WORK_GROUPS = ['needs', 'in_progress', 'blocked', 'open', 'finished', 'rules'] as const;
 export type WorkGroup = typeof WORK_GROUPS[number];
 export type WorkCounts = Record<WorkGroup, number>;
+/** What a task's due day is read against by the Due filter (#1696). */
+export const TASK_DUE_FILTERS = ['overdue', 'today', 'week', 'none'] as const;
+export type TaskDueFilter = (typeof TASK_DUE_FILTERS)[number];
+/** A person or agent in the People filter, or "no owner". */
+export const NO_OWNER_FILTER = 'none';
 export const WORK_READ_LIMITS = { defaultPage: 50, page: 100, sourceIds: 100, relationObjects: 100, edges: 100, query: 200, cursor: 512 } as const;
 
 export interface WorkReadQuery {
@@ -27,8 +32,13 @@ export interface WorkReadQuery {
 export type ProjectWorkViewQuery = WorkReadQuery & (
   /** `kinds: 'work'` lists only tasks: the Tasks tab shows tasks, decisions wait in the Inbox (#342). */
   | { purpose?: 'tasks'; group?: 'all' | WorkGroup; mine?: boolean; kinds?: 'work';
-      /** Only tasks of this priority (#1693) or carrying this label of the space (#1694); both together: tasks that are both. */
-      priority?: TaskPriority; labelId?: string }
+      /**
+       * The tasks a filter keeps (C-89, C-93; #1693, #1694, #1696): each is a comma-separated list, a task matches ONE of its entries, and every filter given
+       * must match (the sections of the Filter sheet). `priority`: urgent,high,normal,low. `labelIds`: labels of the space. `people`: `human:<id>`, `agent:<id>`
+       * or `none` (no owner); a task with several owners matches any of them. `due`: overdue,today,week,none, read against `today`
+       * (`YYYY-MM-DD`, the reader's own day) which `due` needs; "week" is today to the coming Sunday.
+       */
+      priority?: string; labelIds?: string; people?: string; due?: string; today?: string }
   | { purpose: 'choices'; choice: 'accepted_decisions'; q?: string }
   | { purpose: 'choices'; choice: 'open_work'; q?: string; selected?: string }
   | { purpose: 'choices'; choice: 'doc_refs'; kind: WorkObjectType; q?: string }
@@ -210,5 +220,5 @@ export interface WorkReadCursor {
   /** SHA-256 of normalized project/principal/endpoint/selector/window; not raw source lists. */
   scope: string;
   /** Rank includes native kind/status bands; timestamps preserve PostgreSQL precision. */
-  boundary: { rank: number; createdAt: string; id: string };
+  boundary: { rank: number; createdAt: string; id: string; /** A task read in its column's order (C-93): its place key, which then orders the page. */ key?: string };
 }

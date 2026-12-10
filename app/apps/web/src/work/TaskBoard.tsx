@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useRevalidator } from 'react-router';
-import type { Project, ProjectWorkView, WorkGroup, WorkItem, WorkRowProjection, WorkStatus } from '@flux/contracts';
+import type { PlaceTaskCommand, Project, ProjectWorkView, WorkGroup, WorkItem, WorkRowProjection, WorkStatus } from '@flux/contracts';
 import { ApiError, NetworkError } from '../api/client';
 import { AgentIdentity, Button, Icon, MEDIA, StatusGlyph, Tabs, initials, useMediaQuery } from '../ui';
 import { PersonName } from '../ui/PersonName';
 import { useRowMotion } from '../ui/rowMotion';
-import { updateWork } from './api';
+import { placeWork, updateWork } from './api';
+import { useReorder } from '../ui/reorder';
+import { filterQuery, isFiltered, type TaskFilter } from './taskFilter';
 import { DROPPED, STATUS_LABEL, blockedLine, dueShort, taskNumber } from './format';
 import { STATE_KEYS, useStateChanges } from './taskState';
 import { getProjectWorkView, workViewReadUrl } from './read-api';
@@ -19,9 +21,9 @@ import { NO_OWNER, OwnerFaces, ownedBy } from './owners';
 import { ChecklistCount, LabelPills, PriorityMark } from './taskMarks';
 import './board.css';
 
-// The Tasks board (#136, UI116-4, #868): four columns, the four states, and no
-// card order. A card moves by dragging with a mouse or pen or by keyboard (Space, arrows, Space); on touch its state changes
-// in its panel. Every move is the existing versioned status command.
+// The Tasks board (#136, UI116-4, #868): four columns, the four states. A card has a place in its column, shared by the space (C-93, #1695): a drag with a mouse
+// or pen puts it above or below another card of any column (a 2 px ink line shows where), Alt+Up and Alt+Down move the focused card, and on the phone a long press
+// and a drag move it within the shown status. A move to another column is the existing versioned status command, then its place.
 //
 // On the phone (up to 640 px) the board shows ONE status at a time under a row of the four statuses with their counts (#1560): a tap on a status or a
 // swipe sideways moves to it, and nothing scrolls sideways. The other widths keep the four columns.
@@ -85,14 +87,16 @@ const without = <T,>(record: Record<string, T>, key: string) => {
 interface Drag {
   id: string; number: number; title: string; from: ColumnId; pointerId: number;
   x0: number; y0: number; dx: number; dy: number; width: number;
-  started: boolean; cancelled: boolean; over: ColumnId | null;
+  started: boolean; cancelled: boolean; over: ColumnId | null; slot: Slot | null;
 }
+/** Where a dragged card will land: in this column, above the card `beforeId` (null: after the last one loaded). */
+interface Slot { column: ColumnId; beforeId: string | null }
 
 
 interface CardProps {
   agentOwner?: string;
   item: BoardTask; meId: string; writable: boolean; hintId: string;
-  saving: boolean; dragged: boolean; lifted: boolean;
+  saving: boolean; dragged: boolean; lifted: boolean; slot?: 'before' | 'after';
   onPointerDown: (event: ReactPointerEvent<HTMLLIElement>) => void;
   onClickCapture: (event: ReactMouseEvent) => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
@@ -108,7 +112,7 @@ interface CardProps {
  * A blocked card says what it waits for in one line. There is no ⋯: a card opens its task, whose panel holds the actions; a
  * mouse or pen drags it, and the keyboard moves it (Space, arrows, Space) or sets its state (1–4).
  */
-function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifted, onPointerDown, onClickCapture, onKeyDown, onKeyUp, onBlur, onOpen }: CardProps) {
+function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifted, slot, onPointerDown, onClickCapture, onKeyDown, onKeyUp, onBlur, onOpen }: CardProps) {
   const hue = useAgentHue();
   // The task the one panel shows: its card is the open one (#763 IN-3), a soft fill (board.css). Each card reads it for itself, so a panel
   // opened or closed draws only the card it marks, not the whole board in the press that moves the sheet (#1689).
@@ -118,7 +122,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
   const dropped = item.status === 'done' && item.dropped;
   const note = saving ? 'Saving…' : dropped ? DROPPED : null;
   const classes = ['tb-card', blocked && 'tb-card--blocked', dropped && 'tb-card--set-aside',
-    dragged && 'is-dragging', lifted && 'is-lifted', saving && 'is-saving'].filter(Boolean).join(' ');
+    dragged && 'is-dragging', lifted && 'is-lifted', saving && 'is-saving', slot === 'before' && 'is-slot-before', slot === 'after' && 'is-slot-after'].filter(Boolean).join(' ');
   return (
     <li className={classes} data-card-id={item.id} aria-busy={saving || undefined}
       onPointerDown={onPointerDown} onClickCapture={onClickCapture} onDragStart={(event) => event.preventDefault()}>
@@ -155,6 +159,8 @@ export interface TaskBoardProps {
   openRead: ReadState<ProjectWorkView>;
   meId: string;
   mine: boolean;
+  /** The Filter's choices (C-93, #1696): every column reads with them, on the server. */
+  filter: TaskFilter;
   /** Lowercased search text; empty shows everything loaded. */
   query: string;
   writable: boolean;
@@ -168,10 +174,12 @@ export interface TaskBoardProps {
 }
 
 /** The first bounded page (newest 50) of one native Tasks group, for this account and project. */
-function useGroupRead(accountId: string, projectId: string, group: WorkGroup, mine: boolean, revision: number, idle: boolean) {
-  const selector = workViewReadUrl(projectId, { purpose: 'tasks', group, mine });
+function useGroupRead(accountId: string, projectId: string, group: WorkGroup, mine: boolean, filter: TaskFilter, revision: number, idle: boolean) {
+  const fields = useMemo(() => filterQuery(filter), [filter]);
+  const query = useMemo(() => ({ purpose: 'tasks' as const, group, mine, ...fields }), [group, mine, fields]);
+  const selector = workViewReadUrl(projectId, query);
   const scope = useMemo(() => ({ accountId, projectId, selector }), [accountId, projectId, selector]);
-  const load = useCallback((signal: AbortSignal) => getProjectWorkView(projectId, { purpose: 'tasks', group, mine }, signal), [projectId, group, mine]);
+  const load = useCallback((signal: AbortSignal) => getProjectWorkView(projectId, query, signal), [projectId, query]);
   return useWorkRead(scope, load, revision, idle);
 }
 
@@ -189,7 +197,13 @@ const withStoredState = (row: BoardTask, saved: WorkItem): BoardTask => ({
   ...row, status: saved.status, version: saved.version, owners: saved.owners, blocker: saved.blocker, updatedAt: saved.updatedAt,
 });
 
-export function TaskBoard({ project, openRead, meId, mine, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
+/** The phone's shown status: a long press, then a drag, moves a card within it (the app's own reorder, as the spaces list has). */
+function ReorderColumn({ list, enabled, onMove }: { list: RefObject<HTMLOListElement | null>; enabled: boolean; onMove: (id: string, to: number) => void }) {
+  useReorder(list, { rows: '.tb-card', idOf: (row) => row.dataset.cardId ?? '', fixed: 0, onMove, enabled });
+  return null;
+}
+
+export function TaskBoard({ project, openRead, meId, mine, filter, query, writable, revision, openWork, refresh, showInList, clearFilters }: TaskBoardProps) {
   const owners = useAgentOwners(project);
   const hintId = useId();
   const boardRef = useRef<HTMLDivElement>(null);
@@ -204,6 +218,10 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
   const [spoken, setSpoken] = useState('');
   const [dragging, setDragging] = useState<{ id: string; number: number; title: string; width: number; x: number; y: number } | null>(null);
   const [over, setOver] = useState<ColumnId | null>(null);
+  // Where a dragged card will land (the ink line), and the places of cards just placed: shown until every column read has caught up with them.
+  const [slot, setSlot] = useState<Slot | null>(null);
+  const [placed, setPlaced] = useState<Record<string, { to: ColumnId; beforeId: string | null; generations: readonly number[] }>>({});
+  const lists = { open: useRef<HTMLOListElement>(null), in_progress: useRef<HTMLOListElement>(null), blocked: useRef<HTMLOListElement>(null), done: useRef<HTMLOListElement>(null) };
   const [lifted, setLifted] = useState<{ id: string; from: ColumnId; to: ColumnId } | null>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
@@ -214,9 +232,9 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
   // The Open column is the Tasks tab's own read; the other groups are read here, each a bounded
   // first page that re-reads with the tab's refreshes and the router's revalidation.
   const idle = useRevalidator().state === 'idle';
-  const progressRead = useGroupRead(meId, project.id, 'in_progress', mine, revision, idle);
-  const blockedRead = useGroupRead(meId, project.id, 'blocked', mine, revision, idle);
-  const finishedRead = useGroupRead(meId, project.id, 'finished', mine, revision, idle);
+  const progressRead = useGroupRead(meId, project.id, 'in_progress', mine, filter, revision, idle);
+  const blockedRead = useGroupRead(meId, project.id, 'blocked', mine, filter, revision, idle);
+  const finishedRead = useGroupRead(meId, project.id, 'finished', mine, filter, revision, idle);
   const reads = [openRead, progressRead, blockedRead, finishedRead];
   const openPage = loaded(openRead);
   const progressPage = loaded(progressRead);
@@ -234,7 +252,7 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
   // read of each column only replaces what the board showed.
   useRowMotion(boardRef, '.tb-card[data-card-id]', (el) => el.dataset.cardId, [meId, project.id, mine, query, Object.values(waitingFor).join()].join('|'));
 
-  const confirmationScope = JSON.stringify([meId, project.id, mine, query.trim().toLowerCase()]);
+  const confirmationScope = JSON.stringify([meId, project.id, mine, filter, query.trim().toLowerCase()]);
   const readGenerations = useRef<readonly number[]>([]);
   useLayoutEffect(() => { readGenerations.current = reads.map((read) => read.generation); });
   const rememberSaved = useCallback((saved: WorkItem, before: BoardTask | undefined) => {
@@ -295,6 +313,7 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
     if (button && active !== button) button.focus();
   });
 
+  const cardIds = useRef<Record<ColumnId, string[]>>({ open: [], in_progress: [], blocked: [], done: [] });
   useEffect(() => { latest.current = items; });
   // "Mine" is the tasks the person or one of their own agents is among the owners of (#865, #1669); the server reads it the same way, this only
   // keeps a saved edit in step.
@@ -303,14 +322,57 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
   const columnFor = (item: BoardTask) => pending[item.id] ?? columnOf(item.status);
   const cards: Record<ColumnId, BoardTask[]> = { open: [], in_progress: [], blocked: [], done: [] };
   for (const item of shown) cards[columnFor(item)].push(item);
+  // A card just placed stands in its new place until the columns are read again (C-93); a place the reads have passed is dropped.
+  const stillPlaced = Object.entries(placed).filter(([, one]) => !reads.every((read, index) => read.phase === 'ready' && read.generation > (one.generations[index] ?? -1)) && !unavailable);
+  if (stillPlaced.length !== Object.keys(placed).length) setPlaced(Object.fromEntries(stillPlaced));
+  for (const [id, one] of stillPlaced) {
+    const card = shown.find((item) => item.id === id);
+    if (!card) continue;
+    for (const column of COLUMNS) cards[column.id] = cards[column.id].filter((item) => item.id !== id);
+    const at = one.beforeId === null ? -1 : cards[one.to].findIndex((item) => item.id === one.beforeId);
+    cards[one.to].splice(at < 0 ? cards[one.to].length : at, 0, card);
+  }
   // Tasks of each column beyond its bounded first page; the List shows them.
   const hidden: Record<ColumnId, number> = { open: beyond(openPage), in_progress: beyond(progressPage), blocked: beyond(blockedPage), done: beyond(finishedPage) };
+  useEffect(() => { cardIds.current = { open: cards.open.map((item) => item.id), in_progress: cards.in_progress.map((item) => item.id), blocked: cards.blocked.map((item) => item.id), done: cards.done.map((item) => item.id) }; });
   const highlight = dragging ? over : lifted && lifted.to !== lifted.from ? lifted.to : null;
-  const filtered = !!query || mine;
+  const filtered = !!query || mine || isFiltered(filter);
 
   const say = (text: string) => setSpoken(text);
 
-  async function move(item: BoardTask, to: ColumnId, keepFocus: boolean) {
+  /** The card's place among the cards of `column` (without the card itself): above `beforeId`, or after the last one loaded. */
+  const placementAmong = (column: ColumnId, id: string, beforeId: string | null): PlaceTaskCommand | null => {
+    const others = cards[column].filter((item) => item.id !== id);
+    if (!others.length) return null;
+    return beforeId ? { before: beforeId } : { after: others[others.length - 1]!.id };
+  };
+  /** A read that began before the place (and before it was stored) may still land with the old order, so the card stays where it was put until the second read after each. */
+  const placeStored = (id: string) => setPlaced((now) => now[id] ? { ...now, [id]: { ...now[id], generations: readGenerations.current.map((generation) => generation + 1) } } : now);
+  const rememberPlace = (id: string, to: ColumnId, beforeId: string | null) => setPlaced((now) => ({ ...now, [id]: { to, beforeId, generations: readGenerations.current.map((generation) => generation + 1) } }));
+
+  /** A card put somewhere in its own column: its place is written at once, with no version (the order is the space's, C-93). */
+  async function reorder(item: BoardTask, column: ColumnId, beforeId: string | null, keepFocus: boolean) {
+    const placement = placementAmong(column, item.id, beforeId);
+    if (!placement || item.id in pending) return;
+    if (keepFocus) focusCard.current = { id: item.id, until: focusDeadline() };
+    rememberPlace(item.id, column, beforeId);
+    setPending((now) => ({ ...now, [item.id]: column }));
+    setRefusal(null);
+    try {
+      await placeWork(item.id, placement);
+      placeStored(item.id);
+      say(`“${item.title}” moved in ${LABEL[column]}.`);
+    } catch (cause) {
+      setPlaced((now) => without(now, item.id));
+      setRefusal(cause instanceof ApiError && cause.code === 'TASK_ORDER_TARGET_MOVED' ? `The card “${item.title}” was dropped on moved to another column a moment ago, so “${item.title}” was not moved. The board shows its current order.`
+        : cause instanceof NetworkError ? `Flux could not be reached, so “${item.title}” was not moved. Try again when you are online.` : `“${item.title}” could not be moved. Its current place is shown; try again.`);
+    } finally {
+      setPending((now) => without(now, item.id));
+      refresh();
+    }
+  }
+
+  async function move(item: BoardTask, to: ColumnId, keepFocus: boolean, beforeId: string | null = null, atPlace = false) {
     const from = columnOf(item.status);
     if (from === to || item.id in pending) return;
     const status = COLUMNS.find((column) => column.id === to)!.status;
@@ -321,11 +383,19 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
     // Focus follows the card to its new column; a narrow board scrolls to it with the focus.
     if (keepFocus) focusCard.current = { id: item.id, until: focusDeadline() };
     setPending((now) => ({ ...now, [item.id]: to }));
+    if (atPlace) rememberPlace(item.id, to, beforeId);
     setRefusal(null);
     try {
       const saved = await updateWork(item, { status }, commandId);
       attempts.current.delete(key);
       rememberSaved(saved, item);
+      // The status change puts the card on top of its new column; a drop elsewhere in it is the card's place, written next (C-93). A drop above the first card
+      // is the top already.
+      if (atPlace) {
+        const target = placementAmong(to, item.id, beforeId);
+        if (target && !(beforeId !== null && beforeId === cards[to].find((card) => card.id !== item.id)?.id))
+          await placeWork(item.id, target).then(() => placeStored(item.id), () => setPlaced((now) => without(now, item.id)));
+      }
       // A drag or "Move to…" is confirmed like a key or a tap: the bottom toast with Undo (Z), so the board never shifts (#763 C3).
       offerUndo(item, saved, status);
     } catch (cause) {
@@ -365,24 +435,43 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
     return lanes.reduce((nearest, lane) => (distance(lane) < distance(nearest) ? lane : nearest)).id;
   };
 
+  /** The slot a pointer at height `y` over `column` means: above the first card (not the dragged one) whose middle is below it, else after the last. */
+  const slotAt = (column: ColumnId, y: number, draggedId: string): Slot => {
+    const els = [...(boardRef.current?.querySelectorAll<HTMLElement>(`:scope > .tb-col[data-column="${column}"] .tb-card[data-card-id]`) ?? [])].filter((el) => el.dataset.cardId !== draggedId);
+    for (const el of els) {
+      const box = el.getBoundingClientRect();
+      if (y < box.top + box.height / 2) return { column, beforeId: el.dataset.cardId! };
+    }
+    return { column, beforeId: null };
+  };
+  /** Whether putting the card at `landing` of its own column changes its place. */
+  const changesPlace = (id: string, landing: Slot) => {
+    const ids = cardIds.current[landing.column];
+    const others = ids.filter((one) => one !== id);
+    return (landing.beforeId ? others.indexOf(landing.beforeId) : others.length) !== ids.indexOf(id);
+  };
+
   const startDrag = (event: ReactPointerEvent<HTMLLIElement>, item: BoardTask, from: ColumnId) => {
     // Touch scrolls the board; on touch a task's state changes in its panel (Status).
-    if (!writable || event.button !== 0 || event.pointerType === 'touch' || item.id in pending || drag.current) return;
+    // The phone's shown status reorders with the app's own reorder (a long press, then a drag; a mouse too): see useReorder below.
+    if (!writable || phone || event.button !== 0 || event.pointerType === 'touch' || item.id in pending || drag.current) return;
     if ((event.target as Element).closest('a')) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const state: Drag = { id: item.id, number: item.number, title: item.title, from, pointerId: event.pointerId, x0: event.clientX, y0: event.clientY,
-      dx: event.clientX - rect.left, dy: event.clientY - rect.top, width: rect.width, started: false, cancelled: false, over: null };
+      dx: event.clientX - rect.left, dy: event.clientY - rect.top, width: rect.width, started: false, cancelled: false, over: null, slot: null };
     drag.current = state;
     const scroller = boardRef.current?.closest<HTMLElement>('.pane-scroll') ?? null;
     const clear = () => {
       document.documentElement.classList.remove('tb-is-dragging');
       setDragging(null);
       setOver(null);
+      setSlot(null);
     };
     const cancel = () => {
       if (!state.started || state.cancelled) return;
       state.cancelled = true;
       state.over = null;
+      state.slot = null;
       clear();
       say(`Cancelled. “${state.title}” stays in ${LABEL[state.from]}.`);
     };
@@ -401,6 +490,9 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
       const target = columnAt(pointer.clientX, pointer.clientY);
       const next = target && target !== state.from ? target : null;
       if (next !== state.over) { state.over = next; setOver(next); }
+      // Where it will land: above the card whose middle the pointer has not passed, or after the last one (the 2 px ink line).
+      const slotNow = target ? slotAt(target, pointer.clientY, state.id) : null;
+      if (slotNow?.column !== state.slot?.column || slotNow?.beforeId !== state.slot?.beforeId) { state.slot = slotNow; setSlot(slotNow); }
       // Near the top or bottom edge, the board scrolls so a long column stays reachable.
       if (scroller) {
         const box = scroller.getBoundingClientRect();
@@ -431,11 +523,12 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
       suppressClick.current = true;
       window.setTimeout(() => { suppressClick.current = false; }, 0);
       if (state.cancelled) return;
-      const target = state.over;
+      const landing = state.slot;
       clear();
       const now = latest.current.find((candidate) => candidate.id === state.id);
-      // Dropped outside a column, or back on its own: nothing changes.
-      if (target && now) void move(now, target, false);
+      // Dropped outside a column, or where it already is: nothing changes.
+      if (landing && now && landing.column !== state.from) void move(now, landing.column, false, landing.beforeId, true);
+      else if (landing && now && changesPlace(state.id, landing)) void reorder(now, landing.column, landing.beforeId, false);
       else say(`“${state.title}” stays in ${LABEL[state.from]}.`);
     };
     window.addEventListener('pointermove', onMove);
@@ -455,6 +548,17 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
   const onCardKey = (event: ReactKeyboardEvent<HTMLButtonElement>, item: BoardTask, from: ColumnId) => {
     if (!writable) return;
     if (!lifted || lifted.id !== item.id) {
+      // Alt+Up and Alt+Down put the card one place up or down in its column (C-93, #1695): the keyboard's way to the order.
+      if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        if (item.id in pending) return;
+        const column = cards[from];
+        const at = column.findIndex((one) => one.id === item.id);
+        const up = event.key === 'ArrowUp';
+        if (up ? at <= 0 : at >= column.length - 1) { say(`“${item.title}” is already ${up ? 'first' : 'last'} in ${LABEL[from]}.`); return; }
+        void reorder(item, from, up ? column[at - 1]!.id : column[at + 2]?.id ?? null, true).then(() => say(`“${item.title}” is now ${up ? at : at + 2} of ${column.length} in ${LABEL[from]}.`));
+        return;
+      }
       // 1-4 set the state at once (F-026 S9); the toast offers Undo.
       const status = STATE_KEYS[event.key];
       if (status && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && !(item.id in pending)) {
@@ -512,6 +616,12 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
     boardRef.current?.closest<HTMLElement>('.pane-scroll')?.scrollTo({ top: 0 });
   };
   const columnIds = `${hintId}-col`;
+  /** The ink line of the slot a dragged card would land in: above `beforeId`, or under the last card of the column. */
+  const slotFor = (column: ColumnId, id: string, list: BoardTask[]): 'before' | 'after' | undefined => {
+    if (!slot || slot.column !== column) return undefined;
+    if (slot.beforeId === id) return 'before';
+    return slot.beforeId === null && [...list].reverse().find((card) => card.id !== dragging?.id)?.id === id ? 'after' : undefined;
+  };
   // A sideways swipe anywhere in the tab's scroll area (a short column leaves most of it empty) moves to the next or the previous status; the status row's tap is
   // its visible alternative. A mostly vertical move is the page scrolling, and `touch-action: pan-y pinch-zoom` keeps the browser from taking a sideways one
   // while a pinch still zooms the page (a two-finger pinch is the browser's, which cancels the swipe).
@@ -550,7 +660,7 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
 
   return (
     <div className="tb-wrap">
-      <p id={hintId} className="ui-vh">Space picks the task up to move it between columns. The keys 1 to 4 set its state: To do, Doing, Blocked, Done. Z undoes the last change.</p>
+      <p id={hintId} className="ui-vh">Space picks the task up to move it between columns. Alt with Up or Down moves it up or down its column. The keys 1 to 4 set its state: To do, Doing, Blocked, Done. Z undoes the last change.</p>
       <p className="ui-vh" aria-live="polite">{spoken}</p>
       {/* While a card is picked up by keyboard, say where it goes and how, on screen too (the live
           region above already speaks it, so this copy is hidden from assistive technology). */}
@@ -589,6 +699,10 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
             ...(failedRead[column.id] ? {} : { count: totals[column.id], countLabel: `, ${totals[column.id]} ${totals[column.id] === 1 ? 'task' : 'tasks'}` }),
           }))} />
       ) : null}
+      {COLUMNS.map((column) => (
+        <ReorderColumn key={column.id} list={lists[column.id]} enabled={phone && writable && column.id === shownColumn && cards[column.id].length > 1}
+          onMove={(id, to) => { const item = latest.current.find((card) => card.id === id); if (item) void reorder(item, column.id, cardIds.current[column.id].filter((one) => one !== id)[to] ?? null, false); }} />
+      ))}
       <div className={`tb-board${writable ? ' tb-board--movable' : ''}${phone ? ' tb-board--one' : ''}`} ref={boardRef}>
         {COLUMNS.map((column) => {
           const list = cards[column.id];
@@ -603,10 +717,10 @@ export function TaskBoard({ project, openRead, meId, mine, query, writable, revi
               </div>
               <div className={`tb-col__cards${highlight === column.id ? ' is-over' : ''}`}>
                 {list.length ? (
-                  <ol className="tb-col__list">
+                  <ol className="tb-col__list" ref={lists[column.id]}>
                     {list.map((item) => (
                       <Card key={item.id} item={item} agentOwner={item.owners.length === 1 && item.owners[0]!.kind === 'agent' ? agentAuthorOwner(item.owners[0]!, owners) : undefined} meId={meId} writable={writable} hintId={hintId}
-                        saving={item.id in pending} dragged={dragging?.id === item.id} lifted={lifted?.id === item.id}
+                        saving={item.id in pending} dragged={dragging?.id === item.id} lifted={lifted?.id === item.id} slot={slotFor(column.id, item.id, list)}
                         onPointerDown={(event) => startDrag(event, item, column.id)}
                         onClickCapture={(event) => { if (suppressClick.current) { event.preventDefault(); event.stopPropagation(); } }}
                         onKeyDown={(event) => onCardKey(event, item, column.id)} onKeyUp={onCardKeyUp}

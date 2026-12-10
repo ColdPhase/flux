@@ -1,7 +1,7 @@
 import {
   labelPath, projectLabelsPath, taskChecklistItemPath, taskChecklistPath,
   decisionAcceptPath, decisionUnacceptPath, decisionWithdrawPath, workspaceAgentsPath, taskActivityPath, projectDecisionsPath, projectWorkPath, workItemPath, workspaceAssignedWorkPath, workspaceGivenWorkPath, taskCreationUndoPath,
-  type AddChecklistItemCommand, type ChangeChecklistItemCommand, type CreateLabelCommand, type SpaceLabel, type SpaceLabels, type UpdateLabelCommand,
+  type AddChecklistItemCommand, type PlaceTaskCommand, taskPlacePath, type ChangeChecklistItemCommand, type CreateLabelCommand, type SpaceLabel, type SpaceLabels, type UpdateLabelCommand,
   type CreateWorkCommand, type Decision, type Page,
   type ProposeDecisionCommand, type TaskActivityPage, type TaskActivityQuery, type UndoTaskCreationResult, type UpdateWorkCommand, type WorkItem, type Agent,
 } from '@flux/contracts';
@@ -66,6 +66,9 @@ export const changeChecklistItem = (workId: string, itemId: string, command: Cha
   request<WorkItem>(taskChecklistItemPath(workId, itemId), { method: 'PATCH', body: command });
 export const removeChecklistItem = (workId: string, itemId: string) =>
   request<WorkItem>(taskChecklistItemPath(workId, itemId), { method: 'DELETE' });
+
+/** A task's place in its column (C-93, #1695): above or below another task of the column, or at its top or bottom. It carries no version, so two drags at once both land. */
+export const placeWork = (workId: string, placement: PlaceTaskCommand) => request<WorkItem>(taskPlacePath(workId), { method: 'POST', body: placement });
 
 /** The labels of a space (#1694, C-89), each with how many tasks carry it; anyone in the space makes one, its admins rename and delete. */
 export const listSpaceLabels = (projectId: string, signal?: AbortSignal) => request<SpaceLabels>(projectLabelsPath(projectId), { signal });

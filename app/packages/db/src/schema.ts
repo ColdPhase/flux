@@ -1247,6 +1247,11 @@ export const projectWorkItems = pgTable('project_work_items', {
   criteria: jsonb('criteria').$type<(import('./checklist.js').StoredChecklistItem | string)[]>().notNull().default(sql`'[]'::jsonb`),
   /** Urgent, High, Normal or Low (#1693, migration 0122). */
   priority: text('priority', { enum: ['urgent', 'high', 'normal', 'low'] }).notNull().default('normal'),
+  /**
+   * The task's place in the column of its status, shared by everyone in the space (C-93, migration 0125): a key of letters and digits, ascending is top
+   * to bottom. A trigger gives a new task, and a task whose status changes, the top of its column; the column's order is (order_key, id).
+   */
+  orderKey: text('order_key').notNull().default(''),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

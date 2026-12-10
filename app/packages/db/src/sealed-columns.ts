@@ -190,7 +190,9 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   project_work_items: { status: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id',
     creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id',
     // C-89 (0122, #1693): Urgent, High, Normal or Low.
-    priority: 'an enum' },
+    priority: 'an enum',
+    // C-93 (0125, #1695): the task's place in its column, a key of letters and digits; it says nothing of the task.
+    order_key: 'a place in the column (a key of letters and digits, no words)' },
   // C-76 (0121, #1669): who owns a task, as the task's one owner column said before; never content.
   project_work_owners: { user_id: 'a user id' },
   // C-89 (0122, #1694): a label's colour and who made it; its name is sealed. A task's labels are two ids.

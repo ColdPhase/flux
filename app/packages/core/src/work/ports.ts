@@ -364,6 +364,10 @@ export interface WorkRepository extends TaskGraphReader {
   /** The labels of a space in the order they were made; with how many tasks carry each from `labelCounts`. */
   listLabels(projectId: string): Promise<LabelRecord[]>;
   labelCounts(projectId: string): Promise<Map<string, number>>;
+  /** The one lock under which a space's task order is written (C-93): two drags at once read each other's result. */
+  lockTaskOrder(projectId: string): Promise<void>;
+  /** Puts the task where `placement` says in the column it is in; false when the card it names is not in that column (C-93, #1695). */
+  placeTask(task: { id: string; projectId: string; status: string }, placement: { edge: 'top' | 'bottom' } | { before: string } | { after: string }): Promise<boolean>;
   findLabel(id: string, options?: { lock?: boolean }): Promise<LabelRecord | null>;
   /** The one lock under which a space's label names are compared (ciphertext cannot be compared in SQL). */
   lockLabels(projectId: string): Promise<void>;

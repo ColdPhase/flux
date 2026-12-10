@@ -2429,11 +2429,11 @@ sheet at once: it has no list of the types before the tabs (founder direction, H
 | --- | --- |
 | ![Tasks board](screens/desktop-tasks.webp) | ![Task panel with agents](screens/desktop-task-agents.webp) |
 
-- **One control row** for Board and List: the Board / List switch, Mine, Search tasks and, on the
-  right, "+ Task". **Search tasks filters both views and is never greyed** (#1424): on the Board it looks through the loaded
+- **One control row** (C-93, [#1696](https://github.com/ColdPhase/flux/issues/1696); the full drawing is [tasks-order-toolbar.md](tasks-order-toolbar.md)): on a computer
+  `[Search tasks] [Mine] [This week] [Urgent] [active choices ×] … [Filter (n)] [View ▾] [+ Task]`; on the phone the search pill with a 44 px Filter and a 44 px View, then the
+  chips in one row that scrolls sideways, then the status row. **Search tasks filters both views and is never greyed** (#1424): on the Board it looks through the loaded
   cards, in the List through the page of rows on screen (the List's groups then count what matches, its line says "2 matches · 9 tasks",
-  and when there are more pages one note says that the search looks through this page, with Previous and Next for the others). Mine is every task you or one of your agents is among the owners of (C-76). Mine is the system's outline `Button` with the person icon, pressed
-  with the `--t1` edge; it is a 32 px control (44 on touch), never a circle. **On the phone the search is the flat pill of [Phone › Search fields](#phone) on its own line under Board | List and Mine** (2026-11-20). "+ Task" is the right end of this row on
+  and when there are more pages one note says that the search looks through this page, with Previous and Next for the others). Mine is every task you or one of your agents is among the owners of (C-76); it is a toggle chip like This week and Urgent, pressed in ink (`--inv`), never a circle. Board | List moved into **View**, which also groups the List by Status, Person, Due, Label or Priority; **Filter** takes People, Labels, Due and Priority, and the choices live in the address. **A card has a place in its column, shared by the space** (C-93, #1695): a drag puts it above or below another, with a 2 px ink line where it will land. "+ Task" is the right end of this row on
   every computer and tablet, in both views and in either orientation, and the space's header holds
   only its own slots (#1366). Over the List, a centred column on a wide window (from 2000 px), the row is
   that same 838 px column, so "+ Task" ends where the list ends; over the Board it stays that column, so

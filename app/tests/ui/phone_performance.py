@@ -28,12 +28,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 import time
 import unittest
 import uuid
 
 from playwright.sync_api import sync_playwright
+from task_view import choose_view, open_view
 from test_app_shell import ORIGIN, UPSTREAM, start_forwarder
 
 OUT = Path(os.environ.get("FLUX_UI_SCREENSHOTS", "/screenshots"))
@@ -336,11 +338,13 @@ class PhonePerformance(unittest.TestCase):
         self.run_interaction("Due picker", page, lambda page: self.tap(page, due(page)), escape, nested=True)
         close_panel(page)
         page.wait_for_function("() => !document.querySelector('.ui-overlay')", timeout=10000)
+        self.tap(page, page.get_by_role("button", name=re.compile(r"^View, ")))
         self.tap(page, page.locator(".seg__b[data-mode='list']"))
         row = lambda page: page.locator(".ws-item").first
         row(page).wait_for()
         self.run_interaction("task from a List row", page, lambda page: self.tap(page, row(page)), close_panel, measure_close=True)
         # The board is where the next visit starts.
+        self.tap(page, page.get_by_role("button", name=re.compile(r"^View, ")))
         self.tap(page, page.locator(".seg__b[data-mode='board']"))
         page.context.close()
 

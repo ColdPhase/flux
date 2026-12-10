@@ -1,12 +1,14 @@
-import { isTaskPriority, WORK_GROUPS, WORK_READ_LIMITS, type LinkRole, type TaskPriority, type WorkGroup, type WorkObjectType } from '@flux/contracts';
+import { isTaskPriority, NO_OWNER_FILTER, TASK_DUE_FILTERS, WORK_GROUPS, WORK_READ_LIMITS, type LinkRole, type TaskDueFilter, type TaskPriority, type WorkGroup, type WorkObjectType } from '@flux/contracts';
 import { InvalidInputError } from '../access/errors.js';
 
 /** Normalized read selectors owned by core; transport CSV/query strings never reach SQL. */
 export type WorkViewSelection =
-  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean; priority?: TaskPriority; labelId?: string }
+  | { purpose: 'tasks'; group: 'all' | WorkGroup; mine: boolean; workOnly?: boolean } & WorkFilters
   | { purpose: 'choices'; choice: 'accepted_decisions'; q: string }
   | { purpose: 'choices'; choice: 'open_work'; q: string; selected?: string }
   | { purpose: 'choices'; choice: 'doc_refs'; q: string; kind: WorkObjectType };
+/** The tasks a filter keeps (C-89, C-93): a task matches one entry of each list given. `people` entries are `human:<id>`, `agent:<id>` or `none`. */
+export interface WorkFilters { priorities?: TaskPriority[]; labelIds?: string[]; people?: string[]; due?: TaskDueFilter[]; today?: string }
 export interface WorkReadWindow { limit: number; cursor?: string }
 export interface WorkViewRead extends WorkReadWindow { selection: WorkViewSelection }
 export type WorkAssociationSelection = { relation: 'source' | 'any' } & ({ messageIds: string[] } | { conversationId: string });
@@ -60,25 +62,40 @@ function list(query: URLSearchParams, key: string, maximum: number) {
   return values.map((value) => value.trim());
 }
 
+/** A list filter: absent is no filter; present it is 1..max distinct known entries. */
+function filterList<T extends string>(query: URLSearchParams, key: string, maximum: number, known: (value: string) => value is T): T[] | undefined {
+  if (!query.has(key)) return undefined;
+  const values = [...new Set(list(query, key, maximum))].sort();
+  if (!values.every(known)) return workReadInvalid(`Unknown ${key} entry`);
+  return values;
+}
+function isDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+}
+
 export function assertEmptyWorkReadQuery(query: URLSearchParams) { closed(query, []); }
 
 export function parseWorkViewRead(query: URLSearchParams): WorkViewRead {
   const purpose = query.get('purpose') ?? 'tasks';
   if (purpose === 'tasks') {
-    closed(query, ['purpose', 'group', 'mine', 'kinds', 'priority', 'labelId', 'limit', 'cursor']);
+    closed(query, ['purpose', 'group', 'mine', 'kinds', 'priority', 'labelIds', 'people', 'due', 'today', 'limit', 'cursor']);
     const group = query.get('group') ?? 'all';
     if (group !== 'all' && !WORK_GROUPS.includes(group as WorkGroup)) return workReadInvalid('Unknown Tasks group');
     const mine = query.get('mine') ?? 'false';
     if (mine !== 'true' && mine !== 'false') return workReadInvalid('mine must be true or false');
     const kinds = query.get('kinds');
     if (kinds !== null && kinds !== 'work') return workReadInvalid('kinds must be work');
-    // C-89: tasks of one priority (#1693) or carrying one label of the space (#1694). Decisions have neither, so a filter lists tasks only.
-    const priority = query.get('priority');
-    if (priority !== null && !isTaskPriority(priority)) return workReadInvalid('Unknown priority');
-    const labelId = optionalId(query, 'labelId');
-    const filtered = priority !== null || labelId !== undefined;
-    return { ...window(query), selection: { purpose, group: group as 'all' | WorkGroup, mine: mine === 'true', ...(kinds === 'work' || filtered ? { workOnly: true } : {}),
-      ...(priority !== null ? { priority } : {}), ...(labelId !== undefined ? { labelId } : {}) } };
+    // C-89, C-93: the tasks a filter keeps (#1693, #1694, #1696). Decisions have none of these, so a filter lists tasks only.
+    const priorities = filterList(query, 'priority', 4, (value): value is TaskPriority => isTaskPriority(value));
+    const labelIds = filterList(query, 'labelIds', 10, (value): value is string => UUID.test(value));
+    const people = filterList(query, 'people', 20, (value): value is string => value === NO_OWNER_FILTER || /^(human|agent):[A-Za-z0-9_-]{1,64}$/.test(value));
+    const due = filterList(query, 'due', TASK_DUE_FILTERS.length, (value): value is TaskDueFilter => (TASK_DUE_FILTERS as readonly string[]).includes(value));
+    const today = query.get('today');
+    if (due && (today === null || !isDay(today))) return workReadInvalid('due needs today as YYYY-MM-DD');
+    if (!due && today !== null) return workReadInvalid('today is read only with due');
+    const filters: WorkFilters = { ...(priorities ? { priorities } : {}), ...(labelIds ? { labelIds: labelIds.map((id) => id.toLowerCase()) } : {}),
+      ...(people ? { people } : {}), ...(due ? { due, today: today! } : {}) };
+    return { ...window(query), selection: { purpose, group: group as 'all' | WorkGroup, mine: mine === 'true', ...(kinds === 'work' || Object.keys(filters).length ? { workOnly: true } : {}), ...filters } };
   }
   if (purpose !== 'choices') return workReadInvalid('Unknown read purpose');
   const choice = query.get('choice');

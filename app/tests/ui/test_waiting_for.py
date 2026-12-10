@@ -14,6 +14,7 @@ from create_window import dialog, open_from_tasks, submit_button
 from test_app_shell import ORIGIN, UPSTREAM, shot, start_forwarder
 from inbox_items import open_item
 from test_work_pagination import api
+from task_view import choose_view
 
 PASSWORD = "Waiting for a person, calmly"
 
@@ -153,7 +154,7 @@ class WaitingFor(unittest.TestCase):
                 tag = "phone" if phone else "computer"; title = f"Fit the rail {tag}"; reason = f"Rail is late {tag}"
                 task = self.block(self.task(title), blocker=reason, waitingFor={"kind": "human", "id": self.kai})
                 page = self.page("ada", phone); page.goto(f"/projects/{self.project}/tasks")
-                page.get_by_role("radio", name="List", exact=True).click()
+                choose_view(page, "List")
                 row = page.locator(".ws-task").filter(has_text=title).first
                 row.get_by_role("button", name=re.compile(r"^Blocked\. Set to")).click()
                 toast = page.locator(".ui-toast"); expect(toast).to_be_visible()
@@ -172,12 +173,12 @@ class WaitingFor(unittest.TestCase):
         named = self.block(self.task("Move the LoRa gateway to the fence post"), blocker="Needs the gateway in its new place first.", waitingFor={"kind": "human", "id": self.kai})
         unnamed = self.block(self.task("Seal the probe cables"), blocker="Needs the heat-shrink delivery.")
         page = self.page("ada"); page.goto(f"/projects/{self.project}/tasks")
-        page.get_by_role("radio", name="Board", exact=True).click()
+        choose_view(page, "Board")
         card = page.locator(f".tb-card[data-card-id='{named['id']}'] .tb-card__blocker")
         # The card says what it waits for (#868) in the words of the panel, the List, Home and the Inbox (personas-28): the person and the reason.
         expect(card).to_have_text("Waiting for Kai Nowak · Needs the gateway in its new place first.")
         expect(page.locator(f".tb-card[data-card-id='{unnamed['id']}'] .tb-card__blocker")).to_have_text("Needs the heat-shrink delivery.")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         row = page.locator(".ws-task").filter(has_text="Move the LoRa gateway to the fence post").first
         expect(row).to_contain_text("Waiting for Kai Nowak · Needs the gateway in its new place first.")
         expect(row).not_to_contain_text(re.compile("waiting for Needs", re.I))
@@ -264,9 +265,9 @@ class WaitingFor(unittest.TestCase):
                 shot(page, f"waiting-for-task-details-{tag}")
                 # The board's card and the list's row say it in one line, as drawn.
                 page.goto(f"/projects/{self.project}/tasks")
-                if not phone: page.get_by_role("radio", name="Board", exact=True).click()
+                if not phone: choose_view(page, "Board")
                 expect(page.locator(f".tb-card[data-card-id='{task['id']}'] .tb-card__blocker")).to_have_text(f"Waiting for #{other['number']} · Needs a go-ahead")
-                page.get_by_role("radio", name="List", exact=True).click()
+                choose_view(page, "List")
                 expect(page.locator(".ws-task").filter(has_text=f"Mount the far sensor {tag}").first).to_contain_text(f"Waiting for #{other['number']} · Needs a go-ahead")
 
     def test_09_an_accepted_decision_sends_the_task_back_to_doing_and_the_stream_says_so(self):

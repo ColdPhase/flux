@@ -205,3 +205,14 @@ export function page(query: PageQuery = {}): PageWindow {
   if (!Number.isInteger(offset) || offset < 0 || offset > 10_000) throw new InvalidInputError('offset must be an integer from 0 to 10000');
   return { limit, offset };
 }
+
+/** A placement (C-93): above or below a task of the column, or at its top or bottom. */
+export function placement(value: unknown): { before: string } | { after: string } | { edge: 'top' | 'bottom' } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new InvalidInputError('A place is required');
+  const given = Object.entries(value as Record<string, unknown>).filter(([, entry]) => entry !== undefined);
+  if (given.length !== 1) throw new InvalidInputError('Name one place: before, after or edge');
+  const [[key, entry]] = given as [[string, unknown]];
+  if (key === 'edge' && (entry === 'top' || entry === 'bottom')) return { edge: entry };
+  if ((key === 'before' || key === 'after') && isId(entry)) return key === 'before' ? { before: entry.toLowerCase() } : { after: entry.toLowerCase() };
+  throw new InvalidInputError('Name one place: before, after or edge');
+}

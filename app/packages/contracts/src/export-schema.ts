@@ -73,7 +73,7 @@ const baseExportSchema = {
       creationHistory: object({ origin: nullable({ enum: ['native_agent', 'ai_proposal', 'human'] }), baselineVersion: nullable(count), baseline: {}, proposalId: nullable(id), firstPersistedUseAt: nullable(time),
         notices: list(object({ id, kind: { enum: ['task.created', 'task.creation_reverted'] }, createdBy: ref('actor'), sources: list(ref('objectRef')), createdAt: time })) }),
       id, number: count, title: text, outcome: text, status: { enum: ['open', 'in_progress', 'blocked', 'done'] }, blocker: nullable(text), dropped: { type: 'boolean' }, cameOfIt: nullable(text),
-      owners: list(ref('actor')), priority: { enum: ['urgent', 'high', 'normal', 'low'] },
+      owners: list(ref('actor')), priority: { enum: ['urgent', 'high', 'normal', 'low'] }, orderKey: { type: 'string', pattern: '^[0-9A-Za-z]{1,64}$' },
       checklist: list(object({ id, text, done: { type: 'boolean' }, doneBy: nullable(ref('actor')), doneAt: nullable(time) })),
       labelIds: list(id), createdBy: ref('actor'), version: count, createdAt: time, updatedAt: time,
     }),

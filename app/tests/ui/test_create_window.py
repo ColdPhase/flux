@@ -23,6 +23,7 @@ from create_window import create_other, dialog, kind_tab, open_create as open_ne
 from native_work_performance import TASKS_READY, close_create, draft_value, open_create
 from touch_targets import has_minimum_touch_size
 from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, press_shortcut, shot, start_forwarder
+from task_view import choose_view
 
 PASSWORD = "one way to create"
 EMAIL = f"ada.create+{int(time.time() * 1000)}@example.test"
@@ -603,7 +604,7 @@ class CreateWindow(unittest.TestCase):
         self.ensure_account()
         page = self.page()
         page.goto(f"/projects/{self.ids['project']}/tasks")
-        page.get_by_role("radio", name="List", exact=True).click()
+        choose_view(page, "List")
         page.wait_for_function(f"({TASKS_READY})()")
         self.assertFalse(page.locator(".create__title").count(), "closed: no input, yet Tasks is ready")
         open_create(page)

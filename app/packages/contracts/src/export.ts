@@ -167,6 +167,8 @@ export interface ProjectExportWork {
   owners: ExportActor[];
   /** Urgent, High, Normal or Low (#1693). */
   priority: TaskPriority;
+  /** The task's place in its column's order (C-93, #1695): a key of letters and digits; ascending is top to bottom, with the id breaking a tie. */
+  orderKey: string;
   /** The checklist (#1692, C-89), in its order; it replaces the "Done when" list v0.2.2 exported only inside the creation baseline. */
   checklist: { id: string; text: string; done: boolean; doneBy: ExportActor | null; doneAt: string | null }[];
   /** The ids of the space's labels this task has (#1694), in the order they were added; the labels are `labels` of the export. */

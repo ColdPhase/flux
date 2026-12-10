@@ -11,6 +11,13 @@ export const taskChecklistPath = (workId: string) => `/api/v1/work/${workId}/che
 /** `PATCH` { text?, done? } changes one item (the text, or ticked or not) and `DELETE` removes it. */
 export const taskChecklistItemPath = (workId: string, itemId: string) => `${taskChecklistPath(workId)}/${itemId}`;
 
+/**
+ * `POST` places a task within its column, shared by everyone in the space (C-93, #1695): `{ before: <id> }`, `{ after: <id> }` of a task in the same column, or
+ * `{ edge: 'top' | 'bottom' }`. It carries no version: two people dragging at once both land, each relative to the card they named.
+ */
+export const taskPlacePath = (workId: string) => `/api/v1/work/${workId}/place`;
+export type PlaceTaskCommand = { before: string } | { after: string } | { edge: 'top' | 'bottom' };
+
 /** What a checklist, a label and a task's labels are bounded by. */
 export const CHECKLIST_LIMITS = { items: 20, text: 1000 } as const;
 export const LABEL_LIMITS = { name: 40, perTask: 10, perSpace: 200 } as const;

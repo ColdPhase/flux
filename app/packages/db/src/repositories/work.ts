@@ -7,6 +7,7 @@ import { referencedTaskIds } from './task-targets.js';
 import { taskUseRows } from './task-use.js';
 import { taskGraphRows } from './task-graph.js';
 import { taskLabelRows } from './task-labels.js';
+import { taskOrderRows } from './task-order.js';
 import { readChecklist, type StoredChecklistItem } from '../checklist.js';
 import { agentTaskRows } from './agent-tasks.js';
 import { openField, openRows, openRow, sealFor, sealOf, sealRow, sealsOf, type FieldSeal } from '../sealing.js';
@@ -353,6 +354,7 @@ export function workRows(db: DbExecutor) {
   return {
     ...taskGraphRows(db),
     ...taskLabelRows(db),
+    ...taskOrderRows(db),
     taskUseTargets: (refs: readonly { type: string; id: string }[]) => referencedTaskIds(db, refs),
     prepareTaskUse: taskUseRows(db).prepare,
     lockPreparedTaskUse: taskUseRows(db).lockPrepared,
