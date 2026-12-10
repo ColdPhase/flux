@@ -63,7 +63,7 @@ class InterfaceLanguage(unittest.TestCase):
         expect(page.get_by_role("heading", level=1, name="Start")).to_be_visible()
         expect(page.locator("html")).to_have_attribute("lang", "pl")
         expect(page.get_by_role("navigation", name="Miejsca").get_by_role("link", name=re.compile("Moje zadania"))).to_be_visible()
-        expect(page.get_by_role("heading", name="Przestrzenie", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Szukaj").first).to_be_visible()
         for _ in range(20):
             if self.language(page) == ("pl", True):
                 break
