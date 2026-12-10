@@ -1012,41 +1012,47 @@ other agents' suites during every run (load average in the result lines); number
    and TURN settings (TURN over TLS is measured by `check_public_sim.sh`; not repeated here). The jitter buffer cannot be set from
    a page: it only follows the link (see the a-screen row).
 
-**Results** (before → after; Chromium, three participants; the "before" is a calibration run of the full profiles on the code of the
-branch's base with the same test files, so only the app code differs; the "after" is the enforced run on the branch head, which
-passed; both on 2026-12-09 at a host load average of 3 to 7; the result lines and logs are in the PR). Concealed samples are the
-share of the received audio samples that the receiver made up; the delay is RTT/2 plus the jitter buffer's delay per emitted sample.
+**Results** (before → first head of #1738 → this head; Chromium, three participants). **Before** is a calibration run of the full
+profiles on the code of the branch's base with the same test files, so only the app code differs (2026-12-09). **First head** is the
+head the review of 2026-12-10 measured. **This head** is the range of seven enforced runs of `test_live_network` on the pushed head
+(`c0e0e8d69`, the last head with code; the docs-only commit after it changes none: four on the local host, load average 1.2 to 5.6, and three on GitHub Actions runners, `FLUX_TEST_WHERE=ci`); six passed
+and one missed the b screen gate (below). The result lines and logs are in the PR. Concealed samples are the share of the received
+audio samples that the receiver made up; the delay is RTT/2 plus the jitter buffer's delay per emitted sample.
 
 | Profile | Weak participant hears: concealed samples | Estimated one-way delay (ms) | Ada hears him: concealed samples |
 | --- | --- | --- | --- |
-| a: 1 Mbit/s, 150 ms RTT, 2 % loss (voices, camera) | 0.1 % → 0 % | 115 → 116 | 0 % → 0.1 % |
-| a, a screen shared (recorded, not gated) | 0.6 % → 0.1 % | 295 → 285 | 0 % → 0 % |
-| b: 500 kbit/s, 300 ms RTT, 5 % loss, 30 ms jitter, a screen shared | 15 % → 0.2 % | 379 → 436 | 0.1 % → 0.2 % |
-| c: 3G-like, a screen shared | 6.1 % → 0 % | 440 → 332 | 0 % → 0 % |
+| a: 1 Mbit/s, 150 ms RTT, 2 % loss (voices, camera) | 0.1 % → 0 % → 0 to 0.14 % | 115 → 116 → 115 to 126 | 0 % → 0.1 % → 0 to 0.13 % |
+| a, a screen shared (recorded, not gated) | 0.6 % → 0.1 % → 0 to 0.61 % | 295 → 285 → 202 to 295 | 0 % → 0 % → 0 to 0.12 % |
+| b: 500 kbit/s, 300 ms RTT, 5 % loss, 30 ms jitter, a screen shared | 15 % → 0.2 % → 0.13 to 0.32 % | 379 → 436 → 322 to 426 | 0.1 % → 0.2 % → 0.08 to 0.3 % |
+| c: 3G-like, a screen shared | 6.1 % → 0 % → 0 to 0.14 % | 440 → 332 → 279 to 342 | 0 % → 0 % → 0 |
 
 | Profile | Weak viewer: frames per second | Longest stretch without a frame (s) | Layer he gets (rows) | Strong viewer: frames per second | Layer he gets (rows) |
 | --- | --- | --- | --- | --- | --- |
-| clean, a screen shared | 15 → 14.7 | 0 → 0 | 1080 → 720 | 15 → 14.7 | 1080 → 720 |
-| a, a screen shared (recorded, not gated) | 0 → 3.5 | 29.5 → 2 | 1080 → 720 | 14.7 → 14.5 | 1080 → 720 |
-| b | 0 → 6.3 | 59.5 → 1 | 1080 → 180 | 14.6 → 14.7 | 1080 → 720 |
-| c (recorded, not gated) | 0 → 7.5 | 29.5 → 0.5 | 1080 → 180 | 14.5 → 14.7 | 1080 → 720 |
+| clean, a screen shared (a viewer on a good link) | 15 → 14.7 → 14.7 to 15 | 0 → 0 → 0 | 1080 → 720 → 1080 | 15 → 14.7 → 14.9 to 15 | **1080 → 720 → 1080** |
+| a, a screen shared (recorded, not gated) | 0 → 3.5 → 4.9 to 6.1 | 29.5 → 2 → 1.5 to 11 | 1080 → 720 → 180 to 540 | 14.7 → 14.5 → 13.5 to 14.5 | 1080 → 720 → 1080 |
+| b | 0 → 6.3 → 5.8 to 6.2 | 59.5 → 1 → 0 to 0.5 in six runs, **3.5 in one** | 1080 → 180 → 180 | 14.6 → 14.7 → 14.7 to 15 | 1080 → 720 → 1080 |
+| c (recorded, not gated) | 0 → 7.5 → 5.7 to 6.2 | 29.5 → 0.5 → 0 to 2.5 | 1080 → 180 → 180 to 540 | 14.5 → 14.7 → 14.6 to 15 | 1080 → 720 → 1080 |
+
+The strong viewer of the first head was served the 720-row middle layer at 0.9 Mbit/s on a clean link; on this head he is served the
+capture again (1080 rows at 14.9 to 15 fps in every run, the clean call's rate), and a viewer on a display of two device pixels to one
+gets the 1080 rows at 1:1 as well (the retina check; it reads 540 rows without `askByDevicePixels`, tried on a build without it).
 
 Before, a weak viewer's screen did not move at all in a, b and c: the one layer of 3.4 Mbit/s did not fit the link and the viewer had
 no frame for 30 to 60 s. The sound was already good in a without a screen (the first calibration runs, before the harness settled, read
 4 to 8 % concealed in a and b with a screen going; the settled harness reads 0.1 %), and it is b and the profiles with a screen where
-the change shows. The a-screen row moves between runs (the weak viewer 0.9, 3.5, 4.4 and 5.4 fps in four enforced runs; the strong viewer 7.3,
-11.2, 14.3 and 14.5 fps, the host's load at 7.3 in the lowest): a 1 Mbit/s link shared by a 900 kbit/s layer and the voices is the edge
-of what these layers can serve, and it is not a gate. Recovery (not changed): after the 5 s drop (d) the sound was back at the weak
+the change shows. The a-screen row moves between runs (the weak viewer 0.9 to 6.1 fps and the strong viewer 7.3 to 14.5 fps over eleven runs of the
+branch's heads; the weak viewer's longest stretch without a frame up to 11 s on one Actions runner on this head, 1.5 to 4.5 s in the
+other six): a 1 Mbit/s link shared by the voices and the layer the media server serves is the edge of what these layers can serve, and it
+is not a gate. Recovery (not changed): after the 5 s drop (d) the sound was back at the weak
 participant and at Ada within the half second the test samples at (0 s before, 0 s after); after the IP change (e) the weak
-participant heard again after 2 s → 1.5 s and Ada after 2 s → 2 s, and the strip said Live again after 2.5 s (the bar said
-"Reconnecting" 0.5 s after the switch), with no action.
+participant heard again after 2 s → 1.5 s (0.5 to 2 s on this head) and Ada after 2 s → 2 s (2 to 3.5 s), and the strip said Live again
+after 2.5 s (2.5 to 3 s; the bar said "Reconnecting" 0.5 s after the switch), with no action.
 
 **The weak-connection notice** (profile b, enforced runs): with no help (the first head's test raised the loss to 10 % and 25 % until
 LiveKit's rating said poor), the line "Your connection is weak — video paused" appeared on Jonas's page, his face in the strip and the
 name chip of his tile showed the signal bars on Ada's and Nia's pages, and no tile said "Video paused"; the signal was also in the weak
-person's tile name chip on every page that shows tiles. It was on for @@NOTICE_PCT@@ % of the minute's samples (the first seconds fill the
-measure's window). After the link recovered all of it was gone within @@GONE_S@@ s of the 10 s that the test waits for (the window is
-20 s). Profiles a and c, which are not weak by the measure, showed no line and no signal at all (the test gates it); a with a screen is
+person's tile name chip on every page that shows tiles. It was on for 82 to 95 % of the minute's samples (the first seconds fill the
+measure's window). After the link recovered all of it was gone after 3 to 7 s (the test allows 45 s; the window is about 20 s). Profiles a and c, which are not weak by the measure, showed no line and no signal at all (the test gates it); a with a screen is
 on the edge, as said in item 5, and is recorded.
 **Found by this test, fixed:** the first version of the measure kept a held camera's last round trip (520 ms, from the weak time) as the
 link's, so the notice and the held camera kept each other going for as long as the test waited (45 s); only a stream that moved in the
@@ -1059,14 +1065,24 @@ the media server forwarded a quarter or half of the frames the lowest layer carr
 it thinned the layer's temporal layers when the loss made the viewer's link look small, and in one run it kept trying the larger layers
 (17 key frames on every layer in 60 s, 70 % of the viewer's packets retransmissions, 1.2 fps). It was not the playout delay, and not a
 lack of key frames (0 to 4 in the runs that held 6 fps). The lowest layer is now whole (L1T1) and the weak viewer asks for it (item 2):
-@@GATE_RUNS@@ The gate has been enforced at 5 fps and 2 s throughout; it was not lowered. A viewer on a good link keeps 14.9 to 15 fps
+on the pushed head the weak viewer's b screen held 5.8 to 6.2 fps in all seven enforced runs, and the longest stretch without a frame was
+0 to 0.5 s in six of them. **In the seventh (a local run at a host load of 1.3) it was 3.5 s and the gate missed**, at 6.0 fps: the
+counters of that run show one picture request, one key frame decoded, and 23 frames dropped when it came, and the retransmissions were
+45 % of the packets (the 30 ms of jitter reorders packets on a 20 ms spacing, and every gap is asked for again); the runs that passed
+had no picture request. That is the stall described under Sources and inference below, and it is the variance that is left: **the gate
+passed in 6 of 7 enforced runs of the final design, so it does not yet pass reliably** (a frame that is not retransmitted breaks the chain
+of the lowest layer's frames until a key frame arrives, about three seconds on a 350 ms link). The gate has been enforced at 5 fps and
+2 s throughout; it was not lowered. A viewer on a good link keeps 14.9 to 15 fps
 on the whole capture, the clean call's rate (the gate asks 80 % of it), and the clean call itself is gated: 1080 rows at 12 fps or more at
 the strong viewer.
 
 **Open, recorded.** The estimated delay with a screen shared on a 1 Mbit/s link (a, a screen shared: 256 to 290 ms in three runs) is above the 250 ms
 that the issue asks for in a: a frame of the middle layer reaches that link as one burst, which the jitter buffer follows, and the
-test gates the delay on the profile without the screen (125 ms). Capping the middle layer at 600 kbit/s lowered it (a-screen 291 ms
-then) at the cost of the strong viewer's frame rate on scrolling text (9.2 fps). That is a founder trade-off, not decided here.
+test gates the delay on the profile without the screen (115 to 126 ms). On this head it was 202 to 295 ms in seven runs. Capping the
+middle layer at 600 kbit/s lowered it (a-screen 291 ms then) at the cost of the strong viewer's frame rate on scrolling text (9.2 fps).
+That is a founder trade-off, not decided here (#1739). **Also open:** the b screen stall above (one run in seven), and a with a screen
+shared, where the weak viewer's screen is served the middle or the lowest layer by the media server and moved at 4.9 to 6.1 fps with
+stretches up to 11 s in one Actions run; it is recorded, not gated.
 
 Commands: `scripts/ci_test.sh <ref> live chromium test_live_network` (on demand on GitHub Actions) or, locally,
 `FLUX_LIVE_UI_PATTERN=test_live_network ./scripts/check_live_ui.sh`; `FLUX_NET_CALIBRATE=1` records without enforcing (the "before"
@@ -1159,5 +1175,10 @@ pinned `livekit-server` v1.13.11 binary (strings only; its YAML keys include `rt
 `send_side_bwe_pacer`, whose error message names `pass-through`, `no-queue` and `leaky-bucket`; which one is the default was not
 determined). **Observed:** the numbers above (own runs, synthetic content, one shared host); the media server rated profile b poor
 only now and then. **Inference:** the sound's delay on a 1 Mbit/s link grows with the size of a video frame sent in one burst, because
-the jitter buffer followed it (a-screen against a); and the rating follows what the server receives from the participant, which is
-why the notice and the held camera follow it with a 20 s hold and why the test waits for the rating instead of reading it once.
+the jitter buffer followed it (a-screen against a). The media server's rating (observed: it rated profile b good or excellent for most
+of a minute) follows what the server receives from the participant, which is why the notice no longer uses it (C-88, 2026-12-10): Flux
+reads loss and round trip from the browser's own statistics, over a window of about 20 s. **Inference** from the stall in the gate
+paragraph above: a lost packet of the lowest screen layer that is not retransmitted breaks the chain of frames (one temporal layer), the
+receiver waits about three seconds (the retransmission requests it sends one round trip apart, or its wait for a frame; I did not
+separate the two) and then asks for a key frame; the counters of the one failing run (a picture request, one key frame, 23 frames dropped
+after it) fit that, nothing was measured inside the media server.
