@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
-import { receiverReport, TrackDiagnostics } from '../../apps/web/src/live/diagnostics.js';
+import { receiverReport, spoken, TrackDiagnostics, type Part } from '../../apps/web/src/live/diagnostics.js';
 import { LiveMediaConnection } from '../../apps/web/src/live/media.js';
+import { inEnglish } from './support/say-words.js';
+
+// A row's words as the English app shows them (the browser says them in the language in use, `LivePanel.tsx`).
+const english = (part: Part) => spoken(part, inEnglish, (value, digits) => value.toFixed(digits));
+const words = (values: Part[]) => values.map(english);
 
 const video = { bytesReceived: 10_000, packetsReceived: 100, packetsLost: 50,
   framesDecoded: 30, frameWidth: 2560, frameHeight: 1440, framesPerSecond: 15 };
@@ -10,12 +15,12 @@ const video = { bytesReceived: 10_000, packetsReceived: 100, packetsLost: 50,
 test('on-demand video row uses interval loss and decoded fps, not lifetime loss or configured fps', () => {
   const d = new TrackDiagnostics();
   const first = d.receiver('screen', 'video', video, 0, true);
-  assert.ok(first.values.includes('– % lost'));
-  assert.ok(first.values.includes('– fps'));
+  assert.ok(words(first.values).includes('– % lost'));
+  assert.ok(words(first.values).includes('– fps'));
   assert.equal(first.quality.status, 'unknown');
   const next = d.receiver('screen', 'video', { ...video, bytesReceived: 30_000,
     packetsReceived: 200, framesDecoded: 60 }, 2000, true);
-  assert.deepEqual(next.values, ['2560×1440', '15.0 fps', '80 kbit/s', '0.0 % lost']);
+  assert.deepEqual(words(next.values), ['2560×1440', '15.0 fps', '80 kbit/s', '0.0 % lost']);
   assert.equal(next.warning, null);
   assert.equal(next.quality.status, 'good');
 });
@@ -25,19 +30,19 @@ test('missing, partial and reset reports cannot display invented zero loss/gaps 
   d.receiver('screen', 'video', video, 0, true);
   const missing = d.receiver('screen', 'video', undefined, 2000, true);
   assert.equal(missing.quality.status, 'unknown');
-  assert.match(missing.warning!, /unavailable/);
-  assert.ok(missing.values.includes('– % lost'));
-  assert.ok(missing.values.includes('– kbit/s'));
+  assert.match(english(missing.warning!), /unavailable/);
+  assert.ok(words(missing.values).includes('– % lost'));
+  assert.ok(words(missing.values).includes('– kbit/s'));
   const back = d.receiver('screen', 'video', video, 4000, true);
   assert.equal(back.quality.status, 'unknown');
   const reset = d.receiver('screen', 'video', { ...video, packetsReceived: 1,
     packetsLost: 0, bytesReceived: 10, framesDecoded: 1 }, 6000, true);
   assert.equal(reset.quality.status, 'unknown');
-  assert.ok(reset.values.includes('– fps'));
-  assert.ok(reset.values.includes('– kbit/s'));
+  assert.ok(words(reset.values).includes('– fps'));
+  assert.ok(words(reset.values).includes('– kbit/s'));
   const audio = d.receiver('voice', 'audio', {}, 0, true);
   assert.equal(audio.sample.tracks[0]!.packetsReceived, undefined);
-  assert.ok(audio.values.includes('– gaps total'));
+  assert.ok(words(audio.values).includes('– gaps total'));
   assert.equal(audio.quality.status, 'unknown');
   assert.equal(d.sender('camera', 1000, 0), undefined);
   assert.equal(d.sender('camera', 1, 2000), undefined);
@@ -53,14 +58,14 @@ test('partial advancing reports and discarded track histories remain unmeasured'
   const partial = d.receiver('in:screen', 'video', { packetsReceived: 200, bytesReceived: 20_000,
     frameWidth: 2560, frameHeight: 1440 }, 2000, true);
   assert.equal(partial.quality.status, 'unknown');
-  assert.match(partial.warning!, /unavailable/);
+  assert.match(english(partial.warning!), /unavailable/);
   for (const bytesReceived of [undefined, 10]) {
     const bytes = new TrackDiagnostics();
     bytes.receiver('screen', 'video', video, 0, true);
     const missing = bytes.receiver('screen', 'video', { ...video, packetsReceived: 200,
       framesDecoded: 60, bytesReceived }, 2000, true);
     assert.equal(missing.quality.status, 'unknown');
-    assert.match(missing.warning!, /unavailable/);
+    assert.match(english(missing.warning!), /unavailable/);
   }
   d.forget('screen');
   assert.equal(d.receiver('in:screen', 'video', video, 4000, true).quality.status, 'unknown');
@@ -92,7 +97,7 @@ test('actual locked SDK audio raw-report boundary retains RTP counters and strea
   const next = await read();
   const measured = d.receiver('in:voice', 'audio', next.record, 2000, true, undefined, next.concealmentEvents);
   assert.equal(measured.quality.status, 'good');
-  assert.deepEqual(measured.values, ['40 kbit/s', '10 ms jitter', '0.0 % lost', '0 gaps total']);
+  assert.deepEqual(words(measured.values), ['40 kbit/s', '10 ms jitter', '0.0 % lost', '0 gaps total']);
   report = raw('ssrc-two', 300, 30_000);
   assert.equal(d.receiver('in:voice', 'audio', (await read()).record, 4000, true).quality.status, 'unknown',
     'a replacement RTP stream must not borrow the old stream baseline');
@@ -123,7 +128,7 @@ test('actual production pending diagnostic read cannot resurrect removed or disc
     }, { room: { localParticipant: { identity: '', trackPublications: new Map() },
       remoteParticipants: peers, disconnect: async () => { pubs.clear(); peers.clear(); } },
     snapshot: { people: [] }, connection: 'connected', trackDiagnostics: history,
-    generation: { mic: 0, camera: 0, screen: 0 }, stopPending: () => {},
+    camera: { diagnostics: () => null }, link: { reset: () => {} }, generation: { mic: 0, camera: 0, screen: 0 }, stopPending: () => {},
     audio: { detachMic: () => {} }, emit: () => {} });
     const pending = media.diagnostics(() => 'Peer');
     if (disconnect) await media.disconnect();
@@ -141,17 +146,17 @@ test('observed idle counters warn for expected flow; intentional pause does not 
   d.receiver('screen', 'video', video, 0, true);
   const idle = d.receiver('screen', 'video', video, 2500, true);
   assert.equal(idle.quality.status, 'poor');
-  assert.match(idle.warning!, /stopped receiving/);
+  assert.match(english(idle.warning!), /stopped receiving/);
   // The panel polls every 2 s; an aligned interval timer can sample slightly early.
   const early = d.receiver('screen', 'video', video, 4495, true);
   assert.equal(early.sample.intervalMs, 1995);
   assert.equal(early.quality.status, 'poor');
-  assert.match(early.warning!, /stopped receiving for 2 s/);
+  assert.match(english(early.warning!), /stopped receiving for 2 s/);
   assert.equal(d.receiver('screen', 'video', video, 5000, false).warning, null);
   d.receiver('voice', 'audio', { packetsReceived: 100, packetsLost: 0, bytesReceived: 1000, jitter: 0.01 }, 0, true);
   const audio = d.receiver('voice', 'audio', { packetsReceived: 102, packetsLost: 1,
     bytesReceived: 1200, jitter: 0.09 }, 2000, true);
   assert.equal(audio.quality.status, 'poor');
-  assert.match(audio.warning!, /packet loss/);
-  assert.match(audio.warning!, /jitter/);
+  assert.match(english(audio.warning!), /packet loss/);
+  assert.match(english(audio.warning!), /jitter/);
 });

@@ -8,6 +8,8 @@
     "live/LiveProvider.tsx",
     "live/anchors.ts",
     "live/callview-model.ts",
+    "live/diagnostics.ts",
+    "live/media.ts",
     "live/preview.ts",
     "live/spaces.ts",
     "live/useJoinCall.ts"

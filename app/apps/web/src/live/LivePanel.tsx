@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Button, Icon, IconButton } from '../ui';
-import { Rich, useT, type T } from '../i18n';
+import { Rich, formatNumber, useT, type T } from '../i18n';
 import { said } from '../i18n/say';
 import { AudioSettingsRow } from './AudioSettings';
 import { CameraSettingsRow } from './CameraPanel';
 import type { Presentable } from './anchors';
+import { spoken, type Part } from './diagnostics';
 import { DeviceButton } from './DeviceButton';
 import { peopleToInvite } from './InvitePanel';
 import { audienceOf } from './LiveEntry';
@@ -113,6 +114,9 @@ function DeviceRow({ live, kind, label }: { live: LiveValue; kind: 'mic' | 'came
   );
 }
 
+/** A part of a row in the language in use; a figure keeps its places ("15.0", "80") and its decimal mark is the language's. */
+const part = (t: T, what: Part) => spoken(what, (words) => said(t, words), (value, digits) => formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }));
+
 /** Measured values, refreshed every two seconds while open: resolution, frame rate, bitrate, loss. */
 function Diagnostics({ live }: { live: LiveValue }) {
   const t = useT('live');
@@ -134,11 +138,11 @@ function Diagnostics({ live }: { live: LiveValue }) {
   return (
     <div className="lv-diag" role="table" aria-label={t('live.panel.measured')}>
       {rows.map((row, index) => (
-        <div key={`${row.who}-${row.what}-${index}`} className="lv-diag__row" role="row">
-          <span role="cell" className="lv-diag__who">{row.who}</span>
-          <span role="cell" className="lv-diag__what">{row.what}</span>
-          <span role="cell" className="lv-diag__v">{row.values.join(' · ')}</span>
-          {row.warning ? <span role="cell" className="lv-diag__warn"><Icon name="alert" size={12} />{row.warning}</span> : null}
+        <div key={index} className="lv-diag__row" role="row">
+          <span role="cell" className="lv-diag__who">{part(t, row.who)}</span>
+          <span role="cell" className="lv-diag__what">{part(t, row.what)}</span>
+          <span role="cell" className="lv-diag__v">{row.values.map((value) => part(t, value)).join(' · ')}</span>
+          {row.warning ? <span role="cell" className="lv-diag__warn"><Icon name="alert" size={12} />{part(t, row.warning)}</span> : null}
         </div>
       ))}
       <p className="lv-panel__text">{t('live.panel.qualityNote')}</p>

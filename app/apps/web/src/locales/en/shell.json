@@ -128,6 +128,7 @@
   "shell.settings.notifications": "Notifications",
   "shell.settings.sections": "Settings sections",
   "shell.settings.shortcuts": "Shortcuts",
+  "shell.sidebar.removed": "(removed)",
   "shell.skeleton.actions": "Actions",
   "shell.skeleton.hint": "Finds spaces, people, messages, tasks, decisions, Wiki pages and files you can see.",
   "shell.skeleton.loading": "Loading…",
