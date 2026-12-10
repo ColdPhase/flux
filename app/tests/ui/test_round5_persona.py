@@ -176,7 +176,7 @@ class RoundFive(unittest.TestCase):
 
     def test_05_a_blocked_task_reads_one_way_everywhere(self) -> None:
         words = "Waiting for Jonas Berg · the new seals"
-        made = self.task("piotr", "Seal the lids", owner={"kind": "human", "id": self.ids["piotr"]})
+        made = self.task("piotr", "Seal the lids", owners=[{"kind": "human", "id": self.ids["piotr"]}])
         blocked = self.patch("piotr", made, {"status": "blocked", "blocker": "the new seals", "waitingFor": {"kind": "human", "id": self.ids["jonas"]}})
         number = blocked["number"]
         page = self.page("piotr")
