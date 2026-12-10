@@ -75,7 +75,7 @@ test('every operation has a registered postcondition entry; an incomplete sample
     'answer.file.attach': [],
   };
   // C-89: a label is no object of the change log's postconditions either, so no command produces one.
-  const producesNothing = new Set<AgentOperation>(['answer.picture.attach', 'answer.file.attach', 'label.create', 'work.reminder.set']);
+  const producesNothing = new Set<AgentOperation>(['answer.picture.attach', 'answer.file.attach', 'label.create', 'work.reminder.set', 'work.place']);
   for (const operation of AGENT_OPERATIONS) if (!producesNothing.has(operation)) validateAgentPostconditions(operation, samples[operation]);
   assert.throws(() => validateAgentPostconditions('answer.picture.attach', [{ kind: 'message', id: uuid() }]), /produced post-state/);
   assert.throws(() => validateAgentPostconditions('answer.file.attach', [{ kind: 'message', id: uuid() }]), /produced post-state/);
