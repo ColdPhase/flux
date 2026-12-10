@@ -257,6 +257,13 @@ static napi_value run(napi_env env, napi_callback_info info) {
     if (!args[index] || napi_get_value_string_utf8(env, item, args[index], size + 1, &size) != napi_ok) return fail(env, "run: an argument");
   }
   args[count] = NULL;
+  /* Node marks the descriptors it was given close-on-exec and non-blocking: the program keeps its stdin, stdout, stderr and output (fd 3), blocking. */
+  for (int fd = 0; fd <= 3; fd++) {
+    int flags = fcntl(fd, F_GETFD);
+    if (flags >= 0 && fcntl(fd, F_SETFD, flags & ~FD_CLOEXEC) != 0) return fail(env, "run: cannot keep a descriptor");
+    int status = fcntl(fd, F_GETFL);
+    if (status >= 0 && fcntl(fd, F_SETFL, status & ~O_NONBLOCK) != 0) return fail(env, "run: cannot keep a descriptor");
+  }
 
   struct rlimit limit;
   limit.rlim_cur = limit.rlim_max = (rlim_t)memory;
