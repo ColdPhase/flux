@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { documentPolicy, inlineHandlers, inlineScriptHashes, socketOrigins, WORKER_POLICY } from '../../apps/server/src/http/content-security-policy.js';
+import { BACKGROUND_WORKER_POLICY, documentPolicy, inlineHandlers, inlineScriptHashes, loadDocumentPolicies, socketOrigins, WORKER_POLICY } from '../../apps/server/src/http/content-security-policy.js';
 import { PDF_VIEWER_POLICY } from '../../apps/server/src/http/pdf-viewer.js';
 import { apiUrl, publicOrigin } from './support/http.js';
 
@@ -72,6 +72,17 @@ describe('the policy a page gets', () => {
 
   test('the service worker may fetch its own files and show its own notification icon, and nothing else', () => {
     assert.deepEqual([...directives(WORKER_POLICY)], [['default-src', ["'none'"]], ['script-src', ["'self'"]], ['connect-src', ["'self'"]], ['img-src', ["'self'"]]]);
+  });
+
+  test("the call's background worker may load and compile MediaPipe and fetch Flux's own files, and nothing else (C-92)", () => {
+    assert.deepEqual([...directives(BACKGROUND_WORKER_POLICY)], [['default-src', ["'none'"]], ['script-src', ["'self'", "'wasm-unsafe-eval'"]], ['connect-src', ["'self'"]]]);
+    const policies = loadDocumentPolicies('/flux-csp-unit', 'https://flux.example.com');
+    assert.deepEqual(policies.forFile('/flux-csp-unit/assets/background-worker-Ab1_c-D2.js'), { enforced: BACKGROUND_WORKER_POLICY });
+    assert.deepEqual(policies.forFile('/flux-csp-unit/assets/background-worker-Ab1_c-D2.js.br'), { enforced: BACKGROUND_WORKER_POLICY }, 'its compressed copy too');
+    assert.equal(policies.forFile('/flux-csp-unit/assets/index-Ab1.js'), null, 'other scripts send no policy');
+    const test = loadDocumentPolicies('/flux-csp-unit', 'https://flux.example.com', { reportUri: '/api/v1/test/csp-reports', allowEval: true });
+    assert.deepEqual(test.forFile('/flux-csp-unit/assets/background-worker-x.js'),
+      { enforced: BACKGROUND_WORKER_POLICY, reportOnly: `${BACKGROUND_WORKER_POLICY}; report-uri /api/v1/test/csp-reports` }, 'a test deployment reports what it refuses');
   });
 });
 

@@ -47,16 +47,18 @@ LiteLLM model price file
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-@livekit/track-processors, version 0.9.0
-  Used by: the camera's background blur and pictures in a call
-  (app/apps/web/src/live/camera.ts), bundled with the built web assets.
+@livekit/track-processors, version 0.9.0 (its WebGL drawing, src/webgl/, vendored and changed)
+  Used by: the camera's background blur and pictures in a call: the drawing in
+  app/apps/web/src/live/background-gl.ts, derived from it and trimmed to the paths Flux uses
+  (the file says what changed), bundled with the built web assets in the background worker.
   Source: https://github.com/livekit/track-processors-js
   Copyright the authors of livekit/track-processors-js (its package.json names Lukas Seiler).
   Licensed under the Apache License, Version 2.0.
 
 @mediapipe/tasks-vision, version 0.10.14 (its JavaScript, and its WebAssembly and loader script
   vision_wasm_internal.js and .wasm, shipped as assets/mediapipe-0.10.14/)
-  Used by: the same background processing, running on the device.
+  Used by: the same background processing, running on the device in a worker
+  (app/apps/web/src/live/background-worker.ts).
   Source: https://github.com/google-ai-edge/mediapipe (npm @mediapipe/tasks-vision)
   Copyright the MediaPipe authors (Google); its package.json names mediapipe@google.com.
   Licensed under the Apache License, Version 2.0.
