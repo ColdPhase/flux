@@ -3,6 +3,7 @@ import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import type { IconName } from '../ui/Icon.js';
 import { markdownTree, stopUndoCapture } from './livePreview.js';
+import { say } from './words.js';
 
 // The "/" insert menu of a Wiki page (C-85, #1709). "/" typed at the start of a line or after a space opens it; the letters after it
 // filter the rows; Enter or a click puts the row's one Markdown form in place of the "/" and its letters, in one change, so a co-editor's
@@ -13,26 +14,31 @@ export type InsertKind = 'heading' | 'subheading' | 'bullets' | 'numbers' | 'che
   | 'file' | 'task' | 'page';
 export interface InsertRow { kind: InsertKind; name: string; icon: IconName; hint: string; group: 0 | 1 | 2 }
 
+/** A row whose name is read in the language in use each time it is asked for (the "/" filter, the menu, the sheet). */
+function row(kind: InsertKind, key: string, icon: IconName, hint: string, group: 0 | 1 | 2): InsertRow {
+  return { kind, get name() { return say(key); }, icon, hint, group };
+}
+
 /**
  * The rows, their names, icons and Markdown hints, in the order of the computer's menu and the phone's sheet. "Image or file" is the first row
  * of the last group: it opens the system's file picker (on a phone Photos, Camera or Files) and puts `![caption](flux:file/<id>)` or
  * `[name](flux:file/<id>)` in once each file is stored (#1711, C-85).
  */
 export const INSERT_ROWS: readonly InsertRow[] = [
-  { kind: 'heading', name: 'Heading', icon: 'heading', hint: '##', group: 0 },
-  { kind: 'subheading', name: 'Subheading', icon: 'subheading', hint: '###', group: 0 },
-  { kind: 'bullets', name: 'Bulleted list', icon: 'list', hint: '-', group: 0 },
-  { kind: 'numbers', name: 'Numbered list', icon: 'numbers', hint: '1.', group: 0 },
-  { kind: 'checklist', name: 'Checklist', icon: 'checklist', hint: '[ ]', group: 0 },
-  { kind: 'table', name: 'Table', icon: 'table', hint: '|', group: 1 },
-  { kind: 'quote', name: 'Quote', icon: 'quote', hint: '>', group: 1 },
-  { kind: 'note', name: 'Note', icon: 'info', hint: '> [!NOTE]', group: 1 },
-  { kind: 'warning', name: 'Warning', icon: 'warning', hint: '> [!WARNING]', group: 1 },
-  { kind: 'code', name: 'Code block', icon: 'code', hint: '```', group: 1 },
-  { kind: 'divider', name: 'Divider', icon: 'divider', hint: '---', group: 1 },
-  { kind: 'file', name: 'Image or file', icon: 'clip', hint: '', group: 2 },
-  { kind: 'task', name: 'Task', icon: 'tasks', hint: '', group: 2 },
-  { kind: 'page', name: 'Link to a page', icon: 'doc', hint: '⌘K', group: 2 },
+  row('heading', 'editing.insert.heading', 'heading', '##', 0),
+  row('subheading', 'editing.insert.subheading', 'subheading', '###', 0),
+  row('bullets', 'editing.insert.bullets', 'list', '-', 0),
+  row('numbers', 'editing.insert.numbers', 'numbers', '1.', 0),
+  row('checklist', 'editing.insert.checklist', 'checklist', '[ ]', 0),
+  row('table', 'editing.insert.table', 'table', '|', 1),
+  row('quote', 'editing.insert.quote', 'quote', '>', 1),
+  row('note', 'editing.insert.note', 'info', '> [!NOTE]', 1),
+  row('warning', 'editing.insert.warning', 'warning', '> [!WARNING]', 1),
+  row('code', 'editing.insert.code', 'code', '```', 1),
+  row('divider', 'editing.insert.divider', 'divider', '---', 1),
+  row('file', 'editing.insert.file', 'clip', '', 2),
+  row('task', 'editing.insert.task', 'tasks', '', 2),
+  row('page', 'editing.insert.page', 'doc', '⌘K', 2),
 ];
 
 /** The rows a filter leaves: each word typed starts a word of the row's name ("/tab" leaves Table, "/num l" Numbered list). */
@@ -221,7 +227,7 @@ export const rowId = (kind: InsertKind) => `${MENU_ID}-${kind}`;
 /** "Type to filter" after a "/" that has no letters yet (board 1); the phone's sheet covers it. */
 class SlashHint extends WidgetType {
   eq() { return true; }
-  toDOM() { const span = document.createElement('span'); span.className = 'cm-md-slash-hint'; span.setAttribute('aria-hidden', 'true'); span.textContent = 'Type to filter'; return span; }
+  toDOM() { const span = document.createElement('span'); span.className = 'cm-md-slash-hint'; span.setAttribute('aria-hidden', 'true'); span.textContent = say('editing.insert.filterHint'); return span; }
   ignoreEvent() { return false; }
 }
 const hint = EditorView.decorations.compute([slash], (state) => {

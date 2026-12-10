@@ -7,6 +7,7 @@ import { Decoration, Direction, EditorView, RectangleMarker, drawSelection, keym
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { DOC_COMMENT_LIMITS, DOC_LIMITS, docRef, textChanges, type Doc, type DocCommentAnchor, type DocMention, type DocVersion, type LiveDocBootstrap, type Project } from '@flux/contracts';
 import { ApiError } from '../api/client';
+import { Rich, t as say, useT } from '../i18n';
 import { Button, MEDIA, useMediaQuery, useToast } from '../ui';
 import { CodeBar } from '../app/CodeBlock';
 import { useShellData } from '../app/data';
@@ -28,7 +29,8 @@ import { FileHosts, PageUploads, pickFilesForPage, wikiFiles } from './wikiFiles
 import { closeMenu, insertMenu, insertRow, opensMenu, replaceSlash, slashRows, typeSlash, type InsertRow } from './insertMenu';
 import { InsertMenu, InsertSheet, TaskPicker, type PickedTask } from './InsertMenu';
 import { LocalWiki, needsSavedLook, settleKeptCopy } from './local-wiki';
-import { SharedWiki } from './wiki';
+import { SharedWiki, type Problem } from './wiki';
+import { readEditorWordsWith } from './words';
 import { decode64, encode64 } from './wire';
 import { useRegisterLiveHere } from '../live/LiveProvider';
 import { toggleInline, toggleLines, type InlineFormat, type LineFormat } from './format';
@@ -38,6 +40,9 @@ import { CommentPanel, type CommentView } from '../comments/CommentPanel';
 import { useDocComments } from '../comments/useDocComments';
 import { replyToComment, resolveComment, startComment } from '../comments/api';
 import './editing.css';
+
+// The editor's widgets and menus read their words outside React (`./words`): through the app's text function.
+readEditorWordsWith(say);
 
 /** How long a follower's page waits for a heading the presenter just typed (C-87). */
 const HEADING_WAIT_MS = 3000;
@@ -245,14 +250,14 @@ function marks(client: SharedWiki) {
   for (const writer of client.writers) {
     const anchor = relativeIndex(client, writer.anchor), head = relativeIndex(client, writer.head);
     if (anchor === null || head === null || anchor === head) continue;
-    ranges.push(Decoration.mark({ attributes: { style: `text-decoration:underline;text-decoration-color:${COLLABORATION_INK};text-underline-offset:3px`, title: `Written by ${writer.actor.name}` } }).range(Math.min(anchor, head), Math.max(anchor, head)));
+    ranges.push(Decoration.mark({ attributes: { style: `text-decoration:underline;text-decoration-color:${COLLABORATION_INK};text-underline-offset:3px`, title: say('editing.mark.writtenBy', { name: writer.actor.name }) } }).range(Math.min(anchor, head), Math.max(anchor, head)));
   }
   for (const peer of client.peers.values()) {
     if (!peer.cursor) continue;
     const anchor = relativeIndex(client, peer.cursor.anchor), head = relativeIndex(client, peer.cursor.head);
     if (anchor === null || head === null) continue;
     // Besides the fill, a person's selection carries a line style that goes with their shape, readable without colour.
-    if (anchor !== head) ranges.push(Decoration.mark({ class: 'editing-selection', attributes: { 'data-shape': shape.get(peer.actor.id) ?? 'circle', title: `Selected by ${peer.actor.name}` } }).range(Math.min(anchor, head), Math.max(anchor, head)));
+    if (anchor !== head) ranges.push(Decoration.mark({ class: 'editing-selection', attributes: { 'data-shape': shape.get(peer.actor.id) ?? 'circle', title: say('editing.mark.selectedBy', { name: peer.actor.name }) } }).range(Math.min(anchor, head), Math.max(anchor, head)));
   }
   return Decoration.set(ranges, true);
 }
@@ -293,7 +298,7 @@ function binding(source: Source): Extension {
     if (source.text.length > DOC_LIMITS.body) {
       if (source.undo.undoStack.length < undos) source.undo.redo();
       else if (source.undo.redoStack.length < redos) source.undo.undo();
-      source.refuseInput('This inverse would exceed 100,000 characters after another writer’s changes. The shared text stays as it was; compare the current text first.');
+      source.refuseInput({ key: 'editing.problem.inverseLimit' });
     }
     return result;
   };
@@ -310,10 +315,10 @@ function binding(source: Source): Extension {
     EditorState.transactionFilter.of((transaction) => {
       if (transaction.isUserEvent('input') || transaction.isUserEvent('delete') || transaction.isUserEvent('undo') || transaction.isUserEvent('redo')) {
         if (!source.writable) return [];
-        if (transaction.newDoc.length > DOC_LIMITS.body) { source.refuseInput('The shared text limit is 100,000 characters. This input was not shared.'); return []; }
+        if (transaction.newDoc.length > DOC_LIMITS.body) { source.refuseInput({ key: 'editing.problem.textLimit' }); return []; }
         let units = 0;
         transaction.changes.iterChanges((from, to, _fromNew, _toNew, insert) => { units += to - from + insert.length; });
-        if (source.pendingBytes + 4 * units + 65536 > 1024 * 1024) { source.refuseInput('Wait for the pending text to be shared before making this larger edit.'); return []; }
+        if (source.pendingBytes + 4 * units + 65536 > 1024 * 1024) { source.refuseInput({ key: 'editing.problem.largerEdit' }); return []; }
       }
       return transaction;
     }),
@@ -354,6 +359,7 @@ interface PageEditorProps { doc: Doc; project: Project; userId: string; mode: Pa
  * themselves; without it, this tab's copy saves as the next version a moment after typing rests.
  */
 export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
+  const t = useT('editing');
   const shared = useSharedWiki(mode.live ? doc.id : null, userId, true, mode.live ? mode.head : null);
   const ordinary = !mode.live || shared?.status === 'unavailable';
   const local = useLocalWiki(ordinary ? doc : null, userId);
@@ -436,7 +442,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
         extensions: [
           livePreview(hosts), tableEditing(hosts), wikiFiles(fileHosts, uploads), commentMarks, EditorView.lineWrapping,
           // The phone's format bar stands over the page's bottom: the caret is kept above it.
-          EditorView.scrollMargins.of(() => ({ bottom: window.matchMedia(MEDIA.phone).matches ? 64 : 0 })), drawSelection(), placeholder('Write something…'), stateMovement,
+          EditorView.scrollMargins.of(() => ({ bottom: window.matchMedia(MEDIA.phone).matches ? 64 : 0 })), drawSelection(), placeholder(say('editing.placeholder')), stateMovement,
           keymap.of([{ key: 'Enter', run: (target) => continueBlock(target) || newLine(target), shift: newLine }, { key: 'Mod-b', run: (target) => applyFormat(target, toggleInline(target.state, 'bold'), undoRef.current) },
             { key: 'Mod-i', run: (target) => applyFormat(target, toggleInline(target.state, 'italic'), undoRef.current) }, { key: 'Mod-k', run: openPicker }]),
           insertMenu((target, row) => chooseRef.current(target, row)),
@@ -448,7 +454,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
             const box = parent.current?.getBoundingClientRect();
             setMenu({ rows: after.rows, row: after.row, top: at && box ? at.bottom - box.top + 6 : 0, left: at && box ? Math.max(-12, Math.min(at.left - box.left - 12, box.width - 300)) : 0 });
           }),
-          EditorView.contentAttributes.of({ 'aria-label': 'Page text', role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' }),
+          EditorView.contentAttributes.of({ 'aria-label': say('editing.pageText'), role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' }),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return;
             changed.current();
@@ -641,7 +647,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     const nearest = cited ? headings[Math.min(Number(cited.slice('section-'.length)), headings.length) - 1] : undefined;
     if (nearest) go(nearest.id);
     else { landing.current(); landing.current = scrollPage(scroller, () => 0); }
-    if (cited) toast({ message: 'The heading shown is no longer on this page, so it opens at the nearest one.' });
+    if (cited) toast({ message: say('editing.heading.gone') });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followed, cited, location.key, headings, view, gaveUp]);
 
@@ -672,7 +678,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     measure();
     return () => { scroller.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
   }, [view, headings]);
-  useRegisterLiveHere(null, { ref: { type: 'material', id: doc.id, version: doc.version, section: inView }, label: title, what: 'Wiki page' });
+  useRegisterLiveHere(null, { ref: { type: 'material', id: doc.id, version: doc.version, section: inView }, label: title, what: 'Wiki page' }); // i18n-skip: the live area's own word for what a person looks at, written the same way by `live/anchors.ts`
 
   // Someone renamed the page: its title follows the saved version, which the room names with each save (#950: no read).
   const savedVersion = shared?.head?.savedVersion ?? doc.version;
@@ -696,7 +702,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   useEffect(() => {
     if (!restoreWanted || !Number.isInteger(restoreWanted) || restoreWanted < 1) return;
     const controller = new AbortController();
-    getVersion(doc.id, restoreWanted, controller.signal).then(setRestore, () => { if (!controller.signal.aborted) setError('That version could not be read. Try again from History.'); });
+    getVersion(doc.id, restoreWanted, controller.signal).then(setRestore, () => { if (!controller.signal.aborted) setError(say('editing.restore.unreadable')); });
     return () => controller.abort();
   }, [restoreWanted, doc.id]);
   const restoring = useRef<number | null>(null);
@@ -720,9 +726,9 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
           const receipt = await source.saveVersion({ ...(restore.title !== title ? { title: restore.title } : {}), cause: { kind: 'restore', version: restore.version } });
           if (receipt.savedDoc) setTitle(receipt.savedDoc.title);
         }
-        done(`Version ${restore.version} is the page again.`);
+        done(say('editing.restore.done', { number: restore.version }));
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'The version could not be restored.');
+        setError(cause instanceof Error ? cause.message : say('editing.restore.failed'));
         navigate(base, { replace: true, state: null });
       }
     })();
@@ -785,9 +791,9 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
       if (shift) replaceSlash(view, shift, reference(made.number, made.title, made.id));
       else view.dispatch({ changes: { from: view.state.selection.main.head, insert: reference(made.number, made.title, made.id) }, userEvent: 'input.insert' });
       view.focus();
-      toast({ message: `Task #${made.number} created` });
+      toast({ message: say('editing.task.created', { number: made.number }) });
     } catch (cause) {
-      setTaskPick((current) => current && { ...current, busy: false, error: cause instanceof ApiError && cause.status === 403 ? 'You can read this space but not add tasks.' : 'The task could not be created. Try again.' });
+      setTaskPick((current) => current && { ...current, busy: false, error: cause instanceof ApiError && cause.status === 403 ? say('editing.task.cannotAdd') : say('editing.task.createFailed') });
     }
   };
   // Comments on a passage (C-85, #1648): they need the page's shared text, so a page without live editing has none.
@@ -858,7 +864,7 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
     if (!openId || !comments.threads || shownFor.current === openId) return;
     if (!comments.threads.some((thread) => thread.id === openId)) {
       shownFor.current = openId;
-      toast({ message: 'That comment is not on this page any more.' });
+      toast({ message: say('editing.comment.gone') });
       showThread(null);
       return;
     }
@@ -902,48 +908,50 @@ export function PageEditor({ doc, project, userId, mode }: PageEditorProps) {
   // save finished. Text typed on a new page before its source could take it waits too (#1171). A problem shows at once.
   const savedAt = local?.savedAt ?? shared?.savedAt ?? null;
   const slow = useSlowSave(earlyTyped || (local ? local.saving : (shared?.pendingCount ?? 0) > 0), savedAt);
-  const state = local?.conflict ? 'Not saved · this page changed'
-    : local?.problem ? 'Not saved yet'
-      : shared?.status === 'reconnecting' ? 'Reconnecting · your text is kept'
-        : shared?.status === 'private' ? 'Not saved · your text is kept in this tab'
-          : slow ? 'Saving…' : `Saved · ${at(savedAt)}`;
+  const state = local?.conflict ? t('editing.state.conflict')
+    : local?.problem ? t('editing.state.notSaved')
+      : shared?.status === 'reconnecting' ? t('editing.state.reconnecting')
+        : shared?.status === 'private' ? t('editing.state.private')
+          : slow ? t('editing.state.saving') : t('editing.state.saved', { when: at(savedAt) });
   const legacy = useMemo(() => {
     try { const value = JSON.parse(sessionStorage.getItem(`flux:doc-edit:${userId}:${doc.id}`) ?? 'null') as { body?: string } | null; return typeof value?.body === 'string' && value.body.length <= DOC_LIMITS.body ? value.body : null; }
     catch { return null; }
   }, [userId, doc.id]);
   const privateText = shared ? shared.privateBody ?? legacy : null;
   // While the page is asked whether it was deleted, the wording for lost access is not said yet.
-  const problem = error ?? (checking ? null : shared?.problem ?? local?.problem) ?? null;
+  const raised: Problem | null = checking ? null : shared?.problem ?? local?.problem ?? null;
+  const problem = error ?? (raised ? ('key' in raised ? t(raised.key) : raised.text) : null);
   const conflict = local?.conflict ?? null;
 
   const notices = <>
     {problem ? <p className="doc-notice" role="alert">{problem}</p> : null}
-    {local?.restored && !conflict ? <p className="doc-notice" role="status">Your unsaved text from earlier is back.</p> : null}
+    {local?.restored && !conflict ? <p className="doc-notice" role="status">{t('editing.notice.restored')}</p> : null}
     {conflict ? (
       <div className="doc-notice doc-conflict" role="alert">
         {/* The person's own earlier save (a tab that closed while it ran, #967) is not "theirs". */}
         {conflict.author.id === userId
-          ? <p>Your earlier save became version {conflict.version} while you were writing. Your newer text is still here.</p>
-          : <p><b>{conflict.author.name}</b> saved this page while you were writing. Your text is still here.</p>}
-        <p>“Keep my text” saves your text as the next version, in place of {conflict.author.id === userId ? 'that one' : 'theirs'}. <Link to={`${docUrl(project.id, doc.id)}/history?from=${local?.base ?? conflict.version - 1}&to=${conflict.version}`}>{conflict.author.id === userId ? 'See that change' : 'See their change'}</Link></p>
-        <Button variant="secondary" onClick={() => local?.keepMine()}>Keep my text</Button>
-        <Button variant="quiet" onClick={() => local?.takeTheirs()}>{conflict.author.id === userId ? 'Use that version' : 'Use their version'}</Button>
+          ? <p>{t('editing.conflict.ownSave', { version: conflict.version })}</p>
+          : <p><Rich area="editing" k="editing.conflict.theirSave" values={{ name: conflict.author.name }} components={[<b key="name" />]} /></p>}
+        <p><Rich area="editing" k="editing.conflict.keep" values={{ whose: conflict.author.id === userId ? 'own' : 'other' }}
+          components={[<Link key="change" to={`${docUrl(project.id, doc.id)}/history?from=${local?.base ?? conflict.version - 1}&to=${conflict.version}`} />]} /></p>
+        <Button variant="secondary" onClick={() => local?.keepMine()}>{t('editing.conflict.keepMine')}</Button>
+        <Button variant="quiet" onClick={() => local?.takeTheirs()}>{t('editing.conflict.use', { whose: conflict.author.id === userId ? 'own' : 'other' })}</Button>
       </div>
     ) : null}
     {privateText ? (
       <section className="doc-notice">
-        <span>A private copy from an earlier session is available.</span>
-        <Button type="button" variant="secondary" onClick={() => setCompare(!compare)}>{compare ? 'Close comparison' : 'Compare private text'}</Button>
+        <span>{t('editing.private.available')}</span>
+        <Button type="button" variant="secondary" onClick={() => setCompare(!compare)}>{t('editing.private.compare', { open: compare ? 'yes' : 'no' })}</Button>
         {compare ? <>
-          <textarea ref={comparison} aria-label="Earlier private text" readOnly value={privateText} />
-          <p>Select the text you want to bring into the page, then place its cursor.</p>
+          <textarea ref={comparison} aria-label={t('editing.private.label')} readOnly value={privateText} />
+          <p>{t('editing.private.select')}</p>
           <Button type="button" disabled={!shared?.editable} onClick={() => {
             const area = comparison.current;
-            if (!area || area.selectionStart === area.selectionEnd || !view) { setError('Select text in the private copy before importing.'); return; }
+            if (!area || area.selectionStart === area.selectionEnd || !view) { setError(t('editing.private.selectFirst')); return; }
             const range = view.state.selection.main;
             view.dispatch({ changes: { from: range.from, to: range.to, insert: privateText.slice(area.selectionStart, area.selectionEnd) }, userEvent: 'input' });
-          }}>Insert selected text</Button>
-          {shared?.hasPrivateArchive ? <Button type="button" variant="quiet" onClick={() => shared.discardPrivateArchive()}>Discard earlier private copy</Button> : null}
+          }}>{t('editing.private.insert')}</Button>
+          {shared?.hasPrivateArchive ? <Button type="button" variant="quiet" onClick={() => shared.discardPrivateArchive()}>{t('editing.private.discard')}</Button> : null}
         </> : null}
       </section>
     ) : null}
