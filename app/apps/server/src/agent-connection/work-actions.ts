@@ -36,6 +36,15 @@ const owners = z.array(person).max(WORK_LIMITS.owners);
 const waitingFor = person.describe('Optional: the one person a blocked task waits for, a person of this space by their name as Flux shows it or their user id. They get an Inbox item. Blocked tasks only.');
 /** The day a task is due (#488), as a person sets it: checked by the same rule (a real calendar day, 1970-9999). */
 const dueOn = z.string().max(10).describe('Optional: the day the task is due, as YYYY-MM-DD.');
+/** How a task repeats (#1698, C-94): every N days, weeks (on weekdays 1 Monday to 7 Sunday) or months (on a day of the month). */
+const everyN = z.number().int().min(1).max(99);
+const repeat = z.discriminatedUnion('unit', [
+  z.strictObject({ unit: z.literal('day'), every: everyN }),
+  z.strictObject({ unit: z.literal('week'), every: everyN, weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7) }),
+  z.strictObject({ unit: z.literal('month'), every: everyN, monthDay: z.number().int().min(1).max(31) }),
+]).describe('Optional: how the task repeats. {unit: "day", every: 1} is every day; {unit: "week", every: 1, weekdays: [1,2,3,4,5]} every weekday and {unit: "week", every: 2, weekdays: [5]} every 2 weeks on Friday '
+  + '(1 Monday to 7 Sunday); {unit: "month", every: 1, monthDay: 31} every month on the 31st (the last day of a shorter month). When the task is finished (not dropped) the next one appears in To do, due on the next day of the rule, with '
+  + 'the same words, owners, labels and priority and an unticked checklist. A repeating task has a due day: without dueOn it gets today. null (when changing) stops the repeat.');
 
 /**
  * A task change's fields as the change keeps them: the people it names as ids (#1160), a name resolved among the people of the space now, so
@@ -89,7 +98,7 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
   register('work.create').registerTool('flux_create_task', {
     title: 'Create a project task',
     description: 'Create one native Flux task with its owners (the people of this space who are to do it, by name or user id), due day, a checklist (the words of its items, '
-      + 'which people and agents tick), a priority (urgent, high, normal or low; normal when left out), labels (names of labels of this space; read them with flux_list_labels), '
+      + 'which people and agents tick), how it repeats (repeat: every day, weekday, week, 2 weeks, month or custom), a priority (urgent, high, normal or low; normal when left out), labels (names of labels of this space; read them with flux_list_labels), '
       + 'same-project prerequisites and, only for a task made from an item of a plan page you read, a plan intent. A plan intent names one exact current '
       + 'plan material revision and a key: repeating the same task for it returns the existing task instead of a duplicate. Leave it out otherwise. '
       + 'The cited source material revisions are linked to the task and must still be current.',
@@ -100,7 +109,7 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
         + 'when nobody else there is called that) or their user id: your owner, or the people the conversation gives the task to; name several when several '
         + 'people are to do it. It is made at once and they are told.').optional(),
       waitingFor: waitingFor.optional(), waitingOnDecisionId: waitingOnDecisionId.optional(), waitingOnTaskId: waitingOnTaskId.optional(),
-      dueOn: dueOn.optional(), checklist: checklist.optional(), priority: priority.optional(), labels: labels.optional(), dependencyIds: dependencyIds.optional(),
+      dueOn: dueOn.optional(), repeat: repeat.optional(), checklist: checklist.optional(), priority: priority.optional(), labels: labels.optional(), dependencyIds: dependencyIds.optional(),
       parentTaskId: id.describe('Optional: make this a subtask of this task of the project.').optional(),
       sourceMessageId: id.describe('Optional: the message of this project this task was made from. It is kept as the task\'s source, so the task opens it in context and the message shows the task.').optional(),
       // A real local model (Qwen3.8-27B, 2026-11-20) filled a field it was told nothing about with a zero id and repeated the refused call: say when.
@@ -128,7 +137,7 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
   register('work.update').registerTool('flux_update_task', {
     title: 'Change a project task',
     description: 'Change one existing native Flux task at the exact version you last read: title, outcome, status, blocker, who it waits for (waitingFor, a person of this space by name or user id, or waitingOnDecisionId / waitingOnTaskId; blocked tasks only, one thing: the task goes back to Doing by itself when it is resolved), '
-      + 'its due day (dueOn, YYYY-MM-DD; null clears it), finishing it with an optional one-line cameOfIt (dropped: true when it was dropped, not finished), '
+      + 'its due day (dueOn, YYYY-MM-DD; null clears it, and a repeating task needs one), how it repeats (repeat; null stops it), finishing it with an optional one-line cameOfIt (dropped: true when it was dropped, not finished), '
       + 'the people who own it (owners: everyone who is to do it, replacing the people among its owners; the agents among them stay), '
       + 'its priority (urgent, high, normal or low), its labels (names of labels of this space, replacing the task\'s; [] takes them all off), what it is part of '
       + '(parentTaskId, a task of the project or null to make it a task of its own, within your owner\'s rights) or prerequisites (replaces the set). '
@@ -139,7 +148,7 @@ export function registerAgentWorkActions(tools: AgentToolRegistry, db: Database)
       title: text(WORK_LIMITS.title).optional(), outcome: z.string().max(WORK_LIMITS.outcome).optional(),
       status: z.enum(WORK_STATUSES).optional(), blocker: z.string().max(WORK_LIMITS.blocker).nullable().optional(),
       waitingFor: waitingFor.nullable().optional(), waitingOnDecisionId: waitingOnDecisionId.nullable().optional(), waitingOnTaskId: waitingOnTaskId.nullable().optional(),
-      dueOn: dueOn.nullable().optional(),
+      dueOn: dueOn.nullable().optional(), repeat: repeat.nullable().optional(),
       owners: owners.describe('Optional: everyone who is to do it, each a person of this space by name or user id. It replaces the people who own the '
         + 'task; [] leaves it to nobody. On your owner\'s task a person you add is told at once; on anyone else\'s the change waits for your owner\'s OK.').optional(),
       dropped: z.boolean().optional().describe('With status done: the task was dropped, not finished.'),

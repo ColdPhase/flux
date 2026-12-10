@@ -197,6 +197,7 @@ const WORK_FIELD_PHRASES: Record<string, { phrase: string; verb: string }> = {
   waitingFor: { phrase: 'set waiting-for of', verb: 'Set waiting-for' },
   waitingOn: { phrase: 'set waiting-for of', verb: 'Set waiting-for' },
   dueOn: { phrase: 'set due date of', verb: 'Set due date' },
+  repeat: { phrase: 'set repeat of', verb: 'Set repeat' },
 };
 
 /** The object's own verb (UX review P2-5): a finished task is "close", a renamed one "rename". */
