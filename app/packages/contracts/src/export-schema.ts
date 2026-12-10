@@ -74,6 +74,8 @@ const baseExportSchema = {
         notices: list(object({ id, kind: { enum: ['task.created', 'task.creation_reverted'] }, createdBy: ref('actor'), sources: list(ref('objectRef')), createdAt: time })) }),
       id, number: count, title: text, outcome: text, status: { enum: ['open', 'in_progress', 'blocked', 'done'] }, blocker: nullable(text), dropped: { type: 'boolean' }, cameOfIt: nullable(text),
       owners: list(ref('actor')), priority: { enum: ['urgent', 'high', 'normal', 'low'] }, orderKey: { type: 'string', pattern: '^[0-9A-Za-z]{1,64}$' },
+      dueOn: nullable(text), repeatsFrom: nullable(id),
+      repeat: nullable({ oneOf: [object({ unit: { const: 'day' }, every: count }), object({ unit: { const: 'week' }, every: count, weekdays: list(count) }), object({ unit: { const: 'month' }, every: count, monthDay: count })] }),
       checklist: list(object({ id, text, done: { type: 'boolean' }, doneBy: nullable(ref('actor')), doneAt: nullable(time) })),
       labelIds: list(id), createdBy: ref('actor'), version: count, createdAt: time, updatedAt: time,
     }),

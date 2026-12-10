@@ -44,7 +44,7 @@ const t = schema.notificationAddressTokens;
 const ob = schema.notificationEmails;
 const CURSOR = 'generator';
 
-type Reason = 'mention' | 'question' | 'reply' | 'dm' | 'assigned' | 'review' | 'invitation' | 'approval' | 'call' | 'message';
+type Reason = 'mention' | 'question' | 'reply' | 'dm' | 'assigned' | 'review' | 'invitation' | 'approval' | 'call' | 'message' | 'reminder';
 type SourceType = 'workspace' | 'project' | 'dm';
 
 export interface StoredPreferenceRow {

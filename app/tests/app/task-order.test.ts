@@ -5,7 +5,7 @@ import { projectWorkViewPath, taskPlacePath, type Project, type WorkItem, type W
 import { pool } from './support/db.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
 
-// A task has a place in the column of its status, shared by everyone in the space (C-93, #1695, migration 0125): a new task is on top, a task whose status
+// A task has a place in the column of its status, shared by everyone in the space (C-93, #1695, migration 0126): a new task is on top, a task whose status
 // changes lands on top of its new column, a drag places one task between two others by writing ONE key, two drags at once keep a total order, and the
 // List and the Board read the same order, page by page.
 

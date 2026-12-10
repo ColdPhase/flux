@@ -1,7 +1,7 @@
 import {
-  labelPath, projectLabelsPath, taskChecklistItemPath, taskChecklistPath,
+  labelPath, projectLabelsPath, taskChecklistItemPath, taskChecklistPath, taskReminderPath,
   decisionAcceptPath, decisionUnacceptPath, decisionWithdrawPath, workspaceAgentsPath, taskActivityPath, projectDecisionsPath, projectWorkPath, workItemPath, workspaceAssignedWorkPath, workspaceGivenWorkPath, taskCreationUndoPath,
-  type AddChecklistItemCommand, type PlaceTaskCommand, taskPlacePath, type ChangeChecklistItemCommand, type CreateLabelCommand, type SpaceLabel, type SpaceLabels, type UpdateLabelCommand,
+  type AddChecklistItemCommand, type PlaceTaskCommand, taskPlacePath, type ChangeChecklistItemCommand, type SetTaskReminderCommand, type TaskReminderResponse, type CreateLabelCommand, type SpaceLabel, type SpaceLabels, type UpdateLabelCommand,
   type CreateWorkCommand, type Decision, type Page,
   type ProposeDecisionCommand, type TaskActivityPage, type TaskActivityQuery, type UndoTaskCreationResult, type UpdateWorkCommand, type WorkItem, type Agent,
 } from '@flux/contracts';
@@ -76,3 +76,12 @@ export const createSpaceLabel = (projectId: string, command: CreateLabelCommand)
   request<SpaceLabel>(projectLabelsPath(projectId), { method: 'POST', body: command });
 export const updateSpaceLabel = (labelId: string, command: UpdateLabelCommand) => request<SpaceLabel>(labelPath(labelId), { method: 'PATCH', body: command });
 export const deleteSpaceLabel = (labelId: string) => request<void>(labelPath(labelId), { method: 'DELETE' });
+
+/**
+ * A person's own reminder on a task (#1697, C-94): only theirs, never part of the task, so none of these changes what another read shows.
+ * `at` is an ISO moment with its offset.
+ */
+export const getTaskReminder = (workId: string, signal?: AbortSignal) => request<TaskReminderResponse>(taskReminderPath(workId), { signal });
+export const setTaskReminder = (workId: string, at: string) =>
+  request<TaskReminderResponse>(taskReminderPath(workId), { method: 'PUT', body: { at } satisfies SetTaskReminderCommand, leavesReads: true });
+export const clearTaskReminder = (workId: string) => request<TaskReminderResponse>(taskReminderPath(workId), { method: 'DELETE', leavesReads: true });

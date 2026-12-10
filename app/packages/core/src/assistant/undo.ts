@@ -1,5 +1,6 @@
 // Undo of an assistant run's changes (F-027 AST-6, A4 #404). Pure: the server reads the current object, asks
 // these functions what may be restored, and writes the restore as an ordinary new version.
+import { normalizeRepeat, repeatWords } from '@flux/contracts';
 
 /** What an applied change kept so that it can be taken back. Never a credential; bounded by the receipt's 64 KB. */
 export type UndoPlan =
@@ -44,7 +45,7 @@ export function restorableFields(fields: Record<string, { before: unknown; after
 
 const clip = (value: string, length = 60) => value.length > length ? `${value.slice(0, length - 1)}…` : value;
 /** What a field is called in the message when several changed ("priority, prerequisites"). */
-const FIELD_NAMES: Record<string, string> = { priority: 'priority', labelIds: 'labels', parentId: 'part-of', dependencyIds: 'prerequisites', waitingFor: 'waiting-for', waitingOn: 'waiting-for', blocker: 'blocker', dropped: 'dropped', cameOfIt: 'what came of it', dueOn: 'due date' };
+const FIELD_NAMES: Record<string, string> = { priority: 'priority', labelIds: 'labels', parentId: 'part-of', dependencyIds: 'prerequisites', waitingFor: 'waiting-for', waitingOn: 'waiting-for', blocker: 'blocker', dropped: 'dropped', cameOfIt: 'what came of it', dueOn: 'due date', repeat: 'repeat' };
 const COUNTED: Record<string, string> = { labelIds: 'labels', dependencyIds: 'prerequisites' };
 /**
  * "Probes" -> "Calibrate the probes" for one changed field; several fields read as their names. A list reads as how many
@@ -62,6 +63,7 @@ export function fieldWords(fields: Record<string, { before: unknown; after: unkn
       if (key === 'priority') return typeof value === 'string' && value ? value : 'normal';
       if (key === 'dropped') return value === true ? 'dropped' : 'not dropped';
       if (key === 'dueOn') return typeof value === 'string' && value ? value : 'no due date';
+      if (key === 'repeat') { const rule = normalizeRepeat(value); return rule ? repeatWords(rule).toLowerCase() : 'never'; }
       return typeof value === 'string' ? (value ? clip(value) : 'empty') : value === null || value === undefined ? 'empty' : clip(String(value));
     };
     return { before: show(only.before), after: show(only.after) };

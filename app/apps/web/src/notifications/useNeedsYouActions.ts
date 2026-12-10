@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFollow } from '../place/origin';
 import { awaitField } from '../ui/keys';
-import { decisionAppPath, type NeedsYouItem, type ResolveNeedsYouCommand } from '@flux/contracts';
+import { REMINDER_LATER_HOURS, decisionAppPath, type NeedsYouItem, type ResolveNeedsYouCommand } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { MEDIA, useToast, type ToastOptions } from '../ui';
 import { updateWork } from '../work/api';
@@ -111,6 +111,20 @@ export function useNeedsYouActions(queue: Queue): CardHandlers {
     // For the person a blocked task waits for, Done is what they were asked for: the task resumes. On your blocked task and on a task given
     // to you it finishes the task. For anything else it only clears the item. Each has its Undo (personas-33).
     done: once((item: NeedsYouItem) => resolve(item, { action: 'done' }, doneWords(item))),
+
+    // Remind me later (#1697): the same reminder three hours ahead, and the item is put away. The task is not changed. It has no Undo: the reminder it
+    // sets is a thing of its own, and the next one can be put off again or cleared from the task's Remind me row.
+    remindLater: once((item: NeedsYouItem) => {
+      if (item.kind !== 'reminder') return;
+      const current = latest.current;
+      const stored = resolveNeedsYou(item.key, { action: 'remind_later' }).then(announceInboxChange);
+      const intent = current.hide(item.key, stored);
+      stored.then(() => toast({ message: `Reminder set for ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(Date.now() + REMINDER_LATER_HOURS * 3_600_000))}`, tone: 'success' }), (error: unknown) => {
+        if (!intent.isCurrent()) return;
+        current.show(item);
+        toast({ message: apiMessage(error, 'That did not work. Try again.'), tone: 'danger' });
+      });
+    }),
 
     snooze: once((item: NeedsYouItem, choice: SnoozeChoice) => {
       if (choice === 'decline') { resolve(item, { action: 'decline' }, 'Declined for good. Only your Inbox changed'); return; }

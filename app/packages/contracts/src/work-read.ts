@@ -1,5 +1,6 @@
 import type { ProjectAccess } from './access.js';
 import type { ChecklistCounts, TaskLabel, TaskPriority } from './task-fields.js';
+import type { TaskRepeat } from './task-repeat.js';
 import type { Decision, NamedPrincipal, ObjectLink, TaskLifecycle, WaitingOn, WorkItem, WorkObjectType, WorkStatus } from './work.js';
 
 /** Bounded native reads (#155/#151/#136). These projections are NOT full WorkItem DTOs. */
@@ -106,6 +107,8 @@ export interface WorkRowProjection extends NativeRowBase {
   cameOfIt: string | null;
   /** The calendar day it is due (#488), `YYYY-MM-DD`; null for none. */
   dueOn: string | null;
+  /** How it repeats (#1698): the card and the List row show ↻ when this is set. */
+  repeat: TaskRepeat | null;
   rule: WorkReadRef | null;
   /** #238: a task whose creation was undone appears only as history (direct reads and existing references). */
   lifecycle?: TaskLifecycle;

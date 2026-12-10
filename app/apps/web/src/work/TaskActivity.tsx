@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { PRIORITY_WORDS, agentNamed, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
+import { PRIORITY_WORDS, agentNamed, repeatWords, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
 import { AgentIdentity, Avatar, Button, Kreska, MEDIA, sendsOnEnter, useMediaQuery, type AgentHue } from '../ui';
 import { useComposerScope, type useComposerDraft } from '../composer/draft';
 import { ComposerFiles, MessageContent, hasPhotos } from '../composer/Files';
@@ -125,6 +125,7 @@ function changeText(entry: TaskActivityEntry, meId: string, nameOf: (who: NamedP
   if (entry.kind === 'due' && entry.due) {
     return entry.due.to ? `set it due ${dueLabel(entry.due.to)}${rule}` : `cleared the due date${rule}`;
   }
+  if (entry.kind === 'repeat' && entry.repeat) return entry.repeat.to ? `set the repeat to ${repeatWords(entry.repeat.to)}${rule}` : `stopped the repeat${rule}`;
   if (entry.kind === 'title' && entry.title) return `renamed it to “${entry.title.to}”${rule}`;
   if (entry.kind === 'description') return `changed the description${rule}`;
   // The checklist, priority, labels and parent (C-89). Ticking is here and never in the discussion; an item is named by its words as they were then.

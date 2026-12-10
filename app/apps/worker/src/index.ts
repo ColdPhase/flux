@@ -5,6 +5,7 @@ import { startAgentRuntimeReconciler } from './agent-runtime/index.js';
 import { registerIdempotencyCleanup } from './jobs/idempotency-cleanup.js';
 import { registerSearchChangesCleanup } from './jobs/search-changes-cleanup.js';
 import { registerAssistantTick } from './assistant/index.js';
+import { registerReminderTick } from './work-reminders/index.js';
 import { registerSampleWorker } from './jobs/sample.js';
 import { createVapidAuthorizer, registerPushWorker } from './push/index.js';
 import { startReadingBoard } from './push/reading.js';
@@ -61,6 +62,8 @@ const personalRunRecovery = await registerPersonalRunWorker(boss, db, { ...perso
 const assistantRuns = { connections: personalRuns.connections, providerEnabled: personalRuns.compute.enabled,
   runtime: workerRuntimeAvailability(agentRuntimeConfig, db) };
 await registerAssistantTick(boss, db, assistantRuns);
+// People's own reminders on tasks (#1697): one tick a minute fires what is due.
+await registerReminderTick(boss, db);
 await registerIdempotencyCleanup(boss, db);
 await registerSearchChangesCleanup(boss, db);
 await registerSpaceAiSweep(boss, db);

@@ -72,7 +72,7 @@ const refused = [
 const content = [
   'workspaces', 'workspace_members', 'project_ai_policies', 'projects', 'project_grants', 'project_conversations',
   'project_messages', 'message_references', 'message_pins', 'doc_comments', 'doc_comment_messages', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
-  'project_materials', 'project_material_versions', 'project_work_items', 'project_work_owners', 'project_labels', 'project_work_labels', 'project_task_activity', 'project_task_updates', 'project_task_notices',
+  'project_materials', 'project_material_versions', 'project_work_items', 'project_work_owners', 'task_reminders', 'project_labels', 'project_work_labels', 'project_task_activity', 'project_task_updates', 'project_task_notices',
   'project_task_plan_intents', 'project_task_dependencies', 'project_task_discussions', 'project_decision_discussions', 'project_decision_resumptions', 'task_creation_undo_receipts', 'native_command_receipts',
   'project_decisions', 'project_object_links', 'sketches', 'sketch_thoughts',
   'sketch_links', 'project_files', 'doc_live_heads', 'doc_live_archives', 'doc_live_updates', 'doc_live_snapshots', 'doc_live_presence',
@@ -191,13 +191,17 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
     creation_origin: 'an enum', creation_reverted_by_kind: 'an enum', creation_reverted_by_id: 'a principal id', waiting_for_user_id: 'a user id',
     // C-89 (0122, #1693): Urgent, High, Normal or Low.
     priority: 'an enum',
-    // C-93 (0125, #1695): the task's place in its column, a key of letters and digits; it says nothing of the task.
-    order_key: 'a place in the column (a key of letters and digits, no words)' },
+    // C-93 (0126, #1695): the task's place in its column, a key of letters and digits; it says nothing of the task.
+    order_key: 'a place in the column (a key of letters and digits, no words)',
+    // C-94 (0125, #1698): how a task repeats, `{unit, every, weekdays | monthDay}`: numbers and one of three words, never anything a person wrote, as visible as its due day.
+    repeat: 'a repeat rule: a unit (day, week or month), a count, weekdays or a day of the month; no words', repeats_from: 'a task id' },
+  // C-94 (0125, #1697): a person's own reminder on a task: who, which task and when; never any words.
+  task_reminders: { user_id: 'a user id' },
   // C-76 (0121, #1669): who owns a task, as the task's one owner column said before; never content.
   project_work_owners: { user_id: 'a user id' },
   // C-89 (0122, #1694): a label's colour and who made it; its name is sealed. A task's labels are two ids.
   project_labels: { colour: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id' },
-  project_task_activity: { kind: 'an enum (status, owner, due, title, description, priority, labels, checklist, parent or subtask changed)', actor_kind: 'an enum', actor_id: 'a principal id' },
+  project_task_activity: { kind: 'an enum (status, owner, due, title, description, priority, repeat, labels, checklist, parent or subtask changed)', actor_kind: 'an enum', actor_id: 'a principal id' },
   project_task_updates: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', waiting_for_user_id: 'a user id' },
   project_task_notices: { kind: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id', sources: 'object refs (types and ids)' },
   project_task_plan_intents: { intent_key: 'client-chosen opaque key; the web client sends random UUIDs (F-030 Client-chosen visible text)' },

@@ -1,4 +1,4 @@
-import type { AgentProjectOwner, DecisionStatus, LabelColour, WaitingOn, LinkOwnerType, LinkRole, ObjectRef, TaskLabel, TaskPlanIntent, TaskPriority, WorkStatus } from '@flux/contracts';
+import type { AgentProjectOwner, DecisionStatus, LabelColour, WaitingOn, LinkOwnerType, LinkRole, ObjectRef, TaskLabel, TaskPlanIntent, TaskPriority, TaskRepeat, WorkStatus } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { PlanIntentRecord, TaskGraphReader } from './task-graph.js';
 import type { GithubRuleReading } from '../github/rules.js';
@@ -36,6 +36,10 @@ export interface WorkRecord {
   cameOfIt: string | null;
   /** The calendar day it is due (#488), `YYYY-MM-DD`; null for none. */
   dueOn: string | null;
+  /** How it repeats (#1698, C-94); null for a task that does not. Only with a due day. */
+  repeat: TaskRepeat | null;
+  /** The task whose Done made this one the next of a repeating task; null for any other. */
+  repeatsFrom: string | null;
   /** Everyone who is to do it (#1669), in the order they were added; empty for nobody. */
   owners: ActorRef[];
   /** The task's checklist (#1692, C-89), in its order; `[]` for a task without one. */
@@ -91,9 +95,10 @@ export interface ObjectLinkRecord {
 }
 
 /** A task to insert; its number is given by the database (#276). */
-export type NewWork = Omit<WorkRecord, 'number' | 'version' | 'createdAt' | 'updatedAt' | 'checklist' | 'priority' | 'dropped' | 'cameOfIt'> & {
+export type NewWork = Omit<WorkRecord, 'number' | 'version' | 'createdAt' | 'updatedAt' | 'checklist' | 'priority' | 'dropped' | 'cameOfIt' | 'repeat' | 'repeatsFrom'> & {
   checklist?: ChecklistRecord[];
   priority?: TaskPriority;
+  repeat?: TaskRepeat | null;
   clientCommandId?: string;
   requestFingerprint?: string;
 };
@@ -138,7 +143,7 @@ export interface NativeCommandReceipt {
   /** Contribution messages this command made on canonical task threads. */
   messageIds: string[];
 }
-export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'owners' | 'checklist' | 'priority'>>;
+export type WorkChanges = Partial<Pick<WorkRecord, 'title' | 'outcome' | 'status' | 'blocker' | 'waitingFor' | 'waitingOn' | 'dropped' | 'cameOfIt' | 'dueOn' | 'repeat' | 'owners' | 'checklist' | 'priority'>>;
 
 /** What one change of a task's status, owners, due date, title or description kept (#488); the repository records it with the change. */
 export type TaskActivityDetail =
@@ -149,6 +154,8 @@ export type TaskActivityDetail =
   | { kind: 'title'; from: string; to: string }
   | { kind: 'description' }
   | { kind: 'priority'; from: TaskPriority; to: TaskPriority }
+  /** The repeat rule before and after (#1698); null for never. */
+  | { kind: 'repeat'; from: TaskRepeat | null; to: TaskRepeat | null }
   /** Which labels one change added and took off, as they were named then (#1694). */
   | { kind: 'labels'; added: TaskLabel[]; removed: TaskLabel[] }
   /** One checklist item added, ticked, unticked, changed (`from` its earlier words) or removed (#1692). */
@@ -301,6 +308,18 @@ export interface WorkRepository extends TaskGraphReader {
   revertCreation(work: WorkRecord, by: ActorRef, commandId: string, fingerprint: string): Promise<{ work: WorkRecord; noticeId: string }>;
   creationBaselineMatches(workId: string): Promise<boolean>;
   recordCreationBaseline(work: WorkRecord): Promise<void>;
+  /** The signed-in person's own reminder on a task (#1697), when it comes; null for none. */
+  reminderAt(userId: string, workId: string): Promise<Date | null>;
+  putReminder(scope: { workspaceId: string; projectId: string }, userId: string, workId: string, at: Date): Promise<void>;
+  removeReminder(userId: string, workId: string): Promise<boolean>;
+  /** The day it is for `by` (their time zone's; an agent's is its owner's): what a repeat counts from and what "a repeat without a due day" sets (#1698). */
+  actorDay(by: ActorRef, now: Date): Promise<string>;
+  /** Done made the next task of the repeating `done` (#1698, C-94), in the caller's transaction: its id; null when it has one already or does not repeat. */
+  repeatNext(done: WorkRecord, today: string): Promise<string | null>;
+  /** The next task a finished repeating task made, if any. */
+  repeatSuccessor(doneId: string): Promise<string | null>;
+  /** A finished repeating task opened again takes back the next one it made while nobody has touched it; whether it did. */
+  repeatRetire(doneId: string): Promise<boolean>;
   /**
    * Applies the changes and increments the version; the caller has checked the version. In the same transaction it
    * keeps one activity entry (#488) per field of status, owner, due date and title that really changed, made by `by`

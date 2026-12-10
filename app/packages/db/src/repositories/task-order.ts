@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { DbExecutor } from './push.js';
 
 /**
- * A task's place in the column of its status (C-93, migration 0125). The place is a key (`order_key`) made between two others in SQL, so a drag writes ONE
+ * A task's place in the column of its status (C-93, migration 0126). The place is a key (`order_key`) made between two others in SQL, so a drag writes ONE
  * row; the column's order is (key, id). A drag takes the space's order lock first, so two people dragging at once read each other's result and both land;
  * two tasks made at once may share a key, which the id breaks. These rows make no access decisions.
  */

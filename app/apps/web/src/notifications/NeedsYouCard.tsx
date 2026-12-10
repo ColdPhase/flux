@@ -7,6 +7,9 @@ import { peopleNamed } from '../assistant/peopleNamed';
 import { useJoinCall } from '../live/useJoinCall';
 import { useAgentHue } from '../agents/hues';
 import { bareAgent, fromWords } from './needsYou';
+import { dayInZone } from '@flux/contracts';
+import { browserZone } from '../app/timeZone';
+import { dayWords, statusPhrase } from '../work/format';
 import { inboxSettling } from './settle';
 
 /** How an item is put off: Not now (until tomorrow morning, S11) or an agent's suggestion declined. */
@@ -26,6 +29,8 @@ export interface CardHandlers {
   openTask?(item: NeedsYouItem, workId: string): void;
   /** Answers an agent's question with one of its ready-made answers (S14); Undo holds it back for a moment. */
   answer?(item: NeedsYouItem, optionIndex: number): void;
+  /** A reminder comes again three hours ahead and the item is put away (#1697). */
+  remindLater?(item: NeedsYouItem): void;
 }
 
 /** Join a call this item announces (F-041): its place opens, with the preview where Join puts you in (#1706). */
@@ -36,7 +41,7 @@ function JoinCall({ call, variant }: { call: { projectId: string; sessionId: str
   return <Button variant={variant} busy={busy} onClick={() => { if (inboxSettling()) return; setBusy(true); void join(call).finally(() => setBusy(false)); }}>Join</Button>;
 }
 
-export const KIND_WORD = { decision: 'Decision', question: 'Question', blocked: 'Blocked', mention: 'Mention', task: 'Task' } as const;
+export const KIND_WORD = { decision: 'Decision', question: 'Question', blocked: 'Blocked', mention: 'Mention', task: 'Task', reminder: 'Reminder' } as const;
 /** The word that names an item wherever it is listed: a call's notice or an invitation to a call is a Call (F-041), never a Question (#1368). */
 /** A call is "Call" and an answer to your question is "Reply" (#1424 decision 1): each is its kind otherwise (a question, a mention). */
 export const kindWord = (item: NeedsYouItem) => (item.call ? 'Call' : item.answer ? 'Reply' : KIND_WORD[item.kind]);
@@ -44,6 +49,17 @@ const NOTE_ICON: Record<'question' | 'mention', IconName> = { question: 'chat', 
 /** Why a run's changes wait, once each, in their own words (#1089); the general sentence only if none has words. */
 const waitReasons = (changes: readonly { line: string | null }[]) =>
   [...new Set(changes.map((change) => change.line).filter((line): line is string => !!line))].join(' ') || 'Deleting and other people\'s things always wait for your OK.';
+
+/**
+ * A reminder's one line (#1697): "Reminder · Doing · overdue since Fri 4 Dec", the task as it is now (a finished one says Done), and its due day only when
+ * it matters: overdue, today or ahead. A task without one says nothing of it.
+ */
+export function reminderLine(reminder: NonNullable<NeedsYouItem['reminder']>, now = new Date()): string {
+  const state = statusPhrase({ status: reminder.status });
+  const today = dayInZone(now, browserZone());
+  const due = !reminder.dueOn || reminder.status === 'done' ? null : reminder.dueOn < today ? `overdue since ${dayWords(reminder.dueOn)}` : reminder.dueOn === today ? 'due today' : `due ${dayWords(reminder.dueOn)}`;
+  return ['Reminder', state, due].filter(Boolean).join(' · ');
+}
 
 /** One change waits: it is approved, not "all" of one thing (round 15 AI P3). */
 const approveWord = (run: NonNullable<NeedsYouItem['assistantChanges']>) => (run.changes.length === 1 ? 'Approve' : 'Approve all');
@@ -64,6 +80,8 @@ const changeWords = (change: { phrase: string; objectTitle: string }) => {
 export function itemKeys(item: NeedsYouItem, canAnswer: boolean): { reply: boolean; done: boolean; notNow: boolean } {
   const decision = item.kind === 'decision';
   const quiet = !decision && !item.proposal;
+  // A reminder (#1697) shows Open, Remind me later and Done: it has no Reply and no Not now (Remind me later is its put-off).
+  if (item.kind === 'reminder') return { reply: false, done: true, notNow: false };
   // A task given to you (#1424 C) shows Open, Not now and Done: it has no Reply.
   const reply = !decision && item.kind !== 'blocked' && item.kind !== 'task' && !(item.agentQuestion && canAnswer) && !item.proposal && !item.assistantChanges && !item.call
     && item.reason !== 'invitation';
@@ -84,6 +102,7 @@ export function Face({ item }: { item: NeedsYouItem }) {
   const hue = useAgentHue();
   if (item.kind === 'blocked') return <span className="nyc__face nyc__face--glyph"><StatusGlyph status="blocked" size={16} /></span>;
   if (item.kind === 'task' && !item.from) return <span className="nyc__face nyc__face--glyph"><StatusGlyph status="open" size={16} /></span>;
+  if (item.kind === 'reminder') return <span className="nyc__face nyc__face--icon"><Icon name="bell" size={16} /></span>;
   if (item.from?.kind === 'agent' || item.assistantChanges) return <span className="nyc__face"><Kreska size={32} hue={hue(item.from?.kind === 'agent' ? item.from : null)} /></span>;
   if (item.from) return <span className="nyc__face"><Avatar name={item.from.name} id={item.from.id} size="lg" /></span>;
   if (item.call) return <span className="nyc__face nyc__face--icon"><Icon name="call" size={16} /></span>;
@@ -177,7 +196,7 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
   const single = compact && !list ? (
     <div className="nyc__rowactions">
       {decision ? <Button variant="secondary" onClick={() => handlers.accept(item)}>Accept</Button>
-        : item.kind === 'blocked' || item.kind === 'task' ? <Button variant="secondary" onClick={() => handlers.open(item)}>Open</Button>
+        : item.kind === 'blocked' || item.kind === 'task' || item.kind === 'reminder' ? <Button variant="secondary" onClick={() => handlers.open(item)}>Open</Button>
         : answers ? <Button variant="secondary" onClick={() => onSelect?.()}>Answer</Button>
         : item.proposal ? <Button variant="secondary" onClick={() => handlers.open(item)}>Review</Button>
         : run ? <Button variant="secondary" onClick={() => handlers.applyChanges(item)}>{approveWord(run)}</Button>
@@ -205,6 +224,11 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
         </>
       ) : item.kind === 'task' ? (
         <Button variant="primary" onClick={() => handlers.open(item)}>Open</Button>
+      ) : item.kind === 'reminder' ? (
+        <>
+          <Button variant="primary" onClick={() => handlers.open(item)}>Open</Button>
+          <Button variant="secondary" onClick={() => handlers.remindLater?.(item)}>Remind me later</Button>
+        </>
       ) : answers ? (
         <>{answers}</>
       ) : item.proposal ? (
@@ -228,7 +252,7 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
         <ReplyButton onClick={() => handlers.open(item, true)} keyHint />
       )}
       {/* Not now and Done are buttons on every device: on a phone the swipe is a shortcut to them, never their only way (round 15 daily P2-3). */}
-      {!decision && !item.proposal ? <span className="nyc__quiet"><NotNowButton variant="quiet" onClick={notNow} keyHint={!touch} /><Button variant="quiet" aria-keyshortcuts="E" onClick={() => handlers.done(item)}>Done{touch ? null : <kbd aria-hidden="true">E</kbd>}</Button></span> : null}
+      {!decision && !item.proposal ? <span className="nyc__quiet">{keys.notNow ? <NotNowButton variant="quiet" onClick={notNow} keyHint={!touch} /> : null}<Button variant="quiet" aria-keyshortcuts="E" onClick={() => handlers.done(item)}>Done{touch ? null : <kbd aria-hidden="true">E</kbd>}</Button></span> : null}
     </div>
   );
 
@@ -261,6 +285,7 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
         {full && item.answer && item.asked ? <p className="nyc__based nyc__asked"><span>You asked</span> {item.asked}</p> : null}
         <Title className="nyc__title">{titleOf}</Title>
         {row && item.detail ? <p className="nyc__snippet">{item.detail}</p> : null}
+        {row && item.reminder ? <p className="nyc__snippet">{reminderLine(item.reminder)}</p> : null}
         {full && run ? <ul className="nyc__waits" aria-label="What waits for you">{run.changes.map((change) => (
           <li key={change.id}>{change.waitReason === 'removal' ? <span>{`Delete ${change.objectTitle ? `“${change.objectTitle}”` : `the ${change.phrase.split(' ').pop()}`}`}</span>
             : (change.tells ?? []).length && change.after ? <span className="nyc__waits-words"><ClampedWords text={`${change.verb} ${change.after}`} /></span>
@@ -276,6 +301,7 @@ export function NeedsYouCard({ item, selected = false, compact = false, list = f
         {/* Why they wait, in each change's own words (#1089: "It would notify Jonas…" is not "Deleting and other people's things…"). */}
         {full && run ? <p className="nyc__reason">{waitReasons(run.changes)}</p> : null}
         {full && item.detail && !item.proposal && !run && !item.tasks?.length ? <p className="nyc__reason">{item.detail}</p> : null}
+        {full && item.reminder ? <p className="nyc__reason">{reminderLine(item.reminder)}</p> : null}
         {full && item.proposal ? (
           <dl className="nyc__reason nyc__proposal" data-testid="agent-suggestion">
             <dt>Seen</dt><dd>{item.proposal.fact}</dd>

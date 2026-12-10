@@ -1,3 +1,4 @@
+import { readRepeat } from '../repeat.js';
 import { fileRows } from './files.js';
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import * as schema from '../schema.js';
@@ -183,7 +184,7 @@ export function projectExportRows(db: DbExecutor) {
             createdBy: { kind: notice.createdByKind, id: notice.createdById }, sources: notice.sources, createdAt: iso(notice.createdAt) })) },
         id: row.id, number: row.number, title: row.title, outcome: row.outcome, status: row.status, blocker: row.blocker, dropped: row.dropped, cameOfIt: row.cameOfIt,
         owners: row.owners.map((owner) => owner.kind === 'human' ? human(owner.id) : { kind: 'agent' as const, id: owner.id }),
-        priority: row.priority, orderKey: row.orderKey,
+        priority: row.priority, orderKey: row.orderKey, dueOn: row.dueOn, repeat: readRepeat(row.repeat), repeatsFrom: row.repeatsFrom,
         checklist: readChecklist(row.id, row.criteria).map((item) => ({ id: item.id, text: item.text, done: item.done, doneAt: item.doneAt,
           doneBy: item.doneBy ? (item.doneBy.kind === 'human' ? human(item.doneBy.id) : { kind: 'agent' as const, id: item.doneBy.id }) : null })),
         labelIds: (labelIds.get(row.id) ?? []).map((label) => label.id),

@@ -358,6 +358,11 @@ retried; it is reported as "Skipped #4: Jonas changed it while I worked".
   `flux_create_label` (a name and a colour) read and make the space's labels, `flux_add_checklist_item` adds an item and `flux_tick_checklist_item` ticks or unticks one with the agent as
   the ticker ("Ada's Planner"). An agent never renames or deletes a label and never edits or deletes an item: people do, in the panel and in Space settings. A tick is no message in the
   task's discussion, so an agent that wants to say something says it there.
+- **A task can repeat, and an agent reminds its owner** ([C-94](decisions.md#coordinator-defaults-and-inferences-not-founder-decisions-hubert-can-override),
+  [#1697](https://github.com/ColdPhase/flux/issues/1697), [#1698](https://github.com/ColdPhase/flux/issues/1698), founder direction, Hubert, 2026-12-08): `flux_create_task` and `flux_update_task` take
+  `repeat` (every N days, weeks on given weekdays, or months on a day; null stops it) and `flux_get_work` and `flux_list_work` show it; a repeating task has a due day (without `dueOn` it gets today), and when it
+  is finished the next one appears in To do as Flux makes it, with no agent run started by it. `flux_set_reminder` sets a reminder on a task for **the agent's own owner and nobody else**, with the rights the owner
+  has on that task, and with Ask me first on it waits like every change; the reminder is the owner's, comes to their Inbox and as a push by their own settings, and an agent never sees or sets another person's.
 - **No rule gives tasks away** (founder decision, Hubert, 2026-11-13, [#1419](https://github.com/ColdPhase/flux/issues/1419)
   item 8). A task assigned to a person stays with that person. To give it to one of their agents,
   the person adds it to the Owners field, where everyone sees it. The earlier setting "When someone

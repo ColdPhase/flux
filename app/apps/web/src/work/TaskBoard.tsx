@@ -18,7 +18,7 @@ import { agentAuthorOwner, useAgentOwners } from '../agents/owners';
 import { useAgentHue } from '../agents/hues';
 import { useShellPanel } from '../app/shellContext';
 import { NO_OWNER, OwnerFaces, ownedBy } from './owners';
-import { ChecklistCount, LabelPills, PriorityMark } from './taskMarks';
+import { ChecklistCount, LabelPills, PriorityMark, RepeatMark } from './taskMarks';
 import './board.css';
 
 // The Tasks board (#136, UI116-4, #868): four columns, the four states. A card has a place in its column, shared by the space (C-93, #1695): a drag with a mouse
@@ -135,7 +135,7 @@ function Card({ item, agentOwner, meId, writable, hintId, saving, dragged, lifte
       <div className="tb-card__foot">
         <PriorityMark priority={item.priority} />
         <span className="tb-card__id" title={`Task ${taskNumber(item)} · ${item.id}`}><span className="ui-vh">Task </span><span className="ui-task-number">{taskNumber(item)}</span></span>
-        {item.dueOn ? <span className="tb-card__due">{dueShort(item.dueOn)}</span> : null}
+        {item.dueOn ? <span className="tb-card__due">{dueShort(item.dueOn)}<RepeatMark repeat={item.repeat} /></span> : null}
         <ChecklistCount counts={item.checklistCounts} />
         {note ? <span className="tb-card__state">{note}</span> : null}
         {item.owners.length > 1 ? <span className="tb-card__owner"><OwnerFaces owners={item.owners} meId={meId} hue={hue} /></span> : owner ? (

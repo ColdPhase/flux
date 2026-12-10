@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import { Link, useNavigate } from 'react-router';
 import type { NeedsYouItem, ReturnNextStep, WorkItem } from '@flux/contracts';
 import { Button, Icon, Kreska, MEDIA, StatusGlyph, useMediaQuery, useToast } from '../ui';
-import { Face, kindWord } from '../notifications/NeedsYouCard';
+import { Face, kindWord, reminderLine } from '../notifications/NeedsYouCard';
 import { bareAgent, fromWords, useNeedsYou } from '../notifications/needsYou';
 import { getReturnSummary, saveReturnPoint } from '../returns/api';
 import { WaitingSpaces } from '../encryption/WaitingSpaces';
@@ -246,7 +246,7 @@ function WaitingItem({ row }: { row: WaitingRow }) {
   // A blocked task says what it waits for under its title, in the words the board, the List and the Inbox use ("Waiting for Basia Wrona · the
   // new seals", persona round 6): one blocked line everywhere.
   return <HomeRow to="/inbox" state={{ select: item.key }} face={<Face item={item} />} title={item.title} meta={meta} metaFirst
-    line={item.kind === 'blocked' && item.detail ? item.detail : undefined} />;
+    line={item.kind === 'blocked' && item.detail ? item.detail : item.reminder ? reminderLine(item.reminder) : undefined} />;
 }
 
 type StepRow = { key: FirstStep | 'push' | `joined:${string}`; icon: 'edit' | 'people' | 'spark' | 'chat' | 'person' | 'bell'; title: string; meta: string; to?: string; state?: unknown };

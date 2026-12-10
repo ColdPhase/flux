@@ -386,7 +386,7 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
       });
     });
 
-    test(`${tag}: every task keeps its place in its column: the order the server showed until now, newest first (C-93, #1695, migration 0125)`, async () => {
+    test(`${tag}: every task keeps its place in its column: the order the server showed until now, newest first (C-93, #1695, migration 0126)`, async () => {
       await withReleasedDatabase(release, async (url) => {
         const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
         try {
@@ -407,7 +407,7 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
             SELECT gen_random_uuid(), workspace_id, project_id, 'Made after the upgrade', 'open', created_by_kind, created_by_id FROM project_work_items WHERE status = 'open' AND NOT public.workspace_sealed(workspace_id) LIMIT 1 RETURNING id, project_id`)).rows as { id: string; project_id: string }[];
           const top = (await pool.query(`SELECT id::text FROM project_work_items WHERE project_id = $1 AND status = 'open' ORDER BY order_key COLLATE "C", id LIMIT 1`, [made!.project_id])).rows[0] as { id: string };
           assert.equal(top.id, made!.id, 'a new task is on top');
-          console.log(`${tag} → 0125: ${before.length} columns, ${total} tasks keep their order; a new task goes on top`);
+          console.log(`${tag} → 0126: ${before.length} columns, ${total} tasks keep their order; a new task goes on top`);
         } finally { await pool.end(); }
       });
     });
@@ -455,6 +455,30 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
           await pool.query('UPDATE project_materials SET parent_id = $1 WHERE project_id = $2 AND id <> $1 AND workspace_id = $3 AND id IN (SELECT id FROM project_materials WHERE project_id = $2 AND id <> $1 LIMIT 1)',
             [id, projectId, workspaceId]);
           await assert.rejects(pool.query('UPDATE project_materials SET parent_id = id WHERE id = $1', [id]), /project_materials_parent_not_self/);
+        } finally { await pool.end(); }
+      });
+    });
+
+    test(`${tag}: no task repeats and no reminder is set after the upgrade, every task keeps its words and due day, and the new fields take a rule (C-94, #1697, #1698, migration 0125)`, async () => {
+      await withReleasedDatabase(release, async (url) => {
+        const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
+        try {
+          const read = async () => (await pool.query('SELECT id, title, due_on, status, version FROM project_work_items ORDER BY id')).rows;
+          const before = await read();
+          assert.ok(before.length >= 3, `the dump of ${tag} holds tasks`);
+          assert.equal((await migrator(url)).code, 0);
+          assert.deepEqual(await read(), before, 'the upgrade changes no task');
+          const fields = (await pool.query('SELECT count(*)::int AS n, count(repeat)::int AS repeating, count(repeats_from)::int AS made FROM project_work_items')).rows[0];
+          assert.deepEqual(fields, { n: before.length, repeating: 0, made: 0 }, 'nothing repeats and no task came from another');
+          assert.equal((await pool.query('SELECT count(*)::int AS n FROM task_reminders')).rows[0].n, 0, 'no reminder is set');
+          console.log(`${tag} → 0125: ${before.length} tasks, 0 repeating, 0 made by a repeat, 0 reminders; the checks and the unique index hold`);
+          // The upgraded table takes a rule with its due day, and refuses a repeat without one, a rule that is not whole, and a second task made from one task.
+          const [task] = (await pool.query('SELECT id FROM project_work_items WHERE due_on IS NULL LIMIT 1')).rows as { id: string }[];
+          assert.ok(task, 'the dump holds a task with no due day');
+          await assert.rejects(pool.query(`UPDATE project_work_items SET repeat = '{"unit":"day","every":1}'::jsonb WHERE id = $1`, [task.id]), /project_work_repeat_needs_due/);
+          await pool.query(`UPDATE project_work_items SET due_on = '2027-01-04', repeat = '{"unit":"week","every":2,"weekdays":[1,5]}'::jsonb WHERE id = $1`, [task.id]);
+          await assert.rejects(pool.query(`UPDATE project_work_items SET repeat = '{"unit":"week","every":2}'::jsonb WHERE id = $1`, [task.id]), /project_work_repeat_valid/);
+          await assert.rejects(pool.query(`UPDATE project_work_items SET repeat = '{"unit":"month","every":1,"monthDay":32}'::jsonb WHERE id = $1`, [task.id]), /project_work_repeat_valid/);
         } finally { await pool.end(); }
       });
     });

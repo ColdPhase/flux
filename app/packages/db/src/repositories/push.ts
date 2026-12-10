@@ -195,17 +195,17 @@ export function notificationRows(db: DbExecutor) {
      * questions since `since` read or not (an agent question finds the notification that announced it), and `assigned` ones that are unread or
      * in `keep`. With each unread `assigned` one come the read ones that gave the same task later (the newest gives the item). A giver's one
      * notification of the tasks it gave in 10 minutes (#1716, its link the Inbox) comes since `since` read or not, with those tasks (`group`). Read
-     * from the partial index `notifications_needs_idx` (migration 0094), which holds only these four reasons, with who each row comes from and
+     * from the partial index `notifications_needs_idx` (migration 0094), which holds only these five reasons, with who each row comes from and
      * its task.
      */
     async listNeeds(userId: string, audience: SQL, options: { since: Date; keep: readonly string[]; limit: number }) {
       const keep = options.keep.filter((id) => UUID.test(id));
       const kept = keep.length ? sql`${n.id} = ANY(${sql.param(keep)}::uuid[])` : sql`false`;
       // The index's own predicate, written as it is there, so the planner reads the index whatever the parameters.
-      const wanted = and(eq(n.userId, userId), sql`${n.inInbox} AND ${n.reason} IN ('mention', 'question', 'invitation', 'assigned')`, audience,
+      const wanted = and(eq(n.userId, userId), sql`${n.inInbox} AND ${n.reason} IN ('mention', 'question', 'invitation', 'assigned', 'reminder')`, audience,
         sql`NOT ${hiddenNotice(n)}`);
       const rows = await db.select({ notification: n }).from(n)
-        .where(and(wanted, sql`((${n.reason} IN ('mention', 'question', 'invitation') AND ${n.createdAt} >= ${options.since}
+        .where(and(wanted, sql`((${n.reason} IN ('mention', 'question', 'invitation', 'reminder') AND ${n.createdAt} >= ${options.since}
           AND (${n.readAt} IS NULL OR ${n.reason} = 'question' OR ${kept})) OR (${n.reason} = 'assigned' AND (${n.readAt} IS NULL OR ${kept}))
           OR (${n.reason} = 'assigned' AND ${n.url} = ${GIVEN_TASKS_URL} AND ${n.createdAt} >= ${options.since}))`))
         .orderBy(desc(n.createdAt), desc(n.id)).limit(options.limit);

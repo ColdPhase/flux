@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   CHECKLIST_LIMITS,
+  REMINDER_LIMITS,
   LABEL_LIMITS,
   labelKey,
   removedName,
@@ -10,7 +11,9 @@ import {
   type PlaceTaskCommand,
   type ChangeChecklistItemCommand,
   type CreateLabelCommand,
+  type SetTaskReminderCommand,
   type SpaceLabel,
+  type TaskReminderResponse,
   type SpaceLabels,
   type TaskLabel,
   type UpdateLabelCommand,
@@ -80,6 +83,23 @@ const key = (actor: ActorRef) => `${actor.kind}:${actor.id}`;
 function actor(principal: Principal): ActorRef {
   if (principal.kind === 'fixture' || !principal.id) throw new InvalidInputError('A signed-in person or agent is required');
   return { kind: principal.kind, id: principal.id };
+}
+
+/** A reminder is a person's own: only a signed-in person has one (an agent sets its owner's through the owner's rights). */
+function reminderPerson(principal: Principal): string {
+  if (principal.kind !== 'human' || !principal.id) throw new ForbiddenError('A reminder is a person\'s own', 'REMINDER_NOT_YOURS');
+  return principal.id;
+}
+
+const REMINDER_MOMENT = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i;
+/** The moment a reminder is set for: ISO 8601 with its offset (never the server's own clock), a minute to a year ahead. */
+function reminderMoment(value: unknown, now: Date): Date {
+  const at = typeof value === 'string' && REMINDER_MOMENT.test(value.trim()) ? new Date(value.trim()) : null;
+  if (!at || Number.isNaN(at.getTime())) throw new InvalidInputError('at must be a moment with its offset, such as 2026-12-11T09:00:00+01:00', 'INVALID_REMINDER');
+  const ahead = at.getTime() - now.getTime();
+  if (ahead < REMINDER_LIMITS.minAheadMs) throw new InvalidInputError('Choose a moment at least a minute ahead', 'REMINDER_IN_THE_PAST');
+  if (ahead > REMINDER_LIMITS.maxDays * 86_400_000) throw new InvalidInputError(`Choose a moment within ${REMINDER_LIMITS.maxDays} days`, 'REMINDER_TOO_FAR');
+  return at;
 }
 
 function notFound(type: WorkObjectType) {
@@ -157,7 +177,7 @@ async function presenter(ports: WorkPorts, ids: string[], actors: (ActorRef | nu
         waitingFor: record.waitingFor ? assignee(record.waitingFor, record.workspaceId) : null,
         waitingOn: record.waitingOn ? waitingOn.get(`${record.waitingOn.kind}:${record.waitingOn.id}`) ?? null : null,
         dropped: record.dropped, cameOfIt: record.cameOfIt,
-        dueOn: record.dueOn,
+        dueOn: record.dueOn, repeat: record.repeat,
         dependencyIds: plan.prerequisites.map((item) => item.id),
         prerequisites: plan.prerequisites.map((item) => ({ ...item, met: item.status === 'done' })),
         planIntent: plan.planIntent,
@@ -335,6 +355,20 @@ export async function resumeWaiting(ports: Pick<WorkPorts, 'work' | 'events'>, p
 }
 
 /**
+ * What a change of status does to a repeating task (#1698, C-94), in the same transaction: finished (not dropped), it makes its next task, one for each
+ * task however many times Done is sent (the finished task is held, and the next one is keyed to it); opened again, it takes back the next one it made
+ * while nobody has touched it. The one rule is {@link nextRepeatDay}'s in the contracts.
+ */
+export async function repeatAfter(ports: Pick<WorkPorts, 'work' | 'events'>, principal: Principal, by: ActorRef, before: WorkRecord, after: WorkRecord, now: Date = new Date()): Promise<void> {
+  if (before.status !== 'done' && after.status === 'done' && !after.dropped && after.repeat) {
+    const next = await ports.work.repeatNext(after, await ports.work.actorDay(by, now));
+    if (next) await ports.events.record(principal, after.workspaceId, 'project.work_created.v1', after.projectId, { workId: next });
+  } else if (before.status === 'done' && after.status !== 'done' && before.repeat) {
+    await ports.work.repeatRetire(after.id);
+  }
+}
+
+/**
  * How long after an acceptance, or a proposal, its Undo can take it back (#1424 round 8 and L): the toast's 10 s, paused while pointed at
  * or focused. An Undo is not a way to change direction later.
  */
@@ -423,7 +457,7 @@ async function noticeNames(ports: WorkPorts, first: { workspaceId: string } | un
   };
 }
 
-export function createWorkUseCases(uow: WorkUnitOfWork) {
+export function createWorkUseCases(uow: WorkUnitOfWork, clock: () => Date = () => new Date()) {
   async function list<T, R>(principal: Principal, projectId: string, query: PageQuery | undefined,
     read: (ports: WorkPorts, projectId: string, page: ReturnType<typeof valid.page>) => Promise<{ items: R[]; total: number }>,
     present: (ports: WorkPorts, items: R[]) => Promise<T[]>): Promise<Page<T>> {
@@ -588,7 +622,8 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       const waitingOn = command.waitingOn === undefined ? null : valid.waitingOn(command.waitingOn);
       if (waitingOn && waitingFor) throw new InvalidInputError('A task waits for one thing');
       if (waitingOn && status !== 'blocked') throw new InvalidInputError('Something to wait for applies to blocked work only');
-      const dueOn = valid.dueOn(command.dueOn ?? null);
+      let dueOn = valid.dueOn(command.dueOn ?? null);
+      const repeat = command.repeat === undefined ? null : valid.repeatRule(command.repeat);
       const sources = valid.refs(command.sources, valid.SOURCE_TYPES, 'sources');
       const related = valid.refs(command.related, valid.ANY_TYPES, 'related');
       const checklist = valid.checklist(command.checklist);
@@ -602,7 +637,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       // The retry fingerprint holds the plan fields only when present. The intent fingerprint is the canonical creation,
       // without retry identity.
       const plan = { ...(checklist.length ? { checklist } : {}), ...(priority !== 'normal' ? { priority } : {}), ...(labelIds.length ? { labelIds } : {}), ...(dependencyIds.length ? { dependencyIds } : {}), ...(planIntent ? { planIntent } : {}), ...(parent.length ? { parentId: parent[0]!.id } : {}) };
-      const requestFingerprint = clientCommandId ? createHash('sha256').update(JSON.stringify({ title, outcome, status, blocker, ...ownersFingerprint(owners), ...(waitingFor ? { waitingFor } : {}), ...(waitingOn ? { waitingOn } : {}), ...(dueOn ? { dueOn } : {}), sources, related, ...plan })).digest('hex') : undefined;
+      const requestFingerprint = clientCommandId ? createHash('sha256').update(JSON.stringify({ title, outcome, status, blocker, ...ownersFingerprint(owners), ...(waitingFor ? { waitingFor } : {}), ...(waitingOn ? { waitingOn } : {}), ...(dueOn ? { dueOn } : {}), ...(repeat ? { repeat } : {}), sources, related, ...plan })).digest('hex') : undefined;
       const intentFingerprint = planIntent ? creationFingerprint({ title, outcome, status, blocker, owners, dueOn, sources, related, checklist, dependencyIds, priority, labelIds }) : undefined;
       return uow.run(async (ports) => {
         const { workspaceId } = await ports.access.requireProject(principal, 'write', project, { lock: true });
@@ -650,8 +685,10 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         const useFence = await ports.work.lockPreparedTaskUse(existingTargets);
         requireDependencyScope(useFence.projectIds, project);
 
+        // A repeating task needs a due day: a repeat without one makes the maker's today the due day (#1698).
+        if (repeat && !dueOn) dueOn = await ports.work.actorDay(by, new Date());
         const scope = { workspaceId, projectId: project };
-        const record = await ports.work.insertWork({ id: randomUUID(), ...scope, title, outcome, status, blocker, waitingFor, waitingOn, dueOn, owners, createdBy: by, checklist: checklist.map((text) => ({ id: randomUUID(), text, done: false, doneBy: null, doneAt: null })), priority, clientCommandId, requestFingerprint });
+        const record = await ports.work.insertWork({ id: randomUUID(), ...scope, title, outcome, status, blocker, waitingFor, waitingOn, dueOn, owners, createdBy: by, checklist: checklist.map((text) => ({ id: randomUUID(), text, done: false, doneBy: null, doneAt: null })), priority, repeat, clientCommandId, requestFingerprint });
         if (labelIds.length) await ports.work.attachTaskLabels(scope, record.id, labelIds);
         // A brand-new task cannot be anyone's prerequisite yet, so these edges cannot close a cycle.
         if (dependencyIds.length) {
@@ -706,6 +743,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
       }
       if (command.cameOfIt !== undefined) changes.cameOfIt = valid.cameOfIt(command.cameOfIt);
       if (command.dueOn !== undefined) changes.dueOn = valid.dueOn(command.dueOn);
+      if (command.repeat !== undefined) changes.repeat = valid.repeatRule(command.repeat);
       if (command.restore !== undefined && command.restore !== true) throw new InvalidInputError('restore can only be true');
       if (command.priority !== undefined) changes.priority = valid.priority(command.priority);
       // The labels the task is to have, as a whole (#1694); the items of its checklist change one at a time, never here (C-89).
@@ -773,6 +811,10 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (current.version !== version) throw new VersionConflictError(current.version, await presentWork(ports, current));
         if (ruleRevision !== undefined && ((await ports.work.githubRules([id])).get(id)?.revision ?? 0) !== ruleRevision)
           throw new VersionConflictError(current.version, await presentWork(ports, current));
+        // A repeating task needs a due day (#1698, C-94): a repeat on a task without one gives it the changer's today, and clearing the due day of a repeating task clears the repeat.
+        if (changes.dueOn === null && changes.repeat) throw new InvalidInputError('A repeating task needs a due day', 'REPEAT_NEEDS_DUE');
+        if (changes.dueOn === null && changes.repeat === undefined && current.repeat) changes.repeat = null;
+        if (changes.repeat && !(changes.dueOn ?? current.dueOn)) changes.dueOn = await ports.work.actorDay(by, new Date());
         const nextStatus = changes.status ?? current.status;
         if (nextStatus !== 'blocked') {
           if (changes.blocker) throw new InvalidInputError('A blocker applies to blocked work only');
@@ -798,6 +840,7 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
           await requireWaitingOn(ports, projectId, id, changes.waitingOn);
         if (dependencyIds !== undefined) await assertNoDependencyCycle(ports.work, workspaceId, id, dependencyIds);
         const record = await ports.work.updateWork(id, changes, by, via, command.restore ? { undoes: true } : {});
+        await repeatAfter(ports, principal, by, current, record);
         for (const agentId of heldBy) {
           if (!current.owners.some((owner) => owner.kind === 'agent' && owner.id === agentId)) continue;
           const ended = await ports.work.endAgentHold?.({ workspaceId, projectId, taskId: id, agentId, stoppedBy: principal.id });
@@ -837,6 +880,38 @@ export function createWorkUseCases(uow: WorkUnitOfWork) {
         if (clientCommandId) await ports.work.recordNativeCommand({ workspaceId, projectId }, by,
           { operation: 'work.update', commandId: clientCommandId, fingerprint, object: { type: 'work', id, version: record.version }, messageIds });
         return view;
+      });
+    },
+
+    /**
+     * The signed-in person's own reminder on a task (#1697, C-94): nobody else reads, sets or clears it, and it needs only the right to read the task.
+     * A task whose creation was undone has none. The worker's tick fires it; see `fireDueReminders`.
+     */
+    async getReminder(principal: Principal, workId: string): Promise<TaskReminderResponse> {
+      const userId = reminderPerson(principal);
+      return uow.run(async (ports) => {
+        const { id } = await authorized(ports, principal, 'work', workId, 'read');
+        const at = await ports.work.reminderAt(userId, id);
+        return { reminder: at ? { at: at.toISOString() } : null };
+      });
+    },
+    async setReminder(principal: Principal, workId: string, command: SetTaskReminderCommand): Promise<TaskReminderResponse> {
+      const userId = reminderPerson(principal);
+      const at = reminderMoment(command?.at, clock());
+      return uow.run(async (ports) => {
+        const { id, projectId, workspaceId } = await authorized(ports, principal, 'work', workId, 'read');
+        const task = await ports.work.findWork(id);
+        if (!task || task.creationRevertedAt) throw notFound('work');
+        await ports.work.putReminder({ workspaceId, projectId }, userId, id, at);
+        return { reminder: { at: at.toISOString() } };
+      });
+    },
+    async clearReminder(principal: Principal, workId: string): Promise<TaskReminderResponse> {
+      const userId = reminderPerson(principal);
+      return uow.run(async (ports) => {
+        const { id } = await authorized(ports, principal, 'work', workId, 'read');
+        await ports.work.removeReminder(userId, id);
+        return { reminder: null };
       });
     },
 

@@ -1,10 +1,10 @@
-# Task fields: checklist, priority and labels
+# Task fields: checklist, priority, labels, repeat and remind me
 
 Part of the final design "Prostota" ([README](README.md)), kept in its own file because the README is at its size limit
 (`docs/agents/evaluation.md#evidence-size`). It is the same design source: the task panel, Create's Task, the Board card and the List row in
-the README refer to it. Decision C-89 in `docs/product/decisions.md`; issues
+the README refer to it. Decisions C-89 and C-94 in `docs/product/decisions.md`; issues
 [#1692](https://github.com/ColdPhase/flux/issues/1692), [#1693](https://github.com/ColdPhase/flux/issues/1693) and
-[#1694](https://github.com/ColdPhase/flux/issues/1694). Founder direction, Hubert, 2026-12-08, mockup boards 2 and 6.
+[#1694](https://github.com/ColdPhase/flux/issues/1694), [#1697](https://github.com/ColdPhase/flux/issues/1697) and [#1698](https://github.com/ColdPhase/flux/issues/1698). Founder direction, Hubert, 2026-12-08, mockup boards 2 and 6 and the pickers board.
 
 - **Checklist** (C-89, [#1692](https://github.com/ColdPhase/flux/issues/1692); founder direction, Hubert, 2026-12-08, mockup boards 2 and 6): it replaces "Done when", which
   Flux never checked off. The panel's **Checklist** section sits between the rows and the subtasks. Its heading reads "Checklist" with "3 of 5" in `--t3` and a
@@ -42,3 +42,16 @@ A task's labels (C-89, [#1694](https://github.com/ColdPhase/flux/issues/1694)) a
 muted palette, seven of it: Teal, Indigo, Ochre, Clay, Sage and Plum from its table, and **Grey** (`--t3`: light `#636363`, dark `#A1A1A1`); Rose is for agents only. A label is a pill with a 6 px dot in its colour and its name
 in `--t2` on the colour at 10 % (`color-mix` over the surface), 20 px high on a card and a List row and 22 px in the panel. The name carries the meaning, so the colour is never alone (principle 4), and
 `scripts/check_contrast.py` holds the name on every pill to the same APCA bound as `--t2` in both themes on the surfaces a pill sits on (the page, a card, a row's subtle fill); on the hover fill it holds the WCAG 4.5:1 bound.
+- **Repeat** (C-94, [#1698](https://github.com/ColdPhase/flux/issues/1698)): the **Due** row's date picker has a **Repeat** section under the month (a heading "Repeat" in `--t3`, then rows of 32 px, 44 px on the phone, the chosen one
+  with a check and a `--hov` ground): **Never**, **Every day**, **Every weekday**, **Every week on Friday**, **Every 2 weeks on Friday**, **Every month on the 4th** (the weekday and the number are the picked day's) and
+  **Custom…**. Custom opens in place: "Every [ 1 ] [day | week | month]", for weeks seven weekday toggles (Mo to Su, 32 px, the chosen ones `--inv`) and for months a day of the month (1 to 31, "on the 31st: the last day of a shorter
+  month" in `--t3`); Done saves it, Esc keeps what it was. A note under the section says when the next one comes: "When #1 is done, the next one appears in To do for Fri 18 Dec, with the same owners, labels and an unticked
+  checklist." (`--t3`, 12 px); with Never the note is gone. Choosing a repeat for a task with no due day sets **today** and the picker shows it; **Clear** on the due day clears the repeat too (the picker says so once: "Clearing
+  the day stops the repeat"). **A repeating task shows ↻** (the two-arrows icon, 13 px, `--t3`, the name "Repeats" for a screen reader) after the due day on a **Board card** and a **List row**, and the panel's Due row reads
+  "Fri 18 Dec · ↻ Every 2 weeks on Friday". Marking a repeating task Done needs no extra step and its toast is the same as any task's ("#4 moved to Done", Undo), whose Undo takes the next task back with the Done (principle 6). The history says "Ada set the repeat to Every 2 weeks on Friday", "Ada stopped the repeat".
+- **Remind me** (C-94, [#1697](https://github.com/ColdPhase/flux/issues/1697)): the panel's **Remind me** row (the last field row, right after Due, below Status, Owners, Priority and Labels) reads "Not set" in `--t3`, or "Tomorrow, 9:00 · only you" (the day in words, the time, and "only you" in `--t3`:
+  nobody else sees it, and it is not in the task's history). It opens a menu (a sheet on the phone): **Later today** 18:00, **Tomorrow** 9:00, **The day before it's due** 9:00, **Next Monday** 9:00 (each with its clock at the
+  right in `--t3`; the ones already past are not offered) and **Pick a date and time…**, which opens the date picker with a time field (the person's own clock; the minute step is 5); the chosen one carries a check and a
+  **Clear** closes the menu. The note under the menu reads "A reminder is only yours. At its time it is an item in your Inbox and a push if your notifications allow it." A reminder that has come is gone from the row.
+  **In the Inbox** it is an item like the others, kind word **Reminder**: the title "#1 Calibrate the soil moisture probes in the raised beds", the line "Reminder · Doing · overdue since Fri 4 Dec" (the state as it is **now**: "Done" for
+  a finished task; the due day only when it is overdue or today) and two buttons: **Open** (the task's panel) and **Remind me later** (the same reminder 3 hours ahead; the item is put away and the toast says "Reminder set for 21:00", with no Undo: a reminder is put off again or cleared from the task's Remind me row). A reminder is never grouped with anyone else's notices, and a reminder on a task you can no longer read does not come.

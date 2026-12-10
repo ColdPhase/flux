@@ -19,6 +19,9 @@ export const statusPhrase = (item: { status: WorkStatus; dropped?: boolean }) =>
 const dueFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 /** A calendar day (`YYYY-MM-DD`) as people read it, with no time zone shift. */
 export const dueLabel = (day: string) => dueFormat.format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
+const dayWordsFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+/** A day with its weekday, "Fri 18 Dec" (in the reader's language: "Fri, Dec 18"): where a reminder and a repeat name a day. */
+export const dayWords = (day: string) => dayWordsFormat.format(new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))));
 export const taskNumber = (item: { number: number }) => `#${item.number}`;
 
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
