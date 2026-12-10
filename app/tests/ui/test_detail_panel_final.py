@@ -196,6 +196,8 @@ class DetailPanelFinal(unittest.TestCase):
         panel = self.open_task(page, task)
         panel.get_by_role("button", name="Unblock").click()
         expect(panel.get_by_role("button", name="Status", exact=True)).to_contain_text("Doing")
+        # Focus goes to Status when the Blocker goes (F-026 §4): found by its field, not by its (translated) label.
+        expect(panel.get_by_role("button", name="Status", exact=True)).to_be_focused()
         stored = self.stored(task)
         self.assertEqual((stored["status"], stored["blocker"]), ("in_progress", None))
         page.get_by_role("status").get_by_role("button", name="Undo").click()

@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { Decision } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useToast, type ToastOptions } from '../ui';
+import { useT } from '../i18n';
 import { announceAcceptedInboxItem, announceInboxChange, announceReturnedInboxItem } from '../notifications/api';
 import { acceptDecision, unacceptDecision } from './api';
 import { holdAccepting } from '../notifications/pendingAccept';
@@ -32,6 +33,7 @@ const returning = new Map<string, Promise<Decision>>();
  * a decision it replaced current again, the tasks it let continue waiting again. Once something rests on it, it stays, and the toast says so.
  */
 export function useAcceptDecision(userId: string) {
+  const t = useT('taskpanel');
   const toast = useToast();
   /** `say`: how the place shows the "Accepted · Undo" toast; the Inbox joins it with the Undo of the action before it (personas-34). */
   return useCallback((decision: Pick<Decision, 'id' | 'version'>, steps: AcceptSteps = {}, say: (options: ToastOptions) => void = toast) => {
@@ -51,11 +53,11 @@ export function useAcceptDecision(userId: string) {
       release();
       const conflict = conflicting(error);
       steps.failed?.(conflict);
-      toast(conflict ? { message: 'This decision changed before it was accepted. Nothing was accepted. Open it to look again.', tone: 'danger' }
-        : { message: 'Could not accept. Nothing changed. Try again.', tone: 'danger' });
+      toast(conflict ? { message: t('taskpanel.accept.changed'), tone: 'danger' }
+        : { message: t('taskpanel.accept.failed'), tone: 'danger' });
     });
     let undone = false;
-    say({ message: 'Accepted', tone: 'success', action: { label: 'Undo', key: 'Z', onClick: () => {
+    say({ message: t('taskpanel.accept.accepted'), tone: 'success', action: { label: t('taskpanel.action.undo'), key: 'Z', onClick: () => {
       if (undone || refused) return;
       undone = true;
       // Pressed before the accept was answered, it is taken back as soon as it is accepted.
@@ -65,9 +67,9 @@ export function useAcceptDecision(userId: string) {
       back.then(() => { announceReturnedInboxItem(userId, key); announceInboxChange(); }, (error: unknown) => {
         if (refused) return;
         announceInboxChange();
-        toast(conflicting(error) ? { message: 'It is in use now, so it stays accepted.' } : { message: 'It could not be taken back. Open it to look again.', tone: 'danger' });
+        toast(conflicting(error) ? { message: t('taskpanel.accept.inUse') } : { message: t('taskpanel.accept.notBack'), tone: 'danger' });
       });
     } } });
     return sent;
-  }, [toast, userId]);
+  }, [t, toast, userId]);
 }

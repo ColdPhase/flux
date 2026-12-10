@@ -3,6 +3,7 @@ import { Kreska, initials, type AgentHue } from '../ui';
 import type { ColouredAgent } from '../agents/hues';
 import { named } from '../docs/youLabel';
 import { firstName } from '../people/api';
+import { useT } from '../i18n';
 
 /**
  * A task's owners (#1669, C-76): everyone who is to do it, people and agents, in the order they were added. These helpers name and draw
@@ -10,7 +11,7 @@ import { firstName } from '../people/api';
  */
 
 /** The one word for a task nobody owns (v0.2.1 personas round): Create, the Board, the List, a conversation's card and the panel say it. */
-export const NO_OWNER = 'No owner';
+export const NO_OWNER = 'No owner'; // i18n-skip: read as plain words by the Board, List and filter (L2b), which pass no t
 /** At most this many faces on a card or a row; the rest are one "+N". */
 export const OWNER_FACES = 3;
 
@@ -23,7 +24,7 @@ export function ownerShortName(owner: NamedPrincipal, owners: readonly NamedPrin
   const first = firstName(owner.name);
   const shared = owners.some((other) => other !== owner && other.kind === 'human' && firstName(other.name) === first);
   const name = shared ? owner.name : first;
-  return owner.id === meId ? `${name} (you)` : name;
+  return owner.id === meId ? `${name} (you)` : name; // i18n-skip: pure helper read by the Board, List and filter (L2b), which pass no t
 }
 
 /**
@@ -62,9 +63,10 @@ export const withoutOwner = (owners: readonly NamedPrincipal[], removed: Princip
 export function OwnerFaces({ owners, meId, hue, className, decorative = false }: {
   owners: readonly NamedPrincipal[]; meId: string; hue: (agent: ColouredAgent) => AgentHue | undefined; className?: string; decorative?: boolean;
 }) {
+  const t = useT('taskpanel');
   const shown = owners.slice(0, OWNER_FACES);
   const more = owners.length - shown.length;
-  const said = decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': `Owners: ${owners.map((owner) => named(owner, meId)).join(', ')}` };
+  const said = decorative ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': t('taskpanel.owners.faces', { names: owners.map((owner) => named(owner, meId)).join(', ') }) };
   return (
     <span className={['ws-faces', className].filter(Boolean).join(' ')} {...said}>
       {shown.map((owner) => owner.kind === 'agent'
