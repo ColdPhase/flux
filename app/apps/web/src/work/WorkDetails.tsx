@@ -51,6 +51,7 @@ import { named, youLabel } from '../docs/format';
 import { useGivenTaskOpened } from '../notifications/givenTask';
 import { MessageText } from '../app/MessageText';
 import { plainWords } from './messageWords';
+import { TASK_ROWS } from './taskPanelRows';
 import { writeNow } from '../ui/focusField';
 import { useCreatedToast } from './taskState';
 
@@ -549,11 +550,11 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
 
         <dl className="wd-rows">
           <div className="wd-row">
-            <dt>Status</dt>
+            <dt>{TASK_ROWS.status}</dt>
             <dd>{writable ? <StatusControl status={item.status} dropped={item.dropped} disabled={busy} onChoose={(status) => void setState(status)} /> : <span className="wd-value"><StatusGlyph status={item.status} size={16} /><span>{reverted ? 'Undone · read-only history' : statusPhrase(item)}</span></span>}</dd>
           </div>
           <div className="wd-row">
-            <dt id={`${item.id}-owners`}>Owners</dt>
+            <dt id={`${item.id}-owners`}>{TASK_ROWS.owners}</dt>
             <dd ref={ownersRow} className="wd-owners">
               {item.owners.length ? (
                 <ul className="wd-owners__list" aria-labelledby={`${item.id}-owners`}>
@@ -572,12 +573,12 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
             </dd>
           </div>
           <div className="wd-row">
-            <dt>Priority</dt>
+            <dt>{TASK_ROWS.priority}</dt>
             <dd>{writable ? <PriorityControl priority={item.priority} disabled={busy} onChoose={(priority) => void change({ priority })} />
               : <span className="wd-value"><PriorityMark priority={item.priority} dash /><span>{PRIORITY_WORDS[item.priority]}</span></span>}</dd>
           </div>
           <div className="wd-row">
-            <dt id={`${item.id}-labels`}>Labels</dt>
+            <dt id={`${item.id}-labels`}>{TASK_ROWS.labels}</dt>
             <dd className="wd-labels" aria-labelledby={`${item.id}-labels`}>
               <LabelPills labels={labels} size="panel" />
               {writable ? <LabelPicker projectId={item.projectId} selected={labels} onChange={saveLabels} canCreate={workspace?.role !== 'guest'} label="Add a label" className="wd-add"><Icon name="plus" size={14} /></LabelPicker>
@@ -585,7 +586,7 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
             </dd>
           </div>
           {cameFrom ? <div className="wd-row">
-            <dt>From</dt>
+            <dt>{TASK_ROWS.from}</dt>
             <dd className="wd-from"><CameFrom item={item} links={relations.links} project={context.project} empty={emptyLinks(relations, '')} /></dd>
           </div> : null}
           {item.parent ? <div className="wd-row">
@@ -594,12 +595,12 @@ function WorkPanel({ item, context, detail, relations, reload, commands }: { ite
               onChoose={(parentId) => void change({ parentId })} open={(id) => openDetails({ kind: 'work', id, projectId: item.projectId }, { back: 'push' })} /></dd>
           </div> : null}
           {writable || item.dueOn ? <div className="wd-row">
-            <dt>Due</dt>
+            <dt>{TASK_ROWS.due}</dt>
             <dd><DueField value={item.dueOn} editable={writable} finished={finished} disabled={busy} onSave={(day) => change({ dueOn: day })}
               repeat={item.repeat} number={item.number} onRepeat={(rule) => change({ repeat: rule })} /></dd>
           </div> : null}
           {!reverted ? <div className="wd-row">
-            <dt>Remind me</dt>
+            <dt>{TASK_ROWS.remind}</dt>
             <dd><ReminderField key={item.id} workId={item.id} dueOn={item.dueOn} disabled={busy} onFail={(cause) => setError(readable(cause))} /></dd>
           </div> : null}
           <TaskPeople workId={item.id} revision={`${detail.observedAt}:${activity.lines.length}`} />

@@ -15,8 +15,9 @@
 .wd-skeleton__row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; height: 42px; }
 .wd-skeleton__row i:first-child { width: 56px; }
 .wd-skeleton__row i:last-child { width: 55%; }
-/* A touch screen's 44 px targets (work/work.css: `.wd-state`) make a property row 47 px high. */
-@media (pointer: coarse) { .wd-skeleton__row { height: 47px; } }
+/* A touch screen's 44 px targets (work/work.css: `.wd-state`) make a property row 49 px high, as measured: Status 48 (its control is a step narrower), and From,
+   a link and no control, 42. A row added to `TASK_ROWS` is drawn at 49 px here until it is measured and given its own line. */
+@media (pointer: coarse) { .wd-skeleton__row { height: 49px; } .wd-skeleton__row--status { height: 48px; } .wd-skeleton__row--from { height: 42px; } }
 /* Where a task without a description offers "Add a description" (work/work.css `.wd-adddesc`): 26 px below the rows, 38 px with a touch screen's 44 px target. */
 .wd-skeleton__adddesc { display: flex; align-items: flex-end; height: 26px; }
 .wd-skeleton__adddesc i { width: 128px; }
@@ -24,6 +25,9 @@
 .wd-skeleton__sec { display: grid; gap: 14px; margin-top: 22px; }
 .wd-skeleton__sec i:first-child { width: 80px; }
 .wd-skeleton__sec i:last-child { width: 70%; }
+/* The empty Checklist's one line: a step of 28 px under the rows like its section (`.details__sec`), then its "Add an item" button in the 4 px step of `.wd-addsub` and one control high. */
+.wd-skeleton .wd-skeleton__chk { display: flex; align-items: center; box-sizing: border-box; height: calc(4px + var(--ctl)); margin-top: 28px; padding-top: 4px; }
+.wd-skeleton .wd-skeleton__chk i { width: 96px; }
 /* Search while its code arrives: the dialog's own classes (search/search.css) give its size; these are the bars. */
 .jump-skeleton__input { display: flex; align-items: center; flex: 1; min-width: 0; height: var(--ctl); }
 .jump-skeleton__input b { width: 44%; }
