@@ -471,22 +471,23 @@ class VideoPlayback(unittest.TestCase):
         self.assertEqual(page.evaluate("window.__marker"), "same page", "the page was not reloaded")
 
     def test_an_mp4_and_a_mov_play_from_their_copy_wherever_the_browser_plays_webm(self) -> None:
-        """The server made the copy (C-96): the phone's MP4 and MOV play in a browser with no H.264, and where nothing was converted they say so with Download."""
+        """The server made the copy (C-96): the phone's MP4 and MOV are `ready` and play in a browser with no H.264."""
         page = self.page()
         for key, name in (("mp4", "Greenhouse tour.mp4"), ("mov", "Compost heap.mov")):
             with self.subTest(file=name):
                 frame = self.frame(page, key)
-                expect(frame).to_have_attribute("data-video-state", self.real[key] or "ready")
+                # The test image has the sandbox and ffmpeg: a browser-playable MP4 and MOV are converted, never `failed` (#1761: a run that crashed is a bug).
+                self.assertEqual(self.real[key], "ready")
+                expect(frame).to_have_attribute("data-video-state", "ready")
                 press = frame.get_by_role("button", name=f"Play {name}")
-                if self.real[key] == "ready" and self.plays["webm"]:
+                if self.plays["webm"]:
                     press.click()
                     page.wait_for_function("(id) => { const v = document.querySelector(`#message-${id} video`); return v && (v.readyState >= 1 || v.error); }", arg=self.ids[key])
                     self.assertAlmostEqual(frame.locator("video").evaluate("v => v.duration"), 2.0, delta=0.3)
                     self.assertEqual(frame.locator("video").evaluate("v => v.error"), None)
                 elif press.count():
                     press.click()
-                    # No copy to play (the conversion failed, e.g. where the sandbox's run crashed) or a browser that has no WebM: the frame plays the original where this
-                    # browser decodes it, and says so with Download where the player errors. Never a dead frame.
+                    # A browser that has no WebM plays the original where it decodes it, and says so with Download where its player errors. Never a dead frame.
                     page.wait_for_function("(id) => { const f = document.querySelector(`#message-${id} .video-frame`); const v = f && f.querySelector('video'); return !!(f && f.querySelector('.video-frame__note')) || !!(v && v.readyState >= 1); }", arg=self.ids[key])
                     if frame.locator("video").count():
                         self.assertEqual(frame.locator("video").evaluate("v => v.error"), None)

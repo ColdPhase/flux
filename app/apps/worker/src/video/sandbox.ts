@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * The bounds of one conversion (C-96, #1761). ffmpeg parses untrusted bytes, so every run (the probe of the original, the conversion, the probe of the copy)
- * is a process of its own that the kernel bounds before it reads a byte (launcher.ts and `run` of apps/worker/native/sandbox.c): no network, no file
+ * is a process of its own that the kernel bounds before it reads a byte (`video-run`, built from apps/worker/native/sandbox.c): no network, no file
  * opened for writing (the copy is a file the worker opened, handed over as fd 3), nothing read but its libraries and the one input (Landlock, required),
  * nothing executed but itself, its memory, CPU time and output size in the kernel, an empty environment. This process also kills it at the wall time
  * and at the resident-memory bound, reads at most `outputBytes` of what it prints, and runs it at the lowest priority, so the API, file reading, OCR,
@@ -48,7 +48,7 @@ export interface VideoSandbox {
   convert(path: string, output: number): Promise<ConvertResult>;
 }
 
-export interface VideoSandboxOptions { addon?: string; ffmpeg?: string; ffprobe?: string; node?: string; timeoutMs?: number; memoryBytes?: number; /** Test support: the copy's bound in place of `VIDEO_LIMITS.outputBytes`. */ outputBytes?: number }
+export interface VideoSandboxOptions { runner?: string; ffmpeg?: string; ffprobe?: string; timeoutMs?: number; memoryBytes?: number; /** Test support: the copy's bound in place of `VIDEO_LIMITS.outputBytes`. */ outputBytes?: number }
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workerRoot = join(here, '..', '..');
@@ -66,47 +66,49 @@ function loader(): string | null {
 }
 
 export function createVideoSandbox(options: VideoSandboxOptions = {}): VideoSandbox {
-  const addon = options.addon ?? join(workerRoot, 'native', 'sandbox.node');
+  const runner = options.runner ?? join(workerRoot, 'native', 'video-run');
   const ffmpeg = options.ffmpeg ?? '/usr/bin/ffmpeg';
   const ffprobe = options.ffprobe ?? '/usr/bin/ffprobe';
-  const node = options.node ?? process.execPath;
-  const launcher = [join(here, 'launcher.js'), join(workerRoot, 'dist', 'video', 'launcher.js')].find((path) => existsSync(path)) ?? null;
   const ld = loader();
   const unavailable = process.platform !== 'linux' ? 'converting videos needs Linux'
     : !existsSync(ffmpeg) || !existsSync(ffprobe) ? `ffmpeg is not installed (${ffmpeg}, ${ffprobe})`
-      : !existsSync(addon) ? `the kernel sandbox is not built (${addon})`
-        : !launcher ? 'the video launcher is not built (apps/worker/dist/video/launcher.js)'
-          : !ld ? 'the musl dynamic loader was not found in /lib' : null;
+      : !existsSync(runner) ? `the kernel sandbox is not built (${runner})`
+        : !ld ? 'the musl dynamic loader was not found in /lib' : null;
 
   type Ran = { ok: true; out: Buffer } | { ok: false; reason: VideoFailure; detail?: string };
   const run = (program: string, args: readonly string[], input: string, bounds: { memoryBytes: number; cpuSeconds: number; timeoutMs: number; outputBytes: number },
     output?: number) => new Promise<Ran>((resolve) => {
-    const config = JSON.stringify({ memoryBytes: bounds.memoryBytes, cpuSeconds: bounds.cpuSeconds, outputBytes: output === undefined ? 1 : options.outputBytes ?? VIDEO_LIMITS.outputBytes,
-      reads: ['/lib', '/usr/lib', input], executables: [program, ld], path: program, argv: [program, ...args] });
-    // The launcher may read itself, the addon and the package.json that says how its files load, and nothing else; it runs no child and no worker.
-    const permissions = ['--permission', `--allow-fs-read=${launcher}`, `--allow-fs-read=${addon}`, `--allow-fs-read=${join(workerRoot, 'package.json')}`, '--allow-addons'];
-    const child = spawn(node, [...permissions, launcher!, addon, config], { stdio: ['ignore', 'pipe', 'pipe', ...(output === undefined ? [] : [output])], env: {}, cwd: '/', windowsHide: true });
+    const reads = ['/lib', '/usr/lib', input];
+    const executables = [program, ld!];
+    const bound = [bounds.memoryBytes, bounds.cpuSeconds, output === undefined ? 1 : options.outputBytes ?? VIDEO_LIMITS.outputBytes].map(String);
+    const child = spawn(runner, [...bound, String(reads.length), ...reads, String(executables.length), ...executables, program, ...args], { stdio: ['ignore', 'pipe', 'pipe', ...(output === undefined ? [] : [output])], env: {}, cwd: '/', windowsHide: true });
     if (child.pid) try { setPriority(child.pid, NICENESS); } catch { /* the default priority */ }
     const out: Buffer[] = [];
     let size = 0;
+    // The last 4 KiB the program printed on stderr: the end says why it stopped.
     let diagnostics = '';
     let verdict: VideoFailure | null = null;
     let settled = false;
     const stop = (reason: VideoFailure) => { if (!verdict) { verdict = reason; child.kill('SIGKILL'); } };
-    // The launcher is Node until it becomes the program: its own memory is not the program's, so the watch starts once it has.
+    // The runner is a few kilobytes until it becomes the program: the watch is of the program.
     const timer = setTimeout(() => stop('timeout'), options.timeoutMs ?? bounds.timeoutMs);
     const watch = setInterval(() => { if (child.pid && residentBytes(child.pid) > (options.memoryBytes ?? bounds.memoryBytes) && becameProgram(child.pid, program)) stop('memory'); }, 250);
     const done = (result: Ran) => { if (!settled) { settled = true; clearTimeout(timer); clearInterval(watch); resolve(result); } };
     child.stdout!.on('data', (chunk: Buffer) => { size += chunk.length; if (size > bounds.outputBytes) stop('output'); else out.push(chunk); });
-    child.stderr!.on('data', (chunk: Buffer) => { if (diagnostics.length < 2048) diagnostics += chunk.toString('utf8', 0, 512); });
+    child.stderr!.on('data', (chunk: Buffer) => { diagnostics = (diagnostics + chunk.toString('utf8', Math.max(0, chunk.length - 4096))).slice(-4096); });
     child.on('error', (error) => done({ ok: false, reason: 'crashed', detail: error.message }));
     child.on('close', (code, signal) => {
-      if (verdict) return done({ ok: false, reason: verdict });
-      if (code === UNCONFINED) return done({ ok: false, reason: 'unconfined', detail: diagnostics.trim().slice(0, 300) });
+      // Why a run failed, for the worker's log: how it ended and the last lines it printed, with the input's path taken out (the log names the file).
+      const why = () => {
+        const tail = diagnostics.split(input).join('<input>').split('\n').map((line) => line.trim()).filter(Boolean).slice(-6).join(' | ').slice(-600);
+        return `${signal ?? `exit ${code}`}${tail ? `: ${tail}` : ''}`;
+      };
+      if (verdict) return done({ ok: false, reason: verdict, detail: why() });
+      if (code === UNCONFINED) return done({ ok: false, reason: 'unconfined', detail: why() });
       // SIGXFSZ: the copy reached its bound in the kernel; SIGXCPU or SIGKILL after it: its CPU time.
-      if (signal === 'SIGXFSZ') return done({ ok: false, reason: 'output' });
-      if (signal === 'SIGXCPU') return done({ ok: false, reason: 'timeout' });
-      if (code !== 0) return done({ ok: false, reason: 'crashed', detail: `${signal ?? `exit ${code}`}: ${diagnostics.trim().slice(0, 300)}` });
+      if (signal === 'SIGXFSZ') return done({ ok: false, reason: 'output', detail: why() });
+      if (signal === 'SIGXCPU') return done({ ok: false, reason: 'timeout', detail: why() });
+      if (code !== 0) return done({ ok: false, reason: 'crashed', detail: why() });
       return done({ ok: true, out: Buffer.concat(out) });
     });
   });
@@ -136,7 +138,7 @@ export function createVideoSandbox(options: VideoSandboxOptions = {}): VideoSand
   };
 }
 
-/** Whether the child is already the program (its executable), not the Node launcher it starts as. */
+/** Whether the child is already the program (its executable), not the runner it starts as. */
 function becameProgram(pid: number, program: string): boolean {
   try { return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] === program; } catch { return false; }
 }
