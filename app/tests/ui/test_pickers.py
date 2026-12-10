@@ -574,6 +574,9 @@ class DateAndTimePickers(unittest.TestCase):
         # A key still gives focus back to the button.
         panel.get_by_role("button", name=re.compile(r"^Due ")).click()
         expect(dialog).to_be_visible()
+        # The key is pressed with the caret in the field, as a person does: the field takes it a frame after it opens (test_07), and an Esc
+        # sent before that reaches the page's back layer, which closes the picker without giving focus back (DateField's useBackLayer).
+        expect(panel.get_by_label("Due date", exact=True)).to_be_focused()
         page.keyboard.press("Escape")
         expect(panel.get_by_role("button", name=re.compile(r"^Due "))).to_be_focused()
 
