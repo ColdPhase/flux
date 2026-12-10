@@ -351,7 +351,15 @@ class CallPreviewJourneys(LiveBase):
         nia.wait_for_function("() => window.__live.tracks.length > 0")
         # The first processed frame comes before the picture is shown as the background.
         expect(pane.get_by_text("Getting the background ready…")).to_have_count(0, timeout=60000)
+        expect(pane.get_by_text("This browser can’t change the background.")).to_have_count(0)
         shot(nia, "live-desktop-1440-preview-blur")
+        # C-92 (#1742): the background is made in its own worker, so the page's main thread has no long task while it runs.
+        self.assertTrue(any("/assets/background-worker-" in url for url in requests), f"the background runs in its worker: {requests[-12:]}")
+        long_tasks = nia.evaluate("""() => new Promise((resolve) => {
+          const seen = []; const observer = new PerformanceObserver((list) => { for (const e of list.getEntries()) seen.push(Math.round(e.duration)); });
+          observer.observe({ type: 'longtask' }); setTimeout(() => { observer.disconnect(); resolve(seen); }, 5000); })""")
+        print(f"preview: main-thread long tasks in 5 s with Blur on: {long_tasks}", flush=True)
+        self.assertLessEqual(len(long_tasks), 1, f"a background costs the page no long tasks (one stray task is the host's): {long_tasks}")
         # A picture, then none, then blur again: each choice is applied, none fails silently.
         camera = nia.get_by_role("button", name="Camera settings")
         choose(pane.get_by_role("combobox", name="Background"), label="Slate")

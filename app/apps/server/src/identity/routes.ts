@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
   IDENTITY_CAPABILITIES_PATH,
+  ME_LANGUAGE_PATH,
   ME_LAST_ACTIVE_PATH,
   ME_PATH,
   ME_PROBE_HEADER,
@@ -9,9 +10,12 @@ import {
   SESSIONS_PATH,
   type ApiError,
   type IdentityCapabilities,
+  type InterfaceLanguage,
+  isInterfaceLanguage,
   type MeResponse,
   type SessionSummary,
   type SetLastActive,
+  type SetLanguage,
   type SetTimeZone,
 } from '@flux/contracts';
 import { isTimeZone } from '@flux/core';
@@ -35,6 +39,12 @@ export interface SessionStore {
   listActive(userId: string): Promise<StoredSession[]>;
   deleteOwned(userId: string, sessionId: string): Promise<boolean>;
   deleteOthers(userId: string, keepSessionId: string): Promise<number>;
+}
+
+/** A person's own interface language (#1586, C-95). `@flux/db`'s `personLanguages` implements it; `set` writes only a change. */
+export interface PersonLanguages {
+  get(userId: string): Promise<{ language: InterfaceLanguage; auto: boolean }>;
+  set(userId: string, language: InterfaceLanguage, auto: boolean): Promise<void>;
 }
 
 /** A person's own time zone, their browser's (#1168, C-57). `@flux/db`'s `personTimeZones` implements it; `set` writes only a different zone. */
@@ -61,6 +71,7 @@ export interface IdentityRouteOptions {
   store: SessionStore;
   clients: ClientDisconnector;
   timeZones: PersonTimeZones;
+  languages: PersonLanguages;
   lastActive: PersonLastActiveSwitch;
   passwordReset: IdentityCapabilities['passwordReset'];
   signup: IdentityCapabilities['signup'];
@@ -77,7 +88,7 @@ export interface IdentityRouteOptions {
 }
 
 /** Flux's own identity routes: capabilities, the current principal and session management. */
-export function registerIdentityRoutes(app: FastifyInstance, { sessions, devices, store, clients, timeZones, lastActive, passwordReset, signup, ssoOnly, linkable, sso, company, setup }: IdentityRouteOptions) {
+export function registerIdentityRoutes(app: FastifyInstance, { sessions, devices, store, clients, timeZones, languages, lastActive, passwordReset, signup, ssoOnly, linkable, sso, company, setup }: IdentityRouteOptions) {
   app.get(IDENTITY_CAPABILITIES_PATH, async (): Promise<IdentityCapabilities> => ({ company: await company(), setup: await setup(), passwordReset, signup, ssoOnly, linkable, sso: await sso() }));
 
   app.get(ME_PATH, async (request, reply): Promise<MeResponse> => {
@@ -86,8 +97,8 @@ export function registerIdentityRoutes(app: FastifyInstance, { sessions, devices
       if (!found) return reply.type('application/json').send('null') as never;
     }
     const context = await sessions.requirePrincipal(request);
-    const [timeZone, showLastActive] = await Promise.all([timeZones.get(context.principal.id), lastActive.shows(context.principal.id)]);
-    return { principal: context.principal, user: { ...context.user, timeZone, showLastActive }, session: { id: context.sessionId, expiresAt: context.expiresAt.toISOString() } };
+    const [timeZone, showLastActive, language] = await Promise.all([timeZones.get(context.principal.id), lastActive.shows(context.principal.id), languages.get(context.principal.id)]);
+    return { principal: context.principal, user: { ...context.user, timeZone, showLastActive, language: language.language, languageAuto: language.auto }, session: { id: context.sessionId, expiresAt: context.expiresAt.toISOString() } };
   });
 
   // The web app's browser zone, saved on the person when it is another one (#1168, C-57): no setting, nothing for the person to do.
@@ -96,6 +107,20 @@ export function registerIdentityRoutes(app: FastifyInstance, { sessions, devices
     const context = await sessions.requirePrincipal(request);
     if (!isTimeZone(request.body.timeZone)) return reply.code(400).send({ error: 'timeZone must be an IANA time zone', code: 'INVALID_TIME_ZONE' } satisfies ApiError);
     await timeZones.set(context.principal.id, request.body.timeZone);
+    return reply.code(204).send();
+  });
+
+  // The interface language (#1586, C-95): the person's own choice in Settings › Account, or their browser's while they follow it. The server's
+  // own texts to them (email, push) are written in it.
+  app.put<{ Body: SetLanguage }>(ME_LANGUAGE_PATH, { schema: { body: { type: 'object', required: ['language', 'browser'], additionalProperties: false,
+    properties: { language: { type: 'string', maxLength: 8 }, browser: { type: 'string', maxLength: 8 } } } } }, async (request, reply) => {
+    const context = await sessions.requirePrincipal(request);
+    const { language, browser } = request.body;
+    const auto = language === 'auto';
+    if (!isInterfaceLanguage(browser) || (!auto && !isInterfaceLanguage(language))) {
+      return reply.code(400).send({ error: 'language must be a language Flux is translated into, or auto', code: 'INVALID_LANGUAGE' } satisfies ApiError);
+    }
+    await languages.set(context.principal.id, auto ? browser : language as InterfaceLanguage, auto);
     return reply.code(204).send();
   });
 

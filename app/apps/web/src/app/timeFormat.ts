@@ -1,17 +1,17 @@
+import { formatDate, formatDateTime, formatTime, t } from '../i18n';
+
 // One formatter for every message's hover title: `toLocaleString` with options builds a new ICU formatter on each call, which
 // at a screenful of messages was the largest single cost of opening a conversation on a phone (#716).
-const stampFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-export function when(iso: string) { return stampFormat.format(new Date(iso)); }
+// The formatters follow the interface language (C-95) and are made once per language (`i18n/format.ts`).
+const DAY = { month: 'short', day: 'numeric' } as const;
+export function when(iso: string) { return formatDateTime(iso); }
 // A natural clock as drawn ("11:02", or "4:55 PM" in a 12-hour locale), never a zero-padded "04:55 PM" (#436).
-const clockFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
-export function clock(iso: string) { return clockFormat.format(new Date(iso)); }
+export function clock(iso: string) { return formatTime(iso); }
+export const isToday = (iso: string) => new Date().toDateString() === new Date(iso).toDateString();
 export function day(iso: string) {
-  const date = new Date(iso);
-  return new Date().toDateString() === date.toDateString() ? 'Today' : dayFormat.format(date);
+  return isToday(iso) ? t('shell.time.today') : formatDate(iso, DAY);
 }
 /** When a conversation in a list last spoke: the time today ("11:02"), the day before that ("15 Nov"), as the Inbox says it. */
 export function lastSaid(iso: string) {
-  const date = new Date(iso);
-  return new Date().toDateString() === date.toDateString() ? clockFormat.format(date) : dayFormat.format(date);
+  return isToday(iso) ? formatTime(iso) : formatDate(iso, DAY);
 }

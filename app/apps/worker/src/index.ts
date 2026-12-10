@@ -73,8 +73,9 @@ await registerApiKeyModelLists(boss, db);
 await registerPriceList(boss, db);
 // Optional local embeddings (F-042, #1294): off unless FLUX_EMBEDDINGS_URL is set; woken by NOTIFY, no polling.
 const searchVectors = await startSearchVectors({ db, connectionString });
-// What is inside the files people send (C-63, #1382): read in a sandboxed child process, woken by NOTIFY, no polling.
-const fileText = await startFileText({ db, connectionString });
+// What is inside the files people send (C-63, #1382): read in a sandboxed child process, woken by NOTIFY, no polling. With the owner's chosen key (C-91, #1580)
+// it also sends the pictures OCR could not read to that key's model, through the same provider adapters and key resolver as personal runs.
+const fileText = await startFileText({ db, connectionString, handwriting: { compute: personalRuns.compute, connections: personalRuns.connections } });
 // C-84 (#1586): the search index and OCR's packs follow the company's languages.
 const companyLanguages = await startCompanyLanguages({ db, connectionString });
 // Encrypted workspaces (F-030): the keyring heartbeat and the resume job sent with every unlock.

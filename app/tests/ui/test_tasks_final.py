@@ -22,7 +22,7 @@ import uuid
 from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect, sync_playwright
 
 from create_window import dialog, open_from_tasks
-from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, shot, start_forwarder
+from test_app_shell import DESKTOP, ORIGIN, PHONE, UPSTREAM, come_back, shot, start_forwarder
 from contrast import MEASURE
 
 PASSWORD = "tasks stay easy to scan"
@@ -399,7 +399,7 @@ class TasksFinalJourney(unittest.TestCase):
             current=self.task(page,'supplier')
             self.api(peer,'PATCH',f"/api/v1/work/{supplier}",{'owners':[{'kind':'human','id':JONAS['id']}],'clientCommandId':str(uuid.uuid4())},status=200,headers={'if-match':f'"{current["version"]}"'})
             phase['peer']=True
-            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            come_back(page)
             page.wait_for_function("window.__groupControl.peerEmpty.length===4")
             # Every actual Mine response lacks this task after the peer changes its owner.
             # Do not release the older successful In-progress row: absence itself must retire it.

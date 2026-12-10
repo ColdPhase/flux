@@ -239,6 +239,15 @@ decision, #1424 B, 2026-11-15); the worker (`apps/worker/src/file-text`) reads t
   to read it (the pending index's predicate). Only the batch that starts a read (page 1) records it; a later batch of a long scan (#1658) leaves it, so a language gained between two
   batches has the file read again from page 1. When OCR gains a language, `readWith` sets it back to NULL on every file read without it,
   and they are read again in the batches above; with no ready pack nothing is read and the files wait.
+- **Handwriting** ([C-91](../product/decisions.md), #1580, migration 0123): a picture or scan OCR read and found nothing in (`ocr_state = 'none'`,
+  `ocr_languages` set) is sent to the model of the key the company's owner chose in Settings › Company › Handwriting, and what it writes is
+  stored through the same `insertFileParts` as OCR text (search rows kind `file`, audience `project:<id>`, status `transcribed`, which the label
+  "File · read by AI" shows), with `project_files.handwriting_state`/`handwriting_model`. The file reader (`apps/worker/src/file-text/handwriting.ts`)
+  takes one candidate (`handwritingRows.next`, index `project_files_handwriting_pending_idx`) only when the claim of file-text jobs is empty. A candidate
+  is a picture or PDF of a plain company's space with AI on (`project_ai_policies`, re-checked in the storing transaction at the epoch it started with),
+  never a direct message's or an agent chat's file, never `workspace_sealed`. One request per picture (a scan's first 5 pages), at most 5 MB, held against the
+  key's daily budget before it is sent (`handwritingMeter`; `handwriting_reads` counts in `apiKeySpendToday`). A later OCR read that finds text replaces it;
+  one that finds nothing keeps it. `flux_read_file` gives it as text with the model's name and the note that it may contain mistakes.
 - **Web.** A file hit is the Files group's row (the file's icon, its name and the snippet) and opens its message with the preview open at
   the matched page (`?file=<id>&page=<n>`); a photo opens in the photo viewer, a video in its player (`useFileLink`).
 - **Agents and a file without text.** `flux_read_file` on a photo or a video answers with no text and the note that a picture or a

@@ -22,7 +22,7 @@ const PERSISTENCE = ['@flux/db', 'drizzle-orm', 'pg', 'pg-boss'];
 const HTTP = ['fastify', '@fastify/*'];
 const APPS = ['@flux/server', '@flux/worker', '@flux/web', '@flux/runtime', '@flux/keyring'];
 /** The browser libraries `apps/web/src` may import; each is a declared dependency of `apps/web/package.json`. */
-export const WEB_LIBRARIES = ['react', 'react-dom', 'react-router', '@codemirror/state', '@codemirror/view', '@lezer/common', '@lezer/markdown', '@xterm/*', 'diff', 'livekit-client', '@livekit/track-processors', 'pdfjs-dist', 'y-codemirror.next', 'y-protocols', 'yjs'];
+export const WEB_LIBRARIES = ['react', 'react-dom', 'react-router', '@codemirror/state', '@codemirror/view', '@lezer/common', '@lezer/markdown', '@xterm/*', 'diff', 'livekit-client', '@lingui/core', '@mediapipe/tasks-vision', 'pdfjs-dist', 'y-codemirror.next', 'y-protocols', 'yjs'];
 
 export const LAYERS: Layer[] = [
   // Public wire types, Apache-2.0: portable, no runtime dependencies at all.
@@ -30,7 +30,8 @@ export const LAYERS: Layer[] = [
   // Public API client, Apache-2.0: only the wire types.
   { name: 'sdk', paths: ['packages/sdk/'], allow: ['@flux/contracts'] },
   // Domain rules, use cases and ports: no persistence, queue, HTTP, push or UI library.
-  { name: 'core', paths: ['packages/core/'], allow: ['@flux/contracts', 'node:*'] },
+  // `@lingui/*` is the interface-language runtime (C-95): pure message formatting, the same library as the web app's.
+  { name: 'core', paths: ['packages/core/'], allow: ['@flux/contracts', '@lingui/core', '@lingui/message-utils', 'node:*'] },
   // Persistence adapters: implement core ports with Drizzle/PostgreSQL. No HTTP, queue or UI.
   { name: 'db', paths: ['packages/db/'], allow: ['@flux/contracts', '@flux/core', 'drizzle-orm', 'pg', 'node:*'] },
   // Optional model/provider adapter: no direct database, queue, HTTP server or UI.

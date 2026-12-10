@@ -55,6 +55,10 @@ export const authUsers = pgTable('auth_users', {
   deviceGeneration: integer('device_generation').notNull().default(0),
   /** The IANA zone of the browser the person uses Flux in, saved by the web app when it differs (migration 0052, #1168, C-57); UTC until one has said. */
   timeZone: text('time_zone').notNull().default('UTC'),
+  /** The language Flux speaks to the person, in the app and in their emails and push (migration 0124, #1586, C-95): a shipped code, 'en' until one is set. */
+  interfaceLanguage: text('interface_language').notNull().default('en'),
+  /** True while the language follows the person's browser (the default): the web app then saves the browser's language when it differs. */
+  interfaceLanguageAuto: boolean('interface_language_auto').notNull().default(true),
   /** When the person's signed-in session was last active, at most one write a minute, null until then or while `showLastActive` is off (migration 0060, #1225, C-58). */
   lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
   /** "Show when I was last active" (Settings › Account): on by default; off, nothing writes `lastActiveAt` and the one held was erased. */
@@ -656,7 +660,7 @@ export const notifications = pgTable('notifications', {
   index('notifications_unread_idx').on(table.userId, table.createdAt.desc(), table.id.desc()).where(sql`in_inbox AND read_at IS NULL`),
 ]);
 /**
- * A person's own reminder on a task (migration 0126, #1697, C-94): one for each person and task, visible to nobody else. The worker's tick takes a row
+ * A person's own reminder on a task (migration 0125, #1697, C-94): one for each person and task, visible to nobody else. The worker's tick takes a row
  * that is due, removes it and records the event that makes the Inbox item, in one transaction, so a reminder fires once. A deleted task takes its
  * reminders (the foreign key cascades); a task the person can no longer read fires nothing.
  */
@@ -1240,9 +1244,9 @@ export const projectWorkItems = pgTable('project_work_items', {
   cameOfIt: text('came_of_it'),
   /** The calendar day it is due (#488, migration 0108): `YYYY-MM-DD`, no time zone, no time; null for none. */
   dueOn: date('due_on', { mode: 'string' }),
-  /** How the task repeats (migration 0126, #1698, C-94): `{unit, every, weekdays | monthDay}`; null for a task that does not. Only with a due day. */
+  /** How the task repeats (migration 0125, #1698, C-94): `{unit, every, weekdays | monthDay}`; null for a task that does not. Only with a due day. */
   repeat: jsonb('repeat').$type<TaskRepeat>(),
-  /** The task whose Done made this one the next of a repeating task (migration 0126); at most one task per task, so a double Done makes one. */
+  /** The task whose Done made this one the next of a repeating task (migration 0125); at most one task per task, so a double Done makes one. */
   repeatsFrom: uuid('repeats_from').references((): AnyPgColumn => projectWorkItems.id, { onDelete: 'set null' }),
   createdByKind: text('created_by_kind', { enum: ['human', 'agent'] }).notNull(),
   createdById: text('created_by_id').notNull(),

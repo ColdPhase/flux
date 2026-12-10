@@ -3,6 +3,7 @@ import { SPACE_ORDER_PATH, orderSpaces, type SetSpaceOrderCommand, type SpaceOrd
 import { request } from '../api/client';
 import { everyoneIn, useShellData, type ProjectSummary } from './data';
 import { useToast } from '../ui';
+import { useT, type T } from '../i18n';
 
 /**
  * The person's own order of their spaces (#1250). The server keeps it per person, so it is the same on every device and in every tab; the
@@ -44,6 +45,7 @@ export function useOrderedProjects(): ProjectSummary[] {
 export function useSpaceMoves(projects: readonly ProjectSummary[]) {
   const shell = useShellData();
   const toast = useToast();
+  const t = useT('shell');
   const [status, setStatus] = useState('');
   const now = useRef({ projects, shell });
   useEffect(() => { now.current = { projects, shell }; });
@@ -62,15 +64,15 @@ export function useSpaceMoves(projects: readonly ProjectSummary[]) {
     const order = ids.filter((one) => !list.some((project) => project.id === one && same(project)));
     setLocal({ owner: data.me.user.id, order });
     const name = list[from]!.name;
-    setStatus(`${name}, moved to position ${place + 1} of ${ids.length}`);
+    setStatus(t('shell.nav.moved', { name, position: place + 1, total: ids.length }));
     writing += 1;
     saveSpaceOrder(order).then(() => undefined, () => {
       // Not saved: the list is the server's again.
-      toast({ message: 'Couldn’t save the order. It is back as it was.', tone: 'danger' });
+      toast({ message: t('shell.nav.orderFailed'), tone: 'danger' });
       setLocal(null);
     }).finally(() => { writing -= 1; });
     return true;
-  }, [toast]);
+  }, [toast, t]);
 
   return { moveTo, status, fixed };
 }
@@ -80,8 +82,9 @@ export function useSpaceMoves(projects: readonly ProjectSummary[]) {
  * dot that says an Inbox item waits there), and "call on" while a call runs there (F-041). Undefined when the row shows nothing but its name. A muted space's count takes the dot's place,
  * as it does on screen (#1249, #1250).
  */
-export function spaceRowLabel(name: string, row: { encrypted: boolean; quiet: boolean; fresh: number; needsYou: boolean; call?: boolean }): string | undefined {
+export function spaceRowLabel(t: T, name: string, row: { encrypted: boolean; quiet: boolean; fresh: number; needsYou: boolean; call?: boolean }): string | undefined {
   const needsYou = row.needsYou && !(row.fresh && row.quiet);
   if (!row.encrypted && !row.call && !row.quiet && !row.fresh && !needsYou) return undefined;
-  return `${name}${row.encrypted ? ', encrypted' : ''}${row.call ? ', call on' : ''}${row.quiet ? ', muted' : ''}${row.fresh ? (row.quiet ? `, ${row.fresh} new` : ', new activity') : ''}${needsYou ? ', needs you' : ''}`;
+  return t('shell.nav.spaceRow', { name, encrypted: row.encrypted ? 'yes' : 'no', call: row.call ? 'yes' : 'no', muted: row.quiet ? 'yes' : 'no',
+    fresh: !row.fresh ? 'none' : row.quiet ? 'quiet' : 'activity', count: row.fresh, needsYou: needsYou ? 'yes' : 'no' });
 }

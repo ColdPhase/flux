@@ -1,5 +1,6 @@
 import type { WorkPage } from '@flux/contracts';
 import { Button } from '../ui';
+import './work-pagination.css';
 
 /**
  * `compactComplete`: a complete single page shows no actions. `stepsWhenPaged`: Previous and Next show only when

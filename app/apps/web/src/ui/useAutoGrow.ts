@@ -18,9 +18,9 @@ export function growsNatively(field: HTMLElement): boolean {
 
 /** Makes the field as tall as its text. The `min-height` and `max-height` of its CSS are its bounds; past the maximum it scrolls. */
 export function fitField(field: HTMLTextAreaElement): void {
-  if (growsNatively(field)) { if (field.style.height) field.style.height = ''; return; }
-  // Not shown (a hidden tab, a closed panel) it measures as nothing; an empty field is its own `rows` and `min-height`.
-  if (!field.value || field.clientWidth === 0) { if (field.style.height) field.style.height = ''; return; }
+  // An empty field is its own `rows` and `min-height`, and a field that grows by itself needs no measure: asked first, an empty composer that mounts
+  // (every sheet with one, a thread's) brings no style or layout up to date in the commit (#1690). Not shown (a hidden tab, a closed panel) it measures as nothing.
+  if (!field.value || growsNatively(field) || field.clientWidth === 0) { if (field.style.height) field.style.height = ''; return; }
   field.style.height = 'auto';
   const style = getComputedStyle(field);
   const edges = style.boxSizing === 'border-box'
@@ -41,7 +41,8 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
   useLayoutEffect(() => {
     const field = ref.current;
     if (!field || !active || typeof ResizeObserver === 'undefined') return undefined;
-    let width = field.clientWidth;
+    // Not read as the field mounts (that brings the layout up to date in the commit): the observer reports its size once, in the frame.
+    let width = -1;
     let frame = 0;
     // Measured in the next frame, never inside the observer's own callback: a field that changes its own height there raises the
     // browser's "ResizeObserver loop" error.

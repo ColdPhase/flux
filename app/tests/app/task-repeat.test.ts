@@ -6,7 +6,7 @@ import { dayInZone, instantInZone, nextRepeatDay, normalizeRepeat, projectExport
 import { pool } from './support/db.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
 
-// A task repeats (C-94, #1698, migration 0126). The rule is one small object; the next day is the first day of the rule after both the task's due day
+// A task repeats (C-94, #1698, migration 0125). The rule is one small object; the next day is the first day of the rule after both the task's due day
 // and today. Done makes exactly one next task; opening a finished task again takes back the next one while nobody has touched it.
 
 const FRIDAY: TaskRepeat = { unit: 'week', every: 1, weekdays: [5] };

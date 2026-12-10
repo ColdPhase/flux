@@ -255,6 +255,14 @@ motion p75 at most 100 ms, no request between the tap and that frame, no long ta
 most 5 % of frames dropped while it moves, and an interaction latency p75 of at most 200 ms. `FLUX_PERF_PHASES=phone` runs it
 alone (about 10 minutes, no API stack); the method is in `app/tests/ui/phone_performance.py`.
 
+The `interactions` phase (#1690) measures how fast the whole app feels, on a computer (1440×900, no throttling) and on the phone profile above
+(390×844, 4× CPU, Fast 4G, and the cold start throttled from its first request), on a busy space of 1,000 messages, 300 tasks and a Wiki tree of 300
+pages: the Event Timing latency of each interaction (what web-vitals' INP reads), how soon a move between views or spaces shows its content with no
+loading state, long tasks, the cold start's LCP and first-screen transfer, and frames a second and heap growth while 1,000 messages are scrolled
+through. `FLUX_PERF_PHASES=interactions` runs it alone (about 20 minutes, no API stack; `FLUX_INTERACTIONS_PROFILES=phone` or `computer` runs one profile);
+the method and the budgets are in `app/tests/ui/interactions_performance.py`, the numbers in
+[performance-2026-12.md](performance-2026-12.md).
+
 ### Disk hygiene
 
 Each `scripts/check_*.sh` run builds images tagged with its own Compose
@@ -314,7 +322,8 @@ docker compose --env-file docker/.env -p flux28 -f docker/compose.source.yaml --
 Endpoints: Better Auth under `/api/auth/*` (`sign-up/email`, `sign-in/email`,
 `sign-out`, `request-password-reset`, `reset-password`, and with single sign-on
 `sign-in/social` with the provider id and `callback/<provider id>`; a raw `idToken` sign-in is refused); Flux session routes
-`GET /api/v1/me` (with the person's time zone and `showLastActive`), `PUT /api/v1/me/time-zone` (the shell saves its browser's zone when it differs, C-57),
+`GET /api/v1/me` (with the person's time zone, `showLastActive`, `language` and `languageAuto`), `PUT /api/v1/me/time-zone` (the shell saves its browser's zone when it differs, C-57),
+`PUT /api/v1/me/language` (`{ language: 'en' | 'pl' | 'auto', browser }`, 204: the person's interface language, Settings › Account › Language; the browser's is saved while they follow it, C-95),
 `PUT /api/v1/me/last-active` (`{ show }`, 204: "Show when I was last active", C-58; off erases `auth_users.last_active_at`, which a used session otherwise writes at most once a minute),
 `GET /api/v1/me/first-steps` and `POST /api/v1/me/first-steps/hide` (Home's first-steps card, #1438: the steps left for a new person
 (joined the company in the last 30 days) by company role, with the plans the agent runtime offers for the Connect AI step's line (`plans`);

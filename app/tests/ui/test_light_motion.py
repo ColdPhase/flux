@@ -185,17 +185,20 @@ class LightMotionJourney(unittest.TestCase):
           const dialog = document.querySelector('[role="dialog"][aria-label="Search"]');
           const inside = dialog.contains(document.activeElement);
           dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          // The update React made for the key is committed in the microtask after it: before any timer or frame, never after the exit.
+          // The update React made for the key is committed in the microtask after it: the app is live again then, before any frame.
           await Promise.resolve(); await Promise.resolve();
+          const appInert = document.getElementById('root').inert;
+          // The focus goes back in the next task (#1690: in the press itself it asks for the whole page's style), never after the exit.
+          await new Promise((resolve) => setTimeout(resolve, 0));
           const surface = document.querySelector('.ui-overlay__surface');
           return { inside, returned: document.activeElement === opener, there: !!surface, inert: surface ? surface.inert : null,
-            running: surface ? surface.getAnimations().length : 0, appInert: document.getElementById('root').inert,
+            running: surface ? surface.getAnimations().length : 0, appInert,
             visibility: document.visibilityState, focused: document.hasFocus(), now: Math.round(performance.now()),
             durOut: getComputedStyle(document.documentElement).getPropertyValue('--dur-out'), reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,
             lastAnimations: (window.__animations || []).slice(-4).map((a) => [a.id, a.playState, a.effect && a.effect.target ? (a.effect.target.className || a.effect.target.tagName) : null, a.effect ? a.effect.getComputedTiming().duration : null]) };
         }""")
         self.assertTrue(verdict["inside"], "focus was inside the dialog")
-        self.assertTrue(verdict["returned"], f"focus is back on its opener in the same task as the close: {verdict}")
+        self.assertTrue(verdict["returned"], f"focus is back on its opener in the task after the close, with the exit still running: {verdict}")
         self.assertTrue(verdict["there"] and verdict["running"] >= 1, f"the surface is still animating out: {verdict}")
         self.assertTrue(verdict["inert"], "and nothing in it can be reached")
         self.assertFalse(verdict["appInert"], "the app is live again at once")

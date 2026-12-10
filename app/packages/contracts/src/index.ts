@@ -1,4 +1,5 @@
 import type { AgentRuntimeClient } from './agent-runtime.js';
+import type { InterfaceLanguage } from './interface-language.js';
 
 export const API_VERSION = 'v1';
 export const SAMPLE_COMMAND_PATH = '/api/v1/integration/sample';
@@ -159,8 +160,9 @@ export interface MeResponse {
   /**
    * `timeZone`: the person's own IANA zone, their browser's as last saved (`ME_TIME_ZONE_PATH`); UTC until a browser has said.
    * `showLastActive`: whether others may see when the person was last active (`ME_LAST_ACTIVE_PATH`, C-58); true until they turn it off.
+   * `language`: the language Flux speaks to the person (`ME_LANGUAGE_PATH`, C-95); `languageAuto`: true while it follows their browser.
    */
-  user: { id: string; email: string; name: string; timeZone: string; showLastActive: boolean };
+  user: { id: string; email: string; name: string; timeZone: string; showLastActive: boolean; language: InterfaceLanguage; languageAuto: boolean };
   session: { id: string; expiresAt: string };
 }
 
@@ -185,6 +187,7 @@ export interface SessionSummary {
 }
 
 export * from './access.js';
+export * from './interface-language.js';
 export * from './ai-lock.js';
 export * from './encryption.js';
 export * from './push.js';
@@ -235,4 +238,5 @@ export * from './assistant-model.js';
 export * from './sidebar.js';
 export * from './pins.js';
 export * from './languages.js';
+export * from './handwriting.js';
 export * from './doc-comments.js';

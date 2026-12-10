@@ -393,7 +393,14 @@ class PlatformRows(LiveBase):
             expect(blur).to_contain_text("Blur")
         # Either way the camera goes on playing, and nothing was sent or asked of the media server.
         expect(area.locator("video")).to_have_count(1)
-        page.wait_for_function("(root) => { const v = root.querySelector('video'); return !!v && v.videoWidth > 0 && !v.paused; }", arg=area.element_handle())
+        try:
+            page.wait_for_function("(root) => { const v = root.querySelector('video'); return !!v && v.videoWidth > 0 && !v.paused; }", arg=area.element_handle())
+        except Exception:
+            # What every video of the page was doing: which one is paused or has no picture, and whether its camera track still runs.
+            print(f"background on {row.name}: the camera's picture is not playing: " + json.dumps(page.evaluate("""() => [...document.querySelectorAll('video')].map((v) => ({
+              cls: v.className, paused: v.paused, w: v.videoWidth, ready: v.readyState, inSheet: !!v.closest('[role=dialog]'),
+              tracks: v.srcObject ? v.srcObject.getTracks().map((t) => [t.kind, t.readyState, t.muted, t.enabled]) : null }))""")), flush=True)
+            raise
         self.assertEqual(page.evaluate("window.__live.sockets"), 0, "choosing a background sends nothing")
         outcome = {"answer": "cannot change the background" if unsupported else "blur made on the device", "knewBeforeTrying": known_beforehand,
                    "viewport": page.viewport_size}

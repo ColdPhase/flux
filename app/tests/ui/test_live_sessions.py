@@ -195,6 +195,8 @@ class LiveBase(unittest.TestCase):
             "--use-fake-ui-for-media-stream",
             "--auto-select-desktop-capture-source=Entire screen",
             "--enable-usermedia-screen-capturing",
+            # FLUX_LIVE_UI_GPU=1 (scripts/check_live_ui.sh, #1742): the host's GPU through ANGLE on EGL, not SwiftShader.
+            *(["--use-angle=gl-egl", "--ignore-gpu-blocklist", "--enable-gpu"] if os.environ.get("FLUX_UI_GPU") == "1" else []),
         ])
         expect.set_options(timeout=15000)
 

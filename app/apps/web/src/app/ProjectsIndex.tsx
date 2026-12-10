@@ -7,6 +7,7 @@ import { Button, EmptyState, Icon, MEDIA, useMediaQuery } from '../ui';
 import { useKeyboardMove, useReorder } from '../ui/reorder';
 import { MoreMenu, type MoreItem } from './HeaderParts';
 import { useNeedsYouSpaces } from '../notifications/dot';
+import { useT } from '../i18n';
 import { spaceRowLabel, useOrderedProjects, useSpaceMoves } from './spaceOrder';
 import { useLiveSpaces } from '../live/spaces';
 import { lockedLine, useEncryptedWorkspaceIds } from '../encryption/state';
@@ -25,6 +26,7 @@ import './settings.css';
  * something there needs the person (#1250). The order is the person's own and a row's ⋯ moves it (always shown on touch).
  */
 export function ProjectsIndex() {
+  const t = useT('shell');
   const { me, directMessages, agents, lockedWorkspaces, removedFrom, workspace } = useShellData();
   const projects = useOrderedProjects();
   const { openCreate } = useShellActions();
@@ -63,7 +65,7 @@ export function ProjectsIndex() {
               const fresh = news.get(project.id) ?? 0;
               // Unread is bold; a muted space is never bold, its unread is the quiet count (#1249, #1250).
               const unread = fresh > 0 && !quiet;
-              const label = spaceRowLabel(project.name, { encrypted, quiet, fresh, needsYou: needing.has(project.id), call: calls.has(project.id) });
+              const label = spaceRowLabel(t, project.name, { encrypted, quiet, fresh, needsYou: needing.has(project.id), call: calls.has(project.id) });
               const preview = previews.get(project.id);
               const said = preview ? previewLine(preview, me.user.id) : '';
               const items = at < moves.fixed ? [] : moveItems(project.id, at);

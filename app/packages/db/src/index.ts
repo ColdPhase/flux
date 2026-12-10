@@ -9,6 +9,7 @@ export { sql } from 'drizzle-orm';
 export type { SQL } from 'drizzle-orm';
 export * from './repositories/sessions.js';
 export * from './repositories/person-time-zone.js';
+export * from './repositories/person-language.js';
 export * from './repositories/reset-links.js';
 export * from './repositories/person-photos.js';
 export * from './repositories/space-icons.js';
@@ -44,7 +45,7 @@ export * from './repositories/ai-price-list.js';
 export { readRepeat } from './repeat.js';
 export * from './repositories/task-reminders.js';
 // Highest numbered file in packages/db/migrations. The API refuses other versions.
-export const FLUX_SCHEMA_VERSION = 126;
+export const FLUX_SCHEMA_VERSION = 125;
 // pg-boss 12.41.0 declares schema 48. Update this with the pinned package: `node tooling/dist/migrate.js` (./flux up and
 // ./flux upgrade) moves an existing queue schema to it, so an install of v0.2.2 (46) gets 47 and 48, two added nullable columns (#1702).
 export const PG_BOSS_SCHEMA_VERSION = 48;
@@ -200,6 +201,7 @@ export * from './repositories/search.js';
 export * from './repositories/search-vectors.js';
 export * from './repositories/file-text.js';
 export * from './repositories/company-languages.js';
+export * from './repositories/handwriting.js';
 export * from './repositories/search-index.js';
 export * from './repositories/personal-runs.js';
 export * from './repositories/personal-run-tokens.js';

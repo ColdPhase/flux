@@ -18,6 +18,9 @@ import { MalformedResponseError } from './errors.js';
 
 export type Wire = Record<string, unknown>;
 
+/** A picture of the request itself (C-91): its type and its bytes in base64. */
+export interface WirePicture { mimeType: string; data: string }
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Results in the order of the turn's calls; a missing one is a refused request (never sent without all of them). */
@@ -39,8 +42,10 @@ export const anthropicTools = (tools: readonly PersonalTool[]): Wire[] =>
  * The conversation: the request, then for each turn the assistant's content blocks and one user
  * message whose `tool_result` blocks come first, one per `tool_use`, in call order. A paused turn (#1116) has the assistant's blocks only.
  */
-export function anthropicMessages(input: string, turns: readonly PersonalTurn[] = [], answerNow?: string): Wire[] {
-  const messages: Wire[] = [{ role: 'user', content: input }];
+export function anthropicMessages(input: string, turns: readonly PersonalTurn[] = [], answerNow?: string, images: readonly WirePicture[] = []): Wire[] {
+  // The pictures of the request itself (C-91): image blocks before the words, as Anthropic advises (docs.claude.com "Vision", read 2026-11-20).
+  const messages: Wire[] = [{ role: 'user', content: images.length
+    ? [...images.map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.data } })), { type: 'text', text: input }] : input }];
   for (const turn of turns) {
     const rebuilt = [
       ...(turn.text ? [{ type: 'text', text: turn.text }] : []),
@@ -134,8 +139,9 @@ export const responsesTools = (tools: readonly PersonalTool[]): Wire[] =>
  * them) and one `function_call_output` per call, in call order. This wire format has no error flag, so a failed result starts with
  * "Error: ". Without a replay the turn is rebuilt from its text and calls.
  */
-export function responsesInput(input: string, turns: readonly PersonalTurn[] = [], answerNow?: string): Wire[] {
-  const items: Wire[] = [{ role: 'user', content: input }];
+export function responsesInput(input: string, turns: readonly PersonalTurn[] = [], answerNow?: string, images: readonly WirePicture[] = []): Wire[] {
+  const items: Wire[] = [{ role: 'user', content: images.length
+    ? [{ type: 'input_text', text: input }, ...images.map((image) => ({ type: 'input_image', image_url: `data:${image.mimeType};base64,${image.data}` }))] : input }];
   for (const turn of turns) {
     if (Array.isArray(turn.replay) && turn.replay.length) items.push(...(turn.replay as Wire[]));
     else {
@@ -244,8 +250,9 @@ export const chatTools = (tools: readonly PersonalTool[]): Wire[] =>
  * `tool_calls` and one `role: 'tool'` message per call (`tool_call_id`, `content`). This wire format
  * has no error flag, so a failed result starts with "Error: ".
  */
-export function chatMessages(system: string, user: string, turns: readonly PersonalTurn[] = [], answerNow?: string): Wire[] {
-  const messages: Wire[] = [{ role: 'system', content: system }, { role: 'user', content: user }];
+export function chatMessages(system: string, user: string, turns: readonly PersonalTurn[] = [], answerNow?: string, images: readonly WirePicture[] = []): Wire[] {
+  const messages: Wire[] = [{ role: 'system', content: system }, { role: 'user', content: images.length
+    ? [{ type: 'text', text: user }, ...images.map((image) => ({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.data}` } }))] : user }];
   for (const turn of turns) {
     const rebuilt: Wire = {
       role: 'assistant', content: turn.text || null,

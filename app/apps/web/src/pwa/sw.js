@@ -78,8 +78,9 @@ self.addEventListener('push', (event) => {
   // Lock-screen privacy: text is shown only when the server sent a full preview, which it does
   // only while the recipient can read the source and has not chosen Hide previews. "Hidden" (#1346)
   // carries one title that says who and where, and no body: nothing is held back here, because
-  // nothing else was sent. Anything else shows the fixed generic title.
-  const shown = (data.preview === 'full' || data.preview === 'hidden') && typeof data.title === 'string' && data.title;
+  // nothing else was sent. A "generic" one carries only the server's fixed title, written in the person's language (C-95), and no body.
+  // Anything else shows the English fixed title.
+  const shown = (data.preview === 'full' || data.preview === 'hidden' || data.preview === 'generic') && typeof data.title === 'string' && data.title;
   const title = shown ? data.title : GENERIC_TITLE;
   const body = shown && data.preview === 'full' && typeof data.body === 'string' ? data.body : '';
   // Every push shows a notification: browsers require user-visible pushes.

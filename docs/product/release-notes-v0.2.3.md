@@ -32,6 +32,16 @@ tables (empty); the statements of an encrypted space, which a migration cannot o
 The agent tools and the project export change in place (`criteria` is `checklist`; no old name is kept). With *Ask me first* an agent's tick waits for
 its owner's OK like every other change.
 
+## Handwriting in search
+
+Settings › Company › Handwriting lets the company's owner choose one of their own API keys (Anthropic, OpenAI or Gemini) whose model reads the
+pictures and scans that Flux's own text reading (OCR) could not read: notes, whiteboards, forms filled in by hand. What the model writes down is
+the file's text, found by search and by agents only where they could see the file ([#1580](https://github.com/ColdPhase/flux/issues/1580),
+[C-91](decisions.md)). **It is off, and nothing is sent anywhere, until an owner chooses a key**; the setting names the provider. Only pictures OCR
+found nothing in are sent, never from an encrypted space, a direct message or an agent's chat, or a space whose AI is off. A picture costs at most
+a few cents from the key's own daily budget, and none is sent over 5 MB or past a scan's fifth page. It needs `FLUX_FILE_OCR=on` and AI on API
+keys. Upgrading from v0.2.2 changes no file; once an owner chooses a key, the earlier pictures OCR could not read are read once, newest first.
+
 ## Repeating tasks and a reminder of your own
 
 A task can **repeat** (Never, Every day, Every weekday, Every week or 2 weeks on its day, Every month on its number, or Custom) and be **reminded** to you
@@ -40,7 +50,7 @@ unticked checklist and the same repeat; the finished one stays as history (an Un
 often Done is sent). A reminder is only yours: at its time it is an Inbox item with *Open* and *Remind me later* (3 hours) and a push by your own settings and quiet
 hours, in your own time zone through summer time; one on a task you can no longer read is dropped, and one on a finished task says Done. Agents create and change
 repeating tasks and can remind their own owner ([#1697](https://github.com/ColdPhase/flux/issues/1697), [#1698](https://github.com/ColdPhase/flux/issues/1698),
-[C-94](decisions.md)). Migration 0126 adds the repeat and where the next task came from to tasks, a table for reminders and the `reminder` notification
+[C-94](decisions.md)). Migration 0125 adds the repeat and where the next task came from to tasks, a table for reminders and the `reminder` notification
 reason; nothing is converted, no existing task repeats and no reminder is set. Reminders are not part of the space export (they are a person's own); the
 export carries each task's due day, repeat and the task it came from.
 

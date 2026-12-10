@@ -9,7 +9,7 @@ import { db, pool } from './support/db.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, workspace, type Person } from './support/people.js';
 import { decryptPush, recordedPushes, subscribe, waitFor, type TestSubscription } from './support/push.js';
 
-// A person's own reminder on a task (C-94, #1697, migration 0126). It is theirs alone, fires once into their Inbox and as a push, and the worker's tick
+// A person's own reminder on a task (C-94, #1697, migration 0125). It is theirs alone, fires once into their Inbox and as a push, and the worker's tick
 // survives a restart, a double fire and a clock change. The tests move the clock by giving the tick the moment "now" is.
 
 const HOUR = 3_600_000;

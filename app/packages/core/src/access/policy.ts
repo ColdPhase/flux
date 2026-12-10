@@ -52,7 +52,7 @@ export type { Actor, LoadOptions, SpaceAi } from './ports.js';
  *   does not leak; visible objects with a forbidden action get {@link ForbiddenError} (403).
  */
 
-export const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'workspace.manage_languages', 'project.create', 'agent.create', 'dm.create'] as const;
+export const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'workspace.manage_languages', 'workspace.manage_handwriting', 'project.create', 'agent.create', 'dm.create'] as const;
 export const PROJECT_ACTIONS = ['project.read', 'project.write', 'project.manage'] as const;
 export const AGENT_ACTIONS = ['agent.read', 'agent.revoke', 'agent.invoke'] as const;
 export const SKETCH_ACTIONS = ['sketch.read'] as const;
@@ -174,7 +174,8 @@ export async function evaluateWorkspace(principal: Principal, action: ActionsByR
       allowed = human && isManager(actor.role);
       break;
     case 'workspace.manage_languages':
-      // C-84 (#1586): the company's languages are the owner's to choose.
+    case 'workspace.manage_handwriting':
+      // C-84 (#1586): the company's languages are the owner's to choose; C-91 (#1580): so is which of their keys reads handwriting.
       allowed = human && actor.role === 'owner';
       break;
   }

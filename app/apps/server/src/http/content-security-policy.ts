@@ -57,6 +57,14 @@ export function documentPolicy({ publicOrigin, scriptHashes, reportUri, allowEva
  */
 export const WORKER_POLICY = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'";
 
+/**
+ * The call's background worker (C-92, #1742: `assets/background-worker-<hash>.js`) gets its own policy, as a worker loaded from a URL takes
+ * the policy of its own response, not the page's: it loads MediaPipe's loader (`importScripts`), compiles its WebAssembly, and fetches the
+ * WebAssembly, the model and a picture, all from Flux. Nothing from any other site, no `eval`.
+ */
+export const BACKGROUND_WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
+const BACKGROUND_WORKER = /^assets\/background-worker-[\w-]+\.js$/;
+
 /** `wss://host` for an https origin, `ws://host` for http (a loopback install); nothing for anything else. */
 export function socketOrigins(publicOrigin: string): string[] {
   const url = new URL(publicOrigin);
@@ -124,6 +132,9 @@ export function loadDocumentPolicies(root: string, publicOrigin: string, test?: 
       // A precompressed copy (`index.html.br`, #266) takes the policy of the file it stands for.
       const name = relative(root, filePath.replace(/\.(?:br|gz)$/, '')).split(sep).join('/');
       if (name === 'sw.js') return test ? { enforced: WORKER_POLICY, reportOnly: `${WORKER_POLICY}; report-uri ${test.reportUri}` } : { enforced: WORKER_POLICY };
+      if (BACKGROUND_WORKER.test(name)) {
+        return test ? { enforced: BACKGROUND_WORKER_POLICY, reportOnly: `${BACKGROUND_WORKER_POLICY}; report-uri ${test.reportUri}` } : { enforced: BACKGROUND_WORKER_POLICY };
+      }
       if (!name.endsWith('.html')) return null;
       return policies.get(name) ?? bare;
     },

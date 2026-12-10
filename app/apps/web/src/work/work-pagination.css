@@ -1,0 +1,5 @@
+/* The line under a page of work (WorkPagination.tsx): the range, then Previous, Next and Refresh. It comes with the component, not with the Tasks view's
+   work.css, because the Create window, the link picker and GitHub settings draw it too without that sheet (#1690). */
+.ws-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ws-pages__range { color: var(--t3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.ws-pages__actions { display: flex; gap: 4px; }

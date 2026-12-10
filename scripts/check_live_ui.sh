@@ -34,6 +34,8 @@ if [ -n "${FLUX_UI_SCREENSHOT_DIR:-}" ]; then mkdir -p "$FLUX_UI_SCREENSHOT_DIR"
 
 . scripts/csp_gate.sh
 compose="docker compose --env-file /dev/null -p $project -f docker/compose.source.yaml -f docker/compose.live.yaml -f docker/compose.live.test.yaml --profile ui"
+# FLUX_LIVE_UI_GPU=1 (#1742): the browsers use this host's GPU (/dev/dri) instead of software GL, for the camera-background cost harness.
+if [ "${FLUX_LIVE_UI_GPU:-0}" = "1" ]; then compose="$compose -f docker/compose.live.gpu.test.yaml"; fi
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then

@@ -3,7 +3,7 @@ import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
 
 /**
- * A person's own reminders on tasks (#1697, C-94, migration 0126): one for each person and task. These rows make no access decisions: the use
+ * A person's own reminders on tasks (#1697, C-94, migration 0125): one for each person and task. These rows make no access decisions: the use
  * cases check that the person reads the task, and the worker's tick checks it again when the reminder is due.
  */
 const r = schema.taskReminders;

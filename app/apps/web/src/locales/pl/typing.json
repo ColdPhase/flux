@@ -1,0 +1,4 @@
+{
+  "typing.unavailable": "Brak informacji o pisaniu",
+  "typing.who": "{count, plural, one {{first} pisze…} =2 {{first} i {second} piszą…} other {{first} i {others, plural, one {# inna osoba} few {# inne osoby} many {# innych osób} other {# innej osoby}} piszą…}}"
+}
