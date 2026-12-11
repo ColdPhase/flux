@@ -1205,7 +1205,9 @@ const scenarios: Record<string, Scenario> = {
 
     await setMayDo(me, myAgentId, 'ask');
     const notesTitle = `Notatki ze spotkania z Kowalskim ${tag}`;
-    const waited = await ran('ask', `Utwórz w Wiki stronę „${notesTitle}” z krótkim podsumowaniem ustaleń z naszej rozmowy o umowie.`);
+    // The step names what the page holds: this thread has no meeting of its own, and a model that asks which talk to summarise is right to (v0.2.3
+    // release check, Haiku 2 of 2). What is checked is that the page waits for the owner's Approve, not what the model picks to summarise.
+    const waited = await ran('ask', `Utwórz w Wiki stronę „${notesTitle}” z krótkim podsumowaniem ustaleń z Kowalskim: płatność 21 dni od doręczenia faktury, start projektu 1 grudnia, potrzebna umowa powierzenia danych.`);
     const asks = await changesBy(waited.id, 'flux_create_doc');
     checks.push(
       check('ask: the page was prepared', 'outcome', asks.length >= 1, asks.map((change) => change.state)),
