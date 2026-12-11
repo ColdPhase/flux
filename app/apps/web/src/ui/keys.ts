@@ -169,8 +169,10 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
   const page = window.location.pathname;
   // The wait this hold started when the focus fell to the page; any other is a field asked for meanwhile.
   let due = 0;
+  let watcher = 0;
   const end = () => {
     cancelAnimationFrame(frame);
+    cancelAnimationFrame(watcher);
     window.clearTimeout(timer);
     field.removeEventListener('focusout', lost);
     keep(field);
@@ -204,7 +206,7 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
     if (!around(event.relatedTarget as Element | null, field)) { end(); return; }
     away();
   };
-  // A focus that fell with no focusout is found the moment a key or an arrival asks (`fieldOnItsWay`).
+  // A focus that fell with no focusout is found each frame, and at once when a key or an arrival asks (`fieldOnItsWay`).
   const fell = () => {
     if (performance.now() > until || window.location.pathname !== page) { end(); return; }
     const now = find();
@@ -221,7 +223,8 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
   const timer = window.setTimeout(end, until - performance.now());
   field.addEventListener('focusout', lost);
   leave(field);
-  if (computer) heldFell = fell;
+  const watch = () => { if (fieldDue <= performance.now()) fell(); if (heldFell === fell) watcher = requestAnimationFrame(watch); };
+  if (computer) { heldFell = fell; watcher = requestAnimationFrame(watch); }
   window.addEventListener('popstate', end);
   document.addEventListener('pointerdown', end, true);
   document.addEventListener('keydown', moved, true);
