@@ -47,6 +47,7 @@
   "shell.header.openNavigation": "Open navigation",
   "shell.header.people": "People",
   "shell.header.peopleAndPrivacy": "People and privacy",
+  "shell.header.peopleCount": "{count, plural, one {# person} other {# people}}",
   "shell.header.pinnedCount": "Pinned · {count}",
   "shell.header.pinnedMessages": "Pinned messages",
   "shell.header.pinnedMessagesCount": "Pinned messages, {count}",

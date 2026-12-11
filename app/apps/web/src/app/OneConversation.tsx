@@ -279,7 +279,7 @@ export function OneConversation({ data, Pane }: { data: ProjectData; Pane: Compo
       </div>
       {thread && slot ? (
         <OwnedPanelContent slot={slot} className="thread" id="thread">
-          <PanelMeta>{replies} {replies === 1 ? 'reply' : 'replies'}</PanelMeta>
+          <PanelMeta>{t('stream.replies.count', { count: replies })}</PanelMeta>
           <ThreadFollow conversationId={thread.id} projectId={project.id} />
           <Pane key={thread.id} data={data} variant="thread" rootMessageId={discussed ? null : rootMessage?.id ?? null} objects={objects}
             onThreadSize={roots.threadSize} onOpenDiscussion={openDiscussion}

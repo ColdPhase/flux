@@ -47,6 +47,7 @@
   "shell.header.openNavigation": "Otwórz nawigację",
   "shell.header.people": "Osoby",
   "shell.header.peopleAndPrivacy": "Osoby i prywatność",
+  "shell.header.peopleCount": "{count, plural, one {# osoba} few {# osoby} many {# osób} other {# osoby}}",
   "shell.header.pinnedCount": "Przypięte · {count}",
   "shell.header.pinnedMessages": "Przypięte wiadomości",
   "shell.header.pinnedMessagesCount": "Przypięte wiadomości: {count}",
