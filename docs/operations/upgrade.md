@@ -22,6 +22,7 @@ releases, and the migrations of the releases in between are applied in order.
 | --- | --- |
 | v0.2.0 | **install v0.2.1 fresh** ([installation](install.md)): v0.2.0 was installed from loose Compose files, and no v0.2.0 installation exists to carry over, so v0.2.1 brings no way to move one into a release folder. Its data would upgrade: every release is tested to upgrade v0.2.0's data (below). |
 | v0.2.1 | every later release |
+| v0.2.2 | every later release |
 
 This table gains a row with each release; the release notes of a release say which versions it was tested to upgrade from.
 Every release proves it before it is drafted ([how it is tested](#tested-with)): each of these releases is installed from its own
