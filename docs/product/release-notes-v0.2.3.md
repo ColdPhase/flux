@@ -236,6 +236,9 @@ modules on and how people or their AI can add them). Create has four kinds and i
 - **Some speed budgets are still missed on a phone** ([#1689](https://github.com/ColdPhase/flux/issues/1689), [#1690](https://github.com/ColdPhase/flux/issues/1690)): opening a sheet from the Board, the List or a conversation card keeps one task over 50 ms,
   and opening a thread or Create drops more than 5 % of frames. Opening a sheet no longer re-draws the view under it, and long lists scroll at 60 fps; long lists
   still draw every row.
+- **In Safari on a computer, a key typed in the first moment after the Inbox's Reply button can be lost** ([#1815](https://github.com/ColdPhase/flux/issues/1815)):
+  the thread finishing its drawing can take the cursor for an instant, and a letter typed then runs as a shortcut. It was seen in automated WebKit runs
+  ("Sue" for "Sure" in one of three). R from the Inbox keeps every key; the same hold for the Reply button is in [#1823](https://github.com/ColdPhase/flux/pull/1823).
 - **On an iPhone the Camera sheet's second video stays blank without a 1.5 s re-attach** ([#1752](https://github.com/ColdPhase/flux/issues/1752)); the re-attach is kept and the cause is not found.
 
 ## Check your download
