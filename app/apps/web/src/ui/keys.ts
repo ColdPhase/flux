@@ -36,7 +36,12 @@ let enterKept = false;
  */
 let leavingField: Element | null = null;
 
-const fieldOnItsWay = () => fieldDue > performance.now();
+/** A field a computer holds (`holdFocus`): asked whether its focus fell to the page without a focusout (WebKit, a field drawn anew), which makes it a field on its way again. */
+let heldFell: (() => void) | null = null;
+const fieldOnItsWay = () => {
+  if (heldFell && fieldDue <= performance.now()) heldFell();
+  return fieldDue > performance.now();
+};
 
 /** Puts what was typed before the field arrived at the end of the field, as typing would (React hears it as input). */
 function typeInto(field: EventTarget | null, text: string) {
@@ -150,23 +155,31 @@ const HOLD_MS = 1200;
  * Keeps the field focused for a moment after it took the focus: a sheet or panel that finishes opening around it can leave the focus on the
  * page (a phone's first Reply from the Inbox left it there, personas-33/35), and so can a thread that draws its composer again as it settles
  * (#1815, WebKit: R from the Inbox, then the message the link names took the focus and "k door" of the reply ran as K and R). Only focus that
- * fell to the page is put back, into the field as it is now (`find`). On a computer (`computer`), until it is back the field is still on its
- * way: what is typed meanwhile goes into it and no arrival takes the focus instead (`focusArrival`). A press anywhere, Tab or Esc, the focus
- * moving to another control, or the page blurring the field itself, ends it. Returns the end.
+ * fell to the page is put back, into the field as it is now (`find`). On a computer (`computer`; R or Reply from the Inbox, #1815) it holds
+ * as long as a field is waited for, a focus that fell with no focusout counts too, and until the field is back it is still on its way: what
+ * is typed meanwhile goes into it, never to a shortcut, and no arrival takes the focus instead (`focusArrival`). A press anywhere, Tab or Esc,
+ * the focus moving to another control, the page blurring the field itself, or another page, ends it. Returns the end.
  */
 function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer: boolean): () => void {
-  const until = performance.now() + HOLD_MS;
+  // On a computer for as long as a field asked for is waited for: a slow thread can settle after HOLD_MS (#1815, Reply from the Inbox).
+  const until = performance.now() + (computer ? FIELD_WAIT_MS : HOLD_MS);
   let field = first;
   let frame = 0;
+  // Held on the page it was asked on: Back, Forward or another page ends it.
+  const page = window.location.pathname;
   // The wait this hold started when the focus fell to the page; any other is a field asked for meanwhile.
   let due = 0;
+  let watcher = 0;
   const end = () => {
     cancelAnimationFrame(frame);
+    cancelAnimationFrame(watcher);
     window.clearTimeout(timer);
     field.removeEventListener('focusout', lost);
     keep(field);
     document.removeEventListener('pointerdown', end, true);
     document.removeEventListener('keydown', moved, true);
+    window.removeEventListener('popstate', end);
+    if (heldFell === fell) heldFell = null;
     if (due && fieldDue === due) fieldDue = 0;
     due = 0;
   };
@@ -174,7 +187,7 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
   const around = (element: Element | null, of: HTMLElement) => !element || element === document.body || (element !== of && element.contains(of));
   const back = () => {
     // Another field asked for meanwhile (New message's Enter blurs its search for the conversation's composer) is left to come.
-    if (performance.now() > until || (fieldOnItsWay() && fieldDue !== due)) { end(); return; }
+    if (performance.now() > until || window.location.pathname !== page || (fieldOnItsWay() && fieldDue !== due)) { end(); return; }
     const now = find();
     if (!now?.isConnected) { frame = requestAnimationFrame(back); return; }
     if (!around(document.activeElement, now)) { end(); return; }
@@ -183,12 +196,23 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
     if (document.activeElement === field) { due = 0; frame = 0; return; }
     frame = requestAnimationFrame(back);
   };
-  const lost = (event: FocusEvent) => {
-    if (!around(event.relatedTarget as Element | null, field)) { end(); return; }
-    // On a computer, until the field is back it is still on its way: what is typed meanwhile goes into it.
-    if (computer && !fieldOnItsWay()) { waitForField(until - performance.now()); due = fieldDue; }
+  // On a computer, until the field is back it is still on its way: what is typed meanwhile goes into it, never to a shortcut.
+  const away = () => {
+    if (computer && fieldDue <= performance.now()) { waitForField(until - performance.now()); due = fieldDue; }
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(back);
+  };
+  const lost = (event: FocusEvent) => {
+    if (!around(event.relatedTarget as Element | null, field)) { end(); return; }
+    away();
+  };
+  // A focus that fell with no focusout is found each frame, and at once when a key or an arrival asks (`fieldOnItsWay`).
+  const fell = () => {
+    if (performance.now() > until || window.location.pathname !== page) { end(); return; }
+    const now = find();
+    const active = document.activeElement;
+    if (active === field || active === now || !around(active, now?.isConnected ? now : field)) return;
+    away();
   };
   // A field the page blurs itself (`blur()`, as a script leaving the field does) was left on purpose: the hold ends before the blur. Its panel
   // drawing it anew or moving it leaves no such call (#1815, WebKit).
@@ -196,9 +220,12 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
   const keep = (target: HTMLElement) => { Reflect.deleteProperty(target, 'blur'); };
   // The person moves on from the field themselves.
   const moved = (event: KeyboardEvent) => { if (event.key === 'Tab' || event.key === 'Escape') end(); };
-  const timer = window.setTimeout(end, HOLD_MS);
+  const timer = window.setTimeout(end, until - performance.now());
   field.addEventListener('focusout', lost);
   leave(field);
+  const watch = () => { if (fieldDue <= performance.now()) fell(); if (heldFell === fell) watcher = requestAnimationFrame(watch); };
+  if (computer) { heldFell = fell; watcher = requestAnimationFrame(watch); }
+  window.addEventListener('popstate', end);
   document.addEventListener('pointerdown', end, true);
   document.addEventListener('keydown', moved, true);
   return end;
