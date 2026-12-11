@@ -100,7 +100,7 @@ class WikiTablesWhole(unittest.TestCase):
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(self.path)
                     expect(page.locator(".wiki-page").get_by_role("heading", level=2, name="Plan palarni")).to_be_visible()
-                    wait_until_shared(page)
+                    wait_until_shared(page, "pl")  # a Polish browser reads the Wiki in Polish (C-95)
                     card = page.locator(".cm-md-table-card table")
                     expect(card).to_have_count(1)
                     expect(card.locator("tr")).to_have_count(4)

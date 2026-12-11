@@ -276,15 +276,15 @@ class OneConversationJourney(unittest.TestCase):
         self.assertAlmostEqual(before["y"], after["y"], delta=4, msg="loading earlier roots keeps the reader's place")
         self.assertTrue(stream.locator(".project-convo__message > .message-bubble > .message-body").first.inner_text().startswith("Earlier note 01"))
 
-    def test_01b_message_times_are_a_natural_clock_in_a_12_hour_locale(self) -> None:
-        # "4:55 PM", never a zero-padded "04:55 PM", under every root (#436).
+    def test_01b_message_times_are_the_interface_languages_clock_even_in_a_12_hour_locale(self) -> None:
+        # C-95: English is written as drawn, "14:34" (en-GB's), whatever clock the browser's region reads; never "4:55 PM" or "04:55 PM" (#436, #1748).
         page = self.page("ada", locale="en-US")
         page.goto(self.project_url())
         stream = self.stream(page)
         expect(stream.locator(".project-convo__message").first).to_be_visible()
         times = [text.strip() for text in stream.locator(".message-time time").all_inner_texts()]
         self.assertTrue(times, "each author run ends with a time")
-        self.assertEqual([text for text in times if not re.fullmatch(r"[1-9]\d?:\d\d\s[AP]M", text)], [], "a natural 12-hour clock")
+        self.assertEqual([text for text in times if not re.fullmatch(r"(?:[01]?\d|2[0-3]):[0-5]\d", text)], [], "a 24-hour clock, with no AM or PM")
 
     def test_02_a_thread_opens_beside_the_stream_and_takes_a_reply(self) -> None:
         page = self.page("ada")
