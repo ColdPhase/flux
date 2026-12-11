@@ -3,7 +3,7 @@
 // Gemini's text models and their standard and prompt-length prices; `parsePriceList` (price-list.ts) turns it into Flux's prices
 // exactly as it does the daily list.
 export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: Record<string, Record<string, unknown>> } = {
-  fetchedOn: '2026-11-21',
+  fetchedOn: '2026-12-11',
   source: 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json',
   entries: {
  "chat-latest": {
@@ -171,12 +171,12 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token": 1.2e-05
  },
  "daybreak-blue-latest": {
-  "input_cost_per_token": 4e-06,
-  "input_cost_per_token_above_272k_tokens": 8e-06,
+  "input_cost_per_token": 5e-06,
+  "input_cost_per_token_above_272k_tokens": 1e-05,
   "litellm_provider": "openai",
   "mode": "chat",
-  "output_cost_per_token": 2e-05,
-  "output_cost_per_token_above_272k_tokens": 3e-05
+  "output_cost_per_token": 3e-05,
+  "output_cost_per_token_above_272k_tokens": 4.5e-05
  },
  "daybreak-red-latest": {
   "input_cost_per_token": 1.25e-05,
@@ -401,16 +401,16 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token": 3.75e-06
  },
  "gemini/gemini-4-argon": {
-  "input_cost_per_token": 2e-06,
+  "input_cost_per_token": 4e-06,
   "litellm_provider": "gemini",
   "mode": "chat",
-  "output_cost_per_token": 1e-05
+  "output_cost_per_token": 2e-05
  },
  "gemini/gemini-4-carbon": {
-  "input_cost_per_token": 2e-06,
+  "input_cost_per_token": 4e-06,
   "litellm_provider": "gemini",
   "mode": "chat",
-  "output_cost_per_token": 1e-05
+  "output_cost_per_token": 2e-05
  },
  "gemini/gemini-4-hydrogen": {
   "input_cost_per_token": 1.5e-06,
@@ -1003,12 +1003,12 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token_above_272k_tokens": 0.00027
  },
  "gpt-5.6": {
-  "input_cost_per_token": 4e-06,
-  "input_cost_per_token_above_272k_tokens": 8e-06,
+  "input_cost_per_token": 5e-06,
+  "input_cost_per_token_above_272k_tokens": 1e-05,
   "litellm_provider": "openai",
   "mode": "chat",
-  "output_cost_per_token": 2e-05,
-  "output_cost_per_token_above_272k_tokens": 3e-05
+  "output_cost_per_token": 3e-05,
+  "output_cost_per_token_above_272k_tokens": 4.5e-05
  },
  "gpt-5.6-cyber": {
   "input_cost_per_token": 1.25e-05,
@@ -1027,12 +1027,12 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token_above_272k_tokens": 1.8e-06
  },
  "gpt-5.6-sol": {
-  "input_cost_per_token": 4e-06,
-  "input_cost_per_token_above_272k_tokens": 8e-06,
+  "input_cost_per_token": 5e-06,
+  "input_cost_per_token_above_272k_tokens": 1e-05,
   "litellm_provider": "openai",
   "mode": "chat",
-  "output_cost_per_token": 2e-05,
-  "output_cost_per_token_above_272k_tokens": 3e-05
+  "output_cost_per_token": 3e-05,
+  "output_cost_per_token_above_272k_tokens": 4.5e-05
  },
  "gpt-5.6-terra": {
   "input_cost_per_token": 2e-06,
@@ -1047,6 +1047,14 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "input_cost_per_token_above_272k_tokens": 2e-05,
   "litellm_provider": "openai",
   "mode": "chat",
+  "output_cost_per_token": 5e-05,
+  "output_cost_per_token_above_272k_tokens": 7.5e-05
+ },
+ "gpt-6-astra-healthcare": {
+  "input_cost_per_token": 1e-05,
+  "input_cost_per_token_above_272k_tokens": 2e-05,
+  "litellm_provider": "openai",
+  "mode": "responses",
   "output_cost_per_token": 5e-05,
   "output_cost_per_token_above_272k_tokens": 7.5e-05
  },
@@ -1098,6 +1106,14 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token": 1e-05,
   "output_cost_per_token_above_272k_tokens": 1.5e-05
  },
+ "gpt-6.1-sol-healthcare": {
+  "input_cost_per_token": 2e-06,
+  "input_cost_per_token_above_272k_tokens": 4e-06,
+  "litellm_provider": "openai",
+  "mode": "responses",
+  "output_cost_per_token": 1e-05,
+  "output_cost_per_token_above_272k_tokens": 1.5e-05
+ },
  "gpt-6.1-terra": {
   "input_cost_per_token": 1e-06,
   "input_cost_per_token_above_272k_tokens": 2e-06,
@@ -1114,6 +1130,14 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token": 4e-05,
   "output_cost_per_token_above_272k_tokens": 6e-05
  },
+ "gpt-6.2-astra-healthcare": {
+  "input_cost_per_token": 8e-06,
+  "input_cost_per_token_above_272k_tokens": 1.6e-05,
+  "litellm_provider": "openai",
+  "mode": "responses",
+  "output_cost_per_token": 4e-05,
+  "output_cost_per_token_above_272k_tokens": 6e-05
+ },
  "gpt-6.2-astra-law": {
   "input_cost_per_token": 8e-06,
   "input_cost_per_token_above_272k_tokens": 1.6e-05,
@@ -1127,6 +1151,14 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "input_cost_per_token_above_272k_tokens": 4e-06,
   "litellm_provider": "openai",
   "mode": "chat",
+  "output_cost_per_token": 1e-05,
+  "output_cost_per_token_above_272k_tokens": 1.5e-05
+ },
+ "gpt-6.2-sol-healthcare": {
+  "input_cost_per_token": 2e-06,
+  "input_cost_per_token_above_272k_tokens": 4e-06,
+  "litellm_provider": "openai",
+  "mode": "responses",
   "output_cost_per_token": 1e-05,
   "output_cost_per_token_above_272k_tokens": 1.5e-05
  },
@@ -1167,12 +1199,12 @@ export const SHIPPED_PRICE_FILE: { fetchedOn: string; source: string; entries: R
   "output_cost_per_token": 2.4e-06
  },
  "gpt-daybreak-blue-latest": {
-  "input_cost_per_token": 4e-06,
-  "input_cost_per_token_above_272k_tokens": 8e-06,
+  "input_cost_per_token": 5e-06,
+  "input_cost_per_token_above_272k_tokens": 1e-05,
   "litellm_provider": "openai",
   "mode": "responses",
-  "output_cost_per_token": 2e-05,
-  "output_cost_per_token_above_272k_tokens": 3e-05
+  "output_cost_per_token": 3e-05,
+  "output_cost_per_token_above_272k_tokens": 4.5e-05
  },
  "gpt-daybreak-red-latest": {
   "input_cost_per_token": 1.25e-05,
