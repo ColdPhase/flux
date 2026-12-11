@@ -647,7 +647,8 @@ function AppLayoutContent() {
     addressedTitle.current = null;
     // The address `openDetails` gave to the object it opened at once (#1689) can commit before the panel's own state does: the panel is shown
     // again here, but that opening already left the way back ("‹ Thread"), so the trail is kept as it is. Opened afresh, it pushed the way back
-    // a second time, and Back to the thread still showed "‹ Thread" (C-77).
+    // a second time, and Back to the thread still showed "‹ Thread" (C-77). Its address has arrived, as an afresh opening would have said.
+    if (asked) setAddressed(null);
     shell.openDetails({ kind, id, ...(known ? { title: known } : {}) }, asked ? { back: 'keep' } : undefined);
   }, [location.key, location.search, shell]);
   // A return to a place that is gone lands on its nearest parent with one line saying so (#592); the line is said once.
