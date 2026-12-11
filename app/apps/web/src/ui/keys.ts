@@ -147,32 +147,53 @@ export function focusFieldMatching(selector: string): () => void {
 const HOLD_MS = 1200;
 
 /**
- * Keeps `field` focused for a moment after it took the focus: a sheet or panel that finishes opening around it can leave the focus on the page
- * (a phone's first Reply from the Inbox left it there, personas-33/35). Only focus that fell to the page is put back; a press anywhere, or the
- * focus moving to another control, ends it. Returns the end.
+ * Keeps the field focused for a moment after it took the focus: a sheet or panel that finishes opening around it can leave the focus on the
+ * page (a phone's first Reply from the Inbox left it there, personas-33/35), and so can a thread that draws its composer again as it settles
+ * (#1815, WebKit: R from the Inbox, then the message the link names took the focus and "k door" of the reply ran as K and R). Only focus that
+ * fell to the page is put back, into the field as it is now (`find`); until it is back the field is still on its way, so what is typed meanwhile
+ * goes into it and no arrival takes the focus instead (`focusArrival`). A press anywhere, Tab or Esc, or the focus moving to another control,
+ * ends it. Returns the end.
  */
-function holdFocus(field: HTMLElement): () => void {
+function holdFocus(find: () => HTMLElement | null, first: HTMLElement): () => void {
   const until = performance.now() + HOLD_MS;
+  let field = first;
   let frame = 0;
+  // The wait this hold started when the focus fell to the page; any other is a field asked for meanwhile.
+  let due = 0;
   const end = () => {
     cancelAnimationFrame(frame);
     window.clearTimeout(timer);
     field.removeEventListener('focusout', lost);
     document.removeEventListener('pointerdown', end, true);
+    document.removeEventListener('keydown', moved, true);
+    if (due && fieldDue === due) fieldDue = 0;
+    due = 0;
   };
   // The page, or the surface around the field (a sheet that focuses its body as it opens, WebKit), took it: not a place the person chose.
-  const around = (element: Element | null) => !element || element === document.body || (element !== field && element.contains(field));
-  const lost = (event: FocusEvent) => {
-    if (!around(event.relatedTarget as Element | null)) { end(); return; }
-    frame = requestAnimationFrame(() => {
-      // Another field asked for meanwhile (New message's Enter blurs its search for the conversation's composer) is left to come.
-      if (performance.now() > until || !field.isConnected || fieldOnItsWay()) { end(); return; }
-      if (around(document.activeElement)) field.focus({ preventScroll: true }); else end();
-    });
+  const around = (element: Element | null, of: HTMLElement) => !element || element === document.body || (element !== of && element.contains(of));
+  const back = () => {
+    // Another field asked for meanwhile (New message's Enter blurs its search for the conversation's composer) is left to come.
+    if (performance.now() > until || (fieldOnItsWay() && fieldDue !== due)) { end(); return; }
+    const now = find();
+    if (!now?.isConnected) { frame = requestAnimationFrame(back); return; }
+    if (!around(document.activeElement, now)) { end(); return; }
+    if (now !== field) { field.removeEventListener('focusout', lost); field = now; field.addEventListener('focusout', lost); }
+    field.focus({ preventScroll: true });
+    if (document.activeElement === field) { due = 0; frame = 0; return; }
+    frame = requestAnimationFrame(back);
   };
+  const lost = (event: FocusEvent) => {
+    if (!around(event.relatedTarget as Element | null, field)) { end(); return; }
+    if (!fieldOnItsWay()) { waitForField(until - performance.now()); due = fieldDue; }
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(back);
+  };
+  // The person moves on from the field themselves.
+  const moved = (event: KeyboardEvent) => { if (event.key === 'Tab' || event.key === 'Escape') end(); };
   const timer = window.setTimeout(end, HOLD_MS);
   field.addEventListener('focusout', lost);
   document.addEventListener('pointerdown', end, true);
+  document.addEventListener('keydown', moved, true);
   return end;
 }
 
@@ -229,8 +250,8 @@ function focusFieldBy(find: () => HTMLElement | null, arrival = false): () => vo
     // The field has focus (perhaps it had it already, and no focus came to end the wait): keys are its own from now on.
     if (field && document.activeElement === field) {
       frame = 0; fieldDue = 0;
-      // On a touch screen the sheet the field is in may still be opening around it.
-      if (window.matchMedia('(hover: none)').matches) release = holdFocus(field);
+      // The sheet or panel the field is in may still be opening or drawing around it (a phone's sheet, a computer's thread, #1815).
+      release = holdFocus(find, field);
       return;
     }
     if (!fieldOnItsWay()) { frame = 0; return; }
