@@ -147,32 +147,60 @@ export function focusFieldMatching(selector: string): () => void {
 const HOLD_MS = 1200;
 
 /**
- * Keeps `field` focused for a moment after it took the focus: a sheet or panel that finishes opening around it can leave the focus on the page
- * (a phone's first Reply from the Inbox left it there, personas-33/35). Only focus that fell to the page is put back; a press anywhere, or the
- * focus moving to another control, ends it. Returns the end.
+ * Keeps the field focused for a moment after it took the focus: a sheet or panel that finishes opening around it can leave the focus on the
+ * page (a phone's first Reply from the Inbox left it there, personas-33/35), and so can a thread that draws its composer again as it settles
+ * (#1815, WebKit: R from the Inbox, then the message the link names took the focus and "k door" of the reply ran as K and R). Only focus that
+ * fell to the page is put back, into the field as it is now (`find`). On a computer (`computer`), until it is back the field is still on its
+ * way: what is typed meanwhile goes into it and no arrival takes the focus instead (`focusArrival`). A press anywhere, Tab or Esc, the focus
+ * moving to another control, or the page blurring the field itself, ends it. Returns the end.
  */
-function holdFocus(field: HTMLElement): () => void {
+function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer: boolean): () => void {
   const until = performance.now() + HOLD_MS;
+  let field = first;
   let frame = 0;
+  // The wait this hold started when the focus fell to the page; any other is a field asked for meanwhile.
+  let due = 0;
   const end = () => {
     cancelAnimationFrame(frame);
     window.clearTimeout(timer);
     field.removeEventListener('focusout', lost);
+    keep(field);
     document.removeEventListener('pointerdown', end, true);
+    document.removeEventListener('keydown', moved, true);
+    if (due && fieldDue === due) fieldDue = 0;
+    due = 0;
   };
   // The page, or the surface around the field (a sheet that focuses its body as it opens, WebKit), took it: not a place the person chose.
-  const around = (element: Element | null) => !element || element === document.body || (element !== field && element.contains(field));
-  const lost = (event: FocusEvent) => {
-    if (!around(event.relatedTarget as Element | null)) { end(); return; }
-    frame = requestAnimationFrame(() => {
-      // Another field asked for meanwhile (New message's Enter blurs its search for the conversation's composer) is left to come.
-      if (performance.now() > until || !field.isConnected || fieldOnItsWay()) { end(); return; }
-      if (around(document.activeElement)) field.focus({ preventScroll: true }); else end();
-    });
+  const around = (element: Element | null, of: HTMLElement) => !element || element === document.body || (element !== of && element.contains(of));
+  const back = () => {
+    // Another field asked for meanwhile (New message's Enter blurs its search for the conversation's composer) is left to come.
+    if (performance.now() > until || (fieldOnItsWay() && fieldDue !== due)) { end(); return; }
+    const now = find();
+    if (!now?.isConnected) { frame = requestAnimationFrame(back); return; }
+    if (!around(document.activeElement, now)) { end(); return; }
+    if (now !== field) { field.removeEventListener('focusout', lost); keep(field); field = now; field.addEventListener('focusout', lost); leave(field); }
+    field.focus({ preventScroll: true });
+    if (document.activeElement === field) { due = 0; frame = 0; return; }
+    frame = requestAnimationFrame(back);
   };
+  const lost = (event: FocusEvent) => {
+    if (!around(event.relatedTarget as Element | null, field)) { end(); return; }
+    // On a computer, until the field is back it is still on its way: what is typed meanwhile goes into it.
+    if (computer && !fieldOnItsWay()) { waitForField(until - performance.now()); due = fieldDue; }
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(back);
+  };
+  // A field the page blurs itself (`blur()`, as a script leaving the field does) was left on purpose: the hold ends before the blur. Its panel
+  // drawing it anew or moving it leaves no such call (#1815, WebKit).
+  const leave = (target: HTMLElement) => { if (computer) target.blur = () => { end(); HTMLElement.prototype.blur.call(target); }; };
+  const keep = (target: HTMLElement) => { Reflect.deleteProperty(target, 'blur'); };
+  // The person moves on from the field themselves.
+  const moved = (event: KeyboardEvent) => { if (event.key === 'Tab' || event.key === 'Escape') end(); };
   const timer = window.setTimeout(end, HOLD_MS);
   field.addEventListener('focusout', lost);
+  leave(field);
   document.addEventListener('pointerdown', end, true);
+  document.addEventListener('keydown', moved, true);
   return end;
 }
 
@@ -205,6 +233,8 @@ function watchNavigation() {
 if (typeof window !== 'undefined') watchNavigation();
 
 function focusFieldBy(find: () => HTMLElement | null, arrival = false): () => void {
+  // A press asked for this field (R, Reply, `awaitField`): the keys typed since are kept for it.
+  const asked = fieldOnItsWay();
   waitForField();
   let frame = 0;
   let release: (() => void) | null = null;
@@ -229,8 +259,10 @@ function focusFieldBy(find: () => HTMLElement | null, arrival = false): () => vo
     // The field has focus (perhaps it had it already, and no focus came to end the wait): keys are its own from now on.
     if (field && document.activeElement === field) {
       frame = 0; fieldDue = 0;
-      // On a touch screen the sheet the field is in may still be opening around it.
-      if (window.matchMedia('(hover: none)').matches) release = holdFocus(field);
+      // On a touch screen the sheet the field is in may still be opening around it. On a computer a panel a press opened (R's thread, #1815)
+      // may still be drawing it; a page's own arrival focus is not held there.
+      const touch = window.matchMedia('(hover: none)').matches;
+      if (touch || (asked && !arrival && field.closest('.ui-panel'))) release = holdFocus(find, field, !touch);
       return;
     }
     if (!fieldOnItsWay()) { frame = 0; return; }
