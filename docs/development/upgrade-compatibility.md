@@ -107,7 +107,14 @@ before the candidate:
   version (v0.2.2's `postgresql-18-pgvector=0.8.7-1.pgdg13+1` to `0.8.7-2.pgdg13+1`, read with `apt-get update` and `apt-cache madison` in the
   stage's own image), never to another upstream version, which would change the extension on old data. Each such edit is printed as
   `OLD TREE EDITED` and named in the result line; nothing else in the old tree changes, and a pinned package its distribution no longer has at
-  all, or has only in another upstream version, fails the leg.
+  all, or has only in another upstream version, fails the leg. A stage on the official PostgreSQL image takes the newest served build of the
+  same upstream version that `apt-get install -s` in its base installs without upgrading the server; when no build can (on 2026-12-11 every
+  pgvector build apt.postgresql.org serves `Depends: postgresql-18 (>> 18.7)`, and v0.2.1 is built on `postgres:18.6-trixie`), the stage's `FROM`
+  moves to the candidate tree's own digest-pinned base of the same major and Debian suite (`postgres:18.7-trixie@sha256:…`), printed as
+  `OLD TREE EDITED` too. A minor PostgreSQL release keeps the on-disk format, so the old release's data is still written by its own schema
+  and code, and the release-installation leg runs the release's real image by digest. The tree's server check compares with `PG_VERSION`,
+  which the base sets, so it moves with the base. Another major, a candidate base that would still need a newer server or is not newer, a
+  base named through an `ARG`, or a tree that sets `PG_VERSION` itself fails the leg.
 - Every release goes straight to the candidate: with two or more earlier releases the older ones are the skip-version case.
 - A leg that is switched off (`FLUX_MATRIX_SOURCE=0`, `FLUX_MATRIX_RELEASE_INSTALL=0`) is listed as `SKIPPED` in the result, the run says
   `NOT THE FULL MATRIX`, and it writes no list of tested releases, so the release workflow, which needs that list, fails instead of claiming an

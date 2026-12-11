@@ -251,6 +251,9 @@ for tag in $releases; do
     # Its owner built this tree's images back then; ./flux up always rebuilds them, and Alpine keeps one revision of each package, so an exact
     # apk or apt pin of an old tree can stop resolving (v0.2.1's py3-pip=26.1.2-r0, v0.2.2's pgvector build). Only such pins move to the version served now (an apt pin only to a build of the same upstream version), each
     # printed as OLD TREE EDITED and named in the result line; nothing else in the old tree changes (scripts/release/old_tree_pins.py).
+    # When every served build of such a pin needs a newer PostgreSQL server than its stage's postgres base has (v0.2.1: pgvector 0.8.7 now
+    # needs postgresql-18 >> 18.7, its base is 18.6), that FROM moves to the candidate's digest-pinned base of the same major and suite, never
+    # another major; PG_VERSION, which the tree's server check compares with, comes from the base and moves with it. Printed and named the same way.
     python3 "$root/scripts/release/old_tree_pins.py" "$checkout" | tee "$work/pins-$tag.out"
     repinned=$(sed -n 's/^OLD TREE EDITED: [^:]*: \([^ ]*\) -> \([^ ]*\) .*/\1 -> \2/p' "$work/pins-$tag.out" | paste -sd, - | sed 's/,/, /g')
     ( cd "$checkout" && FLUX_PROJECT="$project" FLUX_PORT=$port FLUX_DEV_PORT=$((port + 1)) FLUX_MAILPIT_PORT=$((port + 2)) ./flux up >/dev/null )

@@ -18,7 +18,17 @@ old data. A pinned package the index does not have at all, or has only in anothe
 inside an `apk add` or `apt-get install` of a `RUN` (an apt pin written through an ARG: that ARG's line), never the same words in an `echo`
 or another command.
 
-    old_tree_pins.py <tree>             rewrites in place; prints every change, or that none was needed; exit 1 on a pin that cannot move
+A PostgreSQL base too old for every build its pin can move to. A stage built on the official image (`FROM postgres:<major>.<minor>-<suite>@sha256:…`)
+takes, of the served builds of its pin's upstream version, the newest that `apt-get install -s` in that base installs without upgrading the
+base's server `postgresql-<major>`. When none can (every pgvector 0.8.7 build apt.postgresql.org serves now `Depends: postgresql-18 (>> 18.7)`,
+and v0.2.1 is built on 18.6), the pin takes its newest such build and the stage's `FROM` moves to the newest base of the same major and
+suite that the candidate tree (this script's own repository) builds on, by its digest: a minor PostgreSQL release keeps the on-disk format,
+so the old release's data is still written by its own schema and code (the release-installation leg runs the release's real image by digest).
+The check a tree makes of the installed server compares it with `PG_VERSION`, which the base image sets, so it moves with the base. The move is
+printed as `OLD TREE EDITED: <file>: <old base> -> <candidate base> (…)`. It fails when the candidate has no such base, or the pins need a
+server upgrade there too, or its server is not newer, or the old base is written through an ARG, or the tree sets `PG_VERSION` itself.
+
+    old_tree_pins.py <tree>            rewrites in place; prints every change, or that none was needed; exit 1 on a pin that cannot move
 """
 
 from __future__ import annotations
@@ -41,6 +51,11 @@ APT_VERSION = re.compile(r"^(?:\d+:)?\d[\w.+~-]*$")
 FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?\s*$", re.IGNORECASE)
 COPY_FROM = re.compile(r"^COPY\s+(?:--\S+\s+)*?--from=(\S+)", re.IGNORECASE)
 ARG = re.compile(r"^ARG\s+([A-Za-z_][A-Za-z0-9_]*)=(\S+)\s*$", re.IGNORECASE)
+# The official PostgreSQL image: major, minor, Debian suite, digest.
+POSTGRES = re.compile(r"^(?:docker\.io/(?:library/)?)?postgres:(\d+)(?:\.(\d+))?(-[a-z]+)?(@sha256:[0-9a-f]{64})?$")
+SETS_PG_VERSION = re.compile(r"^\s*(?:ARG|ENV)\s+PG_VERSION\b", re.IGNORECASE | re.MULTILINE)
+# The candidate tree: the repository this script belongs to.
+CANDIDATE_TREE = Path(__file__).resolve().parents[2]
 
 
 # The Dockerfiles `./flux up` builds in a source checkout (docker/compose.source.yaml: the application image with its targets, and the database
@@ -306,6 +321,95 @@ def gone_message(pin: Pin, versions: set[str]) -> str:
             f"{', '.join(sorted(versions, key=cmp_to_key(compare_versions)))}; a pin is never moved to another upstream version)")
 
 
+@dataclass(frozen=True)
+class Server:
+    version: str  # the postgresql-<major> package installed in the image
+    pg_version: str  # the image's PG_VERSION, which a tree's check compares the installed server with
+    # per request: the installed packages `apt-get install -s` would upgrade (name -> (installed, new)); None when apt cannot install it
+    upgrades: tuple[dict[str, tuple[str, str]] | None, ...]
+
+
+INST = re.compile(r"^Inst (\S+) \[([^\]]+)\] \((\S+)", re.MULTILINE)
+
+
+def server_check(image: str, major: str, requests: list[list[str]]) -> Server:
+    """In a PostgreSQL image: its installed server, its PG_VERSION, and for each request (`name=version` pins installed together) what
+    `apt-get install -s` would upgrade, or that apt cannot install it."""
+    script = r"""apt-get update -qq >/dev/null || exit 3; major=$1; shift
+echo "SERVER $(dpkg-query -W -f='${Version}' "postgresql-$major")"; echo "PGVERSION $PG_VERSION"
+for request in "$@"; do echo "REQUEST"; if out=$(apt-get install -s --no-install-recommends $request 2>&1); then printf '%s\n' "$out" | grep '^Inst ' || true; else echo "CANNOT"; fi; done"""
+    result = subprocess.run(["docker", "run", "--rm", "--entrypoint", "bash", image, "-c", script, "bash", major, *(" ".join(r) for r in requests)],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"could not read the PostgreSQL server and apt index of {image} (exit {result.returncode}): {result.stderr.strip()}")
+    head, *parts = result.stdout.split("REQUEST\n")
+    fields = dict(line.partition(" ")[::2] for line in head.splitlines())
+    upgrades = tuple(None if "CANNOT" in part.split() else {m.group(1): (m.group(2), m.group(3)) for m in INST.finditer(part)} for part in parts)
+    return Server(fields.get("SERVER", ""), fields.get("PGVERSION", ""), upgrades)
+
+
+def candidate_bases(root: Path, major: str, suite: str | None) -> list[str]:
+    """The digest-pinned official PostgreSQL bases of `major` and `suite` that the candidate tree `root` builds on, newest minor first."""
+    found: set[str] = set()
+    for path in dockerfiles(root):
+        for instruction in instructions(path.read_text(encoding="utf-8")):
+            if (m := FROM.match(instruction)) and (p := POSTGRES.match(m.group(1))) and p.group(1) == major and p.group(3) == suite and p.group(4):
+                found.add(m.group(1))
+    return sorted(found, key=lambda image: int(POSTGRES.match(image).group(2) or 0), reverse=True)  # type: ignore[union-attr]
+
+
+def from_line(image: str) -> re.Pattern[str]:
+    """A `FROM` line that names `image` literally."""
+    return re.compile(rf"^(FROM\s+(?:--platform=\S+\s+)?){re.escape(image)}(?=\s|$)", re.IGNORECASE | re.MULTILINE)
+
+
+def move_bases(path: Path, text: str, found: list[Pin], edits: dict[Pin, str], index: dict, gone: list[str], tree: Path) -> dict[str, tuple[str, str]]:
+    """For each official PostgreSQL base of `path` with moved apt pins: each pin takes the newest served build of its upstream version that
+    installs there without upgrading the server (`edits` is updated). When a pin has none, the base moves to the candidate tree's newest base
+    of the same major and suite: old base -> (new base, why). A move that cannot be made is added to `gone`."""
+    moves: dict[str, tuple[str, str]] = {}
+    for image in sorted({p.image for p in edits if p.manager == "apt"}):
+        if not (base := POSTGRES.match(image)):
+            continue
+        major, server = base.group(1), f"postgresql-{base.group(1)}"
+        moved = sorted({p for p in edits if p.manager == "apt" and p.image == image}, key=lambda p: (p.name, p.version))
+        options = {p: sorted((v for v in index[("apt", image)][p.name][0] if same_upstream(v, p.version)), key=cmp_to_key(compare_versions),
+                             reverse=True) for p in moved}
+        old = server_check(image, major, [[f"{p.name}={v}"] for p in moved for v in options[p]])
+        results = list(old.upgrades)
+        needs_server: list[str] = []
+        for p in moved:
+            tried, results = results[:len(options[p])], results[len(options[p]):]
+            fitting = [v for v, up in zip(options[p], tried) if up is not None and server not in up]
+            if fitting:
+                edits[p] = fitting[0]
+                continue
+            newer = sorted({up[server][1] for up in tried if up and server in up}, key=cmp_to_key(compare_versions))
+            needs_server.append(f"every served build of {p.name} {split_version(p.version)[1]} needs a newer {server} than this base's {old.version}"
+                                + (f" (apt would install {', '.join(newer)})" if newer else ""))
+        if not needs_server:
+            continue
+        where = f"the PostgreSQL base cannot move: {path.relative_to(tree)}: {image}"
+        candidates = candidate_bases(CANDIDATE_TREE, major, base.group(3))
+        if not candidates:
+            gone.append(f"{where} ({'; '.join(needs_server)}, and the candidate tree builds on no digest-pinned postgres:{major}.x{base.group(3) or ''})")
+            continue
+        if not from_line(image).search(text) or SETS_PG_VERSION.search(text):
+            gone.append(f"{where} ({'; '.join(needs_server)}, and the tree names that base through an ARG or sets PG_VERSION itself)")
+            continue
+        new_image = candidates[0]
+        stage = [f"{p.name}={edits.get(p, p.version)}" for p in dict.fromkeys(p for p in found if p.manager == "apt" and p.image == image)]
+        new = server_check(new_image, major, [stage])
+        up = new.upgrades[0] if new.upgrades else None
+        if up is None or server in up or compare_versions(new.version, old.version) <= 0:
+            why = "apt cannot install them" if up is None else f"they need {server} {up[server][1]}" if server in up else f"its server {new.version} is not newer"
+            gone.append(f"{where} ({'; '.join(needs_server)}; the candidate's base {new_image}: {why})")
+            continue
+        moves[image] = (new_image, f"{'; '.join(needs_server)}; moved to the candidate tree's base of the same "
+                                   f"major, with {server} {new.version}; PG_VERSION follows the base: {old.pg_version} -> {new.pg_version}")
+    return moves
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or not Path(argv[1], "docker").is_dir():
         print("usage: old_tree_pins.py <tree with docker/>", file=sys.stderr)
@@ -320,7 +424,7 @@ def main(argv: list[str]) -> int:
             by_image.setdefault((pin.manager, pin.image), set()).add(pin.name)
     index = {(manager, image): (served if manager == "apk" else served_apt)(image, sorted(names))
              for (manager, image), names in sorted(by_image.items())}
-    changed = 0
+    changed = moved_bases = 0
     gone: list[str] = []
     for path, found in by_file.items():
         edits: dict[Pin, str] = {}
@@ -330,12 +434,16 @@ def main(argv: list[str]) -> int:
                 continue
             new = newest_build(pin, versions, newest)
             if new is None:
-                gone.append(f"{path.relative_to(tree)}: {gone_message(pin, versions)}")
+                gone.append(f"a pinned package cannot move: {path.relative_to(tree)}: {gone_message(pin, versions)}")
                 continue
             edits[pin] = new
         if edits:
-            text = rewrite(path.read_text(encoding="utf-8"), {(p.name, p.version): new for p, new in edits.items() if p.manager == "apk"})
+            text = path.read_text(encoding="utf-8")
+            bases = move_bases(path, text, found, edits, index, gone, tree)
+            text = rewrite(text, {(p.name, p.version): new for p, new in edits.items() if p.manager == "apk"})
             text = rewrite_apt(text, {(p.name, p.version, p.arg): new for p, new in edits.items() if p.manager == "apt"})
+            for old, (new, _) in bases.items():
+                text = from_line(old).sub(lambda m: m.group(1) + new, text)
             path.write_text(text, encoding="utf-8")
             for pin, new in sorted(edits.items(), key=lambda e: (e[0].name, e[0].version)):
                 if pin.manager == "apk":
@@ -346,11 +454,15 @@ def main(argv: list[str]) -> int:
                            f"a rebuild of the same upstream version")
                 print(f"OLD TREE EDITED: {path.relative_to(tree)}: {pin.name}={pin.version} -> {pin.name}={new} ({why})")
                 changed += 1
+            for old, (new, why) in bases.items():
+                print(f"OLD TREE EDITED: {path.relative_to(tree)}: {old} -> {new} ({why})")
+                moved_bases += 1
     if gone:
-        print("\n".join(f"old_tree_pins: a pinned package cannot move: {line}" for line in gone), file=sys.stderr)
+        print("\n".join(f"old_tree_pins: {line}" for line in gone), file=sys.stderr)
         return 1
     total = sum(len(found) for found in by_file.values())
     print(f"apk and apt pins of the old tree: {total} checked, {changed} no longer served and moved to the current build"
+          + (f", {moved_bases} PostgreSQL base moved to the candidate's of the same major" if moved_bases else "")
           + ("" if changed else " (the tree is unchanged)"))
     return 0
 
