@@ -157,6 +157,29 @@ class InterfaceLanguage(unittest.TestCase):
         expect(small.locator(".tb-card", has_text="Sweep the dock")).to_contain_text("Termin: 14 mar 2031")
         shot(small, "l2b-tasks-pl-390")
 
+        # The space's line under its name and a thread's head count in Polish plurals (#1809): 1 osoba, 2 osoby; 3 odpowiedzi.
+        small.goto(f"/projects/{project}")
+        expect(small.locator(".phead__sub")).to_have_text("1 osoba")
+        colleague = self.browser.new_context(base_url=ORIGIN, locale="pl-PL", service_workers="block")
+        self.addCleanup(colleague.close)
+        other = f"jan.lang+{STAMP}@example.test"
+        signed_up = colleague.request.post("/api/auth/sign-up/email", data={"name": "Jan Nowak", "email": other, "password": PASSWORD}, headers={"origin": ORIGIN})
+        self.assertEqual(signed_up.status, 200, signed_up.text())
+        self.api(page, "POST", f"/api/v1/workspaces/{workspace}/members", {"email": other, "role": "member"}, 201)
+        for number in range(3):
+            self.api(page, "POST", f"/api/v1/conversations/{conversation['id']}/messages", {"body": f"Reply {number + 1}", "clientMessageId": str(uuid.uuid4())}, 201)
+        small.reload()
+        expect(small.locator(".phead__sub")).to_have_text("2 osoby")
+        small.goto(f"/projects/{project}/tasks")
+        expect(small.locator(".phead__sub")).to_have_text("2 osoby")
+        small.goto(f"/projects/{project}")
+        small.locator(".convo-replies__open", has_text="3 odpowiedzi").click()
+        expect(small.locator("#details-meta")).to_have_text("3 odpowiedzi")
+        shot(small, "1809-thread-pl-390")
+        page.goto(f"/projects/{project}")
+        page.locator(".convo-replies__open", has_text="3 odpowiedzi").click()
+        expect(page.locator("#details-meta")).to_have_text("3 odpowiedzi")
+
     def test_a_polish_browser_opens_the_create_window_with_c_and_makes_a_task(self) -> None:
         """The Create window (L2e): `C` opens it in Polish on a computer, its tabs, fields and footer are Polish, and a task made in it is stored;
         the phone's "+" opens the same window as a sheet."""

@@ -1087,7 +1087,7 @@ function AppLayoutContent() {
   const peopleLine = (people: ProjectPerson[] | null) => {
     if (!people) return '';
     const humans = people.filter((person) => person.kind === 'human').length;
-    return `${humans} ${humans === 1 ? 'person' : 'people'}`;
+    return t('shell.header.peopleCount', { count: humans });
   };
   // The phone's More holds the space's Search and Call (Join, while a call is live, which the header also shows from 360 px wide), its Settings
   // and Mute: a space has no panel of its own (#873, #1239, #1419).
