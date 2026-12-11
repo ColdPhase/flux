@@ -150,23 +150,21 @@ const HOLD_MS = 1200;
  * Keeps the field focused for a moment after it took the focus: a sheet or panel that finishes opening around it can leave the focus on the
  * page (a phone's first Reply from the Inbox left it there, personas-33/35), and so can a thread that draws its composer again as it settles
  * (#1815, WebKit: R from the Inbox, then the message the link names took the focus and "k door" of the reply ran as K and R). Only focus that
- * fell to the page is put back, into the field as it is now (`find`). On a computer (`computer`) only a field that went from under the focus is
- * held, and until it is back it is still on its way: what is typed meanwhile goes into it and no arrival takes the focus instead
- * (`focusArrival`). A press anywhere, Tab or Esc, the focus moving to another control, or on a computer a blur that leaves the field ready to
- * type in, ends it. Returns the end.
+ * fell to the page is put back, into the field as it is now (`find`). On a computer (`computer`), until it is back the field is still on its
+ * way: what is typed meanwhile goes into it and no arrival takes the focus instead (`focusArrival`). A press anywhere, Tab or Esc, the focus
+ * moving to another control, or the page blurring the field itself, ends it. Returns the end.
  */
 function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer: boolean): () => void {
   const until = performance.now() + HOLD_MS;
   let field = first;
   let frame = 0;
-  let over = false;
   // The wait this hold started when the focus fell to the page; any other is a field asked for meanwhile.
   let due = 0;
   const end = () => {
-    over = true;
     cancelAnimationFrame(frame);
     window.clearTimeout(timer);
     field.removeEventListener('focusout', lost);
+    keep(field);
     document.removeEventListener('pointerdown', end, true);
     document.removeEventListener('keydown', moved, true);
     if (due && fieldDue === due) fieldDue = 0;
@@ -180,29 +178,27 @@ function holdFocus(find: () => HTMLElement | null, first: HTMLElement, computer:
     const now = find();
     if (!now?.isConnected) { frame = requestAnimationFrame(back); return; }
     if (!around(document.activeElement, now)) { end(); return; }
-    if (now !== field) { field.removeEventListener('focusout', lost); field = now; field.addEventListener('focusout', lost); }
+    if (now !== field) { field.removeEventListener('focusout', lost); keep(field); field = now; field.addEventListener('focusout', lost); leave(field); }
     field.focus({ preventScroll: true });
     if (document.activeElement === field) { due = 0; frame = 0; return; }
     frame = requestAnimationFrame(back);
   };
   const lost = (event: FocusEvent) => {
     if (!around(event.relatedTarget as Element | null, field)) { end(); return; }
-    if (!computer) { cancelAnimationFrame(frame); frame = requestAnimationFrame(back); return; }
-    // On a computer only a field that went from under the focus is held (drawn anew, hidden, disabled, its panel inert for a moment); one left
-    // where it stands, ready to type in, was left on purpose (a blur), and the keys are the page's again. Asked once the removal is done.
-    queueMicrotask(() => {
-      if (over) return;
-      const left = field;
-      if (usable(left) && left.checkVisibility({ visibilityProperty: true })) { end(); return; }
-      if (!fieldOnItsWay()) { waitForField(until - performance.now()); due = fieldDue; }
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(back);
-    });
+    // On a computer, until the field is back it is still on its way: what is typed meanwhile goes into it.
+    if (computer && !fieldOnItsWay()) { waitForField(until - performance.now()); due = fieldDue; }
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(back);
   };
+  // A field the page blurs itself (`blur()`, as a script leaving the field does) was left on purpose: the hold ends before the blur. Its panel
+  // drawing it anew or moving it leaves no such call (#1815, WebKit).
+  const leave = (target: HTMLElement) => { if (computer) target.blur = () => { end(); HTMLElement.prototype.blur.call(target); }; };
+  const keep = (target: HTMLElement) => { Reflect.deleteProperty(target, 'blur'); };
   // The person moves on from the field themselves.
   const moved = (event: KeyboardEvent) => { if (event.key === 'Tab' || event.key === 'Escape') end(); };
   const timer = window.setTimeout(end, HOLD_MS);
   field.addEventListener('focusout', lost);
+  leave(field);
   document.addEventListener('pointerdown', end, true);
   document.addEventListener('keydown', moved, true);
   return end;
