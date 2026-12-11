@@ -84,6 +84,7 @@ function merge(current: DmMessage[], incoming: DmMessage[]) {
 function DmContent({ initial }: { initial: Dm }) {
   const t = useT('dm');
   useT('assistant'); // loads the words `askState` and `askError` read from the assistant's messages
+  useT('stream'); // loads the words of the New divider, so its first appearance never suspends the feed it stands in
   // Touch devices add a line with Enter and send with the button (#189).
   const touch = useMediaQuery(MEDIA.touch);
   const { me, workspace } = useShellData();
@@ -261,25 +262,34 @@ function DmContent({ initial }: { initial: Dm }) {
   // a "New" divider that would stand inside that screen is not drawn, it would push down what they were reading (S23, nothing moves under you, #1335).
   // Above the screen or below it the divider moves nothing they look at, so it stays. The divider also gives the first new message its head again
   // (the author's name, after a run of one person's messages), so a first new message that is partly on that screen would grow under the reader:
-  // the divider is judged from its own top to the end of that message. This runs after the place is restored, in the same frame.
-  // Taking it away shortens what stands above the screen, so the screen's first message (the reading place's own rule) keeps its top where it is.
+  // the divider is judged from its own top to the end of that message, against the screen the reading place puts its message on: worked out from
+  // where that message stands, whatever the feed's scroll is in this frame, and only once the reading position holds this feed. A commit that
+  // suspends (the divider's words load as it first appears) is revealed with the feed's ref attached again but `feedNode` still the old one: the
+  // reading position restores a commit later, and a judgement made then saw the feed's top, not the place, and dropped a divider far above it.
+  // Taking it away shortens what stands above the screen, so the place's own message (the screen's first, the reading place's rule) keeps its top.
   const keepPlace = useRef<{ id: string; offset: number } | null>(null);
+  const judged = useRef<typeof returned.restore>(null);
   useLayoutEffect(() => {
-    if (!returned.restore || !unreadFrom) return;
+    const place = returned.restore;
     const feed = feedRef.current;
-    const mark = feed?.querySelector('[data-unread-start]');
-    if (!feed || !mark) return;
+    if (!place || !unreadFrom || judged.current === place || !feed || feed !== feedNode) return;
+    // Once per place: the divider is judged against the screen the reader comes back to.
+    judged.current = place;
+    const mark = feed.querySelector('[data-unread-start]');
+    const rows = [...feed.querySelectorAll<HTMLElement>('[id^="message-"]')];
+    const row = rows.find((item) => item.id === place.id);
+    if (!mark || !row) return;
     const box = feed.getBoundingClientRect();
-    const top = mark.getBoundingClientRect().top;
-    const bottom = document.getElementById(`message-${unreadFrom}`)?.getBoundingClientRect().bottom ?? mark.getBoundingClientRect().bottom;
-    if (top < box.bottom && bottom > box.top) {
-      const first = [...feed.querySelectorAll<HTMLElement>('[id^="message-"]')].find((row) => row.getBoundingClientRect().bottom > box.top);
-      keepPlace.current = first ? { id: first.id, offset: first.getBoundingClientRect().top - box.top } : null;
+    const scrollTo = Math.min(Math.max(feed.scrollTop + row.getBoundingClientRect().top - box.top - place.offset, 0), feed.scrollHeight - feed.clientHeight);
+    const shift = scrollTo - feed.scrollTop;
+    const top = mark.getBoundingClientRect().top - shift;
+    const first = rows.find((item) => item.id === `message-${unreadFrom}`) ?? mark;
+    if (top < box.bottom && first.getBoundingClientRect().bottom - shift > box.top) {
+      keepPlace.current = { id: place.id, offset: place.offset };
       setUnreadFrom(null);
     }
-    // Once, when the place is restored: the divider is judged against the screen the reader comes back to.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returned.restore]);
+  }, [returned.restore, feedNode]);
   useLayoutEffect(() => {
     const keep = keepPlace.current;
     keepPlace.current = null;
