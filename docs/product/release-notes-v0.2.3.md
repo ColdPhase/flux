@@ -12,7 +12,7 @@ Documentation: <https://coldphase.github.io/flux/>. Flux is open source under th
 
 ## Upgrading
 
-A folder installed from v0.2.0, v0.2.1 or v0.2.2 upgrades to v0.2.3 with `./flux upgrade` ([upgrade](https://coldphase.github.io/flux/operate/upgrade/)).
+A folder installed from v0.2.1 or v0.2.2 upgrades to v0.2.3 with `./flux upgrade` ([upgrade](https://coldphase.github.io/flux/operate/upgrade/)). v0.2.0 was installed from loose Compose files, so install v0.2.3 fresh instead; v0.2.0's data is still tested to upgrade.
 It checks the download against `SHA256SUMS` and its signature first and refuses, changing nothing, when it cannot; takes a backup; stops API and
 worker; migrates; and starts them again. Your data, files, settings, agents, encrypted spaces and sessions stay. The "Upgrades from" line of the
 release page names the versions this release was tested to upgrade. From v0.2.2 on, `./flux upgrade --check` first shows the plan: the schema
@@ -42,7 +42,7 @@ cd /srv/flux
 ### What changes for existing data
 
 v0.2.2 is at schema 112 and v0.2.3 at schema 128. Each migration runs in its own transaction while API and worker are stopped, after the backup,
-and waits at most 5 s for a table's lock; none deletes a row of yours.
+so no other program holds a table; none deletes a row of yours.
 
 | Migration | What it does to existing rows |
 | --- | --- |
@@ -55,7 +55,7 @@ and waits at most 5 s for a table's lock; none deletes a row of yours.
 | `0119_company_languages` | One row for the company's languages, Polish and English, and the files OCR already read are marked as read in both. Nothing is read or indexed again. |
 | `0120_doc_comments` | Two empty tables for comments on a passage of a page. |
 | `0121_task_owners` | A task's owner becomes a row in a list of owners. **A task with an owner keeps it as its only owner**; the history of owner changes and the events that named one person now name a list. |
-| `0122_task_checklist_priority_labels` | Every "Done when" statement becomes an unticked checklist item, every task becomes Normal and the label tables start empty ([below](#a-checklist-you-tick-a-priority-and-labels)). |
+| `0122_task_checklist_priority_labels` | Every "Done when" statement becomes an unticked checklist item, every task becomes Normal and the label tables start empty ([below](#a-checklist-you-tick-a-priority-and-labels)). An agent's waiting proposal that changed only a task's "Done when" is closed as skipped, because the field it named is now the checklist; one that changed more keeps the rest. |
 | `0123_handwriting_reading` | One setting row with nothing chosen. No file changes. |
 | `0124_interface_language` | Each person gets a language (English) and "follows the browser". |
 | `0125_task_repeat_reminders` | Repeat and the task a repeat came from on tasks, a table for reminders and the `reminder` notification reason. No task repeats and no reminder is set. |
