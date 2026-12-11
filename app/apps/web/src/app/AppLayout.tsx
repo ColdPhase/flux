@@ -641,8 +641,11 @@ function AppLayoutContent() {
     const id = match[2]!.toLowerCase();
     const asked = asking === `${kind}:${id}`;
     if (openShown.current?.kind === kind && openShown.current.id === id) return;
-    // Its panel opened at once and was closed before the address arrived (a quick ×): the address goes again, as that close would have taken it.
-    if (asked && !now.current.detailsOpen) { closeRef.current(); return; }
+    // The address `openDetails` gave to the object it opened at once (#1689): that opening is the one, and it already left the way back
+    // ("‹ Thread"). The address can commit before the panel's own state does, so the panel may not show the object yet; opening it again
+    // here pushed the way back a second time, and Back to the thread still showed "‹ Thread" (C-77). Closed before the address arrived (a
+    // quick ×), the address goes again, as that close would have taken it.
+    if (asked) { if (!now.current.detailsOpen) closeRef.current(); return; }
     const known = addressedTitle.current?.open === `${kind}:${id}` ? addressedTitle.current.title : undefined;
     addressedTitle.current = null;
     shell.openDetails({ kind, id, ...(known ? { title: known } : {}) });
