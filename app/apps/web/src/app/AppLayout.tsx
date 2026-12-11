@@ -466,6 +466,8 @@ function AppLayoutContent() {
   // The object `addressFor` gave its address to, until that address arrives: its panel opened at once (#1689). That address is the panel's
   // own entry, so the phone's sheet takes no back layer entry (#1545) in the frames before it arrives: Back would have had a second step.
   const addressing = useRef<string | null>(null);
+  // That object's panel closed (× or Esc) before its address arrived: the address is to go again when it does.
+  const closedEarly = useRef<string | null>(null);
   const [addressed, setAddressed] = useState<string | null>(null);
   const shell = useMemo(() => ({
     openDetails(view: DetailsView = 'place', options?: { back?: 'push' | 'keep' }) {
@@ -606,6 +608,7 @@ function AppLayoutContent() {
     if (params.get('open') === `${kind}:${id}`) return false;
     addressedTitle.current = title ? { open: `${kind}:${id}`, title } : null;
     addressing.current = `${kind}:${id}`;
+    closedEarly.current = null;
     // An object opened while another one has the entry (`?open=`, a card clicked with a task open) takes that entry's place, and keeps its way
     // of closing: one × or Esc closes the panel, never walking back through every object opened before (#1660). The panel's own trail ("‹ #4")
     // is no entry, so it is untouched.
@@ -642,7 +645,10 @@ function AppLayoutContent() {
     const asked = asking === `${kind}:${id}`;
     if (openShown.current?.kind === kind && openShown.current.id === id) return;
     // Its panel opened at once and was closed before the address arrived (a quick ×): the address goes again, as that close would have taken it.
-    if (asked && !now.current.detailsOpen) { closeRef.current(); return; }
+    // Told by the close itself: the panel's state may not have committed yet, so "not open" here can mean "not open yet".
+    const closed = asked && closedEarly.current === asking;
+    closedEarly.current = null;
+    if (closed) { closeRef.current(); return; }
     const known = addressedTitle.current?.open === `${kind}:${id}` ? addressedTitle.current.title : undefined;
     addressedTitle.current = null;
     // The address `openDetails` gave to the object it opened at once (#1689) can commit before the panel's own state does: the panel is shown
@@ -826,6 +832,7 @@ function AppLayoutContent() {
   // Esc and × close the whole panel; a thread or an agent a view owns also leaves its address.
   const closePanel = () => {
     if (panelGuard.current?.()) return;
+    if (addressing.current) closedEarly.current = addressing.current;
     ownedShown?.onClose();
     toggleDetails(false);
     // An object the address names (`?open=`) is closed: the flag leaves the address, in the same entry.
