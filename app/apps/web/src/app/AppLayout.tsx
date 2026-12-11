@@ -641,14 +641,14 @@ function AppLayoutContent() {
     const id = match[2]!.toLowerCase();
     const asked = asking === `${kind}:${id}`;
     if (openShown.current?.kind === kind && openShown.current.id === id) return;
-    // The address `openDetails` gave to the object it opened at once (#1689): that opening is the one, and it already left the way back
-    // ("‹ Thread"). The address can commit before the panel's own state does, so the panel may not show the object yet; opening it again
-    // here pushed the way back a second time, and Back to the thread still showed "‹ Thread" (C-77). Closed before the address arrived (a
-    // quick ×), the address goes again, as that close would have taken it.
-    if (asked) { if (!now.current.detailsOpen) closeRef.current(); return; }
+    // Its panel opened at once and was closed before the address arrived (a quick ×): the address goes again, as that close would have taken it.
+    if (asked && !now.current.detailsOpen) { closeRef.current(); return; }
     const known = addressedTitle.current?.open === `${kind}:${id}` ? addressedTitle.current.title : undefined;
     addressedTitle.current = null;
-    shell.openDetails({ kind, id, ...(known ? { title: known } : {}) });
+    // The address `openDetails` gave to the object it opened at once (#1689) can commit before the panel's own state does: the panel is shown
+    // again here, but that opening already left the way back ("‹ Thread"), so the trail is kept as it is. Opened afresh, it pushed the way back
+    // a second time, and Back to the thread still showed "‹ Thread" (C-77).
+    shell.openDetails({ kind, id, ...(known ? { title: known } : {}) }, asked ? { back: 'keep' } : undefined);
   }, [location.key, location.search, shell]);
   // A return to a place that is gone lands on its nearest parent with one line saying so (#592); the line is said once.
   const notedAt = useRef<string | null>(null);
