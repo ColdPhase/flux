@@ -74,7 +74,8 @@ Everything else of this release changes no stored data: the toolbar's filters, t
 - **Polish is in every screen a person uses:** the shell, Home, search, Settings and Account, People and sign-in, Connect AI, agents and API keys,
   conversations and the composer, direct messages, the Tasks board, List and toolbar, Create, the Wiki and its editor, calls, the install and
   notification screens of the PWA, the error pages and the lines that say Flux is busy or offline.
-- **Still in English:** the words the server writes, apart from the notification email and the generic push title (for example its error messages and
+- **Dates and times follow the interface language, not the browser's region.** English is written the way the design draws it (en-GB): "3 Nov 2026" and a 24-hour clock, "14:34", also in a browser set to the United States, which showed "2:34 PM" before; Polish writes "3 lis 2026" and "14:34".
+- **Still in English:** typed words in the day picker ("today", "tomorrow", "noon"), the call's receiver-quality warnings, the words the server writes, apart from the notification email and the generic push title (for example its error messages and
   the reason a task is blocked, as it was written), what people and agents write, the document viewer's page labels, the launcher and logs, and the
   documentation. A message a language does not have yet reads in English, never blank. A new language is a folder of files
   ([developer guide](../development/i18n.md)).
@@ -229,15 +230,13 @@ modules on and how people or their AI can add them). Create has four kinds and i
   (`scripts/check_cli_runtime_antigravity.sh`); the real `agy` signs in, runs, refreshes and signs out against that emulation. A real
   Google sign-in and a real run had not been made when this was written. A drift check fails when a newer pinned `agy` names
   endpoints the emulation does not implement ([research, section 6](research/antigravity-2026-12.md)).
-- **A shared screen on a weak link stalled once for 3.5 s in one of seven test runs** ([#1700](https://github.com/ColdPhase/flux/issues/1700)). It stays open until the release's live runs pass.
-- **Four review points of the weak-connection work are open** ([#1739](https://github.com/ColdPhase/flux/issues/1739)): the margin of the weakest test profile, the 250 ms delay with a screen on a 1 Mbit/s link and when the notice appears.
-- **A task card does not yet show the number of messages in its discussion** ([#1696](https://github.com/ColdPhase/flux/issues/1696)), the last part of the toolbar.
-- **Some speed budgets are missed** ([#1690](https://github.com/ColdPhase/flux/issues/1690)): a phone sheet's open has one task of 51 to 65 ms (budget 50), opening a thread, Create and the long press drop 6.5 to 16 % of frames (budget 5 %), and a busy conversation mounts 50 rows in one commit.
-- **Phone sheets and panels can still start late** ([#1689](https://github.com/ColdPhase/flux/issues/1689)); this is the remainder after the fix above.
-- **The exploratory pass on a phone and a tablet has not been run** ([#1691](https://github.com/ColdPhase/flux/issues/1691)), so the bugs only that kind of play finds are not yet known.
+- **Three review points of the weak-connection work stay open** ([#1739](https://github.com/ColdPhase/flux/issues/1739)): the delay with a shared screen on a 1 Mbit/s link (256 to 290 ms, not a written gate),
+  when the weak-connection notice appears (it follows LiveKit's own rating), and a strong viewer gets the layer its tile asks for rather than the full capture. The gates of
+  [#1700](https://github.com/ColdPhase/flux/issues/1700) pass: 125 ms one-way delay, and on the weak link the screen runs at 6.6 fps, never more than 0.5 s without a frame.
+- **Some speed budgets are still missed on a phone** ([#1689](https://github.com/ColdPhase/flux/issues/1689), [#1690](https://github.com/ColdPhase/flux/issues/1690)): opening a sheet from the Board, the List or a conversation card keeps one task over 50 ms,
+  and opening a thread or Create drops more than 5 % of frames. Opening a sheet no longer re-draws the view under it, and long lists scroll at 60 fps; long lists
+  still draw every row.
 - **On an iPhone the Camera sheet's second video stays blank without a 1.5 s re-attach** ([#1752](https://github.com/ColdPhase/flux/issues/1752)); the re-attach is kept and the cause is not found.
-- **The Due picker's Repeat choices are not yet one Tab stop with arrow keys** ([#1777](https://github.com/ColdPhase/flux/issues/1777)), and Esc right after opening does not give focus back.
-- **The video sandbox does not close descriptors above 3 before it starts ffmpeg** ([#1782](https://github.com/ColdPhase/flux/issues/1782)); the worker holds none today.
 
 ## Check your download
 
