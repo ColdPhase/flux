@@ -263,13 +263,20 @@ class Round2Flows(unittest.TestCase):
         time.sleep(1.5)
         # H11-3: the New divider sits right above the decision, the first thing that changed.
         page = self.page("jonas")
-        page.goto(f"/projects/{project}")
-        divider = page.get_by_role("separator", name="New")
-        expect(divider).to_have_count(1)
-        self.assertTrue(divider.evaluate("el => !!el.nextElementSibling && el.nextElementSibling.matches('.convo-object')"), "the divider is above the decision")
-        # #865: no "Since you left" line floats over the stream, on a computer or a phone.
-        expect(page.get_by_role("region", name="Since you left")).to_have_count(0)
-        shot(page, f"r2-unread-divider-1440-{UI_BROWSER}")
+        # A space shown to its end is read, on any device (#1650): about a second after it opens, the computer tells the server what it shows
+        # and the space's return point moves to the newest change. The wait is for that report, so what follows does not race it.
+        with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/api/v1/reading")):
+            page.goto(f"/projects/{project}")
+            divider = page.get_by_role("separator", name="New")
+            expect(divider).to_have_count(1)
+            self.assertTrue(divider.evaluate("el => !!el.nextElementSibling && el.nextElementSibling.matches('.convo-object')"), "the divider is above the decision")
+            # #865: no "Since you left" line floats over the stream, on a computer or a phone.
+            expect(page.get_by_role("region", name="Since you left")).to_have_count(0)
+            shot(page, f"r2-unread-divider-1440-{UI_BROWSER}")
+        # What the computer showed to its end is read, so the phone, opened after that, finds New only above what happened since.
+        page.close()
+        self.post("ada", f"/api/v1/projects/{project}/decisions", {"title": "Mulch the beds in May", "rationale": "Keeps the soil cool."})
+        time.sleep(1.5)
         phone = self.page("jonas", phone=True)
         phone.goto(f"/projects/{project}")
         expect(phone.get_by_role("separator", name="New")).to_have_count(1)
