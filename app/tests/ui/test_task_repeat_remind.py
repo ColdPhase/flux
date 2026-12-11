@@ -125,7 +125,7 @@ class TaskRepeatRemind(unittest.TestCase):
         page.keyboard.press("Escape")
         expect(row).to_contain_text("↻ Every 2 weeks on Friday")
         # The history says it; the card says it with ↻.
-        expect(panel.get_by_role("list", name="Task activity")).to_contain_text("set the repeat to Every 2 weeks on Friday")
+        expect(panel.get_by_role("list", name="Task activity")).to_contain_text("set the repeat to every 2 weeks on Friday")
         page.goto(f"/projects/{self.project}/tasks")
         expect(page.locator(".tb-card, .ws-item", has_text="Calibrate the soil probes").first.locator(".rpt-mark")).to_be_visible()
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { agentNamed, repeatWords, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
+import { agentNamed, type AssistantChange, type ConversationMessage, type LiveCallLine, type NamedPrincipal, type ObjectLink, type Project, type TaskActivityEntry, type TaskDiscussion as Discussion, type WorkItem, type WorkspaceMember } from '@flux/contracts';
 import { AgentIdentity, Avatar, Button, Kreska, MEDIA, sendsOnEnter, useMediaQuery, type AgentHue } from '../ui';
 import { useComposerScope, type useComposerDraft } from '../composer/draft';
 import { ComposerFiles, MessageContent, hasPhotos } from '../composer/Files';
@@ -34,6 +34,7 @@ import { STATUS_LABEL, taskNumber } from './format';
 import { joinNames } from '../people/api';
 import { dueLabel } from './TaskParts';
 import { priorityWord } from './taskMarks';
+import { repeatTextInline } from './repeatText';
 import { useTyping } from '../typing/useTyping';
 import { TypingNotice } from '../typing/TypingNotice';
 import { callNameOf, callWords, useCallLines, useNow } from '../live/callLines';
@@ -131,7 +132,7 @@ function changeText(t: T, entry: TaskActivityEntry, meId: string, nameOf: (who: 
   if (entry.kind === 'due' && entry.due) {
     return ruled(entry.due.to ? t('taskpanel.act.due.set', { date: dueLabel(entry.due.to) }) : t('taskpanel.act.due.cleared'));
   }
-  if (entry.kind === 'repeat' && entry.repeat) return ruled(entry.repeat.to ? t('taskpanel.act.repeat.set', { words: repeatWords(entry.repeat.to) }) : t('taskpanel.act.repeat.stopped'));
+  if (entry.kind === 'repeat' && entry.repeat) return ruled(entry.repeat.to ? t('taskpanel.act.repeat.set', { words: repeatTextInline(entry.repeat.to) }) : t('taskpanel.act.repeat.stopped'));
   if (entry.kind === 'title' && entry.title) return ruled(t('taskpanel.act.title', { title: entry.title.to }));
   if (entry.kind === 'description') return ruled(t('taskpanel.act.description'));
   // The checklist, priority, labels and parent (C-89). Ticking is here and never in the discussion; an item is named by its words as they were then.
