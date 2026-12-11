@@ -1,1 +1,0 @@
-- "Undo task creation" and "Call" in a task's panel start at the left edge of the labels above them, like the other text buttons that start a line ([#1653](https://github.com/ColdPhase/flux/issues/1653)).
