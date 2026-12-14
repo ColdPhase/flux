@@ -1,7 +1,8 @@
 # Flux v0.2.4
 
 Flux v0.2.4 is [v0.2.3](release-notes-v0.2.3.md) with one fix: an installation that holds a task whose creation was undone now
-upgrades. v0.2.3's upgrade from v0.2.1 or v0.2.2 stopped there at migration 0122 of 16 ([#1839](https://github.com/ColdPhase/flux/issues/1839)):
+upgrades. v0.2.3's upgrade from v0.2.1 or v0.2.2 stopped there at migration 0122 (the 10th of 16 from v0.2.2) when the task's "Done when"
+list was also in its creation baseline, as for a task an agent made in a plain space ([#1839](https://github.com/ColdPhase/flux/issues/1839)):
 
 ```text
 Migration 0122_task_checklist_priority_labels.sql failed and was rolled back; the migrations before it stay applied.
@@ -19,9 +20,10 @@ Documentation: <https://coldphase.github.io/flux/>. Flux is open source under th
   describe: it checks the download and its signature, takes a backup, stops API and worker, migrates and starts them again.
 - **From v0.2.3:** `./flux upgrade`. There is no new migration; the images change.
 - **If v0.2.3's upgrade stopped at 0122:** API and worker are stopped, and the migrations before 0122 are applied. Go back first
-  with the two commands the failed upgrade printed: the first unpacks the release files you ran before, the second restores the
-  backup it took (`./flux restore '/srv/flux/backups/flux-backup-…tar'`). Nothing was written after that backup. Then run
-  `./flux upgrade` again, which now takes v0.2.4. This path (v0.2.2 with its data, then v0.2.4) is the tested one.
+  with the commands the failed upgrade printed under "To go back", in order: `cd` into the Flux folder, put back the release files
+  you ran before (`tar -xzf …`, or `git checkout …` in a source checkout), and restore the backup it took
+  (`./flux restore '/srv/flux/backups/flux-backup-…tar'`). Nothing was written after that backup. Then run `./flux upgrade` again,
+  which now takes v0.2.4. This path (v0.2.2 with its data, then v0.2.4) is the tested one.
 
 ## What changed
 
