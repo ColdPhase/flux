@@ -255,7 +255,6 @@ export function assistantChangeUseCases(db: Database, clock: () => Date = () => 
       // is a proposal that names them. On a task for its owner that would tell someone, the other person is only the one told.
       const forOther = row.operation === 'work.create' && !!row.otherUserId && (row.waitReason !== 'tells' || row.otherUserId !== row.toldUserId);
       const tells = (told.get(row.id) ?? []).map((id) => ({ id, name: names.get(id) ?? '' }));
-      // A map's rows (`map`, `thought`, `link`) never reach a view: the rows' reads leave them out (C-75).
       const objectType = row.objectType as AssistantObjectType;
       return { id: row.id, runId: changeGroup(row), agentName: row.agentName, via: row.via, projectId: row.projectId, conversationId: row.conversationId, operation: row.operation,
         objectType, objectId: row.objectId, objectTitle: row.objectTitle, state: row.state, waitReason: row.waitReason, phrase, verb: words.verb,

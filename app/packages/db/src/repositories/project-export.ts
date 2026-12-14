@@ -14,7 +14,7 @@ import { readChecklist } from '../checklist.js';
  * `packages/contracts/src/export.ts`. They satisfy the `ProjectExportRows` port of
  * `packages/core/src/export/ports.ts` structurally and make no access decisions: the core use
  * case asks the policy for `project.manage` first. Every query is scoped to the project, and the
- * selections leave out what an export never contains: private sketches, client mutation ids and fingerprints.
+ * selections leave out what an export never contains: client mutation ids and fingerprints.
  */
 
 type Actor = { kind: 'human' | 'agent'; id: string };
@@ -25,9 +25,6 @@ const c = schema.projectConversations;
 const msg = schema.projectMessages;
 const m = schema.projectMaterials;
 const v = schema.projectMaterialVersions;
-const s = schema.sketches;
-const t = schema.sketchThoughts;
-const sl = schema.sketchLinks;
 const w = schema.projectWorkItems;
 const d = schema.projectDecisions;
 const l = schema.projectObjectLinks;
@@ -144,27 +141,6 @@ export function projectExportRows(db: DbExecutor) {
           messages: thread.messages.map((message) => ({ id: message.id, author: person(message.authorId), body: message.body,
             ...(message.via ? { via: message.via } : {}), createdAt: iso(message.createdAt) })),
         })) } : {}),
-      }));
-    },
-
-    /** Project sketches only; a private sketch is never selected. */
-    async sketches(projectId: string) {
-      const sketches = await openRows(db, 'sketches', await db.select().from(s).where(and(eq(s.projectId, projectId), eq(s.scope, 'project'))).orderBy(asc(s.createdAt), asc(s.id)));
-      if (!sketches.length) return [];
-      const ids = sketches.map((row) => row.id);
-      const thoughts = groupBy(await openRows(db, 'sketch_thoughts', await db.select({
-        id: t.id, workspaceId: t.workspaceId, sketchId: t.sketchId, text: t.text, x: t.x, y: t.y, width: t.width, height: t.height, shape: t.shape,
-        createdByUserId: t.createdByUserId, createdByAgentId: t.createdByAgentId, version: t.version, createdAt: t.createdAt,
-      }).from(t).where(inArray(t.sketchId, ids)).orderBy(asc(t.createdAt), asc(t.id))), (row) => row.sketchId);
-      const links = groupBy(await openRows(db, 'sketch_links', await db.select().from(sl).where(inArray(sl.sketchId, ids)).orderBy(asc(sl.createdAt), asc(sl.id))), (row) => row.sketchId);
-      return sketches.map((row) => ({
-        id: row.id, title: row.title, createdBy: creator(row.createdByUserId, row.createdByAgentId), version: row.version,
-        createdAt: iso(row.createdAt), updatedAt: iso(row.updatedAt),
-        thoughts: (thoughts.get(row.id) ?? []).map((thought) => ({
-          id: thought.id, text: thought.text, x: thought.x, y: thought.y, width: thought.width, height: thought.height, shape: thought.shape,
-          createdBy: creator(thought.createdByUserId, thought.createdByAgentId), version: thought.version, createdAt: iso(thought.createdAt),
-        })),
-        links: (links.get(row.id) ?? []).map((link) => ({ id: link.id, fromId: link.fromId, toId: link.toId, label: link.label, createdAt: iso(link.createdAt) })),
       }));
     },
 

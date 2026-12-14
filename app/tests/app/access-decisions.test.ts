@@ -21,7 +21,6 @@ import {
   type EventRepository,
   type Principal,
   type ProjectFacts,
-  type SketchFacts,
   type SpaceAi,
 } from '@flux/core';
 
@@ -40,7 +39,6 @@ interface World {
   ai: SpaceAi;
   projects: Record<string, { project: ProjectFacts; levels: Record<string, number> }>;
   agents: Record<string, { id: string; workspaceId: string; ownerUserId: string; revokedAt: Date | null }>;
-  sketches: Record<string, { sketch: SketchFacts; readable: string[]; levels: Record<string, number> }>;
   dms: Record<string, { id: string; workspaceId: string; kind: 'pair' | 'group'; pairKey: string | null; readable: string[]; participants: string[] }>;
   runs: Record<string, { id: string; workspaceId: string; ownerUserId: string }>;
   names: Record<string, string>;
@@ -48,7 +46,7 @@ interface World {
 
 const member = (principal: Principal, role: WorkspaceRole): Actor => ({ principal, workspaceId: WS, role, agent: null, active: true });
 const emptyWorld = (): World => ({
-  actors: {}, ai: { state: 'allowed', epoch: 1 }, projects: {}, agents: {}, sketches: {}, dms: {}, runs: {}, names: {},
+  actors: {}, ai: { state: 'allowed', epoch: 1 }, projects: {}, agents: {}, dms: {}, runs: {}, names: {},
 });
 
 /** An `AccessReader` over `world` that records every call, so a test can pin the statement order. */
@@ -80,20 +78,6 @@ function memoryReader(world: World) {
     async readAgent(agentId) {
       calls.push('readAgent');
       return world.agents[agentId] ?? null;
-    },
-    async locateSketch(sketchId) {
-      calls.push('locateSketch');
-      const found = world.sketches[sketchId];
-      return found ? { workspaceId: found.sketch.workspaceId, projectId: found.sketch.projectId } : null;
-    },
-    async lockSketchForNoKeyUpdate() {
-      calls.push('lockSketchForNoKeyUpdate');
-    },
-    async readSketch(actor, sketchId) {
-      calls.push('readSketch');
-      const found = world.sketches[sketchId];
-      const who = key(actor.principal);
-      return found ? { sketch: found.sketch, readable: found.readable.includes(who), level: found.levels[who] ?? 0 } : null;
     },
     async locateDm(dmId) {
       calls.push('locateDm');
@@ -175,7 +159,7 @@ describe('workspace decisions (pure)', () => {
   test('enforce answers 404 for an invisible object and 403 for a visible one the action is not allowed on', async () => {
     assert.throws(() => enforce({ allowed: false, visible: false }, 'project'), (error) => error instanceof NotFoundError && error.code === 'PROJECT_NOT_FOUND');
     assert.throws(() => enforce({ allowed: false, visible: true }, 'agent'), ForbiddenError);
-    assert.deepEqual(enforce({ allowed: true, visible: true }, 'sketch'), { allowed: true, visible: true });
+    assert.deepEqual(enforce({ allowed: true, visible: true }, 'dm'), { allowed: true, visible: true });
   });
 });
 
@@ -231,7 +215,7 @@ describe('project decisions (pure)', () => {
   });
 });
 
-describe('agent, sketch, direct message and assistant run decisions (pure)', () => {
+describe('agent, direct message and assistant run decisions (pure)', () => {
   const owner = human('owner');
   const guest = human('guest');
   const admin = human('admin');
@@ -268,24 +252,7 @@ describe('agent, sketch, direct message and assistant run decisions (pure)', () 
     assert.equal((await allowedFor(owner, 'agent.read', off)).allowed, true, 'reading the agent is not AI use');
   });
 
-  const sketchId = randomUUID();
   const dmId = randomUUID();
-  const projectId = randomUUID();
-  const sketchWorld = (sketch: Partial<SketchFacts>, readable: Principal[], level = 0) => {
-    const w = agentWorld();
-    w.sketches[sketchId] = { sketch: { id: sketchId, workspaceId: WS, scope: 'project', projectId, ...sketch }, readable: readable.map(key), levels: { [key(owner)]: level } };
-    return w;
-  };
-
-  // C-75 (#1688): a sketch (a former map) is only read now, for a message that cited one of its thoughts.
-  test('a private sketch is read by its author only; a project sketch by whoever reads its project', async () => {
-    const sketch = { type: 'sketch', id: sketchId } as const;
-    const priv = sketchWorld({ scope: 'private', projectId: null }, [owner]);
-    assert.deepEqual(await authorize(owner, 'sketch.read', sketch, memoryReader(priv).reader), { allowed: true, visible: true });
-    assert.deepEqual(await authorize(admin, 'sketch.read', sketch, memoryReader(priv).reader), { allowed: false, visible: false });
-    assert.deepEqual(await authorize(owner, 'sketch.read', sketch, memoryReader(sketchWorld({}, [owner], 0)).reader), { allowed: true, visible: true });
-  });
-
   test('a DM is for its current participants and for people only', async () => {
     const w = agentWorld();
     w.dms[dmId] = { id: dmId, workspaceId: WS, kind: 'group', pairKey: null, readable: [owner.id], participants: [owner.id] };
@@ -360,13 +327,11 @@ describe('the order of the policy\'s reads and locks (pure)', () => {
   // change to them is a change to which rows a decision locks first, so it needs a deliberate edit here.
   const owner = human('owner');
   const projectId = randomUUID();
-  const sketchId = randomUUID();
   const dmId = randomUUID();
   const world = () => {
     const w = emptyWorld();
     w.actors[key(owner)] = member(owner, 'member');
     w.projects[projectId] = { project: { id: projectId, workspaceId: WS, visibility: 'workspace' }, levels: { [key(owner)]: 1 } };
-    w.sketches[sketchId] = { sketch: { id: sketchId, workspaceId: WS, scope: 'project', projectId }, readable: [key(owner)], levels: { [key(owner)]: 1 } };
     w.dms[dmId] = { id: dmId, workspaceId: WS, kind: 'group', pairKey: null, readable: [owner.id], participants: [owner.id, 'other'] };
     return w;
   };
@@ -378,12 +343,6 @@ describe('the order of the policy\'s reads and locks (pure)', () => {
     calls.length = 0;
     await evaluateProject(owner, 'project.read', projectId, reader);
     assert.deepEqual(calls, ['locateProject', 'loadActor', 'readProject'], 'an unlocked check takes no lock');
-  });
-
-  test('a sketch check takes the membership, the sketch row, then its project', async () => {
-    const { reader, calls } = memoryReader(world());
-    await authorize(owner, 'sketch.read', { type: 'sketch', id: sketchId }, reader, { lock: true });
-    assert.deepEqual(calls, ['locateSketch', 'loadActor(lock)', 'lockSketchForNoKeyUpdate', 'lockProjectAccess', 'readSketch']);
   });
 
   test('a DM check takes the membership, the DM row, then the participant row', async () => {

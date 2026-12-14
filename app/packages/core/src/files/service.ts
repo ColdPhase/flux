@@ -38,11 +38,11 @@ function uploaderOf(principal: Principal): ActorRef {
 }
 const same = (a: ActorRef, b: ActorRef) => a.kind === b.kind && a.id === b.id;
 /**
- * Published to a message, (#252, before C-75) to a map thought, or (C-85) stored with a Wiki page, which publishes it the moment it is ready; unpublished files
+ * Published to a message, or (C-85) stored with a Wiki page, which publishes it the moment it is ready; unpublished files
  * are their uploader's private staging.
  */
-export const isPublished = (row: Pick<StoredFileRow, 'messageId' | 'thoughtId'> & { dmMessageId?: string | null; runId?: string | null; docId?: string | null; state?: StoredFileRow['state'] }) =>
-  row.messageId !== null || row.dmMessageId != null || row.runId != null || row.thoughtId !== null || (row.docId != null && row.state === 'ready');
+export const isPublished = (row: Pick<StoredFileRow, 'messageId'> & { dmMessageId?: string | null; runId?: string | null; docId?: string | null; state?: StoredFileRow['state'] }) =>
+  row.messageId !== null || row.dmMessageId != null || row.runId != null || (row.docId != null && row.state === 'ready');
 /** The id of the place a file belongs to: its space's, its direct message's or its agent chat's (#1438 point 10, C-64). */
 export const fileScopeOf = (row: Pick<StoredFileRow, 'projectId' | 'dmId' | 'agentId'>) => (row.projectId ?? row.dmId ?? row.agentId)!;
 /**

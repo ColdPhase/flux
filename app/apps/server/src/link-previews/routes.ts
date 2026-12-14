@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { messageLinkUrls, type MessageLinkPreviews } from '@flux/contracts';
 import { evaluateProject, InvalidInputError, isUuid, NotFoundError } from '@flux/core';
-import { accessReader, messageReferenceRows, workspaceEncryptionRows, type Database } from '@flux/db';
+import { accessReader, messageLookupRows, workspaceEncryptionRows, type Database } from '@flux/db';
 import type { SessionResolver } from '../identity/index.js';
 import type { LinkPreviewsConfig } from './config.js';
 import { linkPreviews, type LinkPreviews } from './service.js';
@@ -28,12 +28,12 @@ export async function linkPreviewRoutes(app: FastifyInstance, { db, sessions, co
     const workspaceId = evaluation.project.workspaceId;
     // Sealed first, before the body is read: a sealed workspace's text is never opened for this route.
     if (await workspaceEncryptionRows(db).sealed(workspaceId)) return { status: 'sealed', cards: [] };
-    const message = await messageReferenceRows(db).message(messageId, workspaceId);
+    const message = await messageLookupRows(db).message(messageId, workspaceId);
     if (!message || message.kind !== 'project' || message.projectId !== projectId) throw new NotFoundError('Message');
     if (!config.enabled) return { status: 'off', cards: [] };
     // An agent that runs on the server wrote it (#1136, C-30): no page is fetched, so an address it wrote cannot carry what it read past the
     // check of its own web reads. A person's message, an answer they posted with Show everyone and their local client's post are theirs.
-    if (message.author.kind === 'agent' && await messageReferenceRows(db).writtenOnServer(message.author.id)) return { status: 'agent', cards: [] };
+    if (message.author.kind === 'agent' && await messageLookupRows(db).writtenOnServer(message.author.id)) return { status: 'agent', cards: [] };
     // This Flux's own addresses are chips of what they open (#1647): the server never fetches its own pages.
     const addresses = messageLinkUrls(message.body, publicOrigin);
     if (!addresses.length) return { status: 'ready', cards: [] };

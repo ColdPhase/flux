@@ -232,10 +232,10 @@ export * from './editing-transactions.js';
 
 export * from './repositories/files.js';
 export * from './repositories/video-copies.js';
-export * from './repositories/message-references.js';
 export * from './repositories/message-pins.js';
 export * from './repositories/doc-comments.js';
 export * from './repositories/message-changes.js';
+export * from './repositories/message-lookup.js';
 export * from './repositories/task-use.js';
 export * from './repositories/artifact-task-associations.js';
 export * from './repositories/artifact-use.js';

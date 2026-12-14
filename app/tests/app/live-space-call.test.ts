@@ -48,8 +48,8 @@ test('a call of the space is stored without an object, found by its space, and r
   const key = randomUUID();
   const session = await store.createOrGet(human(member), place.id, { type: 'space', id: place.id }, key, async () => {});
   assert.deepEqual(session.context, { type: 'space', id: place.id });
-  const { rows } = await pool.query('SELECT conversation_id, work_id, sketch_id, doc_id FROM live_sessions WHERE id = $1', [session.id]);
-  assert.deepEqual(rows[0], { conversation_id: null, work_id: null, sketch_id: null, doc_id: null }, 'a call of the space names no object');
+  const { rows } = await pool.query('SELECT conversation_id, work_id, doc_id FROM live_sessions WHERE id = $1', [session.id]);
+  assert.deepEqual(rows[0], { conversation_id: null, work_id: null, doc_id: null }, 'a call of the space names no object');
   assert.equal((await store.createOrGet(human(member), place.id, { type: 'space', id: place.id }, key, async () => {})).id, session.id, 'a retry is the same call');
   // A space context names its own space only: another space's id under this one is refused, and a key cannot change its place.
   await assert.rejects(store.createOrGet(human(owner), place.id, { type: 'space', id: other.id }, randomUUID(), async () => {}), missing('LIVE_CONTEXT_NOT_FOUND'));

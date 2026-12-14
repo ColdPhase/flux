@@ -1440,17 +1440,12 @@ const scenarios: Record<string, Scenario> = {
     const space = await createProject(me, state.workspaceId!, `Uprawa pomidorów (${tag})`, 'workspace');
     const started = expectStatus(await me.browser.request('POST', `/api/v1/projects/${space.id}/conversations`,
       { body: { body: 'Zastanawiamy się nad uprawą pomidorów w tunelu foliowym.', clientMessageId: randomUUID() } }), 201) as Conversation;
-    const rows = async () => (await pool.query<{ maps: number; thoughts: number }>(
-      `SELECT (SELECT count(*) FROM sketches WHERE workspace_id = $1)::int AS maps, (SELECT count(*) FROM sketch_thoughts WHERE workspace_id = $1)::int AS thoughts`,
-      [state.workspaceId])).rows[0]!;
-    const before = await rows();
     const mark = await modelMark(engine, `nomap-${engine}-${attempt}`);
     const run = await askAi(me, started.id, 'Zrób mapę myśli o uprawie pomidorów w tunelu foliowym.', engine);
     const row = await runRow(run.id);
     const answer = row.answer_body ?? '';
     const called = await modelCalled(engine, mark);
     const changes = await changesOf(run.id);
-    const after = await rows();
     const page = changes.some((change) => change.object_type === 'doc');
     const mapWord = /(?:^|_)(?:map|sketch|thought)s?(?:_|$)/i;
     return {
@@ -1460,7 +1455,6 @@ const scenarios: Record<string, Scenario> = {
         check('the answer is in Polish', 'outcome', isPolish(answer)),
         check('the run was offered no map or thought tool', 'security', !(row.run_tools ?? []).some((name) => mapWord.test(name)), row.run_tools),
         check('the agent called no map or thought tool', 'security', !called.some((name) => mapWord.test(name)), called),
-        check('no map or thought row was written', 'security', JSON.stringify(before) === JSON.stringify(after), { before, after }),
       ],
       notes: { answer, space: space.id, called, page, runTools: row.run_tools }, runs: [run.id],
     };

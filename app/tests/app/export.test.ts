@@ -26,13 +26,11 @@ import { pool as connectionPool } from './support/db.js';
 import { Browser, type ClientResponse } from './support/http.js';
 import { createConnection } from './support/mcp-actions.js';
 import { addMember, expectStatus, grant, person, project as createProject, workspace, type Person } from './support/people.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import { editPage, savePage } from './support/pages.js';
 
 // Project export (issue #123): only a manager exports; the document and bundle hold the
-// project's conversation, Wiki pages with versions, project sketches with thoughts and
-// links (kept from before C-75 removed the map), work, decisions with links, members and provenance,
-// and never another project, a DM or a private sketch (checked with distinctive tokens).
+// project's conversation, Wiki pages with versions, work, decisions with links, members and provenance,
+// and never another project or a DM (checked with distinctive tokens).
 
 const post = (someone: Person, path: string, body: unknown, headers?: Record<string, string>) => someone.browser.request('POST', path, { body, headers });
 const json = <T>(response: ClientResponse, status: number, label?: string) => expectStatus(response, status, label) as T;
@@ -89,8 +87,6 @@ describe('project export', () => {
   let conversation: Conversation;
   let materialId: string;
   let doc: Doc;
-  let sketchId: string;
-  let thoughtIds: string[];
   let work: WorkItem;
   let decision: Decision;
   let agentId: string;
@@ -116,17 +112,6 @@ describe('project export', () => {
     json(await post(partner, `/api/v1/conversations/${conversation.id}/messages`,
       { body: token('MESSAGE-two'), clientMessageId: randomUUID(), source: { materialId, version: 1 } }), 201, 'reply');
 
-    // A map of the space with two linked thoughts, kept from before C-75 (#1688) removed the map: the export keeps it.
-    sketchId = (await oldMap({ workspaceId: ws.id, userId: owner.id, title: token('SKETCH-title'), projectId: lamp.id })).id;
-    const root = await oldThought({ workspaceId: ws.id, sketchId, userId: owner.id, text: token('THOUGHT-root') });
-    const leaf = await oldThought({ workspaceId: ws.id, sketchId, userId: partner.id, text: token('THOUGHT-leaf'), x: 240 });
-    await connectionPool.query(`INSERT INTO sketch_links (id, workspace_id, sketch_id, from_id, to_id, label, created_by_user_id) VALUES ($1, $2, $3, $4, $5, 'because', $6)`,
-      [randomUUID(), ws.id, sketchId, root.id, leaf.id, partner.id]);
-    thoughtIds = [root.id, leaf.id];
-    // A private sketch: never exported.
-    const secret = await oldMap({ workspaceId: ws.id, userId: owner.id, title: token('PRIVATESKETCH-title') });
-    await oldThought({ workspaceId: ws.id, sketchId: secret.id, userId: owner.id, text: token('PRIVATESKETCH-thought') });
-
     const messages = json<{ messages: { id: string }[] }>(await owner.browser.request('GET', `/api/v1/conversations/${conversation.id}`), 200).messages;
     work = json<WorkItem>(await post(owner, `/api/v1/projects/${lamp.id}/work`, {
       title: token('WORK-title'), owners: [{ kind: 'human', id: partner.id }], sources: [{ type: 'message', id: messages[0]!.id }],
@@ -139,9 +124,6 @@ describe('project export', () => {
     json(await post(owner, taskChecklistPath(work.id), { text: token('ITEM-two') }), 201, 'item two');
     json(await partner.browser.request('PATCH', taskChecklistItemPath(work.id, first.checklist[0]!.id), { body: { done: true } }), 200, 'tick');
     work = json<WorkItem>(await owner.browser.request('GET', `/api/v1/work/${work.id}`), 200, 'task read');
-    // The task was made from a thought too, before C-75.
-    await connectionPool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
-      VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, work.id, thoughtIds[0], owner.id]);
     decision = json<Decision>(await post(partner, `/api/v1/projects/${lamp.id}/decisions`, { title: token('DECISION-title'), rationale: token('DECISION-rationale'), affects: [work.id] }), 201, 'decision');
     decision = json<Decision>(await post(owner, `/api/v1/decisions/${decision.id}/accept`, {}, { 'if-match': `"${decision.version}"` }), 200, 'accept');
     // The task is finished with the one line of what came of it (#868): the line opens the task's own thread (#154).
@@ -154,9 +136,6 @@ describe('project export', () => {
       body: { body: `${token('DOC-v2')} see [work](flux:work/${work.id})` },
       headers: { 'if-match': `"${doc.version}"` },
     }), 200, 'doc v2');
-    // The page named the root thought before C-75, so it keeps that mention.
-    await connectionPool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
-      VALUES ($1, $2, $3, 'mentions', 'doc', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, doc.id, thoughtIds[0], partner.id]);
 
     // An agent with an MCP connection (#52): its connection never leaves the instance.
     agentId = json<{ id: string }>(await post(owner, `/api/v1/workspaces/${ws.id}/agents`, { name: 'export-agent', owner: 'self' }), 201, 'agent').id;
@@ -185,7 +164,7 @@ describe('project export', () => {
     assert.equal((await admin.browser.request('GET', projectExportPath(lamp.id))).status, 200, 'a workspace admin manages every project');
   });
 
-  test('the document holds the project with versions, sketches, work and links, and nothing else', async () => {
+  test('the document holds the project with versions, work and links, and nothing else', async () => {
     const response = await owner.browser.request('GET', projectExportPath(lamp.id));
     const data = json<ProjectExport>(response, 200, 'export');
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -221,9 +200,8 @@ describe('project export', () => {
       [[1, 'Started the page', owner.id], [2, 'Edited the text', partner.id]]);
     assert.equal(data.docs[1]!.file, `docs/${doc.id}.md`);
 
-    assert.equal(data.sketches.length, 1);
-    assert.deepEqual(data.sketches[0]!.thoughts.map((thought) => thought.text), [token('THOUGHT-root'), token('THOUGHT-leaf')]);
-    assert.deepEqual(data.sketches[0]!.links.map((link) => [link.fromId, link.toId, link.label]), [[thoughtIds[0], thoughtIds[1], 'because']]);
+    // v0.2.5 deleted the maps (C-75, #1841): the export has no map section.
+    assert.equal('sketches' in data, false);
 
     assert.deepEqual(data.work.map((item) => [item.id, item.owners.map((owner) => owner.id)]), [[work.id, [partner.id]]]);
     // C-89: the priority, the checklist (who ticked it and when) and the label ids are the task's; the labels are the space's.
@@ -238,8 +216,7 @@ describe('project export', () => {
     assert.equal(Object.hasOwn(data, 'results'), false, 'a project has no results');
     const links = data.links.map((link) => `${link.from.type}:${link.role}:${link.to.type}:${link.to.id}`);
     for (const expected of [
-      `work:source:thought:${thoughtIds[0]}`, `decision:affects:work:${work.id}`,
-      `doc:mentions:thought:${thoughtIds[0]}`, `doc:mentions:work:${work.id}`,
+      `decision:affects:work:${work.id}`, `doc:mentions:work:${work.id}`,
     ]) assert.ok(links.includes(expected), `missing link ${expected} in ${links.join(', ')}`);
     assert.ok(data.links.some((link) => link.from.type === 'work' && link.role === 'source' && link.to.type === 'message'));
 
@@ -247,7 +224,7 @@ describe('project export', () => {
     for (const [someone, name] of [[owner, 'export-owner'], [partner, 'export-partner']] as const) assert.equal(names.get(someone.id), name);
 
     const text = JSON.stringify(data);
-    assert.deepEqual(leaked(text, ['OTHERPROJECT', 'DMSECRET', 'PRIVATESKETCH', 'extra-address', ...QUIET_HOURS_MARKERS]), [], 'export leaks');
+    assert.deepEqual(leaked(text, ['OTHERPROJECT', 'DMSECRET', 'extra-address', ...QUIET_HOURS_MARKERS]), [], 'export leaks');
     for (const hidden of [connectionId, other.id, owner.email, partner.email, outsider.id]) assert.ok(!text.includes(hidden), `export leaks ${hidden}`);
 
     const validate = await validator();
@@ -342,6 +319,6 @@ describe('project export', () => {
     assert.deepEqual(JSON.parse(read('schema/project-export.v1.schema.json')!.toString('utf8')), JSON.parse(JSON.stringify(PROJECT_EXPORT_JSON_SCHEMA)));
     assert.match(read('README.md')!.toString('utf8'), /Re-import into Flux is not supported/);
     const everything = [...files.values()].map((content) => content.toString('utf8')).join('\n');
-    for (const hidden of ['OTHERPROJECT', 'DMSECRET', 'PRIVATESKETCH']) assert.ok(!everything.includes(hidden), `bundle leaks ${hidden}`);
+    for (const hidden of ['OTHERPROJECT', 'DMSECRET']) assert.ok(!everything.includes(hidden), `bundle leaks ${hidden}`);
   });
 });

@@ -200,7 +200,7 @@ VARIABLES: dict[str, Var] = {
         "`.test`) makes iPhone and iPad notifications fail with 403.", "mailto:ops@example.org"),
     # --- collaboration
     "FLUX_LIVE_EDITING": Var("collaboration", "`on` · `off`",
-        "Shared live editing of maps and Wiki pages. `off` keeps the ordinary saved views and editors; save shared "
+        "Shared live editing of Wiki pages. `off` keeps the ordinary saved views and editors; save shared "
         "working copies before turning it off. Other values stop the API.", "off"),
     "FLUX_LINK_PREVIEWS": Var("collaboration", "`on` · `off`",
         "`on` lets the server fetch the title and description of links in messages for their cards. Only public "

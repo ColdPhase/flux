@@ -13,18 +13,15 @@ export const FOLD_AT = 3;
 /** Where a task came from, as the announcement says it. */
 export type NoticeSource =
   | { kind: 'message'; messageId: string; author: string | null }
-  /** A thought of a map, before the map was removed (C-75): said as plain words, with nothing to open. */
-  | { kind: 'thought' }
   | { kind: 'none' }
   | { kind: 'material' }
   | { kind: 'other' };
 
-/** The first source decides; a message wins over a thought, a thought over the rest. */
+/** The first source decides; a message wins over the rest. */
 export function noticeSource(notice: Pick<TaskCreationNotice, 'sources'>, authorOf: (messageId: string) => string | null): NoticeSource {
   const pick = (type: ObjectRef['type']) => notice.sources.find((source) => source.type === type);
   const message = pick('message');
   if (message) return { kind: 'message', messageId: message.id, author: authorOf(message.id) };
-  if (pick('thought') || pick('sketch')) return { kind: 'thought' };
   if (pick('material')) return { kind: 'material' };
   // No source is not "made in Tasks": a task typed in the conversation or sent through the API has none either.
   return notice.sources.length ? { kind: 'other' } : { kind: 'none' };
@@ -50,7 +47,6 @@ export function sourcePhrase(source: NoticeSource, actor?: { name: string; mine:
       const whose = whoseMessage(source.author, actor);
       return { key: FROM_MESSAGE[whose.which], values: { first: whose.first } };
     }
-    case 'thought': return { key: 'stream.notice.fromThought', values: {} };
     case 'material': return { key: 'stream.notice.fromSource', values: {} };
     default: return { key: 'stream.notice.created', values: {} };
   }

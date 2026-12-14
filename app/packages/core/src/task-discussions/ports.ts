@@ -1,4 +1,4 @@
-import type { AgentColour, AgentProjectOwner, MaterialSource, MessageFile, MessageReferenceCard } from '@flux/contracts';
+import type { AgentColour, AgentProjectOwner, MaterialSource, MessageFile } from '@flux/contracts';
 import type { Principal } from '../principal.js';
 import type { ActorRef, WorkAccess, WorkRepository } from '../work/ports.js';
 
@@ -100,10 +100,6 @@ export interface TaskDiscussionPorts {
   authorOwners?: { read(projectId: string, workspaceId: string, agentIds: readonly string[]): Promise<ReadonlyMap<string, AgentProjectOwner>> };
   /** Human file composition. An entry point without storage must refuse attachments. */
   attachments?: { lock(projectId: string, author: ActorRef, ids: readonly string[]): Promise<MessageFile[]> };
-  /** What a stored contribution cited before the map was removed (#469, C-75), as cards for this reader; nothing new is cited. */
-  references?: {
-    cards(principal: Principal, workspaceId: string, messageIds: readonly string[]): Promise<Map<string, MessageReferenceCard[]>>;
-  };
   /**
    * A person's message in a task's discussion answers what they were asked or mentioned in it (#1170): their question and mention
    * notifications there leave their Inbox as Done takes them. Returns the Inbox keys; an entry point without it answers nothing.

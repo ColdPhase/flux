@@ -4,7 +4,6 @@ import {
   type EditMessageCommand,
   type ConversationWindowQuery,
   type CreateDmCommand,
-  type DmMessage,
   type DmTaskCopyCommand,
   type DmTaskCopyPreviewCommand,
   type MessageReadersQuery,
@@ -14,11 +13,10 @@ import {
   type SendDmMessageCommand,
   type UpdateDmCommand,
 } from '@flux/contracts';
-import type { FileStorage, Principal, ResourceRef } from '@flux/core';
+import type { FileStorage, ResourceRef } from '@flux/core';
 import type { Database } from '@flux/db';
 import type { SessionResolver } from '../identity/index.js';
 import { bodyId, commandRunner, expectedVersion, requires, useDomainErrors, versionEtag } from '../http/commands.js';
-import { messageReferences } from '../conversation/references.js';
 import { dmUseCases } from './adapters.js';
 
 export interface DmRouteOptions {
@@ -45,11 +43,6 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
   const dms = dmUseCases(db, storage);
   const dmScope = (dmId: string): ResourceRef => ({ type: 'dm', id: dmId });
   const readDm = (dmId: string) => requires('dm', 'dm.read', () => dmId);
-  /** What each message cites (#469), made for the person reading now: a target they cannot open is an "unavailable" card. */
-  const cited = async <T extends DmMessage>(reader: Database, who: Principal, dmId: string, messages: T[]): Promise<T[]> => {
-    const cards = await messageReferences(reader).dmCards(who, dmId, messages.map((message) => message.id));
-    return messages.map((message) => cards.has(message.id) ? { ...message, references: cards.get(message.id) } : message);
-  };
 
   app.get<{ Params: { workspaceId: string }; Querystring: PageQuery }>(WORKSPACE_DMS, {
     schema: { querystring: { type: 'object', additionalProperties: false, properties: { limit: { type: 'integer' }, offset: { type: 'integer' } } } },
@@ -82,7 +75,7 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
   }, async (request, reply) => {
     const who = await principal(request);
     const dm = await dms.get(who, request.params.dmId, request.query);
-    return reply.header('etag', versionEtag(dm)).send({ ...dm, messages: await cited(db, who, dm.id, dm.messages) });
+    return reply.header('etag', versionEtag(dm)).send(dm);
   });
 
   app.patch<{ Params: { dmId: string }; Body: UpdateDmCommand }>(DM, {
@@ -104,7 +97,7 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
     },
   }, async (request, reply) => command(request, reply, {
     operation: `POST ${DM}/messages`, scope: dmScope(request.params.dmId), status: 201,
-    run: async (actor, conn) => (await cited(conn, actor, request.params.dmId, [await dmUseCases(conn, storage).send(actor, request.params.dmId, request.body)]))[0]!,
+    run: async (actor, conn) => await dmUseCases(conn, storage).send(actor, request.params.dmId, request.body),
     replay: readDm(request.params.dmId),
   }));
 
@@ -116,11 +109,11 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
     schema: { body: { type: 'object', required: ['body'], additionalProperties: false, properties: { body: { type: 'string', maxLength: 100_000 } } } },
   }, async (request) => {
     const who = await principal(request);
-    return (await cited(db, who, request.params.dmId, [await dms.editMessage(who, request.params.dmId, request.params.messageId, request.body)]))[0]!;
+    return await dms.editMessage(who, request.params.dmId, request.params.messageId, request.body);
   });
   app.delete<{ Params: { dmId: string; messageId: string } }>(MESSAGE, async (request) => {
     const who = await principal(request);
-    return (await cited(db, who, request.params.dmId, [await dms.removeMessage(who, request.params.dmId, request.params.messageId)]))[0]!;
+    return await dms.removeMessage(who, request.params.dmId, request.params.messageId);
   });
 
   // Private replies (#536): the thread of one root. Every route answers 404 for anyone but a current participant.
@@ -130,8 +123,7 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
   }, async (request) => {
     const who = await principal(request);
     const thread = await dms.thread(who, request.params.dmId, request.params.rootId, request.query);
-    const [root, ...replies] = await cited(db, who, request.params.dmId, [thread.root, ...thread.replies]);
-    return { ...thread, root: root!, replies };
+    return thread;
   });
 
   app.post<{ Params: { dmId: string; rootId: string }; Body: SendDmMessageCommand }>(`${THREAD}/replies`, {
@@ -143,7 +135,7 @@ export async function dmRoutes(app: FastifyInstance, { db, sessions, storage }: 
     },
   }, async (request, reply) => command(request, reply, {
     operation: `POST ${THREAD}/replies`, scope: dmScope(request.params.dmId), status: 201,
-    run: async (actor, conn) => (await cited(conn, actor, request.params.dmId, [await dmUseCases(conn, storage).reply(actor, request.params.dmId, request.params.rootId, request.body)]))[0]!,
+    run: async (actor, conn) => await dmUseCases(conn, storage).reply(actor, request.params.dmId, request.params.rootId, request.body),
     replay: readDm(request.params.dmId),
   }));
 

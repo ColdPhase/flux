@@ -28,7 +28,7 @@ type Actor = { kind: 'human' | 'agent'; id: string };
 type WorkRow = typeof schema.projectWorkItems.$inferSelect & { owners: Actor[] };
 type DecisionRow = typeof schema.projectDecisions.$inferSelect;
 type LinkRow = typeof schema.projectObjectLinks.$inferSelect;
-type Ref = { type: 'message' | 'thought' | 'work' | 'decision' | 'doc' | 'sketch'; id: string } | { type: 'material'; id: string; version: number };
+type Ref = { type: 'message' | 'work' | 'decision' | 'doc'; id: string } | { type: 'material'; id: string; version: number };
 type Window = { limit: number; offset: number };
 type NoticeReach = { since: Date | null; most: number };
 /**
@@ -93,11 +93,6 @@ function toLinkRecord(row: LinkRow) {
 function excerpt(body: string) {
   const line = body.trim().split('\n', 1)[0] ?? '';
   return line.length > 120 ? `${line.slice(0, 119)}…` : line;
-}
-
-/** Sketches shared with the project; a private sketch's thoughts are never linkable to project work. */
-function projectSketch(projectId: string) {
-  return and(eq(schema.sketches.projectId, projectId), eq(schema.sketches.scope, 'project'));
 }
 
 /** Who a change of owners adds and removes (#1669), each in the order of its list. */
@@ -930,10 +925,6 @@ export function workRows(db: DbExecutor) {
           found = await db.select({ id: schema.projectMessages.id }).from(schema.projectMessages)
             .where(and(eq(schema.projectMessages.projectId, projectId), eq(schema.projectMessages.id, ref.id), isNull(schema.projectMessages.removedAt)));
           break;
-        // C-75 (#1688): the map was removed, so nothing new links to a thought or a map.
-        case 'thought': case 'sketch':
-          found = [];
-          break;
         case 'doc':
           found = await db.select({ id: schema.projectMaterials.id }).from(schema.projectMaterials)
             .where(and(eq(schema.projectMaterials.projectId, projectId), eq(schema.projectMaterials.id, ref.id)));
@@ -965,13 +956,6 @@ export function workRows(db: DbExecutor) {
         for (const row of await db.select({ id: m.id, body: m.body, conversationId: m.conversationId }).from(m).where(and(eq(m.projectId, projectId), inArray(m.id, messages), isNull(m.removedAt))))
           titles.set(`message:${row.id}`, { title: excerpt(open('project_messages', 'body', [row.id], row.body)), conversationId: row.conversationId });
       }
-      const thoughts = of('thought');
-      if (thoughts.length) {
-        const t = schema.sketchThoughts;
-        const rows = await db.select({ id: t.id, text: t.text }).from(t).innerJoin(schema.sketches, eq(schema.sketches.id, t.sketchId))
-          .where(and(projectSketch(projectId), inArray(t.id, thoughts)));
-        for (const row of rows) titles.set(`thought:${row.id}`, { title: excerpt(open('sketch_thoughts', 'text', [row.id], row.text)) });
-      }
       const materials = refs.filter((ref): ref is Extract<Ref, { type: 'material' }> => ref.type === 'material');
       if (materials.length) {
         const v = schema.projectMaterialVersions;
@@ -987,11 +971,6 @@ export function workRows(db: DbExecutor) {
           .innerJoin(v, and(eq(v.materialId, m.id), eq(v.version, m.currentVersion)))
           .where(and(eq(m.projectId, projectId), inArray(m.id, docs)));
         for (const row of rows) titles.set(`doc:${row.id}`, { title: open('project_material_versions', 'title', [row.id, String(row.version)], row.title) });
-      }
-      const sketchIds = of('sketch');
-      if (sketchIds.length) {
-        for (const row of await db.select({ id: schema.sketches.id, title: schema.sketches.title }).from(schema.sketches).where(and(projectSketch(projectId), inArray(schema.sketches.id, sketchIds))))
-          titles.set(`sketch:${row.id}`, { title: open('sketches', 'title', [row.id], row.title) });
       }
       for (const [type, table] of [['work', w], ['decision', d]] as const) {
         const wanted = of(type);

@@ -61,11 +61,6 @@ export async function settleWaitingNotices(db: DbExecutor, ownerUserIds: readonl
  * ended it, neither Done nor handed back; once it is decided (approved, skipped or refused) the run's end is noted again, and the drain finishes
  * the task by what became of the change: Blocked with the agent, or Done or back with its owner by the agent's Ask me first.
  */
-/**
- * What an agent did to a map before the map was removed (C-75, #1688): the rows are kept, but no view lists them and nothing waits on them, since
- * nothing can open, approve or take back a change to a map now.
- */
-const NOT_MAP = sql`${c.operation} NOT LIKE 'map.%'`;
 const SETS_BLOCKED = sql`${c.operation} = 'work.update' AND ${c.preparedCommand} -> 'args' -> 'changes' ->> 'status' = 'blocked'`;
 async function noteBlockDecided(db: DbExecutor, row: AssistantChangeRow) {
   const status = (row.preparedCommand?.args as { changes?: { status?: unknown } } | undefined)?.changes?.status;
@@ -80,7 +75,7 @@ export function assistantChangeRows(db: DbExecutor) {
   const viewRows = async (where: ReturnType<typeof and>, newest?: number): Promise<AssistantChangeInView[]> => {
     const r = schema.personalRuns; const k = schema.agentConnections;
     const query = db.select({ change: c, conversationId: sql<string | null>`COALESCE(${r.conversationId}, ${c.conversationId})`, clientName: k.name, clientDesignation: k.clientDesignation })
-      .from(c).leftJoin(r, eq(r.id, c.runId)).leftJoin(k, eq(k.id, c.connectionId)).where(and(where, NOT_MAP));
+      .from(c).leftJoin(r, eq(r.id, c.runId)).leftJoin(k, eq(k.id, c.connectionId)).where(where);
     // The newest `newest` rows, still oldest first.
     const rows = newest ? (await query.orderBy(desc(c.createdAt), desc(c.id)).limit(newest)).reverse() : await query.orderBy(asc(c.createdAt), asc(c.id)).limit(500);
     return rows.map((row) => ({ ...row.change, conversationId: row.conversationId ?? '', agentName: row.clientName ?? 'Assistant',
@@ -154,7 +149,7 @@ export function assistantChangeRows(db: DbExecutor) {
     },
     /** Whether something of this run, or of this local client, already waits for its owner's OK (one Inbox item, one notification). */
     async waits(source: { runId: string } | { connectionId: string }): Promise<boolean> {
-      const [row] = await db.select({ id: c.id }).from(c).where(and(eq(c.state, 'waiting'), NOT_MAP,
+      const [row] = await db.select({ id: c.id }).from(c).where(and(eq(c.state, 'waiting'),
         'runId' in source ? eq(c.runId, source.runId) : and(eq(c.connectionId, source.connectionId), isNull(c.runId)))).limit(1);
       return !!row;
     },

@@ -2,7 +2,7 @@
  * Search across Flux (issue #114, foundation 8.12).
  *
  * One query over project names, project and direct messages, docs and materials and every version of them, work,
- * decisions and people. (Maps and their thoughts are not searched since the map was removed, C-75.) Every result, snippet and the `next`
+ * decisions and people. Every result, snippet and the `next`
  * cursor come only from objects the caller may read at the moment of the request: the server
  * applies the access policy inside the SQL before ranking, limiting and highlighting.
  */

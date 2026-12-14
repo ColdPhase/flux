@@ -17,7 +17,7 @@ import { openAliased, openRows, sealOf, sealRow } from '../sealing.js';
  */
 
 type Actor = { kind: 'human' | 'agent'; id: string };
-type Ref = { type: 'message' | 'thought' | 'work' | 'decision' | 'doc' | 'sketch'; id: string } | { type: 'material'; id: string; version: number };
+type Ref = { type: 'message' | 'work' | 'decision' | 'doc'; id: string } | { type: 'material'; id: string; version: number };
 type Window = { limit: number; offset: number };
 type MaterialRow = typeof schema.projectMaterials.$inferSelect;
 type VersionRow = typeof schema.projectMaterialVersions.$inferSelect;

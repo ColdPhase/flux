@@ -73,8 +73,6 @@
   "composer.photo.count": "{count, plural, one {# zdjęcie} few {# zdjęcia} many {# zdjęć} other {# zdjęcia}}",
   "composer.photo.open": "Otwórz zdjęcie {name}{several, select, yes {, {index} z {count}} other {}}{extra, select, yes {, jeszcze {more}} other {}}",
   "composer.photo.unavailable": "Zdjęcie niedostępne",
-  "composer.reference.thought": "Myśl",
-  "composer.reference.unavailable": "Niedostępne dla Ciebie",
   "composer.refused.cantSend": "Nie można wysłać pliku {name}",
   "composer.refused.line": "{why}. Usuń plik {name}, aby wysłać resztę.",
   "composer.send.unconfirmed": "To wysłanie jest niepotwierdzone. Ponowienie wyśle to samo polecenie jeden raz.",

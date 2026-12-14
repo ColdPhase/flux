@@ -82,8 +82,8 @@ export class RefHosts {
   }
 }
 
-export const REF = /^flux:(doc|work|decision|result|message|thought|sketch)\/([0-9a-f-]{36})$/i;
-const KIND_WORD: Record<string, string> = { decision: 'editing.ref.decision', work: 'editing.ref.task', doc: 'editing.ref.page', message: 'editing.ref.message', thought: 'editing.ref.thought', sketch: 'editing.ref.map' }; // i18n-skip: message keys
+export const REF = /^flux:(doc|work|decision|result|message)\/([0-9a-f-]{36})$/i;
+const KIND_WORD: Record<string, string> = { decision: 'editing.ref.decision', work: 'editing.ref.task', doc: 'editing.ref.page', message: 'editing.ref.message' }; // i18n-skip: message keys
 
 /** The reference's target while its line is written: the label stays text, the target reads as its kind (CW-4). */
 class KindWord extends WidgetType {

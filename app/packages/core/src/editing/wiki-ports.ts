@@ -19,9 +19,9 @@ export interface WikiSession {
   /** SQL clock checked after asynchronous validation/rendering, immediately before commit/handoff. */
   assertCurrent(identity: WikiIdentity): Promise<void>;
 }
-/** A live command's intent. Only `wiki` is written now; `map` is an intent kept from a live map, before C-75 removed the map. */
+/** A live command's intent: a Wiki page's (the live map's went with the map, C-75, #1841). */
 export interface WikiIntent {
-  actorId: string; commandId: string; workspaceId: string; kind: 'wiki' | 'map'; resourceId: string;
+  actorId: string; commandId: string; workspaceId: string; kind: 'wiki'; resourceId: string;
   generation: string; operation: string; fingerprint: string; byteLength: number; receipt: unknown;
 }
 export interface WikiReplica {

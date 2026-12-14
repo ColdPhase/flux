@@ -51,7 +51,7 @@ import { opensAtTop } from './panelOpening';
 // real author and time: the task's creation, every change of its state, owner, due day and title that was recorded, and the
 // messages of the task's one discussion. The composer sits at the bottom of the panel and writes to the same discussion.
 
-type Source = 'message' | 'thought' | 'plan' | 'material' | 'doc' | null;
+type Source = 'message' | 'plan' | 'material' | 'doc' | null;
 type Line =
   | { kind: 'created'; key: string; at: string; actor: NamedPrincipal; source: Source }
   | { kind: 'reverted'; key: string; at: string; actor: NamedPrincipal }
@@ -80,12 +80,12 @@ function sourceOf(item: Pick<WorkItem, 'id' | 'planIntent'>, links: ObjectLink[]
   if (item.planIntent) return 'plan';
   const link = links.find((entry) => entry.from.id === item.id && entry.role === 'source');
   if (!link) return null;
-  return link.to.type === 'message' ? 'message' : link.to.type === 'thought' ? 'thought' : link.to.type === 'material' ? 'material' : link.to.type === 'doc' ? 'doc' : null;
+  return link.to.type === 'message' ? 'message' : link.to.type === 'material' ? 'material' : link.to.type === 'doc' ? 'doc' : null;
 }
 
 const FROM: Record<NonNullable<Source>, string> = {
   message: 'taskpanel.act.from.message', // i18n-skip: a message key
-  thought: 'taskpanel.act.from.thought', plan: 'taskpanel.act.from.plan', material: 'taskpanel.act.from.material', doc: 'taskpanel.act.from.doc',
+  plan: 'taskpanel.act.from.plan', material: 'taskpanel.act.from.material', doc: 'taskpanel.act.from.doc',
 };
 
 /** An item's or a task's words in a history line: the first 80 characters, so one line stays one line. */

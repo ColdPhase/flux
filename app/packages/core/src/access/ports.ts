@@ -38,7 +38,6 @@ export interface LoadOptions {
 // adapter keep every column (the use cases in `workspaces.ts`, `projects.ts`, `grants.ts`, and `agents.ts` read them through `RecordReader` and map them to the API's shapes).
 export interface ProjectFacts { id: string; workspaceId: string; visibility: 'workspace' | 'restricted' }
 export interface AgentFacts { id: string; workspaceId: string; ownerUserId: string; revokedAt: Date | null }
-export interface SketchFacts { id: string; workspaceId: string; scope: 'project' | 'private'; projectId: string | null }
 export interface DmFacts { id: string; workspaceId: string }
 export interface AssistantRunFacts { id: string; workspaceId: string; ownerUserId: string }
 
@@ -67,14 +66,6 @@ export interface AgentReads<A extends AgentFacts = AgentFacts> {
   readAgent(agentId: string): Promise<A | null>;
 }
 
-export interface SketchReads<S extends SketchFacts = SketchFacts> {
-  locateSketch(sketchId: string): Promise<{ workspaceId: string; projectId: string | null } | null>;
-  /** The sketch row `FOR NO KEY UPDATE`. */
-  lockSketchForNoKeyUpdate(sketchId: string): Promise<void>;
-  /** The sketch with whether the actor may read it and its project level. */
-  readSketch(actor: Actor, sketchId: string): Promise<{ sketch: S; readable: boolean; level: number } | null>;
-}
-
 export interface DmReads<M extends DmFacts = DmFacts> {
   locateDm(dmId: string): Promise<{ workspaceId: string } | null>;
   lockDmForNoKeyUpdate(dmId: string): Promise<void>;
@@ -99,6 +90,5 @@ export interface AssistantRunReads {
 export interface AccessReader<
   P extends ProjectFacts = ProjectFacts,
   A extends AgentFacts = AgentFacts,
-  S extends SketchFacts = SketchFacts,
   M extends DmFacts = DmFacts,
-> extends ActorReads, ProjectReads<P>, AgentReads<A>, SketchReads<S>, DmReads<M>, AssistantRunReads {}
+> extends ActorReads, ProjectReads<P>, AgentReads<A>, DmReads<M>, AssistantRunReads {}

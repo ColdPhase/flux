@@ -84,7 +84,7 @@ are the only places that choose concrete adapters and wire them together.
 - **Web feature folders and one transport.** `app/apps/web/src` is organised by capability: `app/` is the
   shell (layout, sidebar, rail, the shell loader `app/data.ts`), `ui/` the design system's primitives, `api/`
   the transport, and every other folder one capability (`conversations/`, `materials/`, `drafts/`, `captures/`,
-  `project/`, `work/`, `docs/`, `sketch/`, …) with its own `api.ts` beside its model and views
+  `project/`, `work/`, `docs/`, …) with its own `api.ts` beside its model and views
   ([#93](https://github.com/ColdPhase/flux/issues/93), [#94](https://github.com/ColdPhase/flux/issues/94)). Every
   request goes through `api/client.ts` (`request` for JSON, `send` for a raw response such as a file) with a path
   helper from `@flux/contracts`; no other module calls `fetch` or writes an `/api/` path. The service worker
@@ -227,15 +227,15 @@ first insert takes the sequence lock). Storage is the `EventRepository` port (`c
 
 Resolved from the allowlist: `app/packages/core/src/access/policy.ts` keeps the actions, `LEVEL`, `isManager`, `accessName`,
 `eventResource`, `enforce` and the decisions (`evaluateWorkspace`, `evaluateProject`, `evaluateDraft`, `evaluateAgent`,
-`evaluateSketch`, `evaluateDm`, `evaluateAssistantRun`, `authorize`, `assertAuthorized`, `authorizeEvent`,
+`evaluateDm`, `evaluateAssistantRun`, `authorize`, `assertAuthorized`, `authorizeEvent`,
 `visibleWorkspaceOf`, `requireSpaceAi`, `dmClosedFor`) over the `AccessReader` port in `access/ports.ts`. Each port method is
 one statement of the former policy, so the evaluators still call them in the documented lock order (the membership/agent rows
 `FOR SHARE` with the space's AI policy row first for an agent, the draft `FOR UPDATE`, the project and the principal's grants
-`FOR SHARE` ordered by id, the sketch `FOR NO KEY UPDATE`, the DM row before its participants). The implementation is
+`FOR SHARE` ordered by id, the DM row before its participants). The implementation is
 `app/packages/db/src/repositories/access.ts`: `accessReader(db)`, the actor's standing (`loadActor`, `spaceAi`), the
 `*Sql` builders with the `LEAST` cap for person-owned agents, and `visibleFilter`, which the server adapters now import from
 `@flux/db`. Evaluations are generic in the row type, so a caller holding that adapter still gets whole table rows
-(`domain.ts`, unchanged except for the reader argument, until #91 split it). `policySketchAccess`, `policyDmAccess`, `policySourceReader`,
+(`domain.ts`, unchanged except for the reader argument, until #91 split it). `policyDmAccess`, `policySourceReader`,
 `policyPersonalRunAccess` and `policyEventPorts` take a reader, as do the draft summary use cases through their ports
 ([#90](https://github.com/ColdPhase/flux/issues/90)).
 

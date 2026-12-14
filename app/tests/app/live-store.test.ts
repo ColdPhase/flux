@@ -46,9 +46,9 @@ test('durable live sessions bind to one project and store only idempotent refere
   await store.present(first.id, viewerPrincipal, ref, event);
   await store.present(first.id, viewerPrincipal, ref, event);
   await assert.rejects(store.present(first.id, viewerPrincipal, { ...ref, version: 2 }, event), failure('IDEMPOTENCY_CONFLICT'));
-  const trace = await pool.query('SELECT generation, ref_type, ref_id, ref_version, selected_thought_ids FROM live_presentations WHERE session_id = $1', [first.id]);
+  const trace = await pool.query('SELECT generation, ref_type, ref_id, ref_version FROM live_presentations WHERE session_id = $1', [first.id]);
   assert.equal(trace.rows.length, 1);
-  assert.deepEqual(trace.rows[0], { generation: 1, ref_type: 'message', ref_id: ref.id, ref_version: 1, selected_thought_ids: [] });
+  assert.deepEqual(trace.rows[0], { generation: 1, ref_type: 'message', ref_id: ref.id, ref_version: 1 });
   const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name IN ('live_sessions', 'live_presentations')");
   assert.equal(columns.rows.some((row) => /title|body|transcript|content/.test(row.column_name)), false);
 

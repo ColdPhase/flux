@@ -35,7 +35,7 @@ function callTool(handler: () => unknown) {
 test('a tool that throws an unexpected error: one error line with the tool, no content, and a failure with that error id', async () => {
   capture();
   const secret = 'Marketing OH: the launch budget is 40k';
-  const result = await callTool(() => { throw Object.assign(new Error(`insert failed for "${secret}"\n    at Marketing OH (a line of the message that looks like a frame)`), { code: '23514', constraint: 'sketch_thoughts_text_check' }); });
+  const result = await callTool(() => { throw Object.assign(new Error(`insert failed for "${secret}"\n    at Marketing OH (a line of the message that looks like a frame)`), { code: '23514', constraint: 'project_messages_body_check' }); });
   assert.equal(result.isError, true);
   const told = JSON.parse(result.content[0]!.text) as { code: string; error: string };
   assert.equal(told.code, 'TOOL_FAILED');
@@ -45,7 +45,7 @@ test('a tool that throws an unexpected error: one error line with the tool, no c
   assert.equal(errors.length, 1);
   assert.equal(errors[0]!.fields.tool, 'flux_read_file');
   assert.equal(errors[0]!.fields.errorId, id);
-  assert.equal(errors[0]!.fields.error, 'Error · SQLSTATE 23514 · constraint sketch_thoughts_text_check');
+  assert.equal(errors[0]!.fields.error, 'Error · SQLSTATE 23514 · constraint project_messages_body_check');
   assert.match(String(errors[0]!.fields.stack), /^at /);
   const info = lines.filter((line) => line.level === 'info');
   assert.equal(info.length, 1);

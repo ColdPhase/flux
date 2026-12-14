@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { Doc, DocVersionSummary, MaterialVersion, Page, ProjectExport } from '@flux/contracts';
 import { loseSpace, pool } from './support/db.js';
-import { oldMap } from './support/old-map.js';
 import { expect, toolValue } from './support/mcp.js';
 import { actionScene, toolFailure } from './support/mcp-actions.js';
 
@@ -88,13 +87,10 @@ test('standing doc grants start and edit a project doc as the agent at the read 
   assert.deepEqual([await versions(docId)], [4]);
 });
 
-test('doc actions never reach a private map, a guessed or other project doc, another doc than a targeted grant names, or an expired or revoked authority', async () => {
+test('doc actions never reach a guessed or other project doc, another doc than a targeted grant names, or an expired or revoked authority', async () => {
   const f = await actionScene(pool);
   const docA = expect(await f.owner.request('POST', `/api/v1/projects/${f.projectId}/docs`, { body: { title: 'Wiring' } }), 201) as unknown as Doc;
   const docB = expect(await f.owner.request('POST', `/api/v1/projects/${f.projectId}/docs`, { body: { title: 'Housing' } }), 201) as unknown as Doc;
-  // The owner's own map, kept from before C-75 (#1688).
-  const draft = await oldMap({ workspaceId: f.workspaceId, userId: (expect(await f.owner.request('GET', '/api/v1/me'), 200).user as { id: string }).id, title: 'Private plan' });
-  const mapVersion = async () => (await pool.query('SELECT version FROM sketches WHERE id = $1', [draft.id])).rows[0].version as number;
   // Another person's space: the client has its owner's rights and no more.
   const stranger = await actionScene(pool);
   const elsewhere = { id: stranger.projectId };
@@ -102,11 +98,11 @@ test('doc actions never reach a private map, a guessed or other project doc, ano
   const edit = ( docId: unknown, changes: Record<string, unknown> = { body: 'Agent text' }) => f.tool('flux_update_doc',
     { ...base(f, 'plan'), docId, expectedVersion: 1, changes });
 
-  // A private map, a guessed ID and another project's doc are all just "not a project object": nothing leaks or changes.
-  for (const target of [draft.id, randomUUID(), otherDoc.id]) assert.equal(toolFailure(await edit(target)).code, 'OBJECT_NOT_FOUND');
-  // A private map cannot be a cited source either, and another person's space is outside its owner's rights.
-  assert.equal(toolFailure(await f.tool('flux_create_doc', { ...base(f, 'plan'), sources: [{ materialId: draft.id, version: 1 }],
-    doc: { title: 'From a map' } })).code, 'SOURCE_VERSION_CONFLICT');
+  // A guessed ID and another project's doc are both just "not a project object": nothing leaks or changes.
+  for (const target of [randomUUID(), otherDoc.id]) assert.equal(toolFailure(await edit(target)).code, 'OBJECT_NOT_FOUND');
+  // A guessed ID cannot be a cited source either, and another person's space is outside its owner's rights.
+  assert.equal(toolFailure(await f.tool('flux_create_doc', { ...base(f, 'plan'), sources: [{ materialId: randomUUID(), version: 1 }],
+    doc: { title: 'From a guess' } })).code, 'SOURCE_VERSION_CONFLICT');
   assert.equal(toolFailure(await f.tool('flux_create_doc', { ...base(f, 'plan'), projectId: elsewhere.id, doc: { title: 'Elsewhere' } })).code,
     'PROJECT_NOT_FOUND');
 
@@ -114,13 +110,11 @@ test('doc actions never reach a private map, a guessed or other project doc, ano
   assert.equal(toolValue(await edit(docA.id)).version, 2);
 
   // A revoked connection refuses before any effect.
-  const mapBefore = await mapVersion();
   expect(await f.owner.request('DELETE', `/api/v1/agent-connections/${f.connectionId}`), 204);
   const revoked = await f.raw('flux_create_doc', { ...base(f, 'plan'), doc: { title: 'After revocation' } });
   assert.equal(revoked.status, 403);
 
   assert.deepEqual([await versions(docA.id), await versions(docB.id), await versions(otherDoc.id), await docs(f.projectId)], [2, 1, 1, 3]);
-  assert.equal(await mapVersion(), mapBefore, 'the private map was not touched');
   assert.equal((await getDoc(f, docB.id)).author.kind, 'human');
 });
 

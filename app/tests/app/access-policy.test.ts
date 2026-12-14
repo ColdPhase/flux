@@ -25,7 +25,6 @@ import {
 } from '@flux/core';
 import { workUseCases } from '../../apps/server/src/work/adapters.js';
 import { db, insertedHuman, pool } from './support/db.js';
-import { oldMap } from './support/old-map.js';
 import { interleave as interleaveOn } from './support/locks.js';
 
 // Policy contract and agent principals exercised directly against PostgreSQL (issue #29).
@@ -235,25 +234,15 @@ describe('policy contract', () => {
     await addMember(owner, ws.id, { userId: reader.id, role: 'member' }, db, accessPorts);
     const room = await createProject(owner, ws.id, { name: 'Room', visibility: 'restricted' }, db, accessPorts);
     await grantProject(owner, room.id, { principal: { kind: 'human', id: reader.id }, role: 'contributor' }, db, accessPorts);
-    // A former map and its author's own one (C-75 keeps their rows; a message that cited a thought still reads them).
-    const item = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'Contract map', projectId: room.id });
-    const mine = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'owner private' });
-
-    assert.deepEqual(await authorize(stranger, 'sketch.read', { type: 'sketch', id: item.id }, accessReader(db)), { allowed: false, visible: false });
-    assert.deepEqual(await authorize(reader, 'sketch.read', { type: 'sketch', id: item.id }, accessReader(db)), { allowed: true, visible: true });
-    assert.deepEqual(await authorize(reader, 'sketch.read', { type: 'sketch', id: mine.id }, accessReader(db)), { allowed: false, visible: false });
     assert.deepEqual(await authorize(reader, 'project.manage', { type: 'project', id: room.id }, accessReader(db)), { allowed: false, visible: true });
     assert.deepEqual(await authorize(owner, 'project.manage', { type: 'project', id: room.id }, accessReader(db)), { allowed: true, visible: true });
     assert.deepEqual(await authorize(reader, 'workspace.manage_members', { type: 'workspace', id: ws.id }, accessReader(db)), { allowed: false, visible: true });
     assert.deepEqual(await authorize(stranger, 'workspace.read', { type: 'workspace', id: ws.id }, accessReader(db)), { allowed: false, visible: false });
-    await assert.rejects(assertAuthorized(stranger, 'sketch.read', { type: 'sketch', id: item.id }, accessReader(db)), NotFoundError);
+    await assert.rejects(assertAuthorized(stranger, 'project.read', { type: 'project', id: room.id }, accessReader(db)), NotFoundError);
     await assert.rejects(assertAuthorized(reader, 'project.manage', { type: 'project', id: room.id }, accessReader(db)), ForbiddenError);
 
-    const filter = await visibleFilter(reader, ws.id, 'sketch', db);
-    const rows = await db.select({ id: schema.sketches.id }).from(schema.sketches).where(filter);
-    assert.deepEqual(rows.map((r) => r.id), [item.id]);
-    const strangerFilter = await visibleFilter(stranger, ws.id, 'sketch', db);
-    assert.equal((await db.select({ n: count() }).from(schema.sketches).where(strangerFilter))[0]!.n, 0);
+    const strangerFilter = await visibleFilter(stranger, ws.id, 'project', db);
+    assert.equal((await db.select({ n: count() }).from(schema.projects).where(strangerFilter))[0]!.n, 0);
     const projectFilter = await visibleFilter(reader, ws.id, 'project', db);
     assert.deepEqual((await db.select({ id: schema.projects.id }).from(schema.projects).where(projectFilter)).map((r) => r.id), [room.id]);
   });
@@ -268,35 +257,18 @@ describe('database integrity', () => {
     const projectB = await createProject(owner, b.id, { name: 'B project' }, db, accessPorts);
     // F-037: the creator's own admin grant would answer the inserts below with a duplicate first; only the keys are tested.
     await pool.query('DELETE FROM project_grants WHERE project_id = $1', [projectB.id]);
-    const sketchA = await oldMap({ workspaceId: a.id, userId: owner.id, title: 'A map' });
-    const projectA = await createProject(owner, a.id, { name: 'A project' }, db, accessPorts);
-    const agentB = await createAgent(owner, b.id, { name: 'B agent' }, db, accessPorts);
 
     const attempts: [string, () => Promise<unknown>, string][] = [
-      ['map links a project of another workspace', () => pool.query(
-        "INSERT INTO sketches (id, workspace_id, scope, project_id, title, created_by_user_id) VALUES ($1, $2, 'project', $3, 'x', $4)",
-        [randomUUID(), a.id, projectB.id, owner.id]), '23503'],
-      ['existing map is moved to another workspace project', () => pool.query("UPDATE sketches SET scope = 'project', project_id = $1 WHERE id = $2", [projectB.id, sketchA.id]), '23503'],
       ['grant names a project of another workspace', () => pool.query(
         "INSERT INTO project_grants (id, workspace_id, project_id, user_id, role, created_by) VALUES ($1, $2, $3, $4, 'contributor', $4)",
         [randomUUID(), a.id, projectB.id, owner.id]), '23503'],
       ['grant names a person who is not a member', () => pool.query(
         "INSERT INTO project_grants (id, workspace_id, project_id, user_id, role, created_by) VALUES ($1, $2, $3, $4, 'contributor', $4)",
         [randomUUID(), b.id, projectB.id, stranger.id]), '23503'],
-      ['map is made by an agent of another workspace', () => pool.query(
-        "INSERT INTO sketches (id, workspace_id, scope, project_id, title, created_by_agent_id) VALUES ($1, $2, 'project', $3, 'x', $4)",
-        [randomUUID(), a.id, projectA.id, agentB.id]), '23503'],
-      ['a project map without a project', () => pool.query("UPDATE sketches SET scope = 'project' WHERE id = $1", [sketchA.id]), '23514'],
-      ['a second private map for one person', () => pool.query(
-        "INSERT INTO sketches (id, workspace_id, scope, title, created_by_user_id) VALUES ($1, $2, 'private', 'x', $3)",
-        [randomUUID(), a.id, owner.id]), '23505'],
       ['unknown workspace role', () => pool.query("UPDATE workspace_members SET role = 'superuser' WHERE workspace_id = $1", [a.id]), '23514'],
     ];
     for (const [label, attempt, code] of attempts) {
       await assert.rejects(attempt(), (error: unknown) => pgCode(error) === code, label);
     }
-    const [row] = await db.select().from(schema.sketches).where(eq(schema.sketches.id, sketchA.id));
-    assert.equal(row!.projectId, null);
-    assert.equal(row!.scope, 'private');
   });
 });

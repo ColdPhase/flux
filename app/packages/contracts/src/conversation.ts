@@ -63,19 +63,8 @@ export interface ConversationMessageFields {
    * files may have an empty body; it never has neither.
    */
   files?: import('./files.js').MessageFile[];
-  /**
-   * Present only when the message cited a map thought (#469), before the map was removed (C-75): one card per reference, in the
-   * order they were attached, resolved for the reader who asks. A thought the reader may not read now is an
-   * `unavailable` card with no id, title or place, so a reference never reveals what the reader may not read. A card opens nothing.
-   */
-  references?: MessageReferenceCard[];
 }
 
-/**
- * What a message cited besides a Wiki version (#469, F-026 §6): a map thought. (A message was citable too until #867 removed Cite.) Nothing
- * is cited now: the map was removed (C-75), and a stored message keeps what it cited.
- */
-export type MessageReferenceKind = 'thought';
 /**
  * Who wrote a message posted "via" something, where only text fits (notifications, search results, what an agent reads; #1232, #1424): an
  * agent's answer its person showed everyone is "Ada's Assistant", the one name it has on the message, and a local client's post stays "Ada ·
@@ -86,20 +75,6 @@ export function viaName(author: string, via?: string | null, viaAgent = false): 
   // The person as an agent's label names its owner: first name, or the whole marked name of someone removed (C-56, #1424, train 37 row 33).
   return viaAgent ? `${ownerInLabel(author)}'s ${via}` : `${author} · via ${via}`;
 }
-
-export type MessageReferenceCard =
-  | {
-    kind: MessageReferenceKind; state: 'available';
-    /** The thought's first line, on one line. */
-    title: string;
-    /** Who wrote it; null when the writer is not known (an agent that was removed). */
-    author: string | null;
-    /** When it was written or last changed. */
-    at: string;
-    /** The place it lives in: the map's title. */
-    place: string;
-  }
-  | { kind: MessageReferenceKind; state: 'unavailable' };
 
 /** The headings of the block Flux appends to an agent's answer (F-036 AG-8, #918, #954); the block starts at the first of them, after a blank line. */
 export const WEB_SOURCES_HEADINGS = ['Searched the web for:', 'Found on the web:', 'Read on the web:', 'Requested, not read:'] as const;

@@ -10,7 +10,7 @@
 //   FLUX_FIXTURE_MODE=verify  with FLUX_FIXTURE_STATE={json} from seed, against a restored or
 //                             upgraded instance: the same snapshot, sign-in, the sessions policy
 //                             and permissions (outsider denied, a DM still private).
-//   (No map since C-75, #1688: the map is made nowhere; an old one's rows stay, and `demo` finds the demo's in the export.)
+//   (No map since C-75, #1688: the map is made nowhere, and the upgrade to v0.2.5 deletes an old one's rows, #1841.)
 //   FLUX_FIXTURE_MODE=revoke-live   after the backup: revokes the live agent connection.
 //   FLUX_FIXTURE_MODE=agents-revoked after restore --revoke-agent-connections: no bearer works.
 //   FLUX_FIXTURE_MODE=demo    after an upgrade from an older version: the demo data is readable.
@@ -384,11 +384,9 @@ async function demo() {
   assert.equal(doc.version, 1);
   const exported = await ada.expect('GET', `/api/v1/projects/${projectId}/export`);
   assert.equal(exported.conversations[0].messages.length, 4);
-  // The older demo's map: no route reads it since C-75 (#1688), but its rows are kept, and the project export still holds it.
-  const map = exported.sketches.find((sketch) => sketch.title === 'Where the sensors go');
-  assert.ok(map, 'the older demo\'s map is kept and exported');
-  assert.equal(map.thoughts.length, 4, 'the demo map survived the upgrade');
-  console.log(`verified upgraded demo: 4 messages, 4 DM messages, the kept map in the export, new doc and export (schema ${exported.provenance.schemaVersion})`);
+  // The older demo's map: the upgrade deleted it (C-75, #1841), so the project export has no map section at all.
+  assert.equal('sketches' in exported, false, 'the export holds no map');
+  console.log(`verified upgraded demo: 4 messages, 4 DM messages, no map in the export, new doc and export (schema ${exported.provenance.schemaVersion})`);
 }
 
 if (mode === 'seed') await seed();

@@ -9,14 +9,12 @@ export {
   enforce,
   accessName,
   evaluateProject,
-  evaluateSketch,
   evaluateDm,
   evaluateAgent,
   dmClosedFor,
   visibleWorkspaceOf,
   isUuid,
   AGENT_ACTIONS,
-  SKETCH_ACTIONS,
   DM_ACTIONS,
   PROJECT_ACTIONS,
   WORKSPACE_ACTIONS,
@@ -32,7 +30,7 @@ export {
 } from './access/policy.js';
 export type {
   AccessReader, ActorReads, AgentFacts, AgentReads, AssistantRunFacts, AssistantRunReads, DmFacts, DmReads,
-  LoadOptions, ProjectFacts, ProjectReads, SketchFacts, SketchReads,
+  LoadOptions, ProjectFacts, ProjectReads,
 } from './access/ports.js';
 export { parsePage } from './access/validation.js';
 export type { DomainEventSink } from './access/common.js';

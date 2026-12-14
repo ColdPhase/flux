@@ -2,7 +2,7 @@ import type { ProjectAccess, StreamObjectType, WorkspaceRole } from '@flux/contr
 import type { Principal } from '../principal.js';
 import { ForbiddenError, NotFoundError, SpaceAiOffError } from './errors.js';
 import type {
-  AccessReader, ActorReads, Actor, AgentFacts, AssistantRunFacts, DmFacts, LoadOptions, ProjectFacts, SketchFacts, SpaceAi,
+  AccessReader, ActorReads, Actor, AgentFacts, AssistantRunFacts, DmFacts, LoadOptions, ProjectFacts, SpaceAi,
 } from './ports.js';
 
 export type { Actor, LoadOptions, SpaceAi } from './ports.js';
@@ -36,9 +36,6 @@ export type { Actor, LoadOptions, SpaceAi } from './ports.js';
  *   - Otherwise a `member` is a contributor on `workspace`-visible projects. Guests see
  *     only projects they were explicitly granted; nobody without a grant or manager role
  *     sees a `restricted` project.
- * - Sketches (issue #69), the maps removed with C-75 (#1688): nothing makes or changes one now, and a message that cited a
- *   thought before still reads it. A `project` sketch is readable by whoever reads its project; a `private` sketch only by
- *   the person who created it while they are active in the workspace; owners and admins do not see it, and agents never do.
  * - Direct messages (issue #107): a DM's audience is exactly its current participants. Only a
  *   participant who is active in the workspace reads or writes it; workspace owners and admins
  *   who are not participants never see it, and agents never do in this slice. `dm.create` is
@@ -55,7 +52,6 @@ export type { Actor, LoadOptions, SpaceAi } from './ports.js';
 export const WORKSPACE_ACTIONS = ['workspace.read', 'workspace.read_members', 'workspace.manage_members', 'workspace.rename', 'workspace.manage_encryption', 'workspace.manage_languages', 'workspace.manage_handwriting', 'project.create', 'agent.create', 'dm.create'] as const;
 export const PROJECT_ACTIONS = ['project.read', 'project.write', 'project.manage'] as const;
 export const AGENT_ACTIONS = ['agent.read', 'agent.revoke', 'agent.invoke'] as const;
-export const SKETCH_ACTIONS = ['sketch.read'] as const;
 export const DM_ACTIONS = ['dm.read', 'dm.write'] as const;
 export const ASSISTANT_RUN_ACTIONS = ['assistant_run.read'] as const;
 export const PERSON_ACTIONS = ['person.read'] as const;
@@ -65,7 +61,6 @@ export interface ActionsByResource {
   workspace: (typeof WORKSPACE_ACTIONS)[number];
   project: (typeof PROJECT_ACTIONS)[number];
   agent: (typeof AGENT_ACTIONS)[number];
-  sketch: (typeof SKETCH_ACTIONS)[number];
   dm: (typeof DM_ACTIONS)[number];
   assistant_run: (typeof ASSISTANT_RUN_ACTIONS)[number];
   person: (typeof PERSON_ACTIONS)[number];
@@ -143,7 +138,6 @@ export async function dmClosedFor(reader: Pick<AccessReader, 'dmPair' | 'isParti
 export interface WorkspaceEvaluation extends Decision { actor: Actor }
 export interface ProjectEvaluation<P extends ProjectFacts = ProjectFacts> extends Decision { actor: Actor | null; project: P | null; level: number }
 export interface AgentEvaluation<A extends AgentFacts = AgentFacts> extends Decision { actor: Actor | null; agent: A | null }
-export interface SketchEvaluation<S extends SketchFacts = SketchFacts> extends Decision { actor: Actor | null; sketch: S | null }
 export interface DmEvaluation<M extends DmFacts = DmFacts> extends Decision { actor: Actor | null; dm: M | null }
 export interface AssistantRunEvaluation extends Decision { actor: Actor | null; run: AssistantRunFacts | null }
 export interface PersonEvaluation extends Decision { actor: null; person: { id: string } | null }
@@ -226,34 +220,13 @@ export async function evaluateAgent<A extends AgentFacts = AgentFacts>(principal
 }
 
 /**
- * With `lock`, the sketch row is taken `FOR NO KEY UPDATE`, then the project access rows
- * `FOR SHARE`, so a concurrent revocation is seen or waits.
- */
-export async function evaluateSketch<S extends SketchFacts = SketchFacts>(principal: Principal, _action: ActionsByResource['sketch'], sketchId: string, reader: AccessReader<ProjectFacts, AgentFacts, S>, options: LoadOptions = {}): Promise<SketchEvaluation<S>> {
-  const none = { ...DENIED, actor: null, sketch: null };
-  if (!isUuid(sketchId)) return none;
-  const located = await reader.locateSketch(sketchId);
-  if (!located) return none;
-  const actor = await reader.loadActor(principal, located.workspaceId, options);
-  if (!actor.active) return { ...none, actor };
-  if (options.lock) {
-    await reader.lockSketchForNoKeyUpdate(sketchId);
-    // A private sketch depends only on its owner's membership, which loadActor locked.
-    if (located.projectId) await reader.lockProjectAccess(actor, located.projectId);
-  }
-  const row = await reader.readSketch(actor, sketchId);
-  if (!row || !row.readable) return { ...none, actor };
-  return { allowed: true, visible: true, actor, sketch: row.sketch };
-}
-
-/**
  * A DM is visible and changeable only for its current participants. With `lock`, the DM row is
  * taken `FOR NO KEY UPDATE` (sends, renames and leaves of one DM run one at a time) and the
  * caller's participant row `FOR SHARE`, after `loadActor` locked the membership: leaving or a
  * membership removal (which cascades to the participant row) either commits first and is seen,
  * or waits until this change commits.
  */
-export async function evaluateDm<M extends DmFacts = DmFacts>(principal: Principal, _action: ActionsByResource['dm'], dmId: string, reader: AccessReader<ProjectFacts, AgentFacts, SketchFacts, M>, options: LoadOptions = {}): Promise<DmEvaluation<M>> {
+export async function evaluateDm<M extends DmFacts = DmFacts>(principal: Principal, _action: ActionsByResource['dm'], dmId: string, reader: AccessReader<ProjectFacts, AgentFacts, M>, options: LoadOptions = {}): Promise<DmEvaluation<M>> {
   const none = { ...DENIED, actor: null, dm: null };
   if (!isUuid(dmId)) return none;
   const located = await reader.locateDm(dmId);
@@ -321,14 +294,13 @@ async function evaluate(principal: Principal, action: Action, resource: Resource
     case 'workspace': return evaluateWorkspace(principal, action as ActionsByResource['workspace'], resource.id, reader, options);
     case 'project': return evaluateProject(principal, action as ActionsByResource['project'], resource.id, reader, options);
     case 'agent': return evaluateAgent(principal, action as ActionsByResource['agent'], resource.id, reader, options);
-    case 'sketch': return evaluateSketch(principal, action as ActionsByResource['sketch'], resource.id, reader, options);
     case 'dm': return evaluateDm(principal, action as ActionsByResource['dm'], resource.id, reader, options);
     case 'assistant_run': return evaluateAssistantRun(principal, action as ActionsByResource['assistant_run'], resource.id, reader, options);
     case 'person': return evaluatePerson(principal, action as ActionsByResource['person'], resource.id);
   }
 }
 
-const READ_ACTION = { workspace: 'workspace.read', project: 'project.read', agent: 'agent.read', sketch: 'sketch.read', dm: 'dm.read', assistant_run: 'assistant_run.read', person: 'person.read' } as const satisfies { [T in ResourceType]: ActionsByResource[T] };
+const READ_ACTION = { workspace: 'workspace.read', project: 'project.read', agent: 'agent.read', dm: 'dm.read', assistant_run: 'assistant_run.read', person: 'person.read' } as const satisfies { [T in ResourceType]: ActionsByResource[T] };
 
 /**
  * The workspace of an object the principal can currently see, or null. Entry points use
@@ -339,7 +311,6 @@ export async function visibleWorkspaceOf(principal: Principal, resource: Resourc
   if (!evaluation.visible) return null;
   if ('project' in evaluation) return evaluation.project?.workspaceId ?? null;
   if ('agent' in evaluation) return evaluation.agent?.workspaceId ?? null;
-  if ('sketch' in evaluation) return evaluation.sketch?.workspaceId ?? null;
   if ('dm' in evaluation) return evaluation.dm?.workspaceId ?? null;
   if ('run' in evaluation) return evaluation.run?.workspaceId ?? null;
   if ('person' in evaluation) return null;
@@ -361,7 +332,6 @@ export function eventResource(event: EventRef): ResourceRef<Extract<ResourceType
   if (!event.workspaceId) return null;
   const type = event.kind.split('.', 1)[0];
   if (type === 'workspace') return event.objectId === event.workspaceId ? { type, id: event.objectId } : null;
-  // A map's `sketch.*` events from before C-75 are never delivered now.
   if (type === 'project' || type === 'agent' || type === 'dm' || type === 'assistant_run' || type === 'person') return { type, id: event.objectId };
   return null;
 }
@@ -407,7 +377,7 @@ export async function authorizeDelivery(principal: Principal, event: EventRef, r
   return event.kind === 'project.access_ended.v1' && (await reader.loadActor(principal, event.workspaceId)).active;
 }
 
-const LABELS: Record<ResourceType, string> = { workspace: 'Company', project: 'Space', agent: 'Agent', sketch: 'Sketch', dm: 'Direct message', assistant_run: 'Assistant run', person: 'Person' };
+const LABELS: Record<ResourceType, string> = { workspace: 'Company', project: 'Space', agent: 'Agent', dm: 'Direct message', assistant_run: 'Assistant run', person: 'Person' };
 
 /** Converts a decision into the non-leaking error contract. */
 export function enforce<D extends Decision>(decision: D, type: ResourceType): D {

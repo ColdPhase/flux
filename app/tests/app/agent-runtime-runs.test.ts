@@ -26,7 +26,6 @@ import { runTokenIssuer } from '../../apps/worker/src/personal-runs/run-tokens.j
 import { managerPersonalRuntime } from '../../apps/worker/src/personal-runs/runtime-engine.js';
 import { agentSettings } from './support/agent-settings.js';
 import { db, pool } from './support/db.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import { agentConnection } from './support/mcp-actions.js';
 import { apiUrl } from './support/http.js';
 import { addMember, expectStatus, person, project as createProject, workspace as createWorkspace, type Person } from './support/people.js';
@@ -55,7 +54,6 @@ describe('a run on the owner\'s own Claude Code in the agent runtime (F-022 T5, 
   const WIKI_CANARY = `wiki-canary-${randomBytes(4).toString('hex')}`;
   const OTHER_CANARY = `other-project-canary-${randomBytes(4).toString('hex')}`;
   const DM_CANARY = `dm-canary-${randomBytes(4).toString('hex')}`;
-  const PRIVATE_CANARY = `private-sketch-canary-${randomBytes(4).toString('hex')}`;
 
   const home = () => join(slot.config.dataDir, bindingId, 'claude');
   const scenario = (name: string) => writeFile(join(home(), 'fake-scenario'), name);
@@ -98,9 +96,6 @@ describe('a run on the owner\'s own Claude Code in the agent runtime (F-022 T5, 
     docId = (expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/docs`, { body: { title: 'Sensor notes', body: `The sensor is a PIR. ${WIKI_CANARY}` } }), 201) as { id: string }).id;
     bigDocId = (expectStatus(await owner.browser.request('POST', `/api/v1/projects/${place.id}/docs`, { body: { title: 'Big log', body: 'log line. '.repeat(2_000) } }), 201) as { id: string }).id;
     otherDocId = (expectStatus(await owner.browser.request('POST', `/api/v1/projects/${other.id}/docs`, { body: { title: 'Elsewhere', body: OTHER_CANARY } }), 201) as { id: string }).id;
-    // A person's own map kept from before C-75 (#1688): no agent ever reads it.
-    const privateMap = await oldMap({ workspaceId: ws.id, userId: owner.id, title: PRIVATE_CANARY });
-    await oldThought({ workspaceId: ws.id, sketchId: privateMap.id, userId: owner.id, text: PRIVATE_CANARY });
     const peer = await person('rt-run-peer');
     await addMember(owner, ws.id, peer, 'member');
     const opened = await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [peer.id] } });
@@ -683,7 +678,7 @@ describe('a run on the owner\'s own Claude Code in the agent runtime (F-022 T5, 
     const started = await ask('Find the canary');
     assert.equal(await processor.process(started.run.id), 'completed');
     const everything = JSON.stringify(await calls()) + String((await row(started.run.id)).answer_body);
-    for (const canary of [DM_CANARY, PRIVATE_CANARY, OTHER_CANARY]) assert.ok(!everything.includes(canary), canary);
+    for (const canary of [DM_CANARY, OTHER_CANARY]) assert.ok(!everything.includes(canary), canary);
   });
 
   test('AST-11: the chosen model reaches the CLI as --model; a change applies to the next request only; a model outside the list is refused', async () => {

@@ -22,7 +22,6 @@ export const REMOVED_BY_AUTHOR_BODY = 'Message removed';
 
 const m = schema.projectMessages;
 const f = schema.projectFiles;
-const r = schema.messageReferences;
 const dm = schema.dmMessages;
 
 /** A project message, opened. */
@@ -76,7 +75,6 @@ export function messageChangeRows(db: DbExecutor) {
 
     /** Takes the message back to its marker and everything that carried its words with it. Returns the new `removed_at`. */
     async removeProject(message: Pick<LockedProjectMessage, 'id' | 'workspaceId' | 'projectId' | 'conversationId' | 'sequence'>): Promise<Date> {
-      await db.delete(r).where(eq(r.projectMessageId, message.id));
       // A deleted message leaves its conversation's pinned list (C-74).
       await forgetPin(db, { kind: 'project', id: message.id });
       const files = await db.delete(f).where(eq(f.messageId, message.id)).returning({ id: f.id });
@@ -105,7 +103,6 @@ export function messageChangeRows(db: DbExecutor) {
     },
 
     async removeDm(message: { id: string; workspaceId: string; dmId: string; authorId: string }): Promise<Date> {
-      await db.delete(r).where(eq(r.dmMessageId, message.id));
       await forgetPin(db, { kind: 'dm', id: message.id });
       // Its files leave with it, as a space message's do (C-48): the rows now, the bytes by the cleanup of `file_garbage`.
       const files = await db.delete(f).where(eq(f.dmMessageId, message.id)).returning({ id: f.id });

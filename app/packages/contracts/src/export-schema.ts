@@ -16,7 +16,7 @@ const actor = object({ kind: { enum: ['human', 'agent'] }, id });
 const namedActor = object({ kind: { enum: ['human', 'agent'] }, id, name: text });
 const objectRef = {
   oneOf: [
-    object({ type: { enum: ['message', 'thought', 'doc', 'sketch', 'work', 'decision'] }, id }),
+    object({ type: { enum: ['message', 'doc', 'work', 'decision'] }, id }),
     object({ type: { const: 'material' }, id, version: count }),
   ],
 } as const;
@@ -59,15 +59,6 @@ const baseExportSchema = {
       ...object({ id, author: nullable(ref('actor')), body: text, createdAt: time }),
       properties: { id, author: nullable(ref('actor')), body: text, createdAt: time, via: text },
     },
-    thought: object({
-      id, text, x: { type: 'integer' }, y: { type: 'integer' }, width: { type: 'integer' }, height: { type: 'integer' },
-      shape: { enum: ['card', 'pill', 'circle'] }, createdBy: ref('actor'), version: count, createdAt: time,
-    }),
-    sketch: object({
-      id, title: text, createdBy: ref('actor'), version: count, createdAt: time, updatedAt: time,
-      thoughts: list(ref('thought')),
-      links: list(object({ id, fromId: id, toId: id, label: nullable(text), createdAt: time })),
-    }),
     work: object({
       lifecycle: { oneOf: [object({ state: { const: 'active' } }), object({ state: { const: 'creation_reverted' }, noticeId: id, revertedAt: time, revertedBy: ref('actor') })] },
       creationHistory: object({ origin: nullable({ enum: ['native_agent', 'ai_proposal', 'human'] }), baselineVersion: nullable(count), baseline: {}, proposalId: nullable(id), firstPersistedUseAt: nullable(time),
@@ -105,7 +96,6 @@ const baseExportSchema = {
     actors: list(ref('namedActor')),
     conversations: list(ref('conversation')),
     docs: list(ref('doc')),
-    sketches: list(ref('sketch')),
     work: list(ref('work')),
     labels: list(ref('label')),
     decisions: list(ref('decision')),

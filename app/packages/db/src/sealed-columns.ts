@@ -73,12 +73,11 @@ const refused = [
 ] as const;
 const content = [
   'workspaces', 'workspace_members', 'project_ai_policies', 'projects', 'project_grants', 'project_conversations',
-  'project_messages', 'message_references', 'message_pins', 'doc_comments', 'doc_comment_messages', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
+  'project_messages', 'message_pins', 'doc_comments', 'doc_comment_messages', 'project_message_observations', 'dm_message_observations', 'dm_reads', 'return_points', 'space_order', 'dms', 'dm_participants', 'dm_ai_off', 'dm_messages',
   'project_materials', 'project_material_versions', 'project_work_items', 'project_work_owners', 'task_reminders', 'project_labels', 'project_work_labels', 'project_task_activity', 'project_task_updates', 'project_task_notices',
   'project_task_plan_intents', 'project_task_dependencies', 'project_task_discussions', 'project_decision_discussions', 'project_decision_resumptions', 'task_creation_undo_receipts', 'native_command_receipts',
-  'project_decisions', 'project_object_links', 'sketches', 'sketch_thoughts',
-  'sketch_links', 'project_files', 'doc_live_heads', 'doc_live_archives', 'doc_live_updates', 'doc_live_snapshots', 'doc_live_presence',
-  'doc_live_replicas', 'map_live_presence', 'map_live_gestures', 'map_live_heads', 'map_live_journal', 'map_live_object_versions', 'map_live_undone',
+  'project_decisions', 'project_object_links', 'project_files', 'doc_live_heads', 'doc_live_archives', 'doc_live_updates', 'doc_live_snapshots', 'doc_live_presence',
+  'doc_live_replicas',
   'live_editing_intents', 'notifications', 'notification_generation_failures', 'notification_emails', 'notification_mutes', 'notification_follows', 'needs_you_states',
   'events', 'event_audience', 'idempotency_keys', 'search_documents', 'search_changes', 'live_sessions', 'live_presentations', 'live_invitations',
   'live_admissions', 'workspace_invites', 'workspace_removed_people',
@@ -123,7 +122,6 @@ function table(name: string, identity: string[], columns: Record<string, SealedK
     columns: Object.fromEntries(Object.entries(columns).map(([column, kind]) => [column, make[kind](fields[column] ?? `${name}.${column}`)])) }];
 }
 const viaDoc = { column: 'doc_id', table: 'project_materials', key: 'id' } as const;
-const viaSketch = { column: 'sketch_id', table: 'sketches', key: 'id' } as const;
 
 export const SEALED_COLUMNS: Readonly<Record<string, SealedTable>> = Object.freeze(Object.fromEntries([
   table('projects', ['id'], { name: 'text' }, 'S2a-1'),
@@ -145,9 +143,6 @@ export const SEALED_COLUMNS: Readonly<Record<string, SealedTable>> = Object.free
   table('task_creation_undo_receipts', ['project_id', 'actor_kind', 'actor_id', 'client_command_id'], { request_fingerprint: 'digest' }, 'S2a-2'),
   table('native_command_receipts', ['project_id', 'actor_kind', 'actor_id', 'operation', 'client_command_id'], { request_fingerprint: 'digest' }, 'S2a-2'),
   table('project_material_versions', ['material_id', 'version'], { title: 'text', body: 'text', url: 'text', reason: 'text' }, 'S2a-2'),
-  table('sketches', ['id'], { title: 'text' }, 'S2a-2'),
-  table('sketch_thoughts', ['id'], { text: 'text' }, 'S2a-2'),
-  table('sketch_links', ['id'], { label: 'text' }, 'S2a-2'),
   table('project_files', ['id'], { name: 'text', sha256: 'digest' }, 'S2a-2'),
   table('doc_live_heads', ['doc_id', 'generation'], { body: 'text', codec_state: 'json', hash: 'digest' }, 'S2b', 'workspace_id',
     { body: 'doc_live.body', codec_state: 'doc_live.codec_state', hash: 'doc_live.hash' }),
@@ -156,7 +151,6 @@ export const SEALED_COLUMNS: Readonly<Record<string, SealedTable>> = Object.free
   table('doc_live_updates', ['doc_id', 'generation', 'sequence'], { bytes: 'text', ledger: 'json', fingerprint: 'digest' }, 'S2b', viaDoc),
   table('doc_live_snapshots', ['doc_id', 'version'], { hash: 'digest' }, 'S2b'),
   table('live_editing_intents', ['actor_id', 'command_id'], { receipt: 'json', fingerprint: 'digest' }, 'S2b'),
-  table('map_live_journal', ['sketch_id', 'generation', 'sequence'], { change: 'json', fingerprint: 'digest' }, 'S2b', viaSketch),
 ]));
 
 /** Every text or jsonb column of a content table that stays visible, with why it carries no content. */
@@ -172,7 +166,6 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   project_grants: { user_id: 'a user id', role: 'an enum', created_by: 'a user id' },
   project_conversations: { created_by: 'a user id' },
   project_messages: { author_id: 'a user id', contribution_kind: 'an enum', source_deleted: 'a flag', via: 'the name of the agent whose answer the author posted, or of the local client that posted for them, as visible as an author\'s name (an agent name is metadata)', via_colour: 'an enum (the colour of that agent)' },
-  message_references: { kind: 'an enum (thought or message)' },
   // C-74 (0112, #1615): which message is pinned, by whom and when; never its words.
   message_pins: { pinned_by: 'a user id', run_part: 'an enum (prompt or answer)' },
   // C-85 (0120, #1648): who started and resolved a comment thread and where its passage is: Yjs ids and an association, never its words.
@@ -211,10 +204,6 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   native_command_receipts: { actor_kind: 'an enum', actor_id: 'a principal id', operation: 'an operation name' },
   project_decisions: { status: 'an enum', proposed_by_kind: 'an enum', proposed_by_id: 'a principal id', decided_by: 'a user id' },
   project_object_links: { role: 'an enum', from_type: 'an enum', to_type: 'an enum', created_by_kind: 'an enum', created_by_id: 'a principal id' },
-  sketches: { scope: 'an enum', created_by_user_id: 'a user id', edited_by: 'principal ids' },
-  sketch_thoughts: { shape: 'an enum', created_by_user_id: 'a user id', edited_by: 'principal ids', source_author_id: 'a user id',
-    source_author_name: 'a person\'s name (account data)' },
-  sketch_links: { created_by_user_id: 'a user id' },
   project_files: { uploader_id: 'a user id', state: 'an enum', video_container: 'an enum (mp4, webm or mov): recorded only for a plain space, like the numbers read from the bytes',
     ocr_state: 'an enum (text or none, C-70): set only by the worker, which never reads a file of an encrypted space',
     handwriting_state: 'an enum (text or none, C-91): set only by the worker, which never sends a file of an encrypted space to a model',
@@ -230,10 +219,6 @@ export const VISIBLE_COLUMNS: Readonly<Record<string, Readonly<Record<string, st
   doc_live_replicas: { owner_kind: 'an enum', actor_id: 'a principal id' },
   doc_live_updates: { actor_id: 'a principal id' },
   doc_live_snapshots: { contributors: 'people ids' },
-  map_live_presence: { actor_id: 'a principal id', session_id: 'a session id', selected: 'thought ids', cursor: 'coordinates in a lease' },
-  map_live_gestures: { actor_id: 'a principal id', session_id: 'a session id', thoughts: 'thought ids', positions: 'coordinates in a lease' },
-  map_live_journal: { actor_kind: 'an enum', actor_id: 'a principal id' },
-  map_live_object_versions: { kind: 'an enum' },
   live_editing_intents: { actor_id: 'a principal id', kind: 'an enum', operation: 'an operation name' },
   notifications: { user_id: 'a user id', source_type: 'an enum', title: 'content-free for a sealed workspace (backstopped)',
     body: 'empty for a sealed workspace (backstopped)', url: 'ids', reason: 'an enum', from_actor: 'an actor kind and id (who the title names), no content' },

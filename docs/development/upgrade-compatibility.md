@@ -79,10 +79,10 @@ before the candidate:
   against `SHA256SUMS`; the release is installed from its `compose.yaml` and `env.example`, its image by digest. `scripts/release/smoke_data.py seed`
   fills it through the public API with: the company; a member and a guest who joined by invite links; a restricted space that holds both and
   a thread of three people with a file attached; a direct message with a thread reply and a group conversation; a wiki page of three versions by
-  two people; a map with three thoughts and two links, on a release that has the map (C-75 removed it after v0.2.2: its rows are kept and
-  no route reads them, so `verify` records them as kept, and the journeys seed adds a second map of seventeen thoughts and three tasks made from
-  thoughts, so that the upgrade has twenty thoughts and three task-thought links to keep: `smoke_artifacts.sh` prints their counts and compares
-  their contents before and after the upgrade); three tasks with due dates, one waiting for another and one for a person; notification
+  two people; a map with three thoughts and two links, on a release that has the map (C-75 removed it after v0.2.2 and v0.2.5's upgrade deletes
+  what it held, #1841: no route reads the rows, so `verify` reads none, and the journeys seed adds a second map of seventeen thoughts and three
+  tasks made from thoughts, so that the upgrade has twenty thoughts and three task-thought links to delete: `smoke_artifacts.sh` prints their counts
+  before and checks after the upgrade that the map's tables are gone and no link points at a thought or a map); three tasks with due dates, one waiting for another and one for a person; notification
   settings with a muted space; a second signed-in device; an encrypted space with a message, locked; an owner AI connection with an API key, an
   agent with instructions, two remembered things, a weekly schedule and a switched-off one, and one agent run that completed. The agents run on
   `scripts/release/provider_mock.mjs`, an OpenAI-compatible service that `scripts/release/provider-mock.compose.yaml` adds to the release's own

@@ -268,10 +268,9 @@ export interface PersonalAssistantStatus {
 
 /**
  * What started a run. `scheduled` is started by Flux's own tick for the owner's schedules (F-027 A8); only `ask` and `summarize`
- * can be asked for through the API. `map_thought` was a question about a map thought: a run asked before the map was removed (C-75)
- * keeps it, and none starts now.
+ * can be asked for through the API.
  */
-export type AssistantRunKind = 'ask' | 'summarize' | 'map_thought' | 'scheduled' | 'task' | 'task_answer';
+export type AssistantRunKind = 'ask' | 'summarize' | 'scheduled' | 'task' | 'task_answer';
 
 /**
  * `POST /api/v1/conversations/:conversationId/assistant-runs` (202). `ownerId`, `connectionId`
@@ -395,8 +394,7 @@ export type AssistantRunAuthority = 'owner_request' | 'owner_schedule';
 export interface AssistantRunBehind { runId: string; authority: AssistantRunAuthority; label: string | null }
 
 /**
- * What an answer cites, in the order its `[1]`, `[2]` marks stand: a message or task the run was given (`[S3]`; a map thought, in an answer
- * given before the map was removed, C-75), or an object its
+ * What an answer cites, in the order its `[1]`, `[2]` marks stand: a message or task the run was given (`[S3]`), or an object its
  * tools read and it cited with a mark that carries the id (`[doc:ID#2]`, C-62). The tool-read kinds also name where the object is: a `projectId`
  * (the chip of a private chat has no space of its own), a message's `conversationId`, and the Wiki page's or decision's title and a page's
  * section (its heading's number as the page's Contents numbers it, its words, and the version it was numbered in, which the chip opens), so the
@@ -405,7 +403,8 @@ export interface AssistantRunBehind { runId: string; authority: AssistantRunAuth
 export type AssistantSourceRef =
   | { type: 'message'; id: string; revision: number; projectId?: string; conversationId?: string }
   | { type: 'work'; id: string; revision: number; projectId?: string; title?: string }
-  | { type: 'thought'; id: string; sketchId: string; revision: number }
+  /** A map thought an answer cited before v0.2.5 deleted the maps (C-75): the chip keeps its number and opens nothing. */
+  | { type: 'removed'; id: string }
   | { type: 'doc'; id: string; projectId: string; title: string; section?: { n: number; text: string; version: number } }
   | { type: 'decision'; id: string; projectId: string; title: string };
 

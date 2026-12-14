@@ -7,7 +7,6 @@ import { agentLabel, answerLines, askableLines, MAX_EXCHANGE_TURNS, resolveAsked
 import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { taskDiscussionUseCases } from '../../apps/server/src/work/task-discussions.js';
 import { db, pool } from './support/db.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import { giveToAgent, setOwners } from './support/task-owners.js';
 import { eventNow, withFault } from './support/db-faults.js';
 import { assistantScene, text, result, type AssistantScene } from './support/assistant-scene.js';
@@ -396,7 +395,7 @@ describe('the exchange through the real drain (#841, N1 to N3)', () => {
 
 describe('an answer uses only what the task\'s people can all see (TA-4, #841, #924)', () => {
   const tag = randomBytes(4).toString('hex');
-  const DM = `ta4dm${tag}`; const PRIVATE_MAP = `ta4private${tag}`; const ELSEWHERE = `ta4elsewhere${tag}`; const SHARED = `ta4shared${tag}`;
+  const DM = `ta4dm${tag}`; const ELSEWHERE = `ta4elsewhere${tag}`; const SHARED = `ta4shared${tag}`;
 
   test('a private map, a DM and a space the others are not in reach neither the provider nor the answer\'s tools; what everyone sees does', async () => {
     // The answering agent is an API key's, so it runs in pi in the agent runtime (#1441, RT-1) and reads with the Flux tools its run token lists.
@@ -409,9 +408,6 @@ describe('an answer uses only what the task\'s people can all see (TA-4, #841, #
       const elsewhere = await createProject(lead, ws.id, 'Ada elsewhere', 'restricted');
       await grant(lead, elsewhere.id, owner, 'manager');
       const elsewhereDoc = await post(owner, `/api/v1/projects/${elsewhere.id}/docs`, { title: 'Elsewhere', body: ELSEWHERE });
-      // Ada's own map kept from before C-75 (#1688).
-      const privateMap = await oldMap({ workspaceId: ws.id, userId: owner.id, title: PRIVATE_MAP });
-      await oldThought({ workspaceId: ws.id, sketchId: privateMap.id, userId: owner.id, text: PRIVATE_MAP });
       const opened = await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [lead.id] } });
       assert.ok(opened.status === 201 || opened.status === 200, `open DM: ${opened.status}`);
       await post(owner, `/api/v1/dms/${(opened.json as { id: string }).id}/messages`, { body: DM, clientMessageId: randomUUID() });
@@ -433,7 +429,7 @@ describe('an answer uses only what the task\'s people can all see (TA-4, #841, #
       assert.equal(await scene.processor!.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
       assert.equal(pi.gateway.requests.length, 5, 'the four reads and the answer');
       const sent = JSON.stringify(pi.gateway.requests);
-      for (const canary of [DM, PRIVATE_MAP, ELSEWHERE]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
+      for (const canary of [DM, ELSEWHERE]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
       assert.ok(JSON.stringify(pi.gateway.requests.at(-1)!.results).includes(SHARED), 'control: what every person of the task can see is read');
       const tools = pi.gateway.requests[0]!.tools.filter((name) => name.startsWith('mcp__flux__')).map((name) => name.slice('mcp__flux__'.length));
       assert.ok(tools.length > 0 && tools.every((name) => !/create|update|delete|apply|undo/.test(name)), `an answer reads only: ${tools.join(', ')}`);

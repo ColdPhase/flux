@@ -29,6 +29,18 @@ const CONTENT_TABLES = [
   'project_messages', 'project_work_items', 'project_decisions', 'agents', 'auth_users', 'project_files',
 ];
 /**
+ * The tables 0129 (C-75, #1841) drops with the maps: what a release's dump holds in them is deleted for good, so the row-count check below names them
+ * and counts none of them as lost. Every other table of the content keeps every row.
+ */
+const DROPPED_TABLES = [
+  'sketches', 'sketch_thoughts', 'sketch_links', 'message_references',
+  'map_live_heads', 'map_live_journal', 'map_live_object_versions', 'map_live_undone', 'map_live_gestures', 'map_live_presence',
+];
+/** The columns 0129 drops with them, as `table.column`. */
+const DROPPED_COLUMNS = [
+  'project_files.thought_id', 'live_sessions.sketch_id', 'live_presentations.selected_thought_ids', 'personal_runs.target_sketch_id', 'personal_runs.target_thought_id',
+];
+/**
  * #1552 (C-68): data moves, not only shape. These rows of a release keep their values across the upgrade: messages, tasks, decisions, files,
  * people and agents, by id. A migration that changes what one of these columns means converts the rows and changes this list in the same PR.
  */
@@ -104,13 +116,28 @@ async function keptValues(pool: Pool): Promise<Record<string, Map<string, string
   return out;
 }
 
-async function rowCounts(pool: Pool): Promise<Record<string, number>> {
+async function rowCounts(pool: Pool, tables: readonly string[] = CONTENT_TABLES): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
-  for (const table of CONTENT_TABLES) {
+  for (const table of tables) {
     const exists = await pool.query('SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = $1', [table]);
     if (exists.rowCount) counts[table] = (await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;
   }
   return counts;
+}
+
+/** The migrations of this tree up to `last`, applied to a dump as the migrator applies them (one transaction each), so a test can seed what that state holds. */
+async function applyMigrationsUpTo(pool: Pool, last: number) {
+  const applied = await readAppliedMigrationVersions(pool);
+  const client = await pool.connect();
+  try {
+    for (const file of await readMigrationManifest(migrationsDir, FLUX_SCHEMA_VERSION)) {
+      if (file.version > last || applied.includes(file.version)) continue;
+      await client.query('BEGIN');
+      await client.query(await readFile(join(migrationsDir, file.name), 'utf8'));
+      await client.query('INSERT INTO flux_schema_version(version) VALUES ($1)', [file.version]);
+      await client.query('COMMIT');
+    }
+  } finally { client.release(); }
 }
 
 /** OCR's pending files as v0.2.2's index (0104) and as 0119's index count them. */
@@ -247,6 +274,94 @@ describe('a released database\'s videos are converted once (C-96, #1761, migrati
   });
 });
 
+describe('a database that holds maps loses them for good, and nothing else (C-75, #1841, migration 0129)', () => {
+  for (const release of releases) {
+    const tag = release.replace(/\.sql\.gz$/, '');
+
+    test(`${tag}: every map, thought and row that pointed at one is deleted, a file only a thought held goes to the garbage, the rest is kept as it was, and the schema is a fresh install's`, async () => {
+      await withReleasedDatabase(release, async (url) => {
+        const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
+        try {
+          const THOUGHT = '10000000-0000-4000-8000-000000000002'; const FILE = '10000000-0000-4000-8000-000000000004';
+          // The dump's own maps (v0.2.0 and v0.2.1 hold some) and, on top of them, what a v0.2.4 install holds beyond them: calls, runs, changes, events.
+          await applyMigrationsUpTo(pool, 128);
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query(await readFile(join(fixtures, 'maps-before-0129.sql'), 'utf8'));
+            await client.query('COMMIT');
+          } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+          const count = async (text: string, values: unknown[] = []) => (await pool.query(text, values)).rows[0].n as number;
+          const names = (mapTable: string) => count(`SELECT count(*)::int AS n FROM ${mapTable}`);
+          assert.ok(await names('sketches') >= 3 && await names('sketch_thoughts') >= 5 && await names('message_references') === 1, `${tag} holds maps now`);
+          assert.equal(await count(`SELECT count(*)::int AS n FROM project_object_links WHERE to_type IN ('thought', 'sketch')`), 2);
+          assert.ok(await count(`SELECT count(*)::int AS n FROM events WHERE kind LIKE 'sketch.%'`) >= 1, `${tag} holds the events of its maps`);
+          const content = await keptValues(pool);
+          content.project_files!.delete(FILE);
+          const counts = await rowCounts(pool);
+          const links = await count(`SELECT count(*)::int AS n FROM project_object_links WHERE to_type NOT IN ('thought', 'sketch')`);
+          const events = await count(`SELECT count(*)::int AS n FROM events WHERE kind NOT LIKE 'sketch.%'`);
+          const runs = await count(`SELECT count(*)::int AS n FROM personal_runs WHERE kind <> 'map_thought'`);
+          const search = await count(`SELECT count(*)::int AS n FROM search_documents WHERE kind NOT IN ('sketch', 'thought') AND object_id <> $1`, [FILE]);
+          const garbage = await count('SELECT count(*)::int AS n FROM file_garbage');
+
+          const result = await migrator(url);
+          assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
+          assert.match(result.stdout, /Applied migration 0129_remove_maps\.sql/);
+
+          // The tables and columns are gone, with the functions that indexed them.
+          for (const table of DROPPED_TABLES) assert.equal((await pool.query('SELECT to_regclass($1) AS found', [table])).rows[0].found, null, `${table} is dropped`);
+          for (const column of DROPPED_COLUMNS) {
+            const [table, name] = column.split('.');
+            assert.equal(await count('SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = $1 AND column_name = $2', [table, name]), 0, `${column} is dropped`);
+          }
+          assert.equal(await count(`SELECT count(*)::int AS n FROM pg_proc WHERE proname IN ('search_index_sketch', 'search_index_thought', 'guard_map_live_identity')`), 0, 'the map\'s functions are dropped');
+          // Every row that pointed at a map is gone, and the others stay.
+          assert.equal(await count(`SELECT count(*)::int AS n FROM project_object_links WHERE to_type IN ('thought', 'sketch') OR from_type IN ('thought', 'sketch')`), 0);
+          assert.equal(await count(`SELECT count(*)::int AS n FROM project_object_links`), links, 'a link to anything else stays');
+          assert.equal(await count(`SELECT count(*)::int AS n FROM search_documents WHERE kind IN ('sketch', 'thought')`), 0);
+          assert.equal(await count('SELECT count(*)::int AS n FROM search_documents WHERE object_id <> $1', [FILE]), search, 'no other search row went');
+          assert.equal(await count(`SELECT count(*)::int AS n FROM events WHERE kind LIKE 'sketch.%'`), 0);
+          assert.equal(await count('SELECT count(*)::int AS n FROM events'), events, 'no other event went');
+          assert.equal(await count('SELECT count(*)::int AS n FROM outbox o WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.id = o.event_id)'), 0, 'no outbox row waits for an event that is gone');
+          assert.equal(await count(`SELECT count(*)::int AS n FROM live_sessions WHERE id = '10000000-0000-4000-8000-000000000005'`), 0, 'the call about the map and its presentation are gone');
+          assert.equal(await count(`SELECT count(*)::int AS n FROM live_presentations WHERE ref_type NOT IN ('message', 'material', 'work')`), 0);
+          assert.equal(await count('SELECT count(*)::int AS n FROM personal_runs'), runs, 'the run about the thought is gone, and no other');
+          assert.equal(await count(`SELECT count(*)::int AS n FROM assistant_changes WHERE object_type NOT IN ('work', 'doc', 'message', 'decision', 'picture', 'file')`), 0);
+          assert.equal(await count(`SELECT count(*)::int AS n FROM live_editing_intents WHERE kind <> 'wiki'`), 0);
+          // A file only the thought held goes to the garbage the way a removed file does; the bytes follow with the next sweep.
+          assert.equal(await count('SELECT count(*)::int AS n FROM project_files WHERE id = $1', [FILE]), 0);
+          assert.equal(await count('SELECT count(*)::int AS n FROM file_garbage WHERE id = $1', [FILE]), 1);
+          assert.equal(await count('SELECT count(*)::int AS n FROM file_garbage'), garbage + 1, 'one file only: no other file went to the garbage');
+          // A cowork unit that ended in the thought keeps its row and loses the pointer; one that ended in a message keeps both.
+          assert.deepEqual((await pool.query(`SELECT outcome_ref IS NULL AS emptied FROM cowork_units WHERE unit_key LIKE 'unit-of-0129-%' ORDER BY unit_key`)).rows, [{ emptied: true }, { emptied: false }]);
+          // An answer that cited the thought keeps its marks: the source stands where it stood, as one that was removed; a task's notice drops what it named.
+          const answers = (await pool.query(`SELECT answer_sources AS sources FROM personal_runs WHERE answer_sources::text LIKE '%${THOUGHT}%'`)).rows as { sources: { type: string; id: string }[] }[];
+          assert.deepEqual(answers.map((row) => row.sources.map((source) => source.type)), [['work', 'removed', 'message']]);
+          assert.equal(answers[0]!.sources[1]!.id, THOUGHT);
+          assert.equal(await count(`SELECT count(*)::int AS n FROM project_task_notices WHERE sources::text ~ '"(thought|sketch)"'`), 0);
+          assert.ok(await count(`SELECT count(*)::int AS n FROM project_task_notices WHERE sources::text LIKE '%"message"%'`) >= 1, 'the notice keeps the message it named');
+          // What encrypted spaces' events may carry: the map's keys and tokens are gone, a GitHub link's stay.
+          assert.equal(await count(`SELECT count(*)::int AS n FROM event_data_keys WHERE key IN ('sketch', 'sketchId', 'thought', 'thoughtId', 'thoughtIds', 'thoughts', 'linkIds')`), 0);
+          assert.equal(await count(`SELECT count(*)::int AS n FROM event_data_keys WHERE key IN ('link', 'linkId')`), 2, 'link and linkId stay');
+          assert.equal(await count(`SELECT count(*)::int AS n FROM event_data_tokens WHERE token IN ('map', 'sketch', 'thought', 'thought_added', 'link_added')`), 0);
+
+          // No other content row is lost, and every message, task, decision, file, person and agent keeps its values.
+          assert.deepEqual(await rowCounts(pool), { ...counts, project_files: counts.project_files! - 1 }, 'no row of the content went but the file only the thought held');
+          const now = await keptValues(pool);
+          for (const [table, rows] of Object.entries(content)) for (const [key, value] of rows) assert.equal(now[table]!.get(key), value, `${table} ${key} of ${tag} kept its values`);
+
+          const difference = schemaDifference(await fresh(), await schemaOf(url));
+          assert.deepEqual(difference, [], `${tag} upgraded differs from a fresh install of this tree:\n${difference.join('\n')}`);
+          const again = await migrator(url);
+          assert.equal(again.code, 0, `${again.stdout}${again.stderr}`);
+          assert.doesNotMatch(again.stdout, /Applied migration/, 'the second run applies nothing');
+        } finally { await pool.end(); }
+      });
+    });
+  }
+});
+
 describe('the migrator on a database dumped from each release (#1241)', () => {
   test('there is a dump of every release that is upgraded from', () => {
     assert.ok(releases.includes('v0.2.0.sql.gz'), `v0.2.0 is the oldest release that is upgraded; found ${releases.join(', ')}`);
@@ -260,8 +375,10 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
         const { pool } = createDatabase(url, undefined, { queryTimeoutMs: 120_000, max: 1 });
         try {
           const before = await rowCounts(pool);
+          const mapRows = await rowCounts(pool, DROPPED_TABLES);
           const appliedBefore = await readAppliedMigrationVersions(pool);
           assert.ok(Object.keys(before).length >= 8, `the dump of ${tag} holds the content tables: ${JSON.stringify(before)}`);
+          assert.ok(mapRows.sketches! >= 1 && mapRows.sketch_thoughts! >= 1, `the dump of ${tag} holds maps (the rows 0129 deletes): ${JSON.stringify(mapRows)}`);
           assert.ok(before.project_messages! >= 5 && before.workspace_members! >= 3, `the dump of ${tag} is a used instance: ${JSON.stringify(before)}`);
           assert.ok(appliedBefore.includes(3), `${tag} is a v0.2 database (0003 is applied)`);
 
@@ -273,6 +390,8 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
           for (const version of appliedBefore) assert.ok(applied.includes(version), `ledger row ${version} of ${tag} is still there`);
           const after = await rowCounts(pool);
           for (const [table, count] of Object.entries(before)) assert.ok(after[table]! >= count, `${table}: ${count} rows of ${tag} became ${after[table]}`);
+          // The maps' own rows are the one thing an upgrade deletes (C-75, #1841): their tables are gone, named here, and no other table lost a row.
+          assert.deepEqual(await rowCounts(pool, DROPPED_TABLES), {}, `${DROPPED_TABLES.join(', ')} are dropped by 0129; ${JSON.stringify(mapRows)} rows of ${tag} went with them`);
 
           const again = await migrator(url);
           assert.equal(again.code, 0, `${again.stdout}${again.stderr}`);

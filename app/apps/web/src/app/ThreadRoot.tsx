@@ -37,7 +37,7 @@ export function ThreadRoot({ message, projectId, body, author, agentOwner = null
           </div>
         ) : mine && message?.via ? <div className="thread__root-meta"><ViaTag via={message.via} /></div> : null}
         {message ? <PinnedLine messageId={message.id} /> : null}
-        <MessageContent body={message?.body || !message ? <WhenNoQuestion projectId={projectId} messageId={message?.id ?? null}><div className={`message-body${message?.removedAt ? ' message-body--removed' : ''}`}><MessageText body={body} people={people} /></div></WhenNoQuestion> : null} files={message?.files} references={message?.references} context={message ? { author: author ?? undefined, at: message.createdAt, caption: message.body, ...photo } : undefined}>
+        <MessageContent body={message?.body || !message ? <WhenNoQuestion projectId={projectId} messageId={message?.id ?? null}><div className={`message-body${message?.removedAt ? ' message-body--removed' : ''}`}><MessageText body={body} people={people} /></div></WhenNoQuestion> : null} files={message?.files} context={message ? { author: author ?? undefined, at: message.createdAt, caption: message.body, ...photo } : undefined}>
           <LinkPreviews body={body} projectId={projectId} messageId={message?.id ?? null} />
           {message ? <MessageObjects message={message} projectId={projectId} preview={preview} /> : null}
           {message?.source ? <SourceCitation materialId={message.source.materialId} version={message.source.version} onDenied={onDenied} /> : message?.sourceDeleted ? <DeletedSourceCitation /> : null}

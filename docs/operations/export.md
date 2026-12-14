@@ -72,7 +72,6 @@ names.
 | `conversations` | Each conversation with all messages in sequence: author, text, cited version of a Wiki page, time. A message made by a saved blocker, the "what came of it" line or a public handoff also has `contribution` (`{ "kind": "blocker" \| "handoff" \| "came_of_it" }`); ordinary messages omit it. A message its author posted through a local client or with Show everyone also has `via`, the client's or assistant's name ("Claude Code"); the author stays the person. |
 | `files` (optional) | Published attachments: id, display name, size, SHA-256, message and conversation ids, order, and bundle path. Absent for projects without published files. Message `files` lists id, name and size in attachment order. |
 | `docs` | Wiki pages with every version: title, Markdown text, `url` (the link of a page that was a saved source before v0.2.2, else null), reason, author, time, and `file` (the Markdown file of the current text, which ends with that link). |
-| `sketches` | The space's Maps (called sketches here) with their thoughts (text, position, size, shape, author, version) and links between thoughts (label). |
 | `work`, `decisions` | All fields: status, blocker, whether it was dropped and what came of it, owner, who proposed and who accepted, supersession. |
 | `githubSources` (optional) | Only for projects with GitHub task rules: `dormant: true`, the project's default rule mode and `rules` (task id, mode, the state it had, `enabled: false`). Repository bindings are never exported here: a repository's name, URL and id are private GitHub facts that need the exporter's own current GitHub proof, which this export does not check. No installation or App ids, tokens, connecting person, deliveries or pull request data either. Nothing imports it yet (`reimportSupported: false`); a future import must create rules disabled and require a person to connect and authorize repositories on the destination. |
 | `links` | Typed links (`source`, `affects`, `related`, `mentions`, `part_of`) whose two ends are both in the export. |
@@ -81,9 +80,6 @@ names.
 
 - other spaces;
 - direct messages;
-- private maps (a person's My map);
-- images placed on map thoughts: the thought and its caption are exported, the image
-  is not in the export; a full backup keeps it;
 - accounts, e-mail addresses, sessions, push subscriptions and notifications;
 - agent connections, OAuth clients, access and refresh tokens and signing keys (secrets of this
   instance), and pending agent proposals, which are not part of the export;
@@ -91,8 +87,9 @@ names.
 
 Links whose target the export leaves out are dropped, so an export never names an object it does not
 contain. (Private drafts and the placement of a note on a map are not in the list above because
-they no longer exist: they went with "Your notes", #947, #999.) `app/tests/app/export.test.ts`
-checks this with distinctive text in another space, a DM, a private map, and another member's
+they no longer exist: they went with "Your notes", #947, #999. Maps went with C-75, #1688, and v0.2.5's upgrade deleted what they held, #1841:
+an export made before it, or its backup, keeps them.) `app/tests/app/export.test.ts`
+checks this with distinctive text in another space, a DM, and another member's
 extra notification address, quiet hours and mute, and also checks that
 no e-mail address, client mutation id, agent connection id or other project
 id appears.

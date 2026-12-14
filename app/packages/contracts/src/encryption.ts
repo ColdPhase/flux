@@ -249,10 +249,10 @@ export interface LockedWorkspaceRef { id: string; name: string }
 export const EVENT_DATA_TOKENS = [
   'accepted', 'admin', 'affects', 'agent', 'assigned', 'blocked', 'contributor', 'conversation',
   'creation_reverted', 'decision', 'denied', 'dm', 'doc', 'done', 'group', 'guest', 'human', 'in_progress',
-  'invitation', 'left', 'link_added', 'link_removed', 'link_updated', 'manager', 'map', 'material', 'member', 'mention', 'mentions', 'message',
+  'invitation', 'left', 'manager', 'material', 'member', 'mention', 'mentions', 'message',
   'open', 'owner', 'pair', 'password', 'person', 'private', 'project', 'proposed', 'question', 'recovery', 'rejoined',
-  'related', 'renamed', 'reply', 'restart', 'restricted', 'review', 'self', 'sketch', 'source',
-  'superseded', 'thought', 'thought_added', 'thought_removed', 'thought_updated', 'thoughts_moved', 'wiki', 'work',
+  'related', 'renamed', 'reply', 'restart', 'restricted', 'review', 'self', 'source',
+  'superseded', 'wiki', 'work',
   'workspace',
 ] as const;
 
@@ -269,16 +269,16 @@ export const EVENT_DATA_KEYS = [
   'email', 'end', 'error', 'eventId', 'events', 'evidenceRef', 'expected', 'expiresAt', 'fence', 'file', 'fileId',
   'fingerprint', 'firstMessageBody', 'from', 'fromTitle', 'goal', 'goalId', 'grantId', 'hasMoreBefore', 'height', 'holders',
   'id', 'ids', 'inbox', 'index', 'input', 'intent', 'intents', 'interpretation', 'invitationId', 'inviteId', 'items', 'keys',
-  'kind', 'labelId', 'level', 'lifecycle', 'limit', 'link', 'linkId', 'linkIds', 'lock', 'materialId', 'maxLength', 'message',
+  'kind', 'labelId', 'level', 'lifecycle', 'limit', 'link', 'linkId', 'lock', 'materialId', 'maxLength', 'message',
   'messageId', 'messageIds', 'messagePage', 'messages', 'myName', 'name', 'nextBeforeSequence', 'noticeId',
   'objectId', 'observed', 'ok', 'op', 'operation', 'outcome', 'owner', 'ownerUserId', 'pairKey', 'participantIds',
   'password', 'postconditions', 'principal', 'project', 'projectId', 'prompt', 'provider', 'query',
   'questionId', 'queue', 'reason', 'recipientId', 'recipients', 'record', 'recoveryCode', 'replayed', 'requestId',
   'requestedQuestion', 'required', 'results', 'resume', 'resumedFor', 'retained', 'retryDelay', 'retryLimit',
   'retryable', 'reviewerConnectionId', 'reviewerOwnerId', 'revision', 'role', 'rootId', 'rootMessageId', 'row',
-  'runId', 'runToken', 'runtime', 'sampleId', 'scope', 'session', 'sessionId', 'sketch', 'sketchId', 'source',
+  'runId', 'runToken', 'runtime', 'sampleId', 'scope', 'session', 'sessionId', 'source',
   'sources', 'stage', 'state', 'status', 'step', 'stop', 'stopId', 'stopped', 'sweep', 'task', 'taskId', 'taskIds',
-  'taskNoticeId', 'tell', 'text', 'thought', 'thoughtId', 'thoughtIds', 'thoughts', 'title', 'to', 'toTitle', 'tool',
+  'taskNoticeId', 'tell', 'text', 'title', 'to', 'toTitle', 'tool',
   'tools', 'total', 'type', 'userId', 'value', 'verdict', 'version', 'view', 'visibility', 'waitingFor', 'width',
   'window', 'work', 'workId', 'workerId', 'workspace', 'workspaceId',
 ] as const;

@@ -10,7 +10,6 @@ import { personalRunPorts, personalRunUseCases } from '../../apps/server/src/per
 import { workUseCases } from '../../apps/server/src/work/adapters.js';
 import { personalRunWorkerUnitOfWork } from '../../apps/worker/src/personal-runs/adapters.js';
 import { db, pool } from './support/db.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeFromSpace, removeMember, workspace as createWorkspace, type Person } from './support/people.js';
 import { chooseModel, FAKE_PRICE, FakeConnections, FakeQueue } from './support/personal-runs.js';
 import { startPiRuntime, type PiRuntime } from './support/pi-runtime.js';
@@ -32,8 +31,6 @@ const runs = personalRunUseCases(db, { queue: queue.factory, connections, provid
 
 const TOKENS = {
   dm: `DM-SECRET-${randomUUID()}`,
-  sketch: `PRIVATE-SKETCH-${randomUUID()}`,
-  spaceMap: `SPACE-MAP-${randomUUID()}`,
   otherProject: `OTHER-PROJECT-${randomUUID()}`,
 };
 
@@ -105,12 +102,6 @@ describe('personal assistant runs (#68, pi in the runtime on a scripted model: n
     assert.ok(payroll.id);
     const dm = await post<{ id: string }>(hubert, `/api/v1/workspaces/${ws.id}/dms`, { participantIds: [kai.id] });
     await post(hubert, `/api/v1/dms/${dm.id}/messages`, { body: `Between us: ${TOKENS.dm}`, clientMessageId: randomUUID() });
-    // Hubert's own map and a map of the space, kept from before C-75 (#1688) removed the map: no run reads either.
-    const mine = await oldMap({ workspaceId: ws.id, userId: hubert.id, title: 'My private map' });
-    await oldThought({ workspaceId: ws.id, sketchId: mine.id, userId: hubert.id, text: TOKENS.sketch });
-    const shared = await oldMap({ workspaceId: ws.id, userId: kai.id, title: 'Sensor options', projectId: lamp.id });
-    await oldThought({ workspaceId: ws.id, sketchId: shared.id, userId: kai.id, text: TOKENS.spaceMap });
-
     await enable(hubert, 'hubert', hubertConnection);
   });
   after(async () => { await pi.close(); });
@@ -236,13 +227,8 @@ describe('personal assistant runs (#68, pi in the runtime on a scripted model: n
       if (source.type === 'work') expectStatus(await viewer.browser.request('GET', `/api/v1/work/${source.id}`), 200, 'viewer opens the cited work');
     }
 
-    // C-75 (#1688) removed the map: a question about a map thought is no longer asked, and one asked before is not tried again.
+    // C-75 (#1688, #1841) removed the map: a question about a map thought is no longer asked.
     await assert.rejects(runs.invoke(human(hubert), thread.id, { clientRunId: randomUUID(), kind: 'map_thought', prompt: 'Expand this' } as never), { code: 'INVALID_INPUT' });
-    const earlier = await ask(hubert, 'What did the low-light test show?');
-    pi.gateway.script([{ text: 'The camera failed below 5 lux.' }]);
-    assert.equal(await processor.process(earlier.run.id), 'completed', JSON.stringify(pi.lastPi()));
-    await pool.query(`UPDATE personal_runs SET kind = 'map_thought' WHERE id = $1`, [earlier.run.id]);
-    await assert.rejects(runs.retry(human(hubert), earlier.run.id, { clientRunId: randomUUID() }), { code: 'ASSISTANT_RUN_NOT_RETRYABLE' });
   });
 
   test('AC-2: denied, stopped-before-read, refused-by-the-gateway and revoked runs cost zero; a retry key never charges twice; the key\'s daily budget pauses a request', async () => {

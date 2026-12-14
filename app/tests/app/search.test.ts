@@ -5,14 +5,13 @@ import type { SearchWork } from '@flux/core';
 import type { Conversation, Decision, Dm, Project, SearchResponse, SearchResult, WorkItem, Workspace } from '@flux/contracts';
 import { searchTargetPath } from '@flux/contracts';
 import { pool } from './support/db.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import { type ClientResponse } from './support/http.js';
 import { addMember, expectStatus, grant, removeFromSpace, person, project as createProject, workspace, type Person } from './support/people.js';
 import { inBatches } from './support/batches.js';
 import { savePage, editPage, type SavedPage } from './support/pages.js';
 
 // Search across Flux (issue #114): one query over project and direct messages, Wiki pages and
-// their versions, work, decisions, results, sketches and thoughts and people. The access
+// their versions, work, decisions, results and people. The access
 // policy is applied in SQL before ranking, limits and snippets, so nothing hidden ever
 // shows or changes the work the database does.
 
@@ -36,13 +35,6 @@ async function conversation(someone: Person, projectId: string, body: string) {
 async function say(someone: Person, conversationId: string, body: string) {
   return json<{ id: string }>(await post(someone, `/api/v1/conversations/${conversationId}/messages`, { body, clientMessageId: randomUUID() }), 201, 'message');
 }
-/** A map kept from before C-75 (#1688), written as an upgraded install keeps it: search never reaches it now. */
-async function sketch(someone: Person, workspaceId: string, title: string, projectId?: string) {
-  return { ...await oldMap({ workspaceId, userId: someone.id, title, ...(projectId ? { projectId } : {}) }), workspaceId };
-}
-async function thought(someone: Person, sketch: { id: string; workspaceId: string }, textValue: string, x = 0) {
-  return oldThought({ workspaceId: sketch.workspaceId, sketchId: sketch.id, userId: someone.id, text: textValue, x });
-}
 async function dm(someone: Person, workspaceId: string, others: Person[]) {
   const response = await post(someone, `/api/v1/workspaces/${workspaceId}/dms`, { participantIds: others.map((other) => other.id) });
   assert.ok(response.status === 201 || response.status === 200, response.text);
@@ -63,7 +55,6 @@ describe('search: one query across Flux, only what you may read', () => {
   let lampThread: Conversation;
   let material: SavedPage;
   let work: WorkItem;
-  let privateSketch: { id: string; workspaceId: string };
   let direct: Dm;
 
   before(async () => {
@@ -83,12 +74,8 @@ describe('search: one query across Flux, only what you may read', () => {
     await editPage(ari.browser, material.materialId, { expectedVersion: 1, body: 'The infrared option wins on battery life.' });
     work = json<WorkItem>(await post(nia, `/api/v1/projects/${lamp.id}/work`, { title: 'Test the infrared sensor at night', outcome: 'Numbers for the low-light case' }), 201, 'work');
     json<Decision>(await post(ari, `/api/v1/projects/${lamp.id}/decisions`, { title: 'Use the infrared sensor', rationale: 'It passed the hallway test.' }), 201, 'decision');
-    const lampSketch = await sketch(nia, ws.id, 'Lamp shapes', lamp.id);
-    await thought(nia, lampSketch, 'Sensor hidden in the base');
     const openThread = await conversation(olek, open.id, 'The workshop is on Thursday, bring the sensor kit.');
     void openThread;
-    privateSketch = await sketch(ari, ws.id, 'Ari private ideas');
-    await thought(ari, privateSketch, 'Secret sensor pricing');
     direct = await dm(ari, ws.id, [nia]);
     await dmSay(ari, direct.id, 'Did the sensor arrive at your place?');
   });
@@ -121,8 +108,6 @@ describe('search: one query across Flux, only what you may read', () => {
     assert.ok(message.title.some((part) => part.match && /sensor/i.test(part.text)), 'the match is highlighted');
     assert.deepEqual(message.target, { type: 'message', projectId: lamp.id, conversationId: lampThread.id, messageId: (message.target as { messageId: string }).messageId });
     assert.equal(answer.next, null);
-    // C-75 (#1688): a space's map and its thoughts are kept, but search finds neither.
-    for (const hidden of ['Lamp shapes', 'Sensor hidden in the base', 'Ari private ideas', 'Secret sensor pricing', privateSketch.id]) assert.equal(JSON.stringify(answer).includes(hidden), false, hidden);
   });
 
   test('a member outside the restricted project and the DM finds only the open project, and nothing hints at the rest', async () => {
@@ -136,9 +121,7 @@ describe('search: one query across Flux, only what you may read', () => {
     assert.deepEqual(await search(olek, { q: 'sensor', place: `dm:${direct.id}` }), { items: [], next: null });
   });
 
-  test('a former own map is not found even by its author; owners do not see DMs they are not in', async () => {
-    const answer = await search(ari, 'sensor');
-    assert.equal(titles(answer).includes('Secret sensor pricing'), false, 'C-75: the map was removed, its rows are kept unread');
+  test('there is no private place to search; owners do not see DMs they are not in', async () => {
     assert.equal((await searchRaw(ari, { q: 'sensor', place: 'private' })).status, 400, 'there is no private place to search any more');
     // A group DM without Ari stays invisible to the workspace owner.
     const side = await dm(nia, ws.id, [olek, gus]);
@@ -479,7 +462,6 @@ describe('search: hidden matches never change the answer or the work', () => {
     const secret = await createProject(ari, ws.id, 'Secret launch', 'restricted');
     await grant(ari, secret.id, nia, 'contributor');
     const hiddenThread = await conversation(ari, secret.id, 'Launch plan');
-    const hiddenSketch = await sketch(ari, ws.id, 'Ari private board');
     const privateDm = await dm(ari, ws.id, [nia]);
     const open = await createProject(ari, ws.id, 'Open notes', 'workspace');
     const openThread = await conversation(ari, open.id, 'Welcome to the open notes');
@@ -495,11 +477,11 @@ describe('search: hidden matches never change the answer or the work', () => {
       for (let i = 0; i < 9; i += 1) { const started = performance.now(); await search(olek, query); samples.push(performance.now() - started); }
       return samples.sort((a, b) => a - b)[4]!;
     };
-    // Writes leave dead row versions in the audience tables (a DM's or sketch's activity time
-    // changes with every message or thought) until autovacuum removes them. That is write load,
+    // Writes leave dead row versions in the audience tables (a DM's activity time
+    // changes with every message) until autovacuum removes them. That is write load,
     // not matching, so both measurements start from a vacuumed state.
     // search_documents itself is only analyzed: its GIN indexes have no pending list to flush.
-    const settle = async () => { await pool.query('VACUUM ANALYZE projects, dms, dm_participants, sketches'); await pool.query('ANALYZE search_documents'); };
+    const settle = async () => { await pool.query('VACUUM ANALYZE projects, dms, dm_participants'); await pool.query('ANALYZE search_documents'); };
     await settle();
     const baseline = await search(olek, query);
     const plainBaseline = await search(olek, plain);
@@ -509,8 +491,7 @@ describe('search: hidden matches never change the answer or the work', () => {
     const insiderBefore = await explain(nia, query);
     assert.equal(baseline.items.length, 2);
 
-    await inBatches(300, (index) => say(ari, hiddenThread.id, `Prototype launch step ${index + 1}`));
-    await inBatches(100, (index) => thought(ari, hiddenSketch, `Prototype idea ${index + 1}`, index * 200));
+    await inBatches(400, (index) => say(ari, hiddenThread.id, `Prototype launch step ${index + 1}`));
     await inBatches(60, (index) => dmSay(ari, privateDm.id, `Prototype secret ${index + 1}`));
     const hidden = await pool.query("SELECT count(*)::int AS n FROM search_documents WHERE workspace_id = $1 AND tsv @@ to_tsquery('simple', 'prototype')", [ws.id]);
     assert.ok(hidden.rows[0]!.n > 450, 'hundreds of matches the reader cannot see');

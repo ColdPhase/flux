@@ -9,7 +9,6 @@ import type {
   ProjectExportGithubSources,
   ProjectExportLabel,
   ProjectExportLink,
-  ProjectExportSketch,
   ProjectExportWork,
   ProjectPerson,
   WorkspaceRole,
@@ -33,8 +32,6 @@ export interface ProjectExportRows {
   conversations(projectId: string): Promise<ProjectExportConversation[]>;
   /** Wiki pages with every version (every former saved source among them, #1508). */
   docs(projectId: string): Promise<Omit<ProjectExportDoc, 'file'>[]>;
-  /** Sketches shared with the project (scope `project`) only. */
-  sketches(projectId: string): Promise<ProjectExportSketch[]>;
   work(projectId: string): Promise<ProjectExportWork[]>;
   /** The space's labels (#1694), in the order they were made. */
   labels(projectId: string): Promise<ProjectExportLabel[]>;

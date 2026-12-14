@@ -318,7 +318,7 @@ Optional contact sent to the push services. Empty, it is `FLUX_PUBLIC_ORIGIN` wh
 
 **Type** `on`, `off` · **Default** `on` · **Used by** api (release, source)
 
-Shared live editing of maps and Wiki pages. `off` keeps the ordinary saved views and editors; save shared working copies before turning it off. Other values stop the API. Example: `off`.
+Shared live editing of Wiki pages. `off` keeps the ordinary saved views and editors; save shared working copies before turning it off. Other values stop the API. Example: `off`.
 
 ### `FLUX_LINK_PREVIEWS`
 

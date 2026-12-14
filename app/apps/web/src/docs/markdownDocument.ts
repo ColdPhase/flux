@@ -57,7 +57,7 @@ const SAFE = /^(https?:\/\/|mailto:)/i;
 const OWN_PATH = /^(\/(?![/\\])|#)/;
 /** A page's picture or file (C-85, #1711): `flux:file/<id>`, read only in a Wiki page's text. */
 const FILE = /^flux:file\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-const REF = /^flux:(doc|work|decision|message|thought|sketch)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const REF = /^flux:(doc|work|decision|message)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 /** A callout's first line: GitHub's alert marker alone on it. */
 const CALLOUT = /^\[!(NOTE|WARNING)\][ \t]*$/i;
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©', reg: '®', hellip: '…', mdash: '—', ndash: '–' };

@@ -204,10 +204,9 @@ export function createTaskDiscussionUseCases(unit: TaskDiscussionUnitOfWork) {
         const { message, replayed } = await appendToTask(ports, project, author, workId,
           { ...input, kind, files, byFlux: author.kind === 'agent' && options.byFlux === true }, fence);
         if (!replayed) await fence.mark();
-        const cited = (await ports.references?.cards(principal, project.workspaceId, [message.id]))?.get(message.id);
         // A person's words here answer what they were asked or mentioned in this discussion (#1170).
         const answered = !replayed && author.kind === 'human' && ports.inbox ? await ports.inbox.answerIn(author.id, project.projectId, message.conversationId) : [];
-        return { ...wire(message, await ports.work.names([message.author])), ...(cited?.length ? { references: cited } : {}), ...(answered.length ? { answered } : {}) };
+        return { ...wire(message, await ports.work.names([message.author])), ...(answered.length ? { answered } : {}) };
       });
     },
   };
