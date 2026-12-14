@@ -32,7 +32,7 @@ ADD --checksum=sha256:af76ca5a1ebff0c2a9ec9c5b5b383ffc8557965f72829a4f35c72846a4
 FROM pg-search-${TARGETARCH} AS pg-search
 
 # postgres:18.7-trixie (Debian 13), the index read 2026-12-08; pgvector's build re-read 2026-12-10 (0.8.7-1.pgdg13+1 left the repository)
-FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+FROM postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
 ARG PG_SEARCH_VERSION
 ARG TZDATA_VERSION
 # The pgvector build for this PostgreSQL minor (a later build may require a newer server, which the check below refuses).
