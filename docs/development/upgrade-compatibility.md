@@ -26,7 +26,10 @@ list of versions that upgrade to which, is [Upgrade](../operations/upgrade.md); 
    on purpose.
 5. **Skipping and downgrading.** Migrations are applied in numeric order, each in its own transaction, from whatever the instance's
    ledger says, so a release that is two versions later gets the same history as one that took the steps. A downgrade is not
-   supported and has no tests; the way back is the backup the upgrade took.
+   supported and has no tests; the way back is the backup the upgrade took. The migrator checks deferred keys at the end of each
+   statement of a migration, not at its commit (`SET CONSTRAINTS ALL IMMEDIATE`, [#1839](https://github.com/ColdPhase/flux/issues/1839)):
+   a file may write a row twice and then alter its table. Under deferred checks PostgreSQL refuses that ALTER TABLE ("pending trigger
+   events"), which stopped v0.2.3's 0122 on an installation holding a task whose creation was undone.
 6. **A release adds its fixtures.** After a release is published, add the database it was dumped from (below) and the row of
    [Upgrade](../operations/upgrade.md#which-versions-upgrade-to-which).
 7. **An upgraded database equals a fresh one** (C-68, [#1552](https://github.com/ColdPhase/flux/issues/1552)). After every migration of

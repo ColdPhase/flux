@@ -395,6 +395,7 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
           // The shapes a v0.2.2 instance holds: a short list, a full one of the longest words, none, and one statement of the longest length.
           const lists: string[][] = [['Measure at 5 lux', 'Photograph the setup'], Array.from({ length: 20 }, (_, i) => `Step ${i + 1}: ${'x'.repeat(980)}`), [], ['y'.repeat(1000)]];
           const given = tasks.map((task, index) => ({ ...task, statements: lists[index % lists.length]! }));
+          const undone = given.find((task) => task.statements.length)!;
           const client = await pool.connect();
           try {
             // The creation baseline is immutable for the application; it is written here as an old instance wrote it (triggers off for these statements).
@@ -403,6 +404,14 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
               await client.query('UPDATE project_work_items SET criteria = $2::jsonb WHERE id = $1', [task.id, JSON.stringify(task.statements)]);
               if (task.statements.length) await client.query(`UPDATE project_work_items SET creation_baseline = jsonb_build_object('criteria', $2::jsonb, 'title', title) WHERE id = $1`, [task.id, JSON.stringify(task.statements)]);
             }
+            // The first task with a list is one whose creation was undone (#1839): its reversion key is deferred, and 0122 writes the task twice, so the
+            // key's check must not wait for the commit while the migration alters the table.
+            await client.query(`WITH notice AS (INSERT INTO project_task_notices (id, workspace_id, project_id, work_id, kind, created_by_kind, created_by_id, sources, created_at)
+                VALUES (gen_random_uuid(), $2, $3, $1, 'task.creation_reverted', 'human', 'release-test', '[]'::jsonb, now()) RETURNING id)
+              UPDATE project_work_items AS w SET creation_reversion_notice_id = notice.id, creation_reverted_at = now(), creation_reverted_by_kind = 'human',
+                creation_reverted_by_id = w.created_by_id, creation_baseline_version = coalesce(w.creation_baseline_version, w.version), first_persisted_use_at = NULL,
+                creation_origin = CASE WHEN w.creation_origin IN ('native_agent', 'ai_proposal', 'human') THEN w.creation_origin ELSE 'human' END
+              FROM notice WHERE w.id = $1`, [undone.id, undone.workspace_id, undone.project_id]);
             await client.query('COMMIT');
           } finally { client.release(); }
           // Three proposals waiting for their owner's OK: a task made with "Done when" words, a change of them with a title, a change of nothing else.
@@ -441,6 +450,8 @@ describe('the migrator on a database dumped from each release (#1241)', () => {
             assert.ok(items.every((item) => item.done === false && item.doneBy === null && item.doneAt === null), 'every item is unticked');
           }
           assert.equal((await pool.query(`SELECT count(*)::int AS n FROM project_work_items WHERE priority <> 'normal'`)).rows[0].n, 0, 'every task is Normal');
+          assert.equal((await pool.query('SELECT count(*)::int AS n FROM project_work_items WHERE id = $1 AND creation_reversion_notice_id IS NOT NULL', [undone.id])).rows[0].n, 1,
+            'the task whose creation was undone stays undone');
           assert.equal((await pool.query('SELECT (SELECT count(*) FROM project_labels)::int + (SELECT count(*) FROM project_work_labels)::int AS n')).rows[0].n, 0, 'no label exists yet');
           const baselines = (await pool.query(`SELECT id, creation_baseline -> 'criteria' AS criteria FROM project_work_items WHERE creation_baseline ? 'criteria'`)).rows as { id: string; criteria: Stored[] }[];
           // The ones written above keep their words as items; a baseline the dump already held (a task an agent made) is a list of items too.
