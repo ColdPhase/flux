@@ -14,6 +14,12 @@ that version; the older entries under 0.1.0 were written before that rule.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-14
+
+### Fixed
+
+- An installation upgraded from v0.2.1 or v0.2.2 that holds a task whose creation was undone finishes the upgrade: v0.2.3 stopped at migration 0122 with "cannot ALTER TABLE "project_work_items" because it has pending trigger events" and left API and worker stopped ([#1839](https://github.com/ColdPhase/flux/issues/1839)).
+
 ## [0.2.3] - 2026-12-11
 
 ### Added

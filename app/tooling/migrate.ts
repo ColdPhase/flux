@@ -28,6 +28,11 @@ try {
       const sql = await readFile(join(migrationsDir, file.name), 'utf8');
       await client.query('BEGIN');
       try {
+        // A deferred key is checked at the end of each statement of a migration, not at its commit (#1839). A file that writes a row twice (0122
+        // rewrites a task's "Done when", then its creation baseline) queues the check of a deferred key such as `task_creation_reversion_notice_scope`
+        // until the commit, and PostgreSQL refuses an ALTER TABLE of that table while a check waits ("pending trigger events"). A released file
+        // never changes (`check_released_migrations.py`), so the migrator does this for every file; it ends with the file's transaction.
+        await client.query('SET CONSTRAINTS ALL IMMEDIATE');
         await client.query(sql);
         assertMigrationSqlLedgerChange(applied, await readAppliedMigrationVersions(client), file);
         await client.query('INSERT INTO flux_schema_version(version) VALUES ($1) ON CONFLICT DO NOTHING', [file.version]);
