@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AgentExecutionCommand, AgentJsonValue, AgentOperation, AgentPostcondition, AuthenticatedAgentRuntime,
-  LinkableRef } from '@flux/contracts';
+  ObjectRef } from '@flux/contracts';
 import { taskDiscussionRows, type Database, type Transaction } from '@flux/db';
 import { agentExecutionUseCases, type Principal } from '@flux/core';
 import { nativeConversationsInEventSession } from '../conversation/store.js';
@@ -53,7 +53,7 @@ type Execute<I> = <T extends { [key: string]: AgentJsonValue }>(input: I, operat
   payload: AgentJsonValue, effect: (native: NativeActions) => Promise<Produced<T>>) => Promise<T & { replayed: boolean }>;
 
 /** The authorized material revisions become the object's sources; nothing else is linked implicitly. */
-export const materialSources = (input: ActionInput): { sources?: LinkableRef[] } => input.sources.length
+export const materialSources = (input: ActionInput): { sources?: ObjectRef[] } => input.sources.length
   ? { sources: input.sources.map((source) => ({ type: 'material' as const, id: source.materialId, version: source.version })) } : {};
 
 /**

@@ -19,8 +19,8 @@ company has after some use, each kind in a place of its own so that smoke_data's
 `exercise` runs on the UPGRADED instance and uses each of those old rows: it reads, replies to, edits and deletes old messages, opens the old
 thread and direct messages and downloads every old file byte for byte, searches for the words of old messages, pages and files (and, with
 --ocr, for a word of the old scan and picture once OCR has read them, and in Czech, a language whose pack was downloaded: added on the previous
-release from v0.2.3 on, else on the candidate), checks that the old map is kept and no route serves it any more (C-75,
-#1688: its rows stay for a returning map module), moves every old task through
+release from v0.2.3 on, else on the candidate), checks that the old map is gone and no route serves it any more (C-75,
+#1688, #1841: the upgrade deletes the maps), moves every old task through
 its statuses, saves a new version of the old page, opens the old source and its link, accepts the old decision, resolves the old Inbox items,
 fires the old schedule by Run now and by its clock on the provider mock, unlocks the encrypted space and reads its old file, and checks that
 the guest still sees only their space, that the removed member is still out, and that a new mention in an old thread still reaches the Inbox.
@@ -302,8 +302,8 @@ def seed(origin: str, account: dict[str, Any], state_file: Path) -> None:
         owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Light", "x": 240, "y": 10, "linkFrom": {"thoughtId": seedling["id"], "label": "need"}})
         owner.expect("POST", f"/api/v1/sketches/{sketch['id']}/thoughts", {"text": "Frost", "x": 240, "y": 140})
         s["map"] = {"id": sketch["id"], "thoughts": sorted(["Seedlings", "Light", "Frost"]), "links": 1}
-        # A second map of seventeen thoughts (twenty with the first map's) and three tasks made from thoughts: the upgrade must keep two maps,
-        # twenty thoughts and three task-thought links (C-75, #1688; smoke_artifacts.sh counts them before and after).
+        # A second map of seventeen thoughts (twenty with the first map's) and three tasks made from thoughts: the upgrade deletes the two maps,
+        # twenty thoughts and three task-thought links, and keeps the three tasks (C-75, #1841; smoke_artifacts.sh counts them before and after).
         second_map = owner.expect("POST", f"/api/v1/workspaces/{company}/sketches", {"title": f"Journey map two {tag}", "scope": "project", "projectId": sid})
         thought_ids = [owner.expect("POST", f"/api/v1/sketches/{second_map['id']}/thoughts", {"text": f"Journey thought {number} {tag}", "x": number * 30, "y": 300})["thought"]["id"]
                        for number in range(17)]
@@ -594,20 +594,20 @@ def exercise(origin: str, account: dict[str, Any], state_file: Path, ocr: bool, 
     r.run("Company languages: a downloaded language stays Ready, OCR and search work in it", languages)
 
     def maps() -> str:
-        # C-75 (#1688): the map was removed, its rows kept. Where the release still has it (the previous one), the old map reads as written.
+        # C-75 (#1688, #1841): the map was removed and v0.2.5's upgrade deletes what it held. Where the release still has it, the old map reads as written.
         if not s.get("map"):
             return "SKIP no map was seeded: the seeding release had no map"
         if not has_map(owner, company):
             status = owner.status("GET", f"/api/v1/sketches/{s['map']['id']}")
             if status != 404:
                 raise RuntimeError(f"a removed map's route answered {status}")
-            return "old map kept; no route serves it since C-75 (its rows stay for a returning map module)"
+            return "old map gone; no route serves it since C-75, and the upgrade deleted its rows (#1841)"
         sketch = owner.expect("GET", f"/api/v1/sketches/{s['map']['id']}")
         texts = sorted(t["text"] for t in sketch["thoughts"])
         if texts != s["map"]["thoughts"] or len(sketch["links"]) != s["map"]["links"]:
             raise RuntimeError(f"the old map reads {texts!r} with {len(sketch['links'])} links")
         return "old map opened as it was written"
-    r.run("Old map: kept", maps)
+    r.run("Old map: gone", maps)
 
     def tasks() -> str:
         moves = {"open": ["in_progress", "blocked", "done"], "in_progress": ["blocked", "done", "open"], "blocked": ["in_progress", "done"], "done": ["open", "in_progress"]}

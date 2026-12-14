@@ -10,7 +10,6 @@ import { personalRunTokenRows } from '@flux/db';
 import { personalRunUseCases } from '../../apps/server/src/personal-runs/adapters.js';
 import { agentSettings } from './support/agent-settings.js';
 import { db, pool } from './support/db.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import { apiUrl, publicOrigin } from './support/http.js';
 import { mcp } from './support/mcp.js';
 import { addMember, expectStatus, person, project as createProject, workspace as createWorkspace, type Person } from './support/people.js';
@@ -51,7 +50,6 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
   const WIKI_CANARY = `wiki-canary-${randomBytes(4).toString('hex')}`;
   const OTHER_CANARY = `other-project-canary-${randomBytes(4).toString('hex')}`;
   const DM_CANARY = `dm-canary-${randomBytes(4).toString('hex')}`;
-  const PRIVATE_CANARY = `private-sketch-canary-${randomBytes(4).toString('hex')}`;
 
   const settings = () => agentSettings(owner, ws.id);
   /** Ask me first (F-036 AG-3), set by the owner in their own session. */
@@ -94,9 +92,6 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
     for (let i = 1; i < 10; i += 1)
       expectStatus(await owner.browser.request('POST', `/api/v1/conversations/${bigThreadId}/messages`, { body: { body: 'long message. '.repeat(300), clientMessageId: randomUUID() } }), 201);
     otherDocId = (expectStatus(await owner.browser.request('POST', `/api/v1/projects/${other.id}/docs`, { body: { title: 'Elsewhere', body: OTHER_CANARY } }), 201) as { id: string }).id;
-    // A person's own map kept from before C-75 (#1688): no agent ever reads it.
-    const privateMap = await oldMap({ workspaceId: ws.id, userId: owner.id, title: PRIVATE_CANARY });
-    await oldThought({ workspaceId: ws.id, sketchId: privateMap.id, userId: owner.id, text: PRIVATE_CANARY });
     const peer = await person('rt-peer');
     await addMember(owner, ws.id, peer, 'member');
     const opened = await owner.browser.request('POST', `/api/v1/workspaces/${ws.id}/dms`, { body: { participantIds: [peer.id] } });
@@ -328,7 +323,7 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
     assert.equal(await processor.process(started.run.id), 'completed', JSON.stringify(pi.lastPi()));
     assert.equal(pi.gateway.requests.length, 5, 'every step of the model was one request');
     const sent = JSON.stringify(pi.gateway.requests);
-    for (const canary of [DM_CANARY, PRIVATE_CANARY, OTHER_CANARY]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
+    for (const canary of [DM_CANARY, OTHER_CANARY]) assert.ok(!sent.includes(canary), `${canary} never reaches the provider`);
     assert.ok(pi.gateway.requests[0]!.prompt.includes('Summarize the canary'), 'the owner\'s request is input');
     const stored = await row(started.run.id);
     assert.ok(stored.run_token_closed_at, 'the session closed the token');
@@ -348,7 +343,7 @@ describe('the run token and the worker as an MCP client of /mcp (F-027 A2, A6; #
     assert.match(pi.gateway.requests[0]!.prompt, new RegExp(DM_CANARY), 'the DM is what the model reads');
     assert.ok((results()[0] ?? '').includes(`/dm/${dmId}#message-`), 'it finds the message of its DM');
     assert.ok(!(results()[0] ?? '').includes('/projects/'), 'and nothing of a space, though the Wiki says "canary" too');
-    for (const canary of [WIKI_CANARY, OTHER_CANARY, PRIVATE_CANARY]) assert.ok(!JSON.stringify(pi.gateway.requests).includes(canary), `${canary} never reaches the provider`);
+    for (const canary of [WIKI_CANARY, OTHER_CANARY]) assert.ok(!JSON.stringify(pi.gateway.requests).includes(canary), `${canary} never reaches the provider`);
     const dmToken = await pool.query('SELECT run_tools FROM personal_runs WHERE id = $1', [inDm]);
     assert.deepEqual((dmToken.rows[0].run_tools as string[]).filter((name) => name !== 'flux_web_search'), ['flux_list_pinned', 'flux_read_around', 'flux_read_file', 'flux_read_web', 'flux_search', 'flux_summarize', 'flux_view_image']);
     // A call of any other tool is refused by the route (pi itself stops a run that asks for a tool it was not given: agent-runtime-pi.test.ts).

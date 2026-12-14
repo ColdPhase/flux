@@ -100,7 +100,7 @@ export function liveInvitationStore(db: Database): LiveInvitationPorts {
                    AND earlier.created_at > now() - ${`${CALL_NOTICE_PAUSE_MINUTES} minutes`}::interval
                    AND before_.project_id = now_.project_id
                    AND before_.conversation_id IS NOT DISTINCT FROM now_.conversation_id AND before_.work_id IS NOT DISTINCT FROM now_.work_id
-                   AND before_.sketch_id IS NOT DISTINCT FROM now_.sketch_id AND before_.doc_id IS NOT DISTINCT FROM now_.doc_id
+                   AND before_.doc_id IS NOT DISTINCT FROM now_.doc_id
                  LIMIT 1`)).rows;
               if (repeat) return record(created);
               await recordEvent(eventPorts(tx), { kind: 'human', id: inviterId }, created.workspace_id, LIVE_INVITED_EVENT, created.project_id,

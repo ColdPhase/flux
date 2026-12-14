@@ -16,7 +16,7 @@ import { useT } from '../i18n';
 // with the messages. The status and the working run come only from the asker's own endpoints and their owner-only progress events.
 
 /** Whether a run is one of `/ai`'s or a chat's: its answer is the asker's alone. */
-const asked = (run: AssistantRun) => run.kind === 'ask' || run.kind === 'summarize' || run.kind === 'map_thought';
+const asked = (run: AssistantRun) => run.kind === 'ask' || run.kind === 'summarize';
 /** Where a run belongs, as `placeKey` says it for a place. */
 const runPlaceKey = (run: AssistantRun) => (run.dmId ? `dm:${run.dmId}:${run.dmThreadRootId ?? ''}` : run.projectId === null ? `chat:${run.agentId}` : `space:${run.projectId}:${run.conversationId ?? ''}`);
 /** Where a run belongs, as the key that tells two places apart. */

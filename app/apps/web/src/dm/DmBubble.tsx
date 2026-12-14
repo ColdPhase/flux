@@ -116,7 +116,7 @@ export function DmBubble({ dmId, message, pending, mine: authored, name, continu
           {/* A message may be only files (#1438 point 10): no empty bubble of words above them. */}
           <PinnedLine messageId={message.id} />
           <MessageContent framed body={own.slot ?? (message.body ? <div className={`dm-msg__body${message.removedAt ? ' message-body--removed' : ''}`}><MessageText body={message.body} /></div> : null)}
-            files={message.files} references={message.references}
+            files={message.files}
             context={{ author: name, at: message.createdAt, caption: message.body, onReply: writable ? onReply : undefined, onCreateTask: writable ? () => onCreateTask(message, undefined) : undefined }} />
           <MessageTime at={message.createdAt} receipt={receipt} edited={message.editedAt} last={!!groupLast} />
           {nav === 'stream' && message.replyCount > 0 ? (

@@ -116,7 +116,7 @@
   "assistant.source.messageBy": "Source {index}: message #{sequence} by {author}",
   "assistant.source.messageIn": "Source {index}: a message in {where, select, space {this space} other {this conversation}}",
   "assistant.source.thisProject": "in this project",
-  "assistant.source.thought": "Source {index}: a thought",
+  "assistant.source.removed": "Source {index}: removed",
   "assistant.source.work": "Source {index}: work “{title}”",
   "assistant.sources.none": "No sources cited",
   "assistant.sources.summary": "{count, plural, one {# source} other {# sources}} from {place, select, thread {this thread} conversation {this conversation} space {this space} other {this project}}",

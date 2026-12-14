@@ -11,9 +11,9 @@ import type { DecisionStatus, LinkOwnerType, LinkRole, ObjectRef, WorkStatus } f
  * Schema below and a manifest with SHA-256 checksums. Documented in docs/operations/export.md.
  *
  * It holds exactly what the project's own audience can read in the project: its conversations,
- * Wiki pages (docs, every former saved source among them) with every version, project sketches with thoughts and links, work,
+ * Wiki pages (docs, every former saved source among them) with every version, work,
  * decisions with their typed links, members and roles, and who made what. It never
- * holds other projects, direct messages, private sketches, sessions,
+ * holds other projects, direct messages, sessions,
  * push subscriptions, notifications, agent connections, OAuth tokens, agent proposals or events. Re-import is not part of the format.
  */
 export const projectExportPath = (projectId: string) => `/api/v1/projects/${projectId}/export`;
@@ -27,8 +27,6 @@ export const PROJECT_EXPORT_SCHEMA_ID = 'https://flux.coldphase.dev/schemas/proj
 export const PROJECT_EXPORT_EXCLUDED = [
   'other projects',
   'direct messages',
-  'private sketches',
-  'images placed on map thoughts (the thoughts and captions are exported; full backups keep the images)',
   'accounts, e-mail addresses, sessions, push subscriptions and notifications',
   'agent connections, OAuth clients and tokens, and pending agent proposals',
   'approved project policies for agents (kept in full backups)',
@@ -124,30 +122,6 @@ export interface ProjectExportDocComment {
   resolved: { by: ExportActor | null; at: string } | null;
   /** Oldest first; `via` names the local client that posted for its author (LC-2). */
   messages: { id: string; author: ExportActor | null; body: string; via?: string; createdAt: string }[];
-}
-
-export interface ProjectExportThought {
-  id: string;
-  text: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  shape: 'card' | 'pill' | 'circle';
-  createdBy: ExportActor;
-  version: number;
-  createdAt: string;
-}
-
-export interface ProjectExportSketch {
-  id: string;
-  title: string;
-  createdBy: ExportActor;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-  thoughts: ProjectExportThought[];
-  links: { id: string; fromId: string; toId: string; label: string | null; createdAt: string }[];
 }
 
 export interface ProjectExportWork {
@@ -280,7 +254,6 @@ export interface ProjectExport {
   actors: ExportNamedActor[];
   conversations: ProjectExportConversation[];
   docs: ProjectExportDoc[];
-  sketches: ProjectExportSketch[];
   work: ProjectExportWork[];
   /** The space's labels (#1694), in the order they were made. */
   labels: ProjectExportLabel[];

@@ -97,9 +97,9 @@ test('recipient pages only current, readable presentation refs after hidden sour
       // An invisible tail cannot disclose its size or furnish a cursor.
       await pool.query(`INSERT INTO live_presentations
         (id, workspace_id, project_id, session_id, generation, created_by,
-         client_event_id, ref_type, ref_id, ref_version, selected_thought_ids)
+         client_event_id, ref_type, ref_id, ref_version)
         SELECT gen_random_uuid(), $1, $2, $3, 2, $4,
-               gen_random_uuid(), 'work', $5, $6, '{}'::uuid[]
+               gen_random_uuid(), 'work', $5, $6
         FROM generate_series(1, 501)`, [ws.id, place.id, session.id, owner.id, work.id, work.version]);
       const bounded = await get(recipient.id, session.id, '?limit=1');
       assert.equal(bounded.statusCode, 503, bounded.body);

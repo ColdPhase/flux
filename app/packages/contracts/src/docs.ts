@@ -159,7 +159,7 @@ export type DocChangeCause =
   | { kind: 'page_left'; version: number };
 
 /** Object types a doc text can refer to with `[label](flux:<type>/<id>)`. */
-export const DOC_REF_TYPES = ['doc', 'work', 'decision', 'message', 'thought', 'sketch'] as const;
+export const DOC_REF_TYPES = ['doc', 'work', 'decision', 'message'] as const;
 export type DocRefType = (typeof DOC_REF_TYPES)[number];
 /** The link target a doc text uses for an object of its project. */
 export const docRef = (type: DocRefType, id: string) => `flux:${type}/${id}`;

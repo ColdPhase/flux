@@ -43,9 +43,8 @@ function record(row: SessionRow): LiveSessionRecord {
 
 type PresentationRow = typeof schema.livePresentations.$inferSelect;
 
-/** What a presentation shows; null for a map shown before the map was removed (C-75), which nobody can open now. */
-function presentationRef(row: PresentationRow): LivePresentationRef | null {
-  if (row.refType === 'sketch') return null;
+/** What a presentation shows. */
+function presentationRef(row: PresentationRow): LivePresentationRef {
   if (row.refType === 'material' && row.refSection !== null) return { type: 'material', id: row.refId, version: row.refVersion, section: row.refSection };
   return { type: row.refType, id: row.refId, version: row.refVersion };
 }
@@ -242,7 +241,7 @@ export function liveSessionStore(db: Database): LiveRepository {
         const [inserted] = await tx.insert(presentations).values({
           id: randomUUID(), workspaceId: row.workspaceId, projectId: row.projectId,
           sessionId, generation: row.generation, createdBy: principal.id, clientEventId,
-          refType: ref.type, refId: ref.id, refVersion: ref.version, selectedThoughtIds: [], refSection: section(ref),
+          refType: ref.type, refId: ref.id, refVersion: ref.version, refSection: section(ref),
         }).onConflictDoNothing({ target: [presentations.sessionId, presentations.createdBy, presentations.clientEventId] }).returning();
         if (inserted) {
           if (latest && latest.createdBy === principal.id && latest.refType === 'material' && latest.refId === ref.id && latest.refSection !== null)

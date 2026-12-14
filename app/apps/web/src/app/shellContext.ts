@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { ConversationMessage, LinkableRef } from '@flux/contracts';
+import type { ConversationMessage, ObjectRef } from '@flux/contracts';
 
 /** A project object shown in the Details panel (#101). */
 export interface ObjectView {
@@ -76,7 +76,7 @@ export interface CreateRequest {
   title?: string;
   /** What the task comes from (a message): linked, never moved or copied. */
   /** `conversationId`: the conversation a message source is in, so a decision held for Undo shows in that thread at once too. */
-  sources?: { ref: LinkableRef; label: string; conversationId?: string }[];
+  sources?: { ref: ObjectRef; label: string; conversationId?: string }[];
   /** The task starts with you as its Owner: it is made from your own message or your own `/task` words (founder decision M, #1424). */
   ownerMe?: boolean;
   /** The words of a `/decide` command are the whole title: the window opens with the cursor in the next field, Why, so what a keyboard

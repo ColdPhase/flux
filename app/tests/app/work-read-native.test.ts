@@ -12,7 +12,6 @@ import { createSessionResolver } from '../../apps/server/src/identity/session.js
 import { Browser } from './support/http.js';
 import { addMember, expectStatus, grant, removeFromSpace, person, project, secondSession, workspace, type Person } from './support/people.js';
 import { editPage, savePage, type SavedPage } from './support/pages.js';
-import { oldMap, oldThought } from './support/old-map.js';
 
 // Real native commands, HTTP cookies and PostgreSQL observations. Holds wrap actual
 // reads, never substitute native session/project authority with a fabricated port.
@@ -28,7 +27,7 @@ describe('bounded native work reads through HTTP and current native fences', () 
   let workspaceId: string, projectId: string;
   let conversation: Conversation, main: WorkItem, finished: WorkItem;
   let oldRule: Decision, rule: Decision, material: SavedPage;
-  let sketchId: string, thoughtId: string, zeroMessageId: string;
+  let zeroMessageId: string;
   const base = () => `/api/v1/projects/${projectId}`;
   const get = async <T>(path: string, who = owner) => {
     const response = await who.browser.request('GET', path);
@@ -50,13 +49,8 @@ describe('bounded native work reads through HTTP and current native fences', () 
     zeroMessageId = (await post<{ id: string }>(other, `/api/v1/conversations/${conversation.id}/messages`, { body: 'Zero-link source', clientMessageId: randomUUID() })).id;
     material = await savePage(owner.browser, projectId, { title: 'Source v1', body: 'Version one' });
     await editPage(owner.browser, material.materialId, { title: 'Source v2', expectedVersion: 1 });
-    // A map and its thought kept from before C-75 (#1688), and the task's source link to the thought that came with them.
-    sketchId = (await oldMap({ workspaceId, userId: owner.id, title: 'Shared thought scope', projectId })).id;
-    thoughtId = (await oldThought({ workspaceId, sketchId, userId: owner.id, text: 'Actual thought opening\nOther text' })).id;
     const message = { type: 'message', id: conversation.messages[0]!.id };
     main = await addWork('Native main work', { outcome: 'Own full outcome', sources: [message, { type: 'material', id: material.materialId, version: 1 }, { type: 'material', id: material.materialId, version: 2 }] });
-    await pool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
-      VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), workspaceId, projectId, main.id, thoughtId, owner.id]);
     await post(owner, `${base()}/links`, { from: { type: 'work', id: main.id }, to: message, role: 'related' });
     finished = await addWork('Finished selected work', { status: 'done' });
     const proposal = await post<Decision>(other, `${base()}/decisions`, { title: 'Earlier native rule', rationale: 'Own full rationale', affects: [main.id], sources: [message] });
@@ -79,7 +73,7 @@ describe('bounded native work reads through HTTP and current native fences', () 
     assert.deepEqual(seen.filter(({ kind }) => kind === 'decision').map(({ id }) => id), [rule.id, oldRule.id]);
     for (const row of seen) for (const forbidden of ['links', 'outcome', 'rationale', 'evidence', 'createdByKind', 'ownerUserId']) assert.equal(forbidden in row, false);
     const projected = seen.find(({ id }) => id === main.id) as WorkRowProjection;
-    assert.deepEqual(projected.relations, { edges: 6, sourceMessages: 1, sourceMaterials: 2, decisions: 1 });
+    assert.deepEqual(projected.relations, { edges: 5, sourceMessages: 1, sourceMaterials: 2, decisions: 1 });
     assert.equal(projected.rule?.id, oldRule.id);
     const mine = await get<ProjectWorkView>(`${base()}/work-view?mine=true`);
     // Mine is the person's own tasks and the two tasks of their own agents (#865); the other human's and the same-name rows stay out. The
@@ -217,14 +211,13 @@ describe('bounded native work reads through HTTP and current native fences', () 
 
   test('relations page native versions/current labels and strictly reverse ascending keys without loading a full graph', async () => {
     const path = `${base()}/work-relations?objects=work:${main.id}&limit=2`;
-    const first = await get<WorkRelations>(path); assert.equal(first.total, 6); assert.equal(first.items.length, 2);
+    const first = await get<WorkRelations>(path); assert.equal(first.total, 5); assert.equal(first.items.length, 2);
     const second = await get<WorkRelations>(`${path}&cursor=${first.nextCursor}`);
     const previous = await get<WorkRelations>(`${path}&cursor=${second.previousCursor}`); assert.deepEqual(previous.items, first.items);
     const all = await get<WorkRelations>(`${base()}/work-relations?objects=work:${main.id}`);
     assert.deepEqual(all.items.filter(({ to }) => to.type === 'material').map(({ to, toTitle }) => [to.type === 'material' && to.version, toTitle]).sort((a, b) => Number(a[0]) - Number(b[0])), [[1, 'Source v1'], [2, 'Source v2']]);
-    assert.equal(all.items.find(({ to }) => to.id === thoughtId)?.toTitle, 'Actual thought opening', 'a kept thought link reads as its words');
     assert.equal(all.items.find(({ to }) => to.type === 'message')?.toTitle, 'Actual source opening');
-    const only = await get<WorkRelations>(`${base()}/work-relations?objects=work:${main.id}&role=source`); assert.equal(only.total, 4);
+    const only = await get<WorkRelations>(`${base()}/work-relations?objects=work:${main.id}&role=source`); assert.equal(only.total, 3);
   });
 
   test('same-kind objects elsewhere or missing selectors never pass a readable project predicate', async () => {
@@ -338,17 +331,6 @@ describe('bounded native work reads through HTTP and current native fences', () 
     }
   });
 
-  test('private thought endpoints vanish before count/title projection and drift invalidates an older observation', async () => {
-    const held = await readsAfter(owner.browser, () => pool.query("UPDATE sketches SET scope = 'private', project_id = NULL, version = version + 1 WHERE id = $1", [sketchId]));
-    try {
-      await assert.rejects(held.reads.view(held.actor, projectId, new URLSearchParams()), code(409, 'work_read_changed'));
-      const relations = await get<WorkRelations>(`${base()}/work-relations?objects=work:${main.id}`);
-      assert.equal(relations.total, 5); assert.equal(relations.items.some(({ to }) => to.id === thoughtId), false);
-      assert.equal(JSON.stringify(relations).includes('Actual thought opening'), false);
-      const detail = await get<WorkDetailProjection>(`${base()}/work-objects/work/${main.id}`); assert.equal(detail.relations.edges, 5);
-    } finally { await pool.query("UPDATE sketches SET scope = 'project', project_id = $2, version = version + 1 WHERE id = $1", [sketchId, projectId]); }
-  });
-
   test('unreturned zero-link conversation messages contribute to current source fingerprints and count windows', async () => {
     const extra = await post<Conversation>(owner, `${base()}/conversations`, { body: 'First zero-link source', clientMessageId: randomUUID() });
     const ids = [extra.messages[0]!.id];
@@ -390,6 +372,6 @@ describe('bounded native work reads through HTTP and current native fences', () 
       return nativeWorkVisibilityRows(held).relations(projectId, refs);
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
     await Promise.race([startedRelations, pendingRelations]); refs.push({ kind: 'work', id: randomUUID() }); releaseRelations();
-    const relations = await pendingRelations; assert.equal(relations.length, 1); assert.equal(relations[0]?.edges, 6);
+    const relations = await pendingRelations; assert.equal(relations.length, 1); assert.equal(relations[0]?.edges, 5);
   });
 });

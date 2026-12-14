@@ -27,7 +27,7 @@ type Window = { limit: number; offset: number };
 type RunRow = typeof schema.personalRuns.$inferSelect;
 type SourceRef = AssistantSourceRef;
 type NewRun = Pick<RunRow, 'id' | 'workspaceId' | 'projectId' | 'conversationId' | 'dmId' | 'dmThreadRootId' | 'ownerUserId' | 'agentId' | 'connectionId'
-  | 'clientRunId' | 'requestFingerprint' | 'kind' | 'prompt' | 'targetSketchId' | 'targetThoughtId' | 'continuesRunId' | 'retryOfRunId'
+  | 'clientRunId' | 'requestFingerprint' | 'kind' | 'prompt' | 'continuesRunId' | 'retryOfRunId'
   | 'reservedMicros' | 'provider' | 'model' | 'aiEpoch'> & { workId?: string | null; askedByRunId?: string | null; exchangeTurn?: number; engine?: RunRow['engine']; authority?: RunRow['authority']; backgroundLabel?: string | null;
     resumeAt?: Date | null; endReason?: RunRow['endReason']; planLimitResetsAt?: Date | null };
 type RunChanges = Partial<Pick<RunRow, 'status' | 'stoppedAtStage' | 'stopRequestedAt' | 'stopRequestedBy' | 'costState' | 'chargedMicros' | 'inputTokens'
@@ -402,7 +402,7 @@ export function personalRunRows(db: DbExecutor) {
         if (!discussion) return [];
         workId = discussion.workId;
       }
-      const at: SQL = workId !== null ? eq(s.workId, workId) : and(isNull(s.conversationId), isNull(s.workId), isNull(s.sketchId), isNull(s.docId))!;
+      const at: SQL = workId !== null ? eq(s.workId, workId) : and(isNull(s.conversationId), isNull(s.workId), isNull(s.docId))!;
       const rows = await db.select().from(s).where(and(eq(s.projectId, projectId), at)).orderBy(desc(s.createdAt), desc(s.id)).limit(limit);
       return rows.reverse().map((row) => ({ id: row.id, startedAt: row.createdAt, startedBy: row.createdBy, joinedBy: row.joinedBy,
         endedAt: row.state === 'available' || row.state === 'rotating' ? null : row.endedAt ?? row.updatedAt }));

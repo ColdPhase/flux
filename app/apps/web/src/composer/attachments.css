@@ -271,25 +271,7 @@ a.ref-chip--own:focus-visible { outline: 2px solid var(--ring); outline-offset: 
 .is-mine > .message-bubble .wiki-card__glyph { background: rgba(255, 255, 255, .14); color: inherit; }
 .is-mine > .message-bubble .wiki-card small { color: inherit; opacity: .78; }
 
-/* A message's old reference to a map thought (#469; the map was removed, C-75): the Wiki card's shape with its kind and the thought's
-   title as plain text, never a link. A thought the reader may not read is the same card, muted, with nothing of it. */
-.ref-card .wiki-card__text { flex: 1 1 auto; }
-.ref-card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The title is what identifies the target: it wraps to two lines before it is cut, on every width. */
-.ref-card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
-.ref-card__ctx { flex: none; max-width: 42%; margin-left: auto; padding-left: 8px; color: var(--t3); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ref-card.is-unavailable, .message-bubble > .ref-card.is-unavailable:hover, .is-mine > .message-bubble .ref-card.is-unavailable:hover { background: var(--sub); color: var(--t3); cursor: default; }
-.ref-card.is-unavailable::after, .ref-card.is-plain::after { content: none; }
-/* An old reference opens nothing: its card keeps one fill, with no hover and no pointer, on every bubble. */
-.ref-card.is-plain { cursor: default; }
-.message-bubble > .ref-card.is-plain:hover { background: var(--sub); }
-.is-mine > .message-bubble .ref-card.is-plain:hover { background: var(--el); }
-.ref-card.is-unavailable strong { font-weight: 500; }
-.is-mine > .message-bubble .ref-card__ctx, .is-mine > .message-bubble .ref-card small { color: var(--t3); opacity: 1; }
-
-/* What a draft or a queued message cites, before it is sent: the same glyph and words, with × to take it out. */
-
-/* Spokój: every conversation uses this bubble, including files, photos and references. */
+/* Spokój: every conversation uses this bubble, including files and photos. */
 .message-bubble { color: var(--t1); box-shadow: inset 0 0 0 1px var(--line); }
 .is-mine > .message-bubble { background: var(--own); color: var(--t1); box-shadow: none; }
 .message-bubble:has(.message-files, .link-preview, .link-previews:not(:empty), .ws-chip, .wiki-card, .photo-grid) { width: max-content; min-width: min(100%, 300px); max-width: 100%; }

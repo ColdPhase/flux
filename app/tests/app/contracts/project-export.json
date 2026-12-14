@@ -507,9 +507,7 @@
               "type": {
                 "enum": [
                   "message",
-                  "thought",
                   "doc",
-                  "sketch",
                   "work",
                   "decision"
                 ]
@@ -543,147 +541,6 @@
             }
           }
         ]
-      },
-      "sketch": {
-        "additionalProperties": false,
-        "properties": {
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "createdBy": {
-            "$ref": "#/definitions/actor"
-          },
-          "id": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "links": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "createdAt": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "fromId": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "id": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "label": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "toId": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "createdAt",
-                "fromId",
-                "id",
-                "label",
-                "toId"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "thoughts": {
-            "items": {
-              "$ref": "#/definitions/thought"
-            },
-            "type": "array"
-          },
-          "title": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "createdAt",
-          "createdBy",
-          "id",
-          "links",
-          "thoughts",
-          "title",
-          "updatedAt",
-          "version"
-        ],
-        "type": "object"
-      },
-      "thought": {
-        "additionalProperties": false,
-        "properties": {
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "createdBy": {
-            "$ref": "#/definitions/actor"
-          },
-          "height": {
-            "type": "integer"
-          },
-          "id": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "shape": {
-            "enum": [
-              "card",
-              "pill",
-              "circle"
-            ]
-          },
-          "text": {
-            "type": "string"
-          },
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "width": {
-            "type": "integer"
-          },
-          "x": {
-            "type": "integer"
-          },
-          "y": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "createdAt",
-          "createdBy",
-          "height",
-          "id",
-          "shape",
-          "text",
-          "version",
-          "width",
-          "x",
-          "y"
-        ],
-        "type": "object"
       },
       "work": {
         "additionalProperties": false,
@@ -1603,12 +1460,6 @@
         ],
         "type": "object"
       },
-      "sketches": {
-        "items": {
-          "$ref": "#/definitions/sketch"
-        },
-        "type": "array"
-      },
       "work": {
         "items": {
           "$ref": "#/definitions/work"
@@ -1638,7 +1489,6 @@
       "people",
       "project",
       "provenance",
-      "sketches",
       "work"
     ],
     "title": "Flux project export, format version 1",

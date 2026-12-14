@@ -26,9 +26,9 @@ Only routes that exist in v0.2.0, the oldest release that is upgraded (#1241), a
 PREVIOUS release in the upgrade leg of smoke_artifacts.sh. `verify` runs on the previous release too (after a restore of the
 pre-upgrade backup), so it reads only fields that v0.2.0 returns.
 
-The map was removed after v0.2.2 (C-75, #1688): its tables and rows stay untouched, but no route reads or writes them. `seed` makes the
-two maps only where the map's routes answer (the previous release in the upgrade leg), and `verify` reads them back only there; on a
-release without the map they are recorded as kept and not read.
+The map was removed after v0.2.2 (C-75, #1688), and v0.2.5's upgrade deletes its tables and rows (#1841): no route reads or writes them. `seed`
+makes the two maps only where the map's routes answer (the previous release in the upgrade leg), and `verify` reads them back only there; on a
+release without the map nothing is read.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { drawablePictureType, filePath, pictureBounds, type MessageFile, type MessageReferenceCard } from '@flux/contracts';
+import { drawablePictureType, filePath, pictureBounds, type MessageFile } from '@flux/contracts';
 import { readFileBytes } from '../api/files';
 import { formatDateTime, useT } from '../i18n';
 import { Icon, trapTab, type IconName } from '../ui';
@@ -8,11 +8,10 @@ import { detailLine, extensionOf, fileKind, fileLabel, fileSize, fileWord, looks
 import { FileViewer } from './FileViewer';
 import { VideoFrame } from './VideoFrame';
 import { useFileLink } from './fileLink';
-import { MessageReferences } from './References';
 import './attachments.css';
 import { useBackLayer } from '../ui/backLayer';
 
-// Files, references and photos inside the message (#348, F-026 §6). Every byte is read through the
+// Files and photos inside the message (#348, F-026 §6). Every byte is read through the
 // ordinary download route, which checks the reader's current access on each request.
 
 export { fileSize };
@@ -383,12 +382,12 @@ export function MessageBubble({ children }: { children: ReactNode }) {
  * The media comes first, a single photo's name and size on it; then its words, file rows and native references share one message bubble, joined
  * to the photo's lower edge as one unit of the photo's width (founder check, Hubert 2026-11-17: the words read as a second message).
  */
-export function MessageContent({ files, context, body, references, framed = false, children }: { files?: MessageFile[]; context?: PhotoContext; body?: ReactNode; references?: readonly MessageReferenceCard[]; framed?: boolean; children?: ReactNode }) {
+export function MessageContent({ files, context, body, framed = false, children }: { files?: MessageFile[]; context?: PhotoContext; body?: ReactNode; framed?: boolean; children?: ReactNode }) {
   const photos = files?.filter((file) => looksLikePhoto(file.name)) ?? [];
   const others = files?.filter((file) => !looksLikePhoto(file.name));
   return <>
     {photos.length ? <PhotoGrid photos={photos} context={context} /> : null}
-    <MessageBubble>{body}<MessageFiles files={others} framed={framed} />{children}<MessageReferences references={references} /></MessageBubble>
+    <MessageBubble>{body}<MessageFiles files={others} framed={framed} />{children}</MessageBubble>
   </>;
 }
 

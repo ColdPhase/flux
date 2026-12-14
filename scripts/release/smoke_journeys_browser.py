@@ -7,7 +7,7 @@ Hubert, 2026-11-20). It runs in the pinned Playwright image of the UI tests (doc
 
 Signed in as the owner, at computer and phone width, it opens Home, the Inbox, the old thread, the old direct message, the old Wiki page,
 an old map's address and the space's tasks, and checks that each shows the old content it must show and no error page ("Something went
-wrong", "Page not found"), and that no page threw a script error. The map was removed after v0.2.2 (C-75, #1688): its rows are kept, and its
+wrong", "Page not found"), and that no page threw a script error. The map was removed after v0.2.2 (C-75, #1688) and the upgrade deletes what it held (#1841): its
 old address is the calm "not available" page with none of its thoughts on it. A screenshot of each lands in --shots. It writes nothing.
 """
 

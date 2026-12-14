@@ -144,7 +144,7 @@ describe('F-030 registry against the live catalog', () => {
       search_index_decision: 'search_put stores a placeholder without title or body for a sealed workspace (0120)',
       search_index_dm_message: 'as search_index_decision', search_index_material_version: 'as search_index_decision',
       search_index_message: 'as search_index_decision', search_index_project: 'as search_index_decision',
-      search_index_sketch: 'as search_index_decision', search_index_thought: 'as search_index_decision', search_index_work: 'as search_index_decision',
+      search_index_work: 'as search_index_decision',
       // C-89 (0122): a label renamed re-indexes the tasks that have it; it compares the name only, and search_put stores a placeholder for a sealed workspace.
       search_index_label_name: 'compares only (IS DISTINCT FROM): no value leaves the row; search_put_work stores a placeholder for a sealed workspace',
       // C-85 (25): a comment's message, indexed as a message is.
@@ -294,7 +294,7 @@ describe('F-030 events backstop (S2a-2c-3, migration 0125)', () => {
   test('an event of A carries only ids, timestamps, envelopes, accounts, principals and registered tokens; B is unchanged', async () => {
     const insert = (ws: string, data: unknown) => pool.query(`INSERT INTO events (id, kind, object_id, actor_id, data, workspace_id)
       VALUES (gen_random_uuid(), 'test.event.v1', gen_random_uuid(), $1, $2, $3)`, [`human:${ada.id}`, JSON.stringify(data), ws]);
-    await insert(A, { messageId: randomUUID(), at: new Date().toISOString(), by: ada.id, actor: `human:${ada.id}`, op: 'thought_added',
+    await insert(A, { messageId: randomUUID(), at: new Date().toISOString(), by: ada.id, actor: `human:${ada.id}`, op: 'renamed',
       changes: { items: ['restart', randomUUID()], title: { $sealed: `fx1.1.${'C'.repeat(40)}` } }, total: 3, ok: true, value: null });
     for (const [label, data] of [['a free word', { op: 'secret' }], ['a nested free word', { changes: { items: ['restart', 'plan b'] } }],
       ['an unknown account', { by: 'not-a-user' }], ['an unknown agent', { actor: `agent:${randomUUID()}` }],
@@ -349,7 +349,6 @@ const HANDLED_SQL: Readonly<Record<string, string>> = {
   'packages/db/src/repositories/project-export.ts: .where(byId ? or(byId, eq(schema.projects.name, value))': 'export by name: an envelope never equals a typed name; ./flux export refuses A and the API passes the id',
   'packages/db/src/repositories/search.ts: CASE WHEN d.id IS NULL THEN NULL WHEN d.title IS NOT NULL THEN d.title': 'a null test only; the title is opened by the application',
   'packages/db/src/repositories/work-read-associations.ts: WHEN \'message\' THEN (SELECT left(split_part(btrim(o.body)': 'edges(): for a sealed workspace the titles are replaced by opened ones (workRows.titles)',
-  'packages/db/src/repositories/work-read-associations.ts: WHEN \'thought\' THEN (SELECT left(split_part(btrim(t.text)': 'edges(): for a sealed workspace the titles are replaced by opened ones (workRows.titles)',
   'packages/db/src/repositories/work-read-keys.ts: parts.push(sql`SELECT \'decision\'::text AS kind': 'task text filter: for a sealed workspace the opened rows are filtered in the application',
   'packages/db/src/repositories/work-read-keys.ts: parts.push(sql`SELECT \'work\'::text AS kind': 'task text filter: for a sealed workspace the opened rows are filtered in the application',
   'packages/db/src/repositories/work.ts: const [row] = await db.select({ matches: sql<boolean>`${w.creationBaseline} = jsonb_build_object(': 'creationBaselineMatches: a sealed row is compared after openRow (baselineMatches)',

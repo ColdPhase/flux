@@ -669,7 +669,6 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
       id: randomUUID(), workspaceId: place.workspaceId, projectId: place.projectId, conversationId: place.conversationId, dmId: place.dmId, dmThreadRootId: place.dmThreadRootId,
       ownerUserId: owner, agentId, connectionId: enablement.connectionId, clientRunId: request.clientRunId,
       requestFingerprint: request.fingerprint, kind: request.kind, prompt: request.prompt,
-      targetSketchId: null, targetThoughtId: null,
       continuesRunId: request.continuesRunId, retryOfRunId, ...admitted.fields, engine: enablement.engine, aiEpoch: place.epoch,
       ...(request.carriedFiles ? { attachmentCount: request.carriedFiles } : {}),
     });
@@ -734,7 +733,7 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
       id: randomUUID(), workspaceId: enablement.workspaceId, projectId: null, conversationId: null, dmId: null, dmThreadRootId: null, ownerUserId: owner, agentId,
       connectionId: enablement.connectionId, clientRunId: spec.clientRunId, requestFingerprint: `background:${spec.kind}:${spec.clientRunId}`, kind: spec.kind,
       prompt: spec.prompt,
-      targetSketchId: null, targetThoughtId: null, continuesRunId: null, retryOfRunId: null, ...admitted.fields, engine: enablement.engine,
+      continuesRunId: null, retryOfRunId: null, ...admitted.fields, engine: enablement.engine,
       aiEpoch: null,
       // A schedule is the owner's own stored request: it waits behind their own requests and says what it is (AST-6 "Queue").
       authority: 'owner_schedule', backgroundLabel: spec.label.trim().slice(0, 80) || 'Schedule',
@@ -781,7 +780,7 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
       id: randomUUID(), workspaceId: place.workspaceId, projectId: place.projectId, conversationId: spec.conversationId, dmId: null, dmThreadRootId: null, ownerUserId: owner, agentId: spec.agentId,
       connectionId: enablement.connectionId, clientRunId: spec.clientRunId, requestFingerprint: `${kind}:${spec.workId}:${spec.clientRunId}`, kind,
       prompt: spec.prompt,
-      targetSketchId: null, targetThoughtId: null, continuesRunId: null, retryOfRunId: null, ...admitted.fields, engine: enablement.engine,
+      continuesRunId: null, retryOfRunId: null, ...admitted.fields, engine: enablement.engine,
       aiEpoch: ai.epoch, workId: spec.workId, ...(spec.askedByRunId ? { askedByRunId: spec.askedByRunId } : {}), exchangeTurn: spec.exchangeTurn ?? 0,
     });
     // A request paused until the key's next day starts by itself then (the worker's queue tick); any other starts now.
@@ -990,8 +989,6 @@ export function createPersonalRunUseCases({ uow, connections, providerEnabled, r
         if (earlier.kind === 'task') throw new ConflictError('Try again from the task', 'ASSISTANT_RUN_NOT_RETRYABLE');
         // A schedule's run is fired by its schedule (its result is a line of the chat): Run now is the way to run it again.
         if (earlier.kind === 'scheduled') throw new ConflictError('Run it again from its schedule', 'ASSISTANT_RUN_NOT_RETRYABLE');
-        // A question asked about a map thought before C-75 removed the map has no thought to ask about now.
-        if (earlier.kind === 'map_thought') throw new ConflictError('The map was removed: ask again in your own words', 'ASSISTANT_RUN_NOT_RETRYABLE');
         if (IN_FLIGHT.has(earlier.status)) throw new ConflictError('The run is still in progress', 'ASSISTANT_RUN_NOT_RETRYABLE');
         const started = await start(ports, principal, placeOf(earlier), retryRequest(earlier, command?.clientRunId), earlier.id);
         return { run: await runView(ports, started.run), created: started.created };

@@ -19,7 +19,6 @@ export function objectPhrase(notice: ObjectNotice, authorOf: (messageId: string)
     }
     return notice.conversationId ? { key: 'stream.object.inThread', values: {}, linkTo: 'thread' } : { key: 'stream.object.fromMessage', values: {} };
   }
-  if (source.kind === 'thought') return { key: 'stream.object.fromThought', values: {} };
   if (source.kind === 'material') return { key: 'stream.object.fromSource', values: {} };
   return { key: 'stream.object.proposed', values: {} };
 }

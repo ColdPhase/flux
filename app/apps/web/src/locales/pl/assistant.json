@@ -116,7 +116,7 @@
   "assistant.source.messageBy": "Źródło {index}: wiadomość #{sequence} od {author}",
   "assistant.source.messageIn": "Źródło {index}: wiadomość w {where, select, space {tej przestrzeni} other {tej rozmowie}}",
   "assistant.source.thisProject": "w tej przestrzeni",
-  "assistant.source.thought": "Źródło {index}: myśl",
+  "assistant.source.removed": "Źródło {index}: usunięte",
   "assistant.source.work": "Źródło {index}: zadanie „{title}”",
   "assistant.sources.none": "Brak przywołanych źródeł",
   "assistant.sources.summary": "{count, plural, one {# źródło} few {# źródła} many {# źródeł} other {# źródła}} {place, select, thread {z tego wątku} conversation {z tej rozmowy} space {z tej przestrzeni} other {z tej przestrzeni}}",

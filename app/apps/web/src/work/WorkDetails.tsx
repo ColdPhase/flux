@@ -202,10 +202,9 @@ function Sources({ links, id, project, of }: { links: ObjectLink[]; id: string; 
         const to = link.to.type === 'message'
           ? `/projects/${project.id}/conversations/${link.conversationId}#message-${link.to.id}`
           : link.to.type === 'material' ? `/materials/${link.to.id}/versions/${link.to.version}` : null;
-        const kind = link.to.type === 'message' ? t('taskpanel.source.message') : link.to.type === 'thought' ? t('taskpanel.source.thought') : t('taskpanel.source.wikiPage', { version: link.to.type === 'material' ? link.to.version : '' });
-        // A task made from a map thought before the map was removed (C-75) names it as plain text: there is no map to open.
+        const kind = link.to.type === 'message' ? t('taskpanel.source.message') : t('taskpanel.source.wikiPage', { version: link.to.type === 'material' ? link.to.version : '' });
         return <li key={link.id}>{to ? <RefLink className="wd-link" to={to} state={link.to.type === 'message' ? { keepPanel: true, ...(of ? { sourceOf: of } : {}) } : undefined}><span><b>{kind}:</b> {link.toTitle}</span><Icon name="chevron-right" size={14} /></RefLink>
-          : link.to.type === 'thought' ? <span className="wd-link"><span><b>{kind}:</b> {link.toTitle}</span></span> : null}</li>;
+          : null}</li>;
       })}
     </ul>
   );
@@ -226,12 +225,10 @@ function OtherRelationships({ object, relations, project }: { object: WorkDetail
     const other = outgoing ? link.to : link.from;
     const title = outgoing ? link.toTitle : link.fromTitle;
     if (!outgoing && other.type === 'doc') return [];
-    if (outgoing && link.role === 'source' && ['message', 'material', 'thought'].includes(other.type)) return [];
+    if (outgoing && link.role === 'source' && ['message', 'material'].includes(other.type)) return [];
     // A subtask is listed in its parent's Subtasks (#841); the other way round it is the "Part of" row (C-81), not a second line here.
     if (link.role === 'part_of' && (!outgoing || (object.kind === 'work' && object.parent?.id === other.id))) return [];
     if (object.kind === 'work' && other.type === 'decision') return [];
-    // The map was removed (C-75): a link kept to one of its thoughts or maps is not listed, since nothing can open it.
-    if (other.type === 'thought' || other.type === 'sketch') return [];
     if (object.kind === 'decision' && other.type === 'work' && ['affects'].includes(link.role)) return [];
     const body = <><span>{OBJECT_WORD[other.type] ? t(OBJECT_WORD[other.type]!) : other.type}: {title}</span><small>{LINK_ROLE[link.role] ? t(LINK_ROLE[link.role]!) : link.role.replaceAll('_', ' ')}</small><Icon name="chevron-right" size={14} /></>;
     if (other.type === 'work' || other.type === 'decision') {

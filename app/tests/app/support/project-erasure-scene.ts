@@ -4,7 +4,6 @@ import type { WorkItem } from '@flux/contracts';
 import { pool } from './db.js';
 import { actionScene } from './mcp-actions.js';
 import { expect, toolValue } from './mcp.js';
-import { oldMap, oldThought } from './old-map.js';
 import { editPage } from './pages.js';
 
 type Scene = Awaited<ReturnType<typeof actionScene>>;
@@ -65,12 +64,6 @@ export async function fullProject() {
   await editPage(f.owner, f.source.materialId, { expectedVersion: f.source.version, body: 'A revised release plan.' });
   expect(await f.owner.request('POST', `/api/v1/projects/${f.projectId}/decisions`,
     { body: { title: 'Keep the rule', rationale: 'Observed data', affects: [task.id] } }), 201);
-  // A map of the space kept from before C-75 (#1688) removed the map, and the task's link to one of its thoughts: they go with the space.
-  const ownerId = (expect(await f.owner.request('GET', '/api/v1/me'), 200).user as { id: string }).id;
-  const map = await oldMap({ workspaceId: f.workspaceId, userId: ownerId, title: 'Erasure map', projectId: f.projectId });
-  const thought = await oldThought({ workspaceId: f.workspaceId, sketchId: map.id, userId: ownerId, text: 'First thought' });
-  await pool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
-    VALUES ($1, $2, $3, 'related', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), f.workspaceId, f.projectId, task.id, thought.id, ownerId]);
   const file = await upload(f, `erasure ${randomUUID()}`);
   expect(await f.owner.request('POST', `/api/v1/work/${task.id}/discussion`,
     { body: { body: 'A published work product', attachmentIds: [file.id], clientMessageId: randomUUID() } }), 201);

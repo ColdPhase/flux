@@ -260,13 +260,16 @@ table_snapshot() { # project, environment file, assets directory, file of "table
     sql "$1" "$2" "$3" "SELECT '$table:' || count(*) || ':' || md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) FROM (SELECT (SELECT jsonb_object_agg(key, CASE WHEN '$table' = 'project_work_items' AND key = 'creation_baseline' AND jsonb_typeof(value) = 'object' THEN value - 'ownerUserId' - 'ownerAgentId' ELSE value END) FROM jsonb_each(to_jsonb(t)) WHERE key IN ($columns)) AS r FROM $table t) s"
   done < "$4"
 }
-# C-75 (#1688): the map was removed after v0.2.2 and nothing reads its rows, but the upgrade deletes none of them: the maps, thoughts and
-# thought links of the previous release read the same after it (count and content hash), and so do the links from tasks, pages and decisions to
-# thoughts. The counts are printed.
-map_tables="sketches sketch_thoughts sketch_links"
-map_links() { sql "$1" "$2" "$3" "SELECT count(*) FROM project_object_links WHERE from_type = 'thought' OR to_type = 'thought'"; }
-map_rows_line() { # the file of the map tables' "table:count:hash" lines, the count of links to thoughts
-  awk -F: '{ n[$1] = $2 } END { printf "%d maps, %d thoughts, %d links between thoughts", n["sketches"], n["sketch_thoughts"], n["sketch_links"] }' "$1"
+# C-75 (#1688, #1841): the map was removed after v0.2.2, and the candidate's upgrade (migration 0129) deletes what it held for good: the previous
+# release's maps, thoughts, links between thoughts and citations are counted before it, and after it their tables are gone and no link from a
+# task, page or decision points at a thought or a map. The counts are printed.
+map_tables="sketches sketch_thoughts sketch_links message_references"
+map_links() { sql "$1" "$2" "$3" "SELECT count(*) FROM project_object_links WHERE from_type IN ('thought', 'sketch') OR to_type IN ('thought', 'sketch')"; }
+map_tables_left() { # the number of the map's tables a database still has
+  sql "$1" "$2" "$3" "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND (table_name IN ('sketches', 'sketch_thoughts', 'sketch_links', 'message_references') OR left(table_name, 9) = 'map_live_')"
+}
+map_rows_line() { # the file of the map tables' "table:count:hash" lines
+  awk -F: '{ n[$1] = $2 } END { printf "%d maps, %d thoughts, %d links between thoughts, %d citations of thoughts", n["sketches"], n["sketch_thoughts"], n["sketch_links"], n["message_references"] }' "$1"
 }
 volume_stamps() { docker volume inspect -f '{{.Name}} {{.CreatedAt}}' "$1_pgdata" "$1_files"; }
 write_probe() { # project, environment file, assets directory, value: a file in the files volume
@@ -455,11 +458,9 @@ while read -r table column _; do
 done < <(listed_removed)
 table_snapshot "$source_project" "$up_env" "$assets" "$up_dir/columns" > "$up_dir/tables.after"
 cmp "$up_dir/tables.before" "$up_dir/tables.after" || { diff "$up_dir/tables.before" "$up_dir/tables.after" >&2 || true; fail "content rows changed across the upgrade"; }
-table_snapshot "$source_project" "$up_env" "$assets" "$up_dir/map-columns" > "$up_dir/map.after"
-map_links "$source_project" "$up_env" "$assets" > "$up_dir/map-links.after"
-cmp "$up_dir/map.before" "$up_dir/map.after" && cmp "$up_dir/map-links.before" "$up_dir/map-links.after" ||
-  { diff "$up_dir/map.before" "$up_dir/map.after" >&2 || true; fail "the upgrade changed the rows of the removed map (C-75): they must stay"; }
-echo "map rows kept across the upgrade (C-75): $(map_rows_line "$up_dir/map.after"), $(cat "$up_dir/map-links.after") links from tasks, pages and decisions to thoughts; counts and contents identical"
+[ "$(map_tables_left "$source_project" "$up_env" "$assets")" = 0 ] || fail "the upgrade left a table of the removed map (C-75, #1841): it deletes them"
+[ "$(map_links "$source_project" "$up_env" "$assets")" = 0 ] || fail "a link from a task, page or decision to a thought or a map is left after the upgrade (C-75, #1841)"
+echo "map deleted by the upgrade (C-75, #1841): its tables are gone with $(map_rows_line "$up_dir/map.before") and $(cat "$up_dir/map-links.before") links from tasks, pages and decisions to thoughts"
 [ "$(volume_stamps "$source_project")" = "$(cat "$up_dir/volumes.before")" ] || fail "a volume was recreated by the upgrade"
 database_check "$source_project" "$up_env" "$assets"
 schema_compare "$source_project" "$up_env" "$assets"

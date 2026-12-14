@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { projectMessagePlacePath, type MessagePlace } from '@flux/contracts';
 import { evaluateProject, InvalidInputError, isUuid, NotFoundError } from '@flux/core';
-import { accessReader, messageReferenceRows, type Database } from '@flux/db';
+import { accessReader, messageLookupRows, type Database } from '@flux/db';
 import type { SessionResolver } from '../identity/index.js';
 
 interface Options { db: Database; sessions: SessionResolver }
@@ -19,7 +19,7 @@ export async function messagePlaceRoutes(app: FastifyInstance, { db, sessions }:
     if (!isUuid(messageId)) throw new InvalidInputError('messageId must be a UUID');
     const evaluation = await evaluateProject(principal, 'project.read', projectId, accessReader(db));
     if (!evaluation.allowed || !evaluation.project) throw new NotFoundError('Message');
-    const message = await messageReferenceRows(db).message(messageId, evaluation.project.workspaceId);
+    const message = await messageLookupRows(db).message(messageId, evaluation.project.workspaceId);
     if (!message || message.kind !== 'project' || message.projectId !== projectId) throw new NotFoundError('Message');
     return { projectId, conversationId: message.conversationId, messageId };
   });

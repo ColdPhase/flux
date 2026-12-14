@@ -908,8 +908,6 @@ export const projectFiles = pgTable('project_files', {
   messageId: uuid('message_id'),
   position: smallint('position'),
   publishedAt: timestamp('published_at', { withTimezone: true }),
-  /** #252: the map thought this file is the image of (no foreign key, like a placement); null unless published there. */
-  thoughtId: uuid('thought_id'),
   /** F-030 (0119): the key version of the stored object; null for a plain workspace. */
   keyVersion: integer('key_version'),
   /** #469 (0122): what the bytes said at upload; null when the kind is not read or the bytes did not say. */
@@ -918,7 +916,7 @@ export const projectFiles = pgTable('project_files', {
   durationMs: integer('duration_ms'),
   /** C-61 (0071): the container a video's bytes were recognised as; null for every other file and for any file of an encrypted space. */
   videoContainer: text('video_container', { enum: ['mp4', 'webm', 'mov'] }),
-  /** C-61 (0071): the staged video this file is the poster of (no foreign key, like a thought's image: a poster never outlives its video's message). */
+  /** C-61 (0071): the staged video this file is the poster of (no foreign key: a poster never outlives its video's message). */
   posterOf: uuid('poster_of'),
   /**
    * C-96 (0127, #1761): a sent video of a plain place, from `preparing` to `ready` or `failed`; null for every other file. `videoCopy` is the object of its
@@ -940,7 +938,6 @@ export const projectFiles = pgTable('project_files', {
   docId: uuid('doc_id'),
 }, (table) => [
   unique().on(table.messageId, table.position),
-  uniqueIndex('project_files_thought_idx').on(table.thoughtId).where(sql`${table.thoughtId} IS NOT NULL`),
   foreignKey({ columns: [table.workspaceId, table.projectId, table.messageId], foreignColumns: [projectMessages.workspaceId, projectMessages.projectId, projectMessages.id] }),
   uniqueIndex('project_files_human_upload_idx').on(table.projectId, table.uploaderId, table.uploadId).where(sql`${table.uploaderId} IS NOT NULL`),
   uniqueIndex('project_files_agent_upload_idx').on(table.projectId, table.uploaderAgentId, table.uploadId).where(sql`${table.uploaderAgentId} IS NOT NULL`),
@@ -1136,76 +1133,6 @@ export const agentQuestions = pgTable('agent_questions', {
   foreignKey({ columns: [table.workspaceId, table.projectId, table.conversationId], foreignColumns: [projectConversations.workspaceId, projectConversations.projectId, projectConversations.id] }).onDelete('cascade'),
   foreignKey({ columns: [table.workspaceId, table.projectId, table.messageId], foreignColumns: [projectMessages.workspaceId, projectMessages.projectId, projectMessages.id] }).onDelete('cascade'),
   foreignKey({ columns: [table.workspaceId, table.agentId], foreignColumns: [agents.workspaceId, agents.id] }).onDelete('cascade'),
-]);
-
-// Sketches: thoughts on a map and the links between them (migration 0007, issue #69).
-export const sketches = pgTable('sketches', {
-  id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  scope: text('scope', { enum: ['project', 'private'] }).notNull(),
-  projectId: uuid('project_id'),
-  title: text('title').notNull(),
-  createdByUserId: text('created_by_user_id').references(() => authUsers.id),
-  createdByAgentId: uuid('created_by_agent_id'),
-  // Everyone who changed it after it was made, as `human:<id>` or `agent:<id>` (F-036 Terms "Yours").
-  editedBy: text('edited_by').array().notNull().default(sql`'{}'::text[]`),
-  version: integer('version').notNull().default(1),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  unique().on(table.workspaceId, table.id),
-  foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),
-  foreignKey({ columns: [table.workspaceId, table.createdByAgentId], foreignColumns: [agents.workspaceId, agents.id] }),
-  index('sketches_workspace_idx').on(table.workspaceId, table.updatedAt.desc(), table.id),
-  // One private map for each person in a company (migration 0020).
-  uniqueIndex('sketches_one_private_map_idx').on(table.workspaceId, table.createdByUserId).where(sql`${table.scope} = 'private'`),
-]);
-
-export const sketchThoughts = pgTable('sketch_thoughts', {
-  id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull(),
-  sketchId: uuid('sketch_id').notNull(),
-  text: text('text').notNull(),
-  x: integer('x').notNull(),
-  y: integer('y').notNull(),
-  width: integer('width').notNull().default(184),
-  height: integer('height').notNull().default(72),
-  shape: text('shape', { enum: ['card', 'pill', 'circle'] }).notNull().default('card'),
-  // The message a thought was started from (migration 0025, #96).
-  sourceAuthorId: text('source_author_id').references(() => authUsers.id),
-  sourceAuthorAgentId: uuid('source_author_agent_id').references(() => agents.id),
-  /** A snapshot of the message author's name: cleaned when read, as every name is (#1347). */
-  sourceAuthorName: displayName('source_author_name'),
-  sourceSentAt: timestamp('source_sent_at', { withTimezone: true }),
-  sourceProjectMessageId: uuid('source_project_message_id'),
-  createdByUserId: text('created_by_user_id').references(() => authUsers.id),
-  createdByAgentId: uuid('created_by_agent_id'),
-  // Everyone who changed it after it was made, as `human:<id>` or `agent:<id>` (F-036 Terms "Yours").
-  editedBy: text('edited_by').array().notNull().default(sql`'{}'::text[]`),
-  version: integer('version').notNull().default(1),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  unique().on(table.sketchId, table.id),
-  foreignKey({ columns: [table.workspaceId, table.sketchId], foreignColumns: [sketches.workspaceId, sketches.id] }).onDelete('cascade'),
-  foreignKey({ columns: [table.sourceProjectMessageId], foreignColumns: [projectMessages.id] }),
-  index('sketch_thoughts_sketch_idx').on(table.sketchId, table.createdAt, table.id),
-]);
-
-export const sketchLinks = pgTable('sketch_links', {
-  id: uuid('id').primaryKey(),
-  workspaceId: uuid('workspace_id').notNull(),
-  sketchId: uuid('sketch_id').notNull(),
-  fromId: uuid('from_id').notNull(),
-  toId: uuid('to_id').notNull(),
-  label: text('label'),
-  createdByUserId: text('created_by_user_id').references(() => authUsers.id),
-  createdByAgentId: uuid('created_by_agent_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  foreignKey({ columns: [table.workspaceId, table.sketchId], foreignColumns: [sketches.workspaceId, sketches.id] }).onDelete('cascade'),
-  foreignKey({ columns: [table.sketchId, table.fromId], foreignColumns: [sketchThoughts.sketchId, sketchThoughts.id] }).onDelete('cascade'),
-  foreignKey({ columns: [table.sketchId, table.toId], foreignColumns: [sketchThoughts.sketchId, sketchThoughts.id] }).onDelete('cascade'),
 ]);
 
 // Work items, decisions and their links (migration 0008, #101).
@@ -1536,7 +1463,7 @@ export const projectObjectLinks = pgTable('project_object_links', {
   role: text('role', { enum: ['source', 'affects', 'related', 'mentions', 'part_of'] }).notNull(),
   fromType: text('from_type', { enum: ['work', 'decision', 'doc'] }).notNull(),
   fromId: uuid('from_id').notNull(),
-  toType: text('to_type', { enum: ['message', 'thought', 'material', 'work', 'decision', 'doc', 'sketch'] }).notNull(),
+  toType: text('to_type', { enum: ['message', 'material', 'work', 'decision', 'doc'] }).notNull(),
   toId: uuid('to_id').notNull(),
   toVersion: integer('to_version'),
   createdByKind: text('created_by_kind', { enum: ['human', 'agent'] }).notNull(),
@@ -1650,7 +1577,6 @@ export const liveSessions = pgTable('live_sessions', {
   projectId: uuid('project_id').notNull(),
   conversationId: uuid('conversation_id'),
   workId: uuid('work_id'),
-  sketchId: uuid('sketch_id'),
   docId: uuid('doc_id'),
   createdBy: text('created_by').notNull().references(() => authUsers.id),
   clientSessionId: uuid('client_session_id').notNull(),
@@ -1671,7 +1597,6 @@ export const liveSessions = pgTable('live_sessions', {
   foreignKey({ columns: [table.workspaceId, table.projectId], foreignColumns: [projects.workspaceId, projects.id] }).onDelete('cascade'),
   foreignKey({ columns: [table.workspaceId, table.projectId, table.conversationId], foreignColumns: [projectConversations.workspaceId, projectConversations.projectId, projectConversations.id] }),
   foreignKey({ columns: [table.workspaceId, table.projectId, table.workId], foreignColumns: [projectWorkItems.workspaceId, projectWorkItems.projectId, projectWorkItems.id] }),
-  foreignKey({ columns: [table.workspaceId, table.projectId, table.sketchId], foreignColumns: [sketches.workspaceId, sketches.projectId, sketches.id] }),
   // No foreign key on the page (#941): a deleted page ends its room, and the ended session keeps the id as history. The trigger
   // live_sessions_doc_in_space (migration 0030) keeps what the key held: a session's page is a page of its own space.
   index('live_sessions_project_idx').on(table.projectId, table.createdAt.desc(), table.id.desc()),
@@ -1694,10 +1619,9 @@ export const livePresentations = pgTable('live_presentations', {
   generation: integer('generation').notNull(),
   createdBy: text('created_by').notNull().references(() => authUsers.id),
   clientEventId: uuid('client_event_id').notNull(),
-  refType: text('ref_type', { enum: ['message', 'material', 'work', 'sketch'] }).notNull(),
+  refType: text('ref_type', { enum: ['message', 'material', 'work'] }).notNull(),
   refId: uuid('ref_id').notNull(),
   refVersion: integer('ref_version').notNull(),
-  selectedThoughtIds: uuid('selected_thought_ids').array().notNull().default([]),
   /** Migration 0114 (C-79): a Wiki page shown live, at its `section-N` heading (0: the top); null for a saved version. */
   refSection: smallint('ref_section'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1812,28 +1736,6 @@ export const dmMessages = pgTable('dm_messages', {
   unique().on(table.dmId, table.sequence),
   unique().on(table.dmId, table.authorId, table.clientMessageId),
   foreignKey({ columns: [table.workspaceId, table.dmId], foreignColumns: [dms.workspaceId, dms.id] }).onDelete('cascade'),
-]);
-
-/**
- * What a message cites (#469, migration 0122): a map thought or another message, by id only. The cards are resolved per
- * reader when the message is read; the owner is a project message or a DM message, and its rows go with it.
- */
-export const messageReferences = pgTable('message_references', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  projectMessageId: uuid('project_message_id').references(() => projectMessages.id, { onDelete: 'cascade' }),
-  dmMessageId: uuid('dm_message_id').references(() => dmMessages.id, { onDelete: 'cascade' }),
-  position: smallint('position').notNull(),
-  kind: text('kind', { enum: ['thought'] }).notNull(),
-  targetId: uuid('target_id').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [
-  uniqueIndex('message_references_project_position_idx').on(table.projectMessageId, table.position).where(sql`${table.projectMessageId} IS NOT NULL`),
-  uniqueIndex('message_references_dm_position_idx').on(table.dmMessageId, table.position).where(sql`${table.dmMessageId} IS NOT NULL`),
-  index('message_references_target_idx').on(table.targetId),
-  check('message_references_one_owner', sql`num_nonnulls(${table.projectMessageId}, ${table.dmMessageId}) = 1`),
-  check('message_references_kind', sql`${table.kind} IN ('thought', 'message')`),
-  check('message_references_position', sql`${table.position} BETWEEN 0 AND 3`),
 ]);
 
 /** Who observed which DM message (migration 0103, #534). Reads always join the current participants. */
@@ -2026,7 +1928,7 @@ export const personalRuns = pgTable('personal_runs', {
   connectionId: uuid('connection_id'),
   clientRunId: uuid('client_run_id').notNull(),
   requestFingerprint: text('request_fingerprint').notNull(),
-  kind: text('kind', { enum: ['ask', 'summarize', 'map_thought', 'scheduled', 'task', 'task_answer'] }).notNull(),
+  kind: text('kind', { enum: ['ask', 'summarize', 'scheduled', 'task', 'task_answer'] }).notNull(),
   /** 0009 (#841): the run that asked this run's question, and how many questions in a row led here. */
   askedByRunId: uuid('asked_by_run_id').references((): AnyPgColumn => personalRuns.id, { onDelete: 'set null' }),
   exchangeTurn: smallint('exchange_turn').notNull().default(0),
@@ -2037,8 +1939,6 @@ export const personalRuns = pgTable('personal_runs', {
   prompt: text('prompt').notNull(),
   /** 0079 (#1438): how many files the owner sent with a request in its agent's chat; such a request may have no words. */
   attachmentCount: smallint('attachment_count').notNull().default(0),
-  targetSketchId: uuid('target_sketch_id'),
-  targetThoughtId: uuid('target_thought_id'),
   continuesRunId: uuid('continues_run_id').references((): AnyPgColumn => personalRuns.id, { onDelete: 'set null' }),
   retryOfRunId: uuid('retry_of_run_id').references((): AnyPgColumn => personalRuns.id, { onDelete: 'set null' }),
   status: text('status', { enum: ['queued', 'reading', 'dispatching', 'completed', 'truncated', 'stopped', 'denied', 'paused',
@@ -2269,7 +2169,7 @@ export const assistantChanges = pgTable('assistant_changes', {
   connectionId: uuid('connection_id').references(() => agentConnections.id, { onDelete: 'cascade' }),
   /** The conversation a local client's message went to, so its change line shows on that message. */
   conversationId: uuid('conversation_id'),
-  /** 0047 (#868): the task, Wiki page or map the change is about (the map, for a thought, link or move on it), so its line shows there. */
+  /** 0047 (#868): the task or Wiki page the change is about, so its line shows there. */
   scopeId: uuid('scope_id'),
   ownerUserId: text('owner_user_id').notNull().references(() => authUsers.id, { onDelete: 'cascade' }),
   agentId: uuid('agent_id').notNull(),
@@ -2277,7 +2177,7 @@ export const assistantChanges = pgTable('assistant_changes', {
   fingerprint: text('fingerprint').notNull(),
   tool: text('tool').notNull(),
   operation: text('operation').notNull(),
-  objectType: text('object_type', { enum: ['work', 'doc', 'map', 'thought', 'link', 'message', 'decision', 'picture', 'file'] }).notNull(),
+  objectType: text('object_type', { enum: ['work', 'doc', 'message', 'decision', 'picture', 'file'] }).notNull(),
   objectId: uuid('object_id'),
   objectTitle: text('object_title').notNull().default(''),
   state: text('state', { enum: ASSISTANT_CHANGE_STATES }).notNull(),
@@ -2582,12 +2482,12 @@ export const docLiveSnapshots = pgTable('doc_live_snapshots', {
 /** Shared across all rooms/operations: an actor's UUID cannot change namespace or payload. */
 export const liveEditingIntents = pgTable('live_editing_intents', {
   actorId: text('actor_id').notNull().references(() => authUsers.id), commandId: uuid('command_id').notNull(),
-  workspaceId: uuid('workspace_id').notNull(), kind: text('kind', { enum: ['wiki', 'map'] }).notNull(),
+  workspaceId: uuid('workspace_id').notNull(), kind: text('kind', { enum: ['wiki'] }).notNull(),
   resourceId: uuid('resource_id').notNull(), generation: uuid('generation').notNull(), operation: text('operation').notNull(),
   fingerprint: text('fingerprint').notNull(), byteLength: integer('byte_length').notNull(),
   receipt: jsonb('receipt').$type<Record<string, unknown>>().notNull(), createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.actorId, t.commandId] }),
-  check('live_editing_intent_kind', sql`${t.kind} IN ('wiki','map')`),
+  check('live_editing_intent_kind', sql`${t.kind} = 'wiki'`),
   check('live_editing_intent_fingerprint', sql`${t.fingerprint} ~ '^[a-f0-9]{64}$'`),
   check('live_editing_intent_bytes', sql`${t.byteLength} BETWEEN 0 AND 8388608`),
   check('live_editing_intent_receipt', sql`jsonb_typeof(${t.receipt}) = 'object' AND octet_length(${t.receipt}::text) <= 8388608`)]);
@@ -2602,44 +2502,3 @@ export const docLivePresence = pgTable('doc_live_presence', {
   slot: smallint('slot').notNull().default(0),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 }, (t) => [check('doc_live_presence_cursor', sql`jsonb_typeof(${t.cursor}) = 'object' AND octet_length(${t.cursor}::text) <= 4096`)]);
-
-
-export const mapLiveHeads = pgTable('map_live_heads', {
-  sketchId: uuid('sketch_id').primaryKey().references(() => sketches.id,{onDelete:'cascade'}),
-  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id), generation: uuid('generation').notNull(),
-  sequence: bigint('sequence',{mode:'number'}).notNull().default(0), updatedAt: timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
-},t=>[unique().on(t.sketchId,t.generation),foreignKey({columns:[t.workspaceId,t.sketchId],foreignColumns:[sketches.workspaceId,sketches.id]}).onDelete('cascade'),check('map_live_head_sequence',sql`${t.sequence} BETWEEN 0 AND 9007199254740991`)]);
-export const mapLiveJournal = pgTable('map_live_journal', {
-  sketchId: uuid('sketch_id').notNull().references(() => sketches.id,{onDelete:'cascade'}), generation: uuid('generation').notNull(),
-  sequence: bigint('sequence',{mode:'number'}).notNull(), actorKind: text('actor_kind',{enum:['human','agent']}).notNull(),
-  actorId: text('actor_id').notNull(), commandId: uuid('command_id').notNull(), fingerprint:text('fingerprint').notNull(),
-  change: jsonb('change').$type<Record<string,unknown>>().notNull(), createdAt: timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
-},(t)=>[primaryKey({columns:[t.sketchId,t.generation,t.sequence]}),unique().on(t.actorKind,t.actorId,t.commandId),check('map_live_journal_sequence',sql`${t.sequence} BETWEEN 1 AND 9007199254740991`),check('map_live_journal_actor',sql`${t.actorKind} IN ('human','agent')`),check('map_live_journal_fingerprint',sql`${t.fingerprint} ~ '^[a-f0-9]{64}$'`),check('map_live_journal_bytes',sql`jsonb_typeof(${t.change})='object' AND octet_length(${t.change}::text)<=8388608`)]);
-export const mapLiveObjectVersions = pgTable('map_live_object_versions', {
-  kind:text('kind',{enum:['thought','link']}).notNull(), objectId:uuid('object_id').notNull(),
-  sketchId:uuid('sketch_id').notNull().references(() => sketches.id,{onDelete:'cascade'}), version:bigint('version',{mode:'number'}).notNull(),
-},(t)=>[primaryKey({columns:[t.kind,t.objectId]}),check('map_live_object_kind',sql`${t.kind} IN ('thought','link')`),check('map_live_object_version',sql`${t.version} BETWEEN 1 AND 9007199254740991`)]);
-export const mapLiveUndone = pgTable('map_live_undone', {
-  sketchId:uuid('sketch_id').notNull(),generation:uuid('generation').notNull(),
-  originalSequence:bigint('original_sequence',{mode:'number'}).notNull(),inverseSequence:bigint('inverse_sequence',{mode:'number'}).notNull(),
-},(t)=>[primaryKey({columns:[t.sketchId,t.generation,t.originalSequence]}),
-  foreignKey({columns:[t.sketchId,t.generation,t.originalSequence],foreignColumns:[mapLiveJournal.sketchId,mapLiveJournal.generation,mapLiveJournal.sequence]}).onDelete('cascade'),
-  foreignKey({columns:[t.sketchId,t.generation,t.inverseSequence],foreignColumns:[mapLiveJournal.sketchId,mapLiveJournal.generation,mapLiveJournal.sequence]}).onDelete('cascade')]);
-export const mapLiveGestures = pgTable('map_live_gestures', {
-  leaseId:uuid('lease_id').primaryKey(),sketchId:uuid('sketch_id').notNull().references(()=>sketches.id,{onDelete:'cascade'}),
-  generation:uuid('generation').notNull(),gestureId:uuid('gesture_id').notNull(),actorId:text('actor_id').notNull().references(()=>authUsers.id),
-  sessionId:text('session_id').notNull().references(()=>authSessions.id,{onDelete:'cascade'}),connectionId:uuid('connection_id'),
-  sequence:bigint('sequence',{mode:'number'}).notNull().default(0),
-  thoughts:jsonb('thoughts').$type<{id:string;expectedVersion:number}[]>().notNull(),
-  positions:jsonb('positions').$type<{id:string;x:number;y:number;width?:number;height?:number}[]>().notNull().default([]),
-  expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),
-},(t)=>[unique().on(t.actorId,t.sessionId,t.sketchId,t.generation,t.gestureId),foreignKey({columns:[t.sketchId,t.generation],foreignColumns:[mapLiveHeads.sketchId,mapLiveHeads.generation]}).onDelete('cascade'),check('map_live_gesture_sequence',sql`${t.sequence} BETWEEN 0 AND 9007199254740991`),check('map_live_gesture_thoughts',sql`jsonb_typeof(${t.thoughts})='array' AND jsonb_array_length(${t.thoughts}) BETWEEN 1 AND 200 AND octet_length(${t.thoughts}::text)<=65536`),check('map_live_gesture_positions',sql`jsonb_typeof(${t.positions})='array' AND jsonb_array_length(${t.positions})<=200 AND octet_length(${t.positions}::text)<=65536`)]);
-export const mapLivePresence = pgTable('map_live_presence', {
-  connectionId:uuid('connection_id').primaryKey(),sketchId:uuid('sketch_id').notNull().references(()=>sketches.id,{onDelete:'cascade'}),
-  generation:uuid('generation').notNull(),actorId:text('actor_id').notNull().references(()=>authUsers.id),
-  sessionId:text('session_id').notNull().references(()=>authSessions.id,{onDelete:'cascade'}),
-  selected:jsonb('selected').$type<string[]>().notNull(),cursor:jsonb('cursor').$type<{x:number;y:number}>(),
-  /** The person's slot in this room (0116): the smallest free one when they first appeared, kept while they stay. */
-  slot:smallint('slot').notNull().default(0),
-  expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),
-},t=>[foreignKey({columns:[t.sketchId,t.generation],foreignColumns:[mapLiveHeads.sketchId,mapLiveHeads.generation]}).onDelete('cascade'),check('map_live_presence_selected',sql`jsonb_typeof(${t.selected})='array' AND jsonb_array_length(${t.selected})<=16`),check('map_live_presence_cursor',sql`${t.cursor} IS NULL OR jsonb_typeof(${t.cursor})='object' AND octet_length(${t.cursor}::text)<=256`)]);

@@ -7,7 +7,6 @@ import { db, pool } from './support/db.js';
 import { apiUrl, publicOrigin, register, uniqueEmail, type Browser } from './support/http.js';
 import { expect, mcp, oauthToken, toolValue, type Tokens } from './support/mcp.js';
 import { createConnection, oauthTokenFor, registerOauthClient } from './support/mcp-actions.js';
-import { oldMap } from './support/old-map.js';
 import { savePage } from './support/pages.js';
 
 test('issued OAuth bearer reads and proposes through MCP, then connection revocation rejects it immediately', async () => {
@@ -41,8 +40,6 @@ test('issued OAuth bearer reads and proposes through MCP, then connection revoca
     { body: { body: 'Battery comparison discussion', clientMessageId: randomUUID() } }), 201);
   const connection = await createConnection(pool, browser, { agentId });
   const connectionId = connection.id;
-  // The owner's own map, kept from before C-75 (#1688) removed the map: no tool finds it.
-  await oldMap({ workspaceId, userId: connection.ownerUserId, title: 'Secret private battery map' });
   // The owner lives in Warsaw: every instant a tool returns is in that zone with its offset (C-57, #1563), and one the agent passes back as
   // it was given is the same moment, not another one.
   await pool.query(`UPDATE auth_users SET time_zone = 'Europe/Warsaw' WHERE id = $1`, [connection.ownerUserId]);

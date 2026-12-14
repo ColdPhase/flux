@@ -1,4 +1,4 @@
-import { and, eq, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, eq, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { WorkspaceRole } from '@flux/contracts';
 import * as schema from '../schema.js';
 import type { DbExecutor } from './push.js';
@@ -196,23 +196,6 @@ export function visibleProjectsSql(actor: AccessActor): SQL {
   return and(eq(schema.projects.workspaceId, actor.workspaceId), sql`${projectLevelSql(actor, schema.projects.id, schema.projects.visibility)} >= 1`)!;
 }
 
-const sketchProjectVisibility = sql`(SELECT p.visibility FROM projects p WHERE p.id = ${schema.sketches.projectId})`;
-
-function sketchProjectLevel(actor: AccessActor): SQL {
-  return sql`(CASE WHEN ${schema.sketches.projectId} IS NULL THEN 0 ELSE ${projectLevelSql(actor, schema.sketches.projectId, sketchProjectVisibility)} END)`;
-}
-
-/** Condition over `sketches` rows: the actor may read the sketch. Apply before count/limit. */
-export function visibleSketchesSql(actor: AccessActor): SQL {
-  if (!actor.active) return sql`false`;
-  const s = schema.sketches;
-  const project = sql`(${s.scope} = 'project' AND ${sketchProjectLevel(actor)} >= 1)`;
-  // Agents never see private sketches, not even their owner's.
-  if (actor.principal.kind !== 'human') return and(eq(s.workspaceId, actor.workspaceId), project)!;
-  const own = sql`(${s.scope} = 'private' AND ${s.createdByUserId} = ${actor.principal.id})`;
-  return and(eq(s.workspaceId, actor.workspaceId), or(project, own))!;
-}
-
 /**
  * Condition over `dms` rows: the actor is a current participant. Workspace roles add nothing:
  * owners and admins see only the DMs they are in. Agents see none (no participant grants yet).
@@ -228,13 +211,12 @@ export function visibleDmsSql(actor: AccessActor): SQL {
  * The list filter for a principal in a workspace. Put it in the WHERE clause of the list
  * query and of its count so invisible rows never reach counts, pages or payloads.
  */
-export async function visibleFilter(principal: AccessPrincipal, workspaceId: string, kind: 'project' | 'sketch' | 'dm', db: DbExecutor): Promise<SQL> {
+export async function visibleFilter(principal: AccessPrincipal, workspaceId: string, kind: 'project' | 'dm', db: DbExecutor): Promise<SQL> {
   return visibleFilterOf(await loadActor(principal, workspaceId, db), kind);
 }
 
 /** `visibleFilter` for an actor already loaded in this transaction (#1429: search loads it once for all its audiences). */
-export function visibleFilterOf(actor: AccessActor, kind: 'project' | 'sketch' | 'dm'): SQL {
-  if (kind === 'sketch') return visibleSketchesSql(actor);
+export function visibleFilterOf(actor: AccessActor, kind: 'project' | 'dm'): SQL {
   if (kind === 'dm') return visibleDmsSql(actor);
   return visibleProjectsSql(actor);
 }
@@ -242,18 +224,16 @@ export function visibleFilterOf(actor: AccessActor, kind: 'project' | 'sketch' |
 /**
  * `visibleFilter` limited to the spaces the person belongs to (F-037, coordinator default, #874): search, the Inbox and Needs you
  * show a company owner or admin only what is in spaces they were added to, though they can reach every other space (Settings ›
- * Company lists those). So do their agents (C-15, #934): an agent belongs where its owner does. Sketches outside any
- * space are unchanged; direct messages are not spaces. The actor is loaded once for both parts (#955).
+ * Company lists those). So do their agents (C-15, #934): an agent belongs where its owner does. The actor is loaded once (#955).
  */
-export async function memberFilter(principal: AccessPrincipal, workspaceId: string, kind: 'project' | 'sketch', db: DbExecutor): Promise<SQL> {
+export async function memberFilter(principal: AccessPrincipal, workspaceId: string, kind: 'project', db: DbExecutor): Promise<SQL> {
   return memberFilterOf(await loadActor(principal, workspaceId, db), kind);
 }
 /** `memberFilter` for an actor already loaded in this transaction. */
-export function memberFilterOf(actor: AccessActor, kind: 'project' | 'sketch'): SQL {
+export function memberFilterOf(actor: AccessActor, kind: 'project'): SQL {
   const base = visibleFilterOf(actor, kind);
   if (actor.principal.kind !== 'human' && actor.principal.kind !== 'agent') return base;
-  if (kind === 'project') return and(base, projectMemberSql(actor, schema.projects.id, schema.projects.visibility))!;
-  return and(base, sql`(${schema.sketches.scope} <> 'project' OR ${projectMemberSql(actor, schema.sketches.projectId, sketchProjectVisibility)})`)!;
+  return and(base, projectMemberSql(actor, schema.projects.id, schema.projects.visibility))!;
 }
 
 /**
@@ -369,22 +349,6 @@ export function accessReader(db: DbExecutor) {
     async readAgent(agentId: string) {
       const [agent] = await db.select().from(schema.agents).where(eq(schema.agents.id, agentId));
       return agent ?? null;
-    },
-
-    async locateSketch(sketchId: string) {
-      const s = schema.sketches;
-      const [located] = await db.select({ workspaceId: s.workspaceId, projectId: s.projectId }).from(s).where(eq(s.id, sketchId));
-      return located ?? null;
-    },
-    async lockSketchForNoKeyUpdate(sketchId: string) {
-      const s = schema.sketches;
-      await db.select({ id: s.id }).from(s).where(eq(s.id, sketchId)).for('no key update');
-    },
-    async readSketch(actor: AccessActor, sketchId: string) {
-      const s = schema.sketches;
-      const [row] = await db.select({ sketch: s, readable: visibleSketchesSql(actor).mapWith(Boolean), level: sketchProjectLevel(actor).mapWith(Number) })
-        .from(s).where(eq(s.id, sketchId));
-      return row ?? null;
     },
 
     async locateDm(dmId: string) {

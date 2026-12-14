@@ -27,8 +27,6 @@ export interface StoredFileRow {
   /** The message of a direct message a file is attached to (#1438 point 10); `messageId` names a space's. */
   dmMessageId?: string | null;
   position: number | null;
-  /** #252: the map thought this file was the image of, before the map was removed (C-75). A file was published to a message or a thought, never both. */
-  thoughtId: string | null;
   publishedAt: Date | null;
   /** #469: what the bytes said at upload; null (or absent) when the kind is not read or they did not say. */
   pageCount?: number | null;

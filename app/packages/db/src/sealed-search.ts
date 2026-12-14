@@ -564,7 +564,6 @@ async function contentOf(db: DbExecutor, kind: string, rows: Placeholder[]): Pro
         found.set(String(r.id), { title: str(r.name), body: '' });
       }
       break;
-    // A former map's `sketch` and `thought` rows (C-75) are never opened: the map is not searched, so they stay out of the index.
     default: break;
   }
   return found;

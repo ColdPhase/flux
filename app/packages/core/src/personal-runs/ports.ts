@@ -58,8 +58,6 @@ export interface RunRecord {
   requestFingerprint: string;
   kind: AssistantRunKind;
   prompt: string;
-  targetSketchId: string | null;
-  targetThoughtId: string | null;
   continuesRunId: string | null;
   retryOfRunId: string | null;
   status: AssistantRunStatus;
@@ -126,9 +124,9 @@ export function placeOf(run: Pick<RunRecord, 'projectId' | 'conversationId' | 'd
  * A run whose answer is its owner's alone until Show everyone: what `/ai` and a chat ask, and what a schedule's run writes (#858, #1104): a schedule
  * runs in its agent's private chat and its result is a message only its owner reads, whom Show everyone then lets share it. Only a task's result is posted.
  */
-export const isPrivateAnswer = (run: Pick<RunRecord, 'kind'>) => run.kind === 'ask' || run.kind === 'summarize' || run.kind === 'map_thought' || run.kind === 'scheduled';
+export const isPrivateAnswer = (run: Pick<RunRecord, 'kind'>) => run.kind === 'ask' || run.kind === 'summarize' || run.kind === 'scheduled';
 /** A run the owner said to the agent in its chat, or `/ai` in a place: it has the chat's turns behind it. A schedule is a single instruction. */
-export const isAsked = (run: Pick<RunRecord, 'kind'>) => run.kind === 'ask' || run.kind === 'summarize' || run.kind === 'map_thought';
+export const isAsked = (run: Pick<RunRecord, 'kind'>) => run.kind === 'ask' || run.kind === 'summarize';
 
 /**
  * How a run may end at a standing check: one of its statuses, or `ai_off` (F-029), which is recorded as `stopped` with
@@ -137,7 +135,7 @@ export const isAsked = (run: Pick<RunRecord, 'kind'>) => run.kind === 'ask' || r
 export type RunEndStatus = RunRecord['status'] | 'ai_off';
 
 export type NewRun = Pick<RunRecord, 'id' | 'workspaceId' | 'projectId' | 'conversationId' | 'dmId' | 'dmThreadRootId' | 'ownerUserId' | 'agentId' | 'connectionId'
-  | 'clientRunId' | 'requestFingerprint' | 'kind' | 'prompt' | 'targetSketchId' | 'targetThoughtId' | 'continuesRunId' | 'retryOfRunId'
+  | 'clientRunId' | 'requestFingerprint' | 'kind' | 'prompt' | 'continuesRunId' | 'retryOfRunId'
   | 'reservedMicros' | 'provider' | 'model' | 'aiEpoch'> & { engine?: AssistantEngine; authority?: RunRecord['authority']; backgroundLabel?: string | null; workId?: string | null; askedByRunId?: string | null; exchangeTurn?: number;
     /** A paused request: queued until then, with the reason it waits (#854). */
     resumeAt?: Date | null; endReason?: AssistantRunEndReason | null; planLimitResetsAt?: Date | null; attachmentCount?: number };

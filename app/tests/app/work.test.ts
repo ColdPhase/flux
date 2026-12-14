@@ -5,7 +5,6 @@ import { DomainError, type Principal } from '@flux/core';
 import type { Agent, Conversation, Decision, Page, Project, ProjectWorkView, TaskActivityPage, TaskDiscussion, WorkDetailProjection, Workspace, WorkItem } from '@flux/contracts';
 import { workUseCases } from '../../apps/server/src/work/adapters.js';
 import { db, pool } from './support/db.js';
-import { oldMap, oldThought } from './support/old-map.js';
 import type { ClientResponse } from './support/http.js';
 import { addMember, expectStatus, grant, person, project as createProject, removeMember, workspace, type Person } from './support/people.js';
 import { StreamClient } from './support/stream.js';
@@ -119,24 +118,11 @@ describe('work, decisions and results in a project', () => {
     assert.deepEqual([source.toTitle, source.fromTitle, source.conversationId], [message.body, work.title, conversation.id]);
   });
 
-  test('a task no longer comes from a thought (C-75); one made from a kept map\'s thoughts before shows their words, and nothing of a private map', async () => {
-    const shared = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'Sensing options', projectId: lamp.id });
-    const camera = await oldThought({ workspaceId: ws.id, sketchId: shared.id, userId: owner.id, text: 'Camera' });
-    const dark = await oldThought({ workspaceId: ws.id, sketchId: shared.id, userId: owner.id, text: 'Works in the dark', x: 200 });
-    const mine = await oldMap({ workspaceId: ws.id, userId: owner.id, title: 'Private' });
-    const secret = await oldThought({ workspaceId: ws.id, sketchId: mine.id, userId: owner.id, text: 'Secret' });
-    const refused = await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Experiment: camera in low light', sources: [{ type: 'thought', id: camera.id }] });
+  test('a task no longer comes from a thought (C-75, v0.2.5 deleted the maps)', async () => {
+    const refused = await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Experiment: camera in low light', sources: [{ type: 'thought', id: randomUUID() }] });
     assert.equal(refused.status, 400, refused.text);
     const experiment = json<WorkItem>(await post(partner, `/api/v1/projects/${lamp.id}/work`, { title: 'Experiment: camera in low light' }), 201);
-    for (const thought of [camera, dark, secret]) {
-      await pool.query(`INSERT INTO project_object_links (id, workspace_id, project_id, role, from_type, from_id, to_type, to_id, created_by_kind, created_by_id)
-        VALUES ($1, $2, $3, 'source', 'work', $4, 'thought', $5, 'human', $6)`, [randomUUID(), ws.id, lamp.id, experiment.id, thought.id, partner.id]);
-    }
-    const read = json<WorkItem>(await get(partner, `/api/v1/work/${experiment.id}`), 200);
-    // A target outside the space's own maps reads as no words at all, as any link target that is gone does.
-    const titles = Object.fromEntries(read.links.filter((link) => link.to.type === 'thought').map((link) => [link.to.id, link.toTitle]));
-    assert.deepEqual(titles, { [camera.id]: 'Camera', [dark.id]: 'Works in the dark', [secret.id]: '' }, 'the words of the space\'s map, and nothing of the private one');
-    assert.equal(JSON.stringify(read).includes('Secret'), false);
+    assert.deepEqual(experiment.links, []);
   });
 
   test('changes need If-Match; stale and concurrent changes get 409 and retries are idempotent', async () => {

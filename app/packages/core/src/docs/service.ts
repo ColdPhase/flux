@@ -57,12 +57,10 @@ function authorOf(principal: Principal, agentAuthors: boolean): ActorRef {
 }
 
 /** App path of a mentioned object, from where it lives in the project. */
-function pathOf(projectId: string, type: DocMention['type'], id: string, found: { conversationId?: string; sketchId?: string }) {
+function pathOf(projectId: string, type: DocMention['type'], id: string, found: { conversationId?: string }) {
   switch (type) {
     case 'doc': return `/projects/${projectId}/docs/${id}`;
     case 'message': return found.conversationId ? `/projects/${projectId}/conversations/${found.conversationId}#message-${id}` : null;
-    // C-75 (#1688): the map was removed, so an older mention of a thought or a map is its title alone.
-    case 'thought': case 'sketch': return null;
     case 'decision': return decisionAppPath(projectId, id);
     default: return `/projects/${projectId}/tasks?open=${type}:${id}`;
   }

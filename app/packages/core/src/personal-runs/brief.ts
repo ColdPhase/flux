@@ -103,7 +103,7 @@ function clock(at: Date, timeZone: string): { stamp: string; weekday: string } {
 }
 
 type Placed = BriefInput & { zone: string };
-const isAsk = (kind: AssistantRunKind) => kind === 'ask' || kind === 'summarize' || kind === 'map_thought';
+const isAsk = (kind: AssistantRunKind) => kind === 'ask' || kind === 'summarize';
 
 function joined(items: readonly string[]): string {
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;

@@ -22,9 +22,7 @@ export type SearchExecutor = Pick<NodePgDatabase<typeof schema>, 'select' | 'exe
  */
 
 /**
- * `search_documents.kind` that is searched (the contracts' `SearchKind`; this package does not depend on contracts). The index still holds
- * the former map's `sketch` and `thought` rows (C-75: nothing of a map is deleted), under their own `sketch:<id>` audience, which no
- * reader is given any more: no search reaches them.
+ * `search_documents.kind` that is searched (the contracts' `SearchKind`; this package does not depend on contracts).
  */
 export type SearchKindRow = 'project' | 'message' | 'dm_message' | 'doc' | 'comment' | 'file' | 'work' | 'decision' | 'person';
 type SearchKind = SearchKindRow;

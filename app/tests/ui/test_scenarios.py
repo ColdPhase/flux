@@ -933,7 +933,7 @@ class ScenarioJourney:
         self.assertEqual([f["name"] for f in exported["files"]], ["lux-readings.csv"])
         for idea in (CAMERA, SENSOR, PRIVACY, LOW_LIGHT, VARIANT_B):
             self.assertIn(idea, bodies)
-        self.assertEqual(exported["sketches"], [], "the space has no map")
+        self.assertNotIn("sketches", exported, "the export has no map section (C-75, #1841)")
         work = {w["title"]: w for w in exported["work"]}
         self.assertEqual((work[self.s["experiment_title"]]["status"], work[self.s["experiment_title"]]["cameOfIt"]), ("done", CAME_OF_IT))
         self.assertNotIn("parked", work[CAMERA_TASK], "a task has no parked state (#1039)")

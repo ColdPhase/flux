@@ -130,7 +130,7 @@ describe('A local client\'s task and page changes show their change line and Und
       assert.equal((await undoOne(who, line!.id)).status, 404);
       assert.equal((await undoGroup(who, line!.runId)).status, 404);
     }
-    assert.equal((await request(ada, 'thought', target.id)).status, 400);
+    assert.equal((await request(ada, 'thought', target.id)).status, 400, 'a kind that is not one of the changes');
     assert.equal((await request(ada, 'work', 'not-a-uuid')).status, 400);
     assert.equal((await f.owner.request('GET', projectAssistantChangesPath(f.projectId))).status, 400);
     assert.equal((await f.owner.request('GET', `${projectAssistantChangesPath(f.projectId)}?kind=__proto__&id=${target.id}`)).status, 400);

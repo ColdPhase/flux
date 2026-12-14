@@ -220,12 +220,11 @@ keeps the words. Migration `0029` adds `project_messages.edited_at`.
   transaction (the `search_index` trigger). A notice already sent keeps the words it was sent with, and an edit sends none and notifies
   nobody newly mentioned; to take words back completely, delete the message. A deleted message cannot be edited (`409 MESSAGE_REMOVED`).
 - **Delete.** The row stays as a marker: `body` is `Message removed` (sealed like any text in an encrypted space), `removedAt` is set,
-  `editedAt` is not shown. The same transaction removes everything that carried the words: the citations the message made
-  (`message_references`), its files (`project_files` rows and, through `file_garbage`, the stored bytes at the next cleanup), the notices
+  `editedAt` is not shown. The same transaction removes everything that carried the words: its files (`project_files` rows and, through `file_garbage`, the stored bytes at the next cleanup), the notices
   about it and, when it opens a conversation, that conversation's reply notices that quote it in their title, and (the migration's
   trigger) its row in `search_documents`, so the sealed search index drops it too. A removed message cannot become a task's source, get a link card
   or be copied to a task. The return view
-  and notification generation skip it. A task, a decision or a map thought made from it keeps its own words; the export shows the marker.
+  and notification generation skip it. A task or a decision made from it keeps its own words; the export shows the marker.
 - **A send retried after its message was deleted (#1052).** A delete replaces `request_fingerprint` with a random value, so the words
   cannot be recovered from it. A retry of the send that stored the message (same author and `clientMessageId`) then finds the deleted
   message and answers `201` with the marker, in a reply (`store.ts` `sendInTransaction`), in the start of a conversation

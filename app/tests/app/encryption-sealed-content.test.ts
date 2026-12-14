@@ -12,7 +12,6 @@ import { connectionString, pool } from './support/db.js';
 import { sealedNotificationTitle } from '@flux/core';
 import { apiUrl, Browser, publicOrigin } from './support/http.js';
 import { createSealed, installTestSeals, lock, passphrase, unlock } from './support/encryption.js';
-import { oldMap, oldReferences, oldThought } from './support/old-map.js';
 import { addMember, expectStatus, person, workspace, type Person } from './support/people.js';
 
 // F-030 S2a-1 (#655; docs/product/encrypted-workspaces.md#enforcement): the repositories of S2a-1 seal what they write
@@ -25,7 +24,7 @@ let ada: Person; let ben: Person; let cy: Person;
 let A: string; let B: string;
 const pw = passphrase();
 const kinds = ['project', 'message', 'reply', 'large', 'dmTitle', 'dmMessage', 'decision', 'rationale', 'cameOfIt', 'task', 'outcome', 'criterion', 'checklistItem', 'checklistEdit', 'label', 'blocker', 'taskRename',
-  'docTitle', 'docBody', 'docEdit', 'materialTitle', 'materialBody', 'mapTitle', 'thought', 'fileName', 'mention'] as const;
+  'docTitle', 'docBody', 'docEdit', 'materialTitle', 'materialBody', 'fileName', 'mention'] as const;
 type Kind = typeof kinds[number];
 const canaries: Record<'A' | 'B', Record<Kind, string>> = { A: {} as Record<Kind, string>, B: {} as Record<Kind, string> };
 for (const side of ['A', 'B'] as const) {
@@ -34,7 +33,7 @@ for (const side of ['A', 'B'] as const) {
   // Over 8 KiB of repetitive text, so PostgreSQL TOASTs and compresses it (the dump decompresses; the scan reads values).
   canaries[side].large = `${canaries[side].large} ${'garden '.repeat(1500).trim()}`;
 }
-const ids: Record<'A' | 'B', { project: string; conversation: string; dm: string; decision: string; finished: string; task: string; doc: string; material: string; sketch: string }> = {} as never;
+const ids: Record<'A' | 'B', { project: string; conversation: string; dm: string; decision: string; finished: string; task: string; doc: string; material: string }> = {} as never;
 const key = () => ({ 'idempotency-key': randomUUID() });
 
 async function post(who: Person, path: string, body: unknown, status: number, headers: Record<string, string> = {}) {
@@ -45,12 +44,7 @@ async function writeEverything(side: 'A' | 'B', ws: string) {
   const c = canaries[side];
   const project = await post(ada, `/api/v1/workspaces/${ws}/projects`, { name: c.project, visibility: 'workspace' }, 201) as unknown as Project;
   const conversation = await post(ada, `/api/v1/projects/${project.id}/conversations`, { body: c.message, clientMessageId: randomUUID() }, 201);
-  // #469: the reply cited a map thought before C-75 (#1688) removed the map; the kept map, its thought and the card of a sealed workspace
-  // are sealed as v0.2.2 sealed them and covered by the same canary scan.
-  const sketch = await oldMap({ workspaceId: ws, userId: ada.id, title: c.mapTitle, projectId: project.id });
-  const one = await oldThought({ workspaceId: ws, sketchId: sketch.id, userId: ada.id, text: c.thought });
-  const reply = await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: c.reply, clientMessageId: randomUUID() }, 201);
-  await oldReferences({ workspaceId: ws, projectMessageId: String(reply.id), thoughtIds: [one.id] });
+  await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: c.reply, clientMessageId: randomUUID() }, 201);
   await post(ben, `/api/v1/conversations/${conversation.id}/messages`, { body: c.large, clientMessageId: randomUUID() }, 201);
   const dm = await post(ada, `/api/v1/workspaces/${ws}/dms`, { participantIds: [ben.id, cy.id], title: c.dmTitle }, 201);
   await post(ada, `/api/v1/dms/${dm.id}/messages`, { body: c.dmMessage, clientMessageId: randomUUID() }, 201);
@@ -80,7 +74,7 @@ async function writeEverything(side: 'A' | 'B', ws: string) {
   await post(ada, `/api/v1/docs/${doc.id}/sections`, { from: { type: 'decision', id: decision.id } }, 200, { 'if-match': `"${patched.currentVersion ?? patched.version}"` });
   const material = await post(ada, `/api/v1/projects/${project.id}/docs`, { title: c.materialTitle, body: c.materialBody }, 201);
   ids[side] = { project: project.id, conversation: String(conversation.id), dm: String(dm.id), decision: String(decision.id), finished: String(finished.id),
-    task: String(task.id), doc: String(doc.id), material: String(material.id), sketch: sketch.id };
+    task: String(task.id), doc: String(doc.id), material: String(material.id) };
 }
 
 /** Every row of every table of the public schema, as text. */
@@ -159,19 +153,9 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
     }
   });
 
-  test('a reference opens the sealed text it cites for a reader and stores only ids; locked, the card answers like its conversation (#469)', async () => {
-    for (const side of ['A', 'B'] as const) {
-      const c = canaries[side]; const id = ids[side];
-      const read = async () => expectStatus(await ben.browser.request('GET', `/api/v1/conversations/${id.conversation}`), 200) as { messages: { id: string; references?: { kind: string; state: string; title?: string; place?: string; author?: string }[] }[] };
-      const reply = (await read()).messages[1]!;
-      assert.deepEqual(reply.references?.map(({ kind, state, title, place, author }) => ({ kind, state, title, place, author })),
-        [{ kind: 'thought', state: 'available', title: c.thought, place: c.mapTitle, author: 'Ada' }], `${side}: the card shows the sealed thought and its map's title`);
-      const stored = (await pool.query(`SELECT kind, target_id FROM message_references WHERE project_message_id = $1`, [reply.id])).rows;
-      assert.equal(stored.length, 1, side);
-      assert.deepEqual(Object.keys(stored[0]).sort(), ['kind', 'target_id'], `${side}: a reference row is a kind and an id`);
-    }
+  test('a locked sealed space answers a reader of its conversation with 423 and opens again with its password (#469)', async () => {
     expectStatus(await lock(ada.browser, A), 200);
-    assert.equal((await ben.browser.request('GET', `/api/v1/conversations/${ids.A.conversation}`)).status, 423, 'locked: nothing of A is read, cards included');
+    assert.equal((await ben.browser.request('GET', `/api/v1/conversations/${ids.A.conversation}`)).status, 423, 'locked: nothing of A is read');
     expectStatus(await unlock(ada.browser, A, { password: pw }), 200);
     assert.equal((await ben.browser.request('GET', `/api/v1/conversations/${ids.A.conversation}`)).status, 200);
   });
@@ -529,7 +513,7 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
     for (const side of ['A', 'B'] as const) {
       const json = await ada.browser.request('GET', `/api/v1/projects/${ids[side].project}/export`);
       assert.equal(json.status, 200, json.text.slice(0, 200));
-      for (const kind of ['project', 'message', 'decision', 'rationale', 'cameOfIt', 'task', 'docTitle', 'materialTitle', 'mapTitle', 'thought'] as const) {
+      for (const kind of ['project', 'message', 'decision', 'rationale', 'cameOfIt', 'task', 'docTitle', 'materialTitle'] as const) {
         assert.ok(json.text.includes(canaries[side][kind].slice(0, 60)), `${side}: the export holds ${kind}`);
       }
       assert.equal(/fx1\.[1-9]/.test(json.text), false, `${side}: no envelope in the export`);
@@ -568,9 +552,6 @@ describe('F-030 S2a-1: sealed content in the repositories', () => {
         FROM project_material_versions v WHERE v.workspace_id = $1`, [ws])).rows[0];
       assert.ok(docRows.n >= 4, `${side}: doc and material versions`);
       assert.deepEqual({ title: docRows.title, body: docRows.body }, { title: sealed, body: sealed }, `${side}: doc and material versions`);
-      const map = await one(`SELECT flux_is_sealed(s.title) AS title, bool_and(flux_is_sealed(t.text)) AS text
-        FROM sketches s JOIN sketch_thoughts t ON t.sketch_id = s.id WHERE s.id = $1 GROUP BY s.title`, [ids[side].sketch]);
-      assert.deepEqual(map, { title: sealed, text: sealed }, `${side}: the kept map`);
       const keys = (await pool.query(`SELECT bool_and(flux_is_sealed(response_body)) AS body, bool_and(flux_is_sealed(request_hash)) AS hash, count(*)::int AS n
         FROM idempotency_keys WHERE workspace_id = $1 AND response_body IS NOT NULL`, [ws])).rows[0];
       assert.ok(keys.n >= 5, `${side}: scoped idempotency rows (${keys.n})`);

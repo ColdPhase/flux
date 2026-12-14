@@ -183,7 +183,7 @@ export interface SuppliedSource {
   ref: AssistantSourceRef;
 }
 
-/** What makes two citations one: the same message, task, thought, decision or page (a page cited at two sections is two places). */
+/** What makes two citations one: the same message, task, decision or page (a page cited at two sections is two places). */
 const refKey = (ref: AssistantSourceRef) => `${ref.type}:${ref.id}${ref.type === 'doc' && ref.section ? `#${ref.section.n}` : ''}`;
 
 /**

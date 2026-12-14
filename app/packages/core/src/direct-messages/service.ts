@@ -506,7 +506,7 @@ export function createDmUseCases(uow: DmUnitOfWork) {
 
     /**
      * Creates the task from the approved excerpt only. The destination's audience is locked before it is read (the
-     * old sketch promotion's order: workspace, project, then the caller's membership, the DM and its participants), read
+     * the old promotion's order: workspace, project, then the caller's membership, the DM and its participants), read
      * once, and checked against the preview's token. The task keeps no reference into the DM: its visible provenance is
      * who created it, when, and the excerpt itself.
      */

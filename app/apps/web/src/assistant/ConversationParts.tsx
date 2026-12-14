@@ -270,8 +270,8 @@ function SourceLink({ source, index, lookups }: { source: AssistantSourceRef; in
     const to = source.section ? `/projects/${source.projectId}/docs/${source.id}/versions/${source.section.version}#section-${source.section.n}` : `/projects/${source.projectId}/docs/${source.id}`;
     return <RefLink className="assistant-cite" to={to} data-native-ref={`doc:${source.id}`} aria-label={label} title={label}>{index}</RefLink>;
   }
-  // An answer given before the map was removed (C-75) may cite one of its thoughts: the chip keeps its number and opens nothing.
-  const label = t('assistant.source.thought', { index });
+  // An answer given before v0.2.5 deleted the maps may cite one of its thoughts: the chip keeps its number and opens nothing.
+  const label = t('assistant.source.removed', { index });
   return <span className="assistant-cite" role="note" aria-label={label} title={label}>{index}</span>;
 }
 

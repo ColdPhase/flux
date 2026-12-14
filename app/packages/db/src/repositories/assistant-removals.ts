@@ -9,7 +9,7 @@ import type { DbExecutor } from './push.js';
  * has a delete for any of them: this is reachable only through the Undo of a change-log row.
  *
  * "Used" means a trace of anyone else: an edit, a decision, a reply or later activity in the thread (a message the assistant itself
- * took back is none), or a citation (an object link, or a thought started from it before the map was removed, C-75). The reason comes
+ * took back is none), or a citation (an object link). The reason comes
  * back in plain words for the run's message.
  * The caller holds the project's task-graph lock first, and every work path that cites one of
  * these re-checks its targets after taking the same lock. So a citation is either committed before the checks below or finds the object gone.
@@ -54,11 +54,8 @@ const inUse = (error: unknown) => {
 };
 
 export function assistantRemovalRows(db: DbExecutor) {
-  /** Something other than the object's own creation points at it: an object link or (before C-75) a thought started from it. */
-  const cited = (id: string, kind: 'message' | 'other') => yes(db, sql`SELECT (
-    EXISTS (SELECT 1 FROM project_object_links WHERE to_id = ${id})
-    ${kind === 'message' ? sql`OR EXISTS (SELECT 1 FROM sketch_thoughts WHERE source_project_message_id = ${id})` : sql``}
-  ) AS found`);
+  /** Something other than the object's own creation points at it: an object link. */
+  const cited = (id: string) => yes(db, sql`SELECT EXISTS (SELECT 1 FROM project_object_links WHERE to_id = ${id}) AS found`);
   /** The notices that carried the object's title or text to people: they go with it. */
   const forgetNotices = (projectId: string, id: string) =>
     db.execute(sql`DELETE FROM notifications WHERE source_type = 'project' AND source_id = ${projectId} AND url LIKE ${`%${id}%`}`);
@@ -82,9 +79,8 @@ export function assistantRemovalRows(db: DbExecutor) {
     if (!byOwner) {
       if (await yes(db, sql`SELECT EXISTS (SELECT 1 FROM project_messages WHERE conversation_id = ${message.conversationId} AND sequence > ${message.sequence} AND removed_at IS NULL) AS found`))
         return used(REMOVAL_REASONS.replies);
-      if (await cited(message.id, 'message')) return used(REMOVAL_REASONS.cited);
+      if (await cited(message.id)) return used(REMOVAL_REASONS.cited);
     }
-    await db.execute(sql`DELETE FROM message_references WHERE project_message_id = ${message.id}`);
     await db.execute(sql`UPDATE project_messages SET body = ${byOwner ? REMOVED_BY_OWNER_BODY : REMOVED_MESSAGE_BODY}, removed_at = now(),
       contribution_kind = 'text', source_material_id = NULL, source_material_version = NULL WHERE id = ${message.id}`);
     // C-74: a removed message leaves the pinned list, in this transaction, as an author's delete takes its pin (`messageChangeRows`).
@@ -171,7 +167,7 @@ export function assistantRemovalRows(db: DbExecutor) {
       if (decision.byKind !== 'agent' || decision.byId !== input.agentId) return foreign();
       if (decision.status !== 'proposed') return used(REMOVAL_REASONS.decided);
       if (input.version !== null && decision.version !== input.version) return used(REMOVAL_REASONS.changed);
-      if (await cited(decision.id, 'other')) return used(REMOVAL_REASONS.cited);
+      if (await cited(decision.id)) return used(REMOVAL_REASONS.cited);
       if (await yes(db, sql`SELECT EXISTS (SELECT 1 FROM project_decisions o WHERE o.id <> ${decision.id} AND (o.supersedes_id = ${decision.id} OR o.superseded_by_id = ${decision.id})) AS found`))
         return used(REMOVAL_REASONS.cited);
       // A task that waits for it is a use (#868): taking the proposal back would leave that task waiting for nothing. One whose creation was undone holds nothing.

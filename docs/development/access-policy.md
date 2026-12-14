@@ -19,7 +19,7 @@ where the table below says `reader`. Core exports:
 | --- | --- |
 | `authorize(principal, action, resource, reader)` | Returns `{ allowed, visible }` for one object. |
 | `assertAuthorized(principal, action, resource, reader)` | Throws `NotFoundError` (404) when `visible` is false, and `ForbiddenError` (403) when the object is visible but the action is not allowed. |
-| `visibleFilter(principal, workspaceId, 'project' \| 'sketch' \| 'dm', db)` (`@flux/db`) | Returns a SQL condition. Put it in the `WHERE` clause of both the list query and its count, so invisible rows never reach counts, pages or payloads. It is the adapter's own list condition for the same rules (a SQL fragment cannot live in core), over the same actor standing `authorize` reads. |
+| `visibleFilter(principal, workspaceId, 'project' \| 'dm', db)` (`@flux/db`) | Returns a SQL condition. Put it in the `WHERE` clause of both the list query and its count, so invisible rows never reach counts, pages or payloads. It is the adapter's own list condition for the same rules (a SQL fragment cannot live in core), over the same actor standing `authorize` reads. |
 | `authorizeEvent(principal, event, reader)` | Whether a recipient may receive one event now: the principal is active in the event's workspace and can read the object the event is about. `recordEvent` calls it per member/agent to write the stream audience, and the stream calls it again for every event at delivery time (through `authorizeDelivery`, which also lets the end of a person's access reach them, #862). |
 | `visibleWorkspaceOf(principal, resource, reader)` | The workspace of an object the principal can see, or `null`. Used to scope records such as idempotency keys without revealing invisible objects. |
 
@@ -46,7 +46,7 @@ statements and the list condition. It does not get a second policy module or a s
 Web Push (#41) follow this rule: a notification inherits the audience of its source
 (`<type>.read`), checked at creation, in the inbox list (`visibleFilter`), on direct
 reads (`authorize`) and by the worker before each send. The event stream also uses the policy, and tests cover it. Search (#114)
-composes `visibleFilter` for projects, DMs and sketches, and `authorize` for
+composes `visibleFilter` for projects and DMs, and `authorize` for
 `workspace.read_members`, into its SQL before ranking, limits, counts and snippets; see
 [search.md](search.md). Surfaces that do not exist yet (files, MCP, extensions) are future
 integration work. Their enforcement is **not** implemented or verified here.
@@ -103,15 +103,10 @@ stops entirely when the owner leaves the workspace or becomes a guest, even with
 space: a guest has no agents and no AI (F-036 AG-2). Whatever the owner loses, the agent loses on
 its next call. Ask me first makes an agent's changes wait inside those rights and never adds any.
 
-**An agent never works outside its owner's current access.** It reads and writes a space's maps and docs at its owner's current level, and a private map is never an agent's: only its person creates one. After the owner's grant is removed, what the agent had in that space answers `404` and leaves its lists and counts.
+**An agent never works outside its owner's current access.** It reads and writes a space's docs and work at its owner's current level. After the owner's grant is removed, what the agent had in that space answers `404` and leaves its lists and counts.
 
-**Sketches** (#69, details in [sketches.md](sketches.md)). A `project` sketch is
-readable and changeable with project access, so every project rule above applies unchanged. A `private` sketch is readable and
-changeable only by the person who created it, while they are active in the workspace.
-Owners, admins and agents (including the author's own agent) never see it. Each person has at most one
-private sketch in a company (#947; a second answers `409 MY_MAP_EXISTS`, and a unique index holds the rule). A direct message
-has no sketches (#947). Sketch events (`sketch.*.v1`) are authorized as
-`sketch.read` on the sketch.
+**Maps** were removed in v0.2.3 (C-75, #1688) and v0.2.5 deletes what they held (#1841): there are no sketches, no `sketch.*` actions and no `sketch.*.v1` events, and an old
+map's address reads "not available" for every reader.
 
 **Direct messages** (#107, details in [direct-messages.md](direct-messages.md)). A DM's
 audience is exactly its current participants (`dm_participants`). `dm.read` and `dm.write` need
@@ -250,10 +245,9 @@ and is then refused with `404` or `403` without writing.
 
 | Resource | Actions |
 | --- | --- |
-| workspace | `workspace.read`, `workspace.read_members`, `workspace.manage_members`, `workspace.rename`, `workspace.manage_languages`, `project.create`, `agent.create`, `sketch.create`, `dm.create` |
+| workspace | `workspace.read`, `workspace.read_members`, `workspace.manage_members`, `workspace.rename`, `workspace.manage_languages`, `project.create`, `agent.create`, `dm.create` |
 | project | `project.read`, `project.write`, `project.manage` |
 | agent | `agent.read`, `agent.revoke`, `agent.invoke` (only the owning person, while the agent is not revoked; [personal runs](personal-runs.md)) |
-| sketch | `sketch.read`, `sketch.write` |
 | dm | `dm.read`, `dm.write` |
 | assistant_run | `assistant_run.read` (only the run's owner; [personal runs](personal-runs.md)) |
 
@@ -505,7 +499,7 @@ lets it through from their own row although they are no longer a member, and it 
 actor is stored, never sent). Their tabs forget every kept answer, read the shell again, and an open place of one of its spaces
 lands on the project list. Entering a space also reads the space itself, never a kept answer (`projectShellLoader`, through `GET .../space-shell`, #1109).
 
-**One read per screen (#1109).** `GET /api/v1/projects/:id/space-shell` (the space, its people, sketches, pages, work summary and pinned messages)
+**One read per screen (#1109).** `GET /api/v1/projects/:id/space-shell` (the space, its people, pages, work summary and pinned messages)
 and `GET /api/v1/projects/:id/conversation-view` (the newest roots, notices as far back as those roots, agents' questions,
 the roots' work associations and the company's people without their last-active times, #1429) call each part's own use case with the
 caller's principal, so every part keeps its own access check; neither reads a table itself. A refusal of the space (404, 423) is the whole read's answer; a context part the person may not read is `null`, and the
@@ -517,8 +511,8 @@ nobody else, so an author's open page reads its "Seen by" then instead of on a t
 who saw what is read through the receipts, with today's audience.
 
 The event's object type comes from the first segment of its kind: `workspace`,
-`project`, `agent`, `sketch`, `dm` or `assistant_run`. The read action for that type decides delivery:
-`workspace.read`, `project.read`, `agent.read`, `sketch.read`, `dm.read` or `assistant_run.read`. Events without a
+`project`, `agent`, `dm` or `assistant_run`. The read action for that type decides delivery:
+`workspace.read`, `project.read`, `agent.read`, `dm.read` or `assistant_run.read`. Events without a
 workspace (the sample fixture) and unknown kinds are never delivered.
 
 ## WebSocket stream
@@ -609,7 +603,7 @@ on Home, also applies `visibleFilter` to each project. See [return-view.md](retu
 **Project export** (#123). `GET /api/v1/projects/:id/export` needs `project.manage`
 (`evaluateProject`, so an invisible project is `404` and a visible one without manage rights is
 `403`). The audience in the export comes from `listProjectPeople`; the rows are read in one
-read-only snapshot and never include other projects, DMs or private sketches. See
+read-only snapshot and never include other projects or DMs. See
 [export](../operations/export.md).
 
 **Project docs** (#112). Doc reads and writes use the project policy (`evaluateProject`, write
@@ -622,7 +616,7 @@ request and puts them in the WHERE clause of the page and count statements. See 
 
 ## If-Match preconditions
 
-A versioned update (for example `PATCH /api/v1/sketches/:id`) requires the expected
+A versioned update (for example `PATCH /api/v1/work/:id`) requires the expected
 version. The domain methods enforce this too, not only the HTTP routes.
 
 - Send `If-Match: "<version>"`, or body `expectedVersion`. A bare integer is accepted
@@ -742,32 +736,13 @@ human owner only while that person is in the current audience, and a revoked
 agent keeps its name and Agent tag while an owner who lost access is omitted.
 The browser looks the relation up in its own fresh audience and never infers an
 owner from a roster. The same relation is added to the last-change author of a
-project doc in `GET /api/v1/projects/:id/docs` (`updatedBy`) and to the creator of
-a project sketch in `GET /api/v1/workspaces/:id/sketches?projectId=` (`createdBy`);
-both use one bounded `projectAuthorOwners` read per page and project, and sketches
-outside a project never carry it.
+project doc in `GET /api/v1/projects/:id/docs` (`updatedBy`); it uses one bounded
+`projectAuthorOwners` read per page and project.
 
-### Message references and file details (#469, F-026 §6)
+### File details (F-026 §6)
 
-A message cites a map thought through `references: [{ kind: 'thought', id }]` on
-`POST /api/v1/projects/:id/conversations`, `POST /api/v1/conversations/:id/messages`,
-`POST /api/v1/work/:id/discussion` and the direct-message sends (`POST /api/v1/dms/:id/messages` and its thread
-replies). At most four, distinct, each a UUID. (A message was citable too, through a `message` kind, until #867 removed the Cite
-action: the kind is refused now, and no row of it is read.) Migration 0122 stores only the kind and the id (`message_references`, owned by the citing message and
-removed with it); nothing of the target is copied, so a title, an author or a place never outlives the target's own
-audience.
-
-- **At send** the sender must be able to read every target now (`sketch.read` through the one
-  policy), and the target must be in the message's own workspace. Anything else (absent, unreadable, another workspace's,
-  a private sketch of someone else's) answers the same `404 REFERENCE_UNAVAILABLE`, so the answer tells nothing about the
-  target. A retry with the same `clientMessageId` and the same references replays; other references under it are `409`.
-- **At every read** each card is made for the reader who asks, after that reader's access to the target is decided
-  again. A target the reader cannot open now, one that no longer exists and one removed from its map are the same
-  `{ kind, state: 'unavailable' }` card, with no id, title, author or place. An available card carries the title (the
-  first line of the thought or message), the author, the time, the place (project, sketch or "Direct message") and a
-  `target` that is exactly what a search result of the same object opens. Agents never read a direct message, so
-  such a card is unavailable to them. Locked or sealed workspaces keep their own gates: a reference adds no route.
-- A message that cites nothing has no `references` key, so every earlier message's JSON is unchanged.
+A message no longer cites anything: the cards of a map thought (#469) went with the map (C-75, #1688), and v0.2.5 deleted the `message_references` table with the
+maps (#1841). A message has no `references` key, and a send that names `references` is refused as an unknown field.
 
 Files carry `pages` (a PDF's page tree), `rows` (the data rows of a CSV or TSV, the header line excluded) or `durationMs`
 (WAV, MP3, MP4/M4A/MOV, Ogg/Opus/Vorbis and WebM with a stored duration) when the bytes say so. They are read from the

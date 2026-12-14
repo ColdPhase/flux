@@ -41,7 +41,7 @@ Migration `0010_direct_messages.sql` adds three tables.
   deletes its files (C-48). A direct message's files are found by name and by the text inside them, by the conversation's people only, and read by `/ai` in that conversation (C-64 point 3, #1590; migration 0109): their search rows have the audience `dm:<id>` of the conversation's messages.
 - **Citations.** A DM message cannot cite project material yet (`422 DM_SOURCE_UNSUPPORTED`).
   Every participant would first need to be able to read the cited version.
-- **Sketches.** A DM holds no maps (#866, #947). Copying a message excerpt into a space's task is the one way out of a DM.
+- **Maps.** A DM holds no maps (#866, #947; the maps are gone, C-75, #1841). Copying a message excerpt into a space's task is the one way out of a DM.
 
 ## Access policy
 

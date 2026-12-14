@@ -30,8 +30,8 @@ function pageText(doc: ProjectExportDoc) {
 
 /**
  * Keeps only links whose two ends are part of this export. The link rows are already scoped to
- * the project; this also drops any end that the export leaves out (for example a thought of a
- * private sketch), so an export never names an object it does not contain.
+ * the project; this also drops any end that the export leaves out (a page's version of another
+ * space, say), so an export never names an object it does not contain.
  */
 function containedLinks(links: ProjectExportLink[], contains: (type: string, id: string, version?: number) => boolean) {
   return links.filter((link) => contains(link.from.type, link.from.id)
@@ -49,7 +49,7 @@ function readme(data: ProjectExport) {
     '- `files/<id>`: exact bytes of the files sent with messages and of the Wiki pages\' pictures and files; names, hashes, and the message or page each belongs to are in `project.json` (a page\'s Markdown keeps `flux:file/<id>`).',
     '- `manifest.json`: size and SHA-256 of every other file.',
     '',
-    `Contents: ${data.conversations.length} people conversations, ${data.docs.length} docs, ${data.sketches.length} sketches, `
+    `Contents: ${data.conversations.length} people conversations, ${data.docs.length} docs, `
       + `${data.work.length} work items, ${data.decisions.length} decisions, ${data.links.length} links, ${data.people.length} people.`,
     ...(data.githubSources ? ['', `GitHub: ${data.githubSources.rules.length} task rules are listed dormant in \`githubSources\`, all disabled. Repository bindings are not exported; connect and authorize repositories again to use them.`] : []),
     '',
@@ -78,13 +78,12 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
       await access.requireManage(principal, projectId);
       const project = await rows.project(projectId);
       if (!project) throw new NotFoundError('Space', 'PROJECT_NOT_FOUND');
-      const [audience, grants, roles, conversations, docs, sketches, work, labels, decisions, links] = await Promise.all([
+      const [audience, grants, roles, conversations, docs, work, labels, decisions, links] = await Promise.all([
         access.audience(principal, projectId),
         rows.grants(projectId),
         rows.workspaceRoles(project.workspace.id),
         rows.conversations(projectId),
         rows.docs(projectId),
-        rows.sketches(projectId),
         rows.work(projectId),
         rows.labels(projectId),
         rows.decisions(projectId),
@@ -110,7 +109,6 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
         // A message cites a version of a page (`material` is a link to a version).
         for (const version of doc.versions) add('material', `${doc.id}@${version.version}`);
       }
-      for (const sketch of sketches) { add('sketch', sketch.id); for (const thought of sketch.thoughts) add('thought', thought.id); }
       for (const item of work) add('work', item.id);
       for (const item of decisions) add('decision', item.id);
       const contains = (type: string, id: string, version?: number) => ids.get(type)?.has(version === undefined ? id : `${id}@${version}`) ?? false;
@@ -129,7 +127,6 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
         ...docs.flatMap((doc) => [doc.createdBy, ...doc.versions.map((version) => version.author),
           ...(doc.comments ?? []).flatMap((thread) => [thread.author, thread.resolved?.by ?? null, ...thread.messages.map((message) => message.author)])
             .filter((actor): actor is ExportActor => actor !== null)]),
-        ...sketches.flatMap((sketch) => [sketch.createdBy, ...sketch.thoughts.map((thought) => thought.createdBy)]),
         ...work.flatMap((item) => [item.createdBy, ...item.owners, ...item.checklist.flatMap((entry) => entry.doneBy ? [entry.doneBy] : [])]),
         ...labels.map((label) => label.createdBy),
         ...decisions.flatMap((item) => [item.proposedBy, ...(item.decidedBy ? [item.decidedBy] : [])]),
@@ -156,7 +153,6 @@ export function createProjectExportUseCases(uow: ProjectExportUnitOfWork, contex
         actors,
         conversations,
         docs: docs.map((doc) => ({ ...doc, file: `docs/${doc.id}.md` })),
-        sketches,
         work,
         labels,
         decisions,

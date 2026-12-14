@@ -2,7 +2,7 @@ import { Suspense, useEffect, useId, useImperativeHandle, useMemo, useRef, useSt
 import { youLabel } from '../docs/format';
 import { useSpaceAi } from '../ai/spaceAi';
 import { useLocation, useNavigate, useRevalidator } from 'react-router';
-import { CHECKLIST_LIMITS, LABEL_LIMITS, TASK_PRIORITIES, WORK_LIMITS, type CreateWorkCommand, type LinkableRef, type Project, type ProjectPerson, type TaskLabel, type TaskPriority } from '@flux/contracts';
+import { CHECKLIST_LIMITS, LABEL_LIMITS, TASK_PRIORITIES, WORK_LIMITS, type CreateWorkCommand, type ObjectRef, type Project, type ProjectPerson, type TaskLabel, type TaskPriority } from '@flux/contracts';
 import { ApiError } from '../api/client';
 import { useIntentKeys } from '../api/intent-keys';
 import { getProject } from '../project/api';
@@ -277,8 +277,8 @@ function DueChip({ value, onChange, disabled }: { value: string; onChange: (day:
 
 interface PanelProps { ids: PanelIds; phone: boolean; carried: Carried; projectId: string; onProject: (id: string) => void; onClose: () => void }
 
-interface SavedForm { title: string; outcome: string; owners: string[]; due?: string; priority?: TaskPriority; labels?: TaskLabel[]; checklist?: string[]; parent?: { id: string; label: string }; sources: { ref: LinkableRef; label: string }[] }
-const sameRefs = (a: LinkableRef[], b: LinkableRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
+interface SavedForm { title: string; outcome: string; owners: string[]; due?: string; priority?: TaskPriority; labels?: TaskLabel[]; checklist?: string[]; parent?: { id: string; label: string }; sources: { ref: ObjectRef; label: string }[] }
+const sameRefs = (a: ObjectRef[], b: ObjectRef[]) => a.length === b.length && a.every((ref, i) => ref.type === b[i]!.type && ref.id === b[i]!.id);
 
 /**
  * An unresolved command: sent, its response lost, not yet known to have succeeded. Its key is reused by a retry of the same
@@ -304,7 +304,7 @@ function unresolvedOf(text: string): Unresolved[] {
 }
 
 /** The form of the most recent unresolved command this opening would send (same title; for a message, the same source). */
-function savedForm(records: Unresolved[], title: string, sources: LinkableRef[] | null): SavedForm | null {
+function savedForm(records: Unresolved[], title: string, sources: ObjectRef[] | null): SavedForm | null {
   const match = [...records].reverse().find(({ form }) => form.title === title && (!sources || sameRefs(form.sources.map((s) => s.ref), sources)));
   return match?.form ?? null;
 }
@@ -396,7 +396,7 @@ function TaskForm({ ids, request, prefilled, phone, carried, projectId, onProjec
   // than failing on submit.
   const [sourcesFor, setSourcesFor] = useState(() => ({ projectId, list: saved?.sources ?? request.sources ?? [] }));
   const sources = sourcesFor.projectId === projectId ? sourcesFor.list : [];
-  const setSources = (list: { ref: LinkableRef; label: string }[]) => setSourcesFor({ projectId, list });
+  const setSources = (list: { ref: ObjectRef; label: string }[]) => setSourcesFor({ projectId, list });
   const [linkingIn, setLinkingIn] = useState<string | null>(null);
   const linking = linkingIn === projectId;
   const setLinking = (open: boolean) => setLinkingIn(open ? projectId : null);
@@ -822,11 +822,11 @@ function ReplaceChoice({ projectId, value, onChange }: { projectId: string; valu
  * Finds a message of this project with the same search as ⌘K, and links it as the task's source; or, with `kind="task"`, a task of this
  * project, which the new one becomes a part of (C-81).
  */
-function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { projectId: string; taken: LinkableRef[]; kind?: 'source' | 'task'; onPick: (ref: LinkableRef, label: string) => void; onDone: () => void }) {
+function LinkPicker({ projectId, taken, kind = 'source', onPick, onDone }: { projectId: string; taken: ObjectRef[]; kind?: 'source' | 'task'; onPick: (ref: ObjectRef, label: string) => void; onDone: () => void }) {
   const t = useT('create');
   const [query, setQuery] = useState('');
   /** `kind` is a task's number; a message has none, and its word is said where it is drawn. */
-  type Found = { ref: LinkableRef; label: string; kind: string | null };
+  type Found = { ref: ObjectRef; label: string; kind: string | null };
   const [answer, setAnswer] = useState<{ key: string; items: Found[] | null } | null>(null);
   const listId = useId();
   const text = query.trim();

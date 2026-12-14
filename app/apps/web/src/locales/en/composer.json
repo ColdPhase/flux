@@ -73,8 +73,6 @@
   "composer.photo.count": "{count, plural, one {# photo} other {# photos}}",
   "composer.photo.open": "Open photo {name}{several, select, yes {, {index} of {count}} other {}}{extra, select, yes {, {more} more} other {}}",
   "composer.photo.unavailable": "Photo unavailable",
-  "composer.reference.thought": "Thought",
-  "composer.reference.unavailable": "Not available to you",
   "composer.refused.cantSend": "{name} can’t be sent",
   "composer.refused.line": "{why}. Remove {name} to send the rest.",
   "composer.send.unconfirmed": "This send is unconfirmed. Retry sends the same command once.",

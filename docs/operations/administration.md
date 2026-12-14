@@ -48,7 +48,7 @@ spaces they belong to.
 Each space has its own settings (**⋯ › Settings** in its header): its name, its people, the AI switch,
 **Leave space** and, for its admins, **Delete space…**. A space has two roles, **Member** and **Admin**.
 Its creator is an admin and can make others admins. Deleting asks first, names the space and erases
-everything in it, including its conversations, tasks, Wiki pages and maps. Everyone cannot be deleted
+everything in it, including its conversations, tasks and Wiki pages. Everyone cannot be deleted
 or left. The full rules are in the [access policy](../development/access-policy.md#rules).
 
 ## Invite links

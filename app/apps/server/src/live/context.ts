@@ -4,8 +4,7 @@ import type { schema } from '@flux/db';
 type SessionRow = Pick<typeof schema.liveSessions.$inferSelect, 'projectId' | 'conversationId' | 'workId' | 'docId'>;
 
 /**
- * Where a session belongs, from its row: the one object it names, or the space itself when it names none (F-041, migration 0055). A call held
- * on a map before the map was removed (C-75) keeps its `sketch_id`, and is a call of its space.
+ * Where a session belongs, from its row: the one object it names, or the space itself when it names none (F-041, migration 0055).
  */
 export function liveContextOf(row: SessionRow): LiveContextRef {
   if (row.conversationId) return { type: 'conversation', id: row.conversationId };

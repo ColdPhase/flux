@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, sql, type SQL } 
 import { fileRows, messageChangeRows, openAliased, openRows, schema, sealsOf, openField, taskDiscussionRows, taskUseRows, workRows, accessReader, needsYouRows, visibleFilter, type DbExecutor, type Database, type Transaction } from '@flux/db';
 import type {
   Conversation, ConversationMessage, ConversationRootWindow, ConversationSummary, MaterialOrDoc, SentConversationMessage, SpacePreview,
-  AgentProjectOwner, MaterialVersion, MessageReferenceCard, Page, PageQuery,
+  AgentProjectOwner, MaterialVersion, Page, PageQuery,
 } from '@flux/contracts';
 import {
   appendMessage, ConflictError, conversationUseCases, enforce, evaluateProject, ForbiddenError, InvalidInputError, NotFoundError,
@@ -14,7 +14,6 @@ import {
 import type { ConversationPort } from '@flux/core';
 import { eventPorts } from '../events.js';
 import { projectAuthorOwners } from './author-owners.js';
-import { messageReferences } from './references.js';
 import type { TransactionEventSession } from '../work/transaction-events.js';
 import type { DecisionDiscussion } from '@flux/contracts';
 
@@ -68,15 +67,14 @@ async function authorNames(db: Executor, workspaceId: string, rows: readonly { a
   for (const key of gone) if (names.has(key)) names.set(`removed:${key.slice('human:'.length)}`, names.get(key)!);
   return names;
 }
-function message(row: MessageRow & { files?: import('@flux/contracts').MessageFile[]; references?: MessageReferenceCard[] }, names: Map<string, string> = new Map(), owners: ReadonlyMap<string, AgentProjectOwner> = new Map()): ConversationMessage {
+function message(row: MessageRow & { files?: import('@flux/contracts').MessageFile[] }, names: Map<string, string> = new Map(), owners: ReadonlyMap<string, AgentProjectOwner> = new Map()): ConversationMessage {
   const contribution = messageContribution(row.contributionKind);
   const removedAuthorName = row.authorId !== null ? names.get(`removed:${row.authorId}`) : undefined;
   return { id: row.id, conversationId: row.conversationId, ...(row.authorId !== null ? { authorId: row.authorId, ...(removedAuthorName ? { removedAuthorName } : {}) } : { authorId: null,
     author: { kind: 'agent' as const, id: row.authorAgentId!, name: names.get(`agent:${row.authorAgentId}`) ?? 'Agent',
       ...(owners.has(row.authorAgentId!) ? { projectOwner: owners.get(row.authorAgentId!)! } : {}) } }), body: row.body,
     source: row.sourceMaterialId && row.sourceMaterialVersion ? { materialId: row.sourceMaterialId, version: row.sourceMaterialVersion } : null,
-    ...(row.sourceDeleted ? { sourceDeleted: true as const } : {}), sequence: row.sequence, createdAt: row.createdAt.toISOString(), ...(row.via ? { via: row.via, ...(row.viaColour ? { viaColour: row.viaColour } : {}) } : {}), ...(row.removedAt ? { removedAt: row.removedAt.toISOString() } : row.editedAt ? { editedAt: row.editedAt.toISOString() } : {}), ...(contribution ? { contribution } : {}), ...(row.files?.length ? { files: row.files } : {}),
-    ...(row.references?.length ? { references: row.references } : {}) };
+    ...(row.sourceDeleted ? { sourceDeleted: true as const } : {}), sequence: row.sequence, createdAt: row.createdAt.toISOString(), ...(row.via ? { via: row.via, ...(row.viaColour ? { viaColour: row.viaColour } : {}) } : {}), ...(row.removedAt ? { removedAt: row.removedAt.toISOString() } : row.editedAt ? { editedAt: row.editedAt.toISOString() } : {}), ...(contribution ? { contribution } : {}), ...(row.files?.length ? { files: row.files } : {}) };
 }
 
 
@@ -248,8 +246,7 @@ async function sendInTransaction(tx: Tx, principal: Principal, conversation: Con
   if (existing) {
     if (existing.conversationId !== conversation.id || !(await retriesSend(tx, existing, input.fingerprint)))
       throw new ConflictError('This clientMessageId was used for another message', 'IDEMPOTENCY_CONFLICT');
-    const cards = await messageReferences(tx).cards(principal, { kind: 'project', workspaceId: conversation.workspaceId }, [existing.id]);
-    return { message: message({ ...existing, files: (await fileRows(tx).messageFiles([existing.id])).get(existing.id), references: cards.get(existing.id) }, names), inserted: false };
+    return { message: message({ ...existing, files: (await fileRows(tx).messageFiles([existing.id])).get(existing.id) }, names), inserted: false };
   }
   await sourceExists(conversation.projectId, input.source, tx);
   // The one append (C-51): in a task's discussion an agent's sixth message in a row waits for a person, whatever tool sent it.
@@ -288,8 +285,7 @@ export function conversationStore(db: Database, options: ConversationStoreOption
       const op = await change(rows, found);
       const [row] = await openRows(tx as unknown as DbExecutor, 'project_messages', await tx.select().from(schema.projectMessages).where(eq(schema.projectMessages.id, found.id)));
       const files = await fileRows(tx).messageFiles([found.id]);
-      const cards = await messageReferences(tx).cards(principal, { kind: 'project', workspaceId: conversation.workspaceId }, [found.id]);
-      const result = message({ ...row!, files: files.get(found.id), references: cards.get(found.id) });
+      const result = message({ ...row!, files: files.get(found.id) });
       // Last: recording an event takes the stream's sequence lock. The ids, and in its kind what was done, never the words (an encrypted space allows no more).
       if (op) await eventLog(tx).record(principal, conversation.workspaceId, op === 'edited' ? 'project.message_edited.v1' : 'project.message_removed.v1', conversation.projectId, { conversationId: conversation.id, messageId: found.id });
       // In a decision's discussion, its panel reads again too (#1424), as for a new message there.
@@ -311,10 +307,9 @@ export function conversationStore(db: Database, options: ConversationStoreOption
     const hasMoreBefore = rows.length > window.limit;
     const names = await authorNames(db, row.workspaceId, rows, row.createdByAgentId !== null ? [row.createdByAgentId] : []);
     const files = await fileRows(db).messageFiles(rows.map((item) => item.id));
-    const cited = await messageReferences(db).cards(principal, { kind: 'project', workspaceId: row.workspaceId }, rows.map((item) => item.id));
     const selected = rows.slice(0, window.limit).reverse();
     const owners = await projectAuthorOwners(db, row.projectId, row.workspaceId, selected.flatMap((item) => item.authorAgentId ? [item.authorAgentId] : []));
-    const messages = selected.map((item) => message({ ...item, files: files.get(item.id), references: cited.get(item.id) }, names, owners));
+    const messages = selected.map((item) => message({ ...item, files: files.get(item.id) }, names, owners));
     const openingInWindow = messages.find((item) => item.sequence === 1);
     const [opening] = openingInWindow ? [] : await openRows(db as unknown as DbExecutor, 'project_messages', await db.select({ id: schema.projectMessages.id,
       workspaceId: schema.projectMessages.workspaceId, body: schema.projectMessages.body, attachmentCount: schema.projectMessages.attachmentCount }).from(schema.projectMessages)
@@ -454,9 +449,8 @@ export function conversationStore(db: Database, options: ConversationStoreOption
         const page = cut.map((row, index) => ({ ...row, root: openedRoots[index]! }));
         const names = await authorNames(tx, authorizedProject.workspaceId, page.map((row) => row.root));
         const files = await fileRows(tx).messageFiles(page.map((row) => row.root.id));
-        const cited = await messageReferences(tx).cards(principal, { kind: 'project', workspaceId: authorizedProject.workspaceId }, page.map((row) => row.root.id));
         const owners = await projectAuthorOwners(tx, projectId, authorizedProject.workspaceId, page.flatMap((row) => row.root.authorAgentId ? [row.root.authorAgentId] : []));
-        const roots = page.map((row) => ({ conversationId: row.root.conversationId, message: message({ ...row.root, files: files.get(row.root.id), references: cited.get(row.root.id) }, names, owners), replyCount: Number(row.replyCount),
+        const roots = page.map((row) => ({ conversationId: row.root.conversationId, message: message({ ...row.root, files: files.get(row.root.id) }, names, owners), replyCount: Number(row.replyCount),
           lastReplyAt: row.lastReplyAt === null ? null : new Date(row.lastReplyAt).toISOString() }));
         return { projectId, roots, rootPage: { hasMoreBefore, nextBefore: hasMoreBefore ? roots[0]!.conversationId : null, limit: window.limit } };
       }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
@@ -475,9 +469,8 @@ export function conversationStore(db: Database, options: ConversationStoreOption
         .orderBy(asc(schema.projectMessages.sequence)));
       const names = await authorNames(db, row.workspaceId, rows);
       const files = await fileRows(db).messageFiles(rows.map((item) => item.id));
-      const cited = await messageReferences(db).cards(principal, { kind: 'project', workspaceId: row.workspaceId }, rows.map((item) => item.id));
       const owners = await projectAuthorOwners(db, row.projectId, row.workspaceId, rows.flatMap((item) => item.authorAgentId ? [item.authorAgentId] : []));
-      const messages = rows.map((item) => message({ ...item, files: files.get(item.id), references: cited.get(item.id) }, names, owners));
+      const messages = rows.map((item) => message({ ...item, files: files.get(item.id) }, names, owners));
       return { projectId: row.projectId, workspaceId: row.workspaceId, messages,
         hasMoreBefore: sequence - before > 1, hasMoreAfter: sequence + after < row.nextSequence - 1 };
     },
@@ -496,8 +489,7 @@ export function conversationStore(db: Database, options: ConversationStoreOption
           const row = await locateConversation(principal, existing.conversationId, tx);
           return { id: row.id, projectId: row.projectId, workspaceId: row.workspaceId,
             audience: { kind: 'project' as const, projectId: row.projectId }, ...creator(row, names),
-            createdAt: row.createdAt.toISOString(), firstMessageBody: messageOpening(existing.body, existing.attachmentCount), messages: [message({ ...existing, files: (await fileRows(tx).messageFiles([existing.id])).get(existing.id),
-              references: (await messageReferences(tx).cards(principal, { kind: 'project', workspaceId: row.workspaceId }, [existing.id])).get(existing.id) }, names)],
+            createdAt: row.createdAt.toISOString(), firstMessageBody: messageOpening(existing.body, existing.attachmentCount), messages: [message({ ...existing, files: (await fileRows(tx).messageFiles([existing.id])).get(existing.id) }, names)],
             messagePage: { hasMoreBefore: false, nextBeforeSequence: null, limit: 50 } };
         }
         await sourceExists(projectId, input.source, tx);

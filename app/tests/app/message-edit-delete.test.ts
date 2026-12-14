@@ -10,7 +10,6 @@ import { diskFileStorage } from '../../apps/server/src/files/storage.js';
 import { fileUnitOfWork } from '../../apps/server/src/files/adapters.js';
 import { db, pool } from './support/db.js';
 import { createSealed, lock, passphrase } from './support/encryption.js';
-import { oldMap, oldReferences, oldThought } from './support/old-map.js';
 import { expectStatus, person, type Person } from './support/people.js';
 
 // #1006: a person edits and deletes their own messages, in a space and in a direct message. Only the author; not the company's owner or admin,
@@ -155,22 +154,6 @@ describe('an author edits and deletes their own message (#1006)', () => {
 
       assert.equal((expectStatus(await remove(ben, thread.id, rootId), 200) as ConversationMessage).removedAt, removed.removedAt, 'deleting a deleted message answers the same');
       assert.deepEqual((await events(lamp.id, 'project.message_removed.v1')).filter((data) => data.messageId === rootId), [{ conversationId: thread.id, messageId: rootId }], 'one event');
-    });
-
-    test('the citations a message made (of a map thought, kept from before C-75) go with it', async () => {
-      const map = await oldMap({ workspaceId: ws.id, userId: ben.id, title: 'Lamp ideas', projectId: lamp.id });
-      const idea = await oldThought({ workspaceId: ws.id, sketchId: map.id, userId: ben.id, text: 'Vent on the north wall' });
-      const thread = await start(ben, lamp.id, word('about the vent'));
-      const citing = expectStatus(await ben.browser.request('POST', `/api/v1/conversations/${thread.id}/messages`, { body: { body: 'see the idea', clientMessageId: randomUUID() } }), 201) as ConversationMessage;
-      await oldReferences({ workspaceId: ws.id, projectMessageId: citing.id, thoughtIds: [idea.id] });
-      const read = expectStatus(await ben.browser.request('GET', `/api/v1/conversations/${thread.id}`), 200) as Conversation;
-      assert.equal(read.messages.find((message) => message.id === citing.id)?.references?.[0]?.state, 'available');
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM message_references WHERE project_message_id = $1', [citing.id])).rows[0].n, 1);
-      const removed = expectStatus(await remove(ben, thread.id, citing.id), 200) as ConversationMessage;
-      assert.equal(removed.references, undefined, 'the marker cites nothing');
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM message_references WHERE project_message_id = $1', [citing.id])).rows[0].n, 0);
-      // The thought itself is not the message's: it stays on its map.
-      assert.equal((await pool.query('SELECT count(*)::int AS n FROM sketch_thoughts WHERE id = $1', [idea.id])).rows[0].n, 1);
     });
 
     test('its files go: the rows, and the bytes after the cleanup', async () => {

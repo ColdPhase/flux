@@ -169,7 +169,7 @@ async function pauseUntilReset(ports: PersonalRunPorts, run: RunRecord, resetsAt
   const resumed = await ports.runs.insertRun({
     id: randomUUID(), workspaceId: run.workspaceId, projectId: run.projectId, conversationId: run.conversationId, dmId: run.dmId, dmThreadRootId: run.dmThreadRootId, ownerUserId: run.ownerUserId,
     agentId: run.agentId, connectionId: run.connectionId, clientRunId: randomUUID(), requestFingerprint: run.requestFingerprint, kind: run.kind,
-    prompt: run.prompt, targetSketchId: run.targetSketchId, targetThoughtId: run.targetThoughtId, continuesRunId: run.continuesRunId, retryOfRunId: run.id,
+    prompt: run.prompt, continuesRunId: run.continuesRunId, retryOfRunId: run.id,
     workId: run.workId, askedByRunId: run.askedByRunId, exchangeTurn: run.exchangeTurn, reservedMicros: 0, provider: run.provider, model: run.model, aiEpoch: run.aiEpoch, engine: 'runtime',
     resumeAt: known ?? new Date(now + PLAN_RETRY_MS), endReason: 'plan_limit', planLimitResetsAt: known,
   });
