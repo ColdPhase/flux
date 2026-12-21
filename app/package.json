@@ -14,13 +14,13 @@
     "@flux/core": "workspace:*",
     "@flux/db": "workspace:*",
     "@flux/runtime-protocol": "workspace:*",
-    "pg-boss": "12.41.0"
+    "pg-boss": "12.43.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@fastify/websocket": "11.3.8",
-    "@lingui/core": "6.12.0",
-    "@lingui/message-utils": "6.12.0",
+    "@lingui/core": "6.13.0",
+    "@lingui/message-utils": "6.13.0",
     "@types/node": "24.19.4",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
@@ -29,12 +29,12 @@
     "drizzle-orm": "0.45.4",
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "fastify": "5.12.8",
+    "fastify": "5.12.10",
     "playwright": "1.65.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
-    "ws": "8.23.1",
+    "ws": "8.23.3",
     "yjs": "13.6.33"
   }
 }
